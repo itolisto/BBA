@@ -5,7 +5,9 @@ import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestDimensions
+import com.bbacore.testsupport.TestPerson
 import com.bbacore.testsupport.TestTenants
+import com.bbacore.testsupport.TestUsers
 import com.jayway.jsonpath.JsonPath
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -17,6 +19,9 @@ import java.time.ZoneId
 import java.util.UUID
 
 internal const val SALES = "/api/v1/sales"
+
+/** The base price of [SalesCompany.service], cents. */
+internal const val SERVICE_PRICE = 520_000L
 internal const val SALE_READ = "sale.read"
 internal const val SALE_CREATE = "sale.create"
 internal const val SALE_VOID = "sale.void"
@@ -106,7 +111,70 @@ internal class SalesCompany(
     val goods: UUID = product("PRODUCTO", 5_000).also { opening(it, quantity = 200_000, value = 520_000) }
 
     /** Servicio de seguridad: a service of tier 520 000 (Q5,200.00). */
-    val service: UUID = product("SERVICIO", 520_000)
+    val service: UUID = product("SERVICIO", SERVICE_PRICE)
+
+    /** Slice 12d: the services made by [serviceAt], by their base price. */
+    private val pricedServices = mutableMapOf<Long, UUID>()
+
+    /**
+     * The service a test sells at [price] (cents) at its list price: [service] at its own 520 000, else a service of that base price,
+     * made on first use. Since slice 12d a line off its list price needs a supervisor (BR-SAL-023), which these tests are not about;
+     * [line] uses it for [service] at another price, and a test of the co-signature names its proof instead.
+     */
+    fun serviceAt(price: Long): UUID =
+        if (price ==
+            SERVICE_PRICE
+        ) {
+            service
+        } else {
+            pricedServices.getOrPut(price) { product("SERVICIO", price) }
+        }
+
+    /** Slice 12d: a supervisor of the company (BR-SAL-023), who co-signs on the others' screens and never signs in here. */
+    val supervisor: TestPerson by lazy { TestUsers.createUser(tenant, "price_override.approve") }
+
+    /** UC-AUTH-015: [by]'s co-signature of [purpose] on [subject] (a JSON object), signed by [supervisor]; its id. */
+    fun cosign(
+        purpose: String,
+        subject: String,
+        by: TestClient = accountant,
+    ): String =
+        by
+            .post(
+                "/api/v1/auth/co-signatures",
+                """{"purpose":"$purpose","subject":$subject,"reason":"Autorizado por la gerencia",""" +
+                    """"email":"${supervisor.email}","password":"${TestUsers.PASSWORD}"}""",
+            ).andExpect(status().isCreated)
+            .read("$.id")
+
+    /** A manual discount's co-signature (`SALE_DISCOUNT`). */
+    fun discountProof(
+        subtotal: Long,
+        discount: Long,
+        customer: UUID = credit,
+        branch: UUID = b1,
+        by: TestClient = accountant,
+    ): String =
+        cosign(
+            "SALE_DISCOUNT",
+            """{"branchId":"$branch","customerId":"$customer","subtotal":$subtotal,"discount":$discount}""",
+            by,
+        )
+
+    /** A line's price co-signature (`PRICE_OVERRIDE`). */
+    fun priceProof(
+        product: UUID,
+        quantity: Long,
+        unitPrice: Long,
+        customer: UUID = credit,
+        branch: UUID = b1,
+        by: TestClient = accountant,
+    ): String =
+        cosign(
+            "PRICE_OVERRIDE",
+            """{"branchId":"$branch","customerId":"$customer","productId":"$product","quantity":$quantity,"unitPrice":$unitPrice}""",
+            by,
+        )
 
     val bank: UUID = bankAccount(Codes.BANK, "BI Monetaria", true)
     val closedBank: UUID = bankAccount(Codes.CLOSED_BANK, "BAC Cerrada", false)
@@ -189,6 +257,7 @@ internal class SalesCompany(
         sales: String? = null,
         vat: String? = null,
         name: String? = null,
+        associate: Boolean = false,
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -204,12 +273,13 @@ internal class SalesCompany(
             "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
                 "credit_enabled, credit_limit, credit_days, vat_exempt, " +
                 "exemption_document, exemption_valid_until, receivables_account_id, " +
-                "sales_account_id, vat_debit_account_id, created_by, updated_by) VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(
-                    n,
-                )}', " +
+                "sales_account_id, vat_debit_account_id, associate, created_by, updated_by) " +
+                "VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(n)}', " +
                 "'PENDIENTE_VALIDACION', '$round', '${name ?: "Cliente $n, S.A."}', " +
                 "'${5_600_000 + n}', 'EMPRESA', true, $credit, $limit, " +
-                "${if (credit) days else 0}, $exemption, ${ref(receivables)}, ${ref(sales)}, ${ref(vat)}, '${UUID.randomUUID()}', " +
+                "${if (credit) days else 0}, $exemption, ${ref(
+                    receivables,
+                )}, ${ref(sales)}, ${ref(vat)}, $associate, '${UUID.randomUUID()}', " +
                 "'${UUID.randomUUID()}')",
         )
         if (status != "PENDIENTE_VALIDACION") {
@@ -238,13 +308,21 @@ internal class SalesCompany(
 
     // ---- bodies and actions ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * A line's body. [service] at a [unitPrice] of its own and with no [proof] sells [serviceAt] that price at its list price (slice
+     * 12d); [proof] is the line's price co-signature.
+     */
     fun line(
         product: UUID = goods,
         quantity: Long = 1000,
         unitPrice: Long? = null,
         description: String? = null,
-    ) = """{"productId":"$product","quantity":$quantity""" + (unitPrice?.let { ""","unitPrice":$it""" } ?: "") +
-        (description?.let { ""","description":"$it"""" } ?: "") + "}"
+        proof: String? = null,
+    ): String {
+        val sold = if (product == service && unitPrice != null && proof == null) serviceAt(unitPrice) else product
+        return """{"productId":"$sold","quantity":$quantity""" + (unitPrice?.let { ""","unitPrice":$it""" } ?: "") +
+            (description?.let { ""","description":"$it"""" } ?: "") + (proof?.let { ""","priceCosignatureId":"$it"""" } ?: "") + "}"
+    }
 
     /** A sale's body; [extra] is added to the header fields. */
     fun body(
@@ -255,9 +333,11 @@ internal class SalesCompany(
         branch: UUID = b1,
         discount: Long? = null,
         extra: String = "",
+        discountProof: String? = null,
     ): String =
         """{"customerId":"$customer","saleDate":"$date","branchId":"$branch","condition":"$condition",""" +
-            (discount?.let { """"discount":$it,""" } ?: "") + (if (extra.isEmpty()) "" else "$extra,") +
+            (discount?.let { """"discount":$it,""" } ?: "") + (discountProof?.let { """"discountCosignatureId":"$it",""" } ?: "") +
+            (if (extra.isEmpty()) "" else "$extra,") +
             """"lines":[${lines.joinToString(",")}]}"""
 
     /** A cash body for the consumer final. */

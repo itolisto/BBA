@@ -80,6 +80,7 @@ class CustomerApiTest : CustomerTestBase() {
             "vatExempt",
             "exemptionDocument",
             "exemptionValidUntil",
+            "associate",
             "receivablesAccount",
             "salesAccount",
             "vatDebitAccount",
@@ -576,6 +577,7 @@ class CustomerApiTest : CustomerTestBase() {
                 """"costCenterId":"$center"""",
                 """"businessLineId":"$line"""",
                 """"projectId":"$project"""",
+                """"associate":true""", // slice 12d (BR-CLI-004 as revised)
             )
         changes.forEach { change ->
             val id = c.active(creditExempt)
@@ -805,6 +807,11 @@ class CustomerApiTest : CustomerTestBase() {
             .patch(id, """{"salesAccountId":"${UUID.randomUUID()}","legalName":"X"}""")
             .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
             .andExpect(jsonPath("$.params.fields").value(contains("legalName", "salesAccountId")))
+        // Slice 12d (BR-SAL-024, BR-CLI-007): never an associate, and the database refuses it too.
+        c
+            .patch(id, """{"associate":true}""")
+            .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
+            .andExpect(jsonPath("$.params.fields").value(contains("associate")))
         assertEquals(version, c.version(id), "nothing changed by the refusals")
         assertEquals(1, auditEvents(c.tenant, "customer.update").size)
         assertEquals(0, c.query("SELECT 1 FROM approval_round WHERE subject_id = ?", UUID.fromString(id)).size)

@@ -671,6 +671,7 @@ internal class CustomerService(
                 vatExempt = v[CustomerField.VAT_EXEMPT] as Boolean,
                 exemptionDocument = v[CustomerField.EXEMPTION_DOCUMENT] as String?,
                 exemptionValidUntil = v[CustomerField.EXEMPTION_VALID_UNTIL] as LocalDate?,
+                associate = v[CustomerField.ASSOCIATE] as Boolean,
                 receivablesAccount = account(row, CustomerField.RECEIVABLES_ACCOUNT),
                 salesAccount = account(row, CustomerField.SALES_ACCOUNT),
                 vatDebitAccount = account(row, CustomerField.VAT_DEBIT_ACCOUNT),

@@ -4,6 +4,9 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.auth.api.CoSignUse
+import com.bbacore.auth.api.CoSignatureRefused
+import com.bbacore.auth.api.CoSignatures
 import com.bbacore.inventory.api.ItemAccounts
 import com.bbacore.inventory.api.Products
 import com.bbacore.inventory.api.StockDocument
@@ -60,7 +63,8 @@ import java.util.UUID
  *
  * Lock order (UseCase-SAL.md, "Lock order"). Issue: the customer (`Customers.lock` on credit, `Customers.share` for cash) before
  * anything that references it, the dimension values `FOR SHARE`, the service products `FOR SHARE` (slice 12a stage 2b), (7d) for a sale in Caja or by card the issuer's open cash session
- * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), the `VTA` counter,
+ * `FOR SHARE` (UseCase-POS.md, "Lock order"), the bank account (`markUsed` or `FOR SHARE`), (slice 12d) the co-signatures
+ * `FOR UPDATE` (the discount's, then the lines' in line order), the `VTA` counter,
  * the sale entry, the products and their exits, the cost entry, the inserts. A void's first transaction: the sale, then the period
  * shared (`Postings.checkVoid`).
  */
@@ -84,6 +88,7 @@ internal class SaleService(
     private val outbox: SaleFelOutbox,
     private val collections: SaleCollections,
     private val cashSessions: CashSessions,
+    private val coSignatures: CoSignatures,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -312,29 +317,62 @@ internal class SaleService(
                 }
                 tier to price
             }
+        // BR-SAL-023 (slice 12d): a line at its list price names no co-signature.
+        command.lines.forEachIndexed { index, line ->
+            if (line.priceCosignatureId != null && prices[index].first == prices[index].second) {
+                priceErrors += FieldError("$LINES[$index].$PRICE_COSIGNATURE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
+        }
+        // BR-SAL-024 (slice 12d): a sale counted in a cash session (Caja, or card with the issuer's session) to an associate takes
+        // the associate discount, which the server computes; a manual discount on it is refused (the list's decision 3).
+        val counted = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
+        val associate = counted && customer.associate
+        if (associate) {
+            if (command.discount > 0) priceErrors += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (command.discountCosignatureId != null) priceErrors += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
         if (priceErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = priceErrors)
         val amounts = command.lines.mapIndexed { index, line -> SaleMoney.amountOf(line.quantity, prices[index].second).toLong() }
         val subtotal = amounts.sum()
-        if (command.discount > subtotal) {
+        val associateRate = if (associate) listPrices.associateRateBp else null
+        val discount = associateRate?.let { SaleMoney.associateDiscount(subtotal, it) } ?: command.discount
+        if (discount > subtotal) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors = listOf(FieldError(DISCOUNT, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to subtotal))),
             )
         }
-        if (command.discount == subtotal) {
+        if (discount == subtotal) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors = listOf(FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1))), // a total of 0
             )
         }
+        // E21 (BR-SAL-023, slice 12d): a line priced off its list price, in either direction, and a manual discount each need a
+        // supervisor's co-signature; the first line without one, then the discount.
+        command.lines.forEachIndexed { index, line ->
+            val (list, price) = prices[index]
+            if (price != list && line.priceCosignatureId == null) {
+                throw ApiException(SalErrorCode.SAL_PRICE_COSIGNATURE_REQUIRED, mapOf("lineNo" to index + 1, "listPrice" to list))
+            }
+        }
+        if (!associate && discount > 0 && command.discountCosignatureId == null) {
+            throw ApiException(SalErrorCode.SAL_PRICE_COSIGNATURE_REQUIRED, mapOf("field" to DISCOUNT))
+        }
+        val discountKind =
+            when {
+                associate -> DISCOUNT_ASSOCIATE
+                discount > 0 -> DISCOUNT_MANUAL
+                else -> DISCOUNT_NONE
+            }
         val rate = checkNotNull(taxRates.vatRateBp(command.saleDate)) { "the controller refuses a date before the first rate" }
-        val figures = SaleMoney.split(amounts, command.discount, rate, customer.vatExempt)
+        val figures = SaleMoney.split(amounts, discount, rate, customer.vatExempt)
         val priced =
             command.lines.mapIndexed { index, line ->
                 val product = found.getValue(line.productId)
                 Priced(line, product.kind, product.name, prices[index].first, prices[index].second, figures[index])
             }
-        val total = subtotal - command.discount
+        val total = subtotal - discount
         val baseTotal = figures.sumOf { it.base }
         val vatTotal = figures.sumOf { it.vat }
         val goodsBase = priced.filter { it.kind == PRODUCT }.sumOf { it.figures.base }
@@ -342,7 +380,6 @@ internal class SaleService(
 
         // Step 5, 7d (BR-POS-004, E18): a sale in Caja or by card needs the issuer's open cash session at the branch, shared until
         // the commit, before any number is taken; with the cash tendered, at least the total (BR-POS-003, E2).
-        val counted = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
         val cashSession =
             if (counted) {
                 cashSessions.shareOpen(session.userId, command.branchId)
@@ -435,11 +472,37 @@ internal class SaleService(
             }
         }
 
-        // Step 8: the stock date and the number.
+        // Step 8: the co-signatures (slice 12d, BR-SAL-023, BR-AUTH-011), each locked and used by this sale, the discount's first,
+        // then the lines' in line order, after the bank account and before the number (UseCase-SAL.md, "Lock order"); then the
+        // stock date and the number.
         val now = clock.instant()
+        val id = UuidV7.generate(now)
+        command.discountCosignatureId?.let { proof ->
+            use(
+                proof,
+                SaleCoSignBounds.SALE_DISCOUNT,
+                SaleCoSignBounds.discount(command.branchId, customer.id, subtotal, discount),
+                session,
+                id,
+                0,
+            )
+        }
+        priced.forEachIndexed { index, line ->
+            line.line.priceCosignatureId?.let { proof ->
+                val bound =
+                    SaleCoSignBounds.line(
+                        command.branchId,
+                        customer.id,
+                        line.line.productId,
+                        line.line.quantity,
+                        line.listPrice,
+                        line.unitPrice,
+                    )
+                use(proof, SaleCoSignBounds.PRICE_OVERRIDE, bound, session, id, index + 1)
+            }
+        }
         val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
         val number = numbers.next(SERIES, command.saleDate.year)
-        val id = UuidV7.generate(now)
         val document = DocumentRef(DocumentType.SALE, id)
 
         fun posting(
@@ -539,11 +602,12 @@ internal class SaleService(
                 "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
                     "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
                     "cash_tendered, debit_account_id, vat_exempt, " +
-                    "exemption_document, vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base, services_base, " +
+                    "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, associate_rate_bp, discount_cosignature_id, " +
+                    "total, base_total, vat_total, goods_base, services_base, " +
                     "line_count, notes, entry_id, cost_entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
                     ":number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, :branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
-                    ":rate, :subtotal, :discount, :total, " +
+                    ":rate, :subtotal, :discount, :discountKind, :associateRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :now, :user, :now, :user)",
             ).params(
                 mapOf(
@@ -576,7 +640,10 @@ internal class SaleService(
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,
                     "rate" to rate,
                     "subtotal" to subtotal,
-                    "discount" to command.discount,
+                    "discount" to discount,
+                    "discountKind" to discountKind,
+                    "associateRate" to associateRate,
+                    "discountProof" to command.discountCosignatureId,
                     "total" to total,
                     "base" to baseTotal,
                     "vat" to vatTotal,
@@ -594,9 +661,9 @@ internal class SaleService(
             jdbc
                 .sql(
                     "INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, product_kind, description, quantity, list_price, " +
-                        "unit_price, discount, base, vat, cost) VALUES (:tenant, " +
+                        "unit_price, price_cosignature_id, discount, base, vat, cost) VALUES (:tenant, " +
                         ":sale, :lineNo, :product, :kind, :description, :quantity, " +
-                        ":listPrice, :unitPrice, :discount, :base, :vat, :cost)",
+                        ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost)",
                 ).params(
                     mapOf(
                         "tenant" to tenant,
@@ -608,6 +675,7 @@ internal class SaleService(
                         "quantity" to it.line.quantity,
                         "listPrice" to it.listPrice,
                         "unitPrice" to it.unitPrice,
+                        "proof" to it.line.priceCosignatureId,
                         "discount" to it.figures.discount,
                         "base" to it.figures.base,
                         "vat" to it.figures.vat,
@@ -632,7 +700,10 @@ internal class SaleService(
                         "saleDate" to command.saleDate.toString(),
                         "condition" to command.condition.name,
                         "total" to total,
-                        "discount" to command.discount,
+                        "discount" to discount,
+                        "discountKind" to discountKind,
+                        "associateRate" to associateRate,
+                        "cosignedLines" to priced.count { it.line.priceCosignatureId != null },
                         "base" to baseTotal,
                         "vat" to vatTotal,
                         "lineCount" to priced.size,
@@ -738,6 +809,56 @@ internal class SaleService(
             else -> null
         }
 
+    /**
+     * Step 8 (BR-SAL-023, BR-AUTH-011): uses the proof [id] for [purpose] on [bound] in this sale [saleId], line [lineNo] (0: the
+     * discount). E22: a proof that is not the issuer's (or unknown) answers as a reference not found; used or expired,
+     * `SAL_COSIGNATURE_INVALID`; given for other values, the same, unless only the list price moved since (`SAL_LIST_PRICE_CHANGED`
+     * with the new one, so the page asks again).
+     */
+    private fun use(
+        id: UUID,
+        purpose: String,
+        bound: Map<String, Any?>,
+        session: CurrentSession,
+        saleId: UUID,
+        lineNo: Int,
+    ) {
+        val field = if (lineNo == 0) DISCOUNT_COSIGNATURE_ID else "$LINES[${lineNo - 1}].$PRICE_COSIGNATURE_ID"
+        val where = if (lineNo == 0) mapOf("field" to DISCOUNT) else mapOf("lineNo" to lineNo)
+        try {
+            coSignatures.consume(id, purpose, bound, session.userId, CoSignUse(DOCUMENT_TYPE, saleId, lineNo))
+        } catch (refused: CoSignatureRefused) {
+            when (refused.reason) {
+                CoSignatureRefused.Reason.NOT_FOUND ->
+                    throw ApiException(
+                        GenericErrorCode.VALIDATION_FAILED,
+                        fieldErrors = listOf(FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                    )
+                CoSignatureRefused.Reason.MISMATCH ->
+                    if (lineNo > 0 && listPriceMoved(refused.stored, bound)) {
+                        throw ApiException(
+                            SalErrorCode.SAL_LIST_PRICE_CHANGED,
+                            mapOf("lineNo" to lineNo, "listPrice" to bound[SaleCoSignBounds.LIST_PRICE]),
+                        )
+                    }
+                else -> Unit
+            }
+            throw ApiException(SalErrorCode.SAL_COSIGNATURE_INVALID, mapOf("reason" to refused.reason.name) + where)
+        }
+    }
+
+    /** Whether [stored] (a proof's bound values) differs from [bound] in the list price alone. */
+    private fun listPriceMoved(
+        stored: Map<String, Any?>?,
+        bound: Map<String, Any?>,
+    ): Boolean {
+        if (stored == null) return false
+        val key = SaleCoSignBounds.LIST_PRICE
+
+        fun text(values: Map<String, Any?>) = values.mapValues { it.value?.toString() }
+        return text(stored)[key] != text(bound)[key] && text(stored - key) == text(bound - key)
+    }
+
     private fun roleAccount(role: String): UUID =
         systemAccounts.accountFor(role) ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role)) // E10
 
@@ -763,7 +884,16 @@ internal class SaleService(
         const val ENTRY_TYPE = "VE"
         const val CUSTOMER_ID = "customerId"
         const val DISCOUNT = "discount"
+        const val DISCOUNT_COSIGNATURE_ID = "discountCosignatureId"
+        const val PRICE_COSIGNATURE_ID = "priceCosignatureId"
         const val LINES = "lines"
+        const val DOCUMENT_TYPE = "SALE"
+        const val DISCOUNT_NONE = "NONE"
+        const val DISCOUNT_MANUAL = "MANUAL"
+        const val DISCOUNT_ASSOCIATE = "ASSOCIATE"
+        const val MAX_QUANTITY = 1_000_000_000L
+        const val MAX_UNIT_PRICE = 1_000_000_000_000L
+        const val MAX_TOTAL = 50_000_000_000_000L
         const val BANK_ACCOUNT_ID = "receivedIn.bankAccountId"
         const val CASH_TENDERED = "cashTendered"
         const val CURRENCY = "GTQ"

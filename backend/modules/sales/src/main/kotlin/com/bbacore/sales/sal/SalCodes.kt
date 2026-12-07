@@ -18,6 +18,8 @@ internal enum class SalPermission(
     RECEIPT_READ(SalPermissions.RECEIPT_READ),
     RECEIPT_RETURN(SalPermissions.RECEIPT_RETURN),
     RECEIPT_VOID(SalPermissions.RECEIPT_VOID),
+    PRICE_OVERRIDE_APPROVE(SalPermissions.PRICE_OVERRIDE_APPROVE),
+    PRICE_OVERRIDE_READ(SalPermissions.PRICE_OVERRIDE_READ),
     SALE_APPROVE(SalPermissions.SALE_APPROVE),
     SALE_CREATE(SalPermissions.SALE_CREATE),
     SALE_READ(SalPermissions.SALE_READ),
@@ -35,6 +37,10 @@ internal object SalPermissions {
     const val SALE_READ = "sale.read"
     const val SALE_REVIEW = "sale.review"
     const val SALE_VOID = "sale.void"
+
+    /** Slice 12d (BR-SAL-023): who may co-sign a price off the list or a manual discount (UC-AUTH-015), and see them (UC-SAL-013). */
+    const val PRICE_OVERRIDE_APPROVE = "price_override.approve"
+    const val PRICE_OVERRIDE_READ = "price_override.read"
 
     /**
      * Treasury's code (PERMISSIONS.md, "TRE"): a cash sale received on a bank account needs it (UC-SAL-003 E17, 2026-11-25), and so
@@ -84,6 +90,24 @@ internal enum class SalErrorCode(
 
     /** BR-TAX-004: a sale to the consumer final at or above the limit; `params.limit`, `params.total` (cents). */
     SAL_FINAL_CONSUMER_LIMIT(422),
+
+    /**
+     * BR-SAL-023, BR-AUTH-011 (slice 12d): a co-signature the sale names was used or expired, or was given for other values;
+     * `params.reason` (`USED`, `EXPIRED`, `MISMATCH`) and `params.lineNo`, or `params.field` (`discount`).
+     */
+    SAL_COSIGNATURE_INVALID(422),
+
+    /**
+     * BR-SAL-023, BR-INV-024 (slice 12d): a line's list price moved since its co-signature; `params.lineNo`, `params.listPrice`
+     * (cents, the price now). The page asks the supervisor again.
+     */
+    SAL_LIST_PRICE_CHANGED(409),
+
+    /**
+     * BR-SAL-023 (slice 12d): a line priced off its list price, or a manual discount, without a supervisor's co-signature;
+     * `params.lineNo` and `params.listPrice` (cents), or `params.field` (`discount`).
+     */
+    SAL_PRICE_COSIGNATURE_REQUIRED(422),
 
     /** BR-SAL-009: a posted receipt applies to the sale (7b-2); `params.balance`, `params.total` (cents). */
     SAL_HAS_COLLECTIONS(409),

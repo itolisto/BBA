@@ -40,7 +40,7 @@ internal class JdbcCoSignatures(
                 .sql(
                     """
                     SELECT purpose, requester_id, cosigner_id, reason, created_at, expires_at, used_at IS NOT NULL AS used,
-                           bound = CAST(:bound AS jsonb) AS same
+                           bound = CAST(:bound AS jsonb) AS same, bound::text AS stored
                     FROM co_signature
                     WHERE tenant_id = :tenant AND id = :id
                     FOR UPDATE
@@ -61,6 +61,7 @@ internal class JdbcCoSignatures(
                         rs.getTimestamp("expires_at").toInstant(),
                         rs.getBoolean("used"),
                         rs.getBoolean("same"),
+                        rs.getString("stored"),
                     )
                 }.optional()
                 .orElse(null)
@@ -70,7 +71,11 @@ internal class JdbcCoSignatures(
         // Truncated as the database stores it, so the test below and `co_signature_used_in_life_ck` judge the same instant.
         val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         if (!now.isBefore(row.expiresAt)) throw CoSignatureRefused(Reason.EXPIRED)
-        if (row.purpose != purpose || !row.same) throw CoSignatureRefused(Reason.MISMATCH)
+        // The stored values go back only here, past the requester's check: the caller's own proof (slice 12d stage 3).
+        if (row.purpose != purpose || !row.same) {
+            val stored = mapper.readValue(row.stored, Map::class.java).entries.associate { (key, value) -> key.toString() to value }
+            throw CoSignatureRefused(Reason.MISMATCH, stored)
+        }
         val updated =
             jdbc
                 .sql(
@@ -90,6 +95,25 @@ internal class JdbcCoSignatures(
         return row.signed
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    override fun find(ids: Collection<UUID>): Map<UUID, CoSigned> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT id, cosigner_id, reason, created_at FROM co_signature WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", ids.distinct())
+            .query { rs, _ ->
+                CoSigned(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getObject("cosigner_id", UUID::class.java),
+                    rs.getString("reason"),
+                    rs.getTimestamp("created_at").toInstant(),
+                )
+            }.list()
+            .associateBy { it.id }
+    }
+
     private class Found(
         val purpose: String,
         val requesterId: UUID,
@@ -97,5 +121,6 @@ internal class JdbcCoSignatures(
         val expiresAt: java.time.Instant,
         val used: Boolean,
         val same: Boolean,
+        val stored: String,
     )
 }

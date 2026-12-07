@@ -55,6 +55,9 @@ internal enum class CustomerField(
     CREDIT_LIMIT("creditLimit", "credit_limit", CustomerFieldKind.MONEY, default = 0L, sensitive = true),
     CREDIT_DAYS("creditDays", "credit_days", CustomerFieldKind.DAYS, default = 0L, sensitive = true),
     VAT_EXEMPT("vatExempt", "vat_exempt", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
+
+    /** Slice 12d (BR-SAL-024, BR-CLI-004): the associate discount at the till; never on the consumer final. */
+    ASSOCIATE("associate", "associate", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
     EXEMPTION_DOCUMENT("exemptionDocument", "exemption_document", CustomerFieldKind.TEXT, max = 60, sensitive = true),
     EXEMPTION_VALID_UNTIL("exemptionValidUntil", "exemption_valid_until", CustomerFieldKind.DATE, sensitive = true),
     RECEIVABLES_ACCOUNT(
@@ -148,6 +151,8 @@ internal data class CustomerResponse(
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
+    @field:Schema(description = "Slice 12d (BR-SAL-024): the associate discount at the till; false on the consumer final")
+    val associate: Boolean,
     @field:Schema(description = "Null: the system account of the role applies")
     val receivablesAccount: CustomerAccountRef?,
     val salesAccount: CustomerAccountRef?,
@@ -210,6 +215,8 @@ internal data class CustomerRequest(
     val vatExempt: Boolean?,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
+    @field:Schema(description = "Slice 12d (BR-SAL-024): default false; a sensitive change (BR-CLI-004)")
+    val associate: Boolean?,
     val receivablesAccountId: UUID?,
     val salesAccountId: UUID?,
     val vatDebitAccountId: UUID?,

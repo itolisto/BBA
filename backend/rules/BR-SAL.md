@@ -55,12 +55,12 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 ### BR-SAL-006: Discounts
 | Field | Value |
 |---|---|
-| Statement | A sale discount is one fixed amount for the whole sale, IVA included, from 0 to the subtotal, applied before IVA: it is shared among the lines in proportion to their amounts, each share rounded half up, the difference to the discount on the line with the largest amount (the first of equals), and no line's share above its amount. |
+| Statement | A sale discount is one fixed amount for the whole sale, IVA included, from 0 to the subtotal, applied before IVA, of one kind: none, manual (above 0, with a supervisor's co-signature, BR-SAL-023) or the associate's (computed by the server, BR-SAL-024; no manual discount on top). It is it is shared among the lines in proportion to their amounts, each share rounded half up, the difference to the discount on the line with the largest amount (the first of equals), and no line's share above its amount. |
 | Source | Prototype `registrarVenta29` L7006 (error "supera el subtotal"), wrapper L3870; `pintarTotales` L7004 caps the total at 0 instead (not ported). The sharing among lines designed with increment 7b-1 (2026-11-24), so each line's IVA can be split (BR-SAL-005) and the DTE can carry the discount per item |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (step 5, E2: `OUT_OF_RANGE` on `discount`; TC-SAL-003-04), designed with increment 7b-1, backend built 2026-11-25 |
-| Related / Conflicts | BR-SAL-005. Whether a discount must appear as its own DTE line, or per item, is not researched: to confirm with the certifier (a-11) |
-| Last reviewed | 2026-11-24 |
+| Enforced by | UC-SAL-003 (step 5, E2: `OUT_OF_RANGE` on `discount`; TC-SAL-003-04), designed with increment 7b-1, backend built 2026-11-25; the kind (`discountKind`, `sale_discount_shape_ck`) since slice 12d stage 3 (2026-12-07) |
+| Related / Conflicts | BR-SAL-005, BR-SAL-023, BR-SAL-024. Revised 2026-12-07 with the slice 12d list (one header discount, manual or the associate's). Whether a discount must appear as its own DTE line, or per item, is not researched: to confirm with the certifier (a-11) |
+| Last reviewed | 2026-12-07; 2026-11-24 |
 
 ### BR-SAL-007: IVA-exempt customers
 | Field | Value |
@@ -222,12 +222,22 @@ Final-consumer limit: BR-TAX-004. Legal identity of a DTE: BR-INT-001.
 | Related / Conflicts | BR-SAL-017, BR-SAL-018, BR-SAL-019 (the lines it mirrors), BR-SAL-020 (a returned receipt is not voided), BR-SAL-021 (a return at a date), BR-CLI-005, BR-CLI-009 (a stopped customer owes again after a return, as after a receipt's void), BR-JRN-014, BR-JRN-016 (widened: the return's debit lines copy the receipt's credit lines), BR-APR-007 (widened to the return's void), BR-TRE-013, BR-TRE-015, BR-TRE-016, BR-NUM-001 (type `EG`, shared) |
 | Last reviewed | 2026-11-27 (10a-2 built and committed: Source and Enforced by); 2026-11-27 |
 
+### BR-SAL-023: A price other than the list needs a supervisor
+| Field | Value |
+|---|---|
+| Statement | Every sale line, `PRODUCTO` or `SERVICIO`, on "Nueva factura" and at the till, whose unit price differs from its list price (the price at the sale's branch, BR-INV-024) in either direction carries a co-signature for that line, given by a holder of `price_override.approve` other than the seller, with a reason. A manual header discount above 0 is treated the same, with one co-signature for the sale. The co-signature is bound and consumed as BR-AUTH-011 states (a line's: branch, customer, product, quantity, list price and unit price; the discount's: branch, customer, subtotal and discount), and the sale keeps who authorised each price and the discount, and why. |
+| Source | User decisions c-41 c and c-66 a (2026-12-07); the slice 12d list's decision 4 (service lines included until batch billing, slice 21), approved 2026-12-07. V136 lets the seller type any price (`PRICE67` gates the price list only) |
+| Status | Draft |
+| Enforced by | UC-SAL-003 (step 5, E21, E22, E23; TC-SAL-003-34..37, TC-SAL-003-39), UC-SAL-002 (the authorisations shown), UC-SAL-013 (the list), UC-AUTH-015 (the purposes `PRICE_OVERRIDE`, `SALE_DISCOUNT`); the database (`sale_cosignature_tg`, `V20261207140200__sal_price_cosignature`). Backend built 2026-12-07 (slice 12d stage 3) |
+| Related / Conflicts | BR-SAL-006 (the manual discount), BR-SAL-024 (the associate discount takes none), BR-INV-024 (the list price at the branch), BR-AUTH-010, BR-AUTH-011, BR-APR-002 (the co-signer is not the seller). Meets c-97 a (a quote's prices copied to the sale, slice 15): for T4's list |
+| Last reviewed | 2026-12-07 |
+
 ### BR-SAL-024: The associate discount
 | Field | Value |
 |---|---|
 | Statement | A customer may be an associate (a flag on the customer, never on the consumer final; setting it is a sensitive change, BR-CLI-004). The associate price of a list price is round half up(price × (10 000 − rate) / 10 000), the rate being the company's (basis points, 0 to 5 000; 500 until the company changes it, by a holder of `sale_price.update`). The price list shows it beside the list price (UC-INV-023). At a sale, the associate discount applies only to a sale at the till, a sale counted in a cash session, whose customer is an associate: it is BR-SAL-006's header discount, computed by the server as round half up(subtotal × rate / 10 000), with the rate stored on the sale, shared per line and per DTE line, revenue posted net (as built). A Ventas invoice to an associate outside a cash session gets none, and an associate sale at the till takes no manual discount on top. |
 | Source | User decisions D5 (2026-12-01: the associate flag, a sensitive field; the rate a company parameter, 5 %), c-65 c (2026-12-07: the associate discount only at the till), a-47 a (the discount per DTE line, revenue net); the slice 12d list's decisions 1 (at the till is a sale counted in a cash session) and 3 (no manual discount on top), approved 2026-12-07. V136 `PRICE_LISTS57` L11354 (the rate 5 % hard-coded) and `savings57` L11358 ("AHORRO ASOCIADO · 5%"); V136's member test (`tipoCliente` `ASOCIADO_GENTRAC`, the demo customer L11355) is not ported |
 | Status | Draft |
-| Enforced by | UC-INV-027 (the rate read), UC-INV-028 (the rate changed; E3 `OUT_OF_RANGE`), UC-INV-023 (the associate price shown); the discount at the till is designed with slice 12d stage 3 (UC-SAL-003, revised then). Backend of UC-INV-023, 027, 028 built 2026-12-07 (slice 12d stage 1) |
+| Enforced by | UC-INV-027 (the rate read), UC-INV-028 (the rate changed; E3 `OUT_OF_RANGE`), UC-INV-023 (the associate price shown); UC-SAL-003 (step 5, E2 `NOT_ALLOWED_VALUE` on `discount`; TC-SAL-003-38) and the database (`sale_discount_shape_ck`: the rate stored, the discount computed from it, only on a sale counted in a cash session); UC-SAL-002 (the kind and the rate shown); UC-CLI-003, UC-CLI-004 (the flag; `customer_associate_ck`). Backend of UC-INV-023, 027, 028 built 2026-12-07 (slice 12d stage 1), the sale's side and the flag the same day (stage 3) |
 | Related / Conflicts | BR-SAL-005, BR-SAL-006 (one header discount), BR-INV-024, BR-INV-026 (the associate price is the below-cost test), BR-CLI-004 |
 | Last reviewed | 2026-12-07 |

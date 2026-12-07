@@ -45,12 +45,16 @@ internal sealed interface ReceivedIn {
     ) : ReceivedIn
 }
 
-/** One line of UC-SAL-003's body, numbered by its place. [unitPrice] null takes the tier price (A9). */
+/**
+ * One line of UC-SAL-003's body, numbered by its place. [unitPrice] null takes the list price (A9); [priceCosignatureId] is the
+ * supervisor's co-signature of a price off the list price (BR-SAL-023, slice 12d).
+ */
 internal class SaleLineCommand(
     val productId: UUID,
     val description: String?,
     val quantity: Long,
     val unitPrice: Long?,
+    val priceCosignatureId: UUID? = null,
 )
 
 /** UC-SAL-003's body, parsed. */
@@ -68,6 +72,8 @@ internal class SaleCommand(
     val lines: List<SaleLineCommand>,
     /** 7d (BR-POS-003): the cash the customer handed over, only with [ReceivedIn.Cash]; null when not sent. */
     val cashTendered: Long? = null,
+    /** Slice 12d (BR-SAL-023): the supervisor's co-signature of a manual [discount]. */
+    val discountCosignatureId: UUID? = null,
 )
 
 internal data class SaleCustomerRef(
@@ -166,13 +172,20 @@ internal data class SaleProductRef(
     val active: Boolean,
 )
 
+/** Slice 12d (BR-SAL-023, UC-SAL-002): who co-signed a price off the list or a manual discount, why and when. */
+internal data class SaleAuthorization(
+    val cosigner: SalePerson,
+    val reason: String,
+    val authorizedAt: Instant,
+)
+
 @Schema(description = "One line of a sale (UC-SAL-002)")
 internal data class SaleLineView(
     val lineNo: Int,
     val product: SaleProductRef,
     val description: String?,
     @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Cents: the tier price for the quantity at issue (BR-INV-006)") val listPrice: Long,
+    @field:Schema(description = "Cents: the list price for the quantity at the branch at issue (BR-INV-024)") val listPrice: Long,
     @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents") val amount: Long,
     @field:Schema(description = "Cents: the line's share of the header discount (BR-SAL-006)") val discount: Long,
@@ -180,6 +193,8 @@ internal data class SaleLineView(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents: the value its stock exit took; null for a service or without `stock_cost.read`")
     val cost: Long?,
+    @field:Schema(description = "Slice 12d: the supervisor's co-signature of a price off the list price (BR-SAL-023); else null")
+    val priceAuthorization: SaleAuthorization? = null,
 )
 
 /** UC-SAL-001..004: the sale's shape. `lines` and `voidableUntil` only on a single sale (UC-SAL-002 and the writes). */
@@ -211,6 +226,12 @@ internal data class SaleResponse(
     val currency: String,
     @field:Schema(description = "Cents") val subtotal: Long,
     @field:Schema(description = "Cents") val discount: Long,
+    @field:Schema(
+        description = "Slice 12d (BR-SAL-006): the discount's kind; a sale issued before reads MANUAL with a discount, else NONE",
+        allowableValues = ["NONE", "MANUAL", "ASSOCIATE"],
+    )
+    val discountKind: String,
+    @field:Schema(description = "ASSOCIATE only: the associate rate in basis points (BR-SAL-024)") val associateRate: Int?,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
@@ -234,6 +255,8 @@ internal data class SaleResponse(
     val voidedAt: Instant?,
     @field:Schema(description = "Null for a rejection settled by the worker")
     val voidedBy: SalePerson?,
+    @field:Schema(description = "UC-SAL-002 and the writes only: who co-signed a MANUAL discount (BR-SAL-023)")
+    val discountAuthorization: SaleAuthorization? = null,
     @field:Schema(description = "UC-SAL-002 and the writes only: the lines in order")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val lines: List<SaleLineView>? = null,
@@ -268,7 +291,13 @@ internal data class SaleRequest(
     val receivedIn: ReceivedInRequest?,
     @field:Schema(description = "7d: cents, the cash handed over; only with CASH, at least the total (BR-POS-003)")
     val cashTendered: Long?,
-    @field:Schema(description = "Cents, IVA included; default 0") val discount: Long?,
+    @field:Schema(
+        description =
+            "Cents, IVA included; default 0. Above 0 it needs `discountCosignatureId`; refused on an associate's sale at the till",
+    )
+    val discount: Long?,
+    @field:Schema(description = "Slice 12d: the co-signature (UC-AUTH-015, `SALE_DISCOUNT`) of a manual discount (BR-SAL-023)")
+    val discountCosignatureId: UUID?,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     val notes: String?,
     val lines: List<SaleLineRequest>,
@@ -284,7 +313,10 @@ internal data class SaleLineRequest(
     val productId: UUID,
     val description: String?,
     @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Cents, IVA included; default the tier price (BR-INV-006)") val unitPrice: Long?,
+    @field:Schema(description = "Cents, IVA included; default the list price (BR-INV-024); another needs `priceCosignatureId`")
+    val unitPrice: Long?,
+    @field:Schema(description = "Slice 12d: the co-signature (UC-AUTH-015, `PRICE_OVERRIDE`) of a price off the list (BR-SAL-023)")
+    val priceCosignatureId: UUID?,
 )
 
 internal data class VoidSaleRequest(

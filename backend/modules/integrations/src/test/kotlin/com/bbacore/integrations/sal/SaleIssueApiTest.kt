@@ -17,6 +17,7 @@ class SaleIssueApiTest : SaleTestBase() {
             lines = listOf(line(goods, 120_000, 5_000), line(service, 1_000, 520_000, "Noviembre 2026, puesto 3")),
             customer = customer,
             discount = 20_000,
+            discountProof = discountProof(1_120_000, 20_000, customer),
         )
 
     @Test
@@ -80,7 +81,7 @@ class SaleIssueApiTest : SaleTestBase() {
     fun `TC-SAL-003-04 IVA split, discount sharing and rounding`() {
         val c = company()
         val lines = listOf(c.line(c.service, 1000, 100), c.line(c.service, 1000, 1), c.line(c.service, 1000, 99_999))
-        val discounted = c.issue(c.body(lines, discount = 50)).andExpect(status().isCreated)
+        val discounted = c.issue(c.body(lines, discount = 50, discountProof = c.discountProof(100_100, 50))).andExpect(status().isCreated)
         assertEquals(listOf(0, 0, 50), discounted.read<List<Number>>("$.lines[*].discount").map { it.toInt() })
         // Bases per the formula on each net: round half up(net × 10 000 / 11 200).
         assertEquals(listOf(89, 1, 89_240), discounted.read<List<Number>>("$.lines[*].base").map { it.toInt() })
@@ -92,7 +93,10 @@ class SaleIssueApiTest : SaleTestBase() {
         assertEquals(listOf(89, 1, 89_285), plain.read<List<Number>>("$.lines[*].base").map { it.toInt() })
 
         val exempt = c.customer(validUntil = c.today().plusYears(1))
-        val free = c.issue(c.body(lines, customer = exempt, discount = 50)).andExpect(status().isCreated)
+        val free =
+            c
+                .issue(c.body(lines, customer = exempt, discount = 50, discountProof = c.discountProof(100_100, 50, exempt)))
+                .andExpect(status().isCreated)
         assertEquals(listOf(100, 1, 99_949), free.read<List<Number>>("$.lines[*].base").map { it.toInt() })
         assertEquals(0, free.read<Number>("$.vat").toInt())
         assertEquals(true, free.read<Boolean>("$.vatExempt"))
@@ -315,8 +319,15 @@ class SaleIssueApiTest : SaleTestBase() {
         val c = company()
         c.issue(c.cash(listOf(c.line(c.service, 1_000, 249_999)))).andExpect(status().isCreated)
         c
-            .issue(c.body(listOf(c.line(c.service, 1_000, 250_100)), customer = c.finalConsumer, condition = "CONTADO", discount = 100))
-            .expectError(422, "SAL_FINAL_CONSUMER_LIMIT")
+            .issue(
+                c.body(
+                    listOf(c.line(c.service, 1_000, 250_100)),
+                    customer = c.finalConsumer,
+                    condition = "CONTADO",
+                    discount = 100,
+                    discountProof = c.discountProof(250_100, 100, c.finalConsumer),
+                ),
+            ).expectError(422, "SAL_FINAL_CONSUMER_LIMIT")
             .also {
                 assertEquals(250_000, it.read<Number>("$.params.limit").toInt())
                 assertEquals(250_000, it.read<Number>("$.params.total").toInt())

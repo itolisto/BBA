@@ -42,6 +42,8 @@ data class CustomerTerms(
     val costCenterId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
+    /** Slice 12d (BR-SAL-024): an associate takes the associate discount on a sale at the till. */
+    val associate: Boolean = false,
 )
 
 /**

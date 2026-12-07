@@ -112,6 +112,6 @@ Not adopted yet, from ADR-0006's list of candidates: TOTP MFA for sensitive prof
 | Statement | A co-signature that succeeds leaves a proof the server holds: a random identifier that works once, for 5 minutes, only in a request of the user who asked for it, and only for the purpose and the exact values it was given (the purpose's owner states them). The operation that uses it consumes it in its own transaction, so a rolled-back operation leaves it unused; a used or expired proof, one of another purpose or other values, and one of another user or company are refused. A proof is never a session or a credential. |
 | Source | User decision (Mauricio, 2026-12-07): list 12d (c-66 a) and ADR text C, accepted the same day |
 | Status | Draft |
-| Enforced by | UC-AUTH-015 (step 8) |
-| Related / Conflicts | BR-AUTH-010. ADR-0006 as amended 2026-12-07 (the re-authentication candidate adopted in part) |
+| Enforced by | UC-AUTH-015 (step 8); its consumption by UC-SAL-003 (step 8, E22, E23; TC-SAL-003-36), and who authorised a sale shown by UC-SAL-002 and UC-SAL-013 and the database (`sale_cosignature_tg` reads each proof through `co_signature_use`), slice 12d stage 3 |
+| Related / Conflicts | BR-AUTH-010, BR-SAL-023. ADR-0006 as amended 2026-12-07 (the re-authentication candidate adopted in part) |
 | Last reviewed | 2026-12-07 |

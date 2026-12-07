@@ -279,7 +279,10 @@ internal class Dash(
         id
     }
 
-    /** A credit sale of one service line of [cents] (IVA included) on [date]; its id. */
+    /** Slice 12d: a service per price sold, so each sale is at its list price (BR-SAL-023: another price needs a supervisor). */
+    private val services = mutableMapOf<Long, UUID>()
+
+    /** A credit sale of one service line of [cents] (IVA included) on [date], at the list price of a service of that price; its id. */
     fun sale(
         cents: Long = 11_200,
         date: LocalDate = today(),
@@ -290,7 +293,8 @@ internal class Dash(
                 .post(
                     "/api/v1/sales",
                     """{"customerId":"$customer","saleDate":"$date","branchId":"$branch","condition":"CREDITO",""" +
-                        """"lines":[{"productId":"$service","quantity":1000,"unitPrice":$cents}]}""",
+                        """"lines":[{"productId":"${services.getOrPut(cents) { product("SERVICIO", cents) }}","quantity":1000,""" +
+                        """"unitPrice":$cents}]}""",
                     key(),
                 ).andExpect(status().isCreated)
                 .body(),

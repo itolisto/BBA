@@ -1611,7 +1611,7 @@ The person has no password yet.
 
 **Goal:** A supervisor authorises one operation of another user (the requester) on the requester's own screen, without signing in there.
 
-**Description:** The requester's screen asks the supervisor for their email, their password and a reason (c-66 a: a price other than the list, a manual discount; slice 15 adds its own). The server checks the requester's request first, then the supervisor's credentials and permission under two limits of their own (BR-AUTH-010), and keeps a proof that the requester's next request uses once (BR-AUTH-011). Each operation is a **purpose**, declared by the module that owns it (`auth.api.CoSignPurpose`): it reads the request's `subject`, checks it for the requester, and states the values the proof binds and the permission the co-signer needs. A later purpose is a new declaration, never a new endpoint. Until stage 3 of slice 12d declares `PRICE_OVERRIDE` and `SALE_DISCOUNT` (UC-SAL-003), no purpose exists outside the tests.
+**Description:** The requester's screen asks the supervisor for their email, their password and a reason (c-66 a: a price other than the list, a manual discount; slice 15 adds its own). The server checks the requester's request first, then the supervisor's credentials and permission under two limits of their own (BR-AUTH-010), and keeps a proof that the requester's next request uses once (BR-AUTH-011). Each operation is a **purpose**, declared by the module that owns it (`auth.api.CoSignPurpose`): it reads the request's `subject`, checks it for the requester, and states the values the proof binds and the permission the co-signer needs. A later purpose is a new declaration, never a new endpoint. Since slice 12d stage 3 (built 2026-12-07) `sales` declares `PRICE_OVERRIDE` (subject `branchId`, `customerId`, `productId`, `quantity`, `unitPrice`; bound with the server's `listPrice`, refused at the list price with `NOT_ALLOWED_VALUE` on `subject.unitPrice`) and `SALE_DISCOUNT` (subject `branchId`, `customerId`, `subtotal`, `discount`, the discount below the subtotal), each for `sale.create` and co-signed with `price_override.approve` (BR-SAL-023; UC-SAL-003 consumes them, TC-SAL-003-35..37).
 
 | Field | Value |
 |---|---|
@@ -1733,7 +1733,7 @@ The person has no password yet.
 
 #### Test Cases
 
-The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); stage 3's purposes are tested with UC-SAL-003.
+The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sale's purposes are tested with UC-SAL-003 (TC-SAL-003-35..37, in `integrations`).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -1745,7 +1745,7 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); stage 3
 | TC-AUTH-015-06 | Self | A requester who also holds the co-signer's code | Their own email | `422 AUTH_COSIGN_SELF` | Nothing counted (a right co-signature follows on both limits), nothing audited | api |
 | TC-AUTH-015-07 | The requester may not ask; the body | A requester without the purpose's code; bodies with errors | — | `403 AUTH_FORBIDDEN`; `400 VALIDATION_FAILED`: `reason` `TOO_SHORT`; `purpose` `NOT_ALLOWED_VALUE`; `subject.x` `UNKNOWN_FIELD`; then, the body clean, `subject.amount` `OUT_OF_RANGE` | Nothing counted, nothing audited | api |
 | TC-AUTH-015-08 | Another company | The co-signer is a user of another company only, with the code there | Their email and right password | `422 AUTH_COSIGN_REFUSED` | Reason `NOT_A_USER` | api |
-| TC-AUTH-015-09 | The proof, once | A proof for the requester | By another user, an unknown id, another company's transaction, other values, another purpose; in a transaction rolled back; by the requester (`CoSignatures.consume`); again; a second proof after 5 minutes | `NOT_FOUND` three times, `MISMATCH` twice; the rolled-back use leaves it unused; the requester's use works; then `USED`; then `EXPIRED` | The row's `used_*` set once; the database refuses a second use and any other change | api |
+| TC-AUTH-015-09 | The proof, once | A proof for the requester | By another user, an unknown id, another company's transaction, other values, another purpose; in a transaction rolled back; by the requester (`CoSignatures.consume`); again; a second proof after 5 minutes | `NOT_FOUND` three times, `MISMATCH` twice; the rolled-back use leaves it unused; the requester's use works; then `USED`; then `EXPIRED` | The row's `used_*` set once; the database refuses a second use and any other change; (slice 12d stage 3) `MISMATCH` carries the proof's bound values (`stored`), `NOT_FOUND` none; `CoSignatures.find` answers who co-signed both proofs, used or not, and nothing for an unknown id or in another company | api |
 | TC-AUTH-015-10 | No session, no XSRF header | none; then signed in without the header | `POST /auth/co-signatures` | `401 AUTH_UNAUTHENTICATED`; `403 CSRF_TOKEN_INVALID` | Nothing counted | api |
 
 ## Implementation Status
@@ -1766,7 +1766,7 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); stage 3
 | UC-AUTH-012 | Implemented (backend and web) |
 | UC-AUTH-013 | Implemented (backend and web) |
 | UC-AUTH-014 | Implemented (backend and web) |
-| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2), with a purpose of the tests only; its purposes and the supervisor's dialog come with stages 3 and 4 |
+| UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4 |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 

@@ -260,6 +260,7 @@ internal class SaleController(
                 RECEIVED_IN,
                 CASH_TENDERED,
                 DISCOUNT,
+                DISCOUNT_COSIGNATURE_ID,
                 CURRENCY,
                 NOTES,
                 LINES,
@@ -304,6 +305,11 @@ internal class SaleController(
                 }
             }
         val discount = optionalInteger(body?.get(DISCOUNT), DISCOUNT, 0, MAX_TOTAL, extra) ?: 0L
+        // Slice 12d (BR-SAL-023): a manual discount's co-signature, only with a discount above 0.
+        val discountProof =
+            fields.optionalUuid(DISCOUNT_COSIGNATURE_ID)?.also {
+                if (discount == 0L) extra += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
         body?.get(CURRENCY)?.takeUnless { it.isNull }?.let {
             if (!it.isString || it.stringValue() != SaleService.CURRENCY) {
                 extra += FieldError(CURRENCY, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(SaleService.CURRENCY)))
@@ -317,7 +323,7 @@ internal class SaleController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE)?.also {
+                fields.objects(LINES, MAX_LINES, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, PRICE_COSIGNATURE_ID)?.also {
                     if (it.isEmpty()) {
                         extra +=
                             linesOutOfRange()
@@ -331,13 +337,20 @@ internal class SaleController(
                 val description = line.string(DESCRIPTION, required = false, maxLength = MAX_DESCRIPTION, trim = true, singleLine = true)
                 val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
                 val unitPrice = optionalInteger(raw?.get(index)?.get(UNIT_PRICE), "$path.$UNIT_PRICE", 1, MAX_UNIT_PRICE, extra)
+                // Slice 12d (BR-SAL-023): a price's co-signature, only with a price sent.
+                val proof =
+                    line.optionalUuid(PRICE_COSIGNATURE_ID)?.also {
+                        if (raw?.get(index)?.get(UNIT_PRICE)?.isNull != false) {
+                            extra += FieldError("$path.$PRICE_COSIGNATURE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                        }
+                    }
                 if (quantity != null &&
                     unitPrice != null &&
                     SaleMoney.amountOf(quantity, unitPrice).toLong() !in 1..SaleService.MAX_AMOUNT
                 ) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to SaleService.MAX_AMOUNT))
                 }
-                if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice) else null
+                if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice, proof) else null
             }
         // The discount against the subtotal when every price is sent; the service checks it again with the tier prices (A9).
         val complete = parsed?.takeIf { all -> all.isNotEmpty() && all.all { it?.unitPrice != null } }?.map { checkNotNull(it) }
@@ -368,6 +381,7 @@ internal class SaleController(
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
             cashTendered = cashTendered,
+            discountCosignatureId = discountProof,
         )
     }
 
@@ -498,6 +512,8 @@ internal class SaleController(
         const val KIND = "kind"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val DISCOUNT = "discount"
+        const val DISCOUNT_COSIGNATURE_ID = "discountCosignatureId"
+        const val PRICE_COSIGNATURE_ID = "priceCosignatureId"
         const val CURRENCY = "currency"
         const val NOTES = "notes"
         const val LINES = "lines"
@@ -513,9 +529,9 @@ internal class SaleController(
         const val MAX_DESCRIPTION = 200
         const val MAX_LINES = 50
         const val MAX_UNKNOWN = 20
-        const val MAX_QUANTITY = 1_000_000_000L
-        const val MAX_UNIT_PRICE = 1_000_000_000_000L
-        const val MAX_TOTAL = 50_000_000_000_000L
+        const val MAX_QUANTITY = SaleService.MAX_QUANTITY
+        const val MAX_UNIT_PRICE = SaleService.MAX_UNIT_PRICE
+        const val MAX_TOTAL = SaleService.MAX_TOTAL
         val DATE_FORMAT = Regex("^\\d{4}-\\d{2}-\\d{2}$")
     }
 }

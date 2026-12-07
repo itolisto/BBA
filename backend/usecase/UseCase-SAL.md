@@ -14,6 +14,8 @@ Written 2026-11-24 (roadmap increment 7b-1). The user approved the split and the
 
 **Returned cheques (increment 10a-2, designed 2026-11-27, the user's approved list; built 2026-11-27: backend 078ce6e, web f98a692).** A cheque receipt the bank returned unpaid is marked returned (`DEVUELTO`) rather than voided (UC-SAL-011, BR-SAL-022): a return entry `EG` mirrors the receipt's (credit the bank, debit each sale's own receivables account with its dimensions), dated the return day, optionally from the bank's debit line and matched with it at once; the receipt keeps its number and its entry, so a receipt already reconciled in a closed month is returned too; the sales' balances and the customer's come back, each sale with its due date. `receipt.return` is new (`TESORERIA`, `FIN_GER`, `ADMIN`). The return is voided by another person with `receipt.void` (UC-SAL-012), refused once a sale it reopened was collected again or voided. A returned receipt is not voided (UC-SAL-010 E3) until its return is. The customer is not stopped by it (the receipt's page links to "Bloquear cliente", UC-CLI-008); the fee charged to the customer waits for a-36 and 7c, the bank's fee is a bank movement (UC-TRE-012), and a cheque presented again is a new receipt.
 
+**Prices at sale (slice 12d, the user's approved list of 2026-12-07; stage 3, the sales side, backend built 2026-12-07).** A line's list price is the price at the sale's branch: the product's branch price there, else its tier (BR-INV-024, `inventory.api.Products.salePrices`). A line sold at another price, up or down, a good or a service, and a manual header discount each need a supervisor's co-signature (BR-SAL-023): on the seller's screen a holder of `price_override.approve` types their email, password and a reason, `auth` checks them (UC-AUTH-015, purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT`, which `sales` declares) and answers a proof the sale names; the issue consumes it, bound to the values it was given (BR-AUTH-011). A sale counted in a cash session whose customer is an associate (`customer.associate`, UC-CLI) takes the associate discount, computed by the server at the company's rate and stored with it (BR-SAL-024), and no manual discount on top. The sale's page shows who authorised each price and the discount (UC-SAL-002), and "Cambios de precio" lists them for `price_override.read` (UC-SAL-013). The postings are unchanged: the associate discount is BR-SAL-006's header discount. Each change is marked "12d" in its text.
+
 **What a receipt cannot record yet.** A customer that is an agente de retención (a large taxpayer, a state entity) pays the invoice less the IVA and ISR it withholds, and hands over a withholding certificate. Recording that withheld part (question a-09 for the accountant; BR-TAX-011; the accounts 112020104 and 112020106 of the V41 chart are unused) is not built: a receipt records only the money received, so such a sale **stays partly open** by the withheld amount, and appears in the aging, until customer withholdings are designed.
 
 Not written yet, with where each belongs:
@@ -36,8 +38,8 @@ Not written yet, with where each belongs:
 
 | Table | Scope | Holds |
 |---|---|---|
-| `sale` | tenant, RLS (owner `sales`) | `number` (`VTA-YYYY-NNNNNN`, BR-NUM-002, the year of `sale_date`, unique per tenant, never changes), `customer_id` (a composite foreign key to `customer`), `receiver_nit`, `receiver_name` (the DTE's receiver as issued, frozen: the customer's NIT and legal name, or `CF` and "Consumidor Final"), `sale_date` (BR-SAL-008), `due_date` (`sale_date` plus the customer's credit days at issue on credit, `sale_date` for cash; frozen; BR-SAL-004), `stock_date` (the business date, Guatemala, of the issue; BR-INV-013), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable but the branch, each a composite foreign key to its dimension's table; BR-SAL-016), `condition` (`CONTADO`, `CREDITO`), `bank_account_id` (a cash sale received on a bank account; null otherwise; a composite foreign key to `bank_account`), from 7d `received_in` (`CASH`, `CARD`, `BANK_ACCOUNT`, set exactly on `CONTADO`), `cash_session_id` (the session that counts a `CASH` or `CARD` sale) and `cash_tendered` (cents, only with `CASH`; `UseCase-POS.md`, "Entities"), `debit_account_id` (the account the sale entry debits: the receivables account, the `CASH` role's account or the bank account's ledger account, read at issue; BR-SAL-014), `vat_exempt`, `exemption_document` (the customer's, frozen at issue), `vat_rate_bp` (the rate on `sale_date`, stored whether or not exempt), `currency` (`GTQ`, by a check), `subtotal`, `discount`, `total`, `base_total`, `vat_total`, `goods_base`, `services_base` (cents; the bases of the `PRODUCTO` and `SERVICIO` lines, for the book), `line_count` (1 to 50), `notes` (null or 1 to 500), `status` (`EMITIDA`, `ANULADA`), `fel_status` (`PENDIENTE`, `CERTIFICADO`, `RECHAZADO`, `ANULACION_PENDIENTE`, `ANULADO`; BR-SAL-010), `fel_uuid`, `fel_series`, `fel_number`, `fel_certified_at` (the certifier's authorisation), `fel_reject_code` (the certifier's code of a rejection), `fel_cancel_refusal_code` (the certifier's code when it refused the last cancellation), `fel_cancelled_at`, `entry_id` (the sale entry, a composite foreign key to `journal_entry`, unique), `cost_entry_id` (the cost entry, nullable, unique), `void_reason`, `void_requested_at`, `void_requested_by`, `voided_at`, `voided_by`; standard columns |
-| `sale_line` | tenant, RLS (owner `sales`) | `sale_id`, `line_no` (1 to 50), `product_id` (a composite foreign key to `product`), `product_kind` (`PRODUCTO` or `SERVICIO`, the product's at issue), `description` (null or 1 to 200: a text added to the product's name on the DTE), `quantity` (thousandths, 1 to 1 000 000 000), `list_price` (the product's tier price for the quantity at issue, BR-INV-006), `unit_price` (cents, IVA included, 1 to 1 000 000 000 000), `amount` (a generated column: quantity × unit price / 1000 rounded half up, in `numeric`), `discount` (the line's share of the header discount, BR-SAL-006), `base`, `vat` (cents), `cost` (cents, the value the stock exit took for a `PRODUCTO` line, BR-SAL-015; null for a `SERVICIO`); primary key `(tenant_id, sale_id, line_no)`. Written once with its sale, never updated or deleted (no grants) |
+| `sale` | tenant, RLS (owner `sales`) | `number` (`VTA-YYYY-NNNNNN`, BR-NUM-002, the year of `sale_date`, unique per tenant, never changes), `customer_id` (a composite foreign key to `customer`), `receiver_nit`, `receiver_name` (the DTE's receiver as issued, frozen: the customer's NIT and legal name, or `CF` and "Consumidor Final"), `sale_date` (BR-SAL-008), `due_date` (`sale_date` plus the customer's credit days at issue on credit, `sale_date` for cash; frozen; BR-SAL-004), `stock_date` (the business date, Guatemala, of the issue; BR-INV-013), `branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable but the branch, each a composite foreign key to its dimension's table; BR-SAL-016), `condition` (`CONTADO`, `CREDITO`), `bank_account_id` (a cash sale received on a bank account; null otherwise; a composite foreign key to `bank_account`), from 7d `received_in` (`CASH`, `CARD`, `BANK_ACCOUNT`, set exactly on `CONTADO`), `cash_session_id` (the session that counts a `CASH` or `CARD` sale) and `cash_tendered` (cents, only with `CASH`; `UseCase-POS.md`, "Entities"), `debit_account_id` (the account the sale entry debits: the receivables account, the `CASH` role's account or the bank account's ledger account, read at issue; BR-SAL-014), `vat_exempt`, `exemption_document` (the customer's, frozen at issue), `vat_rate_bp` (the rate on `sale_date`, stored whether or not exempt), `currency` (`GTQ`, by a check), `subtotal`, `discount`, `total`, `base_total`, `vat_total`, `goods_base`, `services_base` (cents; the bases of the `PRODUCTO` and `SERVICIO` lines, for the book), `line_count` (1 to 50), `notes` (null or 1 to 500), `status` (`EMITIDA`, `ANULADA`), `fel_status` (`PENDIENTE`, `CERTIFICADO`, `RECHAZADO`, `ANULACION_PENDIENTE`, `ANULADO`; BR-SAL-010), `fel_uuid`, `fel_series`, `fel_number`, `fel_certified_at` (the certifier's authorisation), `fel_reject_code` (the certifier's code of a rejection), `fel_cancel_refusal_code` (the certifier's code when it refused the last cancellation), `fel_cancelled_at`, `entry_id` (the sale entry, a composite foreign key to `journal_entry`, unique), `cost_entry_id` (the cost entry, nullable, unique), `void_reason`, `void_requested_at`, `void_requested_by`, `voided_at`, `voided_by`; **12d** `discount_kind` (`NONE`, `MANUAL`, `ASSOCIATE`; null on the sales issued before, read as `MANUAL` with a discount above 0, else `NONE`), `associate_rate_bp` (the rate of an `ASSOCIATE` sale, 0 to 5 000), `discount_cosignature_id` (a `MANUAL` discount's co-signature, a composite foreign key to `auth`'s `co_signature`, unique); standard columns |
+| `sale_line` | tenant, RLS (owner `sales`) | `sale_id`, `line_no` (1 to 50), `product_id` (a composite foreign key to `product`), `product_kind` (`PRODUCTO` or `SERVICIO`, the product's at issue), `description` (null or 1 to 200: a text added to the product's name on the DTE), `quantity` (thousandths, 1 to 1 000 000 000), `list_price` (the product's tier price for the quantity at issue, BR-INV-006; since slice 12d its price at the sale's branch, BR-INV-024), **12d** `price_cosignature_id` (the co-signature of a line whose unit price differs from its list price, else null; a composite foreign key to `co_signature`, unique), `unit_price` (cents, IVA included, 1 to 1 000 000 000 000), `amount` (a generated column: quantity × unit price / 1000 rounded half up, in `numeric`), `discount` (the line's share of the header discount, BR-SAL-006), `base`, `vat` (cents), `cost` (cents, the value the stock exit took for a `PRODUCTO` line, BR-SAL-015; null for a `SERVICIO`); primary key `(tenant_id, sale_id, line_no)`. Written once with its sale, never updated or deleted (no grants) |
 | `customer_balance` | tenant, RLS (owner `sales`); **stored counter C-005** | `customer_id`, `balance` (cents, 0 or more); primary key `(tenant_id, customer_id)`. The application role may only read it; a `SECURITY DEFINER` trigger on `sale` writes it (insert of a `CREDITO` sale: + total; a `CREDITO` sale to `ANULADA`: − total; 7b-2, designed: the same function on `receipt`, its insert − amount, its void + amount), creating the row on a customer's first credit sale. It is the customer's receivables balance for the credit limit (BR-SAL-004), the stop check (BR-CLI-009) and the customer screens (UC-CLI-001, UC-CLI-002); BR-CLI-005 |
 | `sale_fel_outbox` | tenant, RLS (owner `sales`) | One pending request to the certifier per sale and action: `sale_id`, `action` (`CERTIFY`, `CANCEL`), `attempts`, `next_attempt_at`, `claimed_until`, `last_error` (a code: `UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR`, and, as built, `RECORD_FAILED`: the certifier answered but its answer could not be recorded), `created_at`, `done_at`; unique `(tenant_id, sale_id, action) WHERE done_at IS NULL`. A queue row (no `version` or `updated_*`, as `outgoing_email`), kept 90 days after `done_at`, then purged by `SaleFelWorker` itself (once a day, in each company's transaction; `auth`'s nightly purge cannot reach a `sales` table) |
 | `receipt` | tenant, RLS (owner `sales`); designed and built with increment 7b-2 (2026-11-25) | `number` (`REC-YYYY-NNNNNN`, BR-NUM-002, the year of `receipt_date`, unique per tenant, never changes, kept by a voided receipt), `customer_id` (a composite foreign key to `customer`), `receipt_date` (not before 2026-01-01), `form` (`EFECTIVO`, `TRANSFERENCIA`, `DEPOSITO`, `CHEQUE`; BR-SAL-018), `bank_account_id` (a composite foreign key to `bank_account`; set exactly when `form` is not `EFECTIVO`), `debit_account_id` (a composite foreign key to `account`: the account the entry debits, read at recording: the `CASH` role's account, or the bank account's ledger account; BR-SAL-019), `reference` (null or 1 to 40 of `[A-Za-z0-9-/ ]`, trimmed; required unless `EFECTIVO`), `currency` (`GTQ`, by a check), `amount` (cents, the sum of the applications, 1 to 1 000 000 000 000), `application_count` (1 to 50), `notes` (null or 1 to 500), `status` (`CONTABILIZADO`, `ANULADO`; since 10a-2 (built 2026-11-27) `DEVUELTO`, a cheque the bank returned, set exactly while a `REGISTRADA` return names it, BR-SAL-022), `entry_id` (a composite foreign key to `journal_entry`, unique), `void_reason`, `voided_at`, `voided_by`, from 7d `cash_session_id` (set exactly on an `EFECTIVO` receipt; `UseCase-POS.md`); standard columns |
@@ -53,7 +55,8 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
   - `saleReturn(document, date)` gives the stock back with an `ANULACION_VENTA` movement (an inflow) per `VENTA`, of its quantity and of the value it took, dated the void's business date (BR-INV-013).
   - Both lock the products `FOR NO KEY UPDATE` in id order first.
   - The inventory's migration `inv_sale_kinds` adds the two kinds and the document type `SALE`, with their direction and value checks. The trigger values an `ANULACION_VENTA` at the `VENTA` it mirrors; the application cannot choose it.
-- **`inventory.api.Products`**: `find` (a product's kind and active flag). The new `tierPrices(quantities)` answers the unit price of the tier each quantity reaches (BR-INV-006), for the default price and `list_price`.
+- **`inventory.api.Products`**: `find` (a product's kind and active flag). The new `tierPrices(quantities)` answered the unit price of the tier each quantity reaches (BR-INV-006), for the default price and `list_price`; since slice 12d `salePrices(branch, quantities)` answers the list price at the branch (the branch's price, else the tier, BR-INV-024) and the company's associate rate (BR-SAL-024).
+- **`auth.api`** (12d): `CoSignPurpose`, implemented here twice (`SalePriceOverride`, `PRICE_OVERRIDE`; `SaleDiscountCoSign`, `SALE_DISCOUNT`): the requester's code `sale.create`, the subject's fields and its check, the bound values and the co-signer's code `price_override.approve`; `CoSignatures.consume` uses a proof in the issue's transaction, and `find` reads who authorised the sale's proofs (UC-SAL-002, UC-SAL-013).
 - **`partners.api`**:
   - `Customers` (new): `find(ids)` for the lists. `lock(id)` gives the customer with its terms (status, the consumer-final flag, NIT, legal name, credit enabled, limit and days, exemption with its document and validity, its own accounts, its default dimensions), with the row `FOR NO KEY UPDATE`. `share(id)` gives the same read `FOR SHARE`, for a cash sale.
   - `CustomerAccounts` (new, the check BR-CLI-012 published from `partners.common.RoleSiblingAccounts`, as `SupplierAccounts`): whether an account may be a customer's own `RECEIVABLES`, `SALES` or `VAT_DEBIT` account, asked again at the posting.
@@ -116,6 +119,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
   - `AFTER INSERT` of a `CREDITO` sale adds its total, and `AFTER UPDATE OF status` of a `CREDITO` sale to `ANULADA` subtracts it.
   - It writes by delta on the customer's row, under the customer's lock that every credit writer takes first, and `balance >= 0` by a check.
   - It is reconciled by `customer_balance_drift()` (the bound tenant's customers whose stored balance differs from the sum of their live credit sales), register row C-005 in `db/COUNTERS.md`.
+- **12d, the co-signatures** (`V20261207140200__sal_price_cosignature`): `sale_discount_shape_ck` keeps the kind, the rate and the proof together (a `MANUAL` discount above 0 with its proof; an `ASSOCIATE` one with its rate, on a sale counted in a cash session, of round half up(subtotal × rate / 10 000)); `sale_line_price_cosignature_ck` refuses a proof on a line at its list price; the deferred `sale_cosignature_tg` (`AFTER INSERT` on `sale`, so the sales issued before are never re-checked) proves through `auth`'s `co_signature_use` that each line off its list price and a manual discount name a proof of the right purpose, used by this sale for that line (0 for the discount), asked by the sale's author, signed by someone else and bound to the sale's own values; each proof is named once (two unique partial indexes).
 - **The outbox**: a `PENDIENTE` sale has an open `CERTIFY` row, and an `ANULACION_PENDIENTE` one an open `CANCEL` row (a deferred check on `sale`). A row is `done` only once its sale left that state.
 
 **Lock order** (the same for every writer of a sale; the partners' rule below):
@@ -126,6 +130,7 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
   - 2b. **Slice 12a stage 2b** (2026-12-02): the service products the sale names, `FOR SHARE` in id order (`inventory.api.Products.shareServices`), right after their plain read, so a service's kind cannot change before the commit (BR-INV-010); the goods are not shared first but locked at step 6, since two sales sharing a good would each wait to upgrade the share. A kind change (UC-INV-005) locks one product `FOR UPDATE` and nothing else, so no cycle.
   - 2a. **7d** (built 2026-11-26): for a cash sale in Caja or by card, the issuer's open cash session at the branch, `FOR SHARE` (`UseCase-POS.md`, "Lock order": why no cycle).
   3. The bank account, for a cash sale received on one: `FOR NO KEY UPDATE` through `markUsed` on its first movement, else `FOR SHARE`.
+  - 3a. **12d**: the co-signatures the sale names, the discount's then the lines' in line order, each `FOR UPDATE` by `CoSignatures.consume`, which marks it used. Nothing else locks a proof but its own creation, so no cycle.
   4. The `VTA` counter.
   5. `Postings.post(MAIN)`: the accounts and dimensions shared, the period shared, the `VE` counter.
   6. `StockEntries.saleOut`: the products in id order.
@@ -270,6 +275,8 @@ What the returns read and write in other modules, through their `api` only (no n
 | Returns recorder | Records that the bank returned a cheque (`receipt.return`, new with increment 10a-2, built 2026-11-27): `TESORERIA`, `FIN_GER` (and `ADMIN`); from the bank's statement line also `bank.read` and `bank.reconcile` (`TESORERIA`, `ADMIN`) |
 | Collector | Records receipts (`receipt.create`, new with increment 7b-2): profiles `TESORERIA` and `CONTADOR` (and `ADMIN`); a bank form needs `bank.read` too, which `CONTADOR` does not hold, so the accountant records cash receipts only (UC-SAL-009 E4) |
 | Receipts reader | Sees receipts (`receipt.read`, new with increment 7b-2): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`; not the sales profiles, which see each sale's balance only |
+| Price-change reader | Sees the prices sold off the list and the manual discounts with who authorised them (`price_override.read`, new with slice 12d): `FIN_GER`, `AUDITOR`, `COM_GER`, `ADMIN` |
+| Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `COM_GER` (until slice 15), `ADMIN`; never their own sale |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
 
 The administrator holds every permission. Issuing and voiding are split by profile, as for supplier invoices: `VENTAS_AUX` and `CONTADOR` issue and cannot void; `FIN_GER` voids and cannot issue. An `ADMIN` may do both. `sale.review` and `sale.approve` keep their grants (`VENTAS_REV`, `COM_GER`) and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). Receipts are split the same way (the user's decision, 2026-11-25): `TESORERIA` and `CONTADOR` record and cannot void; `FIN_GER` voids and cannot record; an `ADMIN` may do both. A receipt needs no approval.
@@ -467,7 +474,7 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SAL-001 | List sales | `GET /api/v1/sales` | `sale.read` | BR-SAL-010, BR-SAL-017, BR-APR-005 |
-| UC-SAL-002 | See a sale | `GET /api/v1/sales/{id}` | `sale.read` | BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-APR-005 |
+| UC-SAL-002 | See a sale | `GET /api/v1/sales/{id}` | `sale.read` | BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-APR-005 |
 | UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005 |
 
 ### Receipts reader Use Cases
@@ -482,6 +489,12 @@ The modal is unreachable in the final UI: the customer list's row actions are "V
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SAL-005 | Sales book of a month | `GET /api/v1/reports/sales-book` | `report.read` | BR-REP-002, BR-INT-001, BR-SAL-011, BR-APR-005 |
+
+### Price-change reader Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-013 | List the price changes at sale (12d) | `GET /api/v1/sale-price-changes` | `price_override.read` | BR-SAL-023, BR-AUTH-011, BR-APR-005 |
 
 ---
 
@@ -651,7 +664,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Goal:** The user reads a sale, its lines with the IVA split, its DTE, its entries and what happened to it.
 
-**Description:** Returns the sale with its lines, totals, balance and due date, its FEL data, its entries (numbers and states) and, once reversed, the reversals, the reason and who voided it. The page shows the header, the receiver and the DTE (authorisation, series, number, certification date), and the lines: Producto, Descripción, Cantidad, Precio unitario, Importe, Descuento, Base, IVA, and Costo with `stock_cost.read`. Then the totals (Subtotal, Descuento, Base, IVA, Total; "Bienes" and "Servicios" under the base) and "Saldo" and "Vence" on credit. It links to each entry (with `journal.read`, UC-JRN-003) and to the customer (with `customer.read`, UC-CLI-002). "Anular venta" is offered for a user with `sale.void` while the sale is `CERTIFICADO` and today is within its cancellation window (UC-SAL-004). **7b-2** (designed and built 2026-11-25): "Saldo" is the total less the sale's receipts (BR-SAL-017), "Pagada" when it is 0; for a user with `receipt.read`, a section "Cobros" lists the receipts applied to the sale (Número, Fecha, Forma, Referencia, Monto aplicado, Estado; each a link to UC-SAL-008; "Sin cobros." when none), and "Registrar cobro" opens `/ventas/cobros/nuevo?cliente={customerId}&venta={id}` with this sale's balance prefilled for a user with `receipt.create` while it is `CERTIFICADO` with a balance; "Anular venta" is disabled with "Tiene cobros aplicados: anúlelos primero." while a posted receipt applies (UC-SAL-004 E6). Its test cases are UC-SAL-009's (TC-SAL-009-01, TC-SAL-009-21).
+**Description:** Returns the sale with its lines, totals, balance and due date, its FEL data, its entries (numbers and states) and, once reversed, the reversals, the reason and who voided it. The page shows the header, the receiver and the DTE (authorisation, series, number, certification date), and the lines: Producto, Descripción, Cantidad, Precio unitario, Importe, Descuento, Base, IVA, and Costo with `stock_cost.read`. Then the totals (Subtotal, Descuento, Base, IVA, Total; "Bienes" and "Servicios" under the base) and "Saldo" and "Vence" on credit. It links to each entry (with `journal.read`, UC-JRN-003) and to the customer (with `customer.read`, UC-CLI-002). "Anular venta" is offered for a user with `sale.void` while the sale is `CERTIFICADO` and today is within its cancellation window (UC-SAL-004). **7b-2** (designed and built 2026-11-25): "Saldo" is the total less the sale's receipts (BR-SAL-017), "Pagada" when it is 0; for a user with `receipt.read`, a section "Cobros" lists the receipts applied to the sale (Número, Fecha, Forma, Referencia, Monto aplicado, Estado; each a link to UC-SAL-008; "Sin cobros." when none), and "Registrar cobro" opens `/ventas/cobros/nuevo?cliente={customerId}&venta={id}` with this sale's balance prefilled for a user with `receipt.create` while it is `CERTIFICADO` with a balance; "Anular venta" is disabled with "Tiene cobros aplicados: anúlelos primero." while a posted receipt applies (UC-SAL-004 E6). Its test cases are UC-SAL-009's (TC-SAL-009-01, TC-SAL-009-21). **12d** (built 2026-12-07, stage 3): a line sold off its list price shows its list price beside the unit price and "Autorizado por {supervisor}" with the reason and the time (`priceAuthorization`), and a discount its kind ("Descuento de asociado" with the rate, or "Descuento autorizado por {supervisor}" with the reason, `discountAuthorization`); the supervisor's name is read through `auth.api.CoSignatures.find` and `ActorDirectory`.
 
 | Field | Value |
 |---|---|
@@ -662,7 +675,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-APR-005
+**Rules:** BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-APR-005
 
 **Prototype:** `verVenta` L3115. Deliberate differences: the parity table "Facturación y Ventas".
 
@@ -709,7 +722,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 #### API Endpoint
 
-`GET /api/v1/sales/{id}`: synchronous. Answers the sale's shape plus `lines` and `voidableUntil`, and from 7b-2 `receipts` (`null` without `receipt.read`). `ETag` is the version (a receipt does not change the sale's version: the sale's row is not written).
+`GET /api/v1/sales/{id}`: synchronous. Answers the sale's shape plus `lines` and `voidableUntil`, and from 7b-2 `receipts` (`null` without `receipt.read`); 12d: `discountKind`, `associateRate`, `discountAuthorization` and each line's `priceAuthorization` (`{ cosigner { id, name }, reason, authorizedAt }` or `null`; the list, UC-SAL-001, carries `discountKind` and `associateRate`, its authorisations `null`). `ETag` is the version (a receipt does not change the sale's version: the sale's row is not written).
 
 **Sample Response** `200`, `ETag: "2"`, the lines only
 
@@ -733,6 +746,7 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 | TC-SAL-002-02 | Body with lines and entries | A certified credit sale of two lines, one `PRODUCTO` | `GET /sales/{id}` as the accountant (`stock_cost.read`), then as a seller (no `stock_cost.read`) | `200`, `ETag` | Lines in order with `amount`, `discount`, `base`, `vat`, `listPrice`; `cost` set for the product line, then `null`; `entry` and `costEntry` `POSTED`; `voidableUntil` the last day of next month; `issuedBy` the issuer's name | api |
 | TC-SAL-002-03 | A rejected and a voided sale | A sale rejected by the simulated certifier; a voided sale | `GET` each | `200` | `ANULADA`/`RECHAZADO` with `fel.rejectCode`, `balance` 0, both entries `VOIDED` with reversals, `voidedBy` `null`; `ANULADA`/`ANULADO` with `voidReason`, `voidedBy`, `fel.cancelledAt`; `voidableUntil` `null` | api |
 | TC-SAL-002-05 | The bank account only for `bank.read` (2026-11-25) | A cash sale received on a bank account; the accountant (`bank.read`) and the auditor (`sale.read` only) | `GET /sales/{id}` and `GET /sales` as each | `200` each | The accountant's answers name `receivedIn.bankAccount` (id and name), the auditor's carry `receivedIn.kind` `BANK_ACCOUNT` and no `bankAccount` key, on the page and in the list | api |
+| TC-SAL-002-06 | Who authorised the prices and the discount (12d; with TC-SAL-003-35, in `integrations`) | A sale with two lines off their list prices and a manual discount, each co-signed | `GET /sales/{id}` | `200` | Each line's and the discount's authorisation with the supervisor (not the seller), the reason and the time | api |
 | TC-SAL-002-04 | Not found, tenant isolation, no permission | A sale of tenant A; a user without `sale.read` | `GET` it as a user of B; a random id; `abc`; as the user without the permission | `404 RESOURCE_NOT_FOUND` three times; `403 AUTH_FORBIDDEN` with `sale.read` | | api |
 
 ### UC-SAL-003: Issue a sale invoice
@@ -789,6 +803,8 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 
 **Revision 12a-2 (designed 2026-12-03, review 4k; built 2026-12-03, stage 2):** each line's product must be available for sale (BR-INV-017), at the counter too: checked at step 5 and again under the lock the sale takes on it, a service's at step 4 (`Products.shareServices`) and a good's at step 10 (`StockEntries.saleOut`), E20. The issue page and the counter offer only products for sale (UC-INV-001's `sellable=true`).
 
+**Revision 12d (the user's approved list of 2026-12-07; built 2026-12-07, stage 3; BR-SAL-023, BR-SAL-024, BR-SAL-006 as revised, BR-AUTH-011):** each line's list price is its price at the sale's branch (`Products.salePrices`, BR-INV-024), and its unit price when none is sent (A9). A line whose unit price differs from it names a supervisor's co-signature (`lines[n].priceCosignatureId`), and a manual discount above 0 names one for the sale (`discountCosignatureId`), each asked by the seller through UC-AUTH-015 just before; without one E21, and a proof not usable E22 or E23. The proofs are consumed at step 8, before the number is taken, and come back unused if the transaction rolls back. A sale counted in a cash session (Caja, or card with the issuer's session) whose customer is an associate takes the associate discount at the company's rate (A12). `discountKind` (`NONE`, `MANUAL`, `ASSOCIATE`) and `associateRate` are stored and answered; the audit `sale.issue` gains `discountKind`, `associateRate` and `cosignedLines`. No posting changes. The below-cost warning is not a sale's (BR-INV-026: only when a price is set).
+
 **Lock order:** as "Entities", "Lock order", "Issue".
 
 #### Main Success Scenario (Basic Flow)
@@ -799,10 +815,10 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 | 2 | Web | Sends `POST /api/v1/sales` with the body and an `Idempotency-Key` |
 | 3 | System | Checks a certifier is configured (E4); validates the body (types, limits, codes, unknown fields refused; the sale date not after today in Guatemala, not before 2026-01-01, not before today less `SalesParameters.dteEmissionBackDays`, BR-SAL-008; the discount at most the subtotal, BR-SAL-006) |
 | 4 | System | In one transaction: locks the customer (`Customers.lock` on credit, `Customers.share` for cash) before inserting anything that references it. Checks it is the company's and `ACTIVO` (BR-CLI-001; the consumer final always is, BR-CLI-007). On credit: credit enabled (E6). With an exemption: its validity on or after the sale date (E8). Sets the receiver (the customer's NIT and legal name, or `CF` and "Consumidor Final") |
-| 5 | System | Reads the branch, the cost centre, the business line and the project `FOR SHARE` (active values of the company). Checks each line's product is active (BR-INV-010). Takes the tier price of each line (`Products.tierPrices`, BR-INV-006) as its `listPrice`, and as its unit price when none was sent. Reads the IVA rate of the sale date (`TaxRates.vatRateBp`, BR-TAX-001) and computes each line's amount, discount, base and IVA and the totals (BR-SAL-005, BR-SAL-006). **7d:** for a cash sale in Caja or by card, reads the issuer's open cash session at the branch `FOR SHARE` (`cash_session_open_key`), else E18 (BR-POS-004); with `cashTendered`, checks it is at least the total (E2) |
+| 5 | System | Reads the branch, the cost centre, the business line and the project `FOR SHARE` (active values of the company). Checks each line's product is active (BR-INV-010). Takes the tier price of each line (`Products.tierPrices`, BR-INV-006) as its `listPrice`, and as its unit price when none was sent (12d: the price at the branch, `Products.salePrices`, BR-INV-024; then each line off its list price needs its co-signature and a manual discount its own, E21; a sale counted in a cash session to an associate takes the associate discount, A12). Reads the IVA rate of the sale date (`TaxRates.vatRateBp`, BR-TAX-001) and computes each line's amount, discount, base and IVA and the totals (BR-SAL-005, BR-SAL-006). **7d:** for a cash sale in Caja or by card, reads the issuer's open cash session at the branch `FOR SHARE` (`cash_session_open_key`), else E18 (BR-POS-004); with `cashTendered`, checks it is at least the total (E2) |
 | 6 | System | For the consumer final, checks the total is below `SalesParameters.finalConsumerLimit(saleDate)` (E9, BR-TAX-004). On credit, checks the customer's stored balance (`customer_balance`, read under its lock; pending sales count, BR-SAL-011) plus the total is not above its credit limit (E7, BR-SAL-004), and sets the due date to the sale date plus its credit days. For cash the due date is the sale date |
 | 7 | System | Resolves the accounts (BR-SAL-014, BR-SAL-015):<br>- the debit: on credit the customer's own receivables account or else the `RECEIVABLES` role's; for cash the bank account's ledger account (read, then locked as "Lock order" says, active and in GTQ, BR-TRE-008), (7d) by card the `CARD_RECEIVABLES` role's (BR-POS-003), or else the `CASH` role's;<br>- the sales credit: the customer's own sales account or else the `SALES` role's (from slice 12b: else the line's item's, before the role's);<br>- the IVA credit: the customer's own IVA debit account (only the role's own, BR-CLI-012) or else the `VAT_DEBIT` role's, when the IVA is above 0;<br>- with a product line, the `COST_OF_SALES` and `INVENTORY` roles' (`SystemAccounts.accountFor`).<br>Tests the customer's own accounts the posting uses against BR-CLI-012 (`partners.api.CustomerAccounts`), the IVA debit one first (E11) |
-| 8 | System | Sets the stock date (today's business date in Guatemala, BR-INV-013); takes the next `VTA` number of the sale date's year (`NumberSequences.next`) |
+| 8 | System | **12d:** consumes the co-signatures the sale names (`CoSignatures.consume`, the discount's as line 0, then each line's): each locked, checked unused, unexpired, asked by this user, of its purpose and bound to the sale's values (E22, E23), and marked used by the sale. Sets the stock date (today's business date in Guatemala, BR-INV-013); takes the next `VTA` number of the sale date's year (`NumberSequences.next`) |
 | 9 | System | Posts the sale entry through `Postings.post` with UC-JRN-001's checks: accounts posting and active; the dimensions each line requires and their state; the period of the sale date open, under a shared lock; the next `VE` number of the year (BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-PER-004, BR-NUM-001). The entry:<br>- dated the sale date; `reference` the VTA number; `concept` "Venta {VTA} · {receiver's name}", plus " · Cliente exento IVA" when exempt, cut at 200 characters;<br>- line 1 the debit of the total (for a card sale described "Cobro tarjeta pendiente de liquidación", as the prototype, since the fix round of 10a, 2026-11-27; no description for the other forms);<br>- then the credits of each sale line's base, in line order (description: the product's name); a line whose base is 0 (its net taken whole by the discount) gives no credit line;<br>- then the IVA credit, when above 0;<br>- every line carries the sale's branch, cost centre, business line and project, and nothing is filled in by the server (BR-DIM-002) |
 | 10 | System | With `PRODUCTO` lines, takes their stock out through `StockEntries.saleOut`: a `VENTA` movement per line in product id order, at the branch, dated the stock date, with the document `SALE`, the sale's id and number. Each line's value is the average cost the trigger computes (BR-INV-001), and is answered as the line's `cost` |
 | 11 | System | When some cost is above 0, posts the cost entry through `Postings.post`, purpose `COST`, dated the sale date, `reference` the VTA number, `concept` "Costo de venta {VTA}". One debit to the `COST_OF_SALES` role's account per product line with a cost above 0, then one credit of their sum to the `INVENTORY` role's account, each with the sale's dimensions (BR-SAL-015). From slice 12b: per product line with a cost above 0, in line order, a debit to its item's cost account and a credit to its product's fixed inventory account, with the item's business line when it has one |
@@ -826,7 +842,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Every field error comes in one answer:<br>- `REQUIRED`: `customerId`, `saleDate`, `branchId`, `condition`, `lines`; `lines[n].productId`, `lines[n].quantity`.<br>- `INVALID_FORMAT`: a date or a UUID.<br>- `TOO_LONG`: `notes` over 500, a description over 200.<br>- `OUT_OF_RANGE`: `saleDate` after today with `params.max`, or before 2026-01-01 or the certifier's tolerance with `params.min`; `lines` empty or over 50; a `quantity` below 1 or above its limit; a `unitPrice` below 1 or above its limit (also a tier price of 0 taken by A9, with `params.min` 1); a line whose amount rounds to 0; `discount` below 0, or above the subtotal with `params.max`; a line whose amount is above 1 000 000 000 000 cents; a total of 0 on `lines`.<br>- `NOT_ALLOWED_VALUE`: `condition` outside the two; `receivedIn` on a credit sale; `currency` other than `GTQ`; 7d: `receivedIn.kind` outside `CASH`, `CARD`, `BANK_ACCOUNT`; `cashTendered` on a credit sale or with a kind other than `CASH`.
+| 1 | System | Every field error comes in one answer:<br>- `REQUIRED`: `customerId`, `saleDate`, `branchId`, `condition`, `lines`; `lines[n].productId`, `lines[n].quantity`.<br>- `INVALID_FORMAT`: a date or a UUID.<br>- `TOO_LONG`: `notes` over 500, a description over 200.<br>- `OUT_OF_RANGE`: `saleDate` after today with `params.max`, or before 2026-01-01 or the certifier's tolerance with `params.min`; `lines` empty or over 50; a `quantity` below 1 or above its limit; a `unitPrice` below 1 or above its limit (also a tier price of 0 taken by A9, with `params.min` 1); a line whose amount rounds to 0; `discount` below 0, or above the subtotal with `params.max`; a line whose amount is above 1 000 000 000 000 cents; a total of 0 on `lines`.<br>- `NOT_ALLOWED_VALUE`: `condition` outside the two; `receivedIn` on a credit sale; `currency` other than `GTQ`; 7d: `receivedIn.kind` outside `CASH`, `CARD`, `BANK_ACCOUNT`; `cashTendered` on a credit sale or with a kind other than `CASH`; 12d: `discountCosignatureId` without a discount, `lines[n].priceCosignatureId` without a `unitPrice` or on a line at its list price (step 5); on an associate sale at the till (A12), `discount` above 0 or `discountCosignatureId` (BR-SAL-024).
 - 7d: `OUT_OF_RANGE` on `cashTendered` below the total (`params.min` the total) or above 1 000 000 000 000.<br>- `UNKNOWN_FIELD`: `number`, `status`, `felStatus`, `total`, `base`, `vat`, `amount`, `dueDate`, `stockDate`, `lineNo`, `listPrice`, `cost`, or an unknown field |
 | 2 | Web | Shows each error under its field and line; the page refuses a discount above the subtotal before sending |
 
@@ -951,6 +967,27 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | A line names a product that is not available for sale, at step 5 or, turned off between the read and the lock, under `Products.shareServices` (a service, step 4) or `StockEntries.saleOut` (a good, step 10): `422` with `params.product` (its code) and, at step 5, `params.lineNo` (the first such line; under a lock the first in product id order, without a line); nothing is saved (at step 10 the transaction rolls back, the number with it). A void or a rejection of a sale already issued returns its stock whatever the flag (UC-SAL-004) |
 
+**E21: A price off the list or a manual discount without a co-signature** (at Step 5) `SAL_PRICE_COSIGNATURE_REQUIRED` (BR-SAL-023), 12d
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The first line whose unit price differs from its list price and names no co-signature: `422` with `params.lineNo` and `params.listPrice` (the price at the branch); else a manual discount above 0 without one: `422` with `params.field` `discount`. Nothing saved |
+| 2 | Web | The page asks for the supervisor's authorisation before sending (the modal "Autorización del supervisor", UC-AUTH-015), so this answer means the list price changed under it or the page was bypassed |
+
+**E22: A co-signature that cannot be used** (at Step 8) `SAL_COSIGNATURE_INVALID` (BR-SAL-023, BR-AUTH-011), 12d
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A proof already used (`USED`), older than 5 minutes (`EXPIRED`), or given for another purpose or other values (`MISMATCH`: another product, quantity, price, customer, branch, subtotal or discount): `422` with `params.reason` and `params.lineNo` (or `params.field` `discount`). A proof of another user, of another company or none at all answers `400 VALIDATION_FAILED` with `REFERENCE_NOT_FOUND` on `lines[n].priceCosignatureId` or `discountCosignatureId` instead (BR-AUTH-011: never tells it exists). The transaction rolls back, so a proof consumed earlier in it is unused again |
+| 2 | Web | "La autorización del supervisor ya no es válida": the line's authorisation is cleared and the modal opens again |
+
+**E23: The list price moved since the co-signature** (at Step 8) `SAL_LIST_PRICE_CHANGED` (BR-SAL-023, BR-INV-024), 12d
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line's proof matches the line in everything but the list price, which a holder of `sale_price.update` changed at the branch since: `409` with `params.lineNo` and `params.listPrice` (the price now). Rolls back |
+| 2 | Web | Shows the new list price on the line and asks the supervisor again |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1025,6 +1062,13 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 2 | Web | Sends this use case's body with `receivedIn` `{ "kind": "CASH" }` and `cashTendered`, `{ "kind": "CARD" }`, or `{ "kind": "BANK_ACCOUNT", … }` |
 | 3 | System | A `CASH` or `CARD` sale is stored with the session (step 5). A `CARD` sale debits the `CARD_RECEIVABLES` role's account, pending its settlement by the card processor (UC-TRE-015, built with increment 10a); it is counted in the session's card total, not in its expected cash. The answer carries `cashSession`, `cashTendered` and `change` |
 
+**A12: An associate at the till** (at Step 5) (BR-SAL-024, BR-SAL-006), 12d
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Sells to a customer marked "Asociado" in Caja or by card; the counter shows "Ahorro asociado" with the rate |
+| 2 | System | The sale is counted in the issuer's cash session and its customer is an associate: the header discount is round half up(subtotal × rate / 10 000) at the company's rate (`Products.salePrices`, UC-INV-027), stored with the rate (`discountKind` `ASSOCIATE`, `associateRate`), shared among the lines as any discount (BR-SAL-006), with no co-signature. A `discount` or `discountCosignatureId` in the body is refused (E2). A credit sale, a cash sale received on a bank account, or a customer who is not an associate gets none (`discountKind` `NONE`, or `MANUAL` with its co-signature) |
+
 #### API Endpoint
 
 `POST /api/v1/sales`: synchronous. The certification is attempted after the commit within the same request, with a timeout of 10 seconds (a setting); A1 covers the rest.
@@ -1039,6 +1083,8 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 - 7d: `cashTendered` (cents, optional, only with `CASH`; at least the total).
 - `discount` (cents, optional, default 0); `currency` (optional, `GTQ` only); `notes` (optional, up to 500).
 - `lines` (1 to 50): each `{ productId, description, quantity, unitPrice }`, as E2 says; `unitPrice` optional (A9). The lines are numbered by their order in the array.
+- 12d: `discountCosignatureId` (the manual discount's proof) and `lines[n].priceCosignatureId` (a line off its list price), each from UC-AUTH-015.
+- 12d, the answer: `discountKind`, `associateRate` (null unless `ASSOCIATE`) and `discountAuthorization` (`{ cosigner { id, name }, reason, authorizedAt }`, or null); each line's `priceAuthorization` likewise.
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
@@ -1059,7 +1105,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 The sale entry: line 1 debits the receivables account 1100000, line 2 credits the sales account 526148, line 3 credits it 455995, line 4 credits the IVA debit account 117857. The cost entry debits `COST_OF_SALES` 312000 and credits `INVENTORY` 312000.
 
-**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_SALE` (422, revision 12a-2, built), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409).
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_SALE` (422, revision 12a-2, built), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `SAL_CUSTOMER_NOT_ACTIVE` (422), `SAL_CREDIT_NOT_ALLOWED` (422), `SAL_CREDIT_LIMIT_EXCEEDED` (422), `SAL_EXEMPTION_EXPIRED` (422), `SAL_FINAL_CONSUMER_LIMIT` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401); 7d: `POS_SESSION_REQUIRED` (409); slice 12a stage 2b: `INV_PRODUCT_KIND_CHANGED` (409); 12d: `SAL_PRICE_COSIGNATURE_REQUIRED` (422), `SAL_COSIGNATURE_INVALID` (422), `SAL_LIST_PRICE_CHANGED` (409).
 
 #### Test Cases
 
@@ -1110,6 +1156,12 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-31 | A sale posts each line on its item's accounts, with the item's business line (revision 12b) | A class naming sales 411010101, cost 511010201 and BL1; A on a family under it naming nothing (fixed on the role's 113010201 by its opening), B with its own 113020101 (fixed so), the service S in it | A credit sale of A, B and S with the business line BL2; a sale of A and S to a customer naming 411010202; the class's business line deactivated, a sale of A with BL2; the `COST_OF_SALES` role's account taken away, a sale of B, then of A | Credits 411010101 (BL1), 411010201 (BL2), 411010101 (BL1); the cost entry 511010201 / 113010201 (BL1), then 511010101 / 113020101 (BL2), one pair per line; the customer's 411010202 on both lines; every line of both entries with BL2 (only an active default is carried, BR-DIM-002); `422 SAL_SYSTEM_ACCOUNT_MISSING`; `201` | The debit of the total and the IVA carry BL2 | api |
 | TC-SAL-003-32 | The database proves each cost credit on its product's fixed inventory account (revision 12b) | An issued sale of a service and a good | `sale_line_inventory_agrees` on line 2; as the owner, the good's account changed with its guard disabled, then the check; the check on line 1 | Passes; refused naming BR-SAL-015 (rolled back); passes (a service line is not checked) | The check runs at commit for every line inserted from 12b on (`sale_line_inventory_tg`) | api |
 | TC-SAL-003-33 | A product not for sale (revision 12a-2, stage 2; E20; in `integrations`) | A good and a service each turned off; a good for sale | A sale naming the good for sale on line 1 and the good turned off on line 2; one naming the service; the good turned off between the read and `saleOut`'s lock; a counter sale naming it | `422 INV_PRODUCT_NOT_FOR_SALE` with `params.lineNo` 2; the same for the service; the same from step 10; the same at the counter | Nothing saved, no number kept, no stock out | api |
+| TC-SAL-003-34 | A price off the list or a manual discount needs a co-signature (12d, E21, E2; in `integrations`) | Goods at 5 000, a service at 520 000; the supervisor holds `price_override.approve` | A line at 4 000 after one at list; a service at 530 000; a discount of 100; then a proof on a line at list, on a line with no `unitPrice`, and on a sale with no discount | `422 SAL_PRICE_COSIGNATURE_REQUIRED` with `lineNo` 2 and `listPrice` 5000; with the service's list price; with `field` `discount`; `400` with `NOT_ALLOWED_VALUE` on `lines[0].priceCosignatureId` twice and on `discountCosignatureId` | Nothing saved; the proof still unused | api |
+| TC-SAL-003-35 | Lines off the list and a discount, each co-signed (12d; with TC-SAL-002-06 and TC-SAL-013-01) | Proofs for a good at 6 000 (up), the service at 500 000 (down) and a discount of 2 000 | Issue the sale; read it; list the price changes | `201` with `discountKind` `MANUAL`; the page's two `priceAuthorization` and the `discountAuthorization` with the supervisor, the reason and the time | Each proof used by this sale for its line (0 the discount); `sale.issue` with `discountKind` and `cosignedLines` 2 | api |
+| TC-SAL-003-36 | A proof used, for other values, of another user, after the list price moved, rolled back, expired (12d, E22, E23) | A proof for 1 unit at 6 000 to the credit customer | Use it twice; for 2 units; for another customer; a discount's proof on a line; the seller's own proof and a random id; the tier changed to 5 500; a sale refused for stock after using its proof, then issued with it; a proof 5 minutes old | `422 SAL_COSIGNATURE_INVALID` `USED`; `MISMATCH` twice; refused; `400 REFERENCE_NOT_FOUND` twice; `409 SAL_LIST_PRICE_CHANGED` with `listPrice` 5500; `422 INV_INSUFFICIENT_STOCK` then `201`; `EXPIRED` | Only the two good sales saved | api |
+| TC-SAL-003-37 | The sale's purposes (12d; UC-AUTH-015 with `PRICE_OVERRIDE` and `SALE_DISCOUNT`) | The supervisor; a clerk with `sale.read` only | A price at list; unknown branch, customer, product; a discount equal to the subtotal; asked by the finance manager (no `sale.create`); co-signed by the clerk | `201` with the bound `listPrice`; `400` with `NOT_ALLOWED_VALUE` on `subject.unitPrice` (`listPrice`), `REFERENCE_NOT_FOUND` thrice, `OUT_OF_RANGE` on `subject.discount`; `403`; `422 AUTH_COSIGN_REFUSED` | One proof only | api |
+| TC-SAL-003-38 | The associate discount at the till (12d, A12) | An associate; the issuer's open cash session | A cash sale of 10 010 in Caja; the rate set to 1 000; a manual discount on it; a credit sale to an associate; a cash sale to the consumer final | `ASSOCIATE` at 500 with discount 501 and total 9 509, no authorisation; at 1 000 discount 1 001; `400` with `NOT_ALLOWED_VALUE` on `discount`; `NONE` twice | The kind and rate stored; `sale.issue` with `discountKind` | api |
+| TC-SAL-003-39 | The database keeps each price and discount with its co-signature (12d) | A sale with a co-signed service line; as the owner, copies of it with the header's and the lines' checks off | A copy without the proof; with the same proof; with an unused one; kind `MANUAL` without a proof; `ASSOCIATE` without a session; a null kind with a rate; a proof on a line at list; the application role resetting a proof | Each refused: the guard names the co-signature, the unique index, the check | `sale_cosignature_tg`, `sale_discount_shape_ck`, `sale_line_price_cosignature_ck` | api |
 
 
 ### UC-SAL-004: Void a sale
@@ -2519,6 +2571,89 @@ Every refusal changes nothing and takes no number.
 
 ---
 
+### UC-SAL-013: List the price changes at sale
+
+**Goal:** A manager or the auditor sees every price sold off the list and every manual discount, who sold it, who authorised it and why.
+
+**Description:** Slice 12d (the user's approved list of 2026-12-07; backend built 2026-12-07, stage 3). "Ventas › Cambios de precio": one row per sale line sold at a price other than its list price (`LINE_PRICE`) and per manual discount (`DISCOUNT`), each co-signed (BR-SAL-023), whatever the sale's state now. Columns: Fecha, Factura (a link to UC-SAL-002), Sucursal, Cliente, Vendedor, Autorizó, Motivo, and for a line Producto, Cantidad, Precio de lista, Precio vendido and the difference; for a discount Subtotal and Descuento. Filters: dates, branch, seller, kind. The associate discount is not listed: it is no one's decision (BR-SAL-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Price-change reader |
+| Trigger | Opens "Cambios de precio" under Ventas |
+
+**Preconditions:** Permission `price_override.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-SAL-023, BR-AUTH-011, BR-APR-005
+
+**Prototype:** none (V136 records no authorisation of a price). Deliberate: the list's c-66 a.
+
+**Counts:** none. Paged with `hasNext`, no total.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Cambios de precio"; sets the filters |
+| 2 | Web | Sends `GET /api/v1/sale-price-changes` with the filters, `page`, `size` and `sort` |
+| 3 | System | Reads, under RLS, the company's sale lines and sales that name a co-signature (served by `sale_line_price_cosignature_uq` and `sale_discount_cosignature_uq`, which hold only those), filtered and sorted, one page plus one row; then who co-signed each, why and when (`auth.api.CoSignatures.find`), the customers, branches, products and people's names in one read each |
+| 4 | System | Answers `200` with `items` and `page` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` `price_override.read` |
+| 2 | Web | The menu shows no "Cambios de precio" |
+
+**E2: Invalid query** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A date not ISO, `from` after `to`, a `branchId` or `sellerId` not a UUID, a `kind` outside the two: `400 QUERY_PARAM_INVALID` with `params.param`; a sort outside `saleDate`, `number`: `400 SORT_FIELD_INVALID`; a size outside 1 to 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Nothing found** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "No hay cambios de precio en el período." |
+
+#### API Endpoint
+
+`GET /api/v1/sale-price-changes`: synchronous, offset paging (`page`, `size` up to 200, default 50).
+
+**Filters:** `from`, `to` (the sale date, inclusive), `branchId`, `sellerId` (who issued the sale), `kind` (`LINE_PRICE`, `DISCOUNT`).
+
+**Sort:** `saleDate` (default, descending, then the number), `number`; then the line ascending (the discount, line 0, first) and the sale's id, so the order is stable.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "kind": "LINE_PRICE", "sale": { "id": "…", "number": "VTA-2026-000014", "status": "EMITIDA", "saleDate": "2026-12-07" },
+               "branch": { "id": "…", "code": "01", "name": "Central", "active": true },
+               "customer": { "id": "…", "code": "CLI-0004", "legalName": "Comercial La Ceiba", "nit": "1234567", "status": "ACTIVO", "finalConsumer": false },
+               "seller": { "id": "…", "name": "Ana López" }, "cosigner": { "id": "…", "name": "Luis Pérez" },
+               "reason": "Cliente frecuente, precio de temporada", "authorizedAt": "2026-12-07T15:02:11Z", "lineNo": 1,
+               "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "kind": "PRODUCTO", "active": true },
+               "quantity": 2000, "listPrice": 5000, "unitPrice": 4500, "subtotal": null, "discount": null } ],
+  "page": { "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-013-01 | The list, its filters and order (with TC-SAL-003-35, in `integrations`) | A sale with two co-signed lines and a co-signed discount; a reader with `price_override.read`; the seller without it; another company | `GET` with no filter; by kind; by seller; by another branch; from tomorrow; sorted by `total`; `kind=OTRO`; as the seller; as the other company's reader | `200` with the discount (line 0) then lines 1 and 2; 1, 2, 3, 0 and 0 rows; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403`; `200` empty | List and unit prices, subtotal and discount, the seller and the reason on each row | api |
+| TC-SAL-013-02 | "Cambios de precio" on screen | The demo's finance manager; a sale the spec issues with a line co-signed by the commercial manager | Open "Ventas › Cambios de precio" | The row with the seller, the supervisor, the reason, the list and sold prices | Not in the menu for the seller (`sale.create` only) | e2e |
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). **Backend implemented 2026-11-25** (committed 6b33311), with the user's decisions of that day: the grants of `VENTAS_AUX` (`product.read`, `stock.read`), cash sales to the cash account only without `bank.read` (E17, TC-SAL-003-28), ADR-0018 amendment 1, BR-INV-012 widened (a voided sale no longer blocks a purchase's void, TC-PAY-004-12), the book's path `/api/v1/reports/sales-book`. Built:
@@ -2576,6 +2711,7 @@ Departures of the web, for the user:
 | UC-SAL-010 | Implemented (backend and web, 2026-11-25, increment 7b-2); E9, the recorder cannot void it (BR-APR-007), built in the 7b-2 fix round (committed 41155f2); the void of a counted receipt (BR-POS-005): 7d implemented (backend and web, 2026-11-26); E10, a receipt matched in a closed bank reconciliation (BR-TRE-013), designed with increment 10a (2026-11-26), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09); E10's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27); 10a-2 (backend and web 2026-11-27): E3 with `DEVUELTO`, tested under UC-SAL-011 |
 | UC-SAL-011 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 2, web below); A1 from a statement line on the reconciliation screen; its departures in "Web of 10a-2" |
 | UC-SAL-012 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 2, web below) |
+| UC-SAL-013 | Backend implemented 2026-12-07 (slice 12d stage 3); the screen "Cambios de precio" with stage 4 |
 
 **Web of 10a-2, built 2026-11-27** (committed f98a692), areas `sales` and `treasury`:
 
@@ -2656,12 +2792,14 @@ Departures of the web, for the user:
 
 **Increment 7d** (point of sale and cash sessions, `UseCase-POS.md`): designed 2026-11-26, the list approved by the user that day, and built the same day (committed 0360216, a528811, 1e2e533). It changes built use cases of this file, each marked "7d" in its text, whose test cases live under UC-POS-002, UC-POS-003 and UC-POS-005 (UC-POS-003, "Description"): UC-SAL-001 and UC-SAL-002 (`receivedIn` `CARD`, `cashSession`, `cashTendered`, `change`), UC-SAL-003 (E18, A11, the card form, `cashTendered`), UC-SAL-004 and UC-SAL-010 (the void of a counted document, BR-POS-005), UC-SAL-007 and UC-SAL-008 (`cashSession`), UC-SAL-009 (`branchId`, E12). The backend and the web of 7d are built (2026-11-26, `UseCase-POS.md`, "Implementation Status", with the web's departures): "Nueva factura" offers "Caja" and "Tarjeta" only for `cash.operate`, proposes the branch of the user's open session, warns with "Ir a Caja" when the branch has none and shows "Efectivo recibido" and "Vuelto" for "Caja"; "Registrar cobro" offers "Efectivo" only for `cash.operate` with "Sucursal (caja)" from the recorder's open sessions; the sale's and the receipt's pages name their session (a link for `cash.read` or their own cashier), the sale's also the cash tendered and the change.
 
+**Slice 12d, stage 3** (built 2026-12-07; the user's approved list of 2026-12-07): `SaleCoSignPurposes.kt` (`SalePriceOverride`, `SaleDiscountCoSign`, the bound values `SaleCoSignBounds`), `SalePriceChanges.kt` (UC-SAL-013), `SaleService` (the list price at the branch, E21..E23, A12, the proofs consumed at step 8), `SaleReads` (the authorisations), `SaleMoney.associateDiscount`; `partners`' `customer.associate`. Migrations `V20261207140000__cli_customer_associate`, `V20261207140100__auth_co_signature_use` (auth's invoker function `co_signature_use`, the one way sales' SQL reads a proof) and `V20261207140200__sal_price_cosignature`; api tests `SalePriceCoSignApiTest` (in `integrations`, TC-SAL-003-34..39, TC-SAL-002-06, TC-SAL-013-01). The fixtures sell at the list price (a service per price), since a sale off it now needs a supervisor. As built, beside the design: a proof of another user or none answers `400 REFERENCE_NOT_FOUND` on its field (the design said "as not found"); a sale issued before 12d keeps a null `discount_kind`, read as `MANUAL` or `NONE`. The web, the seeds and the e2e specs are stage 4.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..012 (UC-SAL-011 also with `bank.read` and `bank.reconcile`) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..012 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
@@ -2681,11 +2819,12 @@ Departures of the web, for the user:
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2, raised by treasury) |
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-SAL-011 (10a-2) |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2) |
-| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
+| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
-| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | UC-SAL-003, UC-SAL-004 |
+| `SAL_COSIGNATURE_INVALID` | 422 | UC-SAL-003 (E22, 12d) |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | UC-SAL-003 |
 | `SAL_CREDIT_NOT_ALLOWED` | 422 | UC-SAL-003 |
 | `SAL_CUSTOMER_ACCOUNT_NOT_ALLOWED` | 422 | UC-SAL-003 |
@@ -2695,6 +2834,8 @@ Departures of the web, for the user:
 | `SAL_FEL_PENDING` | 409 | UC-SAL-004 |
 | `SAL_FINAL_CONSUMER_LIMIT` | 422 | UC-SAL-003 |
 | `SAL_HAS_COLLECTIONS` | 409 | UC-SAL-004 (live with 7b-2) |
+| `SAL_LIST_PRICE_CHANGED` | 409 | UC-SAL-003 (E23, 12d) |
+| `SAL_PRICE_COSIGNATURE_REQUIRED` | 422 | UC-SAL-003 (E21, 12d) |
 | `SAL_RECEIPT_ABOVE_BALANCE` | 422 | UC-SAL-009; UC-SAL-012 (10a-2) |
 | `SAL_RECEIPT_STATUS_INVALID` | 409 | UC-SAL-010; UC-SAL-011, UC-SAL-012 (10a-2, `DEVUELTO`, `CONTABILIZADO`) |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
@@ -2704,7 +2845,7 @@ Departures of the web, for the user:
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007 |
+| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013 |
 | `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
 | `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
@@ -2724,6 +2865,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `receipt.read` | UC-SAL-007, UC-SAL-008 (new with 7b-2); a sale's `receipts` (UC-SAL-002) and the customer's receipts (UC-CLI-002) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `receipt.create` | UC-SAL-009 (new with 7b-2); a bank form needs `bank.read` too; from 7d a cash receipt needs an open cash session (`cash.operate`, BR-POS-004; `TESORERIA` holds it, the user's decision 2026-11-26) | `ADMIN`, `TESORERIA`, `CONTADOR`; from 7d `CAJERO` |
 | `receipt.void` | UC-SAL-010 (new with 7b-2); UC-SAL-012 (10a-2, never the return's author) | `ADMIN`, `FIN_GER` |
+| `price_override.approve` | UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` (the co-signer's code, new with slice 12d); consumed by UC-SAL-003 | `ADMIN`, `FIN_GER`, `COM_GER` (until slice 15) |
+| `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER` |
 | `receipt.return` | UC-SAL-011 (new with 10a-2, declared and seeded with its backend, 2026-11-27); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |
 
 `sale.review` and `sale.approve` are not used: a sale needs no approval (`PERMISSIONS.md`).
@@ -2733,6 +2876,8 @@ Audit actions written by this module, entity type `sale`:
 - `sale.issue`, `sale.certify` (INFO);
 - `sale.reject` (WARNING), `sale.void_request` (WARNING), `sale.void_refused` (WARNING);
 - `sale.void` (CRITICAL, BR-AUD-002).
+
+Since slice 12d, `sale.issue` carries `discountKind`, `associateRate` and `cosignedLines`; the co-signatures themselves are audited by `auth` (`auth.cosign`, `auth.cosign_failed`, UC-AUTH-015).
 
 From 7b-2, entity type `receipt`: `receipt.record` and `receipt.void` (INFO, as the supplier payment's `supplier_payment.void`; BR-AUD-002 names no receipt event); since 10a-2 (built 2026-11-27), `receipt.return` and `receipt.return_void` (INFO, entity type `receipt`, the return's id in `after`), and treasury's `bank_match.create` for a return recorded from a line; and `report.export` (entity type `report`) for the aging's CSV (UC-SAL-006 A4).
 

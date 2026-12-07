@@ -150,7 +150,11 @@ class SalesBookApiTest : AbstractApiTest() {
                 ).andExpect(status().isCreated)
                 .read("$.id")
 
-        fun service(price: Long = 11_200) = """{"productId":"$service","quantity":1000,"unitPrice":$price}"""
+        /** Slice 12d: a service per price sold, so each line is at its list price (BR-SAL-023: another needs a supervisor). */
+        private val priced = mutableMapOf<Long, UUID>()
+
+        fun service(price: Long = 11_200) =
+            """{"productId":"${priced.getOrPut(price) { product("SERVICIO", price) }}","quantity":1000,"unitPrice":$price}"""
 
         fun goods(quantity: Long) = """{"productId":"$goods","quantity":$quantity}"""
 

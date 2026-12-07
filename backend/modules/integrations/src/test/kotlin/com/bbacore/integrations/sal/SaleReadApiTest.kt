@@ -179,6 +179,7 @@ class SaleReadApiTest : SaleTestBase() {
                 c.body(
                     listOf(c.line(c.goods, 120_000, 5_000), c.line(c.service, 1_000, 520_000, "Noviembre 2026, puesto 3")),
                     discount = 20_000,
+                    discountProof = c.discountProof(1_120_000, 20_000),
                 ),
             )
         val page = c.accountant.get("$SALES/$id").andExpect(status().isOk)

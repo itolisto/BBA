@@ -20,6 +20,20 @@ internal object SaleMoney {
     ): BigDecimal = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitPrice)).divide(THOUSAND, 0, RoundingMode.HALF_UP)
 
     /**
+     * BR-SAL-024 (slice 12d): the associate discount of a [subtotal] (cents) at [rateBp], round half up(subtotal x rate / 10 000),
+     * exact; the database's `sale_discount_shape_ck` computes the same.
+     */
+    fun associateDiscount(
+        subtotal: Long,
+        rateBp: Int,
+    ): Long =
+        BigDecimal
+            .valueOf(subtotal)
+            .multiply(BigDecimal.valueOf(rateBp.toLong()))
+            .divide(TEN_THOUSAND, 0, RoundingMode.HALF_UP)
+            .toLong()
+
+    /**
      * Steps 2 to 4: the header [discount] shared among [amounts] in proportion, each share rounded half up, the difference to the
      * header discount on the line with the largest amount (the first of equals), no share above its line's amount (what does not fit
      * moves to the next largest line with room); then each line's net split at [rateBp], or no IVA when [exempt].
@@ -73,4 +87,5 @@ internal object SaleMoney {
     }
 
     private val THOUSAND = BigDecimal.valueOf(1000)
+    private val TEN_THOUSAND = BigDecimal.valueOf(10_000)
 }

@@ -2657,6 +2657,10 @@
           "address" : {
             "type" : [ "string", "null" ]
           },
+          "associate" : {
+            "description" : "Slice 12d (BR-SAL-024): default false; a sensitive change (BR-CLI-004)",
+            "type" : [ "boolean", "null" ]
+          },
           "businessLineId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -2740,6 +2744,10 @@
         "properties" : {
           "address" : {
             "type" : [ "string", "null" ]
+          },
+          "associate" : {
+            "description" : "Slice 12d (BR-SAL-024): the associate discount at the till; false on the consumer final",
+            "type" : "boolean"
           },
           "businessLine" : {
             "oneOf" : [ {
@@ -2904,7 +2912,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "legalName", "nit", "status", "updatedAt", "vatExempt", "version" ],
+        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "legalName", "nit", "status", "updatedAt", "vatExempt", "version" ],
         "type" : "object"
       },
       "CustomerRound" : {
@@ -5458,6 +5466,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ReceiptResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseSalePriceChangeView" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SalePriceChangeView"
             },
             "type" : "array"
           },
@@ -8972,6 +8995,22 @@
         "required" : [ "number", "openedAt", "status", "steps" ],
         "type" : "object"
       },
+      "SaleAuthorization" : {
+        "properties" : {
+          "authorizedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cosigner" : {
+            "$ref" : "#/components/schemas/SalePerson"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "authorizedAt", "cosigner", "reason" ],
+        "type" : "object"
+      },
       "SaleBankAccountRef" : {
         "properties" : {
           "bankName" : {
@@ -9099,6 +9138,11 @@
           "description" : {
             "type" : [ "string", "null" ]
           },
+          "priceCosignatureId" : {
+            "description" : "Slice 12d: the co-signature (UC-AUTH-015, `PRICE_OVERRIDE`) of a price off the list (BR-SAL-023)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "productId" : {
             "format" : "uuid",
             "type" : "string"
@@ -9109,7 +9153,7 @@
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included; default the tier price (BR-INV-006)",
+            "description" : "Cents, IVA included; default the list price (BR-INV-024); another needs `priceCosignatureId`",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -9148,9 +9192,16 @@
             "type" : "integer"
           },
           "listPrice" : {
-            "description" : "Cents: the tier price for the quantity at issue (BR-INV-006)",
+            "description" : "Cents: the list price for the quantity at the branch at issue (BR-INV-024)",
             "format" : "int64",
             "type" : "integer"
+          },
+          "priceAuthorization" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleAuthorization"
+            }, {
+              "type" : "null"
+            } ]
           },
           "product" : {
             "$ref" : "#/components/schemas/SaleProductRef"
@@ -9186,6 +9237,100 @@
           }
         },
         "required" : [ "id" ],
+        "type" : "object"
+      },
+      "SalePriceChangeSale" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "EMITIDA", "ANULADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "saleDate", "status" ],
+        "type" : "object"
+      },
+      "SalePriceChangeView" : {
+        "description" : "One authorised price change at sale (UC-SAL-013)",
+        "properties" : {
+          "authorizedAt" : {
+            "description" : "When the supervisor co-signed",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/SaleDimensionRef"
+          },
+          "cosigner" : {
+            "$ref" : "#/components/schemas/SalePerson",
+            "description" : "Who co-signed (BR-SAL-023)"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/SaleCustomerRef"
+          },
+          "discount" : {
+            "description" : "DISCOUNT only: cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "LINE_PRICE", "DISCOUNT" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "description" : "LINE_PRICE only: the line's number; 0 for the discount",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "listPrice" : {
+            "description" : "LINE_PRICE only: cents, the list price at the branch (BR-INV-024)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "product" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleProductRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "quantity" : {
+            "description" : "LINE_PRICE only: thousandths",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "sale" : {
+            "$ref" : "#/components/schemas/SalePriceChangeSale"
+          },
+          "seller" : {
+            "$ref" : "#/components/schemas/SalePerson",
+            "description" : "Who issued the sale and asked for the co-signature"
+          },
+          "subtotal" : {
+            "description" : "DISCOUNT only: cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "unitPrice" : {
+            "description" : "LINE_PRICE only: cents, the price sold",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "authorizedAt", "branch", "cosigner", "customer", "kind", "lineNo", "reason", "sale", "seller" ],
         "type" : "object"
       },
       "SalePriceItem" : {
@@ -9388,9 +9533,14 @@
             "type" : "string"
           },
           "discount" : {
-            "description" : "Cents, IVA included; default 0",
+            "description" : "Cents, IVA included; default 0. Above 0 it needs `discountCosignatureId`; refused on an associate's sale at the till",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "discountCosignatureId" : {
+            "description" : "Slice 12d: the co-signature (UC-AUTH-015, `SALE_DISCOUNT`) of a manual discount (BR-SAL-023)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "lines" : {
             "items" : {
@@ -9422,6 +9572,11 @@
       },
       "SaleResponse" : {
         "properties" : {
+          "associateRate" : {
+            "description" : "ASSOCIATE only: the associate rate in basis points (BR-SAL-024)",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
           "balance" : {
             "description" : "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
             "format" : "int64",
@@ -9502,6 +9657,18 @@
             "description" : "Cents",
             "format" : "int64",
             "type" : "integer"
+          },
+          "discountAuthorization" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleAuthorization"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "discountKind" : {
+            "description" : "Slice 12d (BR-SAL-006): the discount's kind; a sale issued before reads MANUAL with a discount, else NONE",
+            "enum" : [ "NONE", "MANUAL", "ASSOCIATE" ],
+            "type" : "string"
           },
           "dueDate" : {
             "format" : "date",
@@ -9663,7 +9830,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -18006,6 +18173,88 @@
         },
         "summary" : "UC-FIN-001: Trial balance of a range of months",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/sale-price-changes" : {
+      "get" : {
+        "operationId" : "listSalePriceChanges",
+        "parameters" : [ {
+          "description" : "Sale date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sale date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The user who issued the sale",
+          "in" : "query",
+          "name" : "sellerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "enum" : [ "LINE_PRICE", "DISCOUNT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`saleDate`, `number`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSalePriceChangeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-SAL-013: List the price changes at sale and who authorised them",
+        "tags" : [ "SAL" ]
       }
     },
     "/api/v1/sale-prices" : {

@@ -33,12 +33,12 @@
 ### BR-CLI-004: Sensitive changes restart approval
 | Field | Value |
 |---|---|
-| Statement | Changing a customer's NIT, credit enabled, credit limit, credit days, IVA exemption, exemption document, exemption validity, own receivables, sales or IVA debit account, default branch, cost centre, business line or project, or switching on "perfil fiscal verificado" (switching it off is saved in place), starts a new approval round: the customer goes to PENDIENTE_VALIDACION, so an ACTIVO customer leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO customer is reactivated first (BR-CLI-008); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO customer, where every save resubmits it. |
+| Statement | Changing a customer's NIT, credit enabled, credit limit, credit days, IVA exemption, exemption document, exemption validity, associate (BR-SAL-024; since slice 12d), own receivables, sales or IVA debit account, default branch, cost centre, business line or project, or switching on "perfil fiscal verificado" (switching it off is saved in place), starts a new approval round: the customer goes to PENDIENTE_VALIDACION, so an ACTIVO customer leaves ACTIVO until it is approved again, and a change during a round restarts it. An INACTIVO or BLOQUEADO customer is reactivated first (BR-CLI-008); until then such a change is refused. Any other change is saved in place, except on a RECHAZADO customer, where every save resubmits it. |
 | Source | Prototype `sensitive29` L6975 used at L6993 (ACTIVO only; also the cost of sales and inventory accounts, not kept, and the "contrato" and profit centre texts, mapped to the project and not ported), plan `CLIENT` L6961. Revised 2026-11-24 with the increment 7a list, approved by the user as is: the supplier's handling (BR-SUP-001 as Confirmed 2026-11-20..24, the mark switched on and the stopped customer included) |
 | Status | Draft |
-| Enforced by | UC-CLI-004 (main flow, A2, A3, E6; TC-CLI-004-03, TC-CLI-004-04, TC-CLI-004-06, TC-CLI-004-07, TC-CLI-004-11) |
-| Related / Conflicts | BR-SUP-001 (the same for suppliers; the earlier note on BR-SUP-004 is moot since conflict #5 was decided), BR-APR-002, BR-CLI-001, BR-CLI-007 (the consumer final's fields are fixed instead), BR-CLI-011 |
-| Last reviewed | 2026-11-24 |
+| Enforced by | UC-CLI-004 (main flow, A2, A3, E6; TC-CLI-004-03, TC-CLI-004-04, TC-CLI-004-06, TC-CLI-004-07, TC-CLI-004-11; the associate flag TC-CLI-004-03, TC-CLI-004-13) |
+| Related / Conflicts | BR-SAL-024 (the associate flag, revised 2026-12-07 with the slice 12d list, user decision D5 of 2026-12-01), BR-SUP-001 (the same for suppliers; the earlier note on BR-SUP-004 is moot since conflict #5 was decided), BR-APR-002, BR-CLI-001, BR-CLI-007 (the consumer final's fields are fixed instead), BR-CLI-011 |
+| Last reviewed | 2026-12-07; 2026-11-24 |
 
 ### BR-CLI-005: Customer balance
 | Field | Value |

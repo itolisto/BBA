@@ -130,6 +130,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
         assertEquals(null, owner(t, "UPDATE customer SET phone = '1', trade_name = 'Mostrador', version = version + 1 $cf"))
         assertEquals(CHECK, owner(t, "UPDATE customer SET legal_name = 'Otro', version = version + 1 $cf"), "its legal name")
         assertEquals(CHECK, owner(t, "UPDATE customer SET fiscal_verified = true, version = version + 1 $cf"), "its fiscal mark")
+        assertEquals(CHECK, owner(t, "UPDATE customer SET associate = true, version = version + 1 $cf"), "an associate (slice 12d)")
         assertEquals(
             CHECK,
             owner(t, "UPDATE customer SET credit_enabled = true, credit_limit = 100, credit_days = 1, version = version + 1 $cf"),

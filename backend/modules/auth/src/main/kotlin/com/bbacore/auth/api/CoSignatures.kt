@@ -73,11 +73,22 @@ interface CoSignatures {
         requesterId: UUID,
         use: CoSignUse,
     ): CoSigned
+
+    /**
+     * The proofs among [ids] of the company bound to the caller's transaction (slice 12d stage 3: a sale that used one shows who
+     * co-signed it, UC-SAL-002 and UC-SAL-013); an id that is not one is missing from the answer.
+     */
+    fun find(ids: Collection<UUID>): Map<UUID, CoSigned>
 }
 
-/** Why [CoSignatures.consume] refused; the caller maps it to its own code. */
+/**
+ * Why [CoSignatures.consume] refused; the caller maps it to its own code. [stored] is the bound values the proof was given, set
+ * only with [Reason.MISMATCH] (so only on the requester's own proof), so the caller can tell which value moved (UC-SAL-003: the
+ * list price, since slice 12d stage 3).
+ */
 class CoSignatureRefused(
     val reason: Reason,
+    val stored: Map<String, Any?>? = null,
 ) : RuntimeException("co-signature refused: $reason") {
     enum class Reason { NOT_FOUND, EXPIRED, USED, MISMATCH }
 }

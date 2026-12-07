@@ -1,6 +1,7 @@
 package com.bbacore.sales.sal
 
 import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.auth.api.CoSignatures
 import com.bbacore.inventory.api.Products
 import com.bbacore.ledger.api.Postings
 import com.bbacore.org.api.DimensionKind
@@ -44,6 +45,10 @@ internal class SaleRow(
     val currency: String,
     val subtotal: Long,
     val discount: Long,
+    /** Slice 12d: `NONE`, `MANUAL` or `ASSOCIATE`; null on a sale issued before. */
+    val storedDiscountKind: String?,
+    val associateRateBp: Int?,
+    val discountCosignatureId: UUID?,
     val total: Long,
     val baseTotal: Long,
     val vatTotal: Long,
@@ -76,6 +81,10 @@ internal class SaleRow(
      * (`SaleCollections`), else 0.
      */
     fun balance(collected: Long): Long = if (status == SaleStatus.EMITIDA && condition == SaleCondition.CREDITO) total - collected else 0
+
+    /** BR-SAL-006 as revised (slice 12d): a sale issued before states no kind; its discount was a manual one. */
+    val discountKind: String
+        get() = storedDiscountKind ?: if (discount > 0) SaleService.DISCOUNT_MANUAL else SaleService.DISCOUNT_NONE
 }
 
 /** One stored line. */
@@ -92,6 +101,7 @@ internal class SaleLineRow(
     val base: Long,
     val vat: Long,
     val cost: Long?,
+    val priceCosignatureId: UUID? = null,
 )
 
 /**
@@ -110,6 +120,7 @@ internal class SaleReads(
     private val parameters: SalesParameters,
     private val collections: SaleCollections,
     private val cashSessions: CashSessions,
+    private val coSignatures: CoSignatures,
 ) {
     fun find(
         id: UUID,
@@ -127,7 +138,7 @@ internal class SaleReads(
         jdbc
             .sql(
                 "SELECT line_no, product_id, product_kind, description, quantity, list_price, unit_price, amount, discount, base, vat, " +
-                    "cost FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
+                    "cost, price_cosignature_id FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("sale", saleId)
             .query { rs, _ ->
@@ -144,6 +155,7 @@ internal class SaleReads(
                     base = rs.getLong("base"),
                     vat = rs.getLong("vat"),
                     cost = rs.getObject("cost", java.lang.Long::class.java)?.toLong(),
+                    priceCosignatureId = rs.getObject("price_cosignature_id", UUID::class.java),
                 )
             }.list()
 
@@ -155,7 +167,19 @@ internal class SaleReads(
         val stored = lines(row.id)
         val found = products.find(stored.map { it.productId }.distinct())
         val costs = SalPermissions.STOCK_COST_READ in permissions
+        // Slice 12d (BR-SAL-023): who co-signed each price off the list and the manual discount, from auth's proofs.
+        val signed = coSignatures.find(stored.mapNotNull { it.priceCosignatureId } + listOfNotNull(row.discountCosignatureId))
+        val people = actors.namesOf(signed.values.map { it.cosignerId }.toSet())
+
+        fun authorization(id: UUID?) =
+            id
+                ?.let {
+                    signed.getValue(
+                        it,
+                    )
+                }?.let { SaleAuthorization(SalePerson(it.cosignerId, people[it.cosignerId]), it.reason, it.createdAt) }
         return responses(listOf(row), permissions).single().copy(
+            discountAuthorization = authorization(row.discountCosignatureId),
             lines =
                 stored.map { line ->
                     val product = found.getValue(line.productId)
@@ -171,6 +195,7 @@ internal class SaleReads(
                         base = line.base,
                         vat = line.vat,
                         cost = if (costs) line.cost else null,
+                        priceAuthorization = authorization(line.priceCosignatureId),
                     )
                 },
             voidableUntil = if (row.felStatus == FelStatus.CERTIFICADO) parameters.dteCancellationDeadline(row.saleDate) else null,
@@ -245,6 +270,8 @@ internal class SaleReads(
                 currency = row.currency,
                 subtotal = row.subtotal,
                 discount = row.discount,
+                discountKind = row.discountKind,
+                associateRate = row.associateRateBp,
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
@@ -307,6 +334,9 @@ internal class SaleReads(
             currency = rs.getString("currency"),
             subtotal = rs.getLong("subtotal"),
             discount = rs.getLong("discount"),
+            storedDiscountKind = rs.getString("discount_kind"),
+            associateRateBp = rs.getObject("associate_rate_bp", Integer::class.java)?.toInt(),
+            discountCosignatureId = rs.getObject("discount_cosignature_id", UUID::class.java),
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
             vatTotal = rs.getLong("vat_total"),
@@ -352,7 +382,9 @@ internal class SaleReads(
             "id, number, status, fel_status, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
                 "debit_account_id, vat_exempt, " +
-                "exemption_document, vat_rate_bp, currency, subtotal, discount, total, base_total, vat_total, goods_base, services_base, " +
+                "exemption_document, vat_rate_bp, currency, subtotal, discount, discount_kind, associate_rate_bp, " +
+                "discount_cosignature_id, " +
+                "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
                 "version, created_at, created_by, updated_at, updated_by"

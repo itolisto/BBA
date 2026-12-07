@@ -354,6 +354,11 @@ class CoSignApiTest : UserApiTest() {
             refused { consume(first, TestCoSignPurpose.CODE, mapOf("amount" to 101L), seller.id) },
         )
         assertEquals(CoSignatureRefused.Reason.MISMATCH, refused { consume(first, "OTRO_PROPOSITO", bound, seller.id) })
+        // Slice 12d stage 3: a refusal for other values carries the values the proof was given, so the owner can tell which moved.
+        val mismatch =
+            assertThrows<CoSignatureRefused> { consume(first, TestCoSignPurpose.CODE, mapOf("amount" to 101L), seller.id) }
+        assertEquals(100L, (mismatch.stored!!["amount"] as Number).toLong())
+        assertNull(assertThrows<CoSignatureRefused> { consume(first, TestCoSignPurpose.CODE, bound, bossId) }.stored)
         // Rolled back with the caller's transaction: still unused.
         assertThrows<IllegalStateException> {
             tenantTransaction.execute(c.tenant) {
@@ -371,6 +376,13 @@ class CoSignApiTest : UserApiTest() {
         val second = proof()
         clock.advance(AuthPolicy.COSIGN_LIFETIME)
         assertEquals(CoSignatureRefused.Reason.EXPIRED, refused { consume(second, TestCoSignPurpose.CODE, bound, seller.id) })
+
+        // Slice 12d stage 3: who co-signed a set of proofs, used or not, of this company only.
+        val found = tenantTransaction.execute(c.tenant) { coSignatures.find(listOf(first, second, UUID.randomUUID())) }
+        assertEquals(setOf(first, second), found.keys)
+        assertEquals(bossId, found.getValue(first).cosignerId)
+        assertEquals(reason, found.getValue(second).reason)
+        assertTrue(tenantTransaction.execute(other.tenant) { coSignatures.find(listOf(first)) }.isEmpty())
 
         // The database: a used proof never changes again, nothing else ever changes, nothing is deleted.
         val sql =
