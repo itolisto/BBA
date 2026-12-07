@@ -8,7 +8,7 @@ Written 2026-11-20 (roadmap increment 2, approved by the user: "go with recommen
 
 Not written yet, with where each belongs:
 
-- The company's profile (legal name, NIT, FEL establishment): increment 7, with FEL, its first reader. The tenant's name is `auth`'s.
+- The company's profile (legal name, NIT) and its FEL establishments: `UseCase-ORG.md` (slice 23a, 2026-12-07). A branch points to at most one establishment (`establishmentId`, BR-ORG-003). The tenant's name is `auth`'s.
 - The default branch of a user: not ported (decided with the design of increment 7d, 2026-11-26). Its only readers in the prototype (L7002, L7006, L10977) are the counter and the sale's posting; here the counter's branch is the cashier's open cash session's, which a cash sale in Caja must match (BR-POS-004), and "Nueva factura" proposes it (BR-SAL-016). A user's branch assignment (which branches a cashier may open a session at) is not written either: any active branch (`UseCase-POS.md`).
 - Statements and reports by dimension (P8): the result by dimension (Resultado por Región L4081, por Línea L4092) is UC-REP-002, built 2026-11-30 (slice 11a-1), with its "Sin asignar" row, since a line may carry no value of a kind (BR-DIM-002, BR-REP-005); the balance sheet and the changes in equity by dimension with slice 11a-2 (user, 2026-11-28; `UseCase-REP.md`, "Not written yet").
 - Profit centres: not ported. No winning screen edits or reads them (`ENT` L2570).
@@ -18,7 +18,7 @@ Not written yet, with where each belongs:
 | Table | Scope | Holds |
 |---|---|---|
 | `region` | tenant, RLS (owner `org`) | `code` (2 digits), `name`, `active`, standard columns |
-| `branch` | tenant, RLS (owner `org`) | `region_id` and `region_code` (a composite foreign key to the region's id and code, so the code check below holds and neither changes), `code` (4 digits beginning with `region_code`), `name`, `department` (nullable, one of the 22 codes below), `active`, standard columns |
+| `branch` | tenant, RLS (owner `org`) | `region_id` and `region_code` (a composite foreign key to the region's id and code, so the code check below holds and neither changes), `code` (4 digits beginning with `region_code`), `name`, `department` (nullable, one of the 22 codes below), `establishment_id` (nullable, the FEL establishment it issues from, a composite foreign key to `fel_establishment`, since slice 23a; BR-ORG-003, `UseCase-ORG.md`), `active`, standard columns |
 | `cost_center` | tenant, RLS (owner `org`) | `code` (2 digits), `name`, `owner` (nullable), `active`, standard columns |
 | `business_line` | tenant, RLS (owner `org`) | `code` (2 digits), `name`, `legacy_code` (nullable), `active`, standard columns |
 | `project` | tenant, RLS (owner `org`) | `code` (3 digits), `name`, `active`, standard columns |
@@ -89,8 +89,8 @@ Screen "Estructura Organizacional": `corrOrganization` L4490 (`VISTAS.organizaci
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-DIM-001 | List the values of one kind | `GET /api/v1/dimensions/{kind}` | `dimension.read` | BR-DIM-001, BR-ORG-001, BR-APR-005 |
-| UC-DIM-002 | Create a value | `POST /api/v1/dimensions/{kind}` | `dimension.create` | BR-DIM-003, BR-ORG-001, BR-APR-005 |
-| UC-DIM-003 | Change a value | `PATCH /api/v1/dimensions/{kind}/{id}` | `dimension.update` | BR-DIM-003, BR-ORG-001, BR-APR-005 |
+| UC-DIM-002 | Create a value | `POST /api/v1/dimensions/{kind}` | `dimension.create` | BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005 |
+| UC-DIM-003 | Change a value | `PATCH /api/v1/dimensions/{kind}/{id}` | `dimension.update` | BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005 |
 | UC-DIM-004 | Delete a value nothing uses | `DELETE /api/v1/dimensions/{kind}/{id}` | `dimension.delete` | BR-DIM-001, BR-DIM-002, BR-APR-005 |
 
 ---
@@ -106,6 +106,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | `id`, `code`, `name`, `active`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | every kind | As in `API_CONVENTIONS.md`, section 3 |
 | `regionId`, `regionCode` | branches | The branch's region |
 | `department` | branches | One of the 22 codes of "Entities", or `null` |
+| `establishmentId`, `establishmentCode` | branches | The FEL establishment the branch points to and its code, or `null` (since slice 23a, BR-ORG-003) |
 | `owner` | cost centres | The person in charge, or `null` |
 | `legacyCode` | business lines | The company's earlier code, or `null` |
 | `branchCount` | regions | Its branches, active or not |
@@ -220,13 +221,14 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-DIM-001-09 | Bounded usage at volume | A cost centre on 60% of a year of lines | `GET /cost-centers` | Its `lineCount` is 1 001 | The count's p95 within 12 ms (`db/COUNTERS.md`) | api |
 | TC-DIM-001-10 | Tenant isolation | Values in tenants A and B | `GET` each kind as a user of B | Only B's values | A's codes do not show | api |
 | TC-DIM-001-11 | Tabs, search and inactive values | Seeded values, one cost centre inactive | Open "Centros de costo", search "ven", turn on "Ver inactivos" | "02 Ventas" alone; then every value with the inactive one marked | The tab, the search and the switch are in the URL | e2e |
+| TC-DIM-001-13 | A branch's establishment | Establishment 1; a branch on it, one with none | `GET /branches`; `GET /cost-centers` | `establishmentId` and `establishmentCode` 1 on the first, `null` on the second | Both `null` on every other kind | api |
 | TC-DIM-001-12 | Read only for a reader | The auditor (`dimension.read` only) | Open the dimensions screen and its cost centres tab | The overview and the values | No "Nuevo", "Editar", "Inactivar" or "Eliminar" anywhere | e2e |
 
 ### UC-DIM-002: Create a value
 
 **Goal:** The user adds a region, a branch, a cost centre, a business line or a project.
 
-**Description:** Creates one active value of a kind with its code and name, and the kind's own fields. A branch names its region, and its code begins with the region's.
+**Description:** Creates one active value of a kind with its code and name, and the kind's own fields. A branch names its region, and its code begins with the region's; it may name the FEL establishment it issues from, which must be active (BR-ORG-003, since slice 23a).
 
 | Field | Value |
 |---|---|
@@ -237,7 +239,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** The value exists, active, with `version` 1 and `createdBy` the caller; an `audit_event` `dimension.create` holds its code, name and the kind's fields; the request's idempotency record is stored.
 
-**Rules:** BR-DIM-003, BR-ORG-001, BR-APR-005
+**Rules:** BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005
 
 **Prototype:** `newDetail35` L10258, `create35` L10270, `valid35` L10269. Deliberate differences: a permission and an audit event; the code never changes afterwards (BR-DIM-003); a notice confirms.
 
@@ -247,9 +249,9 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | User | Opens the dialog. The code is proposed (the next free one of the kind; for a branch, of the selected region); for a branch the region is the one selected. Fills the name and, as the kind has them, the owner, the legacy code or the department |
 | 2 | Web | Sends `POST /api/v1/dimensions/{kind}` with an `Idempotency-Key` kept for the whole dialog |
-| 3 | System | Validates the body: `code` and `name` required; `name` 1 to 80 characters after trimming, without control characters; `owner` at most 80, `legacyCode` at most 20, both optional; `department` one of the 22 codes, optional; `regionId` required for a branch; a field of another kind gives `UNKNOWN_FIELD` |
+| 3 | System | Validates the body: `code` and `name` required; `name` 1 to 80 characters after trimming, without control characters; `owner` at most 80, `legacyCode` at most 20, both optional; `department` one of the 22 codes, optional; `regionId` required for a branch; `establishmentId` optional, branches only; a field of another kind gives `UNKNOWN_FIELD` |
 | 4 | System | Checks the code's shape for the kind (BR-DIM-003) |
-| 5 | System | For a branch, reads the region under RLS and checks that the code begins with the region's code (BR-ORG-001, BR-DIM-003) |
+| 5 | System | For a branch, reads the region under RLS and checks that the code begins with the region's code (BR-ORG-001, BR-DIM-003); with `establishmentId`, reads the establishment `FOR SHARE` and checks it is active (BR-ORG-003) |
 | 6 | System | In one transaction: inserts the value (the unique code refuses a code in use) and the `audit_event` `dimension.create` (entity type: the kind's table, `region` … `project`; `after`: `code`, `name` and the kind's fields); stores the idempotency record |
 | 7 | System | Answers `201` with `Location: /api/v1/dimensions/{kind}/{id}`, `ETag: "1"` and the value |
 | 8 | Web | Shows "Centro de costo 07 creado" and the new row |
@@ -307,6 +309,19 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | System | Answers `403` and writes nothing |
 
+**E9: An inactive establishment** (at Step 5) `DIM_BRANCH_ESTABLISHMENT_INACTIVE` (BR-ORG-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The establishment named is inactive: `422` with `params.establishment` (its code); nothing is written. The database's `branch_establishment_guard` refuses it too |
+| 2 | Web | The picker offers active establishments only; the error shows on the field |
+
+**E10: Unknown establishment** (at Step 5) [api] `VALIDATION_FAILED` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `establishmentId` does not exist or is another company's: `400` with `REFERENCE_NOT_FOUND` on `establishmentId`, the same in both cases |
+
 #### Alternative Flows
 
 **A1: Replayed request** (at Step 2) [api]
@@ -329,7 +344,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Sample Response** `201`, `Location: /api/v1/dimensions/branches/0193c1b2-...`, `ETag: "1"`: the value as in UC-DIM-001, with `regionCode` `04`, `lineCount` 0 and `version` 1.
 
-**Error codes:** `DIM_CODE_TAKEN` (409), `DIM_BRANCH_CODE_NOT_UNDER_REGION` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `RESOURCE_NOT_FOUND` (404, unknown kind), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `DIM_CODE_TAKEN` (409), `DIM_BRANCH_CODE_NOT_UNDER_REGION` (422), `DIM_BRANCH_ESTABLISHMENT_INACTIVE` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `RESOURCE_NOT_FOUND` (404, unknown kind), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -346,13 +361,14 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-DIM-002-09 | Replayed and missing key | none | The same request twice with one key; no key | The same `201` twice; `400 VALIDATION_FAILED` | One value, one audit event | api |
 | TC-DIM-002-10 | No permission | User with `dimension.read` only | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `dimension.create` | api |
 | TC-DIM-002-11 | Tenant isolation | Cost centre 02 in tenant A | Create cost centre 02 in tenant B | `201` | Codes are unique per tenant; A's value unchanged | api |
+| TC-DIM-002-13 | A branch on an establishment | Establishment 1 active, 2 inactive; another company's establishment | A branch with `establishmentId` 1; with 2; with the other company's | `201` with `establishmentCode` 1; `422 DIM_BRANCH_ESTABLISHMENT_INACTIVE`; `400 VALIDATION_FAILED` | `params.establishment` is 2; `REFERENCE_NOT_FOUND` on `establishmentId`; `establishmentId` on a cost centre is `UNKNOWN_FIELD`; the audit event's `after` holds `establishmentId` | api |
 | TC-DIM-002-12 | Branch on screen | Region 04 selected | "Nueva sucursal", the code proposed under 04, pick a department, "Crear" | The branch under region 04 with its department | A code typed outside the region shows the error | e2e |
 
 ### UC-DIM-003: Change a value
 
 **Goal:** The user corrects a value's name or its own fields, or makes it inactive or active again.
 
-**Description:** Changes `name`, `active` and the kind's own fields (`owner`, `legacyCode`, `department`). The code and a branch's region never change (BR-DIM-003, BR-ORG-001). An inactive value stays on the lines that carry it and can no longer be given to a new line (BR-JRN-013); an account that names it as a default keeps it, and the entry screen does not prefill it (BR-DIM-002).
+**Description:** Changes `name`, `active` and the kind's own fields (`owner`, `legacyCode`, `department`), and a branch's FEL establishment (`establishmentId`, `null` clears it; since slice 23a, BR-ORG-003). The code and a branch's region never change (BR-DIM-003, BR-ORG-001). An inactive value stays on the lines that carry it and can no longer be given to a new line (BR-JRN-013); an account that names it as a default keeps it, and the entry screen does not prefill it (BR-DIM-002).
 
 | Field | Value |
 |---|---|
@@ -363,7 +379,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** The value is changed, `version` one higher, `updatedAt` and `updatedBy` set; an `audit_event` `dimension.update` holds the code and the changed fields before and after.
 
-**Rules:** BR-DIM-003, BR-ORG-001, BR-APR-005
+**Rules:** BR-DIM-003, BR-ORG-001, BR-ORG-003, BR-APR-005
 
 **Prototype:** `detail35` L10257, `saveItem35` L10271, `toggle35` L10272. Deliberate differences: the code and a branch's region cannot change even with no movement; a stale row is refused instead of overwritten; a permission and an audit event; a notice confirms.
 
@@ -373,8 +389,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | User | Opens "Editar" on a row: the code (and a branch's region) shown read only with the note that it never changes, the name and the kind's fields editable, and the usage; changes them and clicks "Guardar". Or clicks "Inactivar" / "Reactivar" on the row |
 | 2 | Web | Sends `PATCH /api/v1/dimensions/{kind}/{id}` with only the changed fields and `If-Match: "<version>"` |
-| 3 | System | Reads the value under RLS and validates the body as in UC-DIM-002 step 3, plus `active` a boolean; `code`, `regionId` or a field of another kind gives `UNKNOWN_FIELD` |
-| 4 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `dimension.update` (`before` and `after` hold `code` and the changed fields) |
+| 3 | System | Reads the value under RLS and validates the body as in UC-DIM-002 step 3, plus `active` a boolean; `code`, `regionId` or a field of another kind gives `UNKNOWN_FIELD`. A branch that will be active on an establishment, newly named or kept through a reactivation, reads it `FOR SHARE` and checks it is active (E9) |
+| 4 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `dimension.update` (`before` and `after` hold `code` and the changed fields, `establishmentId` among them) |
 | 5 | System | Answers `200` with the value and the new `ETag` |
 | 6 | Web | Refreshes the row and shows the saved notice |
 
@@ -431,6 +447,18 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | System | Postings that carry the value hold it shared until they commit, so an inactivation waits for them (BR-JRN-013). Under a steady stream of postings on one value the wait can pass the database's lock timeout (5 seconds): nothing changes and the answer is `503` with `Retry-After: 1` |
 | 2 | Web | Keeps the dialog open and offers "Reintentar" |
 
+**E9: An inactive establishment** (at Step 3) `DIM_BRANCH_ESTABLISHMENT_INACTIVE` (BR-ORG-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The branch would be active on an inactive establishment: one newly named, or the one it keeps when it is reactivated. `422` with `params.establishment` (its code); nothing changes. An establishment's deactivation at the same moment holds it, so one waits for the other (UC-ORG-004 E3) |
+
+**E10: Unknown establishment** (at Step 3) [api] `VALIDATION_FAILED` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-DIM-002 E10, for any establishment newly named, whether the branch ends active or not. An inactive branch may name an inactive establishment: BR-ORG-003 binds only an active branch |
+
 #### Alternative Flows
 
 **A1: Nothing changes** (at Step 4) [api]
@@ -453,7 +481,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Sample Response** `200`, `ETag: "2"`: the value as in UC-DIM-001 with the new name, `active` false and `version` 2.
 
-**Error codes:** `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `DIM_BRANCH_ESTABLISHMENT_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -471,6 +499,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-DIM-003-10 | Not found, other kind, other tenant | A cost centre of tenant A | `PATCH` it under `business-lines`; as a user of B; a random id | `404 RESOURCE_NOT_FOUND` each time | A's row unchanged | api |
 | TC-DIM-003-11 | No permission | User with `dimension.read` only | Valid `PATCH` | `403 AUTH_FORBIDDEN` | `params.permission` is `dimension.update` | api |
 | TC-DIM-003-12 | Missing XSRF header | User with `dimension.update` | No header | `403 CSRF_TOKEN_INVALID` | | api |
+| TC-DIM-003-14 | A branch's establishment set, cleared and refused | A branch with none; establishments 1 active, 2 inactive | Set 1; set `null`; set 2; an unknown id, alone and with `"active": false`; the branch inactive on 1, then 1 inactive, then `{ "active": true }`; the inactive branch set to 2 | `200`, `200`, `422`, `400`, `400`, `422`, `200` | `DIM_BRANCH_ESTABLISHMENT_INACTIVE` with `params.establishment`; `REFERENCE_NOT_FOUND` on `establishmentId`; the `dimension.update` events hold `establishmentId` before and after | api |
 | TC-DIM-003-13 | A lock held too long | A posting holds the value shared and does not commit | `PATCH` `{ "active": false }` | After the lock timeout, `503 SERVICE_UNAVAILABLE` with `Retry-After: 1` | Nothing changed; the same request succeeds once the posting is done | api |
 
 ### UC-DIM-004: Delete a value nothing uses
@@ -582,6 +611,8 @@ The web leaves out the overview's print (deferred to a later reporting slice, wi
 | UC-DIM-003 | Implemented (backend and web) |
 | UC-DIM-004 | Implemented (backend and web) |
 
+Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-003) in UC-DIM-001..003, backend built with stage 1; the branch dialog's picker with stage 2.
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
@@ -590,6 +621,7 @@ The web leaves out the overview's print (deferred to a later reporting slice, wi
 | `AUTH_UNAUTHENTICATED` | 401 | UC-DIM-001..004 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-DIM-002..004 |
 | `DIM_BRANCH_CODE_NOT_UNDER_REGION` | 422 | UC-DIM-002 |
+| `DIM_BRANCH_ESTABLISHMENT_INACTIVE` | 422 | UC-DIM-002, UC-DIM-003 |
 | `DIM_CODE_TAKEN` | 409 | UC-DIM-002 |
 | `DIM_REGION_HAS_BRANCHES` | 409 | UC-DIM-004 |
 | `DIM_VALUE_IN_USE` | 409 | UC-DIM-004 |

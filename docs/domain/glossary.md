@@ -22,7 +22,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Estado de resultados | `incomeStatement` | |
 | Balance general | `balanceSheet` | |
 | Proveedor | `supplier` | Statuses `PENDIENTE_VALIDACION` ("Pendiente de revisión"), `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO` (BR-SUP-003) |
-| Razón social / nombre comercial | `legalName` / `tradeName` | A supplier's names (UC-SUP) |
+| Razón social / nombre comercial | `legalName` / `tradeName` | A supplier's names (UC-SUP), and since slice 23a the company's own, on its profile (UC-ORG-001) |
 | Productos o servicios que suministra | `products` | Free text, searched by the supplier list |
 | Régimen de ISR / régimen de IVA | `isrRegime` / `vatRegime` | A supplier's tax regimes (BR-SUP-008): ISR `UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `PEQUENO`, `EXENTO`, `NO_RESIDENTE`, `OTRO`; IVA `GENERAL_12`, `PEQUENO`, `EXENTO` |
 | Retención de ISR (modo) | `isrWithholdingMode` | `NO_APLICA` "No automática", `AUTO` "Automática según perfil", `MANUAL` "Revisión manual" |
@@ -153,7 +153,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Clave de idempotencia | `idempotencyKey` | Header `Idempotency-Key` (ADR-0009) |
 | Permiso / perfil | `permission` / `profile` | Code `<resource>.<action>`; registry `backend/PERMISSIONS.md` |
 | Tarea (proceso largo) | `job` | Async operation polled at `/api/v1/jobs/{id}` |
-| Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps |
+| Aprobación / plan de autorización | `approval` / `approvalPlan` | 3 steps in the prototype; here each subject type's own steps, amount tiers and segregation, as the engine runs them (UC-APR-001, slice 23a) |
+| Perfil de la empresa | `companyProfile`; table `company_profile` | The company's legal name, trade name, NIT, fiscal address and DTE email, one per company (UC-ORG-001, BR-ORG-002); the tenant's name stays `auth`'s |
+| Dirección fiscal | `fiscalAddress` | The company's address as registered with SAT, on its profile (BR-ORG-002) |
+| Correo para DTE | `dteEmail` | The address where the company receives DTEs, on its profile (BR-ORG-002) |
+| Establecimiento (FEL) | `establishment`; table `fel_establishment` | A place of business registered with SAT, with a code that never changes; each branch may point to one (BR-ORG-003) |
+| Exportar la bitácora | `auditExport` | The audit log as a CSV with what each event changed, under `audit.export` (UC-AUD-003) |
+| Segregación de funciones | `segregation` | Who may not take a step of a round they took part in (BR-APR-002, BR-PUR-002, BR-PAY-017), shown by the plans screen (UC-APR-001) |
 | Inquilino (cliente SaaS) | `tenant` | Not the prototype's "company" |
 | Empresa / sociedad | `company` | The tenant's single legal entity (ADR-0004); no separate company scope |
 | Agencia / sucursal / región | `agency` / `branch` / `region` | A branch belongs to one region; the prototype's agency is the branch itself and is not modelled (BR-ORG-001) |

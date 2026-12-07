@@ -89,6 +89,10 @@ internal data class DimensionValueResponse(
         ],
     )
     val department: String?,
+    @field:Schema(description = "Branches: the FEL establishment it points to, or null (BR-ORG-003)")
+    val establishmentId: UUID?,
+    @field:Schema(description = "Branches: the code of that establishment, or null")
+    val establishmentCode: Int?,
     @field:Schema(description = "Cost centres: the person in charge, or null")
     val owner: String?,
     @field:Schema(description = "Business lines: the company's earlier code, or null")
@@ -118,6 +122,8 @@ internal data class DimensionCreateRequest(
     val regionId: UUID?,
     @field:Schema(description = "Branches only")
     val department: String?,
+    @field:Schema(description = "Branches only: an active FEL establishment (BR-ORG-003)")
+    val establishmentId: UUID?,
     @field:Schema(description = "Cost centres only", maxLength = 80)
     val owner: String?,
     @field:Schema(description = "Business lines only", maxLength = 20)
@@ -131,6 +137,8 @@ internal data class DimensionPatchRequest(
     val active: Boolean?,
     @field:Schema(description = "Branches only; null clears it")
     val department: String?,
+    @field:Schema(description = "Branches only: an active FEL establishment; null clears it (BR-ORG-003)")
+    val establishmentId: UUID?,
     @field:Schema(description = "Cost centres only; null clears it", maxLength = 80)
     val owner: String?,
     @field:Schema(description = "Business lines only; null clears it", maxLength = 20)
@@ -144,6 +152,8 @@ internal data class CreateDimensionCommand(
     val regionId: UUID?,
     /** The kind's own field ([KindSpec.extra]), or null. */
     val extra: String?,
+    /** Branches only: the FEL establishment, or null. */
+    val establishmentId: UUID? = null,
 )
 
 /** What a valid body of UC-DIM-003 holds: a null field was not sent; a [com.bbacore.platform.api.request.Patched] with no value clears it. */
@@ -151,4 +161,6 @@ internal data class DimensionPatch(
     val name: String?,
     val active: Boolean?,
     val extra: com.bbacore.platform.api.request.Patched<String>?,
+    /** Branches only: the FEL establishment; a [com.bbacore.platform.api.request.Patched] with no value clears it. */
+    val establishment: com.bbacore.platform.api.request.Patched<UUID>? = null,
 )

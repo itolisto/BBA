@@ -115,6 +115,9 @@ internal class DimensionService(
                 null
             }
 
+        // Step 5: a branch's establishment, held shared so its deactivation waits for this creation (BR-ORG-003; E9, E10).
+        command.establishmentId?.let { checkEstablishment(it) }
+
         // Step 6: the value and its audit event in one transaction. A code in use, or two creations of one code at once: the
         // unique index decides (E3).
         val id = UuidV7.generate(clock.instant())
@@ -122,8 +125,8 @@ internal class DimensionService(
         val columns = mutableListOf("id", "tenant_id", "code", "name", "created_at", "created_by", "updated_at", "updated_by")
         val values = mutableListOf(":id", ":tenant", ":code", ":name", ":now", ":user", ":now", ":user")
         if (spec == KindSpec.BRANCHES) {
-            columns += listOf("region_id", "region_code")
-            values += listOf(":region", ":regionCode")
+            columns += listOf("region_id", "region_code", "establishment_id")
+            values += listOf(":region", ":regionCode", ":establishment")
         }
         spec.extra?.let {
             columns += it.column
@@ -141,6 +144,7 @@ internal class DimensionService(
                 .param("region", command.regionId)
                 .param("regionCode", regionCode)
                 .param("extra", command.extra)
+                .param("establishment", command.establishmentId)
                 .update()
         } catch (_: DuplicateKeyException) {
             throw ApiException(DimErrorCode.DIM_CODE_TAKEN, mapOf("code" to command.code))
@@ -173,15 +177,27 @@ internal class DimensionService(
         val name = patch.name ?: current.response.name
         val active = patch.active ?: current.response.active
         val extra = if (patch.extra != null) patch.extra.value else current.extra
+        val establishment = if (patch.establishment != null) patch.establishment.value else current.response.establishmentId
+        val branch = spec == KindSpec.BRANCHES
         val before =
             mapOf<String, Any?>("name" to current.response.name, "active" to current.response.active) +
-                (spec.extra?.let { mapOf(it.field to current.extra) } ?: emptyMap())
-        val after = mapOf<String, Any?>("name" to name, "active" to active) + (spec.extra?.let { mapOf(it.field to extra) } ?: emptyMap())
+                (spec.extra?.let { mapOf(it.field to current.extra) } ?: emptyMap()) +
+                (if (branch) mapOf(ESTABLISHMENT_ID to current.response.establishmentId) else emptyMap())
+        val after =
+            mapOf<String, Any?>("name" to name, "active" to active) + (spec.extra?.let { mapOf(it.field to extra) } ?: emptyMap()) +
+                (if (branch) mapOf(ESTABLISHMENT_ID to establishment) else emptyMap())
         val changed = after.keys.filter { after[it] != before[it] }
         if (changed.isEmpty()) return withUsage(spec, listOf(current.response)).single() // A1
 
+        // Step 3: an establishment newly named must be the company's (E10); one the branch will be active on, newly named or kept
+        // through its reactivation, must be active and is held shared until the commit, so its deactivation waits (BR-ORG-003, E9).
+        if (branch && establishment != null) {
+            val named = establishment != current.response.establishmentId
+            if (named || (active && !current.response.active)) checkEstablishment(establishment, requireActive = active)
+        }
+
         // Step 4: the update and its audit event in one transaction.
-        val extraSet = spec.extra?.let { ", ${it.column} = :extra" } ?: ""
+        val extraSet = (spec.extra?.let { ", ${it.column} = :extra" } ?: "") + (if (branch) ", establishment_id = :establishment" else "")
         val updated =
             jdbc
                 .sql(
@@ -190,6 +206,7 @@ internal class DimensionService(
                 ).param("name", name)
                 .param("active", active)
                 .param("extra", extra)
+                .param("establishment", establishment)
                 .param("now", clock.instant().toSqlTimestamp())
                 .param("user", session.userId)
                 .param("tenant", TenantContext.require())
@@ -266,6 +283,34 @@ internal class DimensionService(
         )
     }
 
+    /**
+     * BR-ORG-003: the establishment a branch names, read `FOR SHARE` (an establishment's deactivation takes it `FOR NO KEY UPDATE`,
+     * so one waits for the other); unknown or another company's is E10, and inactive is E9 when [requireActive] (the branch will
+     * be active on it).
+     */
+    private fun checkEstablishment(
+        id: UUID,
+        requireActive: Boolean = true,
+    ) {
+        val found =
+            jdbc
+                .sql("SELECT code, active FROM fel_establishment WHERE tenant_id = :tenant AND id = :id FOR SHARE")
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { row, _ -> row.getInt("code") to row.getBoolean("active") }
+                .optional()
+                .orElse(null)
+                ?: throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(ESTABLISHMENT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+        if (requireActive &&
+            !found.second
+        ) {
+            throw ApiException(DimErrorCode.DIM_BRANCH_ESTABLISHMENT_INACTIVE, mapOf("establishment" to found.first))
+        }
+    }
+
     // ---- reads ---------------------------------------------------------------------------------------------------
 
     private fun find(
@@ -323,11 +368,24 @@ internal class DimensionService(
         row: Row,
     ): Map<String, Any?> =
         mapOf("code" to row.response.code, "name" to row.response.name) +
-            (if (spec == KindSpec.BRANCHES) mapOf("region" to row.response.regionCode) else emptyMap()) +
+            (
+                if (spec == KindSpec.BRANCHES) {
+                    mapOf("region" to row.response.regionCode, ESTABLISHMENT_ID to row.response.establishmentId)
+                } else {
+                    emptyMap()
+                }
+            ) +
             (spec.extra?.let { mapOf(it.field to row.extra) } ?: emptyMap())
 
     private fun select(spec: KindSpec): String {
-        val branch = if (spec == KindSpec.BRANCHES) "region_id, region_code" else "NULL::uuid AS region_id, NULL AS region_code"
+        val branch =
+            if (spec == KindSpec.BRANCHES) {
+                // The establishment's code by a scalar subquery: a join would make the list's unqualified columns ambiguous.
+                "region_id, region_code, establishment_id, (SELECT e.code FROM fel_establishment e " +
+                    "WHERE e.tenant_id = branch.tenant_id AND e.id = branch.establishment_id) AS establishment_code"
+            } else {
+                "NULL::uuid AS region_id, NULL AS region_code, NULL::uuid AS establishment_id, NULL::integer AS establishment_code"
+            }
         val extra = spec.extra?.let { "${it.column} AS extra" } ?: "NULL AS extra"
         return "SELECT id, code, name, active, $branch, $extra, version, created_at, created_by, updated_at, updated_by " +
             "FROM ${spec.table}"
@@ -357,6 +415,8 @@ internal class DimensionService(
                 regionId = getObject("region_id", UUID::class.java),
                 regionCode = getString("region_code"),
                 department = if (spec.extra == Extra.DEPARTMENT) extra else null,
+                establishmentId = getObject("establishment_id", UUID::class.java),
+                establishmentCode = getObject("establishment_code") as Int?,
                 owner = if (spec.extra == Extra.OWNER) extra else null,
                 legacyCode = if (spec.extra == Extra.LEGACY_CODE) extra else null,
                 branchCount = null,
@@ -375,6 +435,7 @@ internal class DimensionService(
 
     private companion object {
         const val REGION_ID = "regionId"
+        const val ESTABLISHMENT_ID = "establishmentId"
 
         /** [column] in lower case without the accents of Spanish, in SQL; [fold] does the same to the search text. */
         fun folded(column: String) = "translate(lower($column), 'áéíóúü', 'aeiouu')"

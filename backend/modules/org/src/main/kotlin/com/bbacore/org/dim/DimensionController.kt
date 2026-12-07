@@ -141,12 +141,15 @@ internal class DimensionController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         val spec = spec(kind)
-        val accepted = listOfNotNull(CODE, NAME, REGION_ID.takeIf { spec == KindSpec.BRANCHES }, spec.extra?.field)
+        val branch = spec == KindSpec.BRANCHES
+        val accepted =
+            listOfNotNull(CODE, NAME, REGION_ID.takeIf { branch }, ESTABLISHMENT_ID.takeIf { branch }, spec.extra?.field)
         val fields = JsonBody.of(body, *accepted.toTypedArray())
         val code = fields.string(CODE, required = true, maxLength = CODE_LENGTH, trim = true, singleLine = true)
         val codeError = code != null && !spec.codePattern.matches(code)
         val name = fields.string(NAME, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
-        val regionId = if (spec == KindSpec.BRANCHES) fields.uuid(REGION_ID) else null
+        val regionId = if (branch) fields.uuid(REGION_ID) else null
+        val establishmentId = if (branch) fields.optionalUuid(ESTABLISHMENT_ID) else null
         val extra =
             spec.extra?.let {
                 if (it == Extra.DEPARTMENT) {
@@ -167,7 +170,7 @@ internal class DimensionController(
                 val created =
                     dimensions.create(
                         spec,
-                        CreateDimensionCommand(checkNotNull(code), checkNotNull(name), regionId, extra),
+                        CreateDimensionCommand(checkNotNull(code), checkNotNull(name), regionId, extra, establishmentId),
                         session,
                     )
                 Created(
@@ -201,9 +204,12 @@ internal class DimensionController(
     ): ResponseEntity<DimensionValueResponse> {
         val spec = spec(kind)
         val expectedVersion = IfMatch.parse(ifMatch) // E6
-        val fields = JsonBody.of(body, *listOfNotNull(NAME, ACTIVE, spec.extra?.field).toTypedArray()) // E3: code, regionId
+        val branch = spec == KindSpec.BRANCHES
+        // E3: code and regionId are not among the fields, so they are UNKNOWN_FIELD.
+        val fields = JsonBody.of(body, *listOfNotNull(NAME, ACTIVE, spec.extra?.field, ESTABLISHMENT_ID.takeIf { branch }).toTypedArray())
         val name = fields.patchString(NAME, nullable = false, maxLength = NAME_LENGTH, trim = true, singleLine = true)
         val active = fields.patchBoolean(ACTIVE)
+        val establishment = if (branch) fields.patchUuid(ESTABLISHMENT_ID) else null
         val extra: Patched<String>? =
             spec.extra?.let {
                 if (it == Extra.DEPARTMENT) {
@@ -219,7 +225,7 @@ internal class DimensionController(
             throw withShapeErrors(refused, codeError = false, departmentError = departmentError)
         }
         if (departmentError) throw withShapeErrors(null, codeError = false, departmentError = true)
-        val updated = dimensions.update(spec, id, expectedVersion, DimensionPatch(name?.value, active, extra), session)
+        val updated = dimensions.update(spec, id, expectedVersion, DimensionPatch(name?.value, active, extra, establishment), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(updated.version)).body(updated)
     }
 
@@ -277,6 +283,7 @@ internal class DimensionController(
         const val ACTIVE = "active"
         const val Q = "q"
         const val REGION_ID = "regionId"
+        const val ESTABLISHMENT_ID = "establishmentId"
         const val CODE = "code"
         const val NAME = "name"
 

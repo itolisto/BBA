@@ -37,6 +37,7 @@
 -- FIN_GER (UC-SAL-011); its void is receipt.void (UC-SAL-012).
 -- The received-DTE codes (the user's approved 10b list, 2026-11-27, built with stage 1): dte_import.read for ADMIN, CONTADOR and
 -- AUDITOR; dte_import.create for ADMIN and CONTADOR (UC-INT-001..006). The prototype's sat.* codes stay as they were.
+-- The company profile's code (the user's approved 23a list, 2026-12-07, built with stage 1): company.update for ADMIN only.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -77,6 +78,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'cash.configure'),
   ('ADMIN', 'cash.operate'),
   ('ADMIN', 'cash.read'),
+  ('ADMIN', 'company.update'),
   ('ADMIN', 'customer.approve'),
   ('ADMIN', 'customer.block'),
   ('ADMIN', 'customer.create'),

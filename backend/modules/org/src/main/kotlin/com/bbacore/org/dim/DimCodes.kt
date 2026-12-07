@@ -12,6 +12,9 @@ internal enum class DimErrorCode(
     /** BR-ORG-001, BR-DIM-003: a branch's code does not begin with its region's. */
     DIM_BRANCH_CODE_NOT_UNDER_REGION(422),
 
+    /** BR-ORG-003: an active branch cannot point to an inactive FEL establishment, nor be reactivated on one. */
+    DIM_BRANCH_ESTABLISHMENT_INACTIVE(422),
+
     /** BR-DIM-003: another value of the kind has the code. */
     DIM_CODE_TAKEN(409),
 

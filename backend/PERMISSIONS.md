@@ -131,6 +131,14 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 |---|---|
 | `numbering.read` | Read the number series of a year (UC-NUM-001) |
 
+### ORG
+
+The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, the user's decision 2026-12-07); reading them needs only a session (UC-ORG-001).
+
+| Code | Meaning |
+|---|---|
+| `company.update` | Change the company profile, add an FEL establishment and change one (UC-ORG-002, UC-ORG-003, UC-ORG-004) |
+
 ### PAY
 
 `payment.void` is new with UC-PAY-010 (increment 6c-2, built 2026-11-23); the prototype cannot void a payment.
@@ -304,6 +312,8 @@ The receipt codes (UC-SAL-007..010, user decision 2026-11-25 with the 7b-2 list,
 The received-DTE codes (UC-INT-001..006, designed with increment 10b on 2026-11-27, the user's approved list, and built 2026-11-27/28): `dte_import.read` goes to `CONTADOR`, `AUDITOR` and `ADMIN`, `dte_import.create` to `CONTADOR` and `ADMIN`; the two profile rows above carry them from the design, and `db/seeds/020_demo_profiles.sql` grants them since stage 1. The purchasing profiles keep their unused `sat.*` codes and get none of these: the import records invoices, which is the accountant's (`supplier_invoice.post`). A row recorded from the import is voided like any invoice, by `supplier_invoice.void` (`FIN_GER`, `ADMIN`), never by its recorder (BR-APR-007).
 
 The cash-session codes (UC-POS-001..006, the user's decision 2026-11-26 with the 7d list; seeded with the build of 7d, 2026-11-26: the grants in the tables above and `CAJERO` are in `db/seeds/020_demo_profiles.sql`, the cashiers `cajero@example.test` and `cajero2@example.test` in `030_demo_users.sql`): `cash.read` goes to `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `cash.operate` to the new `CAJERO`, and to `VENTAS_AUX`, `CONTADOR` and `ADMIN`, who take cash today, and to `TESORERIA` (the user's decision 2026-11-26, so the treasurer records cash receipts through its own session). A deposit of another person's session is voided by a holder of both `cash.read` and `cash.operate` (`TESORERIA`, `CONTADOR`, `ADMIN`), never its author (UC-POS-006, BR-APR-007). `CAJERO` holds what the counter's pickers and the sale need (`sale.create`, `sale.read`, `customer.read`, `product.read`, `stock.read`, `account.read` for the entry's preview and the dimensions the sales account proposes, `dimension.read`). **Claude's choice, for the user:** `CAJERO` also holds `receipt.create`, so a customer paying an invoice in cash at the counter is collected into the drawer (the prototype gated its receipt with the legacy `caja`, which CAJERO held, L1898), and `receipt.read`, which `receipt.create` assumes (the assumed grants above); without `bank.read` the cashier records cash receipts only (UC-SAL-009 E4). Since 7d a cash sale in Caja or by card, and a cash receipt, need the author's open session (BR-POS-004), so `TESORERIA` records its cash receipts through its own open session (it holds `cash.operate` since the user's decision of 2026-11-26). A deposit from a session names a bank account from the list the server gives the session's cashier, without `bank.read` (UC-POS-004, BR-POS-002). **Fix round of 7d (2026-11-26):** `cash.configure` is new, for `ADMIN` only (seeded in `020_demo_profiles.sql`): a code of its own rather than `account.update` (UseCase-POS.md, UC-POS-009 "Description"). A close above the company's limit is reviewed by a holder of `cash.read` and `cash.operate` who neither opened nor counted the session (UC-POS-007, BR-POS-007), the same profiles that void another person's deposit. The administrator holds every code; BR-APR-007 still bars the cashier who issued a sale or recorded a receipt from voiding it.
+
+`company.update` (UC-ORG-002..004, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code"; the profile and its establishments are read by any session (UC-ORG-001), each establishment's branches only with `dimension.read`. Seeded (`db/seeds/020_demo_profiles.sql`).
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

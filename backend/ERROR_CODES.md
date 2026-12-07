@@ -92,6 +92,7 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `DIM_BRANCH_CODE_NOT_UNDER_REGION` | 422 | A branch's code does not begin with its region's code | `region` (the region's code) | BR-ORG-001, BR-DIM-003 | UC-DIM-002 |
+| `DIM_BRANCH_ESTABLISHMENT_INACTIVE` | 422 | An active branch cannot point to an inactive FEL establishment, nor be reactivated on one | `establishment` (its code) | BR-ORG-003 | UC-DIM-002, UC-DIM-003 |
 | `DIM_CODE_TAKEN` | 409 | Another value of the kind has the code | `code` | BR-DIM-003 | UC-DIM-002 |
 | `DIM_REGION_HAS_BRANCHES` | 409 | A region with branches cannot be deleted | `branches` (their number) | BR-DIM-001 | UC-DIM-004 |
 | `DIM_VALUE_IN_USE` | 409 | Journal lines carry the value, so it can only be made inactive | none | BR-DIM-001 | UC-DIM-004 |
@@ -155,6 +156,13 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `JRN_REVERSAL_DATE_BEFORE_ENTRY` | 422 | A manual entry's void names a reversal date before the entry's own date | `date` (the entry's, ISO) | BR-JRN-008 | UC-JRN-004 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
 | `JRN_VOID_BY_AUTHOR` | 422 | The person recorded, issued or prepared the document, or posted the manual entry, so cannot void it; another person voids it. Declared in `ledger` (`ledger.api.refuseVoidByAuthor`), the lowest module every void that reverses an entry shares | `document` (`SALE`, `RECEIPT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`, `BANK_MOVEMENT`, `JOURNAL_ENTRY` for a manual entry; from 7d `CASH_DEPOSIT`; from 10a `CARD_SETTLEMENT`; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27)) | BR-APR-007 | UC-JRN-004, UC-TRE-008, UC-PAY-004, UC-PAY-010, UC-SAL-004, UC-SAL-010; UC-POS-006 (7d); UC-TRE-018 (10a); UC-POS-011, UC-SAL-012 (10a-2, built 2026-11-27) |
+
+### ORG
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `ORG_ESTABLISHMENT_CODE_TAKEN` | 409 | Another FEL establishment of the company has the code | `code` | BR-ORG-003 | UC-ORG-003 |
+| `ORG_ESTABLISHMENT_IN_USE` | 409 | An establishment an active branch points to cannot be made inactive | `branches` (their number) | BR-ORG-003 | UC-ORG-004 |
 
 ### PAY
 
