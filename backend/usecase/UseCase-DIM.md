@@ -500,6 +500,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-DIM-003-11 | No permission | User with `dimension.read` only | Valid `PATCH` | `403 AUTH_FORBIDDEN` | `params.permission` is `dimension.update` | api |
 | TC-DIM-003-12 | Missing XSRF header | User with `dimension.update` | No header | `403 CSRF_TOKEN_INVALID` | | api |
 | TC-DIM-003-14 | A branch's establishment set, cleared and refused | A branch with none; establishments 1 active, 2 inactive | Set 1; set `null`; set 2; an unknown id, alone and with `"active": false`; the branch inactive on 1, then 1 inactive, then `{ "active": true }`; the inactive branch set to 2 | `200`, `200`, `422`, `400`, `400`, `422`, `200` | `DIM_BRANCH_ESTABLISHMENT_INACTIVE` with `params.establishment`; `REFERENCE_NOT_FOUND` on `establishmentId`; the `dimension.update` events hold `establishmentId` before and after | api |
+| TC-DIM-003-15 | A branch's FEL establishment on screen | A branch with none; the seeded establishment 1 | "Editar", "Establecimiento FEL", pick 1, "Guardar"; then "Sin establecimiento" | Notice; the column "Establecimiento FEL" shows 1, then "—" | Only active establishments are offered | e2e |
 | TC-DIM-003-13 | A lock held too long | A posting holds the value shared and does not commit | `PATCH` `{ "active": false }` | After the lock timeout, `503 SERVICE_UNAVAILABLE` with `Retry-After: 1` | Nothing changed; the same request succeeds once the posting is done | api |
 
 ### UC-DIM-004: Delete a value nothing uses
@@ -611,7 +612,7 @@ The web leaves out the overview's print (deferred to a later reporting slice, wi
 | UC-DIM-003 | Implemented (backend and web) |
 | UC-DIM-004 | Implemented (backend and web) |
 
-Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-003) in UC-DIM-001..003, backend built with stage 1; the branch dialog's picker with stage 2.
+Slice 23a (2026-12-07): a branch's FEL establishment (`establishmentId`, BR-ORG-003) in UC-DIM-001..003, backend built with stage 1; the branch dialog's picker "Establecimiento FEL" and the branches' column of the same name built with stage 2 (TC-DIM-003-15).
 
 ## Error Codes Used
 

@@ -18,6 +18,15 @@ export const ORG_MENU: MenuGroup = {
       icon: 'tag',
       route: '/organizacion/series',
       permission: 'numbering.read'
+    },
+    {
+      // UC-ORG-001..004: V136 has no slot for it (its "Configuración y respaldos" waits for slice 23d), so it names its group.
+      id: 'company',
+      label: 'org.menu.company',
+      icon: 'domain',
+      route: '/organizacion/empresa',
+      permission: 'company.update',
+      group: 'settings'
     }
   ]
 };

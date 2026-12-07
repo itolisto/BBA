@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatD
 import { MatIcon } from '@angular/material/icon';
 import type { DimensionValueResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
+import { OrgApi } from '@bba/api/org';
 import { IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatCount } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -78,6 +79,16 @@ const NAME_LENGTH = 80;
               />
             }
           }
+          @if (data.config.kind === 'branches') {
+            <bba-select
+              data-testid="branch-establishment"
+              [label]="'org.dim.fields.establishment' | translate"
+              [control]="establishment"
+              [options]="establishments()"
+              [emptyLabel]="'org.dim.dialog.noEstablishment' | translate"
+              [hint]="'org.dim.dialog.establishmentHint' | translate"
+            />
+          }
         </div>
         @if (failure(); as failure) {
           <div class="form-error" role="alert">
@@ -111,6 +122,7 @@ export class ValueDialog {
   protected readonly data = inject<ValueDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject<MatDialogRef<ValueDialog, DimensionValueResponse>>(MatDialogRef);
   private readonly api = inject(DimApi);
+  private readonly org = inject(OrgApi);
   private readonly translate = inject(TranslateService);
   private readonly key = new IdempotencyKey();
 
@@ -141,8 +153,15 @@ export class ValueDialog {
     extra: new FormControl(this.extraOf(this.data.value) ?? '', { nonNullable: true })
   });
   protected readonly department = new FormControl<string | null>(this.data.value?.department ?? null);
+  /** A branch's FEL establishment (BR-ORG-003): the active ones, and the branch's own even when inactive, shown as such. */
+  protected readonly establishment = new FormControl<string | null>(this.data.value?.establishmentId ?? null);
+  protected readonly establishments = signal<SelectOption[]>([]);
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+
+  constructor() {
+    if (this.data.config.kind === 'branches') void this.loadEstablishments();
+  }
 
   protected codeHint(): string {
     if (this.data.value) return 'org.dim.dialog.codeFixed';
@@ -180,7 +199,10 @@ export class ValueDialog {
               { path: { kind, id: value.id } },
               {
                 ...(name !== value.name ? { name } : {}),
-                ...(this.data.config.extra && extra !== (this.extraOf(value) ?? null) ? { [this.data.config.extra]: extra } : {})
+                ...(this.data.config.extra && extra !== (this.extraOf(value) ?? null) ? { [this.data.config.extra]: extra } : {}),
+                ...(kind === 'branches' && this.establishment.value !== (value.establishmentId ?? null)
+                  ? { establishmentId: this.establishment.value }
+                  : {})
               }
             )
           )
@@ -191,7 +213,8 @@ export class ValueDialog {
                 code,
                 name,
                 ...(kind === 'branches' && this.data.region ? { regionId: this.data.region.id } : {}),
-                ...(this.data.config.extra && extra !== null ? { [this.data.config.extra]: extra } : {})
+                ...(this.data.config.extra && extra !== null ? { [this.data.config.extra]: extra } : {}),
+                ...(kind === 'branches' && this.establishment.value ? { establishmentId: this.establishment.value } : {})
               }
             )
           );
@@ -213,6 +236,26 @@ export class ValueDialog {
       if (failure.status >= 400 && failure.status < 500) this.key.renew();
       this.saving.set(false);
       this.ref.disableClose = false;
+    }
+  }
+
+  /** The company's establishments (UC-ORG-001, any signed-in user); a failure leaves only "Sin establecimiento" and the save says why. */
+  private async loadEstablishments(): Promise<void> {
+    try {
+      const company = await firstValueFrom(this.org.getCompany());
+      const own = this.data.value?.establishmentId ?? null;
+      this.establishments.set(
+        company.establishments
+          .filter((item) => item.active || item.id === own)
+          .map((item) => ({
+            value: item.id,
+            label: item.active
+              ? `${item.code} · ${item.name}`
+              : (this.translate.instant('org.dim.dialog.establishmentInactive', { code: item.code, name: item.name }) as string)
+          }))
+      );
+    } catch {
+      // The picker stays with "Sin establecimiento"; the branch keeps what it had unless the user changes it.
     }
   }
 

@@ -44,6 +44,7 @@
     },
     "common": {
       "csv": "Descargar CSV",
+      "nit": "NIT {{nit}}",
       "print": "Imprimir",
       "preliminary": "Preliminar",
       "preliminaryNote": "PRELIMINAR: pendiente de revisión del contador",

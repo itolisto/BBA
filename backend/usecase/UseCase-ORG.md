@@ -2,7 +2,7 @@
 
 ## Module Overview
 
-The company's own data: its profile (legal name, trade name, NIT, fiscal address, DTE email) and its FEL establishments, each branch pointing to one (BR-ORG-002, BR-ORG-003). Backend module `org`, package `org.org`; web area `org`, screen "Empresa" (`/empresa`, menu Configuración). The regions and branches are UC-DIM, in the same module.
+The company's own data: its profile (legal name, trade name, NIT, fiscal address, DTE email) and its FEL establishments, each branch pointing to one (BR-ORG-002, BR-ORG-003). Backend module `org`, package `org.org`; web area `org`, screen "Empresa" (`/organizacion/empresa`, menu Configuración). The regions and branches are UC-DIM, in the same module.
 
 Written 2026-12-07 (slice 23a, track T7; the user's approval of the list the same day, with its recommendations: the profile readable by any signed-in user, changed with `company.update`, ADMIN only; legal name and NIT on the printed books' header, the CSVs unchanged; a branch with no establishment allowed).
 
@@ -166,7 +166,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 4 | System | Locks the profile's row (`FOR UPDATE`) and checks the version (0 with no row) |
 | 5 | System | In one transaction: inserts the row (no row) or updates it where the version matches, raising the version, and inserts the `audit_event` `company.update` |
 | 6 | System | Answers `200` with the profile (as UC-ORG-001) and the new `ETag` |
-| 7 | Web | Shows "Perfil de la empresa guardado" |
+| 7 | Web | Shows "Datos de la empresa guardados" |
 
 #### Error Flows
 
@@ -175,7 +175,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `403` with `params.permission` = `company.update` |
-| 2 | Web | "Empresa" is read only without it (the menu offers it only with it) |
+| 2 | Web | The menu offers "Empresa" only with it; its address opens the no-access page without it |
 
 **E2: Invalid body** (at Step 3) `VALIDATION_FAILED`
 
@@ -200,7 +200,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The version sent is not the stored one (0 with no row). Two first saves at once: the second waits on the unique tenant key, inserts nothing and answers `412` too. `params.current` holds the version |
-| 2 | Web | Says someone else changed the profile, reloads it and keeps the form's values to apply again |
+| 2 | Web | Says someone else changed the profile, reads it again for its version and keeps the form's values for the user to review and save again |
 
 **E6: Missing or malformed `If-Match`** (at Step 2) [api] `VERSION_REQUIRED`, `VALIDATION_FAILED`
 
@@ -446,10 +446,12 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | UC | Status |
 |---|---|
-| UC-ORG-001 | Backend implemented (2026-12-07, slice 23a stage 1) |
-| UC-ORG-002 | Backend implemented (2026-12-07, slice 23a stage 1) |
-| UC-ORG-003 | Backend implemented (2026-12-07, slice 23a stage 1) |
-| UC-ORG-004 | Backend implemented (2026-12-07, slice 23a stage 1) |
+| UC-ORG-001 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+| UC-ORG-002 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+| UC-ORG-003 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+| UC-ORG-004 | Implemented (backend and web; backend 2026-12-07, slice 23a stage 1; web the same day, stage 2) |
+
+Web (stage 2): "Empresa" in the area `org` (`/organizacion/empresa`, menu Configuración, entry `company` behind `company.update`), the establishment dialog, and the branch dialog's picker "Establecimiento FEL" (UC-DIM-003, TC-DIM-003-15). Decision 4: the printed heading of the books and statements (`reporting`'s `bba-report-header`) names the company by its legal name and NIT, read from UC-ORG-001 when the user prints, and by its name in the system while the profile was never saved or cannot be read; the CSVs do not change, and the other printed screens (`bba-print-header` of `ui`: stock, payables, receivables, reconciliation) keep the name in the system.
 
 ## Error Codes Used
 

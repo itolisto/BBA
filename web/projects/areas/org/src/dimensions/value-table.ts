@@ -22,6 +22,9 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
           @if (config().extra; as extra) {
             <th scope="col">{{ 'org.dim.fields.' + extra | translate }}</th>
           }
+          @if (config().kind === 'branches') {
+            <th scope="col" class="num">{{ 'org.dim.fields.establishment' | translate }}</th>
+          }
           <th scope="col">{{ 'org.dim.fields.state' | translate }}</th>
           <th scope="col" class="num">
             {{ (config().kind === 'regions' ? 'org.dim.fields.branches' : 'org.dim.fields.usage') | translate }}
@@ -50,6 +53,9 @@ import { type KindConfig, USAGE_LIMIT } from './kinds';
               @case ('department') {
                 <td>{{ value.department ? ('org.dim.departments.' + value.department | translate) : '—' }}</td>
               }
+            }
+            @if (config().kind === 'branches') {
+              <td class="num mono" data-testid="value-establishment">{{ value.establishmentCode ?? '—' }}</td>
             }
             <td>
               <bba-status-tag

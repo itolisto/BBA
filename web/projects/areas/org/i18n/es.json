@@ -2,7 +2,8 @@
   "org": {
     "menu": {
       "series": "Series de numeración",
-      "dimensions": "Dimensiones y centros de costo"
+      "dimensions": "Dimensiones y centros de costo",
+      "company": "Empresa"
     },
     "series": {
       "title": "Series de numeración",
@@ -71,7 +72,8 @@
         "state": "Estado",
         "usage": "Movimientos",
         "branches": "Sucursales",
-        "actions": "Acciones"
+        "actions": "Acciones",
+        "establishment": "Establecimiento FEL"
       },
       "kinds": {
         "region": {
@@ -127,7 +129,10 @@
         "codeShape": "El código lleva {{length}} dígitos.",
         "codeOutsideRegion": "El código de la sucursal debe empezar con {{region}}, el de su región.",
         "inRegion": "Región {{code}} · {{name}}",
-        "noDepartment": "Sin departamento"
+        "noDepartment": "Sin departamento",
+        "noEstablishment": "Sin establecimiento",
+        "establishmentHint": "El establecimiento con que la sucursal emite sus documentos FEL. Solo los activos.",
+        "establishmentInactive": "{{code}} · {{name}} (inactivo)"
       },
       "deactivateConfirm": {
         "title": "¿Inactivar {{code}} · {{name}}?",
@@ -173,6 +178,65 @@
         "HUE": "Huehuetenango",
         "QUI": "Quiché",
         "PET": "Petén"
+      }
+    },
+    "company": {
+      "title": "Empresa",
+      "subtitle": "Datos fiscales de la empresa y los establecimientos con que emite sus documentos FEL",
+      "loading": "Cargando…",
+      "save": "Guardar",
+      "create": "Crear",
+      "cancel": "Cancelar",
+      "profile": {
+        "heading": "Datos de la empresa",
+        "unsaved": "Todavía no se han guardado los datos de la empresa. Escriba la razón social, el NIT y la dirección fiscal.",
+        "legalName": "Razón social",
+        "tradeName": "Nombre comercial",
+        "optional": "Opcional",
+        "nit": "NIT",
+        "nitHint": "Con o sin guion; se guarda sin ceros a la izquierda y con K mayúscula.",
+        "nitInvalid": "No es un NIT válido: solo dígitos y un dígito verificador (0-9 o K).",
+        "fiscalAddress": "Dirección fiscal",
+        "dteEmail": "Correo para DTE",
+        "dteEmailHint": "Opcional. El correo al que llegan los documentos electrónicos.",
+        "saved": "Datos de la empresa guardados",
+        "unchanged": "No hay cambios que guardar",
+        "conflict": "Otra persona cambió los datos de la empresa mientras usted los editaba. Sus valores siguen en el formulario: revíselos y guarde de nuevo."
+      },
+      "establishments": {
+        "heading": "Establecimientos FEL",
+        "note": "El código de cada establecimiento es el que SAT le asignó. Cada sucursal emite con uno de ellos.",
+        "new": "Nuevo establecimiento",
+        "edit": "Editar establecimiento",
+        "editAction": "Editar",
+        "code": "Código",
+        "codeHint": "Número de 1 a 999, el que SAT asignó. Una vez creado, no cambia.",
+        "codeFixed": "El código no cambia.",
+        "codeShape": "El código es un número de 1 a 999.",
+        "name": "Nombre",
+        "address": "Dirección",
+        "department": "Departamento",
+        "noDepartment": "Sin departamento",
+        "branches": "Sucursales",
+        "noBranches": "Ninguna",
+        "inactiveBranch": "inactiva",
+        "state": "Estado",
+        "actions": "Acciones",
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "deactivate": "Inactivar",
+        "reactivate": "Reactivar",
+        "emptyTitle": "Todavía no hay establecimientos",
+        "emptyBody": "Agregue los establecimientos que SAT registró para la empresa, con el código que les asignó.",
+        "created": "Establecimiento {{code}} creado",
+        "saved": "Establecimiento {{code}} guardado",
+        "deactivated": "Establecimiento {{code}} inactivado",
+        "reactivated": "Establecimiento {{code}} reactivado",
+        "deactivateConfirm": {
+          "title": "¿Inactivar el establecimiento {{code}} · {{name}}?",
+          "message": "Ninguna sucursal activa podrá emitir con él. Puede reactivarlo después.",
+          "confirm": "Inactivar"
+        }
       }
     }
   }

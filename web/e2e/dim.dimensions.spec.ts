@@ -191,6 +191,42 @@ test.describe('UC-DIM-003 Change a value', () => {
       await removeValue(page, 'cost-centers', code);
     }
   });
+
+  test("TC-DIM-003-15 a branch's FEL establishment on screen", async ({ page }) => {
+    await signIn(page, USERS.admin);
+    // A branch of its own under region 04, so the seeded branches keep their establishments (db/seeds/130_demo_company_profiles.sql).
+    const region = (await valuesOf(page, 'regions')).find((value) => value.code === '04');
+    if (!region) throw new Error('no seeded region 04');
+    const taken = new Set((await valuesOf(page, 'branches')).map((value) => value.code));
+    const code = ['0499', '0498', '0497', '0496'].find((candidate) => !taken.has(candidate));
+    if (!code) throw new Error('no free branch code under region 04');
+    const answer = await page.request.post('/api/v1/dimensions/branches', {
+      data: { code, name: 'Sucursal FEL e2e', regionId: region.id },
+      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    expect(answer.status()).toBe(201);
+    try {
+      await page.goto(`${BASE}/sucursales?region=${region.id}`);
+      const row = () => page.getByTestId('values-branches').locator(`tr[data-code="${code}"]`);
+      await expect(row().getByTestId('value-establishment')).toHaveText('—');
+      await row().getByTestId('edit').click();
+      await dialog(page).getByLabel('Establecimiento FEL').click();
+      // Only the active establishments are offered, each as "code · name".
+      await page.getByRole('option', { name: /^1 · / }).click();
+      await dialog(page).getByRole('button', { name: 'Guardar' }).click();
+      await expect(page.getByText(`Sucursal ${code} guardada`)).toBeVisible();
+      await expect(row().getByTestId('value-establishment')).toHaveText('1');
+
+      // "Sin establecimiento" clears it (an office that does not sell, decision 6 of slice 23a).
+      await row().getByTestId('edit').click();
+      await dialog(page).getByLabel('Establecimiento FEL').click();
+      await page.getByRole('option', { name: 'Sin establecimiento' }).click();
+      await dialog(page).getByRole('button', { name: 'Guardar' }).click();
+      await expect(row().getByTestId('value-establishment')).toHaveText('—');
+    } finally {
+      await removeValue(page, 'branches', code);
+    }
+  });
 });
 
 test.describe('UC-DIM-004 Delete a value nothing uses', () => {

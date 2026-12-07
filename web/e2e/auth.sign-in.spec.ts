@@ -71,6 +71,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-history',
       'dimensions',
       'number-series',
+      // 23a (UC-ORG-001..004): "Empresa", under Configuración.
+      'company',
       'users',
       'audit-log'
     ];
