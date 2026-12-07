@@ -1,43 +1,48 @@
 # ADR-0021: A manual entry's reversal on a date the person chooses
 
-- **Status:** Accepted (the user, 2026-12-07: text A of the 12e drafts, accepted as written: the context, the rejected options, the decision and the first, D1 and architecture consequences). Added by Claude while building slice 12e and waiting for the user's review: the "Refines" line, the closing sentence of the decision on the original's closed period, and the consequences on the bank reconciliation (open conflict #13), on the old `AJ-` numbers in the audit log and idempotent answers, and the list of rules and documents
+- **Status:** Accepted (the user, 2026-12-07: text A of the 12e drafts, accepted as written). Every sentence marked **[beyond A]** was added by Claude while building slice 12e and is not part of the accepted text A; it waits for the user's review.
 - **Date:** 2026-12-07
 - **Deciders:** Mauricio Flores
-- **Refines:** ADR-0016 (posting): a document's void is unchanged; this widens the void of a manual entry only.
+- **[beyond A] Refines:** ADR-0016 (posting): a document's void is unchanged; this widens the void of a manual entry only.
 
 ## Context
-A void creates a reversal dated like the original (BR-JRN-005, ADR-0016). The database's guards (`journal_entry_insert_guard`,
-`journal_entry_void_only`) demand the original's date, period and total of every reversal, so an entry whose month is closed cannot be
-voided at all: the reversal would fall into the closed month. D6 (the user, 2026-12-01) asked that a manual entry's void take a date in
-an open period (c-07 b). Slices R1 and 13 later move the voids of documents too (c-75 a); this decision
-does not.
+A void creates a reversal dated like the original (BR-JRN-005, ADR-0016). Database guards demand the same date, period and total.
+D6 (the user, 2026-12-01) asked that a manual entry's void take a date in an open period. R1 and 13 later move document voids too
+(c-75 a).
+
+**[beyond A]** The guards are `journal_entry_insert_guard` and `journal_entry_void_only`; because of them an entry whose month is
+closed cannot be voided at all, since the reversal would fall into the closed month.
 
 ## Options considered
-1. Any date the person chooses, including one before the original. The books would show the void before the entry it voids.
-2. Keep the original's date. It fails D6 whenever the original's month is closed: the entry can then never be voided.
-3. A date on or after the original's, in an open period, for a manual entry only; a document's entry keeps the original's date until
-   slice 13b, whose own ADR widens the rule. Chosen.
+1. Any date, including one before the original. Rejected: the books would show the void before the entry.
+2. Keeping the original's date. Rejected: that fails D6 whenever the original's month is closed.
+3. A date on or after the original's, in an open period, for a manual entry only. Chosen.
 
 ## Decision
-The void of a MANUAL entry (UC-JRN-004) takes an optional reversal date, on or after the original's date and in an open period; it
-defaults to the original's date. The reversal is of class RV (BR-NUM-001 as revised, D1) and mirrors the original's lines, dimensions and
-partner (BR-JRN-017). A document's entry keeps the original's date (`Postings.voidFor` passes none) until 13b. The guards
-`journal_entry_insert_guard` and `journal_entry_void_only` accept a later date only when the original's origin is MANUAL; the reversal's
-period is the period of its own date, which must be open like any posting's (migration `V20261207100200__jrn_entry_partner`). The
-original's own period may be closed by then: nothing is written in it, since the original's status is not a figure of its period.
+- The void of a MANUAL entry takes an optional reversal date, on or after the original's and in an open period. It defaults to the
+  original's date.
+- The reversal is class RV (D1) and mirrors the lines, dimensions and partner.
+- A document's entry keeps the original's date until 13b, whose ADR widens the rule to every document whose month is closed.
+- The guards `journal_entry_insert_guard` and `journal_entry_void_only` accept a later date only for a MANUAL original. The reversal's
+  period is its own date's.
+- **[beyond A]** `Postings.voidFor` passes no date; the guards are replaced by the migration `V20261207100200__jrn_entry_partner`.
+- **[beyond A]** The original's own period may be closed by then: nothing is written in it, since the original's status is not a
+  figure of its period.
 
 ## Consequences
-- The original and its reversal can sit in different periods. Both stay in the books (BR-FIN-001, Confirmed), each in its own period's
-  stored balances (`account_period_balance`); the weekly balance check is unchanged.
-- The bank reconciliation assumed that a voided entry and its reversal fall on one date and cancel out (BR-TRE-011,
-  `account_book_lines`): a manual entry on a bank's ledger account voided with a later date breaks a reconciliation whose month falls
-  between the two dates. Open conflict #13 (`backend/rules/README.md`) is left for the user's decision; nothing changes while the
-  reversal date is left as the default.
-- The D1 migration (`V20261207100100__jrn_reversal_class`) renames the existing AJ reversals to RV, their lines' copied number and the
-  AJ counters with them; there is no production data. Numbers written before the rename into the audit log and into stored idempotent
-  answers (24 h) keep the old `AJ-` text, which from now on names a manual adjustment; that history is not rewritten.
-- `backend/rules`: BR-JRN-005 and BR-JRN-008 revised, BR-NUM-001 revised, BR-JRN-017 and BR-COA-008 new. `backend/usecase/UseCase-JRN.md`
+- The original and its reversal can sit in different periods. Both stay in the books (BR-FIN-001), each in its own period's balances.
+- The architecture document §3.6 gains this.
+- The D1 migration renames the existing AJ reversals to RV. There is no production data.
+- **[beyond A]** The weekly balance check is unchanged (`account_period_balance` takes each entry in its own period).
+- **[beyond A]** The D1 migration also renames the reversals' lines' copied number and the AJ counters. Numbers written before the
+  rename into the audit log and into stored idempotent answers (24 h) keep the old `AJ-` text, which from now on names a manual
+  adjustment; that history is not rewritten.
+- **[beyond A]** The bank reconciliation assumed that a voided entry and its reversal fall on one date and cancel out (BR-TRE-011,
+  `account_book_lines`). A manual entry on a bank's ledger account voided with a later date breaks a reconciliation whose month falls
+  between the two dates (conflict #13). The user decided it on 2026-12-07, as relayed by the orchestrator, with option (a): a
+  voided entry stays a book item until its reversal's date, and a reversal dated later than its original is a book item of its own.
+  Not built yet: the rules, the conflicts table and `account_book_lines` are revised in slice 12e stage 1b.
+- **[beyond A]** Rules: BR-JRN-005, BR-JRN-008 and BR-NUM-001 revised, BR-JRN-017 and BR-COA-008 new; `backend/usecase/UseCase-JRN.md`
   (UC-JRN-001..004) revised.
-- Stale until revised at the merge (the orchestrator's): `docs/architecture/arquitectura-tecnica.md` §3.6 (the accounting invariants:
-  the manual reversal's date, the reversal class RV and the entry's partner), the root `CLAUDE.md` built list, and `backend/CLAUDE.md`'s
-  "What a module offers" paragraph (`ledger.api.PartnerDirectory`, implemented by `partners`).
+- **[beyond A]** Also stale until revised at the merge: the root `CLAUDE.md` built list and `backend/CLAUDE.md`'s "What a module
+  offers" paragraph (`ledger.api.PartnerDirectory`, implemented by `partners`).

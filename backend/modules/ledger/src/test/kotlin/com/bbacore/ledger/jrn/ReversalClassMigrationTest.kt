@@ -93,6 +93,14 @@ class ReversalClassMigrationTest {
                 ),
                 "the three triggers are enabled again",
             )
+            assertEquals(
+                listOf("(type = 'RV'::text)"),
+                connection.strings(
+                    "SELECT pg_get_expr(i.indpred, i.indrelid) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid " +
+                        "WHERE c.relname = 'journal_entry_reversal_idx'",
+                ),
+                "the reversals' index serves type RV",
+            )
         }
     }
 
