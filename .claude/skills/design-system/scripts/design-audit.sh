@@ -111,7 +111,7 @@ check "!important (forbidden; the prototype had 3,005)" \
   "$SHARED"
 check "status colour classes (use bba-status-tag)" \
   "\\.(status|estado)-[a-z]+\\b|class=\"(status|estado)-"
-check "left colour edge on a card, row or nav item (use bg-selected / the gold rule)" \
+check "left colour edge on a card, row or nav item (use bg-selected / the active item's gradient and dot)" \
   'border-left:[[:space:]]*[2-9]px[[:space:]]+solid[[:space:]]+var\(--'
 check "native date input (use bba-date-input)" \
   'type="date"'

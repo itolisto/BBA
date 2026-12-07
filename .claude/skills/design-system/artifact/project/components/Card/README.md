@@ -1,6 +1,6 @@
 # Card
 
-Header slot, body, footer actions; hairline, no shadow at rest; one background.
+Header slot, body, footer actions; hairline and V136's soft `shadow.card`, radius `card`; one background.
 
 **Variants:** default, `record` (header + key/value grid), `selectable`
 

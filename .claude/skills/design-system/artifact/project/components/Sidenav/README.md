@@ -1,6 +1,6 @@
 # Sidenav
 
-Grouped, collapsible menu with search, permission-filtered, one active item (gold rule, `aria-current`), collapses to icons (`layout.sidenav-collapsed`), overlay below md; the tenant's company name in the header.
+Grouped accordion menu with search, permission-filtered, one active item (gradient and dot, `aria-current`), overlay below md; the tenant's company name in the brand card.
 
 **Wraps:** `MatSidenav`
 

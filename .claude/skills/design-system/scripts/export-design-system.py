@@ -63,7 +63,7 @@ PAGES = {
     "BatchBilling": "Approvals", "FelConfig": "Settings pages", "SatBulkEntries": "Approvals",
 }
 SAMPLES = {
-    "caption": "NIT 1234567-8 · 09/11/2026", "small": "Proveedor: Seguridad Total, S.A.",
+    "caption": "NIT 1234567-8 · 09/11/2026", "table": "Servicios de seguridad, mes de noviembre", "small": "Proveedor: Seguridad Total, S.A.",
     "body": "Partida 2026-000418 contabilizada en el período 2026-11.", "subheading": "Cuentas por pagar",
     "heading": "Plan de cuentas", "title": "Libro diario", "display": "Q 1,284,350.00",
     "overline": "DATOS GENERALES", "code": "110101001 · 1234567-8",
@@ -73,7 +73,8 @@ STYLE_LINE = {"heading": "heading", "title": "heading", "display": "tight", "sub
 STYLE_USAGE = {
     "caption": "Metadata, table group headers, tag text, tooltips. The floor: nothing is smaller.",
     "small": "Side navigation items, secondary cells, hints.",
-    "body": "The default: body text, inputs, table cells, buttons. The prototype's dense 14 px.",
+    "table": "Table cells (13.5 px: V136's dense rows).",
+    "body": "The default: body text, inputs, table cells, buttons. Arial 15 px (ADR-0020).",
     "subheading": "Card headings and form groups (h3).",
     "heading": "Section headings inside a page and dialog titles (h2).",
     "title": "The page title (one h1 per page).",
@@ -150,7 +151,7 @@ def build_tokens(tokens, foundations):
         "fonts": [],
         "families": {"body": scale["font-family"]["body"], "mono": scale["font-family"]["mono"]},
         "groups": [
-            {"name": "Texto", "family": "body", "note": "Inter, self-hosted in the app (a hosted face on this page). Seven sizes, weights 400/500/600/700, line heights 1.5 / 1.3 / 1.2.", "styles": styles},
+            {"name": "Texto", "family": "body", "note": "Arial, a system font (ADR-0020). Seven sizes, regular and bold (Arial has no others), line heights 1.5 / 1.3 / 1.2.", "styles": styles},
             {"name": "Identificadores", "family": "mono", "styles": [
                 {"name": "code", "fontSize": fs["body"], "lineHeight": lh["body"], "fontWeight": 400, "sample": SAMPLES["code"], "usage": STYLE_USAGE["code"]}]},
         ],
@@ -159,10 +160,15 @@ def build_tokens(tokens, foundations):
                  "4": "Card padding, between header and content, phone gutter.", "5": "Between field groups.", "6": "Dialog padding, between sections.",
                  "8": "Between major sections, dashboard gutters.", "10": "Empty-state padding.", "12": "Sign-in card padding.", "16": "Page bottom padding."}
     spacing = {"note": "4 px base; no 7, 9, 11, 13, 15.", "tokens": [{"name": f"space-{k}", "value": v, "usage": space_use.get(k, "")} for k, v in scale["space"].items()]}
-    radius_use = {"sm": "Tags, checkboxes, tooltips, the tree node.", "md": "Buttons, inputs, cards, KPI tiles, menus.", "lg": "Dialogs and drawers.", "full": "Pills, switches, avatars."}
-    radius = {"note": "The prototype's sharp character: 3 and 4 px on controls and cards.", "tokens": [{"name": f"radius-{k}", "value": v, "usage": radius_use[k]} for k, v in scale["radius"].items()]}
-    shadow_use = {"sm": "Table surface.", "md": "Cards on hover, drawers.", "lg": "Menus and popovers.", "xl": "Dialogs."}
-    shadow = {"note": "Only what floats casts a shadow; cards at rest have a hairline.", "tokens": [{"name": f"shadow-{k}", "value": v, "usage": shadow_use[k]} for k, v in scale["shadow"].items()]}
+    radius_use = {"sm": "Tags, checkboxes, tooltips, the tree node.", "md": "Small inner shapes (a tooltip, a chart bar).", "lg": "Menus and popovers.",
+                  "nav": "Side navigation items and their icon tiles.", "control": "Inputs, selects, the search field.", "button": "Buttons.",
+                  "card": "Cards, KPI tiles, the page header, the tables' wrapper.", "dialog": "Dialogs.", "hero": "The home page's hero.",
+                  "full": "Pills, switches, avatars."}
+    radius = {"note": "V136's roles (ADR-0020): soft corners, 10 on controls, 18 on cards, 20 on dialogs, 30 on the hero.", "tokens": [{"name": f"radius-{k}", "value": v, "usage": radius_use[k]} for k, v in scale["radius"].items()]}
+    shadow_use = {"sm": "Table surface.", "md": "Drawers.", "lg": "Menus and popovers.", "xl": "Heavy overlays.",
+                  "card": "Cards, KPI tiles and the page header at rest (V136's soft shadow).", "button": "The primary button.",
+                  "hero": "The home page's hero.", "dialog": "Dialogs."}
+    shadow = {"note": "V136's cards carry a soft shadow at rest (ADR-0020); tables keep a hairline.", "tokens": [{"name": f"shadow-{k}", "value": v, "usage": shadow_use[k]} for k, v in scale["shadow"].items()]}
     icon_use = {"sm": "Inside tags and compact controls.", "md": "Table cells, menu items, field prefixes, checkboxes.", "lg": "Default: buttons, sidenav, page header.", "xl": "Error states.", "2xl": "Empty states."}
     icon = {"note": "Material Symbols Outlined, weight 400; set font-size, width and height together.", "tokens": [{"name": f"icon-{k}", "value": v, "usage": icon_use[k]} for k, v in scale["icon-size"].items()]}
     d = scale["density"]
