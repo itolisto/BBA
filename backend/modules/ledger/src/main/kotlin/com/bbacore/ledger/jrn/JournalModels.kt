@@ -40,11 +40,23 @@ internal data class EntryDocumentResponse(
     val purpose: String,
 )
 
+/**
+ * The partner a manual entry names, and its reversal copies (BR-JRN-017); null on every other entry. [code] and [name] are shown only
+ * when the caller may read that kind of partner (`customer.read`, `supplier.read`); the kind and id always.
+ */
+internal data class EntryPartnerResponse(
+    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER"])
+    val kind: String,
+    val id: UUID,
+    val code: String?,
+    val name: String?,
+)
+
 /** One entry in the register, without its lines (UC-JRN-002). */
 internal data class EntrySummaryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO", "VE"])
+    @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE"])
     val type: String,
     @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES"])
     val origin: String,
@@ -61,6 +73,7 @@ internal data class EntrySummaryResponse(
     val reversedBy: UUID?,
     val voidReason: String?,
     val document: EntryDocumentResponse?,
+    val partner: EntryPartnerResponse?,
     val version: Long,
     val createdAt: Instant,
     val createdBy: UUID?,
@@ -85,6 +98,7 @@ internal data class EntrySummaryResponse(
             reversedBy,
             voidReason,
             document,
+            partner,
             lines,
             version,
             createdAt,
@@ -98,7 +112,7 @@ internal data class EntrySummaryResponse(
 internal data class EntryResponse(
     val id: UUID,
     val number: String,
-    @field:Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO", "VE"])
+    @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE"])
     val type: String,
     @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES"])
     val origin: String,
@@ -115,6 +129,7 @@ internal data class EntryResponse(
     val reversedBy: UUID?,
     val voidReason: String?,
     val document: EntryDocumentResponse?,
+    val partner: EntryPartnerResponse?,
     val lines: List<EntryLineResponse>,
     val version: Long,
     val createdAt: Instant,
@@ -125,6 +140,11 @@ internal data class EntryResponse(
 
 /** The body of `POST /journal-entries`, for the OpenAPI document. */
 internal data class PostEntryRequest(
+    @field:Schema(
+        description = "The class of the manual entry: DI (diario, the default), AJ (ajuste) or AP (apertura)",
+        allowableValues = ["DI", "AJ", "AP"],
+    )
+    val type: String?,
     val date: LocalDate,
     val concept: String?,
     @field:Schema(
@@ -132,7 +152,16 @@ internal data class PostEntryRequest(
         maxLength = 30,
     )
     val reference: String?,
+    @field:Schema(description = "The one partner of the entry, copied to its lines; required when a line's account requires a partner")
+    val partner: PostEntryPartnerRequest?,
     val lines: List<PostEntryLineRequest>,
+)
+
+internal data class PostEntryPartnerRequest(
+    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER"])
+    val kind: String,
+    @field:Schema(description = "A customer or supplier of the company, whatever its status")
+    val id: UUID,
 )
 
 internal data class PostEntryLineRequest(
@@ -155,6 +184,12 @@ internal data class PostEntryLineRequest(
 /** The body of `POST /journal-entries/{id}/void`, for the OpenAPI document. */
 internal data class VoidEntryRequest(
     val reason: String,
+    @field:Schema(
+        description =
+            "A manual entry's reversal date: on or after the entry's date, in an open period; the entry's date when absent. " +
+                "Refused on an entry posted for a document",
+    )
+    val reversalDate: LocalDate?,
 )
 
 /** What a valid body of a posting holds. */
@@ -163,6 +198,8 @@ internal data class PostEntryCommand(
     val concept: String?,
     val reference: String?,
     val lines: List<LineCommand>,
+    val type: String = "DI",
+    val partner: com.bbacore.ledger.api.PartnerRef? = null,
 )
 
 internal data class LineCommand(

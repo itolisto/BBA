@@ -186,22 +186,22 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
 
         fun reversalOf(): Array<String> =
             arrayOf(
-                if (c.rows("SELECT 1 FROM number_sequence WHERE type = 'AJ' AND year = 2026").isEmpty()) {
-                    "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'AJ', 2026, 1)"
+                if (c.rows("SELECT 1 FROM number_sequence WHERE type = 'RV' AND year = 2026").isEmpty()) {
+                    "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'RV', 2026, 1)"
                 } else {
-                    "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'AJ' AND year = 2026"
+                    "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'RV' AND year = 2026"
                 },
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
                     "line_count, " +
                     "reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                    "'AJ-2026-${"%06d".format(
+                    "'RV-2026-${"%06d".format(
                         (
                             c
-                                .rows("SELECT last_value FROM number_sequence WHERE type = 'AJ' AND year = 2026")
+                                .rows("SELECT last_value FROM number_sequence WHERE type = 'RV' AND year = 2026")
                                 .singleOrNull()
                                 ?.get("last_value") as Number?
                         )?.toLong()?.plus(1) ?: 1,
-                    )}', 'AJ', 'REVERSAL', entry_date, " +
+                    )}', 'RV', 'REVERSAL', entry_date, " +
                     "period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), '$user', now(), '$user' FROM journal_entry " +
                     "WHERE id = '$entry'",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, '$reversal', " +

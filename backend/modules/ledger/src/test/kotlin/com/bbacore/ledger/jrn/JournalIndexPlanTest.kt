@@ -52,6 +52,31 @@ class JournalIndexPlanTest : AbstractApiTest() {
         return text
     }
 
+    /**
+     * Names a supplier on every 20th manual entry, one of 100 in turn, as a manual entry's partner is stored (slice 12e), with the
+     * user triggers off as the bulk load has them (the partner is frozen once posted); answers one of the 100.
+     */
+    private fun namePartners(tenant: UUID): UUID {
+        TestTenants.asOwner(tenant) { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { statement ->
+                statement.execute("ALTER TABLE journal_entry DISABLE TRIGGER USER")
+                statement.execute(
+                    "UPDATE journal_entry SET partner_kind = 'SUPPLIER', partner_id = md5('partner' || ((posting_seq / 20) % 100))::uuid " +
+                        "WHERE tenant_id = '$tenant' AND origin = 'MANUAL' AND posting_seq % 20 = 0",
+                )
+                statement.execute("ALTER TABLE journal_entry ENABLE TRIGGER USER")
+            }
+            connection.commit()
+            // The update leaves the touched pages not all-visible; vacuumed as the load leaves the table, so the counts that read
+            // the entries' indexes alone (UC-PER-001's per period) are measured as before, not on a visibility map the test spoiled.
+            connection.autoCommit = true
+            connection.createStatement().use { it.execute("VACUUM (ANALYZE) journal_entry") }
+            connection.autoCommit = false // asOwner commits when the block ends
+        }
+        return TestTenants.query(tenant, "SELECT md5('partner' || 40)::uuid AS id").single()["id"] as UUID
+    }
+
     private fun executionMs(plan: String): Double = Regex("Execution Time: ([0-9.]+) ms").find(plan)!!.groupValues[1].toDouble()
 
     /**
@@ -101,7 +126,16 @@ class JournalIndexPlanTest : AbstractApiTest() {
         val register = plan(busy, "Register, three years, first page", "$select $range $byDate", report)
         val deep = plan(busy, "Register, deepest page allowed (rows 9 801 to 10 000)", "$select $range $byDate OFFSET 9800", report)
         val voided = plan(busy, "Register, voided only", "$select $range AND e.status = 'VOIDED' $byDate", report)
-        val reversals = plan(busy, "Register, reversals only", "$select $range AND e.type = 'AJ' $byDate", report)
+        val reversals = plan(busy, "Register, reversals only", "$select $range AND e.type = 'RV' $byDate", report)
+        // TC-JRN-002-17 (slice 12e, BR-JRN-017): one partner of 100, each named on 1 manual entry in 2 000.
+        val partner = namePartners(busy)
+        val byPartner =
+            plan(
+                busy,
+                "Register by a partner (1 entry in 2 000)",
+                "$select $range AND e.partner_kind = 'SUPPLIER' AND e.partner_id = '$partner' $byDate",
+                report,
+            )
         val byNumber = plan(busy, "Register by number descending", "$select $range ORDER BY e.number DESC LIMIT 51", report)
         val search =
             plan(
@@ -161,6 +195,7 @@ class JournalIndexPlanTest : AbstractApiTest() {
         assertTrue(deep.contains("journal_entry_register_idx") && executionMs(deep) < BUDGET_MS, deep)
         assertTrue(voided.contains("journal_entry_voided_idx"), voided)
         assertTrue(reversals.contains("journal_entry_reversal_idx"), reversals)
+        assertTrue(byPartner.contains("journal_entry_partner_idx") && executionMs(byPartner) < BUDGET_MS, byPartner)
         assertTrue(byNumber.contains("journal_entry_tenant_number_uq") && !byNumber.contains("Sort Key"), byNumber)
         // No index serves it (ILIKE is not leakproof, see the migration); the range bound keeps it to one year of one tenant.
         assertTrue(executionMs(search) < SEARCH_BUDGET_MS, search)

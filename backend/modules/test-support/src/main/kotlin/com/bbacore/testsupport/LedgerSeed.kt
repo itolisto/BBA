@@ -122,7 +122,7 @@ object LedgerSeed {
 
     /**
      * A busy tenant for the plan tests: the chart, [years] opened, [perYear] two-line entries a year spread over its days, every
-     * 100th voided by the next one (its reversal, type AJ). Line 1 debits one of [common] accounts (every 1 000th entry the rare
+     * 100th voided by the next one (its reversal, type RV). Line 1 debits one of [common] accounts (every 1 000th entry the rare
      * one), line 2 credits the frequent one. Loaded in bulk with the user triggers off, then the stored balances are filled from the
      * lines and the tables analysed.
      */
@@ -146,15 +146,15 @@ object LedgerSeed {
                 // Bulk load with the user triggers off (they are tested elsewhere); the DDL is transactional.
                 statement.execute("ALTER TABLE journal_entry DISABLE TRIGGER USER")
                 statement.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
-                // Entry n of year y: every 100th is voided by entry n+1, its reversal (type AJ). Ids are derived from n.
+                // Entry n of year y: every 100th is voided by entry n+1, its reversal (type RV). Ids are derived from n.
                 statement.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,
                       total, line_count, reference, reversal_of, reversed_by, void_reason, created_at, created_by, updated_at, updated_by,
                       posting_seq)
                     SELECT md5('$tenant' || n)::uuid, '$tenant',
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END || '-' || y || '-' || lpad(n::text, 6, '0'),
-                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'AJ' ELSE 'DI' END,
+                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'RV' ELSE 'DI' END || '-' || y || '-' || lpad(n::text, 6, '0'),
+                           CASE WHEN n % 100 = 1 AND n > 1 THEN 'RV' ELSE 'DI' END,
                            CASE WHEN n % 100 = 1 AND n > 1 THEN 'REVERSAL' ELSE 'MANUAL' END,
                            make_date(y, 1, 1) + (n % 365), p.id,
                            CASE WHEN n % 100 = 1 AND n > 1 THEN NULL WHEN n % 500 = 0 THEN 'Compra de papelería ' || n ELSE 'Concepto ' || n END,

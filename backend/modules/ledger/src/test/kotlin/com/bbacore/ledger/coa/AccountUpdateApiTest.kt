@@ -234,4 +234,39 @@ class AccountUpdateApiTest : CoaApiTest() {
         client.patch(path(UUID.randomUUID()), """{"budgetable":true}""", "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
         client.patch(path("abc"), """{"budgetable":true}""", "\"1\"").expectError(404, "RESOURCE_NOT_FOUND")
     }
+
+    @Test
+    fun `TC-COA-004-21 the partner kind is set and cleared, audited, TC-COA-004-22 only a kind, only on a posting account`() {
+        val tenant = TestTenants.create()
+        val chart = ChartFixture.loadSmall(tenant)
+        val account = chart.getValue(posting)
+        val client = signedIn(tenant, read, update)
+
+        client
+            .patch(path(account), """{"partnerKind":"SUPPLIER"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.partnerKind").value("SUPPLIER"))
+            .andExpect(jsonPath("$.version").value(2))
+        assertEquals("SUPPLIER", accountRow(tenant, account)["partner_kind"])
+        client
+            .patch(path(account), """{"partnerKind":null}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.partnerKind").value(null as Any?))
+        val events = auditEvents(tenant, "account.update")
+        assertEquals(
+            setOf(mapOf("code" to posting, "partnerKind" to "SUPPLIER"), mapOf("code" to posting, "partnerKind" to null)),
+            events.map { json.readValue(it.after, Map::class.java) }.toSet(),
+        )
+
+        // E4: a value that is not a kind; E1: a grouping account takes no setting.
+        client
+            .patch(path(account), """{"partnerKind":"EMPLOYEE"}""", "\"3\"")
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("partnerKind"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
+        client
+            .patch(path(chart.getValue("1")), """{"partnerKind":"CUSTOMER"}""", "\"1\"")
+            .expectError(422, "COA_ACCOUNT_NOT_POSTING")
+        assertEquals(3L, accountRow(tenant, account)["version"])
+    }
 }

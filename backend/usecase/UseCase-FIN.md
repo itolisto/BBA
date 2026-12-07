@@ -222,7 +222,7 @@ One prototype screen holds the books and two statements: the IIFE of L12066-1235
 
 **Goal:** The user reads every entry of a date range in order, with its lines.
 
-**Description:** The entries from the oldest to the newest: by date and, inside a day, in the order they were posted, as in the prototype (`postings` L12103); each with its lines; voided entries and their reversals are both there (BR-FIN-001). A reversal carries its original's date and comes after it, although its number (`AJ-`) sorts before `DI-` (user decision 2026-11-20, review P7). Pages follow a cursor.
+**Description:** The entries from the oldest to the newest: by date and, inside a day, in the order they were posted, as in the prototype (`postings` L12103); each with its lines; voided entries and their reversals are both there (BR-FIN-001). A reversal comes after its original, on the original's date (or, for a manual entry's, on a later date chosen at its void, ADR-0021), whatever its number sorts as (user decision 2026-11-20, review P7). Pages follow a cursor.
 
 | Field | Value |
 |---|---|

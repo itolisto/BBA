@@ -207,7 +207,7 @@ class SupplierInvoiceReadApiTest : AbstractApiTest() {
         assertEquals("ANULADA", page.read<String>("$.status"))
         assertEquals(0, page.read<Any>("$.balance").long())
         assertEquals("VOIDED", page.read<String>("$.entry.status"))
-        assertTrue(page.read<String>("$.reversal.number").startsWith("AJ-"))
+        assertTrue(page.read<String>("$.reversal.number").startsWith("RV-"))
         assertEquals("Serie equivocada", page.read<String>("$.voidReason"))
         assertNotNull(page.read<String>("$.voidedAt"))
         assertEquals(c.idOf(c.finance).toString(), page.read<String>("$.voidedBy.id"))

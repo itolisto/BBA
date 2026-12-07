@@ -311,7 +311,7 @@ internal class SaleFelRecorder(
     /**
      * The reversal of a rejection or a void, in its lock order after the sale: the customer (credit), (7d) the cash session of a
      * counted sale `FOR SHARE` (BR-POS-005: a close or a deposit then sees it annulled or not, never half), the entries' void (the
-     * period shared, the `AJ` counter, the entries), the stock's return (the products). Answers the reversals' numbers and the instant both
+     * period shared, the `RV` counter, the entries), the stock's return (the products). Answers the reversals' numbers and the instant both
      * the return's date and `voided_at` take (the database compares them).
      */
     private fun reverse(

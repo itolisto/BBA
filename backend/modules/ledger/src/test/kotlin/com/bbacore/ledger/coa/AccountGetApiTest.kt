@@ -62,6 +62,7 @@ class AccountGetApiTest : CoaApiTest() {
                 "defaultCostCenter",
                 "defaultBusinessLine",
                 "defaultProject",
+                "partnerKind",
                 "sourceNote",
                 "lineCount",
                 "version",

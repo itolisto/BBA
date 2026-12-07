@@ -63,6 +63,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "partnerKind" : {
+            "description" : "BR-COA-008: the kind of partner a manual entry's line on the account must name, or null for none",
+            "enum" : [ "CUSTOMER", "SUPPLIER" ],
+            "type" : [ "string", "null" ]
+          },
           "requireBusinessLine" : {
             "type" : [ "boolean", "null" ]
           },
@@ -142,6 +147,11 @@
           },
           "parentId" : {
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "partnerKind" : {
+            "description" : "BR-COA-008: the kind of partner a manual entry's line on the account names; null for none",
+            "enum" : [ "CUSTOMER", "SUPPLIER" ],
             "type" : [ "string", "null" ]
           },
           "requireBusinessLine" : {
@@ -3922,6 +3932,26 @@
         "required" : [ "account", "credit", "debit", "lineNo" ],
         "type" : "object"
       },
+      "EntryPartnerResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CUSTOMER", "SUPPLIER" ],
+            "type" : "string"
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "kind" ],
+        "type" : "object"
+      },
       "EntryResponse" : {
         "properties" : {
           "concept" : {
@@ -3970,6 +4000,13 @@
             "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES" ],
             "type" : "string"
           },
+          "partner" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EntryPartnerResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "periodId" : {
             "format" : "uuid",
             "type" : "string"
@@ -3994,7 +4031,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "IN", "EG", "TB", "CO", "VE" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -4058,6 +4095,13 @@
             "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES" ],
             "type" : "string"
           },
+          "partner" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EntryPartnerResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "periodId" : {
             "format" : "uuid",
             "type" : "string"
@@ -4082,7 +4126,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "IN", "EG", "TB", "CO", "VE" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -6969,6 +7013,21 @@
         "required" : [ "accountId", "credit", "debit" ],
         "type" : "object"
       },
+      "PostEntryPartnerRequest" : {
+        "properties" : {
+          "id" : {
+            "description" : "A customer or supplier of the company, whatever its status",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "CUSTOMER", "SUPPLIER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "kind" ],
+        "type" : "object"
+      },
       "PostEntryRequest" : {
         "properties" : {
           "concept" : {
@@ -6984,9 +7043,21 @@
             },
             "type" : "array"
           },
+          "partner" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PostEntryPartnerRequest"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "reference" : {
             "description" : "The number of the document behind the entry (an invoice, a receipt), at most 30 characters",
             "maxLength" : 30,
+            "type" : [ "string", "null" ]
+          },
+          "type" : {
+            "description" : "The class of the manual entry: DI (diario, the default), AJ (ajuste) or AP (apertura)",
+            "enum" : [ "DI", "AJ", "AP" ],
             "type" : [ "string", "null" ]
           }
         },
@@ -11906,6 +11977,11 @@
         "properties" : {
           "reason" : {
             "type" : "string"
+          },
+          "reversalDate" : {
+            "description" : "A manual entry's reversal date: on or after the entry's date, in an open period; the entry's date when absent. Refused on an entry posted for a document",
+            "format" : "date",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "reason" ],
@@ -15628,7 +15704,7 @@
           "name" : "type",
           "schema" : {
             "items" : {
-              "enum" : [ "DI", "AJ", "IN", "EG", "TB", "CO", "VE" ],
+              "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
               "type" : "string"
             },
             "type" : "array"
@@ -15637,6 +15713,22 @@
           "description" : "Entries with a line on this account",
           "in" : "query",
           "name" : "accountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Entries naming a partner of this kind (BR-JRN-017); with partnerId, that partner",
+          "in" : "query",
+          "name" : "partnerKind",
+          "schema" : {
+            "enum" : [ "CUSTOMER", "SUPPLIER" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Entries naming this partner; requires partnerKind",
+          "in" : "query",
+          "name" : "partnerId",
           "schema" : {
             "format" : "uuid",
             "type" : "string"

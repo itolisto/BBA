@@ -41,7 +41,7 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
                     "SELECT id, number, entry_date FROM journal_entry WHERE reversal_of = ?::uuid",
                     entry["id"].toString(),
                 ).single()
-        assertTrue((reversal["number"] as String).startsWith("AJ-2026-"))
+        assertTrue((reversal["number"] as String).startsWith("RV-2026-"))
         assertEquals(entry["entry_date"], reversal["entry_date"])
         assertEquals(
             k.linesOf(entry["id"]!!).map { listOf(it[0], it[2], it[1]) },
@@ -74,7 +74,7 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
         val own = k.corrected(session, deposit, k.body("FALTANTE", 1_000), by = admin)
         val (session2, deposit2) = k.closedWithDeposit(by = admin2)
         val treasurers = k.corrected(session2, deposit2, k.body("FALTANTE", 1_000))
-        val numbers = c.counter("AJ")
+        val numbers = c.counter("RV")
         k
             .voidCorrection(
                 session,
@@ -91,7 +91,7 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
                 by = admin2,
             ).expectError(422, "POS_CORRECTION_SAME_PERSON")
             .andExpect(jsonPath("$.params.role").value("CASHIER"))
-        assertEquals(numbers, c.counter("AJ"), "no AJ number taken")
+        assertEquals(numbers, c.counter("RV"), "no RV number taken")
         // The database refuses both too (the correction's guard).
         val voider = c.idOf(admin)
         val author =
@@ -213,7 +213,7 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
                 listOf(k.entryOf("CASH_DEPOSIT_CORRECTION", reconciled)["id"]!! to 1),
             ).andExpect(status().isCreated)
         k.close(s, -10_000).andExpect(status().isOk)
-        val numbers = k.c.counter("AJ")
+        val numbers = k.c.counter("RV")
         k
             .voidCorrection(session, deposit, reconciled, by = k.reconciler)
             .expectError(409, "TRE_ENTRY_RECONCILED")
@@ -231,7 +231,7 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
         val dated = k.corrected(session, deposit, k.body("FALTANTE", 1_000))
         k.c.closePeriod(2026, 11)
         k.voidCorrection(session, deposit, dated).expectError(409, "JRN_PERIOD_CLOSED")
-        assertEquals(numbers, k.c.counter("AJ"), "no number taken")
+        assertEquals(numbers, k.c.counter("RV"), "no number taken")
     }
 
     @Test
@@ -333,14 +333,14 @@ class CashCorrectionVoidApiTest : SaleTestBase() {
         val reversal = UUID.randomUUID()
         val message =
             c.ownerError(
-                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'AJ', 2026, 1) " +
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'RV', 2026, 1) " +
                     "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, " +
                     "period_id, status, currency, total, line_count, " +
                     "reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                    "'AJ-2026-${"%06d".format(
-                        (c.counter("AJ") ?: 0L) + 1,
-                    )}', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, " +
+                    "'RV-2026-${"%06d".format(
+                        (c.counter("RV") ?: 0L) + 1,
+                    )}', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, " +
                     "line_count, number, id, now(), '$voider', now(), '$voider' FROM journal_entry WHERE id = '$entry'",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id, cost_center_id, " +
                     "business_line_id, project_id) SELECT tenant_id, '$reversal', line_no, account_id, " +

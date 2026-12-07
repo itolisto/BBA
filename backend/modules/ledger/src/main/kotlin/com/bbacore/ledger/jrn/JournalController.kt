@@ -1,7 +1,11 @@
 package com.bbacore.ledger.jrn
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.ledger.api.PartnerKind
+import com.bbacore.ledger.api.PartnerRef
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -51,7 +55,7 @@ internal class JournalController(
         ListSpec(
             sortable = setOf("date", "number"),
             defaultSort = listOf(SortKey("date", descending = true)),
-            filters = setOf(FROM, TO, STATUS, TYPE, ACCOUNT_ID, Q),
+            filters = setOf(FROM, TO, STATUS, TYPE, ACCOUNT_ID, PARTNER_KIND, PARTNER_ID, Q),
         )
 
     @RequiresPermission(JrnPermissions.JOURNAL_POST)
@@ -115,12 +119,24 @@ internal class JournalController(
         name = TYPE,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ", "IN", "EG", "TB", "CO", "VE"])),
+        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE"])),
     )
     @Parameter(
         name = ACCOUNT_ID,
         `in` = ParameterIn.QUERY,
         description = "Entries with a line on this account",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = PARTNER_KIND,
+        `in` = ParameterIn.QUERY,
+        description = "Entries naming a partner of this kind (BR-JRN-017); with partnerId, that partner",
+        schema = Schema(type = "string", allowableValues = ["CUSTOMER", "SUPPLIER"]),
+    )
+    @Parameter(
+        name = PARTNER_ID,
+        `in` = ParameterIn.QUERY,
+        description = "Entries naming this partner; requires partnerKind",
         schema = Schema(type = "string", format = "uuid"),
     )
     @Parameter(
@@ -146,11 +162,14 @@ internal class JournalController(
         description = "`date` or `number`, `-` for descending; default `-date`",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): ListResponse<EntrySummaryResponse> {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ListResponse<EntrySummaryResponse> {
         val list = registerSpec.parse(request.parameterMap)
         // A page this deep is a scan, not browsing: past 10 000 rows the register asks for a narrower range instead.
         if (list.offset + list.size > MAX_ROWS_DEEP) throw invalid("page")
-        return journal.list(list, filterOf(list))
+        return journal.list(list, filterOf(list), session)
     }
 
     @RequiresPermission(JrnPermissions.JOURNAL_READ)
@@ -158,7 +177,8 @@ internal class JournalController(
     @Operation(operationId = "getJournalEntry", summary = "UC-JRN-003: Get one journal entry with its lines")
     fun get(
         @PathVariable id: UUID,
-    ): ResponseEntity<EntryResponse> = withEtag(journal.get(id))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<EntryResponse> = withEtag(journal.get(id, session))
 
     @RequiresPermission(JrnPermissions.JOURNAL_VOID)
     @PostMapping("/journal-entries/{id}/void")
@@ -172,15 +192,46 @@ internal class JournalController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<EntryResponse> {
         val expectedVersion = IfMatch.parse(ifMatch)
-        val fields = JsonBody.of(body, REASON)
+        val fields = JsonBody.of(body, REASON, REVERSAL_DATE)
         val reason = fields.string(REASON, required = true, maxLength = REASON_LENGTH, trim = true)
+        // ADR-0021: optional; absent or null is the entry's own date.
+        val reversalDate = if (body?.get(REVERSAL_DATE)?.isNull == false) fields.date(REVERSAL_DATE) else null
         fields.validate()
-        return withEtag(journal.void(id, expectedVersion, reason.orEmpty(), session))
+        return withEtag(journal.void(id, expectedVersion, reason.orEmpty(), session, reversalDate))
     }
 
     /** Step 3 of UC-JRN-001: every fault of the body in one answer, named by its path (`lines[2].debit`). */
     private fun parse(body: JsonNode?): PostEntryCommand {
-        val fields = JsonBody.of(body, "date", "concept", "reference", "lines")
+        val fields = JsonBody.of(body, TYPE, "date", "concept", "reference", PARTNER, "lines")
+        val extra = mutableListOf<FieldError>()
+        // UC-JRN-001 (slice 12e): the class of the entry, DI when absent.
+        val type =
+            fields.string(TYPE, required = false, maxLength = TYPE_LENGTH)?.let { value ->
+                value.takeIf { it in MANUAL_TYPES }
+                    ?: null.also { extra += FieldError(TYPE, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to MANUAL_TYPES)) }
+            }
+        // BR-JRN-017: one partner, optional; absent or null is none.
+        val partner =
+            if (body?.get(PARTNER)?.isNull == false) {
+                fields.nested(PARTNER, "kind", "id")?.let { node ->
+                    val kind =
+                        node.string("kind", required = true, maxLength = TYPE_LENGTH)?.let { value ->
+                            PartnerKind.entries.firstOrNull { it.name == value }
+                                ?: null.also {
+                                    extra +=
+                                        FieldError(
+                                            "$PARTNER.kind",
+                                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                                            mapOf("allowed" to PartnerKind.entries.map { k -> k.name }),
+                                        )
+                                }
+                        }
+                    val id = node.uuid("id")
+                    if (kind != null && id != null) PartnerRef(kind, id) else null
+                }
+            } else {
+                null
+            }
         val date = fields.date("date")
         val concept = fields.string("concept", required = false, maxLength = TEXT_LENGTH, trim = true)
         val reference = fields.string("reference", required = false, maxLength = REFERENCE_LENGTH, trim = true, singleLine = true)
@@ -194,11 +245,18 @@ internal class JournalController(
                 // Kept as nullable until validate() has had its say; a null never leaves this function.
                 listOf(accountId, description, debit, credit) + dimensions
             }
-        fields.validate()
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return PostEntryCommand(
             date = checkNotNull(date),
             concept = concept,
             reference = reference,
+            type = type ?: JournalService.TYPE_MANUAL,
+            partner = partner,
             lines =
                 checkNotNull(lines).map {
                     LineCommand(
@@ -232,7 +290,12 @@ internal class JournalController(
                 ?.takeIf { it.isNotBlank() }
         // No index can serve a contains-search under RLS, so a search reads at most one year (UC-JRN-002, E2).
         if (text != null && start.plusDays(MAX_SEARCH_DAYS).isBefore(end)) throw invalid(Q)
-        return RegisterFilter(start, end, statuses, types, account, text)
+        val partnerKind =
+            single(list, PARTNER_KIND)?.let { value -> PartnerKind.entries.firstOrNull { it.name == value } ?: throw invalid(PARTNER_KIND) }
+        val partnerId = single(list, PARTNER_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(PARTNER_ID) }
+        // An id alone names no partner: customers and suppliers are separate records.
+        if (partnerId != null && partnerKind == null) throw invalid(PARTNER_KIND)
+        return RegisterFilter(start, end, statuses, types, account, text, partnerKind, partnerId)
     }
 
     private fun single(
@@ -264,6 +327,11 @@ internal class JournalController(
         const val STATUS = "status"
         const val TYPE = "type"
         const val ACCOUNT_ID = "accountId"
+        const val PARTNER_KIND = "partnerKind"
+        const val PARTNER_ID = "partnerId"
+        const val PARTNER = "partner"
+        const val REVERSAL_DATE = "reversalDate"
+        const val TYPE_LENGTH = 20
 
         /** The dimension values a line may carry, in the order of [LineCommand] (UC-JRN-001, BR-JRN-013). */
         val DIMENSION_FIELDS = arrayOf("branchId", "costCenterId", "businessLineId", "projectId")
@@ -278,7 +346,10 @@ internal class JournalController(
         const val MAX_SEARCH_DAYS = 365L
         const val MAX_AMOUNT = 1_000_000_000_000L
         val STATUSES = setOf("POSTED", "VOIDED")
-        val TYPES = setOf("DI", "AJ", "IN", "EG", "TB", "CO", "VE")
+        val TYPES = setOf("DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE")
+
+        /** The classes of a manual entry (UC-JRN-001; D1): diario, ajuste, apertura. */
+        val MANUAL_TYPES = listOf("DI", "AJ", "AP")
         val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
     }
 }

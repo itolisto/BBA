@@ -64,7 +64,7 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
         val voided = c.void(second).andExpect(status().isOk).andExpect(header().string("ETag", "\"2\""))
         assertEquals("ANULADA", voided.read<String>("$.status"))
         assertEquals("VOIDED", voided.read<String>("$.entry.status"))
-        assertTrue(voided.read<String>("$.reversal.number").startsWith("AJ-${c.today().year}-"))
+        assertTrue(voided.read<String>("$.reversal.number").startsWith("RV-${c.today().year}-"))
         val entry = c.entryOf(second)
         val reversal = c.query("SELECT * FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
         assertEquals(entry["entry_date"], reversal["entry_date"])
@@ -121,7 +121,7 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
         assertEquals("POSTED", c.query("SELECT status FROM journal_entry WHERE id = ?", entry["id"]).single()["status"])
         assertEquals(2, c.movements(id).size, "no exit")
         assertEquals(3360, c.balance())
-        assertNull(c.counter("AJ"), "no reversal number taken")
+        assertNull(c.counter("RV"), "no reversal number taken")
         val ofQ = c.recorded(c.body(listOf(c.inventory(q, 500, 1120))))
         c.void(ofQ).andExpect(status().isOk)
     }
@@ -163,7 +163,7 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
         c.closePeriod(c.today().year, c.today().monthValue)
         val closed = c.void(inClosed).refused(409, "JRN_PERIOD_CLOSED")
         assertEquals(c.today().monthValue, closed.read<Int>("$.params.month"))
-        assertNull(c.counter("AJ"), "no number taken")
+        assertNull(c.counter("RV"), "no number taken")
         c.owner(
             "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE " +
                 "status = 'CLOSED'",

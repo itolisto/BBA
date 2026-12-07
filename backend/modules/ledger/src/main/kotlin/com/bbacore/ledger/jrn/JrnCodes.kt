@@ -49,6 +49,15 @@ internal enum class JrnErrorCode(
     /** BR-PER-004: no period has been opened for the date. */
     JRN_PERIOD_MISSING(409),
 
+    /** BR-JRN-017: a line's account requires a partner of another kind than the entry's. */
+    JRN_PARTNER_KIND_MISMATCH(422),
+
+    /** BR-JRN-017: a line's account requires a partner and the entry names none. */
+    JRN_PARTNER_REQUIRED(422),
+
+    /** BR-JRN-008 (ADR-0021): a manual entry's reversal is dated before the entry. */
+    JRN_REVERSAL_DATE_BEFORE_ENTRY(422),
+
     /** BR-JRN-002: fewer than two lines. */
     JRN_TOO_FEW_LINES(422),
 

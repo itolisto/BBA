@@ -74,6 +74,9 @@ internal class Account(
     val defaultBusinessLineId: UUID?,
     @Column(name = "default_project_id")
     val defaultProjectId: UUID?,
+    /** BR-COA-008: the kind of partner a manual entry's line on the account names (`CUSTOMER`, `SUPPLIER`); null is none. */
+    @Column(name = "partner_kind")
+    val partnerKind: String?,
     /** The catalogue's own note on the account (`observacion` of the V41 record); set by the seed, never by the application. */
     @Column(name = "source_note", insertable = false, updatable = false)
     val sourceNote: String?,
@@ -88,7 +91,7 @@ internal class Account(
     val version: Long,
 )
 
-/** The control settings of a posting account (BR-COA-004) and its default dimensions (BR-DIM-002). */
+/** The control settings of a posting account (BR-COA-004), its default dimensions (BR-DIM-002) and its partner kind (BR-COA-008). */
 internal data class AccountSettings(
     val budgetable: Boolean,
     val requireCostCenter: Boolean,
@@ -97,6 +100,7 @@ internal data class AccountSettings(
     val defaultCostCenterId: UUID?,
     val defaultBusinessLineId: UUID?,
     val defaultProjectId: UUID?,
+    val partnerKind: String?,
 ) {
     /** As the API names them; a default by its id. */
     fun asMap(): Map<String, Any?> =
@@ -108,6 +112,7 @@ internal data class AccountSettings(
             "defaultCostCenterId" to defaultCostCenterId,
             "defaultBusinessLineId" to defaultBusinessLineId,
             "defaultProjectId" to defaultProjectId,
+            "partnerKind" to partnerKind,
         )
 }
 
@@ -120,4 +125,5 @@ internal fun Account.settings() =
         defaultCostCenterId,
         defaultBusinessLineId,
         defaultProjectId,
+        partnerKind,
     )

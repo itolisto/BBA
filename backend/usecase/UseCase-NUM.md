@@ -107,19 +107,20 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 #### API Endpoint
 
-`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 15 types today): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
+`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 23 types since slice 12e, which added `AP` and `RV`): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
 
 **Counts:** none (`lastValue` is the counter itself, read as it is).
 
-**Sample Response** `200`, shortened to two items
+**Sample Response** `200`, shortened to three items
 
 ```json
 {
   "items": [
     { "type": "AJ", "year": 2026, "lastValue": 0, "lastNumber": null },
+    { "type": "AP", "year": 2026, "lastValue": 1, "lastNumber": "AP-2026-000001" },
     { "type": "DI", "year": 2026, "lastValue": 418, "lastNumber": "DI-2026-000418" }
   ],
-  "page": { "size": 15, "hasNext": false }
+  "page": { "size": 23, "hasNext": false }
 }
 ```
 
@@ -130,7 +131,7 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-NUM-001-01 | Series on screen | Entries posted this year | Open the series screen | One row per type with its name; the journal's row shows the last number | Types without numbers read "—" | e2e |
-| TC-NUM-001-02 | Body and order | Two DI entries and one void this year | `GET ?year=2026` | `200`, every type of the catalogue | Types in order; DI `lastValue` 2 and `lastNumber` `DI-2026-000002`; AJ 1; the rest 0 and null; `page.hasNext` false | api |
+| TC-NUM-001-02 | Body and order | Two DI entries and one void this year | `GET ?year=2026` | `200`, every type of the catalogue | Types in order; DI `lastValue` 2 and `lastNumber` `DI-2026-000002`; RV 1 (AJ until slice 12e, D1); the rest 0 and null; `page.hasNext` false | api |
 | TC-NUM-001-03 | Another year | Entries only in 2026 | `GET ?year=2025` | Every type with `lastValue` 0 | | api |
 | TC-NUM-001-04 | Default year | Entries this year | `GET` without `year` | The current year in `America/Guatemala` | A clock at 05:00 UTC on 1 January still answers the year before | api |
 | TC-NUM-001-05 | Invalid parameters | none | `year=abc`; `year=1999`; `sort=type` | `400 QUERY_PARAM_INVALID` | `params.param` names the parameter | api |

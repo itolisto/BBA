@@ -55,7 +55,7 @@ class JournalReadApiTest : JournalApiTest() {
         assertEquals(listOf("DI-2026-000002", "DI-2026-000001").sorted(), w.numbers("from" to "2026-03-10", "to" to "2026-04-10").sorted())
         assertEquals(listOf("DI-2025-000001"), w.numbers("from" to "2025-06-01"))
         assertEquals(listOf("DI-2026-000003"), w.numbers("status" to "VOIDED"))
-        assertEquals(listOf("AJ-2026-000001"), w.numbers("type" to "AJ"))
+        assertEquals(listOf("RV-2026-000001"), w.numbers("type" to "RV"))
         assertEquals(1, w.numbers("accountId" to w.cash.toString(), "status" to "VOIDED").size)
         assertEquals(0, w.numbers("accountId" to w.accounts.getValue("111010102").toString()).size)
         assertEquals(listOf("DI-2026-000001"), w.numbers("q" to "papeler"))
@@ -79,8 +79,8 @@ class JournalReadApiTest : JournalApiTest() {
                 .andExpect(status().isOk)
                 .body()
         assertEquals(
-            // Same date: the number descending puts DI before AJ.
-            listOf("DI-2026-000001", "AJ-2026-000001"),
+            // Same date: the number descending puts RV before DI.
+            listOf("RV-2026-000001", "DI-2026-000001"),
             com.jayway.jsonpath.JsonPath
                 .read<List<String>>(body, "$.items[*].number"),
         )
@@ -93,7 +93,7 @@ class JournalReadApiTest : JournalApiTest() {
         assertEquals(
             "DI-2026-000001",
             com.jayway.jsonpath.JsonPath
-                .read<List<String>>(body, "$.items[?(@.number=='AJ-2026-000001')].reference")
+                .read<List<String>>(body, "$.items[?(@.number=='RV-2026-000001')].reference")
                 .single(),
         )
         assertTrue(!body.contains("\"lines\""))

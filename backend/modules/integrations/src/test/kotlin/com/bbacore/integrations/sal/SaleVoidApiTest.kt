@@ -31,8 +31,8 @@ class SaleVoidApiTest : SaleTestBase() {
         assertNotNull(answer.read<String>("$.fel.cancelledAt"))
         assertEquals(0, answer.read<Number>("$.balance").toInt())
         assertEquals("\"${answer.read<Number>("$.version")}\"", answer.andReturn().response.getHeader("ETag"))
-        assertTrue(answer.read<String>("$.reversal.number").startsWith("AJ-"))
-        assertTrue(answer.read<String>("$.costReversal.number").startsWith("AJ-"))
+        assertTrue(answer.read<String>("$.reversal.number").startsWith("RV-"))
+        assertTrue(answer.read<String>("$.costReversal.number").startsWith("RV-"))
         c.entries(id).forEach { entry ->
             assertEquals("VOIDED", entry["status"])
             val reversal = c.query("SELECT id, entry_date FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
@@ -75,7 +75,7 @@ class SaleVoidApiTest : SaleTestBase() {
         val late = c.issued(c.body(listOf(c.line(c.service))))
         val lateVersion = c.version(late)
         certifier.reset()
-        val aj = c.counter("AJ")
+        val aj = c.counter("RV")
         listOf(rejected to "RECHAZADO", asked to "ANULACION_PENDIENTE").forEach { (id, fel) ->
             c.void(id).expectError(409, "SAL_STATUS_INVALID").also { assertEquals(fel, it.read<String>("$.params.felStatus")) }
         }
@@ -94,7 +94,7 @@ class SaleVoidApiTest : SaleTestBase() {
             .expectError(422, "SAL_VOID_WINDOW_CLOSED")
             .also { assertEquals(deadline.toString(), it.read<String>("$.params.until")) }
         assertEquals(0, certifier.cancelCalls.get())
-        assertEquals(aj, c.counter("AJ", saleDate.year))
+        assertEquals(aj, c.counter("RV", saleDate.year))
         assertEquals("CERTIFICADO", TestQuery.fel(c, late))
     }
 
@@ -209,7 +209,7 @@ class SaleVoidApiTest : SaleTestBase() {
         assertTrue(request.after!!.contains("Se facturó al cliente equivocado"))
         val void = auditEvents(c.tenant, "sale.void").single()
         assertEquals("CRITICAL", void.severity)
-        assertTrue(void.after!!.contains("AJ-"))
+        assertTrue(void.after!!.contains("RV-"))
         assertTrue(void.after!!.contains(first.read<String>("$.number")))
         assertEquals(2, auditEvents(c.tenant, "journal_entry.void").size)
     }

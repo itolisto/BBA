@@ -85,15 +85,16 @@ class JournalDatabaseTest : AbstractApiTest() {
             origin: String = "MANUAL",
             reversalOf: UUID? = null,
             reference: String? = null,
+            partner: Pair<String, UUID>? = null,
         ): UUID {
-            val type = if (origin == "REVERSAL") "AJ" else "DI"
+            val type = if (origin == "REVERSAL") "RV" else "DI"
             val now = clock.instant().toSqlTimestamp()
             exec(
                 """
                 INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total,
-                  line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by)
+                  line_count, reference, reversal_of, partner_kind, partner_id, created_at, created_by, updated_at, updated_by)
                 VALUES (:id, :tenant, :number, :type, :origin, :date, :period, 'POSTED', 'GTQ', :total,
-                  :lines, :reference, :reversalOf, :now, :user, :now, :user)
+                  :lines, :reference, :reversalOf, :partnerKind, :partnerId, :now, :user, :now, :user)
                 """.trimIndent(),
                 "id" to id,
                 "tenant" to tenant,
@@ -106,6 +107,8 @@ class JournalDatabaseTest : AbstractApiTest() {
                 "lines" to lineCount,
                 "reference" to reference,
                 "reversalOf" to reversalOf,
+                "partnerKind" to partner?.first,
+                "partnerId" to partner?.second,
                 "now" to now,
                 "user" to UUID.randomUUID(),
             )
@@ -136,9 +139,11 @@ class JournalDatabaseTest : AbstractApiTest() {
             original: UUID,
             date: LocalDate = LocalDate.of(2026, 3, 10),
             total: Long = 12500,
+            partner: Pair<String, UUID>? = null,
         ): UUID {
             val number = rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"].toString()
-            val reversal = insertEntry(date = date, total = total, origin = "REVERSAL", reversalOf = original, reference = number)
+            val reversal =
+                insertEntry(date = date, total = total, origin = "REVERSAL", reversalOf = original, reference = number, partner = partner)
             insertLine(reversal, 1, suppliers, 0, total)
             insertLine(reversal, 2, cash, total, 0)
             exec(
@@ -158,8 +163,10 @@ class JournalDatabaseTest : AbstractApiTest() {
             origin: String = "MANUAL",
             reversalOf: UUID? = null,
             reference: String? = null,
+            partner: Pair<String, UUID>? = null,
         ): UUID {
-            val id = insertEntry(date = date, total = total, origin = origin, reversalOf = reversalOf, reference = reference)
+            val id =
+                insertEntry(date = date, total = total, origin = origin, reversalOf = reversalOf, reference = reference, partner = partner)
             insertLine(id, 1, suppliers, total, 0)
             insertLine(id, 2, cash, 0, total)
             return id
@@ -385,7 +392,7 @@ class JournalDatabaseTest : AbstractApiTest() {
     }
 
     @Test
-    fun `a reversal says what it reverses, is of type AJ, and exists only with the void of its original`() {
+    fun `a reversal says what it reverses, is of type RV, and exists only with the void of its original`() {
         val w = World()
         val original = w.asApp { w.post() }
         val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"].toString()
@@ -398,10 +405,29 @@ class JournalDatabaseTest : AbstractApiTest() {
             failure { w.asApp { w.insertEntry(origin = "REVERSAL", reversalOf = original, reference = "DI-2026-999999") } }
                 .contains("reverses one posted entry"),
         )
-        // A reversal of another total or another date.
+        // A reversal of another total, or dated before its manual original (ADR-0021: on its date or later).
         assertTrue(failure { w.asApp { w.reverse(original, total = 100) } }.contains("reverses one posted entry"))
         assertTrue(
-            failure { w.asApp { w.reverse(original, date = LocalDate.of(2026, 3, 11)) } }.contains("reverses one posted entry"),
+            failure { w.asApp { w.reverse(original, date = LocalDate.of(2026, 3, 9)) } }.contains("reverses one posted entry"),
+        )
+        // Nor with a partner its original does not name (BR-JRN-017).
+        assertTrue(
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, reference, reversal_of, partner_kind, partner_id, " +
+                            "created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (gen_random_uuid(), :t, :n, 'RV', 'REVERSAL', '2026-03-10', :p, 'POSTED', 'GTQ', 12500, 2, :r, :o, " +
+                            "'SUPPLIER', gen_random_uuid(), now(), gen_random_uuid(), now(), gen_random_uuid())",
+                        "t" to w.tenant,
+                        "n" to w.nextNumber("RV"),
+                        "p" to w.periods.getValue(3),
+                        "r" to number,
+                        "o" to original,
+                    )
+                }
+            }.contains("reverses one posted entry"),
         )
         // A reversal whose original is not voided with it.
         val alone =
@@ -474,7 +500,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                     w.exec(
                         "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
                             "line_count, created_at, created_by, updated_at, updated_by) " +
-                            "VALUES (gen_random_uuid(), :t, 'AJ-2026-000001', 'DI', 'MANUAL', " +
+                            "VALUES (gen_random_uuid(), :t, 'RV-2026-000001', 'DI', 'MANUAL', " +
                             "'2026-03-10', :p, 'POSTED', 'GTQ', 100, 2, now(), :u, now(), :u)",
                         "t" to w.tenant,
                         "p" to w.periods.getValue(3),
@@ -560,7 +586,7 @@ class JournalDatabaseTest : AbstractApiTest() {
         w.run("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, 'DI', 2026, 1)", "t" to w.tenant)
 
         assertTrue(
-            failure { w.run("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, 'AJ', 2026, 5)", "t" to w.tenant) }
+            failure { w.run("INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES (:t, 'RV', 2026, 5)", "t" to w.tenant) }
                 .contains("starts at 1"),
         )
         w.run("UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'DI'")
@@ -776,6 +802,118 @@ class JournalDatabaseTest : AbstractApiTest() {
         assertTrue(failure { w.ownerSql("DELETE FROM accounting_period") }.contains("never deleted"))
         w.asApp { w.nextNumber("DI") }
         assertTrue(failure { w.ownerSql("DELETE FROM number_sequence") }.contains("never deleted"))
+    }
+
+    // ---- slice 12e: a manual reversal's date (ADR-0021) and the entry's partner (BR-JRN-017) ------------------------------
+
+    @Test
+    fun `TC-JRN-004-29 a manual entry's reversal may be dated later, in its own date's open period, with the original's closed`() {
+        val w = World()
+        val original = w.asApp { w.post() }
+        val march = w.periods.getValue(3)
+        w.run(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = :now, closed_by = :user, version = version + 1 WHERE id = :id",
+            "now" to clock.instant().toSqlTimestamp(),
+            "user" to UUID.randomUUID(),
+            "id" to march,
+        )
+        // On the original's date the reversal would go into closed March.
+        assertTrue(failure { w.asApp { w.reverse(original) } }.contains("its period is closed"))
+
+        val reversal = w.asApp { w.reverse(original, date = LocalDate.of(2026, 4, 2)) }
+
+        val row = w.rows("SELECT entry_date::text AS d, period_id, number FROM journal_entry WHERE id = ?", reversal).single()
+        assertEquals("2026-04-02", row["d"])
+        assertEquals(w.periods.getValue(4), row["period_id"])
+        assertTrue(row["number"].toString().startsWith("RV-2026-"))
+        assertEquals("VOIDED", w.rows("SELECT status FROM journal_entry WHERE id = ?", original).single()["status"])
+        // Its lines take its own date and period.
+        assertEquals(
+            listOf("2026-04-02", "2026-04-02"),
+            w.rows("SELECT entry_date::text AS d FROM journal_entry_line WHERE entry_id = ?", reversal).map { it["d"] },
+        )
+    }
+
+    @Test
+    fun `TC-JRN-001-46 a manual line on an account with a partner kind names a partner of that kind, copied from its entry`() {
+        val w = World()
+        val supplier = "SUPPLIER" to UUID.randomUUID()
+        w.ownerSql("UPDATE account SET partner_kind = 'SUPPLIER' WHERE id = '${w.suppliers}'")
+
+        assertTrue(failure { w.asApp { w.post() } }.contains("BR-JRN-017"), "no partner")
+        assertTrue(failure { w.asApp { w.post(partner = "CUSTOMER" to UUID.randomUUID()) } }.contains("BR-JRN-017"), "another kind")
+        // Both columns or neither, of a known kind, and only on a manual entry or its reversal.
+        assertTrue(
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, partner_kind, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (gen_random_uuid(), :t, :n, " +
+                            "'DI', 'MANUAL', '2026-03-10', :p, 'POSTED', 'GTQ', 5, 2, 'SUPPLIER', now(), gen_random_uuid(), now(), " +
+                            "gen_random_uuid())",
+                        "t" to w.tenant,
+                        "n" to w.nextNumber("DI"),
+                        "p" to w.periods.getValue(3),
+                    )
+                }
+            }.contains("journal_entry_partner_ck"),
+        )
+        assertTrue(failure { w.asApp { w.post(partner = "EMPLOYEE" to UUID.randomUUID()) } }.contains("journal_entry_partner_ck"))
+        assertTrue(
+            failure {
+                w.asApp {
+                    w.exec(
+                        "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                            "line_count, document_type, document_id, document_purpose, partner_kind, partner_id, created_at, created_by, " +
+                            "updated_at, updated_by) VALUES (gen_random_uuid(), :t, :n, 'IN', 'TREASURY', '2026-03-10', :p, 'POSTED', " +
+                            "'GTQ', 5, 2, 'BANK_MOVEMENT', gen_random_uuid(), 'MAIN', 'SUPPLIER', gen_random_uuid(), now(), " +
+                            "gen_random_uuid(), now(), gen_random_uuid())",
+                        "t" to w.tenant,
+                        "n" to w.nextNumber("IN"),
+                        "p" to w.periods.getValue(3),
+                    )
+                }
+            }.contains("journal_entry_partner_ck"),
+            "a module's posting carries no partner",
+        )
+
+        // A line takes the entry's partner whatever the insert says.
+        val id =
+            w.asApp {
+                val id = w.insertEntry(partner = supplier)
+                for ((lineNo, debit) in listOf(1 to 12500L, 2 to 0L)) {
+                    w.exec(
+                        "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, " +
+                            "partner_kind, partner_id) " +
+                            "VALUES (:t, :e, :n, :a, :d, :c, 'CUSTOMER', gen_random_uuid())",
+                        "t" to w.tenant,
+                        "e" to id,
+                        "n" to lineNo,
+                        "a" to if (lineNo == 1) w.suppliers else w.cash,
+                        "d" to debit,
+                        "c" to 12500 - debit,
+                    )
+                }
+                id
+            }
+        val lines = w.rows("SELECT partner_kind, partner_id FROM journal_entry_line WHERE entry_id = ? ORDER BY line_no", id)
+        assertEquals(listOf(supplier.first, supplier.first), lines.map { it["partner_kind"] })
+        assertEquals(listOf(supplier.second, supplier.second), lines.map { it["partner_id"] })
+
+        // The account's kind changes afterwards: its reversal still copies the original's partner and passes; without it, refused.
+        w.ownerSql("UPDATE account SET partner_kind = 'CUSTOMER' WHERE id = '${w.suppliers}'")
+        assertTrue(failure { w.asApp { w.reverse(id) } }.contains("reverses one posted entry"))
+        w.asApp { w.reverse(id, partner = supplier) }
+        assertEquals("VOIDED", w.rows("SELECT status FROM journal_entry WHERE id = ?", id).single()["status"])
+        // The partner is frozen like the rest of the entry.
+        assertTrue(
+            failure {
+                w.ownerSql(
+                    "UPDATE journal_entry SET partner_id = gen_random_uuid() WHERE id = '$id'",
+                )
+            }.contains("POSTED to VOIDED"),
+        )
     }
 
     private companion object {

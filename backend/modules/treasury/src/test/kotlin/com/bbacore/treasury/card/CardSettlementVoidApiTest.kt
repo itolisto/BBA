@@ -61,7 +61,7 @@ class CardSettlementVoidApiTest : CardTestBase() {
             .andExpect(jsonPath("$.match").value(null as Any?))
         val entry = k.entryOf(id)
         val reversal = c.rows("SELECT id, type, entry_date::text AS d FROM journal_entry WHERE reversal_of = ?", entry).single()
-        assertEquals("AJ", reversal["type"])
+        assertEquals("RV", reversal["type"])
         assertEquals("2026-11-04", reversal["d"])
         assertEquals(
             c.rows("SELECT line_no, account_id, debit, credit FROM journal_entry_line WHERE entry_id = ? ORDER BY line_no", entry).map {
@@ -84,7 +84,7 @@ class CardSettlementVoidApiTest : CardTestBase() {
         val removed = auditEvents(c.tenant, "bank_match.remove").single()
         assertTrue(removed.after!!.contains("Registrada por error"), removed.after)
         val voided = auditEvents(c.tenant, "card_settlement.void").single()
-        assertTrue(voided.after!!.contains("AJ-2026-"), voided.after)
+        assertTrue(voided.after!!.contains("RV-2026-"), voided.after)
         assertTrue(auditEvents(c.tenant, "journal_entry.void").any { it.entityId == entry })
         assertTrue(auditEvents(c.tenant, "journal_entry.post").any { it.entityId == reversal["id"] })
         // A corrected settlement can be recorded from the line again (one live settlement per line).
@@ -101,9 +101,9 @@ class CardSettlementVoidApiTest : CardTestBase() {
             .void(mine, by = k.admin)
             .expectError(422, "JRN_VOID_BY_AUTHOR")
             .andExpect(jsonPath("$.params.document").value("CARD_SETTLEMENT"))
-        val aj = counter(c, "AJ")
+        val aj = counter(c, "RV")
         k.void(mine).andExpect(status().isOk)
-        assertEquals((aj ?: 0) + 1, counter(c, "AJ"), "one reversal number")
+        assertEquals((aj ?: 0) + 1, counter(c, "RV"), "one reversal number")
         k
             .void(mine)
             .expectError(409, "TRE_CARD_SETTLEMENT_STATUS_INVALID")
@@ -117,9 +117,9 @@ class CardSettlementVoidApiTest : CardTestBase() {
             "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
                 "version = version + 1 WHERE id = '${bac.c.periods.getValue(10)}'",
         )
-        val before = counter(bac.c, "AJ")
+        val before = counter(bac.c, "RV")
         bac.void(old).expectError(409, "JRN_PERIOD_CLOSED")
-        assertEquals(before, counter(bac.c, "AJ"), "no number taken")
+        assertEquals(before, counter(bac.c, "RV"), "no number taken")
         assertEquals("REGISTRADA", bac.c.rows("SELECT status FROM card_settlement WHERE id = ?", old).single()["status"])
         // Two voids at once: one voids it, the other finds it voided or its version gone; one reversal.
         val twice = Card()
@@ -155,7 +155,7 @@ class CardSettlementVoidApiTest : CardTestBase() {
         val (id, s) = k.recorded()
         c.closed(s, 1_206_250)
         val entry = k.entryOf(id)
-        val aj = counter(c, "AJ")
+        val aj = counter(c, "RV")
         k
             .void(id)
             .expectError(409, "TRE_ENTRY_RECONCILED")
@@ -171,7 +171,7 @@ class CardSettlementVoidApiTest : CardTestBase() {
             .andExpect(jsonPath("$.params.statementId").doesNotExist())
             .andExpect(jsonPath("$.params.year").value(2026))
             .andExpect(jsonPath("$.params.month").value(11))
-        assertEquals(aj, counter(c, "AJ"), "no number taken")
+        assertEquals(aj, counter(c, "RV"), "no number taken")
         assertEquals("REGISTRADA", c.rows("SELECT status FROM card_settlement WHERE id = ?", id).single()["status"])
         assertEquals("POSTED", c.rows("SELECT status FROM journal_entry WHERE id = ?", entry).single()["status"])
         assertEquals(1, c.rows("SELECT 1 FROM bank_match_item WHERE entry_id = ? AND active", entry).size, "the match stays")

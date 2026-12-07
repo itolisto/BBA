@@ -55,7 +55,7 @@ class ReceiptReturnVoidApiTest : SaleTestBase() {
         val entry = r.entryOf("RECEIPT_RETURN", stored["id"]!!)
         assertEquals("VOIDED", entry["status"])
         val reversal = c.query("SELECT id, number, entry_date FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
-        assertTrue((reversal["number"] as String).startsWith("AJ-2026-"))
+        assertTrue((reversal["number"] as String).startsWith("RV-2026-"))
         assertEquals(answer.read<String>("$.returns[0].reversal.number"), reversal["number"])
         assertEquals(entry["entry_date"], reversal["entry_date"], "the reversal on the return's date")
         assertEquals(
@@ -221,7 +221,7 @@ class ReceiptReturnVoidApiTest : SaleTestBase() {
         r.close(s, 0).andExpect(status().isOk)
         val closed = r.cheque(listOf(r.sale(50_000) to 50_000L))
         r.returned(closed)
-        val numbered = c.counter("AJ")
+        val numbered = c.counter("RV")
         r
             .voidReturn(reconciled)
             .expectError(409, "TRE_ENTRY_RECONCILED")
@@ -229,7 +229,7 @@ class ReceiptReturnVoidApiTest : SaleTestBase() {
             .andExpect(jsonPath("$.params.month").value(11))
         c.closePeriod(2026, 11)
         r.voidReturn(closed).expectError(409, "JRN_PERIOD_CLOSED")
-        assertEquals(numbered, c.counter("AJ"), "no number taken")
+        assertEquals(numbered, c.counter("RV"), "no number taken")
         assertEquals(listOf("DEVUELTO", "DEVUELTO"), listOf(reconciled, closed).map { r.status(it) })
     }
 
@@ -321,7 +321,7 @@ class ReceiptReturnVoidApiTest : SaleTestBase() {
                 .andExpect(jsonPath("$.returns.length()").value(2))
                 .andExpect(jsonPath("$.returns[0].status").value("REGISTRADA"))
                 .andExpect(jsonPath("$.returns[1].status").value("ANULADA"))
-        assertTrue(page.read<String>("$.returns[1].reversal.number").startsWith("AJ-2026-"))
+        assertTrue(page.read<String>("$.returns[1].reversal.number").startsWith("RV-2026-"))
         // One live return at a time: as the owner role a second live one is refused, by the guard and by the index under it.
         val live = r.returnsOf(id).last()
         val second =

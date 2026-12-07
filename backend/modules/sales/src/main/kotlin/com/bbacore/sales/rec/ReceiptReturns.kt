@@ -58,7 +58,7 @@ import java.util.UUID
  * statement `FOR NO KEY UPDATE`, the line `FOR UPDATE`), `Postings.post` (the accounts and values shared, the period shared, the `EG`
  * counter), `claimAndMatch`, the insert of the return and the receipt's update (the balance trigger under the customer's lock). Its
  * void: the receipt, its live return `FOR NO KEY UPDATE`, its sales in id order, the customer, `Postings.voidFor` (the period shared,
- * the `AJ` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds`), `StatementPostings.release` (the claim's row, never the line),
+ * the `RV` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds`), `StatementPostings.release` (the claim's row, never the line),
  * the updates. Both take the receipt first, as its void does (UC-SAL-010), and the sales before the customer, as every receipt writer.
  */
 @Service

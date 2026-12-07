@@ -30,6 +30,7 @@ internal data class AccountSettingsPatch(
     val defaultCostCenterId: Patched<UUID>? = null,
     val defaultBusinessLineId: Patched<UUID>? = null,
     val defaultProjectId: Patched<UUID>? = null,
+    val partnerKind: Patched<String>? = null,
 ) {
     fun applyTo(current: AccountSettings) =
         AccountSettings(
@@ -40,6 +41,7 @@ internal data class AccountSettingsPatch(
             defaultCostCenterId = if (defaultCostCenterId != null) defaultCostCenterId.value else current.defaultCostCenterId,
             defaultBusinessLineId = if (defaultBusinessLineId != null) defaultBusinessLineId.value else current.defaultBusinessLineId,
             defaultProjectId = if (defaultProjectId != null) defaultProjectId.value else current.defaultProjectId,
+            partnerKind = if (partnerKind != null) partnerKind.value else current.partnerKind,
         )
 }
 

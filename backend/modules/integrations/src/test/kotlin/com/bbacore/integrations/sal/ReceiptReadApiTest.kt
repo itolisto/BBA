@@ -214,7 +214,7 @@ class ReceiptReadApiTest : SaleTestBase() {
         assertTrue(page.read<String?>("$.voidedAt") != null)
         assertEquals(c.idOf(d.finance).toString(), page.read<String>("$.voidedBy.id"))
         assertEquals("VOIDED", page.read<String>("$.entry.status"))
-        assertTrue(page.read<String>("$.reversal.number").startsWith("AJ-"))
+        assertTrue(page.read<String>("$.reversal.number").startsWith("RV-"))
         assertEquals(100_000, page.read<Number>("$.applications[0].sale.balance").toInt())
     }
 

@@ -30,7 +30,7 @@ abstract class CoaApiTest : AbstractApiTest() {
         TestTenants
             .query(
                 tenantId,
-                "SELECT name, budgetable, require_cost_center, require_business_line, require_project, version, updated_by " +
+                "SELECT name, budgetable, require_cost_center, require_business_line, require_project, partner_kind, version, updated_by " +
                     "FROM account WHERE id = ?",
                 id,
             ).single()

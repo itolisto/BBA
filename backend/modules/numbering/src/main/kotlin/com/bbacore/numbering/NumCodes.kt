@@ -28,6 +28,7 @@ internal val SERIES_TYPES: List<String> =
     listOf(
         "AF",
         "AJ",
+        "AP",
         "CAJ",
         "CLI",
         "CMP",
@@ -42,6 +43,7 @@ internal val SERIES_TYPES: List<String> =
         "PAG",
         "PRV",
         "REC",
+        "RV",
         "SAT",
         "TB",
         "TRA",

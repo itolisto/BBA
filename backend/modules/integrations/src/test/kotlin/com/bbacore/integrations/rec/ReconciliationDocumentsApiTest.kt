@@ -462,7 +462,7 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
                     b.journalVoider.post("/api/v1/journal-entries/$manual/void", """{"reason":"Error"}""", ifMatch(1))
                 },
             )
-        val aj = { c.query("SELECT last_value FROM number_sequence WHERE type = 'AJ'").singleOrNull()?.get("last_value") }
+        val aj = { c.query("SELECT last_value FROM number_sequence WHERE type = 'RV'").singleOrNull()?.get("last_value") }
         val counter = aj()
         // Every path is tried before any assertion, so a broken hold shows each path that lets its void through.
         val answers =
@@ -488,7 +488,7 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
         entries.forEach { (name, entry) ->
             assertEquals("POSTED", c.query("SELECT status FROM journal_entry WHERE id = ?", entry).single()["status"], name)
         }
-        assertEquals(counter, aj(), "no AJ number taken")
+        assertEquals(counter, aj(), "no RV number taken")
         assertEquals("CONTABILIZADO", c.query("SELECT status FROM supplier_payment WHERE id = ?::uuid", payment).single()["status"])
         b.reopen(s).andExpect(status().isOk)
         voids().forEach { (name, void) -> void().andExpect(status().isOk).also { assertTrue(true, name) } }

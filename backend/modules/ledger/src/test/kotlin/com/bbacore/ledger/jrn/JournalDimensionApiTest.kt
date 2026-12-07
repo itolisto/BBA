@@ -327,15 +327,15 @@ class JournalDimensionApiTest : JournalApiTest() {
             runCatching {
                 TestTenants.asOwner(w.tenant) { connection ->
                     connection.createStatement().use { statement ->
-                        // The next AJ number, taken as the application takes it (the database refuses any other).
+                        // The next RV number, taken as the application takes it (the database refuses any other).
                         statement.executeUpdate(
-                            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'AJ', 2026, 1) " +
+                            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'RV', 2026, 1) " +
                                 "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
                         )
                         statement.executeUpdate(
                             "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, " +
                                 "total, line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) " +
-                                "SELECT '$reversal', tenant_id, 'AJ-2026-000001', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', " +
+                                "SELECT '$reversal', tenant_id, 'RV-2026-000001', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', " +
                                 "'GTQ', total, line_count, number, id, now(), created_by, now(), created_by FROM journal_entry " +
                                 "WHERE id = '$id'",
                         )

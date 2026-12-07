@@ -366,13 +366,13 @@ class CloseApiTest : ReconciliationTestBase() {
             val reversal = UUID.randomUUID()
             val user = UUID.randomUUID()
             return arrayOf(
-                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'AJ', $YEAR, 1) " +
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'RV', $YEAR, 1) " +
                     "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, " +
                     "total, line_count, " +
                     "reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                    "'AJ-$YEAR-000001', " +
-                    "'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), " +
+                    "'RV-$YEAR-000001', " +
+                    "'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), " +
                     "'$user', now(), '$user' " +
                     "FROM journal_entry WHERE id = '$entry'",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, '$reversal', " +

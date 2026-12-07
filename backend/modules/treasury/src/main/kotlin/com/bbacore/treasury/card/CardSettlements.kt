@@ -168,7 +168,7 @@ internal class SettlementFilter(
  * line is matched in (its previous `FOR SHARE`, then itself `FOR NO KEY UPDATE`), the line `FOR UPDATE`, the company's settlement
  * lock, the balances read, then what the posting locks. Of a void: the settlement `FOR NO KEY UPDATE`, the removal of its match
  * (UC-TRE-018, the caller's decision: the bank account, the statement, the match and its line), the company's settlement lock,
- * then `Postings.voidFor` (the period shared, the `AJ` counter, the entry, `EntryVoidHolds`).
+ * then `Postings.voidFor` (the period shared, the `RV` counter, the entry, `EntryVoidHolds`).
  */
 @Service
 internal class CardSettlementService(

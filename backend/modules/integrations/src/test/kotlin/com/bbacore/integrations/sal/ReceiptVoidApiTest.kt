@@ -27,7 +27,7 @@ class ReceiptVoidApiTest : SaleTestBase() {
         assertNotNull(answer.read<String>("$.voidedAt"))
         assertEquals("VOIDED", answer.read<String>("$.entry.status"))
         val reversal = answer.read<String>("$.reversal.number")
-        assertTrue(reversal.startsWith("AJ-"))
+        assertTrue(reversal.startsWith("RV-"))
         assertEquals(listOf(1_100_000L, 550_000L), answer.read<List<Number>>("$.applications[*].sale.balance").map { it.toLong() })
         // The reversal on the entry's date, its lines the entry's with the sides swapped.
         val reversed = c.query("SELECT id, entry_date FROM journal_entry WHERE number = ?", reversal).single()
@@ -71,12 +71,12 @@ class ReceiptVoidApiTest : SaleTestBase() {
         }
         // Its period closed: refused, no number taken.
         c.closePeriod(yesterday.year, yesterday.monthValue)
-        val numbered = c.counter("AJ", yesterday.year)
+        val numbered = c.counter("RV", yesterday.year)
         d.void(closed).expectError(409, "JRN_PERIOD_CLOSED").also {
             assertEquals(yesterday.year, it.read<Number>("$.params.year").toInt())
             assertEquals(yesterday.monthValue, it.read<Number>("$.params.month").toInt())
         }
-        assertEquals(numbered, c.counter("AJ", yesterday.year))
+        assertEquals(numbered, c.counter("RV", yesterday.year))
         assertEquals("CONTABILIZADO", d.receipt(closed).read<String>("$.status"))
     }
 
@@ -211,7 +211,7 @@ class ReceiptVoidApiTest : SaleTestBase() {
         assertEquals("POSTED", c.entries(id).single()["status"])
         assertEquals(300_000L, d.saleBalance(sale))
         assertEquals(balance, c.balance())
-        assertEquals(null, c.counter("AJ"), "no AJ number taken")
+        assertEquals(null, c.counter("RV"), "no RV number taken")
         assertTrue(auditEvents(c.tenant, "receipt.void").isEmpty())
 
         d.void(id).andExpect(status().isOk).also { assertEquals("ANULADO", it.read<String>("$.status")) }

@@ -4,6 +4,8 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -63,6 +65,11 @@ internal data class AccountResponse(
     val defaultBusinessLine: DimensionRef?,
     @field:Schema(description = "BR-DIM-002: the project a new line on the account starts with; null for none")
     val defaultProject: DimensionRef?,
+    @field:Schema(
+        description = "BR-COA-008: the kind of partner a manual entry's line on the account names; null for none",
+        allowableValues = ["CUSTOMER", "SUPPLIER"],
+    )
+    val partnerKind: String?,
     @field:Schema(description = "The official catalogue's note on the account, in words; null for most accounts")
     val sourceNote: String?,
     @field:Schema(
@@ -99,6 +106,7 @@ internal data class AccountResponse(
             defaultCostCenter = account.defaultCostCenterId?.let { defaults[DimensionKind.COST_CENTER]?.get(it) },
             defaultBusinessLine = account.defaultBusinessLineId?.let { defaults[DimensionKind.BUSINESS_LINE]?.get(it) },
             defaultProject = account.defaultProjectId?.let { defaults[DimensionKind.PROJECT]?.get(it) },
+            partnerKind = account.partnerKind,
             sourceNote = account.sourceNote,
             lineCount = lineCount,
             version = account.version,
@@ -140,6 +148,11 @@ internal data class AccountPatchRequest(
     val defaultBusinessLineId: UUID?,
     @field:Schema(description = "An active project, or null for none")
     val defaultProjectId: UUID?,
+    @field:Schema(
+        description = "BR-COA-008: the kind of partner a manual entry's line on the account must name, or null for none",
+        allowableValues = ["CUSTOMER", "SUPPLIER"],
+    )
+    val partnerKind: String?,
 )
 
 @RestController
@@ -262,7 +275,11 @@ internal class AccountController(
                 "defaultCostCenterId",
                 "defaultBusinessLineId",
                 "defaultProjectId",
+                PARTNER_KIND,
             )
+        // BR-COA-008: one of the kinds, or null to clear it.
+        val partnerKind = fields.patchString(PARTNER_KIND, nullable = true, maxLength = KIND_LENGTH)
+        val badKind = partnerKind?.value != null && partnerKind.value !in PARTNER_KINDS
         val patch =
             AccountSettingsPatch(
                 budgetable = fields.patchBoolean("budgetable"),
@@ -272,8 +289,22 @@ internal class AccountController(
                 defaultCostCenterId = fields.patchUuid("defaultCostCenterId"),
                 defaultBusinessLineId = fields.patchUuid("defaultBusinessLineId"),
                 defaultProjectId = fields.patchUuid("defaultProjectId"),
+                partnerKind = partnerKind,
             )
-        fields.validate() // E4
+        val extra =
+            if (badKind) {
+                listOf(
+                    FieldError(PARTNER_KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to PARTNER_KINDS)),
+                )
+            } else {
+                emptyList()
+            }
+        try {
+            fields.validate() // E4
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return withEtag(accounts.updateSettings(id, expectedVersion, patch, session))
     }
 
@@ -287,6 +318,9 @@ internal class AccountController(
         const val NAME = "name"
         const val CODE_LENGTH = 9
         const val NAME_LENGTH = 200
+        const val PARTNER_KIND = "partnerKind"
+        const val KIND_LENGTH = 20
+        val PARTNER_KINDS = listOf("CUSTOMER", "SUPPLIER")
         val DIGITS = Regex("[0-9]+")
     }
 }

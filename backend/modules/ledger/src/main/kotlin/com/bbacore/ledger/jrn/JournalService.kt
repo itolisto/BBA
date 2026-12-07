@@ -7,6 +7,10 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.EntryVoidHolds
+import com.bbacore.ledger.api.PartnerDirectory
+import com.bbacore.ledger.api.PartnerKind
+import com.bbacore.ledger.api.PartnerName
+import com.bbacore.ledger.api.PartnerRef
 import com.bbacore.ledger.api.PostedEntry
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.VoidedEntry
@@ -43,6 +47,9 @@ internal data class RegisterFilter(
     val types: List<String>,
     val accountId: UUID?,
     val text: String?,
+    /** BR-JRN-017: entries naming a partner of this kind, and with [partnerId] that partner. */
+    val partnerKind: PartnerKind? = null,
+    val partnerId: UUID? = null,
 )
 
 /** What [JournalService.postEntry] posts: a manual entry (no document) or a module's (ADR-0016). */
@@ -57,6 +64,8 @@ internal data class EntrySpec(
     val actor: UUID,
     /** Why the document posts this entry (one live entry per document and purpose); ignored without a document. */
     val purpose: PostingPurpose = PostingPurpose.MAIN,
+    /** BR-JRN-017: a manual entry's partner, already checked and locked by [JournalService.post]; a module's posting carries none (D2). */
+    val partner: PartnerRef? = null,
 )
 
 /**
@@ -73,6 +82,11 @@ internal class JournalService(
     private val clock: Clock,
     /** ADR-0016, amendment 2: the upper modules that may refuse a void (`treasury`'s closed reconciliations, BR-TRE-013). */
     private val voidHolds: List<EntryVoidHolds>,
+    /**
+     * BR-JRN-017: the company's customers and suppliers, implemented by `partners` (above `ledger`). Empty where `partners` is not
+     * deployed (the ledger's own tests): then no partner can be named, and a manual entry naming one answers that it is not found.
+     */
+    private val partners: List<PartnerDirectory>,
 ) {
     private class AccountRow(
         val id: UUID,
@@ -81,6 +95,8 @@ internal class JournalService(
         val status: String,
         /** The kinds a line on the account must carry (BR-JRN-013), in the order E12 names them. */
         val required: List<DimensionKind>,
+        /** BR-COA-008: the kind of partner a manual entry's line on the account names; null when none is required. */
+        val partnerKind: PartnerKind?,
     )
 
     private class PeriodRow(
@@ -96,10 +112,20 @@ internal class JournalService(
         command: PostEntryCommand,
         session: CurrentSession,
     ): EntryResponse {
+        // E19, BR-JRN-017: the partner is a customer or supplier of the company, whatever its status, held shared until the commit;
+        // taken before the accounts, as every writer that names a partner locks it first. Unknown or another tenant's: not found.
+        command.partner?.let { partner ->
+            if (partners.none { it.share(partner) }) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError("partner.id", FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+            }
+        }
         val posted =
             postEntry(
                 EntrySpec(
-                    type = TYPE_MANUAL,
+                    type = command.type,
                     origin = ORIGIN_MANUAL,
                     date = command.date,
                     concept = command.concept ?: command.lines.firstNotNullOfOrNull { it.description },
@@ -107,9 +133,10 @@ internal class JournalService(
                     lines = command.lines,
                     document = null,
                     actor = session.userId,
+                    partner = command.partner,
                 ),
             )
-        return read(posted.id)
+        return read(posted.id, session.permissions)
     }
 
     /**
@@ -137,6 +164,7 @@ internal class JournalService(
                     (type?.copiesDebits == true && spec.lines[it].debit > 0) || (type?.copiesCredits == true && spec.lines[it].credit > 0)
                 }.toSet()
         val accounts = checkAccounts(spec.lines, copied)
+        if (spec.origin == ORIGIN_MANUAL) checkPartner(spec.lines, accounts, spec.partner)
         checkDimensions(spec.lines, accounts, copied)
 
         // Step 7.
@@ -162,6 +190,7 @@ internal class JournalService(
                 document = spec.document,
                 actor = spec.actor,
                 purpose = spec.purpose,
+                partner = spec.partner,
             )
         insertLines(id, spec.lines)
         val after =
@@ -172,6 +201,10 @@ internal class JournalService(
                 "lineCount" to spec.lines.size,
                 "reference" to spec.reference,
             )
+        spec.partner?.let {
+            after["partnerKind"] = it.kind.name
+            after["partnerId"] = it.id.toString()
+        }
         spec.document?.let {
             after["origin"] = spec.origin
             after["documentType"] = it.type.name
@@ -195,6 +228,7 @@ internal class JournalService(
     fun list(
         request: ListRequest,
         filter: RegisterFilter,
+        session: CurrentSession,
     ): ListResponse<EntrySummaryResponse> {
         val where = StringBuilder("e.tenant_id = :tenant AND e.entry_date BETWEEN :from AND :to")
         val parameters = linkedMapOf<String, Any?>("tenant" to TenantContext.require(), "from" to filter.from, "to" to filter.to)
@@ -214,6 +248,15 @@ internal class JournalService(
             )
             parameters["account"] = it
         }
+        // BR-JRN-017: served by journal_entry_partner_idx when the partner is named.
+        filter.partnerKind?.let {
+            where.append(" AND e.partner_kind = :partnerKind")
+            parameters["partnerKind"] = it.name
+        }
+        filter.partnerId?.let {
+            where.append(" AND e.partner_id = :partnerId")
+            parameters["partnerId"] = it
+        }
         filter.text?.let {
             // ILIKE: served by the trigram index (journal_entry_search_idx). The text is escaped, so `%` and `_` are text.
             where.append(" AND (e.number ILIKE :text ESCAPE '\\' OR e.concept ILIKE :text ESCAPE '\\')")
@@ -229,20 +272,28 @@ internal class JournalService(
         parameters["offset"] = request.offset
         var statement = jdbc.sql("$SELECT WHERE $where ORDER BY ${orderBy(request.sort)} LIMIT :limit OFFSET :offset")
         parameters.forEach { (name, value) -> statement = statement.param(name, value) }
-        return ListResponse.ofFetched(statement.query { row, _ -> row.toSummary() }.list(), request.size)
+        val rows = statement.query { row, _ -> row.toSummary() }.list()
+        return ListResponse.ofFetched(withPartnerNames(rows, session.permissions), request.size)
     }
 
     /** UC-JRN-003. Another tenant's id is not found, the same as an id that does not exist (ADR-0004). */
     @Transactional(readOnly = true)
-    fun get(id: UUID): EntryResponse = read(id)
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): EntryResponse = read(id, session.permissions)
 
-    /** UC-JRN-004: the checks of steps 3 and 4, then [reverse]. */
+    /**
+     * UC-JRN-004: the checks of steps 3 and 4, then [reverse]. [reversalDate] (ADR-0021) dates the reversal on or after the entry,
+     * in an open period; null is the entry's own date.
+     */
     @Transactional
     fun void(
         id: UUID,
         expectedVersion: Long,
         reason: String,
         session: CurrentSession,
+        reversalDate: LocalDate? = null,
     ): EntryResponse {
         val first = findSummary(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         if (first.origin == ORIGIN_REVERSAL) throw ApiException(JrnErrorCode.JRN_ENTRY_IS_REVERSAL) // E5
@@ -257,8 +308,12 @@ internal class JournalService(
         // E11, BR-APR-007: whoever posted the manual entry cannot void it (created_by never changes, so it is read before the lock).
         // Here and not in reverse(), which a document's void shares: a document's entry is voided under its document's own rule.
         refuseVoidByAuthor(null, first.createdBy, session.userId)
-        reverse(first, expectedVersion, reason, session.userId)
-        return read(id)
+        // E13, BR-JRN-008 (ADR-0021): never before the entry; the date never changes, so it is read before the lock.
+        if (reversalDate != null && reversalDate.isBefore(first.date)) {
+            throw ApiException(JrnErrorCode.JRN_REVERSAL_DATE_BEFORE_ENTRY, mapOf("date" to first.date.toString()))
+        }
+        reverse(first, expectedVersion, reason, session.userId, reversalDate)
+        return read(id, session.permissions)
     }
 
     /**
@@ -281,7 +336,9 @@ internal class JournalService(
      * (exclusive): a close of the period waits for this void, and a second void of the same entry waits here and then finds it
      * voided. The reversal is inserted before the original is marked, because the mark points at it (the database checks that the
      * pair mirrors each other). [expectedVersion] is the client's `If-Match`, or null for a document's void, which its document's
-     * lock guards instead.
+     * lock guards instead. [reversalDate] is a manual entry's chosen date (ADR-0021, checked by [void]: not before the entry); a
+     * document's void passes none and keeps the entry's date (ADR-0016). The period locked is the reversal's: the entry's own may
+     * be closed by then, and nothing is written in it (the entry's status is not a figure of its period).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun reverse(
@@ -289,9 +346,12 @@ internal class JournalService(
         expectedVersion: Long?,
         reason: String,
         actor: UUID,
+        reversalDate: LocalDate? = null,
     ): VoidedEntry {
         val id = first.id
-        val period = lockPeriod(first.date.year, first.date.monthValue) // E3
+        check(reversalDate == null || first.origin == ORIGIN_MANUAL) { "only a manual entry's reversal takes another date" }
+        val date = reversalDate ?: first.date
+        val period = lockPeriod(date.year, date.monthValue) // E3
         val original = lockEntry(id)
         if (original.status != STATUS_POSTED) throw ApiException(JrnErrorCode.JRN_ENTRY_NOT_POSTED) // E4, a second void got here first
         if (expectedVersion != null && original.version != expectedVersion) {
@@ -301,13 +361,13 @@ internal class JournalService(
         // it with its own code; nothing is written yet and no number is taken.
         voidHolds.forEach { it.check(listOf(id)) }
 
-        val number = numbers.next(TYPE_REVERSAL, original.date.year)
+        val number = numbers.next(TYPE_REVERSAL, date.year)
         val reversalId =
             insertEntry(
                 number = number,
                 type = TYPE_REVERSAL,
                 origin = ORIGIN_REVERSAL,
-                date = original.date,
+                date = date,
                 periodId = period.id,
                 concept = null,
                 total = original.total,
@@ -316,6 +376,8 @@ internal class JournalService(
                 reversalOf = id,
                 document = null,
                 actor = actor,
+                // BR-JRN-017: the original's partner, which the database requires and copies to the lines.
+                partner = original.partner?.let { PartnerRef(PartnerKind.valueOf(it.kind), it.id) },
             )
         // The same accounts in the same order, debit and credit swapped, descriptions and dimension values copied whatever the
         // values' state now (BR-JRN-013): the database exempts a reversal's lines from the line guard and checks the mirror.
@@ -366,6 +428,7 @@ internal class JournalService(
                     mapOf(
                         "number" to number,
                         "origin" to ORIGIN_REVERSAL,
+                        "date" to date.toString(),
                         "total" to original.total,
                         "lineCount" to original.lineCount,
                     ),
@@ -376,8 +439,32 @@ internal class JournalService(
 
     // ---- reads ---------------------------------------------------------------------------------------------------
 
-    private fun read(id: UUID): EntryResponse {
-        val summary = findSummary(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+    /**
+     * The partners' code and name, in one lookup per kind, for the kinds [permissions] may read (BR-JRN-017; the directory decides).
+     * A partner not shown keeps its kind and id.
+     */
+    private fun withPartnerNames(
+        rows: List<EntrySummaryResponse>,
+        permissions: Set<String>,
+    ): List<EntrySummaryResponse> {
+        val refs = rows.mapNotNull { row -> row.partner?.let { PartnerRef(PartnerKind.valueOf(it.kind), it.id) } }.distinct()
+        if (refs.isEmpty()) return rows
+        val names = mutableMapOf<PartnerRef, PartnerName>()
+        partners.forEach { names.putAll(it.names(refs, permissions)) }
+        return rows.map { row ->
+            val partner = row.partner ?: return@map row
+            val name = names[PartnerRef(PartnerKind.valueOf(partner.kind), partner.id)] ?: return@map row
+            row.copy(partner = partner.copy(code = name.code, name = name.name))
+        }
+    }
+
+    private fun read(
+        id: UUID,
+        permissions: Set<String>,
+    ): EntryResponse {
+        val summary =
+            findSummary(id)?.let { withPartnerNames(listOf(it), permissions).single() }
+                ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val lines =
             jdbc
                 .sql(
@@ -472,7 +559,7 @@ internal class JournalService(
         val rows =
             jdbc
                 .sql(
-                    "SELECT id, code, role, status, require_cost_center, require_business_line, require_project " +
+                    "SELECT id, code, role, status, require_cost_center, require_business_line, require_project, partner_kind " +
                         "FROM account WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR SHARE",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *lines.map { it.accountId }.distinct().toTypedArray()))
@@ -487,6 +574,7 @@ internal class JournalService(
                             DimensionKind.BUSINESS_LINE.takeIf { row.getBoolean("require_business_line") },
                             DimensionKind.PROJECT.takeIf { row.getBoolean("require_project") },
                         ),
+                        row.getString("partner_kind")?.let { PartnerKind.valueOf(it) },
                     )
                 }.list()
                 .associateBy { it.id }
@@ -510,6 +598,25 @@ internal class JournalService(
             )
         }
         return rows
+    }
+
+    /**
+     * Step 6, the partner of a manual entry (BR-JRN-017, BR-COA-008): a line on an account with a partner kind needs the entry's
+     * partner (E20) of that kind (E21), in line order. The accounts were read `FOR SHARE`, so a change of an account's partner kind
+     * waits for this posting; the database's line guard holds the same for manual entries.
+     */
+    private fun checkPartner(
+        lines: List<LineCommand>,
+        accounts: Map<UUID, AccountRow>,
+        partner: PartnerRef?,
+    ) {
+        lines.forEachIndexed { index, line ->
+            val account = accounts.getValue(line.accountId)
+            val required = account.partnerKind ?: return@forEachIndexed
+            val params = mapOf("line" to index + 1, "account" to account.code, "partnerKind" to required.name)
+            if (partner == null) throw ApiException(JrnErrorCode.JRN_PARTNER_REQUIRED, params)
+            if (partner.kind != required) throw ApiException(JrnErrorCode.JRN_PARTNER_KIND_MISMATCH, params)
+        }
     }
 
     /**
@@ -635,17 +742,20 @@ internal class JournalService(
         document: DocumentRef?,
         actor: UUID,
         purpose: PostingPurpose = PostingPurpose.MAIN,
+        partner: PartnerRef? = null,
     ): UUID {
         val id = UuidV7.generate(clock.instant())
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, " +
-                    "total, line_count, reference, reversal_of, document_type, document_id, document_purpose, created_at, created_by, " +
-                    "updated_at, updated_by) " +
+                    "total, line_count, reference, reversal_of, document_type, document_id, document_purpose, partner_kind, partner_id, " +
+                    "created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :type, :origin, :date, :period, :concept, 'POSTED', 'GTQ', :total, :lines, " +
-                    ":reference, :reversalOf, :documentType, :documentId, :purpose, :now, :user, :now, :user)",
+                    ":reference, :reversalOf, :documentType, :documentId, :purpose, :partnerKind, :partnerId, :now, :user, :now, :user)",
             ).param("id", id)
+            .param("partnerKind", partner?.kind?.name)
+            .param("partnerId", partner?.id)
             .param("tenant", TenantContext.require())
             .param("number", number)
             .param("type", type)
@@ -718,6 +828,7 @@ internal class JournalService(
                 getString("document_type")?.let {
                     EntryDocumentResponse(it, getObject("document_id", UUID::class.java), getString("document_purpose"))
                 },
+            partner = getString("partner_kind")?.let { EntryPartnerResponse(it, getObject("partner_id", UUID::class.java), null, null) },
             version = getLong("version"),
             createdAt = instant("created_at"),
             createdBy = getObject("created_by", UUID::class.java),
@@ -725,10 +836,14 @@ internal class JournalService(
             updatedBy = getObject("updated_by", UUID::class.java),
         )
 
-    private companion object {
-        const val MIN_LINES = 2
+    companion object {
+        private const val MIN_LINES = 2
+
+        /** The default class of a manual entry (UC-JRN-001); AJ and AP are the others (D1). */
         const val TYPE_MANUAL = "DI"
-        const val TYPE_REVERSAL = "AJ"
+
+        /** Every reversal's class since slice 12e (D1; until then AJ, renamed by V20261207100100__jrn_reversal_class). */
+        private const val TYPE_REVERSAL = "RV"
         const val ORIGIN_MANUAL = "MANUAL"
         const val ORIGIN_REVERSAL = "REVERSAL"
         const val STATUS_POSTED = "POSTED"
@@ -753,7 +868,7 @@ internal class JournalService(
         const val SELECT =
             "SELECT e.id, e.number, e.type, e.origin, e.entry_date, e.period_id, e.concept, e.status, e.currency, e.total, " +
                 "e.line_count, e.reference, e.reversal_of, e.reversed_by, e.void_reason, e.document_type, e.document_id, " +
-                "e.document_purpose, e.version, e.created_at, e.created_by, " +
+                "e.document_purpose, e.partner_kind, e.partner_id, e.version, e.created_at, e.created_by, " +
                 "e.updated_at, e.updated_by FROM journal_entry e"
     }
 }

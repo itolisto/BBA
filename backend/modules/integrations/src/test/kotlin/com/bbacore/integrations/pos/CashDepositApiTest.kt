@@ -370,7 +370,7 @@ class CashDepositApiTest : SaleTestBase() {
         assertEquals(2, answer.read<Number>("$.cashDeposits[0].version").toInt())
         assertEquals("Se registró en la cuenta equivocada", answer.read("$.cashDeposits[0].voidReason"))
         assertEquals(c.idOf(t.accountant).toString(), answer.read("$.cashDeposits[0].voidedBy.id"))
-        assertTrue(answer.read<String>("$.cashDeposits[0].reversal.number").startsWith("AJ-"))
+        assertTrue(answer.read<String>("$.cashDeposits[0].reversal.number").startsWith("RV-"))
         val entry = c.entryOfDeposit(deposit)
         assertEquals("VOIDED", entry["status"])
         val reversal = c.query("SELECT entry_date, total FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
@@ -398,7 +398,7 @@ class CashDepositApiTest : SaleTestBase() {
             .expectError(422, "JRN_VOID_BY_AUTHOR")
             .andExpect(jsonPath("$.params.document").value("CASH_DEPOSIT"))
         assertEquals(90_000L, t.expected(id))
-        assertNull(c.counter("AJ"), "no AJ number taken")
+        assertNull(c.counter("RV"), "no RV number taken")
         assertEquals("POSTED", c.entryOfDeposit(deposit)["status"])
         val message =
             c.ownerError(
@@ -447,7 +447,7 @@ class CashDepositApiTest : SaleTestBase() {
         val race = t.concurrently({ t.voidDeposit(id, twice, version = 1) }, { t.voidDeposit(id, twice, by = t.accountant, version = 1) })
         assertEquals(200, race.minOf { it.httpStatus() })
         assertTrue(race.maxOf { it.httpStatus() } in setOf(409, 412))
-        assertEquals(2L, c.query("SELECT count(*) AS n FROM journal_entry WHERE type = 'AJ'").single()["n"], "one reversal each")
+        assertEquals(2L, c.query("SELECT count(*) AS n FROM journal_entry WHERE type = 'RV'").single()["n"], "one reversal each")
     }
 
     @Test
@@ -474,7 +474,7 @@ class CashDepositApiTest : SaleTestBase() {
         c.closePeriod(c.today().year, c.today().monthValue)
         t.voidDeposit(id, deposit).expectError(409, "JRN_PERIOD_CLOSED").andExpect(jsonPath("$.params.year").value(c.today().year))
         assertEquals("PENDIENTE_CONCILIACION", t.session(id).read<List<String>>("$.cashDeposits[*].status").single())
-        assertNull(c.counter("AJ"))
+        assertNull(c.counter("RV"))
     }
 
     @Test

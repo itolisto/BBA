@@ -333,7 +333,11 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Ejercicio fiscal | `fiscalYear` | The calendar year (BR-TAX-014); opened by one action that creates its twelve periods (BR-PER-004) |
 | Contabilizada / Anulada | `POSTED` / `VOIDED` | Journal entry status codes (BR-JRN-005, BR-JRN-006) |
 | Referencia (de una partida) | `reference` | The number of the document behind a manual entry (an invoice, a receipt), at most 30 characters; on a reversal, the number of the entry it reverses (BR-JRN-010) |
-| Partida de reversión | `reversal` | The entry a void creates: same date, debits and credits swapped, type `AJ`, referencing the original (BR-JRN-005) |
-| Tipo de partida | `entryType` | Prefix of the entry number: `DI` manual entry, `AJ` reversal; others come with their modules (BR-NUM-001) |
+| Partida de reversión (RV) | `reversal`, type `RV` | The entry a void creates: debits and credits swapped, referencing the original, dated like it; a manual entry's reversal may take a later date in an open period (BR-JRN-005, BR-JRN-008, ADR-0021). Type `AJ` until slice 12e, when every reversal was renamed `RV` (D1, user 2026-12-01) |
+| Tipo de partida / clase de partida | `entryType` (`type`) | Prefix of the entry number. A manual entry's class is `DI` (diario), `AJ` (ajuste) or `AP` (apertura); a reversal is `RV`; the others come with their modules (BR-NUM-001). "Clase" is the word the manual entry's form shows (V136 j136) |
+| Partida de ajuste (AJ) | type `AJ`, origin `MANUAL` | A manual entry that adjusts balances, class AJ since slice 12e (before it, `AJ` numbered reversals) |
+| Partida de apertura (AP) | type `AP`, origin `MANUAL` | A manual entry that loads opening balances, class AP (slice 12e); any holder of `journal.post`, any open date (user 2026-12-07) |
+| Socio de la partida | `partner` (`partner.kind`, `partner.id`) | The one customer or supplier a manual entry names, copied to every line (`partner_kind`, `partner_id`); it informs and filters only and never moves the partner's balance (BR-JRN-017). Kinds `CUSTOMER` ("Cliente") and `SUPPLIER` ("Proveedor"); `EMPLOYEE` comes with the employee record (14b) |
+| Tipo de socio requerido (cuenta con socio) | `partnerKind` (account) | An account's control setting: a line of a manual entry on it names a partner of this kind (BR-COA-008); "cuenta con socio" is an account with one set |
 | Correlativo | `numberSequence` | Counter row per tenant, type and year that gives an entry its number in the posting transaction (BR-NUM-001) |
 | Serie de numeración | `numberSeries` | The counters of one type in one year, as the series screen lists them (UC-NUM-001) |

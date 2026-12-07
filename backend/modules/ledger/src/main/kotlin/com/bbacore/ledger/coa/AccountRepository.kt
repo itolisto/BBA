@@ -97,7 +97,8 @@ internal class AccountRepository(
                 set a.budgetable = :budgetable, a.requireCostCenter = :requireCostCenter,
                     a.requireBusinessLine = :requireBusinessLine, a.requireProject = :requireProject,
                     a.defaultCostCenterId = :defaultCostCenterId, a.defaultBusinessLineId = :defaultBusinessLineId,
-                    a.defaultProjectId = :defaultProjectId, a.updatedAt = :updatedAt, a.updatedBy = :updatedBy, a.version = a.version + 1
+                    a.defaultProjectId = :defaultProjectId, a.partnerKind = :partnerKind,
+                    a.updatedAt = :updatedAt, a.updatedBy = :updatedBy, a.version = a.version + 1
                 where a.id = :id and a.tenantId = :tenantId and a.version = :expectedVersion
                 """.trimIndent(),
             ).setParameter("budgetable", settings.budgetable)
@@ -107,6 +108,7 @@ internal class AccountRepository(
             .setParameter("defaultCostCenterId", settings.defaultCostCenterId)
             .setParameter("defaultBusinessLineId", settings.defaultBusinessLineId)
             .setParameter("defaultProjectId", settings.defaultProjectId)
+            .setParameter("partnerKind", settings.partnerKind)
             .setParameter("updatedAt", updatedAt)
             .setParameter("updatedBy", updatedBy)
             .setParameter("id", id)

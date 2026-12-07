@@ -365,10 +365,10 @@ class BankMovementApiTest : AbstractApiTest() {
         val user = UUID.randomUUID()
         val alone =
             refused(
-                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'AJ', $YEAR, 1); " +
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'RV', $YEAR, 1); " +
                     "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
                     "line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                    "'AJ-$YEAR-000001', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), " +
+                    "'RV-$YEAR-000001', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), " +
                     "'$user', now(), '$user' FROM journal_entry WHERE id = '$entry'; " +
                     "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, " +
                     "'$reversal', line_no, account_id, credit, debit FROM journal_entry_line WHERE entry_id = '$entry'; " +
@@ -376,6 +376,16 @@ class BankMovementApiTest : AbstractApiTest() {
                     "WHERE id = '$entry'",
             )
         assertTrue(alone.contains("BR-TRE-006"), alone)
+        // TC-JRN-004-31 (ADR-0021): only a manual entry's reversal may take a later date; a document's keeps its entry's date.
+        val later =
+            refused(
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'RV', $YEAR, 1); " +
+                    "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                    "line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
+                    "'RV-$YEAR-000001', 'RV', 'REVERSAL', entry_date + 1, period_id, 'POSTED', 'GTQ', total, line_count, number, id, " +
+                    "now(), '$user', now(), '$user' FROM journal_entry WHERE id = '$entry'",
+            )
+        assertTrue(later.contains("reverses one posted entry"), later)
 
         // An entry inserted with a bank movement's document that is not that movement's entry is refused at commit (security
         // review 2026-11-23, L1): here a movement that does not exist.
@@ -517,7 +527,7 @@ class BankMovementApiTest : AbstractApiTest() {
         assertEquals("Error de registro", voided.read<String>("$.voidReason"))
         assertTrue(voided.read<String>("$.voidedByName").isNotBlank())
         assertEquals("VOIDED", voided.read<String>("$.entry.status"))
-        assertEquals("AJ-$YEAR-000001", voided.read<String>("$.reversal.number"))
+        assertEquals("RV-$YEAR-000001", voided.read<String>("$.reversal.number"))
         val entry = c.entryOf(id)
         val reversal = c.rows("SELECT * FROM journal_entry WHERE reversal_of = ?", entry["id"]).single()
         assertEquals(entry["entry_date"], reversal["entry_date"])
@@ -538,7 +548,7 @@ class BankMovementApiTest : AbstractApiTest() {
         )
         c.void(april).expectError(409, "JRN_PERIOD_CLOSED")
         assertEquals("REGISTRADO", c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", april).single()["status"])
-        assertEquals(0, c.rows("SELECT 1 FROM journal_entry WHERE type = 'AJ'").size)
+        assertEquals(0, c.rows("SELECT 1 FROM journal_entry WHERE type = 'RV'").size)
 
         val once = c.recorded(c.body(reference = "BOL-2"))
         c.void(once).andExpect(status().isOk)
@@ -774,7 +784,7 @@ class BankMovementApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.params.documentType").value("BANK_MOVEMENT"))
             .andExpect(jsonPath("$.params.documentId").value(id))
         assertEquals("POSTED", c.entryOf(id)["status"])
-        assertEquals(0, c.rows("SELECT 1 FROM journal_entry WHERE type = 'AJ'").size)
+        assertEquals(0, c.rows("SELECT 1 FROM journal_entry WHERE type = 'RV'").size)
     }
 
     @Test

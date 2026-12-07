@@ -1076,15 +1076,15 @@ class CashCorrectionApiTest : SaleTestBase() {
         val c = k.c
         val reversal = UUID.randomUUID()
         val user = UUID.randomUUID()
-        val next = (c.counter("AJ") ?: 0L) + 1
+        val next = (c.counter("RV") ?: 0L) + 1
         return arrayOf(
-            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'AJ', 2026, 1) " +
+            "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${c.tenant}', 'RV', 2026, 1) " +
                 "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
             "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, line_count, " +
                 "reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                "'AJ-2026-${"%06d".format(
+                "'RV-2026-${"%06d".format(
                     next,
-                )}', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, " +
+                )}', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, " +
                 "now(), '$user', now(), '$user' FROM journal_entry WHERE id = '$entry'",
             "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id, cost_center_id, " +
                 "business_line_id, project_id) SELECT tenant_id, '$reversal', line_no, account_id, " +

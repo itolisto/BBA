@@ -32,7 +32,7 @@ class SaleFelApiTest : SaleTestBase() {
         assertEquals(listOf("VOIDED", "VOIDED"), entries.map { it["status"] })
         entries.forEach { entry ->
             val reversal = c.query("SELECT number, entry_date FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
-            assertTrue((reversal["number"] as String).startsWith("AJ-"))
+            assertTrue((reversal["number"] as String).startsWith("RV-"))
             assertEquals(c.today(), (reversal["entry_date"] as java.sql.Date).toLocalDate())
         }
         val moves = c.movements(id)

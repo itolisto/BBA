@@ -376,7 +376,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Goal:** The user marks a posting account as budgetable, says which dimensions its lines must carry, and names the values a new line on it starts with.
 
-**Description:** Changes any of seven settings of a posting account: `budgetable`, `requireCostCenter`, `requireBusinessLine`, `requireProject`, and the defaults `defaultCostCenterId`, `defaultBusinessLineId`, `defaultProjectId` (BR-DIM-002). Nothing else of the account can be changed here: code, name, parent, role and status are the official catalogue's, or were set when the company created the account (UC-COA-005).
+**Description:** Changes any of eight settings of a posting account: `budgetable`, `requireCostCenter`, `requireBusinessLine`, `requireProject`, the defaults `defaultCostCenterId`, `defaultBusinessLineId`, `defaultProjectId` (BR-DIM-002), and since slice 12e `partnerKind`, the kind of partner a manual entry's line on it names (`CUSTOMER`, `SUPPLIER` or `null`, BR-COA-008). Nothing else of the account can be changed here: code, name, parent, role and status are the official catalogue's, or were set when the company created the account (UC-COA-005).
 
 | Field | Value |
 |---|---|
@@ -385,9 +385,9 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Preconditions:** Permissions `account.read` and `account.update`. The account is a posting account.
 
-**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The "exigir" settings take effect at posting (a line on the account must carry the dimension, UC-JRN-001, BR-JRN-013), the defaults on the entry screen (it prefills a new line on the account with the defaults that are active, BR-DIM-002), and `budgetable` when budgets exist.
+**Postconditions (Success):** The settings are saved, `version` is one higher, `updatedAt` and `updatedBy` are set, and an `audit_event` `account.update` exists with the fields that changed. The "exigir" settings take effect at posting (a line on the account must carry the dimension, UC-JRN-001, BR-JRN-013), the defaults on the entry screen (it prefills a new line on the account with the defaults that are active, BR-DIM-002), `partnerKind` at the next manual posting (UC-JRN-001 E20, E21; an entry posted before, and its reversal, are not affected, BR-COA-008), and `budgetable` when budgets exist.
 
-**Rules:** BR-COA-004, BR-DIM-002, BR-APR-005
+**Rules:** BR-COA-004, BR-COA-008, BR-DIM-002, BR-APR-005
 
 **Prototype:** `a44SaveAccount` L11622, card `renderDetail41` L11656 ("Presupuesto y control", "Dimensiones y automatización"). Deliberate differences: the save needs a permission and is audited (the prototype has neither); a stale card is refused instead of overwriting; the annual budget amount is not in this slice; the default branch is not ported (the branch is the entry's); a default must be an active value (the prototype lists inactive ones, L11600). The prototype's success text says the official catalogue was not modified; that stays true here.
 
@@ -395,15 +395,15 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | On the card of a posting account, changes "Cuenta presupuestable", any of "Exigir centro de costo", "Exigir línea de negocio", "Exigir proyecto", or any of "Centro de costo predeterminado", "Línea de negocio predeterminada" ("Según operación" for none), "Proyecto predeterminado" ("Sin proyecto preasignado" for none), each offering the active values of its kind read with UC-DIM-001, and clicks "Guardar cambios" |
+| 1 | User | On the card of a posting account, changes "Cuenta presupuestable", any of "Exigir centro de costo", "Exigir línea de negocio", "Exigir proyecto", or any of "Centro de costo predeterminado", "Línea de negocio predeterminada" ("Según operación" for none), "Proyecto predeterminado" ("Sin proyecto preasignado" for none), each offering the active values of its kind read with UC-DIM-001, or "Tipo de socio requerido" ("Ninguno", "Cliente", "Proveedor"; since slice 12e, the web with stage 2), and clicks "Guardar cambios" |
 | 2 | Web | Sends `PATCH /api/v1/accounts/{id}` with only the changed fields and `If-Match: "<version>"` |
-| 3 | System | Reads the account under RLS and validates the body: only the seven settings; the flags booleans, the defaults a UUID or `null` (no default) |
+| 3 | System | Reads the account under RLS and validates the body: only the eight settings; the flags booleans, the defaults a UUID or `null` (no default), `partnerKind` `CUSTOMER`, `SUPPLIER` or `null` (none) |
 | 4 | System | Checks that the account's role is `POSTING` (BR-COA-004), then reads each default named through `org` (`org.api.Dimensions`): it exists in the tenant and is active (BR-DIM-002) |
-| 5 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `account.update` (entity: the account; `before` and `after` hold only the changed fields, a default as the value's code or `null`, and the account's `code`) |
+| 5 | System | In one transaction: updates the row where the id and the version match, raising the version, and inserts the `audit_event` `account.update` (entity: the account; `before` and `after` hold only the changed fields, a default as the value's code or `null`, `partnerKind` as sent, and the account's `code`) |
 | 6 | System | Answers `200` with the account and the new `ETag` |
 | 7 | Web | Refreshes the card and the row (the "Auto" tag may change) and shows the saved notice |
 
-The database keeps the defaults on posting accounts too (the check of BR-COA-004 on `account`), and a value named as a default cannot be deleted (UC-DIM-004 E3).
+The database keeps the defaults on posting accounts too (the check of BR-COA-004 on `account`; and since slice 12e the partner kind, `account_partner_kind_ck`, BR-COA-008), and a value named as a default cannot be deleted (UC-DIM-004 E3).
 
 #### Error Flows
 
@@ -431,7 +431,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A flag that is not a boolean, or a default that is not a UUID, gives `INVALID_FORMAT`; a flag sent as `null` gives `REQUIRED` (a default sent as `null` clears it); any other field (`name`, `code`, `status`, `role`, `parentId`, ...) gives `UNKNOWN_FIELD`. Answers `400` with `fieldErrors` and changes nothing |
+| 1 | System | A flag that is not a boolean, or a default that is not a UUID, gives `INVALID_FORMAT`; a `partnerKind` other than `CUSTOMER` and `SUPPLIER` gives `NOT_ALLOWED_VALUE`; a flag sent as `null` gives `REQUIRED` (a default sent as `null` clears it); any other field (`name`, `code`, `status`, `role`, `parentId`, ...) gives `UNKNOWN_FIELD`. Answers `400` with `fieldErrors` and changes nothing |
 
 **E5: Account not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -521,6 +521,8 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | TC-COA-004-18 | Inactive default | An inactive project | As `defaultProjectId` | `422 COA_DEFAULT_DIMENSION_INACTIVE` | `params.field` is `defaultProjectId`, `params.code` its code; nothing changed | api |
 | TC-COA-004-19 | Defaults on a grouping account | Account `1` | `{ "defaultCostCenterId": <02> }`; the same as the owner role in SQL | `422 COA_ACCOUNT_NOT_POSTING`; the database refuses the row | | api |
 | TC-COA-004-20 | Defaults on the card | Posting account, seeded dimensions | Pick "02 Ventas" as the default cost centre, save, reload | Saved notice; the card shows it and the row shows "Auto" | The selects list active values only | e2e |
+| TC-COA-004-21 | The partner kind is set and cleared (slice 12e) | Posting account at version 1 | `{ "partnerKind": "SUPPLIER" }`, then `{ "partnerKind": null }` | `200` both | `partnerKind` `SUPPLIER`, then `null`, saved in the row; two `account.update` events with the account's code and the kind | api |
+| TC-COA-004-22 | Only a kind, only on a posting account (slice 12e) | Same; account `1` | `{ "partnerKind": "EMPLOYEE" }`; a kind on account `1` | `400 VALIDATION_FAILED` `NOT_ALLOWED_VALUE` on `partnerKind`; `422 COA_ACCOUNT_NOT_POSTING` | Nothing changed: version 3 | api |
 
 ### UC-COA-005: Create a sub-account
 

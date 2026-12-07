@@ -38,9 +38,9 @@ class JournalVoidApiTest : JournalApiTest() {
         w.client
             .get("/api/v1/journal-entries/$reversal")
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.type").value("AJ"))
+            .andExpect(jsonPath("$.type").value("RV"))
             .andExpect(jsonPath("$.origin").value("REVERSAL"))
-            .andExpect(jsonPath("$.number").value("AJ-2026-000001"))
+            .andExpect(jsonPath("$.number").value("RV-2026-000001"))
             .andExpect(jsonPath("$.reversalOf").value(id.toString()))
             .andExpect(jsonPath("$.reference").value("DI-2026-000001"))
             .andExpect(jsonPath("$.concept").value(null as Any?))
@@ -53,7 +53,7 @@ class JournalVoidApiTest : JournalApiTest() {
         assertTrue(net.all { (it["net"] as Number).toLong() == 0L })
         val voided = auditEvents(w.tenant, "journal_entry.void").single()
         assertEquals(id, voided.entityId)
-        assertTrue(voided.after!!.contains("Cuenta equivocada") && voided.after!!.contains("AJ-2026-000001"))
+        assertTrue(voided.after!!.contains("Cuenta equivocada") && voided.after!!.contains("RV-2026-000001"))
         assertEquals(UUID.fromString(caller), voided.actorId)
         assertEquals(reversal, auditEvents(w.tenant, "journal_entry.post").first { it.entityId == reversal }.entityId)
     }
@@ -326,7 +326,7 @@ class JournalVoidApiTest : JournalApiTest() {
             .expectError(422, "JRN_VOID_BY_AUTHOR")
             .andExpect(jsonPath("$.params.document").value("JOURNAL_ENTRY"))
         assertEquals(listOf("POSTED" to 1L), w.entries().map { it["status"] to (it["version"] as Number).toLong() })
-        assertTrue(w.rows("SELECT 1 FROM number_sequence WHERE type = 'AJ'").isEmpty(), "no AJ number taken")
+        assertTrue(w.rows("SELECT 1 FROM number_sequence WHERE type = 'RV'").isEmpty(), "no RV number taken")
         assertTrue(auditEvents(w.tenant, "journal_entry.void").isEmpty())
 
         w.void(id).andExpect(status().isOk).andExpect(jsonPath("$.status").value("VOIDED"))
@@ -339,16 +339,16 @@ class JournalVoidApiTest : JournalApiTest() {
         val entry = w.rows("SELECT number, created_by FROM journal_entry WHERE id = ?", id).single()
         val reversal = UUID.randomUUID()
 
-        // A void as the application writes it, as the owner role: the AJ number, the mirrored reversal, then the original marked
+        // A void as the application writes it, as the owner role: the RV number, the mirrored reversal, then the original marked
         // VOIDED naming its voider in updated_by; rolled back, so the commit-time checks never run.
         fun void(voider: String) =
             TestTenants.ownerAttempt(
                 w.tenant,
-                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'AJ', 2026, 1) " +
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'RV', 2026, 1) " +
                     "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
                     "line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by) " +
-                    "SELECT '$reversal', tenant_id, 'AJ-2026-000001', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', " +
+                    "SELECT '$reversal', tenant_id, 'RV-2026-000001', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', " +
                     "total, line_count, number, id, now(), $voider, now(), $voider FROM journal_entry WHERE id = '$id'",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, description, debit, credit) " +
                     "SELECT tenant_id, '$reversal', line_no, account_id, description, credit, debit FROM journal_entry_line " +

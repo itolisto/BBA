@@ -26,13 +26,13 @@ class BooksApiTest : ReportApiTest() {
         val body = w.json("journal-book", *march)
 
         // Date ascending, then the order the entries were posted. The voided entry and its reversal are both there (BR-FIN-001):
-        // the reversal carries the original's date and follows it, although its number (AJ-) sorts before the DI- entries.
+        // the reversal carries the original's date and follows it, in posting order, not by its number (RV-, a series of its own).
         assertEquals(
             listOf("2026-03-05", "2026-03-05", "2026-03-05", "2026-03-12", "2026-03-20"),
             read<List<String>>(body, "$.items[*].date"),
         )
         assertEquals(
-            listOf("DI-2026-000002", "DI-2026-000003", "AJ-2026-000001", "DI-2026-000004", "DI-2026-000001"),
+            listOf("DI-2026-000002", "DI-2026-000003", "RV-2026-000001", "DI-2026-000004", "DI-2026-000001"),
             read<List<String>>(body, "$.items[*].number"),
         )
         assertEquals(voided.toString(), read<String>(body, "$.items[2].reversalOf"))
@@ -192,8 +192,8 @@ class BooksApiTest : ReportApiTest() {
         assertEquals(listOf(null), read<List<String?>>(body, "$.items[?(@.id=='$manual')].reversalOf"))
         // The reversal names its original by id, and by number in its reference; the voided entry links to nothing.
         val voidedNumber = read<List<String>>(body, "$.items[?(@.id=='$voided')].number").single()
-        assertEquals(listOf(voided.toString()), read<List<String>>(body, "$.items[?(@.type=='AJ')].reversalOf"))
-        assertEquals(listOf(voidedNumber), read<List<String>>(body, "$.items[?(@.type=='AJ')].reference"))
+        assertEquals(listOf(voided.toString()), read<List<String>>(body, "$.items[?(@.type=='RV')].reversalOf"))
+        assertEquals(listOf(voidedNumber), read<List<String>>(body, "$.items[?(@.type=='RV')].reference"))
         assertEquals(listOf(null), read<List<String?>>(body, "$.items[?(@.id=='$voided')].reversalOf"))
 
         val lines = w.csv("journal-book", *march).trim().split("\r\n")
@@ -335,7 +335,7 @@ class BooksApiTest : ReportApiTest() {
         }
 
         // The reversal (posted last) follows every entry of its day, the one it reverses included.
-        val reversal = read<List<String>>(w.json("journal-book", *march), "$.items[?(@.type=='AJ')].id").single()
+        val reversal = read<List<String>>(w.json("journal-book", *march), "$.items[?(@.type=='RV')].id").single()
         assertEquals(listOf(first, voided, last).map { it.toString() } + reversal, pages("journal-book", "$.items[*].id"))
         assertEquals(
             listOf(first, voided, last).map { it.toString() } + reversal,

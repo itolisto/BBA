@@ -195,15 +195,15 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
 
         // The payment and its entry (BR-JRN-014, BR-PAY-018, BR-TRE-008).
         val entry = d.entryOf(posted)
-        val aj = (c.counter("AJ") ?: 0) + 1
+        val aj = (c.counter("RV") ?: 0) + 1
         val reversal = UUID.randomUUID()
         refused(
-            "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'AJ' AND year = $year",
+            "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = 'RV' AND year = $year",
             "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, line_count, " +
                 "reference, reversal_of, created_at, created_by, updated_at, updated_by) SELECT '$reversal', tenant_id, " +
-                "'AJ-$year-${"%06d".format(
+                "'RV-$year-${"%06d".format(
                     aj,
-                )}', 'AJ', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, " +
+                )}', 'RV', 'REVERSAL', entry_date, period_id, 'POSTED', 'GTQ', total, line_count, number, id, " +
                 "now(), gen_random_uuid(), now(), gen_random_uuid() FROM journal_entry WHERE id = '${entry["id"]}'",
             "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id, cost_center_id) " +
                 "SELECT tenant_id, '$reversal', line_no, account_id, credit, debit, branch_id, cost_center_id FROM journal_entry_line " +

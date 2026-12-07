@@ -33,7 +33,7 @@ class NumberSeriesApiTest : AbstractApiTest() {
     fun `TC-NUM-001-02 body and order, TC-NUM-001-03 another year`() {
         val tenant = TestTenants.create()
         take(tenant, "DI", 2026, 2)
-        take(tenant, "AJ", 2026, 1)
+        take(tenant, "RV", 2026, 1)
         val client = signedIn(tenant, read)
 
         val body =
@@ -46,7 +46,7 @@ class NumberSeriesApiTest : AbstractApiTest() {
         assertEquals(SERIES_TYPES, JsonPath.read<List<String>>(body, "$.items[*].type"))
         assertEquals(listOf(2), JsonPath.read<List<Int>>(body, "$.items[?(@.type=='DI')].lastValue"))
         assertEquals(listOf("DI-2026-000002"), JsonPath.read<List<String>>(body, "$.items[?(@.type=='DI')].lastNumber"))
-        assertEquals(listOf("AJ-2026-000001"), JsonPath.read<List<String>>(body, "$.items[?(@.type=='AJ')].lastNumber"))
+        assertEquals(listOf("RV-2026-000001"), JsonPath.read<List<String>>(body, "$.items[?(@.type=='RV')].lastNumber"))
         assertEquals(listOf(0), JsonPath.read<List<Int>>(body, "$.items[?(@.type=='VTA')].lastValue"))
         assertEquals(listOf(null), JsonPath.read<List<String?>>(body, "$.items[?(@.type=='VTA')].lastNumber"))
         assertEquals(false, JsonPath.read<Boolean>(body, "$.page.hasNext"))
