@@ -88,6 +88,8 @@ No hook enforces this: the `dir-guard` hook and its tests were removed for good 
 
 Work on `main`; commit only when the user asks, after `scripts/verify.sh` passes (with `--e2e` when the change touches a screen). There is no remote yet; the pull and rebase flow and CI start when a host is chosen (ADR-0013).
 
+Parallel tracks (user, 2026-12-06; plan `~/.claude/plans/v136-parity-plan.md` §5c): each track runs in its own git worktree on a branch `track/<name>`, and Claude merges it into `main` locally once its slice passes `scripts/verify.sh` (`--e2e` for screens); a merge touching money, posting or void, RLS/tenancy, approvals or migrations goes to the advisor first. A session writes only in its own worktree. `backend/openapi.json` is regenerated after a merge, never merged by hand; migrations keep timestamp order. Ledger-core work (journal guards, period and posting-date rules) runs one track at a time; the others rebase onto it.
+
 Directories `web/`, `backend/`, `db/` must stay split-ready (ADR-0001): nothing inside one may reference `../` except root contract docs and the three inputs listed in ADR-0013, "Cross-directory references" (the backend tests read `../db/migrations`, `../db/bootstrap` and `../db/seeds/data`; the web reads `../backend/openapi.json` and `../backend/ERROR_CODES.md`).
 
 Files several people edit (`backend/openapi.json`, `backend/ERROR_CODES.md`, `backend/PERMISSIONS.md`) follow ADR-0013, "Shared files": the snapshot is regenerated, never merged by hand; the registries keep one code per row under their module heading.
