@@ -188,7 +188,7 @@ internal class PurchaseOrderService(
             .param("now", now.toSqlTimestamp())
             .param("user", session.userId)
             .update()
-        insertLines(id, command.lines)
+        insertLines(id, command.lines, refs.packs)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -247,7 +247,7 @@ internal class PurchaseOrderService(
             .param("tenant", TenantContext.require())
             .param("id", id)
             .update()
-        insertLines(id, command.lines)
+        insertLines(id, command.lines, refs.packs)
         val updated =
             jdbc
                 .sql(
@@ -533,6 +533,8 @@ internal class PurchaseOrderService(
         val supplier: SupplierRef?,
         val branch: DimensionRef?,
         val errors: List<FieldError>,
+        /** BR-PUR-008: each line's presentation and factor, in line order. */
+        val packs: List<Pack>,
     )
 
     /**
@@ -574,7 +576,23 @@ internal class PurchaseOrderService(
                 if (!product.purchasable) throw productNotForPurchase(product.code, index + 1)
             }
         }
-        return References(supplier, branch, errors)
+        // BR-PUR-008 (slice 12c): an INVENTARIO line copies its item's purchase presentation (read under the share lock above), unless
+        // it is in the base unit; its base quantity stays within the line's bound.
+        val packs = packsOf(command.lines, found)
+        command.lines.forEachIndexed { index, line ->
+            if (line.quantity * packs[index].factor > MAX_BASE_QUANTITY) {
+                errors +=
+                    FieldError(
+                        "lines[$index].quantity",
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf(
+                            "min" to 1,
+                            "max" to MAX_BASE_QUANTITY / packs[index].factor,
+                        ),
+                    )
+            }
+        }
+        return References(supplier, branch, errors, packs)
     }
 
     private fun dimensionError(value: DimensionRef?): FieldErrorCode? =
@@ -620,20 +638,24 @@ internal class PurchaseOrderService(
     private fun insertLines(
         orderId: UUID,
         lines: List<DraftLine>,
+        packs: List<Pack>,
     ) {
         val tenant = TenantContext.require()
         lines.forEachIndexed { index, line ->
             jdbc
                 .sql(
-                    "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, description, quantity, unit_price) " +
-                        "VALUES (:tenant, :order, :lineNo, :kind, :product, :description, :quantity, :unitPrice)",
+                    "INSERT INTO purchase_order_line (tenant_id, order_id, line_no, kind, product_id, description, quantity, unit_price, " +
+                        "presentation, factor) VALUES (:tenant, :order, :lineNo, :kind, :product, :description, :quantity, :unitPrice, " +
+                        ":presentation, :factor)",
                 ).param("tenant", tenant)
+                .param("presentation", packs[index].presentation)
+                .param("factor", packs[index].factor)
                 .param("order", orderId)
                 .param("lineNo", index + 1)
                 .param("kind", line.kind.name)
                 .param("product", line.productId)
                 .param("description", line.description)
-                .param("quantity", line.quantity)
+                .param("quantity", line.quantity * packs[index].factor) // the base quantity (BR-PUR-008)
                 .param("unitPrice", line.unitPrice)
                 .update()
         }
@@ -656,6 +678,7 @@ internal class PurchaseOrderService(
         check(updated == 1) { "the order was locked, so the conditional update must find it" }
     }
 
+    /** [quantity] in base units, [presentationQuantity] in the line's presentation (BR-PUR-008). */
     private class StoredLine(
         val lineNo: Int,
         val kind: LineKind,
@@ -664,6 +687,9 @@ internal class PurchaseOrderService(
         val quantity: Long,
         val unitPrice: Long,
         val amount: Long,
+        val presentation: String,
+        val factor: Int,
+        val presentationQuantity: Long,
     )
 
     /** The lines of [orderIds] in line order. */
@@ -672,7 +698,8 @@ internal class PurchaseOrderService(
         val rows =
             jdbc
                 .sql(
-                    "SELECT order_id, line_no, kind, product_id, description, quantity, unit_price, amount FROM purchase_order_line " +
+                    "SELECT order_id, line_no, kind, product_id, description, quantity, unit_price, amount, presentation, factor, " +
+                        "presentation_quantity FROM purchase_order_line " +
                         "WHERE tenant_id = :tenant AND order_id IN (:ids) ORDER BY order_id, line_no",
                 ).param("tenant", TenantContext.require())
                 .param("ids", orderIds.toSet())
@@ -686,6 +713,9 @@ internal class PurchaseOrderService(
                             rs.getLong("quantity"),
                             rs.getLong("unit_price"),
                             rs.getLong("amount"),
+                            rs.getString("presentation"),
+                            rs.getInt("factor"),
+                            rs.getLong("presentation_quantity"),
                         )
                 }.list()
                 .groupBy({ it.first }, { it.second })
@@ -705,7 +735,20 @@ internal class PurchaseOrderService(
             row.costCenterId == command.costCenterId &&
             row.quoteReference == command.quoteReference &&
             row.notes == command.notes &&
-            stored.map { DraftLine(it.kind, it.productId, it.description, it.quantity, it.unitPrice) } == command.lines
+            stored.map { DraftLine(it.kind, it.productId, it.description, it.presentationQuantity, it.unitPrice) } ==
+            command.lines.map { it.copy(inBaseUnit = false) } &&
+            stored.map { Pack(it.presentation, it.factor) } ==
+            packsOf(command.lines, products.find(command.lines.mapNotNull { it.productId }.distinct()))
+
+    /** BR-PUR-008: each line's presentation and factor, the card's of its item ([found]) unless it is in the base unit. */
+    private fun packsOf(
+        lines: List<DraftLine>,
+        found: Map<UUID, ProductRef>,
+    ): List<Pack> =
+        lines.map { line ->
+            val product = line.productId?.let { found[it] }
+            if (product == null || line.inBaseUnit) Pack.UNIT else Pack(product.purchasePresentation, product.unitsPerPresentation)
+        }
 
     /** The header and totals an update audits, before and after (the lines summarised, never copied). */
     private fun summary(row: Row): Map<String, Any?> =
@@ -839,7 +882,10 @@ internal class PurchaseOrderService(
                                     )
                                 }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
                         description = line.description,
-                        quantity = line.quantity,
+                        presentation = line.presentation,
+                        factor = line.factor,
+                        quantity = line.presentationQuantity,
+                        baseQuantity = line.quantity,
                         unitPrice = line.unitPrice,
                         amount = line.amount,
                         invoicedQuantity = billed[line.lineNo] ?: 0,
@@ -908,11 +954,13 @@ internal class PurchaseOrderService(
                                     )
                                 }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
                         description = line.description,
+                        presentation = line.presentation,
+                        factor = line.factor,
                         quantity = line.quantity,
                         invoicedQuantity = invoiced,
                         pendingQuantity = pending,
                         unitPrice = line.unitPrice,
-                        pendingAmount = amountOf(pending, line.unitPrice),
+                        pendingAmount = amountOfBase(pending, line.unitPrice, line.factor),
                     )
                 }
             if (open.isEmpty()) return@mapNotNull null
@@ -1033,6 +1081,9 @@ internal class PurchaseOrderService(
     }
 
     companion object {
+        /** The largest base quantity of a line (BR-PUR-008): the bound a quantity in units always had. */
+        private const val MAX_BASE_QUANTITY = 1_000_000_000L
+
         const val ENTITY = "purchase_order"
         const val SERIES = "OC"
         const val ORDER_DATE = "orderDate"

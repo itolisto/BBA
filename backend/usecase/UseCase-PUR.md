@@ -278,6 +278,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 **Description:** Returns the order with its lines and every approval round with its steps (`approval.api.Approvals.history`), each step with its actor's name; with increment 6c-1 also the supplier invoices that bill it and, per line, the invoiced quantity (BR-PUR-004; tested by TC-PAY-003-07 and TC-PAY-004-02). The page then shows an "Facturas" section (number, date, DTE, total, status, each a link for a user with `supplier_invoice.read`), "Facturado" per line, and "Registrar factura" on an `APROBADA` or `FACTURADA_PARCIAL` order for a user with `supplier_invoice.post` (UC-PAY-003 A1). An order has one round at most (a rejected order is terminal), but the history keeps the engine's shape. The order's page shows the header, the lines with their amounts, the total with IVA, the level and the steps it needs ("Nivel 2: revisión y autorización del gerente de logística" in the web's words, from the level), the timeline Carga, Revisión, Autorización with who and when, a rejection's or a cancellation's reason, and the actions the user may take in the order's status: "Editar", "Enviar a revisión", "Cancelar" (own draft); "Revisar", "Rechazar" (pending review); "Autorizar", "Rechazar" (pending authorisation); "Cancelar orden" (approved). An action the user is barred from by segregation of duties or by the level is shown disabled with the reason ("Usted envió esta orden", "Usted revisó esta orden", "Requiere autorización de Dirección").
 
+**Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** each line also answers `presentation` and `factor` (copied from the item's card when the line was saved), `quantity` in presentations, `baseQuantity` (quantity × factor) and `unitPrice` per presentation; `invoicedQuantity` stays in base units. The web shows the presentation beside the quantity ("12 Caja (288 u.)").
+
 | Field | Value |
 |---|---|
 | Primary Actor | Reader |
@@ -360,6 +362,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 **Goal:** The purchasing assistant records an order to an active supplier, with its lines, to submit it now or later.
 
 **Description:** Creates the order in `BORRADOR` with the next `OC` number of the order date's year (BR-NUM-002), its lines and their amounts, the total and the level. Nothing is submitted: the round opens with UC-PUR-005. The new-order page offers "Guardar borrador" (this use case) and "Guardar y enviar a revisión" (this use case, then UC-PUR-005 on the saved draft; if the submission is refused, the page opens the saved draft and says why).
+
+**Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** a line's `quantity` is in its presentation and `unitPrice` per presentation, IVA included. An INVENTARIO line copies its product's `purchasePresentation` and `unitsPerPresentation` (read under the share lock the products already take), unless the body says `"inBaseUnit": true` (decision 2: `UNIDAD`, factor 1, for a remainder that is not a whole presentation); an ACTIVO_FIJO or GASTO line is `UNIDAD`/1. The stored `quantity` is the base quantity; E2 also refuses a base quantity above 1 000 000 000 thousandths (`OUT_OF_RANGE` on `lines[i].quantity` with the largest quantity of that presentation as `params.max`). The amount, the total and the level are the same expression as before (presentations × price). Web: the line of a product bought in another presentation says it under the quantity ("Caja de 24 · 48 unidades") with the switch "En unidades"; the price column reads "Precio por presentación (IVA incluido)". Tested by TC-PUR-003-10 and TC-PUR-003-11 (e2e, written, not yet run).
 
 | Field | Value |
 |---|---|
@@ -475,6 +479,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 | TC-PUR-003-07 | Idempotent replay | none | The same key and body twice; the same key with another body; no key | The stored `201` twice, one order; `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED` naming `Idempotency-Key` | One number taken | api |
 | TC-PUR-003-08 | No permission and tenant isolation | The reviewer (no `purchase_order.create`); a supplier of tenant A | `POST` as the reviewer; as a user of B naming A's supplier | `403 AUTH_FORBIDDEN` with `purchase_order.create`; `400` with `REFERENCE_NOT_FOUND` on `supplierId` | Nothing saved in either tenant | api |
 | TC-PUR-003-09 | A product not for purchase (revision 12a-2, stage 2; E6) | A good not for purchase; a good for purchase | An order with the second on line 1 and the first on line 2; then with the second only | `422 INV_PRODUCT_NOT_FOR_PURCHASE` with `params.product` and `params.lineNo` 2; `201` | Nothing saved on the refusal; an order approved before the flag was turned off still submits, reviews and authorises (TC-PAY-003-38 refuses its invoice) | api |
+| TC-PUR-003-10 | The line copies the card's presentation (slice 12c stage 2; BR-PUR-008) | A good in `CAJA` of 24; a good in `UNIDAD` | A draft with 2 `CAJA` of the first at Q240.00, one of 5 of the first `inBaseUnit`, 10 of the second, a GASTO line; then the card changed to `PAQUETE` of 6 and the draft read again; a line of 50 000 boxes | `201`: `presentation` `CAJA`, `factor` 24, `quantity` 2000, `baseQuantity` 48000, `amount` 48000; `UNIDAD`/1 with 5000; `UNIDAD`/1 twice; the total the sum of presentations × price; the read keeps `CAJA`/24; `400 OUT_OF_RANGE` on `lines[0].quantity` with `max` 41666666 | Stored `quantity` in base units | api |
+| TC-PUR-003-11 | A line in boxes on screen (slice 12c stage 2; BR-PUR-008) | A new good of the first demo company in `CAJA` of 24, created by the administrator | "Nueva orden", the product, quantity 2, "En unidades" on and off, price 240, "Guardar borrador" | The hint "Caja de 24 · 48 unidades", then "En unidades sueltas."; amount 480.00; the order's line "2 Caja de 24 · 48 unidad" and total Q 480.00 | The draft left rejected or cancelled (`finish`) | e2e |
 
 
 ### UC-PUR-004: Change a draft
@@ -482,6 +488,8 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 **Goal:** The purchasing assistant corrects their draft before submitting it.
 
 **Description:** Replaces the draft's header and lines as a whole with the body (`PUT`: the whole state is sent, as UC-COA-007 does). Only a `BORRADOR` order, and only by its creator (BR-PUR-002). The number never changes, so the order date stays within the number's year. The amounts, total and level are computed again.
+
+**Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** as UC-PUR-003: each save copies the card's presentation again (a draft follows its card until it is submitted); A1 compares the stored lines with what the save would write, the card's presentation of now included, so a card changed since the last save is no A1.
 
 | Field | Value |
 |---|---|
@@ -1099,6 +1107,8 @@ none.
 
 **Description:** For one supplier, returns its orders in `APROBADA` or `FACTURADA_PARCIAL` that still have a pending quantity (BR-PUR-005), oldest first, each with its lines that have a pending quantity: the ordered, invoiced and pending quantities, the unit price and the amount pending. The pending quantity is the line's quantity minus what the live supplier invoices bill (BR-PUR-004), summed when asked, never stored. The record page's "Facturar una OC" (UC-PAY-003 A1) lists them for the supplier chosen and fills the invoice's lines from the one picked. A read: nothing is locked; UC-PAY-003 checks the pending quantity again under the order's lock.
 
+**Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** each open line also answers its `presentation` and `factor`; `quantity`, `invoicedQuantity` and `pendingQuantity` are base units, `unitPrice` is per presentation, and `pendingAmount` is pending × price / (1000 × factor), half up once. The invoice form converts the pending to the invoice line's presentation, or puts it in the base unit when it is not a whole number of them. Tested by TC-PUR-010-05.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant |
@@ -1178,6 +1188,7 @@ The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
 | TC-PUR-010-02 | Fixed order and no sort | Two open orders of S on two dates, two on one date | none; `sort=number`; `page=2` | Oldest date first, then number ascending; `400 QUERY_PARAM_INVALID` with `params.param` `sort`, then `page` | | api |
 | TC-PUR-010-03 | Invalid parameters | none | No `supplierId`; `supplierId=abc`; `foo=1` | `400 QUERY_PARAM_INVALID` each | `params.param` names the parameter | api |
 | TC-PUR-010-04 | Tenant isolation and no permission | An open order of a supplier of tenant A; the purchasing reviewer (no `supplier_invoice.post`) | `GET` as the accountant of B with A's supplier; as the reviewer | `200` with no items; `403 AUTH_FORBIDDEN` with `params.permission` `supplier_invoice.post` | A's order does not show | api |
+| TC-PUR-010-05 | Pending in base units, priced per presentation (slice 12c stage 2) | An approved order with 2 `CAJA` of 24 at Q240.00, 30 units invoiced | `GET …/open-for-invoice` | The line: `presentation` `CAJA`, `factor` 24, `quantity` 48000, `invoicedQuantity` 30000, `pendingQuantity` 18000, `pendingAmount` 18000 (18 units at Q10.00) | | api |
 
 ---
 
@@ -1201,15 +1212,15 @@ What the web leaves out or does differently, on purpose:
 | UC | Status |
 |---|---|
 | UC-PUR-001 | Implemented (backend and web); the statuses `FACTURADA_PARCIAL` and `FACTURADA` in the filter and the chips: backend and web with increment 6c-1; the `awaiting` filter and the trays by the step awaited (R3): backend and web with slice 12c stage 1 |
-| UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1 |
-| UC-PUR-003 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |
-| UC-PUR-004 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered |
+| UC-PUR-002 | Implemented (backend and web); the order's invoices, invoiced quantities and "Registrar factura": backend and web with increment 6c-1; revision 12c (the presentation of the lines, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
+| UC-PUR-003 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
+| UC-PUR-004 | Implemented (backend and web); revision 12a-2 (a product not for purchase or for sale, BR-INV-017) backend implemented 2026-12-03, stage 2, the pickers filtered; revision 12c (BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
 | UC-PUR-005 | Implemented (backend and web); R3 (slice 12c stage 1, 2026-12-07): the counts by level, backend and web |
 | UC-PUR-006 | Implemented (backend and web); R3 (slice 12c stage 1): E6, backend and web |
 | UC-PUR-007 | Implemented (backend and web); R3 (slice 12c stage 1): a one-step round approved from `PENDIENTE_REVISION`, backend and web |
 | UC-PUR-008 | Implemented (backend and web); R3 (slice 12c stage 1): the permission of the step, backend and web |
 | UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend and web with increment 6c-1 (status guard included; the web shows "Cancelar orden" only on an `APROBADA` order, as E3 "Web" asks) |
-| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option) |
+| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option); revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2 |
 
 ## Error Codes Used
 

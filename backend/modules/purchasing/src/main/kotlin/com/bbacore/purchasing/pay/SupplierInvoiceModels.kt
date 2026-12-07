@@ -86,8 +86,13 @@ internal data class InvoiceLineView(
                 "INVENTORY role's before)",
     )
     val account: InvoiceAccountRef?,
-    @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "`UNIDAD`, `DOCENA`, `CAJA` or `PAQUETE`, copied from the item's card at recording (BR-PUR-008)")
+    val presentation: String,
+    @field:Schema(description = "Base units in one presentation, copied with it (BR-INV-016)") val factor: Int,
+    @field:Schema(description = "Thousandths of the presentation") val quantity: Long,
+    @field:Schema(description = "Thousandths of the base unit: quantity x factor; what the stock and the order's billing count")
+    val baseQuantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
     @field:Schema(description = "Cents: the amount without IVA when it is credited, the whole amount otherwise") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
@@ -154,8 +159,17 @@ internal data class SupplierInvoiceLineRequest(
     @field:Schema(description = "Required for `INVENTARIO`, refused otherwise") val productId: UUID?,
     @field:Schema(maxLength = 200, description = "Required for `ACTIVO_FIJO` and `GASTO`") val description: String?,
     @field:Schema(description = "Required for `ACTIVO_FIJO` and `GASTO`, refused for `INVENTARIO`") val accountId: UUID?,
-    @field:Schema(description = "Thousandths, 1 to 1 000 000 000") val quantity: Long,
-    @field:Schema(description = "Cents, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+    @field:Schema(
+        description =
+            "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives " +
+                "(quantity x factor) is at most 1 000 000 000 too",
+    )
+    val quantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+    @field:Schema(
+        description = "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
+    )
+    val inBaseUnit: Boolean?,
 )
 
 @Schema(description = "The body of UC-PAY-003")
@@ -182,7 +196,10 @@ internal data class VoidSupplierInvoiceRequest(
     @field:Schema(maxLength = 500) val reason: String,
 )
 
-/** A valid line of the record's body. */
+/**
+ * A valid line of the record's body: [quantity] in presentations (BR-PUR-008); [presentation] and [factor] are the item card's,
+ * set by the service once the products are read (`UNIDAD`/1 until then, and for a line [inBaseUnit] or not INVENTARIO).
+ */
 internal data class InvoiceLineCommand(
     val kind: LineKind,
     val orderLineNo: Int?,
@@ -191,8 +208,14 @@ internal data class InvoiceLineCommand(
     val accountId: UUID?,
     val quantity: Long,
     val unitPrice: Long,
+    val inBaseUnit: Boolean = false,
+    val presentation: String = "UNIDAD",
+    val factor: Int = 1,
 ) {
     val amount: Long get() = invoiceAmountOf(quantity, unitPrice)
+
+    /** Thousandths of the base unit: what the stock, the order's pending and its billing count. */
+    val baseQuantity: Long get() = quantity * factor
 }
 
 /** A valid body of UC-PAY-003. */

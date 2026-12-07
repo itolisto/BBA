@@ -199,8 +199,16 @@
                     data-testid="line-quantity"
                     [label]="'widgets.invoiceForm.line.quantity' | translate"
                     [control]="row.controls.quantity"
+                    [hint]="packHint(row)"
                     inputMode="decimal"
                   />
+                  @if (cardPack(row)) {
+                    <bba-switch
+                      data-testid="line-in-units"
+                      [label]="'widgets.invoiceForm.inBaseUnit' | translate"
+                      [control]="row.controls.inBaseUnit"
+                    />
+                  }
                 </td>
                 <td>
                   <bba-money-input

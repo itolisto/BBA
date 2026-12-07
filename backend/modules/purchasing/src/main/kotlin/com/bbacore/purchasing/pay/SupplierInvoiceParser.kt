@@ -100,9 +100,9 @@ internal class SupplierInvoiceParser(
         val billing = body?.get(PURCHASE_ORDER_ID)?.let { !it.isNull } ?: false
         val lineFields =
             if (billing) {
-                arrayOf(KIND, ORDER_LINE_NO, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE)
+                arrayOf(KIND, ORDER_LINE_NO, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)
             } else {
-                arrayOf(KIND, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE)
+                arrayOf(KIND, PRODUCT_ID, DESCRIPTION, ACCOUNT_ID, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)
             }
         val lines =
             if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
@@ -161,7 +161,11 @@ internal class SupplierInvoiceParser(
                 if (quantity != null && unitPrice != null && invoiceAmountOf(quantity, unitPrice) !in 1..MAX_AMOUNT) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))
                 }
-                kind?.let { k -> InvoiceLineCommand(k, orderLineNo, product, description, account, quantity ?: 0, unitPrice ?: 0) }
+                // BR-PUR-008 (slice 12c): an INVENTARIO line in the base unit instead of its card's presentation (decision 2).
+                val inBaseUnit = (line.patchBoolean(IN_BASE_UNIT) ?: false) && inventory
+                kind?.let { k ->
+                    InvoiceLineCommand(k, orderLineNo, product, description, account, quantity ?: 0, unitPrice ?: 0, inBaseUnit)
+                }
             }
         try {
             fields.validate()
@@ -214,6 +218,7 @@ internal class SupplierInvoiceParser(
         const val ACCOUNT_ID = "accountId"
         const val QUANTITY = "quantity"
         const val UNIT_PRICE = "unitPrice"
+        const val IN_BASE_UNIT = "inBaseUnit"
         const val CURRENCY_GTQ = "GTQ"
         const val MAX_DTE = 20
         const val MAX_NOTES = 500

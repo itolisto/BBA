@@ -26,7 +26,8 @@ internal class JdbcProducts(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, code, name, unit, kind, active, purchasable, sellable FROM product WHERE tenant_id = :tenant " +
+                "SELECT id, code, name, unit, kind, active, purchasable, sellable, purchase_presentation, units_per_presentation " +
+                    "FROM product WHERE tenant_id = :tenant " +
                     "AND id IN (:ids) ORDER BY id" +
                     if (forShare) " FOR SHARE" else "",
             ).param("tenant", TenantContext.require())
@@ -41,6 +42,8 @@ internal class JdbcProducts(
                     rs.getBoolean("active"),
                     rs.getBoolean("purchasable"),
                     rs.getBoolean("sellable"),
+                    rs.getString("purchase_presentation"),
+                    rs.getInt("units_per_presentation"),
                 )
             }.list()
             .associateBy { it.id }

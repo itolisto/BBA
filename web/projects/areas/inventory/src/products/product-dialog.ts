@@ -48,6 +48,10 @@ type RefField = AccountField | 'businessLineId';
 const REF_FIELDS: readonly RefField[] = ['inventoryAccountId', 'salesAccountId', 'costAccountId', 'businessLineId'];
 /** A service names no inventory and no cost account (BR-INV-015). */
 const GOODS_ONLY: readonly RefField[] = ['inventoryAccountId', 'costAccountId'];
+/** BR-INV-016: how an item is bought (V136 L13403), and the most base units one presentation holds. */
+const PRESENTATIONS = ['UNIDAD', 'DOCENA', 'CAJA', 'PAQUETE'] as const;
+type Presentation = (typeof PRESENTATIONS)[number];
+const MAX_UNITS_PER_PRESENTATION = 100_000;
 
 /** A quantity typed in thousandths' terms ("12.5"), or the error `bba-field` shows under it. */
 function quantityValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -55,6 +59,15 @@ function quantityValidator(control: AbstractControl<string>): ValidationErrors |
   if (text === '') return null;
   const value = parseQuantity(text);
   return value === null || value > MAX_QUANTITY ? { server: { key: 'inventory.dialog.quantityInvalid', params: {} } } : null;
+}
+
+/** BR-INV-016: the base units in one presentation, a whole number from 1 to 100 000. */
+function unitsValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value.trim();
+  if (text === '') return null;
+  return /^\d{1,6}$/.test(text) && Number(text) >= 1 && Number(text) <= MAX_UNITS_PER_PRESENTATION
+    ? null
+    : { server: { key: 'inventory.dialog.unitsInvalid', params: { max: MAX_UNITS_PER_PRESENTATION } } };
 }
 
 /** A product code (BR-INV-010): upper-case letters, digits, dot, dash or underscore, not starting with a sign. */
@@ -190,6 +203,22 @@ function priceValidator(control: AbstractControl<number | null>): ValidationErro
                   [hint]="'inventory.dialog.coverageHint' | translate"
                   name="coverageDays"
                 />
+                <bba-select
+                  data-testid="purchase-presentation"
+                  [label]="'inventory.fields.purchasePresentation' | translate"
+                  [control]="form.controls.purchasePresentation"
+                  [options]="presentations"
+                />
+                @if (presentationValue() !== 'UNIDAD') {
+                  <bba-field
+                    data-testid="units-per-presentation"
+                    [label]="'inventory.fields.unitsPerPresentation' | translate"
+                    [control]="form.controls.unitsPerPresentation"
+                    inputMode="numeric"
+                    [hint]="'inventory.dialog.unitsHint' | translate"
+                    name="unitsPerPresentation"
+                  />
+                }
               }
               @if (readSuppliers) {
                 <bba-combobox
@@ -460,6 +489,12 @@ export class ProductDialog implements OnInit {
     }
     return this.translate.instant('inventory.dialog.codeHint') as string;
   });
+  protected readonly presentations: SelectOption[] = PRESENTATIONS.map((value) => ({
+    value,
+    label: this.translate.instant(`inventory.presentation.${value}`) as string
+  }));
+  /** BR-INV-016: the units are asked only for a presentation other than Unidad, which holds 1. */
+  protected readonly presentationValue = signal<string>(this.data.product?.purchasePresentation ?? 'UNIDAD');
   protected readonly kinds: SelectOption[] = (['PRODUCTO', 'SERVICIO'] as const).map((value) => ({
     value,
     label: this.translate.instant(`inventory.kind.${value}`) as string
@@ -494,6 +529,8 @@ export class ProductDialog implements OnInit {
     consumable: new FormControl(false, { nonNullable: true }),
     mainSupplierId: new FormControl<string | null>(null),
     coverageDays: new FormControl('', { nonNullable: true, validators: [Validators.pattern(/^\d{1,3}$/)] }),
+    purchasePresentation: new FormControl<string | null>('UNIDAD', { validators: [Validators.required] }),
+    unitsPerPresentation: new FormControl('1', { nonNullable: true, validators: [Validators.required, unitsValidator] }),
     inventoryAccountId: new FormControl<string | null>(null),
     salesAccountId: new FormControl<string | null>(null),
     costAccountId: new FormControl<string | null>(null),
@@ -535,6 +572,8 @@ export class ProductDialog implements OnInit {
         this.form.controls.purchasable.setValue(false);
         this.form.controls.consumable.setValue(false);
         this.form.controls.coverageDays.setValue('');
+        // BR-INV-016: a service is bought in no presentation; the server sets Unidad/1 back (A5).
+        this.form.controls.purchasePresentation.setValue('UNIDAD');
         for (const field of GOODS_ONLY) this.form.controls[field].setValue(null);
       } else if (this.baseline()?.kind === 'PRODUCTO') {
         // Back to the stored kind: what the switch emptied comes back, so a toggle sends nothing it did not mean to.
@@ -547,11 +586,22 @@ export class ProductDialog implements OnInit {
         this.form.controls.coverageDays.setValue(
           product.coverageDays === null || product.coverageDays === undefined ? '' : String(product.coverageDays)
         );
+        this.form.controls.purchasePresentation.setValue(product.purchasePresentation);
+        this.form.controls.unitsPerPresentation.setValue(String(product.unitsPerPresentation));
       } else {
         // A new good, or a stored service becoming one: a good's defaults (BR-INV-017, UC-INV-005 A5).
         this.form.controls.purchasable.setValue(true);
         this.form.controls.consumable.setValue(false);
       }
+    });
+    this.form.controls.purchasePresentation.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      this.presentationValue.set(value ?? 'UNIDAD');
+      // Unidad holds 1 (BR-INV-016); another presentation starts from the stored units, or empty for the user to give them.
+      const stored = this.baseline();
+      if (value === 'UNIDAD' || !value) this.form.controls.unitsPerPresentation.setValue('1');
+      else if (stored && value === stored.purchasePresentation)
+        this.form.controls.unitsPerPresentation.setValue(String(stored.unitsPerPresentation));
+      else if (this.form.controls.unitsPerPresentation.value === '1') this.form.controls.unitsPerPresentation.setValue('');
     });
     this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
       this.classValue.set(id);
@@ -718,6 +768,15 @@ export class ProductDialog implements OnInit {
     });
   }
 
+  /** BR-INV-016: the presentation and its units as the API takes them; Unidad holds 1. */
+  private presentationBody(
+    presentation: string | null,
+    units: string
+  ): { purchasePresentation: Presentation; unitsPerPresentation: number } {
+    const value = (presentation ?? 'UNIDAD') as Presentation;
+    return { purchasePresentation: value, unitsPerPresentation: value === 'UNIDAD' ? 1 : Number(units.trim()) };
+  }
+
   /** UC-INV-004: every field; an empty barcode or category is left out. */
   private request(tiers: PriceTier[]): ProductRequest {
     const v = this.form.getRawValue();
@@ -737,6 +796,7 @@ export class ProductDialog implements OnInit {
       ...(kind === 'PRODUCTO' ? { purchasable: v.purchasable, consumable: v.consumable } : {}),
       ...(this.readSuppliers && v.mainSupplierId ? { mainSupplierId: v.mainSupplierId } : {}),
       ...(kind === 'PRODUCTO' && v.coverageDays.trim() ? { coverageDays: Number(v.coverageDays.trim()) } : {}),
+      ...(kind === 'PRODUCTO' ? this.presentationBody(v.purchasePresentation, v.unitsPerPresentation) : {}),
       ...(this.canAccounts
         ? Object.fromEntries(REF_FIELDS.filter((f) => v[f] && !(kind === 'SERVICIO' && GOODS_ONLY.includes(f))).map((f) => [f, v[f]]))
         : {})
@@ -769,6 +829,12 @@ export class ProductDialog implements OnInit {
     }
     const days = kind === 'PRODUCTO' && v.coverageDays.trim() ? Number(v.coverageDays.trim()) : null;
     if (days !== (current.coverageDays ?? null)) body['coverageDays'] = days;
+    // BR-INV-016: a change of kind to SERVICIO sets Unidad/1 on the server (A5), so nothing is sent with it.
+    if (kind === 'PRODUCTO') {
+      const pack = this.presentationBody(v.purchasePresentation, v.unitsPerPresentation);
+      if (pack.purchasePresentation !== current.purchasePresentation) Object.assign(body, pack);
+      else if (pack.unitsPerPresentation !== current.unitsPerPresentation) body['unitsPerPresentation'] = pack.unitsPerPresentation;
+    }
     const stored = this.stored(current);
     for (const field of REF_FIELDS) {
       // A service's inventory and cost accounts are emptied with the switch (A3), whoever may read the pickers.
@@ -796,6 +862,8 @@ export class ProductDialog implements OnInit {
         consumable: product.consumable,
         mainSupplierId: product.mainSupplier?.id ?? null,
         coverageDays: product.coverageDays === null || product.coverageDays === undefined ? '' : String(product.coverageDays),
+        purchasePresentation: product.purchasePresentation,
+        unitsPerPresentation: String(product.unitsPerPresentation),
         ...this.stored(product)
       },
       { emitEvent: false }

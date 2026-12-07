@@ -53,12 +53,12 @@
 ### BR-PUR-006: Content of a purchase order
 | Field | Value |
 |---|---|
-| Statement | A purchase order is in quetzales (GTQ) and has a branch that is active, an optional cost centre that is active, an order date not after today whose year is the year of its number, a required date not before the order date, and 1 to 50 lines; each line is INVENTARIO (naming an active product of kind PRODUCTO), ACTIVO_FIJO or GASTO (each with a description), with a quantity and a unit price above zero, and its amount is quantity times unit price rounded half up to the cent, from 1 cent to Q10,000,000,000.00; the order's total is the sum of its lines' amounts. The branch, cost centre and products are checked when the draft is saved and again when it is submitted. |
+| Statement | A purchase order is in quetzales (GTQ) and has a branch that is active, an optional cost centre that is active, an order date not after today whose year is the year of its number, a required date not before the order date, and 1 to 50 lines; each line is INVENTARIO (naming an active product of kind PRODUCTO), ACTIVO_FIJO or GASTO (each with a description), with a quantity and a unit price above zero (since slice 12c, in the line's presentation and per presentation, with the base quantity they give, BR-PUR-008), and its amount is quantity times unit price rounded half up to the cent, from 1 cent to Q10,000,000,000.00; the order's total is the sum of its lines' amounts. The branch, cost centre and products are checked when the draft is saved and again when it is submitted. |
 | Source | Prototype form `bba34NewPO` L7315 and `validate` L7308 (kinds, product for Inventario, description otherwise, quantity and price above zero), `productOptions` L7290 (PRODUCTO only), `cents` L7283 (floating point, not ported: ADR-0005). Designed with increment 6b: user, 2026-11-23 (approved the 6b list, 'continue'): GTQ only, the active checks, the dates, the 50-line and amount bounds |
 | Status | Draft |
 | Enforced by | UC-PUR-003 (E2, E3), UC-PUR-004 (E2, E3: the date stays in the number's year), UC-PUR-005 (E5); database: the line checks, the generated amount and the totals check at commit (TC-PUR-005-08) |
 | Related / Conflicts | BR-INV-003 (an INVENTARIO line names a PRODUCTO, never a SERVICIO), BR-INV-010 (it bars an inactive product from new transfers; this rule adds the same refusal for purchase orders), BR-NUM-002 (the number's year), BR-DIM-001, BR-PUR-001, BR-PAY-009 (the content of a supplier invoice) |
-| Last reviewed | 2026-11-23 |
+| Last reviewed | 2026-12-07 (slice 12c stage 2: the line's presentation, BR-PUR-008); 2026-11-23 |
 
 ### BR-PUR-007: Only active suppliers on purchase orders
 | Field | Value |
@@ -69,3 +69,13 @@
 | Enforced by | UC-PUR-003 (E3), UC-PUR-004 (E2), UC-PUR-005 (E4), UC-PUR-006 (E4), UC-PUR-007 (E5) |
 | Related / Conflicts | BR-SUP-003 (only ACTIVO suppliers can be used by purchases), BR-PAY-001 (its sibling for supplier invoices) |
 | Last reviewed | 2026-11-23 |
+
+### BR-PUR-008: The presentation of a purchase line
+| Field | Value |
+|---|---|
+| Statement | An INVENTARIO line of a purchase order or of a supplier invoice copies its item's purchase presentation and units (BR-INV-016) when it is saved, unless the line says it is in the base unit (Unidad, 1), which a remainder that is not a whole presentation needs. An ACTIVO_FIJO or GASTO line is in Unidad with 1. The line states its quantity in presentations and its price per presentation, IVA included; it stores the base quantity they give (presentations times units), which is what the stock, the order's billing, its pending quantity and every other quantity count, and its amount is presentations times the price, rounded half up once. A later change of the card never changes a line already written. |
+| Source | User decisions B2 (2026-12-01: a presentation and a factor on purchase lines), c-60 a (one presentation per item, which each line copies), the 12c list's decision 2 approved by the user 2026-12-07 (a line in the card's presentation or in the base unit); V136 captures new lines in units (`line(p)` L13517, `factor:1, pack:'Unidad'`), which c-60 a goes beyond |
+| Status | Draft |
+| Enforced by | UC-PUR-003, UC-PUR-004 (the copy, `inBaseUnit`, E2 on the base quantity), UC-PUR-002 and UC-PUR-010 (shown), UC-PAY-003 (the copy at recording; the pending and the stock in base units), UC-PAY-002 (shown); UC-INT-003 (an order's pending amount per presentation); database: the lines' `presentation`, `factor`, generated `presentation_quantity` and `amount` and their checks (`V20261207210200__pur_line_presentation`); TC-PUR-003-10, TC-PUR-010-05, TC-PAY-003-39; slice 12c stage 2 |
+| Related / Conflicts | BR-INV-016, BR-PUR-006 and BR-PAY-009 (the lines' content), BR-PUR-004 (billing in base units), the comparison of an invoice with its order per base unit (slice 12c stage 3) |
+| Last reviewed | 2026-12-07 |

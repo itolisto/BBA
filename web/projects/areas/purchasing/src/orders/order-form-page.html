@@ -136,8 +136,16 @@
                     data-testid="line-quantity"
                     [label]="'purchasing.line.quantity' | translate"
                     [control]="row.controls.quantity"
+                    [hint]="packHint(row)"
                     inputMode="decimal"
                   />
+                  @if (cardPack(row)) {
+                    <bba-switch
+                      data-testid="line-in-units"
+                      [label]="'purchasing.form.inBaseUnit' | translate"
+                      [control]="row.controls.inBaseUnit"
+                    />
+                  }
                 </td>
                 <td>
                   <bba-money-input

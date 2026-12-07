@@ -153,6 +153,16 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Related / Conflicts | BR-COA-007 (the roles are the default), BR-COA-004, BR-INV-003, BR-INV-010, BR-INV-014, BR-TRE-005 and BR-TRE-007 (the controlled accounts), BR-PAY-009, BR-SAL-014, BR-CLI-012 (the precedence of a sale line's account is settled with slice 12b: the customer's own, else the item's, else the role's) |
 | Last reviewed | 2026-12-02 (slice 12b designed: Statement, Source); 2026-12-02 (stage 3 built: active or not, Enforced by); 2026-12-01 |
 
+### BR-INV-016: The purchase presentation of an item
+| Field | Value |
+|---|---|
+| Statement | An item has one purchase presentation, on its card: Unidad, Docena, Caja or Paquete, with the number of base units it holds (its units per presentation, the factor), a whole number from 1 to 100 000. Unidad always holds 1; a new item, and every item from before, is Unidad with 1. A SERVICIO is never bought (BR-INV-017), so it stays Unidad with 1, and a change of kind to SERVICIO sets it back. The presentation and its units may change at any time: a purchase line copies them when it is saved (BR-PUR-008), so a change reaches new lines only and never a line already written. Stock, cost and every quantity of the inventory stay in base units. |
+| Source | V136 item card (`astra-inv60-js`: the presentation list L13403, "Unidad, Docena, Caja, Paquete", and its units); user decisions B2 (2026-12-01: a presentation and a factor on purchase lines) and c-60 a (one presentation per item, on its card, which each line copies: "como el prototipo"); the 12c list approved by the user 2026-12-07 (the range 1 to 100 000, Unidad = 1, none on a SERVICIO); id reserved in review 4k and allowed for 12c by the orchestrator |
+| Status | Draft |
+| Enforced by | UC-INV-004 (E2, the defaults and the checks), UC-INV-005 (E2, A5: a change of kind to SERVICIO), UC-INV-002 and UC-INV-001 (shown); database: `product_purchase_presentation_ck`, `product_units_per_presentation_ck`, `product_presentation_unit_ck`, `product_presentation_service_ck` (`V20261207210100__inv_purchase_presentation`); TC-INV-004-16, TC-INV-005-27; slice 12c stage 2 |
+| Related / Conflicts | BR-PUR-008 (a purchase line copies it), BR-INV-003, BR-INV-017 (a service is never bought), BR-INV-001 (the cost stays per base unit) |
+| Last reviewed | 2026-12-07 |
+
 ### BR-INV-017: The use flags of an item
 | Field | Value |
 |---|---|

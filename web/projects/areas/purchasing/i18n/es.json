@@ -78,9 +78,10 @@
       "kind": "Tipo",
       "item": "Artículo o descripción",
       "quantity": "Cantidad",
-      "unitPrice": "Precio unitario (IVA incluido)",
+      "unitPrice": "Precio por presentación (IVA incluido)",
       "amount": "Importe",
-      "invoiced": "Facturado"
+      "invoiced": "Facturado",
+      "packQuantity": "{{quantity}} {{presentation}} de {{factor}} · {{units}} {{unit}}"
     },
     "level": {
       "label": "Nivel {{level}}:",
@@ -185,7 +186,7 @@
       "quoteHint": "Obligatoria para enviar una orden de más de Q 5,000.00",
       "product": "Artículo",
       "description": "Descripción",
-      "price": "Precio unitario",
+      "price": "Precio por presentación",
       "removeLine": "Quitar la línea {{line}}",
       "lineActions": "Acciones de la línea",
       "addLine": "Agregar línea",
@@ -194,7 +195,10 @@
       "saveSubmit": "Guardar y enviar a revisión",
       "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · pago por {{method}}",
       "invalid": "Revise los campos marcados.",
-      "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales."
+      "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
+      "inBaseUnit": "En unidades",
+      "inUnits": "En unidades sueltas.",
+      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades"
     },
     "invoices": {
       "title": "Facturas de proveedor",
@@ -553,6 +557,12 @@
       "openBalance": "Saldo",
       "daysPastDue": "Días vencidos",
       "link": "Estado de cuenta"
+    },
+    "presentation": {
+      "UNIDAD": "Unidad",
+      "DOCENA": "Docena",
+      "CAJA": "Caja",
+      "PAQUETE": "Paquete"
     }
   }
 }

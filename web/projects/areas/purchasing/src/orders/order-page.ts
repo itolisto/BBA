@@ -27,7 +27,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { INVOICE_TONE } from '../invoice-rules';
-import { type ActionState, INVOICEABLE, ORDER_TONE, REASON_LENGTH, actionsOf, quoteNeeded, timelineOf } from '../order-rules';
+import { type ActionState, INVOICEABLE, ORDER_TONE, REASON_LENGTH, actionsOf, packQuantity, quoteNeeded, timelineOf } from '../order-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; order: PurchaseOrderResponse };
 
@@ -233,7 +233,7 @@ export interface SubmitRefusal {
                         <span class="description" [class.text-secondary]="!!line.product">{{ line.description }}</span>
                       }
                     </th>
-                    <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product?.unit ?? '' }}</td>
+                    <td class="num cell-nowrap" data-testid="line-quantity">{{ lineQuantity(line) }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
                     @if (invoiced()) {
@@ -461,6 +461,17 @@ export class OrderPage {
 
   protected quantity(thousandths: number): string {
     return formatQuantity(thousandths);
+  }
+
+  /** BR-PUR-008: the line's quantity in its presentation, with the base units it gives. */
+  protected lineQuantity(line: {
+    readonly quantity: number;
+    readonly baseQuantity: number;
+    readonly presentation: string;
+    readonly factor: number;
+    readonly product?: { readonly unit: string } | null;
+  }): string {
+    return packQuantity(line, line.product?.unit ?? '', (key, params) => this.translate.instant(key, params) as string);
   }
 
   protected back(): void {

@@ -22,7 +22,7 @@ import com.bbacore.purchasing.api.DteRef
 import com.bbacore.purchasing.api.DteSupplier
 import com.bbacore.purchasing.api.DuplicateBy
 import com.bbacore.purchasing.api.ReceivedDteChecks
-import com.bbacore.purchasing.pur.amountOf
+import com.bbacore.purchasing.pur.amountOfBase
 import com.bbacore.tax.api.TaxRates
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -169,8 +169,9 @@ internal class ReceivedDtes(
 
     /**
      * 4: each supplier's open orders (`APROBADA`, `FACTURADA_PARCIAL`) that still have something to bill, oldest first, with their
-     * pending amount: per line its quantity less what the live invoices billed, priced as UC-PUR-010 does ([amountOf], half up once
-     * per line), then summed. One statement for every supplier.
+     * pending amount: per line its quantity less what the live invoices billed, in base units, priced as UC-PUR-010 does
+     * ([amountOfBase]: the price is per presentation of the line's factor, BR-PUR-008; half up once per line), then summed. One
+     * statement for every supplier.
      */
     private fun openOrders(supplierIds: List<UUID>): Map<UUID, List<DteOrderMatch>> {
         if (supplierIds.isEmpty()) return emptyMap()
@@ -185,8 +186,9 @@ internal class ReceivedDtes(
         val lines =
             jdbc
                 .sql(
-                    "SELECT o.id, o.number, o.supplier_id, o.order_date, l.quantity, l.unit_price, coalesce((SELECT sum(il.quantity) " +
-                        "FROM supplier_invoice_line il JOIN supplier_invoice i ON i.tenant_id = il.tenant_id AND i.id = il.invoice_id " +
+                    "SELECT o.id, o.number, o.supplier_id, o.order_date, l.quantity, l.unit_price, l.factor, " +
+                        "coalesce((SELECT sum(il.quantity) FROM supplier_invoice_line il " +
+                        "JOIN supplier_invoice i ON i.tenant_id = il.tenant_id AND i.id = il.invoice_id " +
                         "AND i.status = 'CONTABILIZADA' WHERE il.tenant_id = l.tenant_id AND il.purchase_order_id = l.order_id " +
                         "AND il.order_line_no = l.line_no), 0) AS billed FROM purchase_order o JOIN purchase_order_line l " +
                         "ON l.tenant_id = o.tenant_id AND l.order_id = o.id WHERE o.tenant_id = :tenant " +
@@ -201,7 +203,7 @@ internal class ReceivedDtes(
                         rs.getString("number"),
                         rs.getObject("supplier_id", UUID::class.java),
                         rs.getObject("order_date", LocalDate::class.java),
-                        if (pending > 0) amountOf(pending, rs.getLong("unit_price")) else 0,
+                        if (pending > 0) amountOfBase(pending, rs.getLong("unit_price"), rs.getInt("factor")) else 0,
                     )
                 }.list()
         // The statement's order (date, number, id) is kept by groupBy, so each supplier's orders stay oldest first.

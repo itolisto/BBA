@@ -8,6 +8,7 @@ import {
   fieldPath,
   lineAmount,
   orderListQuery,
+  packQuantity,
   quoteNeeded,
   statusFilterOf,
   timelineOf,
@@ -273,5 +274,38 @@ describe('timelineOf (UC-PUR-002)', () => {
       'authorisation:rejected'
     ]);
     expect(states(timelineOf({ status: 'CANCELADA', approvalLevel: 1, rounds: [] }))).toEqual(['capture:pending', 'review:pending']);
+  });
+});
+
+describe('packQuantity (BR-PUR-008)', () => {
+  const text = (key: string, params?: Record<string, unknown>): string =>
+    key === 'purchasing.line.packQuantity'
+      ? `${String(params?.['quantity'])} ${String(params?.['presentation'])} de ${String(params?.['factor'])} · ${String(params?.['units'])} ${String(params?.['unit'])}`
+      : (({ 'purchasing.presentation.CAJA': 'Caja' } as Record<string, string>)[key] ?? key);
+  it('shows a boxed line with the units it gives, a line in units in the product unit', () => {
+    expect(packQuantity({ quantity: 2_000, baseQuantity: 48_000, presentation: 'CAJA', factor: 24 }, 'unidad', text)).toBe(
+      '2 Caja de 24 · 48 unidad'
+    );
+    expect(packQuantity({ quantity: 5_000, baseQuantity: 5_000, presentation: 'UNIDAD', factor: 1 }, 'galón', text)).toBe('5 galón');
+  });
+
+  it('sends inBaseUnit on an inventory line in units only', () => {
+    const body = draftBody(
+      {
+        supplierId: 'S',
+        orderDate: '2026-12-07',
+        requiredDate: '2026-12-07',
+        branchId: 'B',
+        costCenterId: null,
+        quoteReference: '',
+        notes: ''
+      },
+      [
+        { kind: 'INVENTARIO', productId: 'P', description: '', quantity: '5', unitPrice: 1_000, inBaseUnit: true },
+        { kind: 'GASTO', productId: null, description: 'x', quantity: '1', unitPrice: 1_000, inBaseUnit: true }
+      ]
+    );
+    expect(body.lines[0]).toMatchObject({ inBaseUnit: true, quantity: 5_000 });
+    expect(body.lines[1]).not.toHaveProperty('inBaseUnit');
   });
 });

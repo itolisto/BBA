@@ -62,7 +62,9 @@
       "coverageDays": "Cobertura deseada",
       "purchasable": "Disponible para compras",
       "sellable": "Disponible para ventas",
-      "consumable": "Consumo interno"
+      "consumable": "Consumo interno",
+      "purchasePresentation": "Presentación de compra",
+      "unitsPerPresentation": "Unidades por presentación"
     },
     "products": {
       "title": "Artículos / Productos",
@@ -141,7 +143,8 @@
       "days": "{{days}} días",
       "branchPrices": "Precios por sucursal",
       "branchPricesNote": "Cada precio por sucursal sustituye a los precios por volumen en esa sucursal.",
-      "priceHistory": "Ver historial de precios"
+      "priceHistory": "Ver historial de precios",
+      "presentationOf": "{{presentation}} de {{units}} unidades"
     },
     "kardex": {
       "title": "Kardex",
@@ -195,7 +198,9 @@
       "serviceNeedsAccounts": "Este artículo tiene su propia cuenta de inventario o de costo: para volverlo servicio, quien asigna cuentas debe quitarlas.",
       "codeGenerated": "Puede dejarlo en blanco: se generará al crear, {{prefix}}-NNNNN.",
       "coverageHint": "Días de ventas que la existencia debería cubrir (0 a 999). Opcional.",
-      "supplierHint": "Uno de los proveedores activos. Opcional."
+      "supplierHint": "Uno de los proveedores activos. Opcional.",
+      "unitsHint": "Unidades que trae cada presentación (1 a 100 000). Las líneas de compra la copian al guardarse.",
+      "unitsInvalid": "Escriba un número entero de 1 a {{max}}."
     },
     "stock": {
       "title": "Existencias",
@@ -538,6 +543,12 @@
         "tier": "{{quantity}} o más: {{price}}",
         "noOwnPrice": "Sin precio propio"
       }
+    },
+    "presentation": {
+      "UNIDAD": "Unidad",
+      "DOCENA": "Docena",
+      "CAJA": "Caja",
+      "PAQUETE": "Paquete"
     }
   }
 }

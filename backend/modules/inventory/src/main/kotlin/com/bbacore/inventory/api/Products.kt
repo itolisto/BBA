@@ -7,6 +7,8 @@ import java.util.UUID
 /**
  * One product as other modules see it (UC-INV). [kind] is `PRODUCTO` or `SERVICIO` (BR-INV-003); [purchasable] and [sellable]
  * are its use flags (BR-INV-017, slice 12a-2): a purchase line names only a product for purchase, a sale line one for sale.
+ * [purchasePresentation] (`UNIDAD`, `DOCENA`, `CAJA`, `PAQUETE`) and [unitsPerPresentation] (1 to 100 000) are its purchase
+ * presentation (BR-INV-016, slice 12c), which a purchase line copies when it is saved (BR-PUR-008).
  */
 data class ProductRef(
     val id: UUID,
@@ -17,6 +19,8 @@ data class ProductRef(
     val active: Boolean,
     val purchasable: Boolean = true,
     val sellable: Boolean = true,
+    val purchasePresentation: String = "UNIDAD",
+    val unitsPerPresentation: Int = 1,
 )
 
 /**

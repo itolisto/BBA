@@ -5563,8 +5563,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "baseQuantity" : {
+            "description" : "Thousandths of the base unit: quantity x factor; what the stock and the order's billing count",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "description" : {
             "type" : [ "string", "null" ]
+          },
+          "factor" : {
+            "description" : "Base units in one presentation, copied with it (BR-INV-016)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "kind" : {
             "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
@@ -5579,6 +5589,10 @@
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
+          "presentation" : {
+            "description" : "`UNIDAD`, `DOCENA`, `CAJA` or `PAQUETE`, copied from the item's card at recording (BR-PUR-008)",
+            "type" : "string"
+          },
           "product" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/InvoiceProductRef"
@@ -5587,12 +5601,12 @@
             } ]
           },
           "quantity" : {
-            "description" : "Thousandths",
+            "description" : "Thousandths of the presentation",
             "format" : "int64",
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included",
+            "description" : "Cents per presentation, IVA included",
             "format" : "int64",
             "type" : "integer"
           },
@@ -5602,7 +5616,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "base", "kind", "lineNo", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "base", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -7189,8 +7203,13 @@
           "description" : {
             "type" : [ "string", "null" ]
           },
+          "factor" : {
+            "description" : "Base units in one presentation",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "invoicedQuantity" : {
-            "description" : "Thousandths billed by the live supplier invoices",
+            "description" : "Thousandths of the base unit billed by the live supplier invoices",
             "format" : "int64",
             "type" : "integer"
           },
@@ -7203,14 +7222,18 @@
             "type" : "integer"
           },
           "pendingAmount" : {
-            "description" : "Cents: pending quantity x unit price / 1000, rounded half up",
+            "description" : "Cents: pending quantity x unit price / (1000 x factor), rounded half up",
             "format" : "int64",
             "type" : "integer"
           },
           "pendingQuantity" : {
-            "description" : "Thousandths: quantity less invoiced, above 0",
+            "description" : "Thousandths of the base unit: quantity less invoiced, above 0",
             "format" : "int64",
             "type" : "integer"
+          },
+          "presentation" : {
+            "description" : "The order line's presentation (BR-PUR-008)",
+            "type" : "string"
           },
           "product" : {
             "oneOf" : [ {
@@ -7220,17 +7243,17 @@
             } ]
           },
           "quantity" : {
-            "description" : "Thousandths",
+            "description" : "Thousandths of the base unit",
             "format" : "int64",
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included",
+            "description" : "Cents per presentation, IVA included",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "quantity", "unitPrice" ],
+        "required" : [ "factor", "invoicedQuantity", "kind", "lineNo", "pendingAmount", "pendingQuantity", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OpenOrderView" : {
@@ -7468,11 +7491,21 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "baseQuantity" : {
+            "description" : "Thousandths of the base unit: quantity x factor",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
+          "factor" : {
+            "description" : "Base units in one presentation, copied with it (BR-INV-016)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "invoicedQuantity" : {
-            "description" : "Thousandths billed by the live supplier invoices (BR-PUR-004)",
+            "description" : "Thousandths of the base unit billed by the live supplier invoices (BR-PUR-004)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -7484,6 +7517,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "presentation" : {
+            "description" : "`UNIDAD`, `DOCENA`, `CAJA` or `PAQUETE`, copied from the item's card at save (BR-PUR-008)",
+            "type" : "string"
+          },
           "product" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/OrderProductRef"
@@ -7492,17 +7529,17 @@
             } ]
           },
           "quantity" : {
-            "description" : "Thousandths",
+            "description" : "Thousandths of the presentation",
             "format" : "int64",
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included",
+            "description" : "Cents per presentation, IVA included",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "invoicedQuantity", "kind", "lineNo", "quantity", "unitPrice" ],
+        "required" : [ "amount", "baseQuantity", "factor", "invoicedQuantity", "kind", "lineNo", "presentation", "quantity", "unitPrice" ],
         "type" : "object"
       },
       "OrderPerson" : {
@@ -8624,6 +8661,11 @@
             "description" : "Default true for a good, false (and only false) for a service (BR-INV-017)",
             "type" : [ "boolean", "null" ]
           },
+          "purchasePresentation" : {
+            "description" : "Default `UNIDAD` on a create; only `UNIDAD` for a service (BR-INV-016)",
+            "enum" : [ "UNIDAD", "DOCENA", "CAJA", "PAQUETE" ],
+            "type" : [ "string", "null" ]
+          },
           "salesAccountId" : {
             "description" : "Needs `item_account.update`",
             "format" : "uuid",
@@ -8636,6 +8678,13 @@
           "unit" : {
             "maxLength" : 20,
             "type" : [ "string", "null" ]
+          },
+          "unitsPerPresentation" : {
+            "description" : "1 to 100 000; 1 (or left out) for `UNIDAD`; required with another presentation on a create (BR-INV-016)",
+            "format" : "int32",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
           }
         },
         "type" : "object"
@@ -8787,6 +8836,11 @@
             "description" : "Available for purchase: a purchase line may name it (BR-INV-017); false for a service",
             "type" : "boolean"
           },
+          "purchasePresentation" : {
+            "description" : "How it is bought (BR-INV-016); `UNIDAD` for a service",
+            "enum" : [ "UNIDAD", "DOCENA", "CAJA", "PAQUETE" ],
+            "type" : "string"
+          },
           "quantity" : {
             "description" : "Thousandths, every branch; null for a service",
             "format" : "int64",
@@ -8813,6 +8867,11 @@
           "unit" : {
             "type" : "string"
           },
+          "unitsPerPresentation" : {
+            "description" : "Base units in one presentation, 1 to 100 000; 1 for `UNIDAD` (BR-INV-016)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "updatedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -8831,7 +8890,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "basePrice", "code", "consumable", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "purchasable", "sellable", "unit", "updatedAt", "version" ],
+        "required" : [ "active", "basePrice", "code", "consumable", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "purchasable", "purchasePresentation", "sellable", "unit", "unitsPerPresentation", "updatedAt", "version" ],
         "type" : "object"
       },
       "ProfileResponse" : {
@@ -8932,6 +8991,10 @@
             "maxLength" : 200,
             "type" : [ "string", "null" ]
           },
+          "inBaseUnit" : {
+            "description" : "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
+            "type" : [ "boolean", "null" ]
+          },
           "kind" : {
             "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
             "type" : "string"
@@ -8942,12 +9005,12 @@
             "type" : [ "string", "null" ]
           },
           "quantity" : {
-            "description" : "Thousandths, 1 to 1 000 000 000",
+            "description" : "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives (quantity x factor) is at most 1 000 000 000 too",
             "format" : "int64",
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included, 1 to 1 000 000 000 000",
+            "description" : "Cents per presentation, IVA included, 1 to 1 000 000 000 000",
             "format" : "int64",
             "type" : "integer"
           }
@@ -12499,6 +12562,10 @@
             "maxLength" : 200,
             "type" : [ "string", "null" ]
           },
+          "inBaseUnit" : {
+            "description" : "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
+            "type" : [ "boolean", "null" ]
+          },
           "kind" : {
             "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
             "type" : "string"
@@ -12514,12 +12581,12 @@
             "type" : [ "string", "null" ]
           },
           "quantity" : {
-            "description" : "Thousandths, 1 to 1 000 000 000",
+            "description" : "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives (quantity x factor) is at most 1 000 000 000 too",
             "format" : "int64",
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included, 1 to 1 000 000 000 000",
+            "description" : "Cents per presentation, IVA included, 1 to 1 000 000 000 000",
             "format" : "int64",
             "type" : "integer"
           }

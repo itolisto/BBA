@@ -1,5 +1,5 @@
 import type { OrderRoundView, OrderStepView, PurchaseOrderRequest, PurchaseOrderResponse } from '@bba/api';
-import { type StatusTone, parseQuantity } from '@bba/ui';
+import { type StatusTone, formatQuantity, parseQuantity } from '@bba/ui';
 import { type LineKind, lineAmount } from '@bba/widgets';
 
 // The line's kinds, limits, amount and the field path of an API error are the invoice form's too (`@bba/widgets`, invoice-draft.ts).
@@ -159,8 +159,12 @@ export interface DraftLine {
   readonly kind: LineKind;
   readonly productId: string | null;
   readonly description: string;
+  /** In the presentation of its product's card (BR-PUR-008), else in single units when `inBaseUnit`. */
   readonly quantity: string;
+  /** Per presentation, IVA included. */
   readonly unitPrice: number | null;
+  /** An inventory line in single units instead of its card's presentation (BR-PUR-008, the 12c list's decision 2). */
+  readonly inBaseUnit?: boolean;
 }
 
 /** A line's amount once its quantity and price can be read, else null. */
@@ -209,10 +213,30 @@ export function draftBody(header: DraftHeader, lines: readonly DraftLine[]): Pur
         ...(line.kind === 'INVENTARIO' && line.productId ? { productId: line.productId } : {}),
         ...(description ? { description } : {}),
         quantity: parseQuantity(line.quantity) ?? 0,
-        unitPrice: line.unitPrice ?? 0
+        unitPrice: line.unitPrice ?? 0,
+        ...(line.kind === 'INVENTARIO' && line.inBaseUnit ? { inBaseUnit: true } : {})
       };
     })
   };
+}
+
+/**
+ * A stored line's quantity as the pages show it (BR-PUR-008): in its presentation with the base units it gives ("2 Caja de 24 · 48
+ * unidades"), or in the product's unit when the line is in units.
+ */
+export function packQuantity(
+  line: { readonly quantity: number; readonly baseQuantity: number; readonly presentation: string; readonly factor: number },
+  unit: string,
+  text: (key: string, params?: Record<string, unknown>) => string
+): string {
+  if (line.factor === 1) return `${formatQuantity(line.quantity)} ${unit}`.trim();
+  return text('purchasing.line.packQuantity', {
+    quantity: formatQuantity(line.quantity),
+    presentation: text(`purchasing.presentation.${line.presentation}`),
+    factor: line.factor,
+    units: formatQuantity(line.baseQuantity),
+    unit
+  }).trim();
 }
 
 /** Why the signed-in user may not take an action the page shows (BR-APR-002, BR-PUR-001); the API decides. */

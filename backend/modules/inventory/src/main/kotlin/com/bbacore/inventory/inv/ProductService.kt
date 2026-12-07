@@ -74,6 +74,9 @@ internal class ProductValues(
     val origin: ProductOrigin? = null,
     val mainSupplierId: Patch<UUID>? = null,
     val coverageDays: Patch<Int>? = null,
+    /** BR-INV-016 (slice 12c): null leaves it (a create takes `UNIDAD`); the units null take 1 for `UNIDAD`. */
+    val purchasePresentation: PurchasePresentation? = null,
+    val unitsPerPresentation: Int? = null,
     /** BR-INV-017: null on a create takes the kind's default; on a change, leave it. */
     val purchasable: Boolean? = null,
     val sellable: Boolean? = null,
@@ -127,6 +130,8 @@ internal class ProductService(
         val origin: ProductOrigin?,
         val mainSupplierId: UUID?,
         val coverageDays: Int?,
+        val purchasePresentation: PurchasePresentation,
+        val unitsPerPresentation: Int,
         val purchasable: Boolean,
         val sellable: Boolean,
         val consumable: Boolean,
@@ -268,6 +273,8 @@ internal class ProductService(
         val purchasable = values.purchasable ?: (kind == ProductKind.PRODUCTO)
         val sellable = values.sellable ?: true
         val consumable = values.consumable ?: false
+        val presentation = values.purchasePresentation ?: PurchasePresentation.UNIDAD
+        val units = values.unitsPerPresentation ?: if (presentation == PurchasePresentation.UNIDAD) 1 else null
         requireAccountPermission(values.namesAccounts, session) // UC-INV-004 E7
         // UC-INV-004 E10 (slice 12d, BR-INV-024): naming the first prices needs `sale_price.update`.
         if (values.pricesSent && InvPermissions.SALE_PRICE_UPDATE !in session.permissions) {
@@ -287,7 +294,8 @@ internal class ProductService(
                 serviceMinimum(kind, minimum),
                 classProblem,
                 supplier?.let { supplierError(it) },
-            ) + serviceAccounts(kind, inventory, cost) + serviceFlags(kind, purchasable, consumable)
+            ) + serviceAccounts(kind, inventory, cost) + serviceFlags(kind, purchasable, consumable) +
+                presentationErrors(kind, presentation, units)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(namesOf(inventory, sales, cost, line)) // UC-INV-004 E6
         val code = typed ?: generateCode(checkNotNull(familyOf(checkNotNull(classId)))) // A2, after every check
@@ -299,9 +307,10 @@ internal class ProductService(
                 .sql(
                     "INSERT INTO product (id, tenant_id, code, name, barcode, category, kind, unit, minimum, class_id, " +
                         "inventory_account_id, sales_account_id, cost_account_id, business_line_id, origin, main_supplier_id, " +
-                        "coverage_days, purchasable, sellable, consumable, created_at, created_by, updated_at, updated_by) VALUES " +
-                        "(:id, :tenant, :code, :name, :barcode, :category, :kind, :unit, :minimum, :class, :inventory, :sales, :cost, " +
-                        ":line, :origin, :supplier, :days, :purchasable, :sellable, :consumable, :now, :user, :now, :user)",
+                        "coverage_days, purchasable, sellable, consumable, purchase_presentation, units_per_presentation, created_at, " +
+                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :code, :name, :barcode, :category, :kind, :unit, " +
+                        ":minimum, :class, :inventory, :sales, :cost, :line, :origin, :supplier, :days, :purchasable, :sellable, " +
+                        ":consumable, :presentation, :units, :now, :user, :now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("code", code)
@@ -322,6 +331,8 @@ internal class ProductService(
                 .param("purchasable", purchasable)
                 .param("sellable", sellable)
                 .param("consumable", consumable)
+                .param("presentation", presentation.name)
+                .param("units", checkNotNull(units))
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .update()
@@ -347,6 +358,8 @@ internal class ProductService(
                         PURCHASABLE to purchasable,
                         SELLABLE to sellable,
                         CONSUMABLE to consumable,
+                        PURCHASE_PRESENTATION to presentation.name,
+                        UNITS_PER_PRESENTATION to units,
                     ) +
                         listOfNotNull(
                             supplier?.let { MAIN_SUPPLIER to it },
@@ -421,6 +434,31 @@ internal class ProductService(
         purchasable?.let { change(PURCHASABLE, "purchasable", row.purchasable, it) }
         values.sellable?.let { change(SELLABLE, "sellable", row.sellable, it) }
         consumable?.let { change(CONSUMABLE, "consumable", row.consumable, it) }
+        // BR-INV-016 (slice 12c), A5: a SERVICIO is bought in no presentation, so a change of kind to SERVICIO sets UNIDAD/1 back;
+        // a presentation changed to UNIDAD takes 1 when the units are left out.
+        val presentation =
+            if (kindChanged && nextKind == ProductKind.SERVICIO) {
+                PurchasePresentation.UNIDAD
+            } else {
+                values.purchasePresentation ?: row.purchasePresentation
+            }
+        val units =
+            when {
+                kindChanged && nextKind == ProductKind.SERVICIO -> 1
+                values.unitsPerPresentation != null -> values.unitsPerPresentation
+                presentation == PurchasePresentation.UNIDAD -> 1
+                presentation != row.purchasePresentation -> null // REQUIRED: a new presentation names its units
+                else -> row.unitsPerPresentation
+            }
+        // A change to SERVICIO that also names another presentation is refused like a service's own (E2).
+        val presentationErrors =
+            if (kindChanged && nextKind == ProductKind.SERVICIO) {
+                presentationErrors(nextKind, values.purchasePresentation ?: PurchasePresentation.UNIDAD, 1)
+            } else {
+                presentationErrors(nextKind, presentation, units)
+            }
+        change(PURCHASE_PRESENTATION, "purchase_presentation", row.purchasePresentation.name, presentation.name)
+        change(UNITS_PER_PRESENTATION, "units_per_presentation", row.unitsPerPresentation, units)
         if (sets.isEmpty()) return full(row, session) // A1
 
         val accountColumns = listOf("inventory_account_id", "sales_account_id", "cost_account_id", "business_line_id")
@@ -453,7 +491,8 @@ internal class ProductService(
                         taken("barcode", barcode, id)
                 },
                 serviceMinimum(kind, values.minimum ?: row.minimum), // the stored minimum too when the kind becomes SERVICIO
-            ) + classErrors + accountErrors + flagErrors + listOfNotNull(newSupplier?.let { supplierError(it, namedSupplier) })
+            ) + classErrors + accountErrors + flagErrors + presentationErrors +
+                listOfNotNull(newSupplier?.let { supplierError(it, namedSupplier) })
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         rules.check(
             namesOf(
@@ -730,6 +769,29 @@ internal class ProductService(
             )
         }
 
+    /**
+     * BR-INV-016 (slice 12c): a SERVICIO is bought in no presentation (`NOT_ALLOWED_VALUE` on `purchasePresentation`); `UNIDAD` holds 1
+     * (`NOT_ALLOWED_VALUE` on `unitsPerPresentation`); another presentation needs its units (`REQUIRED`, a create without them).
+     */
+    private fun presentationErrors(
+        kind: ProductKind,
+        presentation: PurchasePresentation,
+        units: Int?,
+    ): List<FieldError> =
+        listOfNotNull(
+            FieldError(
+                PURCHASE_PRESENTATION,
+                FieldErrorCode.NOT_ALLOWED_VALUE,
+                mapOf("allowed" to listOf(PurchasePresentation.UNIDAD.name)),
+            ).takeIf { kind == ProductKind.SERVICIO && presentation != PurchasePresentation.UNIDAD },
+            when {
+                units == null -> FieldError(UNITS_PER_PRESENTATION, FieldErrorCode.REQUIRED)
+                presentation == PurchasePresentation.UNIDAD && units != 1 ->
+                    FieldError(UNITS_PER_PRESENTATION, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(1)))
+                else -> null
+            },
+        )
+
     /** BR-INV-015: a SERVICIO names no inventory and no cost account (`NOT_ALLOWED_VALUE` on the field). */
     private fun serviceAccounts(
         kind: ProductKind,
@@ -903,6 +965,8 @@ internal class ProductService(
             origin = row.origin,
             mainSupplier = supplier,
             coverageDays = row.coverageDays,
+            purchasePresentation = row.purchasePresentation,
+            unitsPerPresentation = row.unitsPerPresentation,
             photo = photo,
             purchasable = row.purchasable,
             sellable = row.sellable,
@@ -1102,6 +1166,8 @@ internal class ProductService(
             origin = rs.getString("origin")?.let { ProductOrigin.valueOf(it) },
             mainSupplierId = rs.getObject("main_supplier_id", UUID::class.java),
             coverageDays = (rs.getObject("coverage_days") as Number?)?.toInt(),
+            purchasePresentation = PurchasePresentation.valueOf(rs.getString("purchase_presentation")),
+            unitsPerPresentation = rs.getInt("units_per_presentation"),
             purchasable = rs.getBoolean("purchasable"),
             sellable = rs.getBoolean("sellable"),
             consumable = rs.getBoolean("consumable"),
@@ -1156,6 +1222,8 @@ internal class ProductService(
         const val ORIGIN = "origin"
         const val MAIN_SUPPLIER = "mainSupplierId"
         const val COVERAGE_DAYS = "coverageDays"
+        const val PURCHASE_PRESENTATION = "purchasePresentation"
+        const val UNITS_PER_PRESENTATION = "unitsPerPresentation"
         const val PURCHASABLE = "purchasable"
         const val SELLABLE = "sellable"
         const val CONSUMABLE = "consumable"
@@ -1168,7 +1236,8 @@ internal class ProductService(
             "p.id, p.code, p.name, p.barcode, p.category, p.kind, p.unit, p.minimum, p.active, p.version, p.created_at, " +
                 "p.created_by, p.updated_at, p.updated_by, p.class_id, ic.code AS class_code, ic.name AS class_name, " +
                 "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
-                "p.origin, p.main_supplier_id, p.coverage_days, p.purchasable, p.sellable, p.consumable, p.photo_file_id, " +
+                "p.origin, p.main_supplier_id, p.coverage_days, p.purchase_presentation, p.units_per_presentation, p.purchasable, " +
+                "p.sellable, p.consumable, p.photo_file_id, " +
                 "p.photo_thumbnail_id, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"

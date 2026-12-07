@@ -562,7 +562,22 @@ export class ProductPage implements OnInit {
       {
         label: this.t('fields.coverageDays'),
         value: p.coverageDays === null || p.coverageDays === undefined ? null : this.t('product.days', { days: p.coverageDays })
-      }
+      },
+      // Slice 12c (BR-INV-016): how it is bought; a purchase line copies it.
+      ...(p.kind === 'PRODUCTO'
+        ? [
+            {
+              label: this.t('fields.purchasePresentation'),
+              value:
+                p.purchasePresentation === 'UNIDAD'
+                  ? this.t('presentation.UNIDAD')
+                  : this.t('product.presentationOf', {
+                      presentation: this.t(`presentation.${p.purchasePresentation}`),
+                      units: p.unitsPerPresentation
+                    })
+            }
+          ]
+        : [])
     ];
   });
 

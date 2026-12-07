@@ -21,11 +21,11 @@
       "post": "Contabilizar",
       "supplierInfo": "NIT {{nit}} · {{days}} días de crédito · límite {{limit}} · IVA {{regime}}",
       "noLimit": "sin límite",
-      "pending": "Línea {{line}} de la orden · pendiente {{pending}}",
+      "pending": "Línea {{line}} de la orden · pendiente {{pending}} unidades",
       "dteInvalid": "Use solo letras, números y guiones.",
       "authorizationInvalid": "Escriba el número de autorización completo (formato UUID) o déjelo vacío.",
       "dateTooEarly": "La fecha no puede ser anterior al {{date}}.",
-      "abovePending": "Supera lo pendiente de la orden: {{pending}}.",
+      "abovePending": "Supera lo pendiente de la orden: {{pending}} unidades.",
       "seeDuplicate": "Ver la factura registrada",
       "systemAccounts": "Ir a Cuentas del sistema",
       "done": "Se contabilizó la factura {{number}} con la partida {{entry}}.",
@@ -56,7 +56,7 @@
         "no": "#",
         "kind": "Tipo",
         "quantity": "Cantidad",
-        "unitPrice": "Precio unitario (IVA incluido)",
+        "unitPrice": "Precio por presentación (IVA incluido)",
         "amount": "Importe",
         "base": "Base",
         "vat": "IVA",
@@ -64,7 +64,7 @@
         "actions": "Acciones de la línea",
         "product": "Artículo",
         "description": "Descripción",
-        "price": "Precio unitario",
+        "price": "Precio por presentación",
         "remove": "Quitar la línea {{line}}",
         "add": "Agregar línea"
       },
@@ -114,7 +114,16 @@
       },
       "vatSmallTaxpayer": "Una factura de pequeño contribuyente (FPEQ) no da crédito fiscal.",
       "vatFileZero": "La SAT registra este DTE con IVA de Q 0.00: la factura no da crédito fiscal.",
-      "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}})."
+      "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}}).",
+      "inBaseUnit": "En unidades",
+      "inUnits": "En unidades sueltas.",
+      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades"
+    },
+    "presentation": {
+      "UNIDAD": "Unidad",
+      "DOCENA": "Docena",
+      "CAJA": "Caja",
+      "PAQUETE": "Paquete"
     }
   }
 }

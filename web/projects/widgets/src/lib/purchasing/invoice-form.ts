@@ -69,7 +69,18 @@ import {
   vatCreditAllowed,
   vatRateOn
 } from './invoice-draft';
-import { branchOptions, loadBranches, loadProducts, loadSuppliers, productOptions, supplierOptions, withSaved } from './purchase-choices';
+import {
+  type Pack,
+  branchOptions,
+  linePack,
+  loadBranches,
+  loadProducts,
+  loadSuppliers,
+  packsOf,
+  productOptions,
+  supplierOptions,
+  withSaved
+} from './purchase-choices';
 
 const PAGE_SIZE = 200;
 
@@ -78,6 +89,8 @@ interface Choices {
   readonly supplierOptions: ComboOption[];
   readonly branchOptions: ComboOption[];
   readonly productOptions: ComboOption[];
+  /** Each offered product's purchase presentation (BR-INV-016), which its line copies (BR-PUR-008). */
+  readonly packs: ReadonlyMap<string, Pack>;
   readonly costCenterOptions: ComboOption[];
   readonly businessLineOptions: ComboOption[];
   readonly projectOptions: ComboOption[];
@@ -181,6 +194,8 @@ function newLine(kind: InvoiceLineKind = 'INVENTARIO') {
     accountId: new FormControl<string | null>(null, inventory ? null : Validators.required),
     // A direct line starts at 1, as the prototype's `newLine20` (L6036); a line from an order takes its pending quantity.
     quantity: new FormControl('1', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
+    /** BR-PUR-008: an inventory line in single units instead of its product's presentation. */
+    inBaseUnit: new FormControl(false, { nonNullable: true }),
     unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)])
   });
 }
@@ -443,6 +458,7 @@ export class InvoiceFormComponent implements OnInit {
           supplierOptions: supplierOptions(suppliers),
           branchOptions: branchOptions(branches.filter((branch) => branch.active)),
           productOptions: productOptions(products),
+          packs: packsOf(products),
           costCenterOptions: [...(dimensions?.['cost-centers'] ?? [])],
           businessLineOptions: [...(dimensions?.['business-lines'] ?? [])],
           projectOptions: [...(dimensions?.projects ?? [])],
@@ -627,7 +643,7 @@ export class InvoiceFormComponent implements OnInit {
       );
       this.lines.clear();
       const account = this.defaultAccount();
-      orderLines(order, account).forEach((line, index) => {
+      orderLines(order, account, this.choices()?.packs).forEach((line, index) => {
         const row = this.addLine(line.kind);
         row.patchValue({
           orderLineNo: line.orderLineNo,
@@ -636,7 +652,8 @@ export class InvoiceFormComponent implements OnInit {
           description: line.description,
           accountId: line.accountId,
           quantity: line.quantity,
-          unitPrice: line.unitPrice
+          unitPrice: line.unitPrice,
+          inBaseUnit: line.inBaseUnit ?? false
         });
         row.controls.kind.disable({ emitEvent: false });
         row.controls.productId.disable({ emitEvent: false });
@@ -692,6 +709,29 @@ export class InvoiceFormComponent implements OnInit {
     const pending = row.controls.pending.value;
     const line = row.controls.orderLineNo.value;
     return line === null || pending === null ? null : this.t('pending', { line, pending: formatQuantity(pending) });
+  }
+
+  /** The card's presentation of an inventory line's product (BR-INV-016), or null for a line in units or of no such product. */
+  protected cardPack(row: Line): Pack | null {
+    if (row.controls.kind.value !== 'INVENTARIO') return null;
+    const card = this.choices()?.packs.get(row.controls.productId.value ?? '');
+    return card && card.factor > 1 ? card : null;
+  }
+
+  /** BR-PUR-008: under the quantity, the presentation the line is in and the base units it gives ("Caja de 24 · 48 unidades"). */
+  protected packHint(row: Line): string | null {
+    const card = this.cardPack(row);
+    if (!card) return null;
+    const pack = linePack(card, row.controls.inBaseUnit.value);
+    const quantity = parseQuantity(row.controls.quantity.value);
+    const presentation = this.translate.instant(`widgets.presentation.${pack.presentation}`) as string;
+    return pack.factor === 1
+      ? this.t('inUnits')
+      : this.t('packHint', {
+          presentation,
+          factor: pack.factor,
+          units: quantity === null ? '—' : formatQuantity(quantity * pack.factor)
+        });
   }
 
   protected figure(index: number, field: 'amount' | 'base' | 'vat'): string {
@@ -752,7 +792,8 @@ export class InvoiceFormComponent implements OnInit {
         description: value.description,
         accountId: value.accountId,
         quantity: value.quantity,
-        unitPrice: value.unitPrice
+        unitPrice: value.unitPrice,
+        inBaseUnit: value.inBaseUnit
       };
     });
   }

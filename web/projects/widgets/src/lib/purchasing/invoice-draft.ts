@@ -6,6 +6,7 @@ import type {
   SupplierInvoiceRequest,
   SupplierResponse
 } from '@bba/api';
+import { BASE_PACK, type Pack } from './purchase-choices';
 import { type ComboOption, parseQuantity, quantityText } from '@bba/ui';
 
 /**
@@ -94,8 +95,12 @@ export interface InvoiceDraftLine {
   readonly productId: string | null;
   readonly description: string;
   readonly accountId: string | null;
+  /** In the presentation of its card (BR-PUR-008), else in the base unit when `inBaseUnit`. */
   readonly quantity: string;
+  /** Per presentation, IVA included. */
   readonly unitPrice: number | null;
+  /** An inventory line in single units instead of its card's presentation (BR-PUR-008, the 12c list's decision 2). */
+  readonly inBaseUnit?: boolean;
 }
 
 export interface LineFigures {
@@ -176,7 +181,8 @@ export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceD
         ...(!inventory && description ? { description } : {}),
         ...(!inventory && line.accountId ? { accountId: line.accountId } : {}),
         quantity: parseQuantity(line.quantity) ?? 0,
-        unitPrice: line.unitPrice ?? 0
+        unitPrice: line.unitPrice ?? 0,
+        ...(inventory && line.inBaseUnit ? { inBaseUnit: true } : {})
       };
     })
   };
@@ -188,17 +194,53 @@ export function authorizationValid(text: string): boolean {
   return value === '' || UUID.test(value);
 }
 
-/** The lines an order fills on the record page (UC-PAY-003 A1): one per order line with a pending quantity, at its price. */
-export function orderLines(order: OpenOrderView, defaultAccountId: string | null): InvoiceDraftLine[] {
-  return order.lines.map((line) => ({
-    kind: line.kind,
-    orderLineNo: line.lineNo,
-    productId: line.product?.id ?? null,
-    description: line.description ?? '',
-    accountId: line.kind === 'INVENTARIO' ? null : defaultAccountId,
-    quantity: quantityText(line.pendingQuantity),
-    unitPrice: line.unitPrice
-  }));
+/**
+ * What an order line's pending quantity fills on an invoice line (BR-PUR-008): the pending is in base units and the order's price per
+ * the order line's presentation; the invoice line is in its card's presentation [card] when the pending is a whole number of them,
+ * else in single units (`inBaseUnit` when the card is not already Unidad); the price is the order's, per the line's presentation,
+ * rounded half up to the cent when the presentations differ.
+ */
+export function fromPending(
+  pending: number,
+  orderPrice: number,
+  orderFactor: number,
+  card: Pack
+): { quantity: number; unitPrice: number; inBaseUnit: boolean } {
+  const whole = pending % (card.factor * 1000) === 0;
+  const factor = whole ? card.factor : 1;
+  const price =
+    factor === orderFactor
+      ? orderPrice
+      : Number((BigInt(orderPrice) * BigInt(factor) * 2n + BigInt(orderFactor)) / (2n * BigInt(orderFactor)));
+  return { quantity: pending / factor, unitPrice: price, inBaseUnit: !whole && card.factor > 1 };
+}
+
+/**
+ * The lines an order fills on the record page (UC-PAY-003 A1): one per order line with a pending quantity, at its price; an inventory
+ * line in its product's presentation from [packs] (the card's now, BR-PUR-008; the order line's when the card is not known).
+ */
+export function orderLines(
+  order: OpenOrderView,
+  defaultAccountId: string | null,
+  packs: ReadonlyMap<string, Pack> = new Map()
+): InvoiceDraftLine[] {
+  return order.lines.map((line) => {
+    const card =
+      line.kind === 'INVENTARIO'
+        ? (packs.get(line.product?.id ?? '') ?? { presentation: line.presentation, factor: line.factor })
+        : BASE_PACK;
+    const filled = fromPending(line.pendingQuantity, line.unitPrice, line.factor, card);
+    return {
+      kind: line.kind,
+      orderLineNo: line.lineNo,
+      productId: line.product?.id ?? null,
+      description: line.description ?? '',
+      accountId: line.kind === 'INVENTARIO' ? null : defaultAccountId,
+      quantity: quantityText(filled.quantity),
+      unitPrice: filled.unitPrice,
+      inBaseUnit: filled.inBaseUnit
+    };
+  });
 }
 
 /** The system accounts the posting and the picker need, by role, as `{ id, code, name }`. */

@@ -30,7 +30,9 @@ import {
   SelectComponent,
   SpinnerComponent,
   ToastService,
+  SwitchComponent,
   formatMoney,
+  formatQuantity,
   parseQuantity,
   quantityText,
   todayInGuatemala
@@ -53,7 +55,10 @@ import {
   quoteNeeded
 } from '../order-rules';
 import {
+  type Pack,
   branchOptions,
+  linePack,
+  packsOf,
   loadBranches,
   loadDimensionOptions,
   loadProducts,
@@ -73,6 +78,8 @@ type Choices =
       supplierOptions: ComboOption[];
       branchOptions: ComboOption[];
       productOptions: ComboOption[];
+      /** Each offered product's purchase presentation (BR-INV-016), which its line copies (BR-PUR-008). */
+      packs: ReadonlyMap<string, Pack>;
       costCenterOptions: ComboOption[];
     };
 
@@ -96,7 +103,9 @@ function newLine(kind: LineKind = 'INVENTARIO') {
         kind === 'INVENTARIO' ? [Validators.maxLength(DESCRIPTION_LENGTH)] : [Validators.required, Validators.maxLength(DESCRIPTION_LENGTH)]
     }),
     quantity: new FormControl('', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
-    unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1)])
+    unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1)]),
+    /** BR-PUR-008: an inventory line in single units instead of its product's presentation. */
+    inBaseUnit: new FormControl(false, { nonNullable: true })
   });
 }
 
@@ -122,6 +131,7 @@ type Line = ReturnType<typeof newLine>;
     MoneyInputComponent,
     ComboboxComponent,
     SelectComponent,
+    SwitchComponent,
     BannerComponent,
     SpinnerComponent,
     ErrorStateComponent,
@@ -273,6 +283,7 @@ export class OrderFormPage implements OnInit {
         supplierOptions: supplierChoices,
         branchOptions: branchChoices,
         productOptions: productChoices,
+        packs: packsOf(products),
         costCenterOptions: costCenterChoices
       });
       if (order) this.fill(order);
@@ -296,11 +307,14 @@ export class OrderFormPage implements OnInit {
     this.lines.clear();
     for (const line of order.lines ?? []) {
       const row = this.addLine(line.kind);
+      // A line saved in units while its card has another presentation was in units on purpose (BR-PUR-008).
+      const card = line.product ? this.packOf(line.product.id) : null;
       row.patchValue({
         productId: line.product?.id ?? null,
         description: line.description ?? '',
         quantity: quantityText(line.quantity),
-        unitPrice: line.unitPrice
+        unitPrice: line.unitPrice,
+        inBaseUnit: line.kind === 'INVENTARIO' && line.factor === 1 && !!card && card.factor > 1
       });
     }
   }
@@ -331,6 +345,32 @@ export class OrderFormPage implements OnInit {
     return row.controls.kind.value;
   }
 
+  private packOf(productId: string | null): Pack | null {
+    const choices = this.choices();
+    return choices.state === 'ready' ? (choices.packs.get(productId ?? '') ?? null) : null;
+  }
+
+  /** The card's presentation of an inventory line's product (BR-INV-016), or null when it is Unidad. */
+  protected cardPack(row: Line): Pack | null {
+    if (row.controls.kind.value !== 'INVENTARIO') return null;
+    const card = this.packOf(row.controls.productId.value);
+    return card && card.factor > 1 ? card : null;
+  }
+
+  /** BR-PUR-008: under the quantity, the presentation the line is in and the base units it gives. */
+  protected packHint(row: Line): string | null {
+    const card = this.cardPack(row);
+    if (!card) return null;
+    const pack = linePack(card, row.controls.inBaseUnit.value);
+    if (pack.factor === 1) return this.t('form.inUnits');
+    const quantity = parseQuantity(row.controls.quantity.value);
+    return this.t('form.packHint', {
+      presentation: this.t(`presentation.${pack.presentation}`),
+      factor: pack.factor,
+      units: quantity === null ? '—' : formatQuantity(quantity * pack.factor)
+    });
+  }
+
   protected choiceList(name: 'supplierOptions' | 'branchOptions' | 'productOptions' | 'costCenterOptions'): ComboOption[] {
     const choices = this.choices();
     return choices.state === 'ready' ? choices[name] : [];
@@ -359,7 +399,8 @@ export class OrderFormPage implements OnInit {
         productId: value.productId,
         description: value.description,
         quantity: value.quantity,
-        unitPrice: value.unitPrice
+        unitPrice: value.unitPrice,
+        inBaseUnit: value.inBaseUnit
       };
     });
   }

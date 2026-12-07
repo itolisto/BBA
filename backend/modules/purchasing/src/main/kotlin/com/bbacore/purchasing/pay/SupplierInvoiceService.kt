@@ -144,6 +144,9 @@ internal class SupplierInvoiceService(
         val amount: Long,
         val base: Long,
         val vat: Long,
+        val presentation: String,
+        val factor: Int,
+        val presentationQuantity: Long,
     )
 
     private class OrderRow(
@@ -428,6 +431,33 @@ internal class SupplierInvoiceService(
             line.accountId?.let { id -> accountError(id, lineAccounts)?.let { errors += FieldError("lines[$index].accountId", it) } }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        // BR-PUR-008 (slice 12c): an INVENTARIO line copies its item's purchase presentation unless it is in the base unit; its base
+        // quantity stays within the line's bound (E2).
+        val packed =
+            command.lines.map { line ->
+                val product = line.productId?.let { found[it] }
+                if (product == null ||
+                    line.inBaseUnit
+                ) {
+                    line
+                } else {
+                    line.copy(presentation = product.purchasePresentation, factor = product.unitsPerPresentation)
+                }
+            }
+        packed.forEachIndexed { index, line ->
+            if (line.baseQuantity > MAX_BASE_QUANTITY) {
+                errors +=
+                    FieldError(
+                        "lines[$index].quantity",
+                        FieldErrorCode.OUT_OF_RANGE,
+                        mapOf(
+                            "min" to 1,
+                            "max" to MAX_BASE_QUANTITY / line.factor,
+                        ),
+                    )
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         // E19 (BR-INV-017, slice 12a-2): an inventory line's product not for purchase, an approved order's line too; checked again
         // under the products' lock at step 8 (`ItemAccounts.fixInventory`).
         command.lines.forEachIndexed { index, line ->
@@ -436,7 +466,7 @@ internal class SupplierInvoiceService(
         }
         val rate = checkNotNull(taxRates.vatRateBp(command.invoiceDate)) { "the controller refuses a date before the first rate" }
         val priced =
-            command.lines.map { line ->
+            packed.map { line ->
                 val amount = line.amount
                 val base = if (command.vatCredit) baseOf(amount, rate) else amount
                 Priced(line, amount, base, amount - base)
@@ -451,7 +481,7 @@ internal class SupplierInvoiceService(
         val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
 
         // Step 7: the order, under its lock.
-        val newOrderStatus = order?.let { checkOrder(it, supplier, command.lines) }
+        val newOrderStatus = order?.let { checkOrder(it, supplier, packed) }
 
         // Step 8: the duplicate, the credit limit, the accounts of the posting.
         duplicateOf(supplier.id, command.dteSeries, command.dteNumber)?.let {
@@ -597,8 +627,9 @@ internal class SupplierInvoiceService(
             jdbc
                 .sql(
                     "INSERT INTO supplier_invoice_line (tenant_id, invoice_id, line_no, kind, purchase_order_id, order_line_no, " +
-                        "product_id, description, account_id, quantity, unit_price, base, vat) VALUES (:tenant, :invoice, :lineNo, " +
-                        ":kind, :order, :orderLine, :product, :description, :account, :quantity, :unitPrice, :base, :vat)",
+                        "product_id, description, account_id, quantity, unit_price, base, vat, presentation, factor) VALUES (:tenant, " +
+                        ":invoice, :lineNo, :kind, :order, :orderLine, :product, :description, :account, :quantity, :unitPrice, :base, " +
+                        ":vat, :presentation, :factor)",
                 ).params(
                     mapOf(
                         "tenant" to tenant,
@@ -610,8 +641,10 @@ internal class SupplierInvoiceService(
                         "product" to it.line.productId,
                         "description" to it.line.description,
                         "account" to it.line.accountId,
-                        "quantity" to it.line.quantity,
+                        "quantity" to it.line.baseQuantity,
                         "unitPrice" to it.line.unitPrice,
+                        "presentation" to it.line.presentation,
+                        "factor" to it.line.factor,
                         "base" to it.base,
                         "vat" to it.vat,
                     ),
@@ -627,7 +660,7 @@ internal class SupplierInvoiceService(
             priced.filter { it.line.kind == LineKind.INVENTARIO }.map {
                 StockEntryLine(
                     checkNotNull(it.line.productId),
-                    it.line.quantity,
+                    it.line.baseQuantity,
                     it.base,
                 )
             },
@@ -811,11 +844,11 @@ internal class SupplierInvoiceService(
         lines.forEachIndexed { index, line ->
             val ordered = orderLines.getValue(checkNotNull(line.orderLineNo))
             val pending = ordered.quantity - (billed[ordered.lineNo] ?: 0)
-            if (line.quantity > pending) {
+            if (line.baseQuantity > pending) {
                 throw ApiException(PayErrorCode.PAY_QUANTITY_ABOVE_PENDING, mapOf("line" to index + 1, "pending" to pending)) // E8
             }
         }
-        val after = lines.associate { checkNotNull(it.orderLineNo) to it.quantity }
+        val after = lines.associate { checkNotNull(it.orderLineNo) to it.baseQuantity }
         val complete = orderLines.values.all { (billed[it.lineNo] ?: 0) + (after[it.lineNo] ?: 0) == it.quantity }
         return if (complete) OrderStatus.FACTURADA else OrderStatus.FACTURADA_PARCIAL
     }
@@ -941,7 +974,8 @@ internal class SupplierInvoiceService(
     private fun lines(invoiceId: UUID): List<StoredLine> =
         jdbc
             .sql(
-                "SELECT line_no, kind, order_line_no, product_id, description, account_id, quantity, unit_price, amount, base, vat " +
+                "SELECT line_no, kind, order_line_no, product_id, description, account_id, quantity, unit_price, amount, base, vat, " +
+                    "presentation, factor, presentation_quantity " +
                     "FROM supplier_invoice_line WHERE tenant_id = :tenant AND invoice_id = :invoice ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("invoice", invoiceId)
@@ -958,6 +992,9 @@ internal class SupplierInvoiceService(
                     amount = rs.getLong("amount"),
                     base = rs.getLong("base"),
                     vat = rs.getLong("vat"),
+                    presentation = rs.getString("presentation"),
+                    factor = rs.getInt("factor"),
+                    presentationQuantity = rs.getLong("presentation_quantity"),
                 )
             }.list()
 
@@ -1025,7 +1062,10 @@ internal class SupplierInvoiceService(
                                 }?.let { InvoiceProductRef(it.id, it.code, it.name, it.unit, it.active) },
                         description = line.description,
                         account = named[accountIds[index]]?.let { InvoiceAccountRef(it.id, it.code, it.name) },
-                        quantity = line.quantity,
+                        presentation = line.presentation,
+                        factor = line.factor,
+                        quantity = line.presentationQuantity,
+                        baseQuantity = line.quantity,
                         unitPrice = line.unitPrice,
                         amount = line.amount,
                         base = line.base,
@@ -1133,6 +1173,9 @@ internal class SupplierInvoiceService(
 
         /** One unit, in thousandths. */
         private const val ONE = 1000L
+
+        /** The largest base quantity of a line (BR-PUR-008): the bound a quantity in units always had. */
+        private const val MAX_BASE_QUANTITY = 1_000_000_000L
 
         /** The body field of each dimension kind. */
         val DIMENSION_FIELD =

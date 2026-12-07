@@ -117,6 +117,9 @@ internal data class ProductResponse(
     val origin: ProductOrigin?,
     @field:Schema(description = "Null when it names none, and for a caller without `supplier.read`") val mainSupplier: SupplierBrief?,
     @field:Schema(description = "Days of sales the stock should cover, or null") val coverageDays: Int?,
+    @field:Schema(description = "How it is bought (BR-INV-016); `UNIDAD` for a service") val purchasePresentation: PurchasePresentation,
+    @field:Schema(description = "Base units in one presentation, 1 to 100 000; 1 for `UNIDAD` (BR-INV-016)")
+    val unitsPerPresentation: Int,
     @field:Schema(description = "Null when it has none (BR-INV-019)") val photo: ProductPhoto?,
     @field:Schema(
         description =
@@ -165,7 +168,18 @@ internal data class ProductRequest(
     @field:Schema(description = "Required on a create; never cleared once set") val origin: ProductOrigin?,
     @field:Schema(description = "An `ACTIVO` supplier; needs `supplier.read`", format = "uuid", nullable = true) val mainSupplierId: UUID?,
     @field:Schema(description = "0 to 999", nullable = true, minimum = "0", maximum = "999") val coverageDays: Int?,
+    @field:Schema(description = "Default `UNIDAD` on a create; only `UNIDAD` for a service (BR-INV-016)")
+    val purchasePresentation: PurchasePresentation?,
+    @field:Schema(
+        description = "1 to 100 000; 1 (or left out) for `UNIDAD`; required with another presentation on a create (BR-INV-016)",
+        minimum = "1",
+        maximum = "100000",
+    )
+    val unitsPerPresentation: Int?,
 )
+
+/** BR-INV-016: how an item is bought (V136 L13403). */
+internal enum class PurchasePresentation { UNIDAD, DOCENA, CAJA, PAQUETE }
 
 @Schema(description = "One movement of the kardex (UC-INV-003)")
 internal data class MovementResponse(

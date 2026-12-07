@@ -45,6 +45,27 @@ export async function loadBranches(api: InvApi): Promise<BranchRef[]> {
   return (await firstValueFrom(api.getStock({ query: { size: 1 } }))).branches;
 }
 
+/** BR-PUR-008: a purchase line's presentation and the base units one holds (its factor). */
+export interface Pack {
+  readonly presentation: string;
+  readonly factor: number;
+}
+
+/** The base unit: what a line in units, or of no product, is in. */
+export const BASE_PACK: Pack = { presentation: 'UNIDAD', factor: 1 };
+
+/** Each product's purchase presentation, on its card (BR-INV-016), by id. */
+export function packsOf(products: readonly ProductResponse[]): Map<string, Pack> {
+  return new Map(
+    products.map((product) => [product.id, { presentation: product.purchasePresentation, factor: product.unitsPerPresentation }])
+  );
+}
+
+/** The presentation a line takes when it is saved (BR-PUR-008): its card's, unless it is in the base unit or names no card. */
+export function linePack(card: Pack | null | undefined, inBaseUnit: boolean): Pack {
+  return !card || inBaseUnit ? BASE_PACK : card;
+}
+
 export function supplierOptions(suppliers: readonly SupplierResponse[]): ComboOption[] {
   return suppliers.map((supplier) => ({ value: supplier.id, code: supplier.code, label: supplier.legalName }));
 }

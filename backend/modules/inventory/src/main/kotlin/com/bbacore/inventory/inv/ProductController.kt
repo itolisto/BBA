@@ -359,6 +359,25 @@ internal class ProductController(
                 body?.get(COVERAGE_DAYS)?.isNull == true -> Patch(null)
                 else -> Patch(fields.integer(COVERAGE_DAYS, 0, MAX_COVERAGE_DAYS)?.toInt())
             }
+        // BR-INV-016 (slice 12c): the purchase presentation and its units, each optional; the service checks the pair.
+        val presentation =
+            if (fields.has(PURCHASE_PRESENTATION)) {
+                fields.string(PURCHASE_PRESENTATION, required = true, maxLength = 20)?.let { value ->
+                    PurchasePresentation.entries.firstOrNull { it.name == value }
+                        ?: null.also {
+                            extra +=
+                                FieldError(
+                                    PURCHASE_PRESENTATION,
+                                    FieldErrorCode.NOT_ALLOWED_VALUE,
+                                    mapOf("allowed" to PurchasePresentation.entries.map { it.name }),
+                                )
+                        }
+                }
+            } else {
+                null
+            }
+        val units =
+            if (fields.has(UNITS_PER_PRESENTATION)) fields.integer(UNITS_PER_PRESENTATION, 1, MAX_UNITS_PER_PRESENTATION)?.toInt() else null
         try {
             fields.validate()
         } catch (refused: ApiException) {
@@ -366,6 +385,8 @@ internal class ProductController(
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return ProductValues(
+            purchasePresentation = presentation,
+            unitsPerPresentation = units,
             code = code,
             name = name,
             barcode = barcode?.let { Patch(it.value) } ?: if (create) Patch(null) else null,
@@ -472,8 +493,12 @@ internal class ProductController(
         const val CONSUMABLE = "consumable"
 
         /** The item card's fields of slice 12a-2. */
-        val CARD = arrayOf(ORIGIN, MAIN_SUPPLIER, COVERAGE_DAYS, PURCHASABLE, SELLABLE, CONSUMABLE)
+        val CARD =
+            arrayOf(ORIGIN, MAIN_SUPPLIER, COVERAGE_DAYS, PURCHASABLE, SELLABLE, CONSUMABLE, PURCHASE_PRESENTATION, UNITS_PER_PRESENTATION)
         const val MAX_COVERAGE_DAYS = 999L
+        const val PURCHASE_PRESENTATION = "purchasePresentation"
+        const val UNITS_PER_PRESENTATION = "unitsPerPresentation"
+        const val MAX_UNITS_PER_PRESENTATION = 100_000L
         const val DEFAULT_UNIT = "unidad"
         const val MAX_Q = 50
         const val MAX_QUANTITY = 999_999_999_999L

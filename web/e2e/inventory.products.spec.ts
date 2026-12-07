@@ -366,6 +366,29 @@ test.describe('Slice 12a-2 The item card', () => {
     await expect(page.getByText('Se guardó el producto.')).toBeVisible();
     await expect(page.getByTestId('product-data')).toContainText('Compras, Ventas');
   });
+
+  test('TC-INV-005-28 the purchase presentation on screen', async ({ page }) => {
+    await signIn(page, USERS.admin2);
+    const code = freshCode();
+    await createProduct(page, { code, name: `En caja ${code}` });
+    await page.goto(`/inventario/articulos?q=${code}`);
+    await page.getByTestId('product-link').click();
+    await page.getByTestId('edit').click();
+    const dialog = page.locator('mat-dialog-container');
+    // Unidad holds 1: the units are asked only for another presentation (BR-INV-016).
+    await expect(dialog.getByTestId('units-per-presentation')).toHaveCount(0);
+    await choose(page, dialog.getByTestId('purchase-presentation'), 'Caja');
+    await dialog.getByTestId('units-per-presentation').getByRole('textbox').fill('24');
+    await dialog.getByTestId('save-product').click();
+    await expect(page.getByText('Se guardó el producto.')).toBeVisible();
+    await expect(page.getByTestId('product-data')).toContainText('Caja de 24 unidades');
+
+    // A service is bought in no presentation: the field goes with the kind.
+    await page.getByTestId('edit').click();
+    await choose(page, dialog.locator('bba-select').filter({ hasText: 'Tipo' }), 'Servicio');
+    await expect(dialog.getByTestId('purchase-presentation')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
 });
 
 test.describe('Slice 12a-3 The photo', () => {

@@ -1,5 +1,5 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
-import { productByCode } from './support/inventory';
+import { createProduct, freshCode, productByCode } from './support/inventory';
 import {
   BRANCH,
   PRODUCT_CODE,
@@ -182,6 +182,44 @@ test.describe('UC-PUR-003 Create a purchase order as a draft', () => {
       await expect(status(page)).toHaveText('Borrador');
       await expect(page.getByTestId('order-lines').locator('tbody tr')).toHaveCount(2);
       await expect(page.getByTestId('order-total')).toHaveText('Q 6,900.00');
+    } finally {
+      await finish(team, id);
+    }
+  });
+});
+
+test.describe('Slice 12c The presentation of a purchase line', () => {
+  test('TC-PUR-003-11 a line in boxes, and in units', async ({ page, browser }) => {
+    const team = await people(page, browser, 'admin');
+    // A new good of its own, bought in boxes of 24 (BR-INV-016), so no other spec's product changes its card.
+    const code = freshCode();
+    const product = await createProduct(team.admin!, {
+      code,
+      name: `En caja ${code}`,
+      purchasePresentation: 'CAJA',
+      unitsPerPresentation: 24
+    });
+    let id: string | null = null;
+    try {
+      await page.goto('/compras/ordenes/nueva');
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await pick(page, page, 'Sucursal', BRANCH);
+      const line = page.locator('tr[data-line="1"]');
+      await pick(page, line, 'Artículo', product.name);
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('2');
+      // BR-PUR-008: the line is in the card's presentation, and says the units it gives.
+      await expect(line.getByTestId('line-quantity')).toContainText('Caja de 24 · 48 unidades');
+      await line.getByTestId('line-in-units').getByRole('switch').click();
+      await expect(line.getByTestId('line-quantity')).toContainText('En unidades sueltas.');
+      await line.getByTestId('line-in-units').getByRole('switch').click();
+      await line.getByTestId('line-price').getByRole('textbox').fill('240');
+      await expect(line.getByTestId('line-amount')).toHaveText('480.00');
+
+      await page.getByTestId('save-draft').click();
+      await expect(page.getByText(/Se guardó el borrador OC-\d{4}-\d{6}\./)).toBeVisible();
+      id = page.url().split('/').pop()!;
+      await expect(page.getByTestId('order-lines').getByTestId('line-quantity')).toContainText('2 Caja de 24 · 48');
+      await expect(page.getByTestId('order-total')).toHaveText('Q 480.00');
     } finally {
       await finish(team, id);
     }

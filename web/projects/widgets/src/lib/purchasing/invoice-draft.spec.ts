@@ -4,6 +4,7 @@ import {
   authorizationValid,
   defaultDteType,
   draftInvoiceTotals,
+  fromPending,
   invoiceBody,
   lineAccountOptions,
   orderLines,
@@ -106,6 +107,33 @@ describe('invoiceBody (UC-PAY-003)', () => {
     expect(body.dteAuthorization).toBe(ID);
     expect(body.lines[0]).toEqual({ kind: 'INVENTARIO', orderLineNo: 2, productId: ID, quantity: 6_000, unitPrice: 45_000 });
   });
+
+  it('sends inBaseUnit only on an inventory line in units (BR-PUR-008)', () => {
+    const body = invoiceBody(header, [
+      {
+        kind: 'INVENTARIO',
+        orderLineNo: null,
+        productId: ID,
+        description: '',
+        accountId: null,
+        quantity: '5',
+        unitPrice: 1_000,
+        inBaseUnit: true
+      },
+      {
+        kind: 'GASTO',
+        orderLineNo: null,
+        productId: null,
+        description: 'x',
+        accountId: ID,
+        quantity: '1',
+        unitPrice: 1_000,
+        inBaseUnit: true
+      }
+    ]);
+    expect(body.lines[0]).toEqual({ kind: 'INVENTARIO', productId: ID, quantity: 5_000, unitPrice: 1_000, inBaseUnit: true });
+    expect(body.lines[1]).not.toHaveProperty('inBaseUnit');
+  });
 });
 
 describe('authorizationValid', () => {
@@ -120,12 +148,39 @@ describe('orderLines (UC-PAY-003 A1)', () => {
   it("fills one line per pending order line with its pending quantity and the order's price", () => {
     const order = {
       lines: [
-        { lineNo: 1, kind: 'INVENTARIO', product: { id: ID }, description: null, pendingQuantity: 6_000, unitPrice: 45_000 },
-        { lineNo: 3, kind: 'GASTO', product: null, description: 'Fumigación', pendingQuantity: 1_500, unitPrice: 150_000 }
+        {
+          lineNo: 1,
+          kind: 'INVENTARIO',
+          product: { id: ID },
+          description: null,
+          presentation: 'UNIDAD',
+          factor: 1,
+          pendingQuantity: 6_000,
+          unitPrice: 45_000
+        },
+        {
+          lineNo: 3,
+          kind: 'GASTO',
+          product: null,
+          description: 'Fumigación',
+          presentation: 'UNIDAD',
+          factor: 1,
+          pendingQuantity: 1_500,
+          unitPrice: 150_000
+        }
       ]
     } as unknown as OpenOrderView;
     expect(orderLines(order, SUPPLIER)).toEqual([
-      { kind: 'INVENTARIO', orderLineNo: 1, productId: ID, description: '', accountId: null, quantity: '6', unitPrice: 45_000 },
+      {
+        kind: 'INVENTARIO',
+        orderLineNo: 1,
+        productId: ID,
+        description: '',
+        accountId: null,
+        quantity: '6',
+        unitPrice: 45_000,
+        inBaseUnit: false
+      },
       {
         kind: 'GASTO',
         orderLineNo: 3,
@@ -133,9 +188,45 @@ describe('orderLines (UC-PAY-003 A1)', () => {
         description: 'Fumigación',
         accountId: SUPPLIER,
         quantity: '1.5',
-        unitPrice: 150_000
+        unitPrice: 150_000,
+        inBaseUnit: false
       }
     ]);
+  });
+
+  it('fills a boxed line in boxes when the pending is whole ones, else in units (BR-PUR-008)', () => {
+    const line = (pending: number) =>
+      ({
+        lines: [
+          {
+            lineNo: 1,
+            kind: 'INVENTARIO',
+            product: { id: ID },
+            description: null,
+            presentation: 'CAJA',
+            factor: 24,
+            pendingQuantity: pending,
+            unitPrice: 24_000
+          }
+        ]
+      }) as unknown as OpenOrderView;
+    const packs = new Map([[ID, { presentation: 'CAJA', factor: 24 }]]);
+    expect(orderLines(line(48_000), null, packs)[0]).toMatchObject({ quantity: '2', unitPrice: 24_000, inBaseUnit: false });
+    expect(orderLines(line(18_000), null, packs)[0]).toMatchObject({ quantity: '18', unitPrice: 1_000, inBaseUnit: true });
+    // The card changed to a dozen since the order: 2 boxes are 4 dozens at half the box's price.
+    const dozens = new Map([[ID, { presentation: 'DOCENA', factor: 12 }]]);
+    expect(orderLines(line(48_000), null, dozens)[0]).toMatchObject({ quantity: '4', unitPrice: 12_000, inBaseUnit: false });
+  });
+});
+
+describe('fromPending (BR-PUR-008)', () => {
+  it('rounds a price per unit half up when a presentation does not divide it', () => {
+    expect(fromPending(5_000, 1_000, 12, { presentation: 'DOCENA', factor: 12 })).toEqual({
+      quantity: 5_000,
+      unitPrice: 83,
+      inBaseUnit: true
+    });
+    expect(fromPending(5_000, 1_002, 12, { presentation: 'DOCENA', factor: 12 })).toMatchObject({ unitPrice: 84 });
   });
 });
 

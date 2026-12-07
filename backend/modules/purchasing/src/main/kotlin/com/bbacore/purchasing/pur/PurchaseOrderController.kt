@@ -319,7 +319,7 @@ internal class PurchaseOrderController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE)?.also {
+                fields.objects(LINES, MAX_LINES, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)?.also {
                     if (it.isEmpty()) extra += linesOutOfRange()
                 }
             }
@@ -362,7 +362,9 @@ internal class PurchaseOrderController(
                 if (quantity != null && unitPrice != null && amountOf(quantity, unitPrice) !in 1..MAX_AMOUNT) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))
                 }
-                kind?.let { k -> DraftLine(k, product, description, quantity ?: 0, unitPrice ?: 0) }
+                // BR-PUR-008 (slice 12c): an INVENTARIO line in the base unit instead of its card's presentation (decision 2).
+                val inBaseUnit = line.patchBoolean(IN_BASE_UNIT) ?: false
+                kind?.let { k -> DraftLine(k, product, description, quantity ?: 0, unitPrice ?: 0, inBaseUnit && k == LineKind.INVENTARIO) }
             }
         try {
             fields.validate()
@@ -432,6 +434,7 @@ internal class PurchaseOrderController(
         const val DESCRIPTION = "description"
         const val QUANTITY = "quantity"
         const val UNIT_PRICE = "unitPrice"
+        const val IN_BASE_UNIT = "inBaseUnit"
         const val REASON = "reason"
         const val CURRENCY_GTQ = "GTQ"
         const val MAX_Q = 50

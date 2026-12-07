@@ -72,10 +72,15 @@ internal data class OrderLineView(
     val kind: LineKind,
     val product: OrderProductRef?,
     val description: String?,
-    @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
+    @field:Schema(description = "`UNIDAD`, `DOCENA`, `CAJA` or `PAQUETE`, copied from the item's card at save (BR-PUR-008)")
+    val presentation: String,
+    @field:Schema(description = "Base units in one presentation, copied with it (BR-INV-016)") val factor: Int,
+    @field:Schema(description = "Thousandths of the presentation") val quantity: Long,
+    @field:Schema(description = "Thousandths of the base unit: quantity x factor") val baseQuantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
     @field:Schema(description = "Cents: quantity x unit price / 1000, rounded half up") val amount: Long,
-    @field:Schema(description = "Thousandths billed by the live supplier invoices (BR-PUR-004)") val invoicedQuantity: Long,
+    @field:Schema(description = "Thousandths of the base unit billed by the live supplier invoices (BR-PUR-004)") val invoicedQuantity:
+        Long,
 )
 
 @Schema(description = "A supplier invoice that bills the order (UC-PUR-002)")
@@ -95,11 +100,13 @@ internal data class OpenOrderLineView(
     val kind: LineKind,
     val product: OrderProductRef?,
     val description: String?,
-    @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Thousandths billed by the live supplier invoices") val invoicedQuantity: Long,
-    @field:Schema(description = "Thousandths: quantity less invoiced, above 0") val pendingQuantity: Long,
-    @field:Schema(description = "Cents, IVA included") val unitPrice: Long,
-    @field:Schema(description = "Cents: pending quantity x unit price / 1000, rounded half up") val pendingAmount: Long,
+    @field:Schema(description = "The order line's presentation (BR-PUR-008)") val presentation: String,
+    @field:Schema(description = "Base units in one presentation") val factor: Int,
+    @field:Schema(description = "Thousandths of the base unit") val quantity: Long,
+    @field:Schema(description = "Thousandths of the base unit billed by the live supplier invoices") val invoicedQuantity: Long,
+    @field:Schema(description = "Thousandths of the base unit: quantity less invoiced, above 0") val pendingQuantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
+    @field:Schema(description = "Cents: pending quantity x unit price / (1000 x factor), rounded half up") val pendingAmount: Long,
 )
 
 @Schema(description = "An order of the supplier open for invoicing (UC-PUR-010)")
@@ -169,8 +176,17 @@ internal data class PurchaseOrderLineRequest(
     val kind: LineKind,
     @field:Schema(description = "Required for `INVENTARIO`, refused otherwise") val productId: UUID?,
     @field:Schema(maxLength = 200, description = "Required for `ACTIVO_FIJO` and `GASTO`") val description: String?,
-    @field:Schema(description = "Thousandths, 1 to 1 000 000 000") val quantity: Long,
-    @field:Schema(description = "Cents, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+    @field:Schema(
+        description =
+            "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives " +
+                "(quantity x factor) is at most 1 000 000 000 too",
+    )
+    val quantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included, 1 to 1 000 000 000 000") val unitPrice: Long,
+    @field:Schema(
+        description = "An INVENTARIO line in the base unit (`UNIDAD`, factor 1) instead of the card's presentation; default false",
+    )
+    val inBaseUnit: Boolean?,
 )
 
 @Schema(description = "The draft's body (UC-PUR-003, UC-PUR-004)")
@@ -191,15 +207,42 @@ internal data class PurchaseOrderReasonRequest(
     @field:Schema(maxLength = 500) val reason: String,
 )
 
-/** A valid line of the draft's body. */
+/** A valid line of the draft's body: [quantity] in presentations (BR-PUR-008). */
 internal data class DraftLine(
     val kind: LineKind,
     val productId: UUID?,
     val description: String?,
     val quantity: Long,
     val unitPrice: Long,
+    val inBaseUnit: Boolean = false,
 ) {
     val amount: Long get() = amountOf(quantity, unitPrice)
+}
+
+/** BR-PUR-008: a line's presentation and factor, copied from the item's card (BR-INV-016) or the base unit. */
+internal data class Pack(
+    val presentation: String,
+    val factor: Int,
+) {
+    companion object {
+        val UNIT = Pack(BASE_PRESENTATION, 1)
+    }
+}
+
+internal const val BASE_PRESENTATION = "UNIDAD"
+
+/**
+ * BR-PUR-008: [base] thousandths of the base unit at [unitPrice] cents per presentation of [factor] base units, IVA included:
+ * base x price / (1000 x factor), rounded half up once, exactly.
+ */
+internal fun amountOfBase(
+    base: Long,
+    unitPrice: Long,
+    factor: Int,
+): Long {
+    val divisor = THOUSAND * BigInteger.valueOf(factor.toLong())
+    val exact = (BigInteger.valueOf(base) * BigInteger.valueOf(unitPrice) * BigInteger.TWO + divisor) / (divisor * BigInteger.TWO)
+    return if (exact.bitLength() < Long.SIZE_BITS) exact.toLong() else Long.MAX_VALUE
 }
 
 /** A valid draft's body (UC-PUR-003, UC-PUR-004). */
