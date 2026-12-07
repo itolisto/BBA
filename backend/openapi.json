@@ -245,6 +245,44 @@
         "required" : [ "amount", "saleId" ],
         "type" : "object"
       },
+      "ApprovalPlan" : {
+        "properties" : {
+          "module" : {
+            "type" : "string"
+          },
+          "rules" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "segregation" : {
+            "items" : {
+              "enum" : [ "SUBMITTER_NOT_VALIDATE", "EDITOR_NOT_VALIDATE", "SUBMITTER_NOT_APPROVE", "EDITOR_NOT_APPROVE", "VALIDATOR_NOT_APPROVE", "SUBMITTER_NOT_REJECT", "EDITOR_NOT_REJECT", "VALIDATOR_NOT_REJECT_AT_APPROVAL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "subjectType" : {
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER" ],
+            "type" : "string"
+          },
+          "submitPermissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "tiers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PlanTier"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "module", "rules", "segregation", "subjectType", "submitPermissions", "tiers" ],
+        "type" : "object"
+      },
       "ApprovalRoundsRow" : {
         "description" : "A subject's open approval rounds, company-wide",
         "properties" : {
@@ -5225,6 +5263,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseApprovalPlan" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalPlan"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseBankAccountResponse" : {
         "properties" : {
           "items" : {
@@ -6975,6 +7028,38 @@
           }
         },
         "required" : [ "expiresAt", "photo", "thumbnail", "uploadId" ],
+        "type" : "object"
+      },
+      "PlanStep" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "VALIDATE", "APPROVE" ],
+            "type" : "string"
+          },
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "kind", "permissions" ],
+        "type" : "object"
+      },
+      "PlanTier" : {
+        "properties" : {
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PlanStep"
+            },
+            "type" : "array"
+          },
+          "upTo" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "steps" ],
         "type" : "object"
       },
       "PostEntryLineRequest" : {
@@ -12242,6 +12327,25 @@
         },
         "summary" : "UC-COA-004: Update an account's control settings",
         "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/approval-plans" : {
+      "get" : {
+        "operationId" : "listApprovalPlans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseApprovalPlan"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-APR-001: List the approval plans in force",
+        "tags" : [ "APR" ]
       }
     },
     "/api/v1/audit-events" : {

@@ -7,7 +7,7 @@
 | Source | Prototype sensitive-only logic L6206-6218; it is dead for the live form (L7623-7624 resets on any save). Chosen by the user over BR-SUP-004 on 2026-11-20 (question c-01, conflict #5); the list of fields, the payment method among them, and leaving ACTIVO approved by the user on 2026-11-21 (increment 4 proposal); tax fields and the two accounts added by the user 2026-11-23 (security review of 6c-1, M2: each decides what an invoice posts, BR-PAY-008, BR-PAY-010, BR-PAY-012); verification marks switched on, added by the user 2026-11-24 (security review of 6c-2, M1) |
 | Status | Confirmed (user, 2026-11-20, 2026-11-21, 2026-11-23 and 2026-11-24) |
 | Enforced by | UC-SUP-004 (main flow, A2, E6; TC-SUP-004-03, TC-SUP-004-12, TC-SUP-004-13) |
-| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20); BR-PAY-014 (a supplier back in approval is not paid until approved again, increment 6c-2), BR-PAY-020 (a payment is approved only for the payee it was prepared for) |
+| Related / Conflicts | BR-APR-001, BR-APR-002, BR-SUP-003, BR-SUP-009, BR-SUP-010; supersedes BR-SUP-004 (conflict #5, decided 2026-11-20); BR-PAY-014 (a supplier back in approval is not paid until approved again, increment 6c-2), BR-PAY-020 (a payment is approved only for the payee it was prepared for); UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-24 |
 
 ### BR-SUP-002: No deactivation with open payables
@@ -47,7 +47,7 @@
 | Source | Prototype L5929 reactivates either at once; the user chose otherwise on 2026-11-20 (question c-04, option c): a block is a concern about the supplier, so it is reviewed again |
 | Status | Confirmed (user, 2026-11-20 and 2026-11-21) |
 | Enforced by | UC-SUP-009 (main flow) |
-| Related / Conflicts | BR-APR-001, BR-SUP-001, BR-SUP-003 |
+| Related / Conflicts | BR-APR-001, BR-SUP-001, BR-SUP-003; UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-20 |
 
 ### BR-SUP-006: Qualification before validation

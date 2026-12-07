@@ -11,6 +11,14 @@ export const AUTH_MENU: MenuGroup = {
       icon: 'group',
       route: '/usuarios',
       permission: 'user.read'
+    },
+    {
+      // UC-APR-001: replaces the rail's "Próximamente" of the same id.
+      id: 'approval-plans',
+      label: 'auth.menu.approvalPlans',
+      icon: 'rule',
+      route: '/usuarios/planes',
+      permission: 'approval_plan.read'
     }
   ]
 };

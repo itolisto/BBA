@@ -108,7 +108,7 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | No delete of a user (L6810) | none | same: a user is deactivated, never deleted |
 | No reset button and no email anywhere; the edit form's temporary password overwrites the person's password (L7011-7012) | UC-AUTH-011, UC-AUTH-012, UC-AUTH-013 | deliberate: reset by a link the person asks for, change while signed in; no administrator sets a password (BR-AUTH-006, ADR-0014) |
 | Tab "Perfiles y permisos": cards with name, area, level, description and up to six permission chips plus "+N", and a matrix of 15 functions by six profiles, read only (L6811, L6814) | UC-AUTH-014 | same, read only; deliberate: one card per profile of the company with every permission that takes effect (declared by the backend, UC-AUTH-004 A2), grouped by what it applies to, no "+N"; deferred: area, level and description (as above) and the side-by-side matrix, which can come with editing profiles (decided 2026-11-20: not now) |
-| Tabs "Planes de autorización" and "Segregación de funciones" (L6815, L6816) | none | deferred: UC-APR (the approvals increment of the roadmap) |
+| Tabs "Planes de autorización" and "Segregación de funciones" (L6815, L6816) | UC-APR-001 | same, read only (slice 23a): the tabs of "Usuarios y perfiles" for `approval_plan.read`; deliberate: the plans the engine runs, not V136's eight text plans (UseCase-APR.md, "Prototype parity") |
 
 ---
 
@@ -1551,6 +1551,8 @@ The person has no password yet.
 **Rules:** BR-APR-005, BR-APR-006
 
 **Prototype:** tab "Perfiles y permisos" (L6814, matrix L6811). Differences: "Prototype parity" above.
+
+**Web, revised with slice 23a (2026-12-07):** "Usuarios y perfiles" shows each tab only to a user who may open it: "Usuarios" with `user.read`, "Perfiles y permisos" with `profile.read`, and the two tabs of UC-APR-001, "Planes de autorización" (`/usuarios/planes`) and "Segregación de funciones" (`/usuarios/segregacion`), with `approval_plan.read`; the menu entry "Planes de autorización" opens the first of them, so an auditor without `user.read` reaches only those two.
 
 #### Main Success Scenario (Basic Flow)
 

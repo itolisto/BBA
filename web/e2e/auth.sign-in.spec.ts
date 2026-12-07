@@ -74,6 +74,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.
       'company',
       'users',
+      // 23a (UC-APR-001): "Planes de autorización", under Configuración.
+      'approval-plans',
       'audit-log'
     ];
     expect(await menuIds(page)).toEqual([...built].sort());

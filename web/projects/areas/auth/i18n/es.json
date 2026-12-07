@@ -1,11 +1,14 @@
 {
   "auth": {
     "menu": {
-      "users": "Usuarios y perfiles"
+      "users": "Usuarios y perfiles",
+      "approvalPlans": "Planes de autorización"
     },
     "tabs": {
       "profiles": "Perfiles y permisos",
-      "users": "Usuarios"
+      "users": "Usuarios",
+      "plans": "Planes de autorización",
+      "segregation": "Segregación de funciones"
     },
     "status": {
       "ACTIVE": "Activo",
@@ -83,7 +86,8 @@
       "dte_import": "DTE recibidos (SAT)",
       "supplier": "Proveedores",
       "supplier_invoice": "Facturas de proveedor",
-      "user": "Usuarios"
+      "user": "Usuarios",
+      "stock_transfer": "Traslados"
     },
     "actions": {
       "approve": "Aprobar",
@@ -99,7 +103,44 @@
       "reopen": "Reabrir",
       "review": "Revisar",
       "update": "Editar",
-      "void": "Anular"
+      "void": "Anular",
+      "approve_unlimited": "Aprobar sin límite"
+    },
+    "plans": {
+      "loading": "Cargando los planes…",
+      "intro": "Los pasos que el sistema exige antes de que un registro surta efecto, y quién puede dar cada uno. Rechazar en un paso requiere el mismo permiso.",
+      "segregationIntro": "Lo que el sistema impide a cada persona en una aprobación, aunque tenga el permiso.",
+      "submit": "Lo envía quien puede:",
+      "subject": {
+        "SUPPLIER": "Proveedor: alta y cambios sensibles",
+        "CUSTOMER": "Cliente: alta y cambios sensibles",
+        "STOCK_TRANSFER": "Traslado entre sucursales",
+        "PURCHASE_ORDER": "Orden de compra (total con IVA)",
+        "PAYMENT": "Pago a proveedor"
+      },
+      "tier": {
+        "any": "Cualquier monto",
+        "upTo": "Hasta {{to}}",
+        "between": "De {{from}} a {{to}}",
+        "above": "Más de {{from}}"
+      },
+      "step": {
+        "VALIDATE": "Valida:",
+        "APPROVE": "Aprueba:"
+      },
+      "bar": {
+        "SUBMITTER_NOT_VALIDATE": "Quien lo envió no lo valida.",
+        "EDITOR_NOT_VALIDATE": "Quien lo modificó durante la aprobación no lo valida.",
+        "SUBMITTER_NOT_APPROVE": "Quien lo envió no lo aprueba.",
+        "EDITOR_NOT_APPROVE": "Quien lo modificó durante la aprobación no lo aprueba.",
+        "VALIDATOR_NOT_APPROVE": "Quien lo validó no lo aprueba.",
+        "SUBMITTER_NOT_REJECT": "Quien lo envió no lo rechaza.",
+        "EDITOR_NOT_REJECT": "Quien lo modificó durante la aprobación no lo rechaza.",
+        "VALIDATOR_NOT_REJECT_AT_APPROVAL": "Quien la revisó no la rechaza en la autorización."
+      },
+      "everyDocument": "En todo documento",
+      "noVoidByAuthor": "Quien registró, emitió o preparó un documento, o contabilizó una partida manual, no lo anula.",
+      "adminBound": "El administrador está sujeto a estas reglas como cualquier usuario."
     }
   }
 }

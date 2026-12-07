@@ -57,7 +57,7 @@ Option 1 in each case.
 - `partners` depends on `approval` (an edge the module table already allows); `approval` depends only on the base.
 - The supplier's screen shows its rounds; an older round stays as it was when a new one opens.
 - BR-APR-002 is revised (rounds, editors, user ids); BR-SUP-001, BR-SUP-003, BR-SUP-006 and BR-SUP-009 follow the user's answers of 2026-11-20 and 2026-11-21.
-- UC-APR stays "Not started": the use cases that defer to it (UC-PER's PERIOD plan, UC-JRN's drafts, UC-AUTH's plans tab) still wait for it.
+- UC-APR stays "Not started": the use cases that defer to it (UC-PER's PERIOD plan, UC-JRN's drafts, UC-AUTH's plans tab) still wait for it. *Note of 2026-12-07 (slice 23a):* UC-APR-001 now shows the plans the engine runs, read only, each declared by its subject's module (`approval.api.ApprovalPlans`); this decision does not change. UC-AUTH's plans tab is that screen; UC-PER's PERIOD plan and UC-JRN's drafts are still not designed, and their use cases say so.
 - `docs/architecture/arquitectura-tecnica.md` says nothing about the approval engine, so nothing in it is contradicted; it gains a paragraph when it is next revised.
 - ADR-0013's open item "the approval engine design and the state-change guard" is closed by this ADR.
 

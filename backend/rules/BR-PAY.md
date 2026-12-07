@@ -167,7 +167,7 @@
 | Source | Prototype: role matrix and plan only, not enforced: TESORERIA `payment.prepare` (L6774), FIN_GER `payment.approve` (L6775), plan 'PAY' "Tesorería prepara / Gerencia Financiera autoriza / Tesorería ejecuta", "Quien prepara no debe ser quien autoriza" (L6791); the live modal posts at once. The fork answered by the user with the 6c list (2026-11-23): prepare, then approve through the approval engine. One step for any amount, no edit and no withdrawal: Claude's choices 2 and 3 (Draft) |
 | Status | Draft |
 | Enforced by | UC-PAY-008 (step 9), UC-PAY-009 (E2, E3), UC-PAY-011 (E2, E3, E4); database: the status guard of `supplier_payment` and the step guard of `approval_step` (TC-PAY-009-09) |
-| Related / Conflicts | BR-APR-001 (PAYMENT has one step), BR-APR-002 (the preparer cannot approve or reject), BR-PAY-006, BR-PAY-018, BR-NUM-002 (a rejected payment keeps its number, as a cancelled order) |
+| Related / Conflicts | BR-APR-001 (PAYMENT has one step), BR-APR-002 (the preparer cannot approve or reject), BR-PAY-006, BR-PAY-018, BR-NUM-002 (a rejected payment keeps its number, as a cancelled order); UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-23 |
 
 ### BR-PAY-018: Posting a supplier payment

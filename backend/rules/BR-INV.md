@@ -49,7 +49,7 @@ Quantities are integer thousandths and money is integer cents (ADR-0005).
 | Source | Prototype `transferAdd` L2700, `transferApprove` L2701 (single definitions); number TRA-000001. Authorisation by another person decided by the user 2026-11-21 (c-08 a), through the approval engine (ADR-0017) |
 | Status | Confirmed (user, 2026-11-21: c-08 a) |
 | Enforced by | UC-INV-009 (E2, E3, E4: the request), UC-INV-010 (the authorisation moves the stock, E2: a transfer decided stays decided), UC-INV-011 (the rejection, E4), UC-INV-008 (the list); database: the guard trigger on `stock_transfer` |
-| Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported |
+| Related / Conflicts | BR-APR-001 (TRANSFER becomes an approvable object), BR-APR-002 (the prototype let the requester authorise: not ported). The prototype's non-atomic move (a failed inflow left the outflow) is not ported; UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-21 |
 
 ### BR-INV-006: Volume price tiers

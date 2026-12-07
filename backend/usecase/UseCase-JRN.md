@@ -10,7 +10,7 @@ Written so far (first ledger slice, designed 2026-11-17): UC-JRN-001..004. Since
 
 Not written yet, with where each belongs:
 
-- Drafts, review and approval before posting: UC-APR (BR-JRN-006, BR-APR-001). `journal.create`, `journal.review` and `journal.approve` wait for it.
+- Drafts, review and approval before posting: a journal approval plan, not designed (BR-JRN-006, BR-APR-001; UC-APR-001 shows the plans the engine runs since slice 23a, none for the journal). `journal.create`, `journal.review` and `journal.approve` wait for it.
 - Folios and the legal format of the journal book and the general ledger: a later reporting slice, after the law on authorised folios (BR-REP-001). The books themselves are UC-FIN-002 and UC-FIN-003; here only a register and the detail of an entry.
 - Filters and totals by dimension: the result by dimension is UC-REP-002 (slice 11a-1, built 2026-11-30: regions, branches, cost centres, business lines, projects). The books do not show dimensions, as in the prototype (UseCase-FIN.md).
 - A partner on a module's entry: none (D2 of 2026-12-01). A module's entry names its document, which names its supplier or customer. Since slice 12e (2026-12-07) a manual entry may name one partner, a customer or a supplier, copied to its lines and required by the accounts that say so (BR-JRN-017, BR-COA-008; UC-JRN-001..004); employees join with slice 14b. The partner in the journal book and the general ledger (UC-FIN-002, UC-FIN-003) is not written yet.

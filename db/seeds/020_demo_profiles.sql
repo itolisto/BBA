@@ -39,6 +39,7 @@
 -- AUDITOR; dte_import.create for ADMIN and CONTADOR (UC-INT-001..006). The prototype's sat.* codes stay as they were.
 -- The company profile's code (the user's approved 23a list, 2026-12-07, built with stage 1): company.update for ADMIN only.
 -- The audit export (the same list, stage 3): audit.export for ADMIN only until a company builds its own profiles (23b).
+-- The approval plans (the same list, stage 4): approval_plan.read for ADMIN and AUDITOR.
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -68,6 +69,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'account.create'),
   ('ADMIN', 'account.read'),
   ('ADMIN', 'account.update'),
+  ('ADMIN', 'approval_plan.read'),
   ('ADMIN', 'audit.export'),
   ('ADMIN', 'audit.read'),
   ('ADMIN', 'bank.approve'),
@@ -302,6 +304,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'numbering.read'),
   ('AUDITOR', 'dimension.read'),
   ('AUDITOR', 'account.read'),
+  ('AUDITOR', 'approval_plan.read'),
   ('AUDITOR', 'audit.read'),
   ('AUDITOR', 'price_override.read'),
   ('AUDITOR', 'bank.read'),

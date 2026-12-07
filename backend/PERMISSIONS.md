@@ -28,6 +28,14 @@ Status: the code names below are **confirmed** by the user (2026-11-16; renamed 
 
 Layout (ADR-0013, "Shared files"): one heading per module prefix, one code per row, rows sorted by code. Add a row under its module's heading, in order; never reorder or reflow other rows. In code, each backend module declares its own permission constants, and a registry test compares them with this file. A code takes effect only once a module declares it: until then it can be stored in a profile but grants nothing and is not returned by `GET /api/v1/me` (UC-AUTH-004, A2).
 
+### APR
+
+New with the approval plans (UC-APR-001, slice 23a, 2026-12-07); the engine's own steps are each subject's codes.
+
+| Code | Meaning |
+|---|---|
+| `approval_plan.read` | Read the approval plans in force and their segregation of duties (UC-APR-001) |
+
 ### AUD
 
 | Code | Meaning |
@@ -255,6 +263,8 @@ Defaults created for every new tenant. A company assigns these profiles to its u
 | `TESORERIA` | `payment.read`, `payment.prepare`, `bank.read`, `bank.reconcile`, `bank_movement.create`, `account.read`, `dimension.read`, `supplier.read`, `customer.read`, `report.read`, `supplier_invoice.read`, `sale.read`, `receipt.read`, `receipt.create`, `receipt.return`, `cash.read`, `cash.operate` |
 | `FIN_GER` | `sale_price.update`, `price_override.approve`, `price_override.read`, `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void`, `sale.read`, `sale.void`, `receipt.read`, `receipt.void`, `receipt.return`, `cash.read` |
 | `AUDITOR` | `price_override.read`, `supplier.read`, `customer.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `dte_import.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read`, `sale.read`, `receipt.read`, `cash.read` |
+| `FIN_GER` | `payment.read`, `payment.approve`, `payment.void`, `journal.read`, `journal.review`, `journal.approve`, `bank.read`, `bank.approve`, `period.close`, `report.read`, `sat.read`, `sat.approve`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `bank_account.create`, `bank_account.update`, `bank_movement.create`, `bank_movement.void`, `purchase_order.read`, `supplier_invoice.read`, `supplier_invoice.void`, `sale.read`, `sale.void`, `receipt.read`, `receipt.void`, `receipt.return`, `cash.read` |
+| `AUDITOR` | `supplier.read`, `customer.read`, `purchase_order.read`, `journal.read`, `payment.read`, `bank.read`, `report.read`, `audit.read`, `sat.read`, `dte_import.read`, `product.read`, `stock.read`, `stock_cost.read`, `stock_transfer.read`, `supplier_invoice.read`, `sale.read`, `receipt.read`, `cash.read`, `approval_plan.read` |
 
 Added by a later prototype patch (V52 L6958-6960), and in BR-APR-005's list since the user widened it on 2026-11-24; **confirmed** by the user with the increment 7a list (2026-11-24: "seeded profiles VENTAS_AUX, VENTAS_REV, COM_GER with three demo users per company"), as the prototype has them with the codes renamed, and seeded with the build of increment 7a (`db/seeds/020_demo_profiles.sql`, three sales users per demo company in `030_demo_users.sql`). The `sale.*` codes are declared by the `sales` module since the build of increment 7b-1 (2026-11-25).
 
@@ -317,6 +327,8 @@ The cash-session codes (UC-POS-001..006, the user's decision 2026-11-26 with the
 `company.update` (UC-ORG-002..004, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code"; the profile and its establishments are read by any session (UC-ORG-001), each establishment's branches only with `dimension.read`. Seeded (`db/seeds/020_demo_profiles.sql`).
 
 `audit.export` (UC-AUD-003, slice 23a, the user's decision 2026-12-07) goes to `ADMIN` only, through "every code", until a company may build its own profiles (slice 23b); `AUDITOR` keeps `audit.read` without it. Seeded (`db/seeds/020_demo_profiles.sql`).
+
+`approval_plan.read` (UC-APR-001, slice 23a, the user's decision 2026-12-07) goes to `ADMIN`, through "every code", and to `AUDITOR`, who checks the controls. Seeded (`db/seeds/020_demo_profiles.sql`).
 
 `numbering.read` (UC-NUM-001, user decision 2026-11-18) goes to `ADMIN`, `CONTADOR`, `FIN_GER` and `AUDITOR`, and is seeded.
 

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { barText, permissionParts, subjectText, tierText } from './plan-texts';
+
+describe('plan texts (UC-APR-001)', () => {
+  it('names one unbounded tier "any amount"', () => {
+    expect(tierText([null], 0)).toEqual({ key: 'auth.plans.tier.any', params: {} });
+  });
+
+  it('names the purchase order tiers from their inclusive bounds', () => {
+    const bounds = [500000, 2500000, null];
+    expect(tierText(bounds, 0)).toEqual({ key: 'auth.plans.tier.upTo', params: { to: 'Q 5,000.00' } });
+    expect(tierText(bounds, 1)).toEqual({ key: 'auth.plans.tier.between', params: { from: 'Q 5,000.01', to: 'Q 25,000.00' } });
+    expect(tierText(bounds, 2)).toEqual({ key: 'auth.plans.tier.above', params: { from: 'Q 25,000.00' } });
+  });
+
+  it('names a permission by its action and resource, or not at all', () => {
+    expect(permissionParts('supplier.review')).toEqual({ action: 'auth.actions.review', resource: 'auth.resources.supplier' });
+    expect(permissionParts('purchase_order.approve_unlimited')).toEqual({
+      action: 'auth.actions.approve_unlimited',
+      resource: 'auth.resources.purchase_order'
+    });
+    expect(permissionParts('budget.approve')).toBeNull();
+    expect(permissionParts('odd')).toBeNull();
+  });
+
+  it('keeps an unknown subject type or bar as its code', () => {
+    expect(subjectText('SUPPLIER').key).toBe('auth.plans.subject.SUPPLIER');
+    expect(subjectText('PERIOD_REOPEN').key).toBe('PERIOD_REOPEN');
+    expect(barText('VALIDATOR_NOT_APPROVE').key).toBe('auth.plans.bar.VALIDATOR_NOT_APPROVE');
+    expect(barText('NEW_BAR').key).toBe('NEW_BAR');
+  });
+});

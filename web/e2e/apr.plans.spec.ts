@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+import { menuIds } from './support/menu';
+import { USERS, signIn } from './support/session';
+
+// UC-APR-001.
+
+test('TC-APR-001-01 plans on screen', async ({ page }) => {
+  await signIn(page, USERS.auditor);
+  // The auditor reaches the plans from the menu, and in "Usuarios y perfiles" sees only the plans' two tabs.
+  expect(await menuIds(page)).toContain('approval-plans');
+  await page.goto('/usuarios/planes');
+  const plans = page.getByTestId('approval-plans');
+  await expect(plans.locator('[data-subject]')).toHaveCount(5);
+  await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);
+
+  // The purchase order: three tiers of its total, the review alone approving the first.
+  const order = plans.locator('[data-subject="PURCHASE_ORDER"]');
+  await expect(order.locator('[data-tier="0"]')).toContainText('Hasta Q 5,000.00');
+  await expect(order.locator('[data-tier="1"]')).toContainText('De Q 5,000.01 a Q 25,000.00');
+  await expect(order.locator('[data-tier="2"]')).toContainText('Más de Q 25,000.00');
+  await expect(order.locator('[data-tier="0"] li')).toHaveCount(1);
+  await expect(order.locator('[data-tier="2"] li[data-kind="APPROVE"]')).toContainText('Aprobar sin límite · Órdenes de compra');
+  await expect(plans.locator('[data-subject="PAYMENT"]')).toContainText('Cualquier monto');
+
+  // Segregation: each plan's bars, then the rules every document follows.
+  await page.goto('/usuarios/segregacion');
+  const segregation = page.getByTestId('segregation');
+  await expect(segregation.locator('[data-subject="PURCHASE_ORDER"] [data-bar="VALIDATOR_NOT_REJECT_AT_APPROVAL"]')).toBeVisible();
+  await expect(segregation.locator('[data-subject="SUPPLIER"] [data-bar]')).toHaveCount(7);
+  await expect(page.getByTestId('segregation-general')).toContainText('no lo anula');
+  await expect(page.getByTestId('segregation-general')).toContainText('El administrador');
+});

@@ -7,7 +7,7 @@
 | Source | Prototype `bba29ReviewClient` L6997, `bba29ApproveClient` L6998, `bba29RejectClient` L6999, `bba29DeactivateClient` L6994; statuses `status29` L6973 (BORRADOR, no BLOQUEADO). Revised 2026-11-24 with the increment 7a list, approved by the user as is (choices: statuses as the supplier's, BR-SUP-003, so no BORRADOR and a BLOQUEADO added; the approval engine's subject CUSTOMER, ADR-0017 amendment 4) |
 | Status | Draft |
 | Enforced by | UC-CLI-001 (the status filter), UC-CLI-003 (main flow), UC-CLI-004 (a new round), UC-CLI-005 E4, UC-CLI-006 E2, UC-CLI-007 E4, UC-CLI-008 E3, UC-CLI-009 E2; database: the trigger on `customer` (TC-CLI-003-09, TC-CLI-006-06) and the step guard of `approval_step` (TC-CLI-005-07); UC-SAL-003 (E5 `SAL_CUSTOMER_NOT_ACTIVE`: only an ACTIVO customer is invoiced, increment 7b-1); backend built 2026-11-25 (increment 7b-1) |
-| Related / Conflicts | BR-APR-001 (CUSTOMER added, two steps), BR-APR-002, BR-NUM-002, BR-CLI-004, BR-CLI-007, BR-CLI-008, BR-SUP-003 (the same lifecycle for suppliers), BR-SAL-004 (a credit sale needs an ACTIVO customer) |
+| Related / Conflicts | BR-APR-001 (CUSTOMER added, two steps), BR-APR-002, BR-NUM-002, BR-CLI-004, BR-CLI-007, BR-CLI-008, BR-SUP-003 (the same lifecycle for suppliers), BR-SAL-004 (a credit sale needs an ACTIVO customer); UC-APR-001 shows it, read only, on the screen of the approval plans (slice 23a, 2026-12-07) |
 | Last reviewed | 2026-11-24 |
 
 ### BR-CLI-002: Customer NIT required and unique

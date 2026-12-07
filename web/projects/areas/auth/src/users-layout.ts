@@ -5,8 +5,8 @@ import { PageHeaderComponent, type TabLink, TabsComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 /**
- * "Usuarios y perfiles": the header and the two tabs (UC-AUTH-005, UC-AUTH-014), each a route, so the chosen tab is in the URL.
- * The profiles tab shows only to a user who may read profiles.
+ * "Usuarios y perfiles": the header and its tabs (UC-AUTH-005, UC-AUTH-014, UC-APR-001), each a route, so the chosen tab is in the
+ * URL. Each tab shows only to a user who may open it: an auditor with `approval_plan.read` alone sees the plans' two tabs.
  */
 @Component({
   selector: 'bba-users-layout',
@@ -32,11 +32,13 @@ export class UsersLayout {
 
   protected readonly tabs = computed<TabLink[]>(() => {
     this.session.permissions();
+    const tab = (id: string, route: string, permission: string): TabLink[] =>
+      this.session.can(permission) ? [{ id, label: this.translate.instant(`auth.tabs.${id}`) as string, route }] : [];
     return [
-      { id: 'users', label: this.translate.instant('auth.tabs.users') as string, route: '/usuarios' },
-      ...(this.session.can('profile.read')
-        ? [{ id: 'profiles', label: this.translate.instant('auth.tabs.profiles') as string, route: '/usuarios/perfiles' }]
-        : [])
+      ...tab('users', '/usuarios', 'user.read'),
+      ...tab('profiles', '/usuarios/perfiles', 'profile.read'),
+      ...tab('plans', '/usuarios/planes', 'approval_plan.read'),
+      ...tab('segregation', '/usuarios/segregacion', 'approval_plan.read')
     ];
   });
 }

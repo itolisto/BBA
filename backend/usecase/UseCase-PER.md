@@ -8,8 +8,8 @@ Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the n
 
 Not written yet, with where each belongs:
 
-- The PERIOD approval plan (capture, review, approval before a close): UC-APR. Until then a close is one action (BR-PER-002, conflict #8).
-- Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with the PERIOD approval plan (UC-APR) or with a decision of their own; the books and statements add none.
+- The PERIOD approval plan (capture, review, approval before a close): not designed (UC-APR-001 shows the plans the engine runs since slice 23a, none for a period). Until then a close is one action (BR-PER-002, conflict #8).
+- Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with the PERIOD approval plan (not designed) or with a decision of their own; the books and statements add none.
 - A year-end closing entry: not in the prototype (no separate fiscal-year close) and not needed by the reports, which open each year by computation (BR-FIN-007). If the accountant wants one in the books, it is a new use case in UseCase-FIN.
 
 ## Open points
@@ -49,7 +49,7 @@ Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), c
 | "Crear ejercicio": a prompt that defaults to next year, no check (L2914) | UC-PER-002 | deliberate: the year is range-checked, an existing year is refused, permission `period.open`, audit `fiscal_year.open` |
 | A month is created the first time something is posted into it (`ledgerEnsurePeriod` L2838-2842) | UC-JRN-001 E4 | deliberate: a date with no period is refused (BR-PER-004; question c-06 to confirm) |
 | "Cerrar" with no confirmation and no checks; `PERIODO_CERRADO`, CRITICO (L2337-2342) | UC-PER-003 | same severity (`period.close`, `CRITICAL`); deliberate: a confirmation, permission `period.close`, `If-Match`; from 7b-1 refused while a sale of the period waits for the certifier (E7, BR-PER-005) |
-| Checks before a close: none | none | deferred: UC-APR (the PERIOD approval plan) |
+| Checks before a close: none | none | deferred: the PERIOD approval plan, not designed |
 | "Reabrir": modal with a required motive ("Indique el motivo."); `PERIODO_REABIERTO`, CRITICO, with the motive (L2343-2358) | UC-PER-004 | same; deliberate: its own permission `period.reopen`, a length limit, `If-Match` |
 | Any closed period can be reopened, not only the last one | UC-PER-004 | same |
 | A closed period refuses an entry and a reversal (L2849) | UC-JRN-001 E5, UC-JRN-004 E3 | same |
