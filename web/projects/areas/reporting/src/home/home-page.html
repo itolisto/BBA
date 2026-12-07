@@ -1,6 +1,7 @@
-<bba-page-header
+<bba-hero
   [title]="'reporting.home.title' | translate"
   [subtitle]="'reporting.home.welcome' | translate: { name: me()?.user?.name }"
+  [pills]="pills()"
 />
 
 @if (noAccess()) {

@@ -21,6 +21,7 @@ export * from './lib/filter-rail';
 export * from './lib/filters-bar';
 export * from './lib/format';
 export * from './lib/key-value';
+export * from './lib/hero';
 export * from './lib/kpi-tile';
 export * from './lib/money';
 export * from './lib/money-input';

@@ -10,8 +10,8 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   KeyValueComponent,
+  HeroComponent,
   KpiTileComponent,
-  PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   formatDate,
@@ -45,7 +45,7 @@ interface Tile {
 @Component({
   selector: 'bba-home-page',
   imports: [
-    PageHeaderComponent,
+    HeroComponent,
     BannerComponent,
     CardComponent,
     KeyValueComponent,
@@ -75,6 +75,11 @@ export class HomePage implements OnInit {
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = FIRST_DATE;
   protected readonly me = this.store.me;
+  /** The hero's pills: the company and the day (the date of the figures is the filter below, not this one). */
+  protected readonly pills = computed(() => {
+    const company = this.me()?.tenant.name;
+    return [...(company ? [company] : []), formatDate(this.today)];
+  });
   protected readonly noAccess = computed(() => this.store.permissions().size === 0);
   protected readonly asOf = computed(() => asOfOf(this.fecha(), this.today));
   protected readonly dateControl = new FormControl('', { nonNullable: true });
