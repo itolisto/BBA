@@ -7,7 +7,7 @@ description: BBA CORE design system rules for any Angular UI work (page, dialog,
 
 **Version 0.2.0**, published to the Design System artifact `https://claude.ai/artifact/1MN71kvvswYemNbDDnFNfa` (artifact version 8, 2026-11-09: 41 component cards and 44 showcase pages covering every module of the prototype's menu; version 11, 2026-12-01: the chart tokens and the decision for our own SVG charts, slice 11b; under review, not yet approved). The repository is the source of truth: `references/tokens.json` and the files in `references/` are the system written down; the artifact is generated from them (`scripts/export-design-system.py`) and is where the user reviews, comments and decides ("Polishing in Claude Design", below). Since 2026-11-14 the components the first slice needs are built in `web/projects/ui/` (the list is in `references/components.md`, "Built"); the rest of the catalogue is not. A component, variant or script named here that does not exist yet is the contract its first implementation must meet.
 
-Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Material + CDK with a custom Material 3 theme; `bba-` wrapper components; light and dark from day one. One visual language for one audience: accountants, buyers, treasurers and approvers of a Guatemalan company, dense by default, on desktops first. The chrome is tenant-neutral (ASTRA is the launch tenant, not the brand).
+Direction (ADR-0008, amended by ADR-0020 on 2026-12-07): the look of the prototype V136's shell (navy rail, pale-blue page, blue action, rounded cards), Arial 15 px; Angular Material + CDK with a custom Material 3 theme; `bba-` wrapper components; light and dark from day one. One visual language for one audience: accountants, buyers, treasurers and approvers of a Guatemalan company, dense by default, on desktops first. The chrome is tenant-neutral (ASTRA is the launch tenant, not the brand).
 
 ## Principles
 
@@ -18,7 +18,7 @@ Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Mat
 5. **Accessible by default.** WCAG 2.2 AA proven by `scripts/contrast-check.py`, keyboard reachable, one visible focus ring, translated names, status never by colour alone.
 6. **One density, no per-feature sizes.** Forms are comfortable, tables compact, both from the density variables; a feature never writes a height, a font size or a density.
 7. **Accounting semantics.** Amounts are integer cents shown tabular, right-aligned, es-GT, sign as text; debit and credit have their colours only in accounting views; a posted record is voided by reversal, never deleted (BR-JRN-005); segregation of duties is the API's and the UI explains a refusal from the error code.
-8. **One colour, one meaning.** Gold means "yours / here / chosen"; a status colour means the state of a thing; debit/credit mean the side of an amount; neutral means everything else. Never two meanings for one colour on one screen, never two tinted backgrounds on one card.
+8. **One colour, one meaning.** The action blue means "do this / here / chosen" (gold before ADR-0020); a status colour means the state of a thing; debit/credit mean the side of an amount; neutral means everything else. Never two meanings for one colour on one screen, never two tinted backgrounds on one card.
 
 ## Non-negotiable rules
 
@@ -33,7 +33,7 @@ Direction (ADR-0008): the prototype's original paper, navy and gold; Angular Mat
 - [ ] Fields use `bba-field` with a label (never a placeholder as label), the `required` validator, translated validation and API `fieldErrors[]` codes. Every submit handler starts with the in-flight guard.
 - [ ] No user-facing string from the backend: the API sends codes, the web translates (`backend/CLAUDE.md`, "Errors are codes, not text"). Every string is a translation key, Spanish first.
 - [ ] Tooltips use `bba-tooltip`, never `title=` or `matTooltip`; nothing essential lives only in a tooltip. Success feedback is `ToastService.success()`.
-- [ ] Text colours are `text-primary` / `text-secondary`; gold text is `accent-text`, never `accent`; `text-muted` only for icons, placeholders and disabled. Control boundaries use `border-control`.
+- [ ] Text colours are `text-primary` / `text-secondary`; action-blue text is `accent-text`, never `accent`; `text-muted` only for icons, placeholders and disabled. Control boundaries use `border-control`.
 - [ ] Only the CSS variables in the token inventory of `references/foundations.md` exist; no `var(--x, #fallback)`, no `--mat-sys-*`, no `!important`, no `::ng-deep`.
 - [ ] Media queries use the `bp.*` mixins and CDK `BreakpointObserver`, never literal widths.
 - [ ] Icons are Material Symbols Outlined through `mat-icon`, sized from `--icon-*`; a new name is added to the subset in `web/projects/web/src/index.html` (then `npm run icons:fetch`); icon-only controls carry a translated name.
@@ -66,7 +66,7 @@ Where things live in the Angular project: components in `web/projects/ui/src/lib
 - **Chart of accounts or dimensions** → `patterns.md` "Workspace": record card, `bba-tree-table`, `bba-filter-rail`.
 - **Show an amount** → `bba-amount` (`debit`/`credit` only in accounting views); a total is `text-primary`.
 - **Show a status** → `bba-status-tag` with its row in the tone table; words on a coloured card.
-- **Mark something as current or chosen** → the active nav item's gold rule; a selected row or node is `bg-selected` plus a non-colour cue. Never a left colour edge.
+- **Mark something as current or chosen** → the active nav item's gradient and dot; a selected row or node is `bg-selected` plus a non-colour cue. Never a left colour edge.
 - **A yes/no setting** → `bba-switch` with its state word; **pick several** → checkbox; **2–5 exclusive visible options** → radio group.
 - **Something needs a size** → a token; if none fits, the design is wrong, not the token list.
 - **Something failed** → load: `bba-error-state` with retry; in a form: `.form-error` inline; elsewhere: `ToastService.error`. A `412 VERSION_CONFLICT` reloads and asks (`dialogs.md`).
@@ -97,4 +97,4 @@ The artifact is the review surface; the repository stays the source.
 
 ## Not yet decided
 
-The questions of the current polish round: `artifact/open-questions.md`. Typeface (Inter, self-hosted) and icon set (Material Symbols Outlined) are decided (ADR-0008). Charts are decided (user, 2026-12-01; ADR-0008, "Amendment (2026-12-01)"): our own SVG components `bba-column-chart` and `bba-bar-chart` in `@bba/ui`, no library, with the chart tokens (`references/components.md`, "Charts"; `references/foundations.md`, "Chart colours").
+The questions of the current polish round: `artifact/open-questions.md`. Typeface (Arial, a system font, ADR-0020; Inter before it) and icon set (Material Symbols Outlined, ADR-0008) are decided. Charts are decided (user, 2026-12-01; ADR-0008, "Amendment (2026-12-01)"): our own SVG components `bba-column-chart` and `bba-bar-chart` in `@bba/ui`, no library, with the chart tokens (`references/components.md`, "Charts"; `references/foundations.md`, "Chart colours").

@@ -15,7 +15,7 @@
 
   @bottom-right {
     content: 'Página ' counter(page) ' / ' counter(pages);
-    font-family: Inter, sans-serif;
+    font-family: Arial, sans-serif;
     font-size: 9pt;
   }
 }

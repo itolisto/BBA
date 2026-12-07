@@ -6,7 +6,7 @@ The bar is AA everywhere: contrast, keyboard, focus, names, semantics. Ratios ar
 
 - Text ≥ 4.5:1; large text (≥ 24 px, or ≥ 18.66 px bold) ≥ 3:1; UI component boundaries, focus indicators and meaningful icons ≥ 3:1.
 - Verified pairs (both themes): `text-primary` and `text-secondary` on every `bg-*`; `accent-text` on every `bg-*` and on `bg-selected`; `debit`, `credit`, `success`, `danger`, `warning`, `info` on `bg-surface` and `bg-page`, and each status on its own `-bg` tint; `on-brand` on `brand`; `on-accent` on `accent`; `on-solid` on every filled status; `nav-text`, `nav-text-muted`, `nav-active-text` on their navigation grounds; `tooltip-text` on `tooltip-bg`; `focus-ring` (3:1) on `bg-page`, `bg-surface`, `bg-sunken`; `focus-ring-on-dark` on `nav-bg`; `border-control` (3:1) on `bg-surface` and `bg-page`; the chart colours on `bg-surface` (3:1 for the series and the diverging arms, 2:1 for the ordinal steps; "Charts", below).
-- **Fails as text, by design:** `text-muted` (icons, placeholders, disabled only), `accent` (gold fills and rules; text uses `accent-text`), `border` and `border-strong` (decorative hairlines, never the only edge of a control).
+- **Fails as text, by design:** `text-muted` (icons, placeholders, disabled only), `accent` (the action blue's fills, marks and focus; text uses `accent-text`), `border` and `border-strong` (decorative hairlines, never the only edge of a control).
 - Disabled is never opacity: `text-muted` on `bg-sunken` with the outline kept.
 - A new pair is added to `tokens.json` before the colours are combined on a screen; the script, not a reviewer's eye, says whether it passes.
 

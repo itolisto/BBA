@@ -28,7 +28,7 @@ Run `bash .claude/skills/design-system/scripts/design-audit.sh -v <changed paths
 - [ ] Only tokens from the inventory in `foundations.md`; no hex, `rgb()`, named colours, `var(--x, fallback)`, `--mat-sys-*`, `!important` (`foundations.md`).
 - [ ] No `px` in feature styles except 1 px and 2 px hairlines: text through `bba-text`, heights through the density variables, spacing through `--space-*`, corners through `--radius-*`, icons through `--icon-*`, layers through `--z-*`.
 - [ ] Text colours are `text-primary`/`text-secondary`; coloured text is `accent-text`, `debit`, `credit` or a status colour; `text-muted` never on text.
-- [ ] One colour, one meaning: gold only for "yours/here/chosen", status colour only for state, debit/credit only on amounts, one background per card (`foundations.md`).
+- [ ] One colour, one meaning: the action blue only for "do this/here/chosen", status colour only for state, debit/credit only on amounts, one background per card (`foundations.md`).
 - [ ] Amounts right-aligned, tabular, sign as text, totals in a `tfoot` (`foundations.md`, `components.md`).
 - [ ] Cards and the table surface have a hairline and no shadow at rest; nothing lifts on hover (`foundations.md`).
 - [ ] Checked in light and dark at 375, 768 and 1280 px (`responsive.md`).

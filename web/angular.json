@@ -56,11 +56,6 @@
                 "glob": "*.woff2",
                 "input": "projects/ui/fonts",
                 "output": "/fonts"
-              },
-              {
-                "glob": "inter-latin*-wght-normal.woff2",
-                "input": "node_modules/@fontsource-variable/inter/files",
-                "output": "/fonts"
               }
             ],
             "styles": ["projects/web/src/styles.scss"],

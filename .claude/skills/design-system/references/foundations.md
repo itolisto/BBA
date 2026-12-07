@@ -2,7 +2,7 @@
 
 Source of truth for every value: [`tokens.json`](tokens.json). This file explains what each token is for and the rules for using it; it does not repeat the values. A token change goes through `tokens.json` first, then `python3 -I .claude/skills/design-system/scripts/contrast-check.py` must pass and the inventory at the end of this file is regenerated (`--inventory`).
 
-Status: light values come from the prototype's original base block (`docs/prototype/…V52….html` L11-23); dark values and everything marked *Proposed* are new and are being decided on the Design System artifact (`SKILL.md`, "Polishing in Claude Design").
+Status: since ADR-0020 (2026-12-07) the light values are measured on the rendered look of the prototype V136's shell (each token's `prototype` field names the element); the dark values are ours (V136 has no dark mode). Before it, they came from the prototype's original paper/navy/gold base block (ADR-0008).
 
 ## Theming
 
@@ -21,13 +21,18 @@ Status: light values come from the prototype's original base block (`docs/protot
 | `text-muted` | Icons, placeholders, disabled text. Fails 4.5:1: never body text |
 | `border`, `border-strong` | Hairlines and card outlines (decorative) |
 | `border-control` | Boundary of inputs, selects, checkboxes, buttons (3:1) |
-| `brand`, `on-brand` | Primary button fill and its text; the navigation background in light |
-| `accent`, `accent-light`, `on-accent` | Gold fills, rules, selected-item borders; text placed on a gold fill |
-| `accent-text` | Gold-coloured **text** and links (AA); never `accent` for small text |
+| `brand`, `on-brand` | The navy of titles and chrome (page and card titles in light; a light blue in dark) |
+| `accent`, `accent-top`, `on-accent` | The action blue: the primary button is a gradient from `accent-top` to `accent` with `on-accent` text; selected marks and the focus ring |
+| `accent-light` | The light blue of small marks on the navy: the dot of the active navigation item |
+| `accent-text` | Action-blue **text** and links (AA); never `accent` for small text |
 | `debit`, `credit` | Amount columns and totals in accounting views |
 | `success`, `danger`, `warning`, `info` (+ `-bg` tint) | Status text/icons/borders, and their tinted backgrounds. `on-solid` is the text on a filled status colour |
 | `focus-ring`, `focus-ring-on-dark` | The one focus indicator (light surfaces; navigation) |
-| `nav-*` | Side navigation background, text, muted group labels, active item |
+| `nav-bg`, `nav-bg-end` | The rail's background: a vertical gradient from `nav-bg` to `nav-bg-end` |
+| `nav-text`, `nav-text-muted`, `nav-hover-bg` | Rail links, group labels and chevrons, the hovered or open group |
+| `nav-active-bg`, `nav-active-bg-end`, `nav-active-text` | The active link: a horizontal gradient and its text |
+| `table-head-bg`, `table-head-text` | The header row of a data table (navy, white text) |
+| `hero-start`, `hero-mid`, `hero-end`, `on-hero` | The home page's hero gradient (the three stops) and the text on it; the only hero |
 | `tooltip-bg`, `tooltip-text` | Inverted tooltip |
 | `chart-series-1`, `chart-series-2`, `chart-positive`, `chart-negative`, `chart-seq-1` … `chart-seq-5` | Data marks of `bba-column-chart` and `bba-bar-chart` only ("Chart colours", below); never text, never a status |
 
@@ -35,7 +40,7 @@ Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warni
 
 ### One colour, one meaning
 
-- **Gold (`accent*`) = "yours / here / chosen":** the active navigation item's rule, the page-title rule, the selected row or tree node (`bg-selected` plus a cue that is not colour), the `accent` button variant for the one primary action a gold screen needs. Never a status.
+- **The action blue (`accent*`) = "do this / here / chosen":** the primary button, a link, the active navigation item's dot, the selected row or tree node (`bg-selected` plus a cue that is not colour), the focus ring. Never a status. (Gold held this meaning before ADR-0020.)
 - **Status colour = the state of a thing**, through `bba-status-tag` in tables and lists; on a card that already carries a colour the state is written in words.
 - **Debit/credit colour = the side of an amount**, only in accounting views (`bba-amount`); a plain total is `text-primary`.
 - **A card has one background.** Never a tinted card plus a status tag plus a filled button.
@@ -44,11 +49,11 @@ Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warni
 
 - No hex, `rgb()` or named colours in feature styles (only `transparent`); no `var(--token, #fallback)`; for a tint of an arbitrary token use `color-mix(in srgb, var(--token) 12%, transparent)`.
 - Contrast is proven by the script, not by eye: every pair in `tokens.json` `pairs` is checked in both themes on every run; `--report` prints the ratios. A new text-on-surface combination is added to `pairs` before it is used.
-- Never a left colour edge on a card, row or menu item: the active item is marked by its gold rule under the label and `nav-active-bg`, a selection by `bg-selected`.
+- Never a left colour edge on a card, row or menu item: the active item is marked by the `nav-active-bg` gradient and its dot, a selection by `bg-selected`.
 
 ### Chart colours
 
-Added 2026-12-01 with slice 11b (ADR-0008, amendment of 2026-12-01). Charts follow the `dataviz` method: the form first, then each colour by its job. Gold, the status colours and debit/credit already have one meaning each and are never a series. The values are steps of the `dataviz` skill's documented palette (its `references/palette.md`), chosen for BBA's card surface (`bg-surface`, where every chart sits) and validated there.
+Added 2026-12-01 with slice 11b (ADR-0008, amendment of 2026-12-01). Charts follow the `dataviz` method: the form first, then each colour by its job. The action blue (`accent`; gold before ADR-0020), the status colours and debit/credit already have one meaning each and are never a series. The values are steps of the `dataviz` skill's documented palette (its `references/palette.md`), chosen for BBA's card surface (`bg-surface`, where every chart sits) and validated there.
 
 | Token | Job | Used for |
 |---|---|---|
@@ -68,23 +73,23 @@ Chart chrome reuses tokens: gridlines `border` (hairline), the axis and the zero
 | `positive`, `negative` (adjacent) | CVD 24.7, normal 33.6, all PASS | CVD 26.8, normal 31.8, all PASS |
 | `seq-1` … `seq-5`, `--ordinal` | monotone, every ΔL ≥ 0.06, light end 2.11:1, hue spread 3°: PASS | monotone, every ΔL ≥ 0.06, light end 2.04:1, hue spread 3°: PASS |
 
-Their distance from the colours that keep another meaning (normal-vision ΔE, the validator's measure): aqua is 15.4 / 16.2 from `success` and 15.2 / 18.8 from `accent` (light / dark); blue is 13.1 / 16.0 from `debit` and 14.8 / 16.6 from `info`; orange is 12.5 / 16.3 from `accent` and 19.6 / 13.9 from `danger`. The pairs under 15 never share a meaning on a screen: debit and credit are drawn only in accounting views, which have no chart; a status always carries its word (`bba-status-tag`); gold is a rule, a fill or a border, never a data mark. `contrast-check.py` holds each chart colour's pair on `bg-surface`: 3:1 for the series and the diverging arms (WCAG 1.4.11), 2:1 for the ordinal steps (the `dataviz` light-end floor; each value is also in the tooltip and the table view, and the agings' in their tiles).
+Their distance from the colours that keep another meaning (normal-vision ΔE, the validator's measure), as measured on 2026-12-01: aqua is 15.4 / 16.2 from `success`; blue is 13.1 / 16.0 from `debit` and 14.8 / 16.6 from `info`; orange is 19.6 / 13.9 from `danger` (light / dark). The pairs under 15 never share a meaning on a screen: debit and credit are drawn only in accounting views, which have no chart; a status always carries its word (`bba-status-tag`). **After ADR-0020 (2026-12-07):** the surfaces the colours were validated on are unchanged, so the table above still holds; the distances from `accent` in that measurement were taken against gold and no longer apply. The action blue (`#0756DA`) is now close to the chart blues (`#2A78D6`, `seq-3`): it was **not re-measured** (the validator was not available on 2026-12-07; re-run it with `accent` as a fourth colour before the charts are next changed). It is a button, a link, a mark or a focus ring, never a data mark, and a chart's blue never sits on a button, so the two do not share a screen role. `contrast-check.py` holds each chart colour's pair on `bg-surface`: 3:1 for the series and the diverging arms (WCAG 1.4.11), 2:1 for the ordinal steps (the `dataviz` light-end floor; each value is also in the tooltip and the table view, and the agings' in their tiles).
 
 ## Typography
 
-- One family, Inter, self-hosted (decided, ADR-0008; the prototype loads no web font and uses 19 stacks): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
-- Seven sizes, no others: caption, small, body (the default, dense ERP size), subheading, heading, title, display. Weights 400/500/600/700; 600 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
+- One family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
+- Eight sizes, no others: caption, small, table (a data table's cells), body (the default, 15 px), subheading, heading, title (the page's `h1`, 27 px), display. Arial has regular and bold only: the weights `medium` (400) and `semibold` (700) exist so features name an intent, and nothing relies on a weight the face lacks; 700 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
 - **Amounts:** `font-variant-numeric: tabular-nums`, right-aligned, never wrapped. One `formatMoney`/`formatQuantity` utility (es-GT, from integer cents and thousandths, ADR-0005) replaces the prototype's ~20 formatters. The sign is shown as text (a minus), never by colour alone.
 - Truncate single-line values with ellipsis and a `bba-tooltip` carrying the full value. Long free values (an email, a description) wrap with `overflow-wrap: anywhere` instead.
-- *Open question:* the scale is in `px` (the prototype's dense 14 px); whether to move to `rem` with a user text-size setting is decided on the artifact.
+- *Open question:* the scale is in `px`; whether to move to `rem` with a user text-size setting is decided on the artifact.
 
 ## Spacing, shape, elevation
 
 - Spacing: 4 px base, steps in `space`; no 7, 9, 11, 13, 15. Page content padding and side-navigation widths come from `layout`.
-- Radius: the original sharp character: `sm`/`md` for controls and cards, `lg` for dialogs, `full` for pills.
-- Elevation: `sm` (table surface), `md` (cards on hover, drawers), `lg` (menus, popovers), `xl` (dialogs). Elevate with `bg-surface` plus a shadow; do not rely on borders alone in dark. Cards at rest have a hairline (`border`) and no shadow.
+- Radius (ADR-0020, rounded like V136's shell): `button` for buttons, `control` for inputs and selects, `card` for cards and KPI tiles, `dialog` for dialogs, `hero` for the home hero, `nav` for rail items, `full` for pills. `sm`, `md` and `lg` stay for small marks (a checkbox, a tag, a table wrapper) until a component moves to a role radius.
+- Elevation: `sm` (table surface), `md` (drawers), `lg` (menus, popovers), `xl` (dialogs), and the V136 shadows: `card` (cards and KPI tiles at rest), `button` (the primary button), `hero`, `dialog`. Elevate with `bg-surface` plus a shadow; do not rely on borders alone in dark. A card at rest has a hairline (`border`) and the `card` shadow.
 
 ## Density
 
@@ -132,6 +137,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --accent
 --accent-light
 --accent-text
+--accent-top
 --bg-page
 --bg-selected
 --bg-sunken
@@ -168,11 +174,15 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --font-size-heading
 --font-size-small
 --font-size-subheading
+--font-size-table
 --font-size-title
 --font-weight-bold
 --font-weight-medium
 --font-weight-regular
 --font-weight-semibold
+--hero-end
+--hero-mid
+--hero-start
 --icon-2xl
 --icon-lg
 --icon-md
@@ -190,19 +200,33 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --motion-fast
 --motion-slow
 --nav-active-bg
+--nav-active-bg-end
 --nav-active-text
 --nav-bg
+--nav-bg-end
+--nav-hover-bg
 --nav-text
 --nav-text-muted
 --on-accent
 --on-brand
+--on-hero
 --on-solid
+--radius-button
+--radius-card
+--radius-control
+--radius-dialog
 --radius-full
+--radius-hero
 --radius-lg
 --radius-md
+--radius-nav
 --radius-sm
 --row-height
 --row-height-comfortable
+--shadow-button
+--shadow-card
+--shadow-dialog
+--shadow-hero
 --shadow-lg
 --shadow-md
 --shadow-sm
@@ -221,6 +245,8 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --space-8
 --success
 --success-bg
+--table-head-bg
+--table-head-text
 --text-muted
 --text-primary
 --text-secondary
