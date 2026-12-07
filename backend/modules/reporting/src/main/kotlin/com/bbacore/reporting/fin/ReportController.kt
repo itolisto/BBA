@@ -34,6 +34,7 @@ import java.util.UUID
 internal class ReportController(
     private val statements: StatementService,
     private val books: BookService,
+    private val ledgerBook: GeneralLedgerBookService,
     private val exports: ReportExports,
 ) {
     // ---- UC-FIN-001 -------------------------------------------------------------------------------------------------
@@ -140,6 +141,58 @@ internal class ReportController(
         val query = Query(request, ACCOUNT_ID, FROM, TO)
         val (from, to) = query.dates(oneYear = true)
         return exports.generalLedger(query.accountId(), from, to, session).toResponse("libro-mayor-$from-$to.csv")
+    }
+
+    // ---- UC-FIN-010 -------------------------------------------------------------------------------------------------
+
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/general-ledger-book", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getGeneralLedgerBook", summary = "UC-FIN-010: General ledger of every account or a range of codes")
+    @Parameter(name = FROM, `in` = ParameterIn.QUERY, required = true, schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = TO,
+        `in` = ParameterIn.QUERY,
+        required = true,
+        description = "Same year as `from`",
+        schema = Schema(type = "string", format = "date"),
+    )
+    @Parameter(
+        name = ACCOUNT_FROM,
+        `in` = ParameterIn.QUERY,
+        description = "The first account code of the range",
+        schema = Schema(type = "string", pattern = "^[0-9]{1,9}$"),
+    )
+    @Parameter(
+        name = ACCOUNT_TO,
+        `in` = ParameterIn.QUERY,
+        description = "The last account code of the range; a grouping code takes its descendants",
+        schema = Schema(type = "string", pattern = "^[0-9]{1,9}$"),
+    )
+    @Parameter(name = CURSOR, `in` = ParameterIn.QUERY, schema = Schema(type = "string"))
+    @Parameter(
+        name = SIZE,
+        `in` = ParameterIn.QUERY,
+        description = "Lines of the page; an account with only its opening counts as one",
+        schema = Schema(type = "integer", minimum = "1", maximum = "200", defaultValue = "100"),
+    )
+    fun generalLedgerBook(request: HttpServletRequest): GeneralLedgerBookResponse {
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO, CURSOR, SIZE)
+        val (from, to) = query.dates(oneYear = true)
+        val (accountFrom, accountTo) = query.codes()
+        return ledgerBook.page(from, to, accountFrom, accountTo, query.one(CURSOR), query.size(LEDGER_PAGE))
+    }
+
+    @Hidden
+    @RequiresPermission(RepPermissions.REPORT_READ)
+    @GetMapping("/general-ledger-book", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun generalLedgerBookCsv(
+        request: HttpServletRequest,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val query = Query(request, FROM, TO, ACCOUNT_FROM, ACCOUNT_TO)
+        val (from, to) = query.dates(oneYear = true)
+        val (accountFrom, accountTo) = query.codes()
+        return exports.generalLedgerBook(from, to, accountFrom, accountTo, session).toResponse("mayor-general-$from-$to.csv")
     }
 
     // ---- UC-FIN-004..006 --------------------------------------------------------------------------------------------
@@ -329,6 +382,21 @@ internal class ReportController(
 
         fun accountId(): UUID = JsonBody.parseUuid(required(ACCOUNT_ID)) ?: throw invalid(ACCOUNT_ID)
 
+        /**
+         * `accountFrom` and `accountTo` of a range of codes (BR-FIN-011), each optional; `accountFrom` above `accountTo` is refused
+         * unless it lies under it (`111020101` to `111`).
+         */
+        fun codes(): Pair<String?, String?> {
+            val accountFrom = code(ACCOUNT_FROM)
+            val accountTo = code(ACCOUNT_TO)
+            if (accountFrom != null && accountTo != null && accountFrom > accountTo && !accountFrom.startsWith(accountTo)) {
+                throw invalid(ACCOUNT_FROM)
+            }
+            return accountFrom to accountTo
+        }
+
+        private fun code(name: String): String? = one(name)?.also { if (!CODE.matches(it)) throw invalid(name) }
+
         private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
     }
 
@@ -343,11 +411,14 @@ internal class ReportController(
         const val CURSOR = "cursor"
         const val SIZE = "size"
         const val ACCOUNT_ID = "accountId"
+        const val ACCOUNT_FROM = "accountFrom"
+        const val ACCOUNT_TO = "accountTo"
         const val JOURNAL_PAGE = 50
         const val LEDGER_PAGE = 100
         const val MAX_SIZE = 200
         const val MAX_DAYS = 366L
         val MONTH = Regex("^\\d{4}-\\d{2}$")
         val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+        val CODE = Regex("^[0-9]{1,9}$")
     }
 }

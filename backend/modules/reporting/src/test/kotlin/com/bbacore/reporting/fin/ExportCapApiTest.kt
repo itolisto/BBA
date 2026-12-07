@@ -77,4 +77,21 @@ class ExportCapApiTest : ReportApiTest() {
         // Another account of the same range, under the limit, downloads.
         w.csv("general-ledger", "accountId" to w.id(SUPPLIERS).toString(), *march)
     }
+
+    @Test
+    fun `TC-FIN-010-08 the general ledger book's CSV has the same limit`() {
+        val w = World()
+        repeat(3) { w.post("2026-03-1$it", CASH, SALES, 1_000) }
+
+        // Six lines on two accounts: over the four allowed.
+        w.client
+            .getWith("/api/v1/reports/general-ledger-book", csv, *march)
+            .expectError(422, "FIN_EXPORT_TOO_LARGE")
+            .andExpect(jsonPath("$.params.max").value(4))
+
+        assertTrue(w.exports().isEmpty())
+        // A range of codes under the limit downloads.
+        w.csv("general-ledger-book", *march, "accountTo" to "1")
+        assertEquals(1, w.exports().size)
+    }
 }

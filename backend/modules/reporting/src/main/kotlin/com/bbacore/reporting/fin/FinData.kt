@@ -170,6 +170,7 @@ internal class FinData(
         from: LocalDate,
         to: LocalDate,
     ): List<PostingBalance> {
+        require(from.year == to.year && !from.isAfter(to)) { "dates of one fiscal year, in order" }
         val fromMonth = YearMonth.from(from)
         val toMonth = YearMonth.from(to)
         val wholeFrom = if (from.dayOfMonth == 1) fromMonth.monthValue else fromMonth.monthValue + 1

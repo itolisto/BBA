@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
@@ -510,14 +511,18 @@ class ReportPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var statements: StatementService
 
+    @Autowired private lateinit var ledgerBook: GeneralLedgerBookService
+
     /**
      * Slice 18a (UseCase-FIN.md, "Entities"): the trial balance on any dates and the statements' comparative, on the busy tenant of
      * the first test with its heavy day. The stored part of `FinData.balancesBetween`, each cut month's lines (both ends cut, the
      * worst case: two months read from the lines, one of them the heavy day's), and the line counts of a comparative; the whole
-     * requests timed. Written to `build/fin-18a-plans.txt`.
+     * requests timed; and the general ledger of every account (UC-FIN-010): its pages' lines, from the start, in the middle of the
+     * year, inside the heavy day and over every other account at once, its stored line counts, and its pages timed. Written to
+     * `build/fin-18a-plans.txt`.
      */
     @Test
-    fun `the trial balance on any dates and the comparatives at three years of a busy tenant`() {
+    fun `the trial balance on any dates, the comparatives and the general ledger of every account at three years of a busy tenant`() {
         val busy = TestTenants.create()
         val accounts = LedgerSeed.volume(busy, YEARS, PER_YEAR, COMMON)
         LedgerSeed.heavyDay(busy, HEAVY_DAY, HEAVY, HEAVY_FIRST, debit = accounts.rare, credit = accounts.sometimes)
@@ -604,10 +609,79 @@ class ReportPlanTest : AbstractApiTest() {
                         statements.balanceSheet(java.time.YearMonth.parse("2026-11"), 6, java.time.YearMonth.parse("2025-12"))
                     },
             )
+        // UC-FIN-010, the general ledger of every account: the page's lines, one range of the index per account from its key.
+        val seq = { number: String ->
+            TestTenants.query(busy, "SELECT posting_seq FROM journal_entry WHERE number = ?", number).single()["posting_seq"] as Long
+        }
+        val bookFrom = LocalDate.parse("2026-01-01")
+        val bookTo = LocalDate.parse("2026-12-31")
+
+        fun bookLines(
+            title: String,
+            accounts: List<UUID>,
+            limit: Int,
+            after: Triple<LocalDate, Long, Int>?,
+        ) = plan(
+            busy,
+            "UC-FIN-010, $title",
+            GeneralLedgerBookService.LINES_SQL,
+            report,
+            "from" to bookFrom,
+            "to" to bookTo,
+            "accounts" to SqlArrayValue("uuid", *accounts.toTypedArray()),
+            "limits" to SqlArrayValue("int4", *accounts.map { limit + 1 }.toTypedArray()),
+            "afterDates" to SqlArrayValue("text", *accounts.map { (after?.first ?: bookFrom.minusDays(1)).toString() }.toTypedArray()),
+            "afterSeqs" to SqlArrayValue("int8", *accounts.map { after?.second ?: 0L }.toTypedArray()),
+            "afterLines" to SqlArrayValue("int4", *accounts.map { after?.third ?: 0 }.toTypedArray()),
+        )
+        val bookPages =
+            listOf(
+                bookLines("the first page of the account on every entry", listOf(accounts.frequent), 100, null),
+                bookLines(
+                    "a page in the middle of the year of the account on every entry",
+                    listOf(accounts.frequent),
+                    100,
+                    Triple(LocalDate.parse("2026-07-01"), seq("DI-2026-300000"), 2),
+                ),
+                bookLines(
+                    "a page inside the day of $HEAVY lines",
+                    listOf(accounts.rare),
+                    100,
+                    Triple(LocalDate.parse(HEAVY_DAY), seq("DI-2026-${HEAVY_FIRST + HEAVY / 2}"), 1),
+                ),
+                bookLines("a page of every other account, 2 lines each", accounts.posting - accounts.frequent, 2, null),
+            )
+        val bookCounts =
+            plan(
+                busy,
+                "UC-FIN-010, the stored line counts of the year's months",
+                GeneralLedgerBookService.LINE_COUNTS_SQL,
+                report,
+                "year" to 2026,
+                "fromMonth" to 1,
+                "toMonth" to 12,
+            )
+        var firstPage: GeneralLedgerBookResponse? = null
+        val bookRequests =
+            listOf(
+                "UC-FIN-010, the year's first page (100 lines)" to
+                    timed(busy) { ledgerBook.page(bookFrom, bookTo, null, null, null, 100).also { firstPage = it } },
+                "UC-FIN-010, the year's second page (the first account goes on)" to
+                    timed(busy) { ledgerBook.page(bookFrom, bookTo, null, null, firstPage!!.page.nextCursor, 100) },
+                "UC-FIN-010, the first page from 10 March to 20 September (two cut months)" to
+                    timed(busy) { ledgerBook.page(from, to, null, null, null, 100) },
+            )
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
-        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        (requests + bookRequests).forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         File("build").mkdirs()
         File("build/fin-18a-plans.txt").writeText(report.toString())
+
+        for (page in bookPages) {
+            assertTrue(page.contains("journal_entry_line_account_book_idx") && !page.contains("Seq Scan on journal_entry_line"), page)
+            assertTrue(ms(page) < PAGE_BUDGET_MS, page)
+        }
+        assertTrue(ms(bookCounts) < PAGE_BUDGET_MS, bookCounts)
+        bookRequests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
 
         assertTrue(ms(stored) < BUDGET_MS && !stored.contains("Seq Scan on journal"), stored)
         for (lines in cutMonths) {

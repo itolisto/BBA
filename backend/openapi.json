@@ -4463,6 +4463,35 @@
         },
         "type" : "object"
       },
+      "GeneralLedgerBookResponse" : {
+        "properties" : {
+          "accountFrom" : {
+            "type" : [ "string", "null" ]
+          },
+          "accountTo" : {
+            "type" : [ "string", "null" ]
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerBlock"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "items", "page", "to" ],
+        "type" : "object"
+      },
       "GeneralLedgerResponse" : {
         "properties" : {
           "account" : {
@@ -5270,6 +5299,54 @@
       },
       "LedgerAccountRef" : {
         "description" : "The ledger account a bank account books on",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "status" ],
+        "type" : "object"
+      },
+      "LedgerBlock" : {
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/LedgerBookAccount"
+          },
+          "continued" : {
+            "type" : "boolean"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerLine"
+            },
+            "type" : "array"
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totals" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LedgerTotals"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "account", "continued", "lines", "opening" ],
+        "type" : "object"
+      },
+      "LedgerBookAccount" : {
         "properties" : {
           "code" : {
             "type" : "string"
@@ -18493,6 +18570,75 @@
           }
         },
         "summary" : "UC-FIN-003: General ledger of an account",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/general-ledger-book" : {
+      "get" : {
+        "operationId" : "getGeneralLedgerBook",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Same year as `from`",
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The first account code of the range",
+          "in" : "query",
+          "name" : "accountFrom",
+          "schema" : {
+            "pattern" : "^[0-9]{1,9}$",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The last account code of the range; a grouping code takes its descendants",
+          "in" : "query",
+          "name" : "accountTo",
+          "schema" : {
+            "pattern" : "^[0-9]{1,9}$",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Lines of the page; an account with only its opening counts as one",
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 100,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GeneralLedgerBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-010: General ledger of every account or a range of codes",
         "tags" : [ "FIN" ]
       }
     },

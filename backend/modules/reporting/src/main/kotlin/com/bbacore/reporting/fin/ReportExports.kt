@@ -21,6 +21,7 @@ import java.util.UUID
 internal class ReportExports(
     private val statements: StatementService,
     private val books: BookService,
+    private val ledgerBook: GeneralLedgerBookService,
     private val audit: AuditWriter,
 ) {
     @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -121,6 +122,37 @@ internal class ReportExports(
         report.items.forEach { csv.row(it.date.toString(), it.number, it.description, m(it.debit), m(it.credit), m(it.balance)) }
         csv.row(to.toString(), "", "Totales", m(report.totals.debit), m(report.totals.credit), m(report.totals.closing))
         exported("general-ledger", session, "accountId" to accountId.toString(), "from" to from.toString(), "to" to to.toString())
+        return csv
+    }
+
+    /** UC-FIN-010 A4: account by account, its opening row, its lines with their balance and its totals row. */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    fun generalLedgerBook(
+        from: LocalDate,
+        to: LocalDate,
+        accountFrom: String?,
+        accountTo: String?,
+        session: CurrentSession,
+    ): Csv {
+        val csv = Csv().row("Código", "Cuenta", "Fecha", "Partida", "Descripción", "Debe", "Haber", "Saldo")
+        ledgerBook.all(from, to, accountFrom, accountTo).forEach { block ->
+            val account = block.account
+            csv.row(account.code, account.name, from.toString(), "", "Saldo anterior", m(0), m(0), m(block.opening))
+            block.lines.forEach {
+                csv.row(account.code, account.name, it.date.toString(), it.number, it.description, m(it.debit), m(it.credit), m(it.balance))
+            }
+            block.totals?.let {
+                csv.row(account.code, account.name, to.toString(), "", "Totales", m(it.debit), m(it.credit), m(it.closing))
+            }
+        }
+        exported(
+            "general-ledger-book",
+            session,
+            "from" to from.toString(),
+            "to" to to.toString(),
+            "accountFrom" to accountFrom,
+            "accountTo" to accountTo,
+        )
         return csv
     }
 
