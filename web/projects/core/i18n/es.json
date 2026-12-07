@@ -2,6 +2,8 @@
   "core": {
     "errors": {
       "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
+      "AST_ASSET_STATUS_INVALID": "El activo está anulado: ya no se puede modificar.",
+      "AST_DIMENSION_REQUIRED": "La cuenta de depreciación de la clase exige una dimensión que el activo no tiene.",
       "AUD_EXPORT_TOO_LARGE": "Más de {{max}} eventos: acorte las fechas o filtre más.",
       "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
       "AUTH_COSIGN_LOCKED": "Demasiados intentos de autorización. Intente de nuevo en {{minutes}} minutos.",

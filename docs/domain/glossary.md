@@ -148,7 +148,20 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Departamento | `department` | One of Guatemala's 22 departments, an attribute of a branch (BR-ORG-001); values the prototype's three-letter codes `GUA` … `PET` (`DEPTS` L3545, listed in `UseCase-DIM.md`, "Entities"), named by the web |
 | Estructura organizacional | `organization` | The read-only overview of regions and branches, first tab of the dimensions screen (UC-DIM-001) |
 | Dimensiones por defecto (de una cuenta) | `defaultCostCenter` / `defaultBusinessLine` / `defaultProject` | Prefill a new line on the account (BR-DIM-002, UC-COA-004) |
-| Activo fijo | `fixedAsset` | |
+| Activo fijo | `fixedAsset`, table `fixed_asset` | A unit of property, plant or equipment the company owns and depreciates (UC-AST). Code `AF-YYYY-NNNNNN` (BR-NUM-002); `origin` `CARGA_INICIAL` ("Carga inicial") or, from slice 19a stage 2, `FACTURA` ("Factura de compra"); `status` `ACTIVO` ("Activo"), `ANULADO` ("Anulado") and, from stage 2, `PENDIENTE` ("Por completar") |
+| Clase de activo | `fixedAssetClass`, table `fixed_asset_class` | The group that sets an asset's annual depreciation rate (`rateBp`, basis points: 3333 is 33.33 %) and its three accounts: `assetAccount` "Cuenta de activo", `accumulatedAccount` "Depreciación acumulada", `expenseAccount` "Gasto por depreciación" (BR-AST-001) |
+| Tasa anual de depreciación | `rateBp` | Basis points of the cost depreciated in a year (BR-AST-002); an asset's own rate never above its class's (provisional a-76) |
+| Depreciación acumulada | `accumulated` (`openingAccumulated` for an opening asset's) | What has been depreciated of an asset's cost: the opening amount loaded with it plus its live monthly depreciation |
+| Valor en libros | `bookValue` | Cost less accumulated depreciation (BR-AST-012); "Valor neto en libros" on the book |
+| Carga inicial (de activos) | `openingLoad`; origin `CARGA_INICIAL` | The assets the company owned before it starts on the system, loaded from a CSV with their accumulated depreciation and no entry (BR-AST-008) |
+| Depreciado hasta | `depreciatedThrough` | The last month an opening asset's loaded accumulated depreciation covers (`YYYY-MM`); its next month is the first the system depreciates |
+| Mes de inicio (de la depreciación) | `startMonth` | The month an asset starts being used and depreciated (`YYYY-MM`, provisional a-68 c: full months, no proration) |
+| Primer mes (por depreciar) | `firstMonth` | The month after `depreciatedThrough`, or the start month: the first month the system depreciates an asset |
+| Custodio | `custodian` | The person who holds an asset (free text) |
+| Código anterior (de un activo) | `previousCode` | The code the company gave an opening asset before the system, kept for reference |
+| Activo por completar | status `PENDIENTE` | An asset created from a supplier invoice's `ACTIVO_FIJO` line, waiting for its class, location and start month (BR-AST-005, slice 19a stage 2) |
+| Existencias por ubicación | `location` (sort) | The asset list ordered by branch, then cost centre (UC-AST-002) |
+| Libro de activos fijos | `fixedAssetBook` | Each asset's cost, accumulated depreciation and book value at a date, and per class the ledger's balances beside them (UC-AST-010, BR-AST-012) |
 | Nómina | `payroll` | |
 | Tipo de cambio | `exchangeRate` | Banguat |
 | Bitácora | `auditLog` | Table `audit_event` (ADR-0010) |

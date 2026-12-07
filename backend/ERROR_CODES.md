@@ -48,6 +48,14 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `AUD_EXPORT_TOO_LARGE` | 422 | More events match the export's filters than one file holds; narrow the dates or filter | `max` (the bound, `bba.audit.csv-max-events`) | BR-AUD-004 | UC-AUD-003 |
+### AST
+
+The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-07); the depreciation's codes come with its stage.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `AST_ASSET_STATUS_INVALID` | 409 | The asset's status does not allow the change: an `ANULADO` asset never changes again | `status` | BR-AST-008 | UC-AST-005 |
+| `AST_DIMENSION_REQUIRED` | 422 | The class's expense account requires a dimension the asset does not carry, so its depreciation could not post | `dimension` (`BUSINESS_LINE`, `PROJECT`), `index` (the row, opening load only) | BR-AST-006, BR-AST-008, BR-JRN-013 | UC-AST-005, UC-AST-006 |
 
 ### AUTH
 

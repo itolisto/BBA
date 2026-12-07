@@ -1,0 +1,40 @@
+package com.bbacore.assets.ast
+
+import com.bbacore.kernel.ErrorCode
+import com.bbacore.kernel.PermissionCode
+import com.bbacore.platform.api.security.PermissionCatalog
+import org.springframework.stereotype.Component
+
+/** Registry: ERROR_CODES.md, "AST". */
+internal enum class AstErrorCode(
+    override val httpStatus: Int,
+) : ErrorCode {
+    /** BR-AST-008: the asset's status does not allow the change (an `ANULADO` asset never changes); `params.status`. */
+    AST_ASSET_STATUS_INVALID(409),
+
+    /** BR-AST-006: the class's expense account requires a dimension the asset lacks; `params.dimension`, `params.index` (a load). */
+    AST_DIMENSION_REQUIRED(422),
+    ;
+
+    override val code: String get() = name
+}
+
+/** Registry: PERMISSIONS.md, "AST". [AstPermissions] holds the same codes as constants, which is what `@RequiresPermission` takes. */
+internal enum class AstPermission(
+    override val code: String,
+) : PermissionCode {
+    FIXED_ASSET_IMPORT(AstPermissions.FIXED_ASSET_IMPORT),
+    FIXED_ASSET_READ(AstPermissions.FIXED_ASSET_READ),
+    FIXED_ASSET_UPDATE(AstPermissions.FIXED_ASSET_UPDATE),
+}
+
+internal object AstPermissions {
+    const val FIXED_ASSET_IMPORT = "fixed_asset.import"
+    const val FIXED_ASSET_READ = "fixed_asset.read"
+    const val FIXED_ASSET_UPDATE = "fixed_asset.update"
+}
+
+@Component
+internal class AstPermissionCatalog : PermissionCatalog {
+    override val permissions = AstPermission.entries
+}

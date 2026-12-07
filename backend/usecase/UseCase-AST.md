@@ -1,0 +1,794 @@
+# UseCase-AST
+
+## Module Overview
+
+The company's fixed assets: the classes that set each asset's rate and accounts, the register of assets with their location, the opening load of the assets owned before the company starts on the system, and the asset book at a date against the ledger. Backend module `assets` (package `assets.ast`); web area `assets` (`web/CLAUDE.md`, "Workspace layout"), menu group "Activos fijos".
+
+Written 2026-12-07 from the slice 19 list approved by the user the same day (`~/.claude/plans/v136-parity/lists/19.md`, with the answers of plan §5f: decision 2 **no**, the class accounts stay open to other postings and the book's agreement stays a report; decision 3, the depreciation entry type DEP; decision 5, the per-class difference shown, not blocking; decision 8, the permissions; decision 9, a mistaken opening asset set `ANULADO`). Driving answers: c-118 b (a person generates the month's depreciation), c-119 b (one pending asset per unit of an invoice's asset line), c-120 a (the opening load without an entry; the book must agree with the opening balances), a-20 (no capitalisation threshold), a-21 a (no residual value). **Provisional until the accountant answers:** a-68 c (depreciation from the start month, full months, no proration), a-69 a (the nine V41 classes at the law's maximum rates, BR-AST-001) and a-76 (an opening asset keeps its own rate, at most its class's: BR-AST-002).
+
+Slice 19a is built in stages. **Written here:** stage 1 (the classes, the register, an asset's page and its change: UC-AST-001, 002, 003, 005) and stage 3 (the opening load UC-AST-006 and the book UC-AST-010), with their web in stage 6; what is built so far is in "Implementation Status". Not written yet, with where each belongs:
+
+- UC-AST-004, an asset from a supplier invoice's `ACTIVO_FIJO` line and its completion (BR-AST-005, BR-AST-007, BR-AST-013; UC-PAY-003/004 and UC-PUR-003/004 revised): stage 2, after slice 12c rewrites the invoice lines. It adds the invoice columns, the origin `FACTURA`, the status `PENDIENTE` (the tab "Por completar"), the `invoiceId` filter of UC-AST-002 and the origin invoice on UC-AST-003.
+- UC-AST-007..009, the monthly depreciation (generate, list, void; BR-AST-009, BR-AST-011): stage 4, after slice 12e. It fills UC-AST-003's `depreciation` and UC-AST-010's accumulated depreciation, and freezes an asset's class, start month, cost, rate, opening amounts, branch and cost centre from its first live depreciation (BR-AST-006; UC-AST-005 then answers `AST_ASSET_DEPRECIATED`).
+- The close check of BR-AST-010: stage 5, after slice 13a.
+- Transfers and write-offs (slice 19b) and the sale of an asset (slice 19c): their own lists.
+
+## Entities
+
+| Table | Scope | Holds |
+|---|---|---|
+| `fixed_asset_class` | tenant, RLS (owner `assets`) | `code`, `name`, `rate_bp` (basis points), `asset_account_id`, `accumulated_account_id`, `expense_account_id`, `active`; seeded per company (`db/seeds/130_demo_fixed_asset_classes.sql`), read-only for the application (BR-AST-001: a change is a migration until a-69) |
+| `fixed_asset` | tenant, RLS (owner `assets`) | `code` (`AF-YYYY-NNNNNN`, BR-NUM-002), `previous_code`, `description`, `serial`, `custodian`, `origin` (`CARGA_INICIAL`), `reference`, `acquisition_date`, `cost` (cents above 0), `asset_account_id` (its class's), `class_id`, `rate_bp` (its own, at most its class's), `branch_id`, `cost_center_id`, `business_line_id` (optional), `start_month`, `opening_accumulated` (0 to the cost), `depreciated_through`, `status` (`ACTIVO`, `ANULADO`), `void_reason`, `voided_at`, `voided_by` |
+
+Migration `V20261207230000__ast_fixed_asset` (header: what stages 2 and 4 add). The database refuses what the rules refuse whoever writes: a class names three active posting accounts and no two classes share an asset account (BR-AST-001); an `ACTIVO` asset sits on its class's asset account at a rate above 0 and at most its class's (BR-AST-006, BR-AST-002); the opening amounts are consistent (BR-AST-008); `ACTIVO` becomes `ANULADO` and nothing else, and an `ANULADO` asset never changes; an `ACTIVO` asset's branch and cost centre never change (a move is 19b's transfer; the application holds no grant on them). Nothing is deleted.
+
+Months (`start_month`, `depreciated_through`) are stored as the first day of their month and travel as `YYYY-MM`. An asset's **first month** is the month after `depreciated_through`, else its start month: the first month the system depreciates. An asset is **fully depreciated** when its accumulated depreciation equals its cost.
+
+Read from lower modules: `ledger.api.Accounts` (the classes' accounts and the dimensions an expense account requires, BR-JRN-013), `ledger.api.Postings.checkPeriod` (an opening asset's first month open, BR-AST-008), `ledger.api.AccountLines.balance` (the book's ledger balances, BR-AST-012), `org.api.Dimensions` (branch, cost centre and business line by code or id), `numbering.api.NumberSequences` (the AF code, stage 3), `audit.api.AuditWriter` and `ActorDirectory`. `assets` depends on `kernel`, `platform`, `audit`, `org`, `numbering` (the 19 list's decision 4, added to `backend/CLAUDE.md`'s table) and `ledger`; `purchasing` joins with stage 2.
+
+**Volume.** A company holds hundreds of assets, a few thousand at most (ASTRA's vehicles, radios, computers and furniture), so the lists are offset-paged or unpaged and counted with `COUNT` over `fixed_asset_class_idx` and the tenant's rows; no stored counter. UC-AST-002's total is an unbounded `COUNT` (not db/CLAUDE.md's bounded 1,000+ count) and its `location` sort is done in memory after the joins: both are cheap at that size, measured by no plan test; a company past about 5 000 assets revisits them (db-reviewer 2026-12-07, W5 and N1).
+
+**Lock order.** A write of an asset takes the asset `FOR NO KEY UPDATE`, then the dimension values it names `FOR SHARE`, then the period of its first month (`Postings.checkPeriod`, shared) and last the AF counter (UC-AST-006). The depreciation of stage 4 and the close check of stage 5 keep this order (assets before periods), so a run and a change never wait on each other in a cycle (db-reviewer 2026-12-07, N5).
+
+## Actors
+
+| Actor | Description |
+|---|---|
+| Asset reader | A user whose profile grants `fixed_asset.read` (`ADMIN`, `CONTADOR`, `FIN_GER`, `LOG_GER`, `AUDITOR`) |
+| Accountant | A user whose profile also grants `fixed_asset.update` and `fixed_asset.import` (`ADMIN`, `CONTADOR`) |
+
+## Prototype parity
+
+From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V136.html`, made by the `prototype-scout` agent on 2026-12-07; the menu `MENU22` L6803-6812; `VISTAS.activos` and `VISTAS.libroActivos` resolve to `assetView` L4236 and `assetBookView` L4239 through L4292). The prototype's `controlAssetView` (L3522), `controlAssetBook` (L3529), `controlAssetDetail` (L3528), `controlRunDepreciation` (L3527) and the `assetAdd` form (L3758) are reached by no visible control in V136: listed where they show what a screen once did. Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
+
+### Menu (MENU22 L6812)
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Group "Activos Fijos", "Control patrimonial" | menu group "Activos fijos" | same |
+| "Maestro de activos fijos" (`activos`) | UC-AST-002, UC-AST-001 | same |
+| "Existencias por ubicación" (`existenciasAF63`) | UC-AST-002 (sort `location`) | same |
+| "Libro de Activos Fijos" (`libroActivos`) | UC-AST-010 | same |
+| "Traslados de activos fijos" (L13490, no menu entry, "Proceso pendiente de configuración") | none | deferred: UC-AST (slice 19b, transfers and write-offs) |
+
+### Maestro de activos fijos (`assetView` L4236-4237)
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Activos Fijos", subtitle on the bien, its invoice, capitalised cost, depreciation and book value | page "Maestro de activos fijos" | same |
+| Button "Libro de Activos Fijos" | UC-AST-010 from the master | same |
+| Card "Parámetros de depreciación": columns "Clase de activo", "Tasa anual"; note that the rates are editable system parameters to validate with the accounting and tax policy | UC-AST-001, a panel of the master with the class's three accounts | same; deliberate: read-only until a-69 (BR-AST-001), the note says so |
+| Column "Código" | `code` | same; deliberate: `AF-YYYY-NNNNNN` from a counter (BR-NUM-002), never typed nor a count + 1 (L6223, L6496) |
+| Column "Activo" with the branch below | `description`, `branch` | same |
+| Column "Factura / proveedor" | none | deferred: UC-AST (stage 2: the origin invoice of an invoice asset); an opening asset shows its `reference` |
+| Column "Clase" | `class` | same |
+| Columns "Factura c/IVA", "Base sugerida" | none | deferred: UC-AST (stage 2, on the invoice asset's page) |
+| Column "Capitalizado" | `cost` | same |
+| Columns "Dep. acumulada", "Valor libros" | `accumulated`, `bookValue` | same; deliberate: computed from the opening amount and the live depreciation, never stored (V136 never updates them, L4664) |
+| Column "Partida AF" (the asset's entry and its depreciation entry) | none | deliberate: an opening asset posts no entry (c-120 a); an invoice asset's entry is its invoice's (stage 2); the depreciation's entries are listed per month on the asset's page (stage 4) |
+| No filter, status, per-row action, totals or export | UC-AST-002's filters, status and paging; the asset's page (UC-AST-003) | deliberate: a register of hundreds of assets needs search; `ANULADO` assets are told apart (BR-AST-008) |
+| "Nuevo activo fijo" (`assetAdd` L3758: typed code, invoice picker, cost, start date, class tiles, rate, life, account, branch, cost centre; messages "Código, descripción, factura y costo capitalizado son obligatorios.", "El código del activo ya existe."; log `ACTIVO_ALTA`) | none | deliberate: an asset enters only from an invoice line or the opening load (BR-AST-004 superseded by BR-AST-005 and BR-AST-008; c-119 b, c-120 a); a donated or self-built asset waits for a later use case |
+| Rate typed per asset (`afRate`, `Number(...)\|\|0`, not range-checked) | UC-AST-006 `rateBp`, UC-AST-005 | deliberate: an opening asset's own rate above 0 and at most its class's (BR-AST-002, provisional a-76); a 0 rate never silently stops the depreciation |
+| "Vida útil referencial (meses)" (`afLife`, unused by the calculation) | none | deliberate: not ported (the 19 list's parity notes) |
+| Class fallback FURN / LAND at 0 % (`controlInit` L3395-3402) | none | deliberate: not ported (BR-AST-001) |
+
+### Existencias por ubicación (L13487-13489)
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Existencias de activos fijos", subtitle "Consulta de bienes de uso por ubicación · independiente de mercadería" | page "Existencias por ubicación" | same |
+| Button "Maestro de activos" | link to the master | same |
+| Filter "Buscar código o descripción" (code, name, location) | UC-AST-002 `q` (code, previous code, description, serial, custodian) | same, widened |
+| Filter "Sucursal" ("Todas" and the branches) | UC-AST-002 `branchId`, and `costCenterId` | same, widened |
+| Count "N activo(s) registrados" | `page.total` | same |
+| Columns "Código", "Activo fijo", "Sucursal", "Centro de costo", "Estado" (`a.status \|\| 'Activo'`) | the same, ordered by branch and cost centre (sort `location`) | same |
+| Empty "No hay activos registrados con estos filtros." | the list's empty state | same |
+| Rows without `BAJA` | `status=ACTIVO` by default | same (the write-off is 19b's) |
+
+### Libro de Activos Fijos (`assetBookView` L4239-4240)
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Title "Libro de Activos Fijos", subtitle "Auxiliar valorizado al" today | UC-AST-010 at a date, today by default | same; deliberate: any date (the unreachable `controlAssetBook` L3529 had a cut-off date) |
+| Indicators "Costo capitalizado", "Depreciación acumulada", "Valor neto en libros" | `totals` | same |
+| Columns "Código", "Activo", "Fecha alta", "Clase", "Tasa", "Costo", "Depreciación", "VNL" | the asset rows | same |
+| No totals row, no grouping by class | per class subtotals | deliberate: BR-AST-012 compares each class with its ledger accounts |
+| No comparison with the ledger | per class the ledger balances and the differences | deliberate: c-120 a, decision 5 (shown, not blocking) |
+| No print, no CSV (the unreachable `controlAssetBook` had "Imprimir") | print and CSV | deliberate: every book prints and exports (UseCase-FIN.md, "Common to every report") |
+| Branch filter of `controlAssetBook` (L3529) | none | deliberate: the ledger's balances are the company's, so the comparison is per class over every branch |
+
+### Depreciation (`controlRunDepreciation` L3527, `controlAssetDetail` L3528; unreachable)
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| "Generar depreciación mensual", one entry per asset on 6117/1290 | none | deferred: UC-AST (stage 4: one aggregated entry per month on the class accounts, type DEP, BR-AST-009) |
+| The asset's history "Mes \| Partida \| Depreciación", empty "Sin depreciaciones" | UC-AST-003 `depreciation` | same; deferred: UC-AST (stage 4 fills it; empty until then) |
+
+---
+
+## Use Cases by Actor
+
+### Asset reader Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-AST-001 | List asset classes, rates and accounts | `GET /api/v1/fixed-asset-classes` | `fixed_asset.read` | BR-AST-001 |
+| UC-AST-002 | List assets: the master and the location view | `GET /api/v1/fixed-assets` | `fixed_asset.read` | BR-AST-012 |
+| UC-AST-003 | View an asset | `GET /api/v1/fixed-assets/{id}` | `fixed_asset.read` | BR-AST-012 |
+| UC-AST-010 | Asset book at a date against the ledger | `GET /api/v1/fixed-assets/book` | `fixed_asset.read` | BR-AST-012 |
+
+### Accountant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-AST-005 | Change an asset, or void a mistaken opening asset | `PATCH /api/v1/fixed-assets/{id}` | `fixed_asset.update` | BR-AST-002, BR-AST-006, BR-AST-008 |
+| UC-AST-006 | Load existing assets | `POST /api/v1/fixed-assets/opening-load` | `fixed_asset.import` | BR-AST-002, BR-AST-006, BR-AST-008 |
+
+---
+
+## Use Cases
+
+### UC-AST-001: List asset classes, rates and accounts
+
+**Goal:** The user sees the classes an asset can belong to, each with its annual rate and its three accounts.
+
+**Description:** Every class of the company in code order, with its rate (basis points), its asset, accumulated depreciation and expense accounts, whether it is active, and how many assets it holds (`ACTIVO` ones). The classes are the nine own-property classes of the V41 chart, provisional until the accountant answers a-69 (BR-AST-001); nothing changes them from here. The web shows them as the master's panel "Parámetros de depreciación" and as the opening load's class list.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Asset reader |
+| Trigger | Opens "Maestro de activos fijos" (the panel) or "Carga inicial" |
+
+**Preconditions:** Permission `fixed_asset.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-AST-001
+
+**Prototype:** "Parámetros de depreciación" (`assetView` L4237).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/fixed-asset-classes` |
+| 2 | System | Reads the tenant's classes with their accounts and their `ACTIVO` asset count, in code order |
+| 3 | System | Answers `200` with every class (unpaged) |
+| 4 | Web | Shows "Clase de activo", "Tasa anual" (`33.33 %`), "Cuenta de activo", "Depreciación acumulada", "Gasto por depreciación" (code and name), "Activos"; an inactive class is marked; the note "Tasas provisionales: pendientes de validar con la política contable y fiscal (a-69)" |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.read` |
+| 2 | Web | The menu group "Activos fijos" is hidden without it |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `active` not `true` or `false`, a parameter given twice, an unknown parameter (`page` and `size` included: the list is not paged): `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `400 SORT_FIELD_INVALID` |
+
+#### API Endpoint
+
+`GET /api/v1/fixed-asset-classes`: synchronous. **Not paginated** (tens of classes at most). Filter whitelist: `active` (boolean). Sort: default `code` ascending; sortable `code`, `name` (with `-` for descending), the id last.
+
+**Counts:** `assetCount` by `COUNT` per class over `fixed_asset_class_idx` (justified: tens of classes, hundreds of assets, read on two screens).
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{
+  "items": [
+    { "id": "0193e2a0-…", "code": "COMP", "name": "Equipo de computación", "rateBp": 3333,
+      "assetAccount": { "id": "…", "code": "121010103", "name": "Equipo de Computación" },
+      "accumulatedAccount": { "id": "…", "code": "121010187", "name": "Depreciación acumulada Eq. de Compu. en prop." },
+      "expenseAccount": { "id": "…", "code": "612010146", "name": "Depreciación de Equipo de Computación" },
+      "active": true, "assetCount": 1, "version": 1 }
+  ],
+  "page": { "size": 9, "hasNext": false }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-001-01 | The classes on screen | The seeded classes of the first demo company; the accountant | Open "Maestro de activos fijos" | The panel "Parámetros de depreciación" lists the nine classes with their rates and accounts | "Equipo de computación" shows `33.33 %` and 121010103 | e2e |
+| TC-AST-001-02 | Body and order | The nine classes; an `ACTIVO` and an `ANULADO` asset of COMP | `GET` | `200`, nine items in code order (CAM, COMP, HERR, INM, LAV, MOB, MOTO, OTR, VEH) | Each with its three accounts' code and name and `rateBp`; COMP `assetCount` 1 (the `ANULADO` one not counted); `page.hasNext` false | api |
+| TC-AST-001-03 | Filter and sort | One class made inactive as the owner role | `?active=false`; `?sort=-name`; `?sort=rate`; `?page=2`; `?active=si` | The inactive class only; names descending; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` (`page`); `400 QUERY_PARAM_INVALID` (`active`) | | api |
+| TC-AST-001-04 | The class guard (BR-AST-001) | As the owner role | Insert a class on an inactive account; on a group account; a second class on COMP's asset account; one with two equal accounts; with an `ACTIVO` asset of COMP at 3000, change COMP's asset account, lower its rate to 2500, set it to 3000 | Each refused by the database but the last | The guard's and the constraints' messages | api |
+| TC-AST-001-05 | No permission | A user without `fixed_asset.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `fixed_asset.read` | api |
+| TC-AST-001-06 | Tenant isolation | Classes in tenants A and B | `GET` as a user of B | Only B's classes | A's ids do not show | api |
+
+### UC-AST-002: List assets: the master and the location view
+
+**Goal:** The user finds an asset and sees where each asset is.
+
+**Description:** The company's assets with their class, location (branch and cost centre), cost, accumulated depreciation and book value, filtered and paged. The master ("Maestro de activos fijos") sorts them by code; the location view ("Existencias por ubicación") sorts them by branch code, then cost centre code, then asset code (`sort=location`) and groups them on screen. The accumulated depreciation is the opening amount (and, from stage 4, the live depreciation): computed, never stored. An asset `ANULADO` (a mistaken opening asset, BR-AST-008) is listed only when asked for. Stage 2 adds the status `PENDIENTE` (the tab "Por completar") and the `invoiceId` filter.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Asset reader |
+| Trigger | Opens "Maestro de activos fijos" or "Existencias por ubicación", searches, filters, sorts or pages |
+
+**Preconditions:** Permission `fixed_asset.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-AST-012
+
+**Prototype:** `assetView` L4237 (the master's table), `existenciasAF63` L13489 (the location view).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the master (the status "Activos" by default) or the location view |
+| 2 | Web | Sends `GET /api/v1/fixed-assets?status=ACTIVO` (the location view adds `sort=location`) |
+| 3 | System | Reads the page of the tenant's assets matching the filters, in the sort asked, with the total count |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | The master shows "Código", "Activo" (with the branch below), "Clase", "Fecha de adquisición", "Costo", "Dep. acumulada", "Valor en libros", "Estado"; the location view groups the rows under "Sucursal · Centro de costo" headings with "Código", "Activo fijo", "Custodio", "Estado"; both show "{n} activos" and an empty state "No hay activos registrados con estos filtros." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `q` over 50 characters or holding a control character, `status` outside `ACTIVO`, `ANULADO`, an id that is not a UUID, a single-valued parameter given twice, `page` or `size` out of range, an unknown parameter: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `400 SORT_FIELD_INVALID` |
+
+#### Alternative Flows
+
+**A1: Search and filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types in "Buscar" (code, previous code, description, serial or custodian, accents and case ignored), picks a class, a branch, a cost centre (the last two only with `dimension.read`, whose lists they read) or "Anulados" |
+| 2 | Web | Sends the filters; the page goes back to 1 |
+
+#### API Endpoint
+
+`GET /api/v1/fixed-assets`: synchronous. **Offset pagination** (`page`, `size` up to 200, default 50) with `page.total`. Filter whitelist: `q` (text, at most 50), `status` (repeatable: `ACTIVO`, `ANULADO`; none means every status), `classId`, `branchId`, `costCenterId` (each one id). Sort: default `code` ascending; sortable `code`, `acquisitionDate`, `location` (branch code, cost centre code, asset code), each with `-` for descending, the id last. Indexes: `fixed_asset_code_uq`, `fixed_asset_acquisition_idx`, `fixed_asset_branch_idx`, `fixed_asset_class_idx`, `fixed_asset_cost_center_idx`; the text search scans the tenant's rows (hundreds).
+
+**Counts:** `page.total` by `COUNT` with the same filters (justified: hundreds of assets per company, the screens show the count).
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    { "id": "0193e2a0-…", "code": "AF-2026-000001", "previousCode": "ANT-0001", "description": "Pick-up Toyota Hilux 2023",
+      "serial": "MR0FB8CD5P0123456", "custodian": "Gerencia de operaciones", "origin": "CARGA_INICIAL", "status": "ACTIVO",
+      "class": { "id": "…", "code": "VEH", "name": "Vehículos" },
+      "branch": { "id": "…", "code": "0101", "name": "ASTRA Zona 12" },
+      "costCenter": { "id": "…", "code": "03", "name": "Operaciones" },
+      "businessLine": { "id": "…", "code": "01", "name": "Transporte" },
+      "acquisitionDate": "2023-03-15", "cost": 28500000, "accumulated": 15675000, "bookValue": 12825000, "version": 1 }
+  ],
+  "page": { "size": 50, "hasNext": false, "total": 1 }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-002-01 | The master on screen | The three seeded opening assets of the first demo company; the accountant | Open "Maestro de activos fijos"; search "hilux" | The three assets with their book value; then the Hilux alone | The count reads "3 activos", then "1 activo" | e2e |
+| TC-AST-002-02 | The location view on screen | The seeded assets | Open "Existencias por ubicación" | Rows grouped under "0101 ASTRA Zona 12 · 03 Operaciones" and the others, in branch then cost centre order | | e2e |
+| TC-AST-002-03 | Body and default order | Three assets, one `ANULADO` | `GET` | `200`, the three in code order with `page.total` 3 | `accumulated` the opening amount, `bookValue` cost less it; `class`, `branch`, `costCenter` with code and name; `businessLine` `null` when none | api |
+| TC-AST-002-04 | Filters | Assets of two classes, branches and cost centres, one `ANULADO` | `status=ACTIVO`; `status=ACTIVO&status=ANULADO`; `classId`; `branchId`; `costCenterId`; `q` with an accentless word of a description, a serial, a previous code and a custodian | Each answers only the matching assets, `page.total` with them | A `%` in `q` matches only itself | api |
+| TC-AST-002-05 | Sorts | Assets at two branches with ties on branch and cost centre | `sort=location`; `sort=-acquisitionDate`; `sort=cost` | Branch code, cost centre code, then code; acquisition dates descending, the id last on a tie; `400 SORT_FIELD_INVALID` | | api |
+| TC-AST-002-06 | Paging | Five assets | `size=2` pages 1 to 3 | 2, 2, 1 items; `hasNext` true, true, false; `total` 5 each time | No asset repeated or skipped | api |
+| TC-AST-002-07 | Invalid parameters | none | `status=PERDIDO`; `classId=x`; `q` of 51 characters; `branchId` twice; `size=500`; `foo=1` | `400 QUERY_PARAM_INVALID` with `params.param` each | | api |
+| TC-AST-002-08 | No permission | A user without `fixed_asset.read` | `GET` | `403 AUTH_FORBIDDEN` | `params.permission` is `fixed_asset.read` | api |
+| TC-AST-002-09 | Tenant isolation | Assets in tenants A and B | `GET` as B; `GET ?classId=` A's class as B | Only B's assets; none | | api |
+
+### UC-AST-003: View an asset
+
+**Goal:** The user sees one asset in full: its data, its class's accounts, its book value and its depreciation month by month.
+
+**Description:** The asset with everything UC-AST-002 lists, plus its reference, its rate, the class's three accounts, its start month, the opening amounts (`openingAccumulated`, `depreciatedThrough`), its first month to depreciate (`null` when fully depreciated), who loaded and last changed it, and for an `ANULADO` asset the reason, who and when. `depreciation` lists the asset's live depreciation by month with each run's entry: empty until the depreciation is built (stage 4). Stage 2 adds the origin invoice. The book value is the cost less the accumulated depreciation at today (BR-AST-012).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Asset reader |
+| Trigger | Clicks an asset on the master or the location view |
+
+**Preconditions:** Permission `fixed_asset.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-AST-012
+
+**Prototype:** none in V136's winning screens; `controlAssetDetail` (L3528, unreachable) showed the class, invoice, cost, rate, posted depreciation and the history "Mes | Partida | Depreciación".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/fixed-assets/{id}` |
+| 2 | System | Reads the asset under RLS with its class, accounts and dimension values, and the names of who created, changed or voided it |
+| 3 | System | Answers `200` with the asset and its `ETag` |
+| 4 | Web | Shows the asset's page: "Datos del activo" (code, previous code, description, serial, custodian, reference, class and rate, branch, cost centre, business line, origin "Carga inicial"), "Valores" (cost, accumulated depreciation, book value; the opening amount "depreciado hasta {mes}"; the start month and the first month to depreciate), "Cuentas" (the class's three), "Depreciación mensual" (empty: "Aún no se ha generado depreciación para este activo."), and for its holder the actions "Editar" and "Anular carga" (UC-AST-005) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.read` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID: `404` |
+
+#### API Endpoint
+
+`GET /api/v1/fixed-assets/{id}`: synchronous; `ETag` with the version.
+
+**Sample Response** `200`, `ETag: "1"`
+
+```json
+{ "id": "0193e2a0-…", "code": "AF-2026-000002", "previousCode": "ANT-0002", "description": "Servidor de archivos Dell PowerEdge",
+  "serial": "SN7Q2K9", "custodian": "Tecnología", "origin": "CARGA_INICIAL", "reference": "FAC 33-0912", "status": "ACTIVO",
+  "class": { "id": "…", "code": "COMP", "name": "Equipo de computación", "rateBp": 3333 }, "rateBp": 3333,
+  "assetAccount": { "id": "…", "code": "121010103", "name": "Equipo de Computación" },
+  "accumulatedAccount": { "id": "…", "code": "121010187", "name": "Depreciación acumulada Eq. de Compu. en prop." },
+  "expenseAccount": { "id": "…", "code": "612010146", "name": "Depreciación de Equipo de Computación" },
+  "branch": { "id": "…", "code": "0101", "name": "ASTRA Zona 12" }, "costCenter": { "id": "…", "code": "06", "name": "Tecnología" },
+  "businessLine": null, "acquisitionDate": "2024-06-20", "startMonth": "2024-07", "cost": 4200000,
+  "openingAccumulated": 2099790, "depreciatedThrough": "2025-12", "firstMonth": "2026-01",
+  "accumulated": 2099790, "bookValue": 2100210, "depreciation": [],
+  "voidReason": null, "voidedAt": null, "voidedBy": null, "voidedByName": null,
+  "createdAt": "2026-12-07T15:00:00Z", "createdBy": "…", "createdByName": "Contador Demo",
+  "updatedAt": "2026-12-07T15:00:00Z", "updatedBy": "…", "version": 1 }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-003-01 | The asset's page | The seeded server (ANT-0002) | Open it from the master | Its data, values, accounts and the empty monthly depreciation | Book value Q21,002.10; "depreciado hasta 12/2025" | e2e |
+| TC-AST-003-02 | Body | An opening asset with an opening amount, and a fully depreciated one | `GET` each | `200`, `ETag: "1"` | Every field of the sample; `firstMonth` the month after `depreciatedThrough`, and `null` for the fully depreciated one; an asset without opening amount has `firstMonth` its start month; `depreciation` empty | api |
+| TC-AST-003-03 | Not found | none | A random UUID; `abc` | `404 RESOURCE_NOT_FOUND` each | | api |
+| TC-AST-003-04 | No permission and tenant isolation | Tenants A and B | `GET` A's asset as B; as a user of A without `fixed_asset.read` | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` | | api |
+
+### UC-AST-005: Change an asset, or void a mistaken opening asset
+
+**Goal:** The accountant corrects an asset's data and, while nothing has been depreciated, its class and amounts; or takes out an opening asset loaded by mistake.
+
+**Description:** A merge patch of an `ACTIVO` asset. Always changeable: `description`, `serial`, `custodian` and, on an opening asset, `previousCode` and `reference`. Changeable while the asset has no live depreciation, which until stage 4 is always: `classId` (an opening asset's class; its asset account follows it, BR-AST-006, and its rate becomes the new class's unless `rateBp` is sent), `rateBp` (above 0, at most the class's, BR-AST-002, provisional a-76), `businessLineId`, `startMonth`, and an opening asset's `acquisitionDate`, `cost`, `openingAccumulated` and `depreciatedThrough` (BR-AST-008). Never changeable here: the code, the origin, the branch and the cost centre (an `ACTIVO` asset moves only by slice 19b's transfer; the database refuses it too). The result is checked as the opening load checks a row: the start month not before the acquisition month, the opening amount 0 to the cost with its month named exactly when above 0 and not before the start month, the acquisition date not after today, the dimensions the class's expense account requires (BR-AST-006), and, when the first month or the remaining value changed, the first month not in a closed period (BR-AST-008). From stage 4, a change of the frozen fields of an asset with a live depreciation answers `AST_ASSET_DEPRECIATED`.
+
+**The void of a mistaken opening asset (decision 9 of the 19 list):** `status` `ANULADO` with a `reason`; the asset then never changes again and leaves the register's default view, the book and (from stage 5) the close's check, which it would otherwise hold until depreciated. It is not the void of a document that posted: an opening asset posts nothing (c-120 a), so BR-APR-007, which bars the author of a posted document from voiding it, does not apply, and the accountant who loaded it may take it out. An invoice asset (stage 2) is cancelled only by its invoice's void (BR-AST-013).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Editar" or "Anular carga" on the asset's page |
+
+**Preconditions:** Permissions `fixed_asset.read` and `fixed_asset.update`; the asset `ACTIVO`.
+
+**Postconditions (Success):** The asset changed, `version` + 1; an `audit_event` `fixed_asset.update` with the changed fields before and after, or `fixed_asset.void` (WARNING) with the reason.
+
+**Rules:** BR-AST-002, BR-AST-006, BR-AST-008
+
+**Prototype:** none (V136 edits no asset).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Editar" on the asset's page: the dialog shows the fields; changes some; "Guardar" |
+| 2 | Web | Sends `PATCH /api/v1/fixed-assets/{id}` with the fields changed and `If-Match` |
+| 3 | System | Validates the body (types, limits, unknown fields) |
+| 4 | System | Locks the asset `FOR NO KEY UPDATE`; checks the version and its status; reads the new class (not locked: the application cannot change a class, and the database checks it again) and the business line (`FOR SHARE`) when sent; merges the change and checks the result (the rate, the months, the amounts, the dimensions); when the first month or the remaining value changed and the first month is at or before the current month (Guatemala), holds its period through `ledger.api.Postings.checkPeriod` on its last day, so a close waits |
+| 5 | System | Updates the asset, `version` + 1; writes the `audit_event` |
+| 6 | System | Answers `200` with the asset as UC-AST-003 and its `ETag` |
+| 7 | Web | "Activo actualizado."; the page shows it |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.update` |
+| 2 | Web | A user without it sees no "Editar" nor "Anular carga" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`description` sent `null` or blank; `reason` with `status`), `INVALID_FORMAT` (an id, a date, a month not `YYYY-MM`, an amount not an integer; a control character), `TOO_LONG` (`description` 200, `serial` 60, `custodian` 100, `previousCode` 40, `reference` 100, `reason` 500), `OUT_OF_RANGE` (`cost` 0 or above 100 000 000 000 000 cents; `openingAccumulated` below 0; `rateBp` 0 or above 10 000), `NOT_ALLOWED_VALUE` (`status` other than `ANULADO`; a field sent with `status`; `reason` without `status`), `UNKNOWN_FIELD` (`code`, `origin`, `branchId`, `costCenterId`, any other) |
+
+**E3: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID: `404` |
+
+**E4: The asset is `ANULADO`** (at Step 4) [api] `AST_ASSET_STATUS_INVALID` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.status` `ANULADO`; nothing changes (the database refuses it too) |
+| 2 | Web | An `ANULADO` asset's page offers no action |
+
+**E5: Class or rate not allowed** (at Step 4) `VALIDATION_FAILED` (BR-AST-002, BR-AST-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `classId` not a class of the company: `REFERENCE_NOT_FOUND`; an inactive class: `REFERENCE_INACTIVE`; `businessLineId` not found or inactive: the same codes; `rateBp` above the class's: `OUT_OF_RANGE` with `max` the class's rate |
+
+**E6: A dimension the class's expense account requires** (at Step 4) `AST_DIMENSION_REQUIRED` (BR-AST-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | After the change the class's expense account requires a business line the asset does not carry, or a project (an asset carries none): `422` with `params.dimension` (`BUSINESS_LINE`, `PROJECT`) |
+| 2 | Web | Says the class's depreciation account requires that dimension |
+
+**E7: Inconsistent amounts or months** (at Step 4) `VALIDATION_FAILED` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The merged asset breaks a check: `acquisitionDate` after today (`OUT_OF_RANGE` with `max`); `startMonth` before the acquisition month (`OUT_OF_RANGE` with `min`); `openingAccumulated` above the cost (`OUT_OF_RANGE` with `max`); `depreciatedThrough` missing while `openingAccumulated` is above 0 (`REQUIRED`), sent while it is 0 (`NOT_ALLOWED_VALUE`), or before `startMonth` (`OUT_OF_RANGE` with `min`). Each error names the field the request sent, or the stored field it conflicts with |
+
+**E8: The first month's period is closed or missing** (at Step 4) `JRN_PERIOD_CLOSED`, `JRN_PERIOD_MISSING` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The asset's new first month is at or before the current month and its period is closed (`409 JRN_PERIOD_CLOSED`) or not opened (`409 JRN_PERIOD_MISSING`), with `params.year` and `month`: a month already closed would never get its depreciation; nothing changes |
+
+**E9: Stale or missing version** (at Step 4) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs from the stored version: `412` with `params.current`; missing: `428` |
+| 2 | Web | Reloads the asset and asks to review the change |
+
+**E10: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close holds the period past the lock timeout: `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field sent equals the stored one: `200` with the asset as it is, the same version, no `audit_event` |
+
+**A2: Void a mistaken opening asset** (at Step 1) (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Anular carga" on an opening asset's page: the confirmation "Anular el activo {código}. Úselo solo para un activo cargado por error: deja de contar en el registro y en el libro, y no se puede revertir." with "Motivo" (required); "Anular" |
+| 2 | Web | Sends `{ "status": "ANULADO", "reason": "…" }` with `If-Match` |
+| 3 | System | Sets `ANULADO` with the reason, the time and the user; `audit_event` `fixed_asset.void` (WARNING); answers `200` |
+| 4 | Web | "Activo anulado."; the page shows the state and the reason, with no action |
+
+**A3: A class change** (at Step 4) (BR-AST-006, BR-AST-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `classId` changes on an opening asset: its asset account becomes the new class's; its rate becomes the new class's unless `rateBp` is sent (E5 when above) |
+
+#### API Endpoint
+
+`PATCH /api/v1/fixed-assets/{id}`: synchronous, a merge patch (`application/json`). **`If-Match` required.** No `Idempotency-Key` (`If-Match` makes a repeat harmless). Body fields: `description`, `serial`, `custodian`, `previousCode`, `reference` (texts trimmed; `null` clears the optional ones), `classId`, `rateBp`, `businessLineId` (`null` clears it), `startMonth` (`YYYY-MM`), `acquisitionDate`, `cost`, `openingAccumulated`, `depreciatedThrough` (`YYYY-MM` or `null`); or `status` (`ANULADO`) with `reason`.
+
+**Sample Request**
+
+```json
+{ "custodian": "Jefatura de tecnología", "rateBp": 2500 }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the asset as UC-AST-003.
+
+**Error codes:** `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AST_ASSET_STATUS_INVALID` (409), `AST_DIMENSION_REQUIRED` (422), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-005-01 | Edit on screen | The seeded desks (ANT-0003); the accountant | "Editar", change the custodian, "Guardar"; in `finally` the custodian back | "Activo actualizado."; the page shows it | | e2e |
+| TC-AST-005-02 | Change and audit | An opening asset | `{ "description": "…", "serial": null, "custodian": "…" }` | `200`, `version` 2, `ETag: "2"` | The fields changed, `serial` cleared; one `audit_event` `fixed_asset.update` with before and after of the three fields only | api |
+| TC-AST-005-03 | Class, rate and amounts (A3, BR-AST-002, BR-AST-006) | A COMP asset at 3333 | `classId` MOB; then `rateBp` 1500; then `rateBp` 2500 with MOB at 2000; then `cost`, `openingAccumulated` and `depreciatedThrough` changed together | `200` with MOB's asset account and rate 2000; `200` with 1500; `400` `OUT_OF_RANGE` on `rateBp` with `max` 2000; `200` | `assetAccount` follows the class; the book value follows the amounts | api |
+| TC-AST-005-04 | Validation (E2, E7) | An opening asset with an opening amount | `description` `null`; `code`; `branchId`; `status` `ACTIVO`; `status` `ANULADO` without `reason`; `status` with `custodian`; `startMonth` `2026-13`; `startMonth` before the acquisition; `openingAccumulated` above the cost; `openingAccumulated` 0 with `depreciatedThrough` kept; `acquisitionDate` tomorrow | `400 VALIDATION_FAILED` each, the field and code of E2 or E7 | Nothing changes | api |
+| TC-AST-005-05 | References (E5) | An inactive class and an inactive business line (owner role) | `classId` random; `classId` the inactive class; `businessLineId` the inactive line | `400` `REFERENCE_NOT_FOUND`; `REFERENCE_INACTIVE`; `REFERENCE_INACTIVE` | | api |
+| TC-AST-005-06 | Dimension required (E6) | MOB's expense account requiring a business line and LAV's a project (owner role) | Clear the business line of a MOB asset; move an asset to LAV | `422 AST_DIMENSION_REQUIRED` with `dimension` `BUSINESS_LINE`; with `PROJECT` | Nothing changes | api |
+| TC-AST-005-07 | Closed and missing periods (E8) | 2026 open with January closed; 2025 not opened; an asset depreciated through 2025-11 | `depreciatedThrough` `2025-12` (first month January, closed); `depreciatedThrough` `2025-10` (first month November 2025, no period); `startMonth` and amounts making it fully depreciated in a closed month; `startMonth` in 2027 with no opening amount | `409 JRN_PERIOD_CLOSED` with year 2026 and month 1; `409 JRN_PERIOD_MISSING` with 2025 and 11; `200` (nothing left to depreciate); `200` (a future month is not checked) | | api |
+| TC-AST-005-08 | Void a mistaken opening asset (A2, E4) | An opening asset | `{ "status": "ANULADO", "reason": "Cargado dos veces" }`; then any change | `200` `ANULADO` with the reason, `voidedBy`, `voidedAt`; then `409 AST_ASSET_STATUS_INVALID` with `status` `ANULADO` | One `audit_event` `fixed_asset.void` (WARNING) with the reason; the loader may void it; as the owner role, an update of an `ANULADO` asset, a change of an `ACTIVO` asset's branch a status back to `ACTIVO` and a void that also changes the cost are refused by the guard | api |
+| TC-AST-005-09 | Nothing changes (A1) | An opening asset | Its own custodian | `200`, the same version | No `audit_event` | api |
+| TC-AST-005-10 | Stale and missing version | An opening asset changed once | `If-Match: "1"`; no `If-Match` | `412 VERSION_CONFLICT` with `params.current` 2; `428 VERSION_REQUIRED` | | api |
+| TC-AST-005-11 | No permission and tenant isolation | Tenants A and B | As a reader of A (`fixed_asset.read` only); as B's accountant on A's asset | `403 AUTH_FORBIDDEN` with `fixed_asset.update`; `404 RESOURCE_NOT_FOUND` | A's asset unchanged | api |
+| TC-AST-005-12 | The asset guard (BR-AST-002, BR-AST-006, BR-AST-008) | An opening asset of COMP; OTR made inactive (owner role) | As the owner role: its asset account to MOB's; its rate to 4000; its code; its origin; a version step of 2 and of 0; an opening amount above the cost; an insert into OTR; an insert `ANULADO` | Each refused by the database; a valid insert passes | The guard's and the constraints' messages | api |
+
+### UC-AST-006: Load existing assets
+
+**Goal:** The accountant loads the assets the company owned before it starts on the system, with the depreciation already counted, so the register and the book start complete.
+
+**Description:** From 1 to 200 assets in one request, all or none, without an entry (c-120 a: the ledger gets its opening balances from the go-live's opening-balances import, and the book compares them, BR-AST-012). **How the file travels** (the statement import's pattern, UC-TRE-009): the browser reads a CSV file with a header row, by column name (`clase`, `descripcion`, `serie`, `custodio`, `codigo_anterior`, `referencia`, `fecha_adquisicion` `DD/MM/YYYY`, `costo`, `depreciacion_acumulada`, `depreciado_hasta` `MM/YYYY`, `mes_inicio` `MM/YYYY`, `tasa` (percent, optional), `sucursal`, `centro_costo`, `linea_negocio`; the amounts in quetzales with a point for decimals, turned into cents from the decimal text, never through a floating-point number), shows a preview of every row with its errors, and sends the rows as JSON with codes, not ids: the server resolves the class, branch, cost centre and business line codes. The file is not kept: its name, its SHA-256 (computed by the browser) and the row count go into the audit events. Each asset gets its code `AF-YYYY-NNNNNN` from the counter of the business date's year (BR-NUM-002), in the request's order, origin `CARGA_INICIAL`, status `ACTIVO`, on its class's asset account (BR-AST-006), at its own rate or its class's (BR-AST-002: never above it, provisional a-76: whether an opening asset keeps a rate other than its class's is the accountant's card a-76, built as recommended until it is answered). Its first month is not in a closed period (BR-AST-008); a fully depreciated asset and an asset whose first month is after the current month hold no period. A second load of the same file is not detected (no key on the previous code, a choice of the 19 list): an asset loaded twice is voided (UC-AST-005, A2).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Carga inicial" on the master: picks the CSV file, checks the preview, "Cargar" |
+
+**Preconditions:** Permissions `fixed_asset.read` and `fixed_asset.import`; the classes exist (BR-AST-001).
+
+**Postconditions (Success):** The assets `ACTIVO` with their codes; one `audit_event` `fixed_asset.load` per asset with its fields, the file's name and SHA-256 and the row's index.
+
+**Rules:** BR-AST-002, BR-AST-006, BR-AST-008
+
+**Prototype:** none (V136 has no opening load; the demo seed `seedAssets` L4037 is inactive).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Carga inicial", downloads the template if needed ("Descargar plantilla"), picks the file |
+| 2 | Web | Reads the file by its header names, checks each row against the class list (UC-AST-001) and the formats, and shows the preview: each row's class, description, acquisition date, cost, accumulated depreciation, book value, months, rate, location, and its errors; the count and the totals |
+| 3 | User | "Cargar" (only with no row marked) |
+| 4 | Web | Sends `POST /api/v1/fixed-assets/opening-load` with the rows and an `Idempotency-Key` |
+| 5 | System | Validates the body (types, limits, formats, each row's own consistency; unknown fields refused) |
+| 6 | System | Reads the classes (active, by code; not locked, as in UC-AST-005), the branches, cost centres and business lines (active, by code, `FOR SHARE`) and the expense accounts' required dimensions; checks each row's rate against its class and its dimensions against its class's expense account; for each distinct first month at or before the current month (Guatemala) of an asset with value remaining, holds its period through `ledger.api.Postings.checkPeriod` on its last day |
+| 7 | System | Takes each asset's code from `numbering` (AF, the business date's year) and inserts it; writes one `audit_event` per asset |
+| 8 | System | Answers `201` with the count and each row's asset id and code |
+| 9 | Web | "Se cargaron {n} activos." and opens the master |
+
+#### Error Flows
+
+**E1: No permission** (at Step 5) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.import` |
+| 2 | Web | A user without it sees no "Carga inicial" |
+
+**E2: Invalid body** (at Step 5) `VALIDATION_FAILED` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer, on its path (`rows[3].cost`): `REQUIRED` (`rows`; a row's `classCode`, `description`, `acquisitionDate`, `cost`, `openingAccumulated`, `startMonth`, `branchCode`, `costCenterCode`; `depreciatedThrough` when `openingAccumulated` is above 0), `INVALID_FORMAT` (a date, a month not `YYYY-MM`, an amount not an integer, `fileSha256` not 64 hexadecimal characters, a control character), `TOO_LONG` (`rows` over 200; `description` 200, `serial` 60, `custodian` 100, `previousCode` 40, `reference` 100, `fileName` 200, a code 20), `OUT_OF_RANGE` (`rows` empty; `cost` 0 or above 100 000 000 000 000 cents; `openingAccumulated` below 0 or above the cost; `rateBp` 0 or above 10 000; `acquisitionDate` after today; `startMonth` before the acquisition month; `depreciatedThrough` before `startMonth`), `NOT_ALLOWED_VALUE` (`depreciatedThrough` with `openingAccumulated` 0), `UNKNOWN_FIELD` |
+| 2 | Web | The preview marks the same rows before anything is sent |
+
+**E3: Unknown or inactive codes** (at Step 6) `VALIDATION_FAILED` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A row's `classCode`, `branchCode`, `costCenterCode` or `businessLineCode` names no value of the company (`REFERENCE_NOT_FOUND`) or an inactive one (`REFERENCE_INACTIVE`), on the row's path; every such error in one answer; nothing is loaded |
+
+**E4: A rate above the class's** (at Step 6) `VALIDATION_FAILED` (BR-AST-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `rows[n].rateBp` above its class's rate: `OUT_OF_RANGE` with `max` the class's rate |
+
+**E5: A dimension the class's expense account requires** (at Step 6) `AST_DIMENSION_REQUIRED` (BR-AST-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The first row (in order) whose class's expense account requires a business line it lacks, or a project: `422` with `params.index` and `params.dimension`; nothing is loaded |
+
+**E6: A first month in a closed or missing period** (at Step 6) `JRN_PERIOD_CLOSED`, `JRN_PERIOD_MISSING` (BR-AST-008)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The first month of a row with value remaining is at or before the current month and its period is closed or not opened: `409` with `params.year` and `month` (the earliest such month); nothing is loaded |
+| 2 | Web | Says that month is closed: the asset's depreciation through it must be in the loaded amount, or the month reopened |
+
+**E7: Missing, replayed or reused key** (at Step 4) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-009 E9: the same key and body answer the stored `201` again, with no asset loaded twice |
+
+**E8: Waited too long for a lock** (at Step 6) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close holds a period, or another load the AF counter, past the lock timeout: `503` with `Retry-After: 1`; nothing is loaded |
+
+#### Alternative Flows
+
+**A1: An asset without depreciation yet** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `openingAccumulated` 0 and no `depreciatedThrough`: its first month is its start month, which may be after the current month (not checked) |
+
+**A2: A fully depreciated asset** (at Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `openingAccumulated` equals the cost: loaded with book value 0, no period held (nothing to depreciate) |
+
+#### API Endpoint
+
+`POST /api/v1/fixed-assets/opening-load`: synchronous. **`Idempotency-Key` required** (a create). No `If-Match`. Body: `fileName` (optional), `fileSha256` (optional), `rows` (1 to 200, each `{ "classCode", "description", "serial", "custodian", "previousCode", "reference", "acquisitionDate", "cost", "openingAccumulated", "depreciatedThrough", "startMonth", "rateBp", "branchCode", "costCenterCode", "businessLineCode" }`; `serial`, `custodian`, `previousCode`, `reference`, `depreciatedThrough`, `rateBp` and `businessLineCode` optional; texts trimmed).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "fileName": "activos-iniciales.csv", "fileSha256": "9f2c1b0d4e8a7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b",
+  "rows": [ { "classCode": "COMP", "description": "Laptop Lenovo T14", "serial": "PF3XYZ", "custodian": "Contabilidad",
+              "previousCode": "EQ-114", "reference": "FAC 4471", "acquisitionDate": "2025-02-10", "cost": 1250000,
+              "openingAccumulated": 381909, "depreciatedThrough": "2025-12", "startMonth": "2025-02", "rateBp": 3333,
+              "branchCode": "0101", "costCenterCode": "01", "businessLineCode": null } ] }
+```
+
+**Sample Response** `201`
+
+```json
+{ "count": 1, "items": [ { "index": 0, "id": "0193e2a0-…", "code": "AF-2026-000004" } ] }
+```
+
+**Error codes:** `VALIDATION_FAILED` (400), `AST_DIMENSION_REQUIRED` (422), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_MISSING` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-006-01 | Load a CSV on screen | The second demo company's administrator (whose register the specs may change); a CSV fixture of two rows | "Carga inicial", the file, the preview, "Cargar"; in `finally` the two assets voided (UC-AST-005, A2) | The preview shows two rows and the totals; "Se cargaron 2 activos."; the master lists them | A row with an unknown class is marked in the preview and "Cargar" stays disabled | e2e |
+| TC-AST-006-02 | Load and audit | Classes, dimensions, 2026 open | The sample with two rows (one without opening amount, one with) | `201`, `count` 2, codes `AF-YYYY-000001` and `000002` of the business date's year in the rows' order | Each asset `ACTIVO`, `CARGA_INICIAL`, on its class's asset account, `rateBp` the row's or the class's; two `audit_event` `fixed_asset.load` with the file name, SHA-256 and index; UC-AST-003 shows `createdByName` the loader's, who may then void it (UC-AST-005 A2) | api |
+| TC-AST-006-03 | Validation (E2) | none | `rows` empty; 201 rows; a row missing each required field; `cost` 0; `openingAccumulated` above the cost; `depreciatedThrough` with no amount; an amount with no `depreciatedThrough`; `startMonth` before the acquisition; `depreciatedThrough` before `startMonth`; `acquisitionDate` tomorrow; `startMonth` `2026-13`; `cost` 12.5; an unknown field | `400 VALIDATION_FAILED` each, every error on its row's path in one answer | Nothing loaded | api |
+| TC-AST-006-04 | Codes and rate (E3, E4) | An inactive branch (owner role) | Unknown class, branch, cost centre and business line codes in one request; the inactive branch; `rateBp` 4000 for COMP | `400` with `REFERENCE_NOT_FOUND` on the four paths; `REFERENCE_INACTIVE`; `OUT_OF_RANGE` with `max` 3333 | Nothing loaded | api |
+| TC-AST-006-05 | Dimension required (E5) | MOB's expense account requiring a business line (owner role) | Two rows, the second MOB without a business line | `422 AST_DIMENSION_REQUIRED` with `index` 1 and `dimension` `BUSINESS_LINE` | Nothing loaded | api |
+| TC-AST-006-06 | Periods (E6, A1, A2) | 2026 open with January closed; no 2025 periods | A row depreciated through 2025-12; a row depreciated through 2025-10; a fully depreciated row through 2025-06; a row starting in a month after the current one | `409 JRN_PERIOD_CLOSED` (2026, 1); `409 JRN_PERIOD_MISSING` (2025, 11); `201`; `201` | | api |
+| TC-AST-006-07 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, the assets once; `422 IDEMPOTENCY_KEY_REUSED` | One set of audit events | api |
+| TC-AST-006-08 | No permission and tenant isolation | Tenants A and B | As a reader (`fixed_asset.read` only); as B, a row with A's class code where B has none | `403 AUTH_FORBIDDEN` with `fixed_asset.import`; `400` `REFERENCE_NOT_FOUND` on `classCode` | Nothing loaded in A | api |
+
+### UC-AST-010: Asset book at a date against the ledger
+
+**Goal:** The accountant and the auditor see the valued register of the assets at a date, and whether each class agrees with its ledger accounts.
+
+**Description:** At a date (today by default): each asset acquired on or before it and not `ANULADO` (a voided asset is out at every date), with its cost, its accumulated depreciation (the opening amount and, from stage 4, its live depreciation dated on or before the date) and its book value, grouped by class in class code order and asset code order; per class the totals beside the ledger's balances at the date of the class's asset account (debits less credits) and accumulated depreciation account (credits less debits, shown positive), read through `ledger.api.AccountLines.balance`, and the differences: `costDifference` = the book's cost less the asset account's balance, `accumulatedDifference` = the book's accumulated less the accumulated account's balance (BR-AST-012). Every class is listed, with or without assets, so a ledger balance with no asset shows. A difference is shown, never blocking (decision 5): until the go-live's opening-balances import posts the opening assets' balances the classes differ by them, and the class accounts take other postings too (decision 2 no). An opening asset's loaded amount counts at any date on or after its acquisition (the book is for dates from the company's start). Read in one snapshot (repeatable read). The same report as a CSV file with `Accept: text/csv`; the web prints it.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Asset reader |
+| Trigger | Opens "Libro de activos fijos", or changes its date |
+
+**Preconditions:** Permission `fixed_asset.read`.
+
+**Postconditions (Success):** none for the JSON; for the CSV an `audit_event` `report.export` (the report, the date).
+
+**Rules:** BR-AST-012
+
+**Prototype:** `assetBookView` (V136 L4239-4240).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Libro de activos fijos"; the date is today (Guatemala) |
+| 2 | Web | Sends `GET /api/v1/fixed-assets/book?date=2026-12-07` |
+| 3 | System | Reads the classes, the assets at the date and each class's two ledger balances in one snapshot |
+| 4 | System | Answers `200` with the classes, their assets and the totals |
+| 5 | Web | Shows the indicators "Costo capitalizado", "Depreciación acumulada", "Valor neto en libros"; per class a heading with its rate and its assets ("Código", "Activo", "Fecha de adquisición", "Tasa", "Costo", "Depreciación acumulada", "Valor en libros"), its subtotal, and "Según contabilidad" (the two accounts' balances) with "Diferencia" marked when not zero; the grand totals; "Imprimir" and "Descargar CSV" |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `fixed_asset.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `date` not `YYYY-MM-DD` or given twice, or an unknown parameter: `400` with `params.param` |
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Descargar CSV" |
+| 2 | Web | `GET` the same path and date with `Accept: text/csv` (`FileDownload`) |
+| 3 | System | Answers the file `libro-activos-fijos-YYYY-MM-DD.csv`: a heading row with the date, then one row per asset (class, code, previous code, description, acquisition date, rate, cost, accumulated, book value), one subtotal row and one "Según contabilidad" row per class with the differences, and the totals; writes the `audit_event` `report.export` |
+
+#### API Endpoint
+
+`GET /api/v1/fixed-assets/book`: synchronous; JSON by default, the CSV with `Accept: text/csv` (the CSV handler is left out of the OpenAPI document, as the books'). Parameters: `date` (optional, default today in Guatemala). Unpaged: every class and its assets (hundreds), ordered by class code, then asset code.
+
+**Counts:** none (the totals are sums of the rows read).
+
+**Sample Response** `200`, shortened to one class
+
+```json
+{ "date": "2026-12-07",
+  "classes": [
+    { "class": { "id": "…", "code": "COMP", "name": "Equipo de computación", "rateBp": 3333 },
+      "assets": [ { "id": "…", "code": "AF-2026-000002", "previousCode": "ANT-0002", "description": "Servidor de archivos Dell PowerEdge",
+                    "acquisitionDate": "2024-06-20", "rateBp": 3333, "cost": 4200000, "accumulated": 2099790, "bookValue": 2100210 } ],
+      "cost": 4200000, "accumulated": 2099790, "bookValue": 2100210,
+      "assetAccount": { "id": "…", "code": "121010103", "name": "Equipo de Computación" }, "assetBalance": 0,
+      "accumulatedAccount": { "id": "…", "code": "121010187", "name": "Depreciación acumulada Eq. de Compu. en prop." },
+      "accumulatedBalance": 0, "costDifference": 4200000, "accumulatedDifference": 2099790 } ],
+  "totals": { "cost": 4200000, "accumulated": 2099790, "bookValue": 2100210, "assetBalance": 0, "accumulatedBalance": 0,
+              "costDifference": 4200000, "accumulatedDifference": 2099790 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AST-010-01 | The book on screen | The seeded assets of the first demo company; the auditor | Open "Libro de activos fijos"; "Descargar CSV" | The three classes with assets, their subtotals and "Según contabilidad" with the differences marked; the file downloads | The totals read Q345,500.00 cost | e2e |
+| TC-AST-010-02 | Body and the ledger | Two COMP assets and one MOB asset; a manual entry debiting 121010103 and crediting 121010187 | `GET ?date=` today | `200`, nine classes in code order | COMP's assets in code order, its totals, `assetBalance` the debit, `accumulatedBalance` the credit (positive), the differences; MOB's balances 0 and the difference its totals; the grand totals | api |
+| TC-AST-010-03 | The date | An asset acquired after D; an `ANULADO` asset; an entry dated after D | `GET ?date=D` | The later asset and the voided one are absent; the later entry is not in the balances | Without `date`, today in Guatemala (a clock at 05:00 UTC on 1 January answers 31 December) | api |
+| TC-AST-010-04 | CSV and audit | The assets of TC-AST-010-02 | `Accept: text/csv` | `200`, `text/csv`, `libro-activos-fijos-<date>.csv` | The asset, subtotal, ledger and total rows; amounts as decimal text; one `audit_event` `report.export` with the report and the date | api |
+| TC-AST-010-05 | Invalid parameters | none | `date=07/12/2026`; `date` twice; `classId=x` | `400 QUERY_PARAM_INVALID` each | | api |
+| TC-AST-010-06 | No permission and tenant isolation | Tenants A and B with assets | As a user without `fixed_asset.read`; as B | `403 AUTH_FORBIDDEN`; only B's assets and B's balances | | api |
+
+---
+
+## Implementation Status
+
+| UC | Status |
+|---|---|
+| UC-AST-001 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetClasses.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
+| UC-AST-002 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
+| UC-AST-003 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `FixedAssetReadApiTest`); screens in stage 6 |
+| UC-AST-005 | Backend implemented 2026-12-07 (slice 19a stage 1: migration `ast_fixed_asset`, `FixedAssetController.kt`, `FixedAssetService.kt`, `AssetChecks.kt`, `FixedAssetUpdateApiTest`); screens in stage 6 |
+| UC-AST-006 | Designed (slice 19a stage 3) |
+| UC-AST-010 | Designed (slice 19a stage 3) |
+
+## Error Codes Used
+
+| Code | HTTP | Used by |
+|---|---|---|
+| `AST_ASSET_STATUS_INVALID` | 409 | UC-AST-005 |
+| `AST_DIMENSION_REQUIRED` | 422 | UC-AST-005, UC-AST-006 |
+| `AUTH_FORBIDDEN` | 403 | every use case |
+| `AUTH_UNAUTHENTICATED` | 401 | every use case |
+| `CSRF_TOKEN_INVALID` | 403 | UC-AST-005, UC-AST-006 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AST-006 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AST-006 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-AST-005, UC-AST-006 |
+| `JRN_PERIOD_MISSING` | 409 | UC-AST-005, UC-AST-006 |
+| `QUERY_PARAM_INVALID` | 400 | UC-AST-001, UC-AST-002, UC-AST-010 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-AST-003, UC-AST-005 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-AST-005, UC-AST-006 |
+| `SORT_FIELD_INVALID` | 400 | UC-AST-001, UC-AST-002 |
+| `VALIDATION_FAILED` | 400 | UC-AST-005, UC-AST-006 |
+| `VERSION_CONFLICT` | 412 | UC-AST-005 |
+| `VERSION_REQUIRED` | 428 | UC-AST-005 |
+
+## Permissions Summary
+
+| Permission | Use cases | Profiles |
+|---|---|---|
+| `fixed_asset.read` | UC-AST-001, UC-AST-002, UC-AST-003, UC-AST-010 (and every other) | `ADMIN`, `CONTADOR`, `FIN_GER`, `LOG_GER`, `AUDITOR` |
+| `fixed_asset.update` | UC-AST-005 | `ADMIN`, `CONTADOR` |
+| `fixed_asset.import` | UC-AST-006 | `ADMIN`, `CONTADOR` |
+
+Audit actions written by this module: `fixed_asset.update` (INFO), `fixed_asset.void` (WARNING), `fixed_asset.load` (INFO), `report.export` (INFO, UC-AST-010's CSV).

@@ -40,6 +40,8 @@
 -- The company profile's code (the user's approved 23a list, 2026-12-07, built with stage 1): company.update for ADMIN only.
 -- The audit export (the same list, stage 3): audit.export for ADMIN only until a company builds its own profiles (23b).
 -- The approval plans (the same list, stage 4): approval_plan.read for ADMIN and AUDITOR.
+-- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a): fixed_asset.read for ADMIN, CONTADOR,
+-- FIN_GER, LOG_GER and AUDITOR; fixed_asset.update and fixed_asset.import for ADMIN and CONTADOR (UC-AST-001..003, 005, 006, 010).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -354,7 +356,17 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CAJERO', 'receipt.read'),
   ('CAJERO', 'sale.create'),
   ('CAJERO', 'sale.read'),
-  ('CAJERO', 'stock.read');
+  ('CAJERO', 'stock.read'),
+  -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a stage 1).
+  ('ADMIN', 'fixed_asset.import'),
+  ('ADMIN', 'fixed_asset.read'),
+  ('ADMIN', 'fixed_asset.update'),
+  ('CONTADOR', 'fixed_asset.import'),
+  ('CONTADOR', 'fixed_asset.read'),
+  ('CONTADOR', 'fixed_asset.update'),
+  ('FIN_GER', 'fixed_asset.read'),
+  ('LOG_GER', 'fixed_asset.read'),
+  ('AUDITOR', 'fixed_asset.read');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

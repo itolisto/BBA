@@ -35,6 +35,15 @@ New with the approval plans (UC-APR-001, slice 23a, 2026-12-07); the engine's ow
 | Code | Meaning |
 |---|---|
 | `approval_plan.read` | Read the approval plans in force and their segregation of duties (UC-APR-001) |
+### AST
+
+New with UC-AST (slice 19a, the user's approved 19 list, decision 8, 2026-12-07); the prototype has no fixed-asset permission codes.
+
+| Code | Meaning |
+|---|---|
+| `fixed_asset.import` | Load the assets the company owned before it starts on the system (UC-AST-006) |
+| `fixed_asset.read` | Read the fixed-asset classes, the assets and the asset book (UC-AST-001..003, UC-AST-010) |
+| `fixed_asset.update` | Change an asset, and void an opening asset loaded by mistake (UC-AST-005) |
 
 ### AUD
 
@@ -341,6 +350,15 @@ The journal and period codes (UC-JRN, UC-PER) of the first ledger slice: `journa
 | `AUDITOR` | `period.read` | Confirmed 2026-11-18 |
 
 `journal.create`, `journal.review` and `journal.approve` are not used by any use case until drafts and approvals exist (BR-JRN-006, UC-APR).
+
+The fixed-asset codes (UC-AST, the user's approved 19 list, decision 8, 2026-12-07; built and seeded with slice 19a stage 1). `depreciation.post` (ADMIN, CONTADOR) and `depreciation.void` (ADMIN, FIN_GER) come with the depreciation, stage 4:
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `fixed_asset.read`, `fixed_asset.update`, `fixed_asset.import` | Confirmed 2026-12-07 |
+| `FIN_GER` | `fixed_asset.read` | Confirmed 2026-12-07 |
+| `LOG_GER` | `fixed_asset.read` | Confirmed 2026-12-07 |
+| `AUDITOR` | `fixed_asset.read` | Confirmed 2026-12-07 |
 
 ## Not ported
 
