@@ -1,5 +1,5 @@
--- Slice 13b stage 4: a closed month's purchases and sales books never change (ADR-0023 amendment 3, Proposed; provisional until the
--- accountant answers card a-73). Owning module of the reads: reporting (UC-REP-001, UC-SAL-005); the index is on the ledger's
+-- Slice 13b stage 4: a closed month's purchases and sales books never change (ADR-0023 amendment 3, accepted 2026-12-08;
+-- provisional until the accountant answers card a-73). Owning module of the reads: reporting (UC-REP-001, UC-SAL-005); the index is on the ledger's
 -- table, which reporting reads as the books always have (backend/CLAUDE.md, "Modules").
 --
 -- A supplier invoice is booked in its entry's month (a late one, dated in a closed month and posted in the current one, BR-JRN-018,

@@ -1,5 +1,5 @@
 -- Slice 13b stage 4: the day a sale's DTE is booked in the sales book, written once at its certification (UC-SAL-003 step 14,
--- UC-SAL-005; BR-JRN-018, BR-JRN-019, BR-PER-005; ADR-0023 amendment 3, Proposed; provisional until the accountant answers card
+-- UC-SAL-005; BR-JRN-018, BR-JRN-019, BR-PER-005; ADR-0023 amendment 3, accepted 2026-12-08; provisional until the accountant answers card
 -- a-73). Owning module: sales.
 --
 -- A closed month's sales book never changes. A DTE is booked on its entry's date while the entry's month is open when it is

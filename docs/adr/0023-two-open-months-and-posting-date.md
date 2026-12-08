@@ -223,12 +223,14 @@ point 5, the user's own answer.
    hand. The demo data closes the months before the previous one by a person, with every check passing, so the demo never shows a
    forced close it did not stage (`scripts/demo-data.py`).
 
-## Amendment 3 (Proposed, slice 13b stage 4, 2026-12-08)
+## Amendment 3 (Accepted, the user 2026-12-08; written as Proposed with slice 13b stage 4)
 
-What the books and the AWS demo needed that the decision and amendments 1 and 2 do not say.
+What the books and the AWS demo needed that the decision and amendments 1 and 2 do not say. The user accepted it as written on
+2026-12-08 (points 1 and 2, and `sale_book_date_idx`), provisional with Decision 3 until the accountant answers card a-73; the
+cheaper alternative at the end of point 1 is not built.
 
-1. **The books of a closed month never change (the coordinator's decision, 2026-12-08; provisional with Decision 3 until the
-   accountant answers card a-73).** A void across a closed month appears in the month it happens as a reversal row with its amounts
+1. **The books of a closed month never change (the user, 2026-12-08; provisional with Decision 3 until the accountant answers
+   card a-73).** A void across a closed month appears in the month it happens as a reversal row with its amounts
    negated; the closed month's purchases and sales books stay exactly as declared. **[design]** How it is read, so that nothing
    after a close can change the closed month's rows or summary:
    - A document is booked in its entry's month: a late document (BR-JRN-018) is listed in the month it posts, showing its own date
@@ -246,7 +248,7 @@ What the books and the AWS demo needed that the decision and amendments 1 and 2 
      first design that compared the certification with the period's `closed_at`).
    Built by `PurchasesBookService.BOOK` and `SalesBookService.BOOK`, with two partial indexes (`journal_entry_late_document_idx`,
    `V20261209001000__rep_books_closed_months`; `sale_book_date_idx`, `V20261209001100__sal_sale_book_date`, a new index on `sale`
-   that UseCase-REP.md sends to the user); tested by TC-REP-001-15 and TC-SAL-005-05 (each closed month's answer compared byte for
+   that UseCase-REP.md sends to the user: approved by the user, 2026-12-08); tested by TC-REP-001-15 and TC-SAL-005-05 (each closed month's answer compared byte for
    byte before and after the later events, an earlier month's reopening and close again included). BR-REP-004 revised. The
    cheaper alternative if a-73 goes that way: book a DTE in its certification's month whenever that is later than its entry's,
    which needs no column but moves an ordinary sale certified just past an open month's end.
