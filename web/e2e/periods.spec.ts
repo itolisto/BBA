@@ -140,7 +140,8 @@ test.describe('UC-PER-001 The states of slice 13a', () => {
     await setPeriod(page, YEAR, MONTH, 'OPEN');
     await page.goto(`/contabilidad/periodos?anio=${YEAR}`);
     await expect(december(page).getByTestId('period-state')).toContainText('Abierto');
-    await expect(december(page).getByTestId('reopen-until')).toHaveText(/^Reabierto hasta el \d{2}\/\d{2}\/\d{4}$/);
+    // The element's text keeps the template's spaces around it: the pattern allows them.
+    await expect(december(page).getByTestId('reopen-until')).toHaveText(/^\s*Reabierto hasta el \d{2}\/\d{2}\/\d{4}\s*$/);
   });
 });
 
