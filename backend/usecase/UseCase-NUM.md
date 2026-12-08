@@ -107,7 +107,7 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 #### API Endpoint
 
-`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 23 types since slice 12e, which added `AP` and `RV`; `COT` since slice 15a and `DEP`, the depreciation's entries, since slice 19a stage 4: 25): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
+`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 23 types since slice 12e, which added `AP` and `RV`; `COT` since slice 15a and `DEP`, the depreciation's entries, since slice 19a stage 4: 25; `INI`, the opening loads of stock, since slice 12f: 26): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
 
 **Counts:** none (`lastValue` is the counter itself, read as it is).
 

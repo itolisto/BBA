@@ -528,7 +528,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 **Goal:** The user reads an entry with its lines.
 
-**Description:** Returns one entry with all its lines, in line order, each with its account's code and name and its dimension values (code and name, read through `org`).
+**Description:** Returns one entry with all its lines, in line order, each with its account's code and name and its dimension values (code and name, read through `org`). **Revision 12f** (designed 2026-12-08): an entry of an opening load of stock (origin `INVENTORY`, type `AP`, `documentType` `STOCK_OPENING`) names its load, and the entry's page links the load's page (UC-INV-020) for `stock_cost.read`, as it links the other documents (ADR-0016, amendment 4).
 
 | Field | Value |
 |---|---|

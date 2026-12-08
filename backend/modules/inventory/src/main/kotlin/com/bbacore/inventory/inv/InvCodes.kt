@@ -21,11 +21,23 @@ internal enum class InvErrorCode(
     /** BR-INV-015 (slice 12b): the item has stock movements, so its inventory account is fixed; `params.accountId`. */
     INV_INVENTORY_ACCOUNT_FIXED(409),
 
+    /** BR-INV-015, BR-INV-021 (slice 12f): no level and no role names an inventory account for the product; `params.product`. */
+    INV_INVENTORY_ACCOUNT_MISSING(422),
+
     /** BR-INV-015: an account a node or an item names is not one the rule allows; `params`: field, reason. */
     INV_ITEM_ACCOUNT_NOT_ALLOWED(422),
 
     /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
     INV_MOVEMENT_BEFORE_LAST(409),
+
+    /** BR-INV-021 (slice 12f): a load's product already has movements at the branch; `params.line` (1-based), `params.product`. */
+    INV_OPENING_HAS_MOVEMENTS(409),
+
+    /** BR-INV-022 (slice 12f): a movement follows a line's `APERTURA` at the branch, so the load is not voided; `params.product`. */
+    INV_OPENING_MOVED(409),
+
+    /** BR-INV-022 (slice 12f): the load is not in the status the action needs; `params.status`. */
+    INV_OPENING_STATUS_INVALID(409),
 
     /** BR-INV-010: the kind of a product with history does not change; `params.history`, the sources that exist. */
     INV_PRODUCT_HAS_HISTORY(409),
@@ -68,6 +80,8 @@ internal enum class InvPermission(
     SALE_PRICE_UPDATE(InvPermissions.SALE_PRICE_UPDATE),
     STOCK_COST_READ(InvPermissions.STOCK_COST_READ),
     STOCK_READ(InvPermissions.STOCK_READ),
+    STOCK_OPENING_CREATE(InvPermissions.STOCK_OPENING_CREATE),
+    STOCK_OPENING_VOID(InvPermissions.STOCK_OPENING_VOID),
     STOCK_TRANSFER_APPROVE(InvPermissions.STOCK_TRANSFER_APPROVE),
     STOCK_TRANSFER_CREATE(InvPermissions.STOCK_TRANSFER_CREATE),
     STOCK_TRANSFER_READ(InvPermissions.STOCK_TRANSFER_READ),
@@ -83,6 +97,8 @@ internal object InvPermissions {
     const val SALE_PRICE_UPDATE = "sale_price.update"
     const val STOCK_COST_READ = "stock_cost.read"
     const val STOCK_READ = "stock.read"
+    const val STOCK_OPENING_CREATE = "stock_opening.create"
+    const val STOCK_OPENING_VOID = "stock_opening.void"
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"
     const val STOCK_TRANSFER_CREATE = "stock_transfer.create"
     const val STOCK_TRANSFER_READ = "stock_transfer.read"

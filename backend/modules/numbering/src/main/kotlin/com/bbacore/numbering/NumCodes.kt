@@ -39,6 +39,7 @@ internal val SERIES_TYPES: List<String> =
         "EG",
         "GAS",
         "IN",
+        "INI",
         "NCV",
         "NDV",
         "OC",

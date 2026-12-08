@@ -18,9 +18,11 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Slice 12d, price setting (list approved by the user 2026-12-07 with its recommendations; stage 1, the inventory side, backend built 2026-12-07).** A product may have a sale price of its own at each branch, which replaces its tiers there (BR-INV-024, D5); its base and tier prices and its branch prices are set only by a holder of the new `sale_price.update` (`ADMIN`, `FIN_GER`; c-64 a), always with a reason, and every change writes a row of the price history the database proves (BR-INV-025). A price whose associate price falls below the branch's average cost asks for confirmation and is marked in the history (BR-INV-026, c-67 a). The price list of a branch shows the list price, its source, the associate price and, for `stock_cost.read`, the average cost and the public and associate margins (UC-INV-023, V136 `PRICE67`). The associate rate is a company setting (UC-INV-027, UC-INV-028; BR-SAL-024). New: UC-INV-023..028; revised: UC-INV-002 (the branch prices), UC-INV-004 (the first prices need `sale_price.update`, and write the first history row), UC-INV-005 (`priceTiers` leaves the body). `inventory.api.Products.tierPrices` becomes `salePrices(branchId, quantities)`: the list price at the sale's branch, with its source and the associate rate. The sales side (the supervisor's co-signature for a price off the list and the associate discount at the till) is stage 3; the screens stage 4. The margins need the IVA rate, so `inventory` depends on `tax` (`backend/CLAUDE.md`, "Modules").
 
+**Slice 12f, the opening load of stock (list approved by the user 2026-12-07 with its recommendations; designed 2026-12-08).** A company loads the stock it already holds at one branch with an opening load (carga inicial) of 1 to 499 lines, typed or read by the browser from a CSV, dated a cut date in an open month (UC-INV-021, BR-INV-021; c-70 b, c-23 a). Saving posts it: the load takes its `INI` number, each product's inventory account is fixed (BR-INV-015), one AP entry posts through `ledger.api.Postings` (origin `INVENTORY`, document `STOCK_OPENING`; ADR-0016 amendment 4, Proposed) against the counter account the load names (a-29 c; an equity account, provisional on a-59 b), and each line enters as an `APERTURA` with its load as document. Another person voids a load whole while nothing followed it at the branch (UC-INV-022, BR-INV-022; provisional on a-59 b). New: UC-INV-019..022, the codes `stock_opening.create` and `stock_opening.void` (`ADMIN`, `LOG_GER`; `LOG_GER` also gains `account.read` for the counter account's picker, decision 3). Revised: UC-INV-003 (the kardex names the load), UC-INV-005 (a load's line is history, already true through its movement). **V231 difference, pending the user (round 6, N-2):** V231 (`docs/prototype3/ASTRA_V231.html`, ~L21548) also refuses a load of an item whose catalogue load status is "REVISAR ANTES DE CARGAR" or "NO ACTIVAR", part of a catalogue import not decided; not built.
+
 Not written yet, with where each belongs:
 
-- Opening stock, manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: increment 6, use cases of this module. Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; adopted by the user on 2026-12-01 (D8: slice 12f) (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
+- Opening stock: since slice 12f, UC-INV-019..022 (below). Manual adjustments (in and out), physical counts and the valuation postings of ADR-0016: later, use cases of this module (not asked; V136 has none). Until then the only movement kinds are `APERTURA` (written by the demo seeds only, no endpoint) and the two kinds of a transfer; the V52 prototype has no screen for the first three either. **V136 (2026-12-01) has an opening load ("Carga inicial", `INV60`, L13417: only where the warehouse has no movements, against an equity account) and the manual MT-IN-01 p.7 specifies it with an AP entry; adopted by the user on 2026-12-01 (D8: slice 12f) (`docs/reviews/2026-12-01-prototype-v136-and-manuals.md`, C).**
 - Stock going out with credit notes, and customer returns (BR-INV-007): UC-SAL (notes, 7c). A sale at the counter is a sale invoice (UC-SAL-003, 7d, built 2026-11-26), so it moves stock as `VENTA`; UC-POS adds no movement kind. They will call `inventory.api`. A sale invoice's stock exit (`VENTA`) and its return at a void or rejection (`ANULACION_VENTA`) are designed with increment 7b-1 (UC-SAL-003, UC-SAL-004; BR-INV-013) through `StockEntries.saleOut` and `saleReturn`, marked "7b-1" below. Stock coming in from supplier invoices, and going back out when one is voided, is built with increment 6c-1 (UC-PAY-003, UC-PAY-004; BR-INV-011, BR-INV-012) through `inventory.api.StockEntries` ("Entities").
 - Reading the prices to price a sale: designed with UC-SAL (7b-1): `inventory.api.Products.tierPrices` answered the tier price of a quantity (BR-INV-006, UC-SAL-003 step 5); since slice 12d `salePrices` answers the list price at the sale's branch, the branch's price else the tier (BR-INV-024). This module stores the tiers (UC-INV-004, UC-INV-025) and the branch prices (UC-INV-024). Price lists other than the public one and the associate's, scheduled prices and a below-cost warning at a sale: not ported (slice 12d list, "V136 parity notes").
 - Stock alerts across the company: since slice 11a-2 (built 2026-11-30, backend and web) the count of products low at one branch or more is a line of the home page's "Por atender" (`UseCase-REP.md`, BR-REP-009), for who may buy or move stock; the low flag itself is here (BR-INV-004). A notice of low stock (an email or a message): later, with no slice.
@@ -39,8 +41,10 @@ Not written yet, with where each belongs:
 | `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
 | `item_code_counter` | tenant, RLS (owner `inventory`); since slice 12a-2 (designed) | The last number generated per family for the product codes of BR-INV-018: `family_id` (a family node, composite foreign key to `item_class`), `last_number` (1 or more); primary key `(tenant_id, family_id)`; written only by `INSERT ... ON CONFLICT DO UPDATE SET last_number = last_number + 1` in the creating transaction (a rolled-back creation gives its number back); no delete |
 | `stock_balance` | tenant, RLS (owner `inventory`); **stored counter C-003** | `product_id`, `branch_id`, `quantity` (thousandths, 0 or more), `value` (cents, 0 or more; `quantity` 0 means `value` 0), `last_sequence`, `last_date`; primary key `(tenant_id, product_id, branch_id)`. The application role may only read it; the movement trigger (`SECURITY DEFINER`, like `account_period_balance`) writes it. A row exists once the product has moved at the branch and stays when the quantity returns to 0 |
-| `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`; with increment 6c-1 `COMPRA`, an inflow, and `ANULACION_COMPRA`, an outflow; designed with increment 7b-1 `VENTA`, an outflow, and `ANULACION_VENTA`, an inflow valued by the trigger at its `VENTA`'s value, migration `inv_sale_kinds`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger; for `ANULACION_COMPRA` the trigger takes it from the `COMPRA` it mirrors, and the application has no grant to send it, BR-INV-012), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, with increment 6c-1 `SUPPLIER_INVOICE` for the two purchase kinds, with 7b-1 `SALE` for the two sale kinds, or null for `APERTURA`), `document_id`, `document_number`, `created_at`, `created_by` |
+| `stock_movement` | tenant, RLS (owner `inventory`) | The kardex, append-only (no update, delete or truncate): `product_id`, `branch_id`, `sequence` (1, 2, … per product and branch, set by the trigger), `movement_date`, `kind` (`APERTURA`, `TRASPASO_SALIDA`, `TRASPASO_ENTRADA`; with increment 6c-1 `COMPRA`, an inflow, and `ANULACION_COMPRA`, an outflow; designed with increment 7b-1 `VENTA`, an outflow, and `ANULACION_VENTA`, an inflow valued by the trigger at its `VENTA`'s value, migration `inv_sale_kinds`), `quantity_in`, `quantity_out` (exactly one above 0), `value_in` (given), `value_out` (computed by the trigger; for `ANULACION_COMPRA` the trigger takes it from the `COMPRA` it mirrors, and the application has no grant to send it, BR-INV-012), `balance_quantity`, `balance_value` (set by the trigger), `document_type` (`STOCK_TRANSFER`, with increment 6c-1 `SUPPLIER_INVOICE` for the two purchase kinds, with 7b-1 `SALE` for the two sale kinds, since slice 12f `STOCK_OPENING` for `APERTURA` and `ANULACION_APERTURA` (an outflow the trigger values at its `APERTURA`); null only for an `APERTURA` the owner role writes, the demo seeds'), `document_id`, `document_number`, `created_at`, `created_by` |
 | `stock_transfer` | tenant, RLS (owner `inventory`) | `number` (`TRA-YYYY-NNNNNN`, BR-NUM-002), `requested_on` (the business date, Guatemala, of the request), `origin_branch_id`, `destination_branch_id` (different), `product_id`, `quantity` (thousandths, above 0), `status` (`PENDIENTE`, `COMPLETADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `value` (cents, set when `COMPLETADO`), `completed_on`; standard columns |
+| `stock_opening` | tenant, RLS (owner `inventory`); since slice 12f (`V20261208100100__inv_stock_opening`) | An opening load (BR-INV-021): `number` (`INI-YYYY-NNNNNN`, BR-NUM-002, the year of `cut_date`; unique), `branch_id`, `cost_center_id` (null or a cost centre), `cut_date` (the date of its movements and of its entry), `counter_account_id` (the account its entry credits), `total` (cents, above 0), `line_count` (1 to 499), `source` (`MANUAL` or `CSV`, for the audit), `status` (`CONTABILIZADA`, `ANULADA`), `entry_id` (its AP entry), `void_reason` (1 to 500), `voided_at`, `voided_by` (all three set only `ANULADA`); standard columns. Guard `stock_opening_guard`: an insert is `CONTABILIZADA` at version 1 with its entry and no void; the only change is to `ANULADA` with the void columns, by another person than `created_by` (BR-APR-007), `version` + 1; every other column frozen; no delete or truncate. Deferred `stock_opening_check` (on the load, its lines, its movements, and on `journal_entry` `WHEN (NEW.document_type = 'STOCK_OPENING')`): the lines are exactly `line_count` and sum to `total`; the entry is the load's own, AP, origin `INVENTORY`, dated `cut_date`, its line n debiting line n's product's fixed inventory account for its value and its last line crediting `counter_account_id` for the total, `POSTED` with a live load and `VOIDED` with a voided one; each line has exactly one `APERTURA` of its load (product, branch, cut date, quantity, value) and, only for a voided load, one `ANULACION_APERTURA`. Index `(tenant_id, cut_date DESC, number DESC)` for the list's default sort; `(tenant_id, branch_id)` the foreign key and the branch filter |
+| `stock_opening_line` | tenant, RLS (owner `inventory`); since slice 12f | A load's line, written once with its load and never updated or deleted: `opening_id`, `line_no` (1..), `product_id` (unique within the load), `quantity` (thousandths, above 0), `value` (cents, above 0, the line's total without IVA). No standard columns: the load carries them (`db/CLAUDE.md`). Indexes: the primary key `(tenant_id, opening_id, line_no)`, `(tenant_id, opening_id, product_id)` unique, `(tenant_id, product_id)` the foreign key |
 | `approval_round`, `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`, with `subject_type` `STOCK_TRANSFER`; a transfer's round has one number and two steps at most: `SUBMIT` and then `APPROVE` or `REJECT` (ADR-0017, amended 2026-11-21) |
 
 **Triggers and checks (the database keeps the invariants, and the tests break each one as the owner role).**
@@ -58,7 +62,7 @@ Read by other modules through `inventory.api`: `Products` (a product by id, shar
 
 | Actor | Description |
 |---|---|
-| Logistics manager | Creates and changes products, authorises or rejects transfers, sees costs (`product.create`, `product.update`, `stock_transfer.approve`, `stock_cost.read`); profile `LOG_GER` |
+| Logistics manager | Creates and changes products, authorises or rejects transfers, sees costs (`product.create`, `product.update`, `stock_transfer.approve`, `stock_cost.read`), and since slice 12f records and voids opening loads (`stock_opening.create`, `stock_opening.void`, with `account.read` for the counter account); profile `LOG_GER` |
 | Purchasing assistant | Requests transfers (`stock_transfer.create`); profile `COMPRAS_AUX` |
 | Price manager | Sets the branch prices, the base and tier prices and the associate rate (`sale_price.update`, since slice 12d; c-64 a): `ADMIN` and `FIN_GER` |
 | Reader | Sees products, stock and transfers (`product.read`, `stock.read`, `stock_transfer.read`): `COMPRAS_AUX`, `COMPRAS_REV` (products and stock only), `LOG_GER`, and, with costs, `CONTADOR`, `FIN_GER`, `AUDITOR`; the book needs `report.read` like the other books |
@@ -216,6 +220,8 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | UC-INV-014 | Change a catalogue node | `PATCH /api/v1/item-classes/{id}` | `item_class.update` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-010 | Authorise a stock transfer | `POST /api/v1/stock-transfers/{id}/approve` | `stock_transfer.approve` | BR-INV-001, BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-009, BR-APR-002, BR-APR-005 |
 | UC-INV-011 | Reject a stock transfer | `POST /api/v1/stock-transfers/{id}/reject` | `stock_transfer.approve` | BR-INV-005, BR-APR-002, BR-APR-005 |
+| UC-INV-021 | Record an opening load | `POST /api/v1/stock-openings` | `stock_opening.create` | BR-INV-021, BR-INV-015, BR-INV-001, BR-INV-009, BR-JRN-010, BR-NUM-001, BR-NUM-002, BR-DIM-002, BR-APR-005 |
+| UC-INV-022 | Void an opening load | `POST /api/v1/stock-openings/{id}/void` | `stock_opening.void` | BR-INV-022, BR-APR-007, BR-JRN-014, BR-INV-009, BR-APR-005 |
 
 ### Price manager Use Cases
 
@@ -246,6 +252,8 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | UC-INV-006 | See the stock of every branch | `GET /api/v1/stock` | `stock.read` | BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005 |
 | UC-INV-007 | See the inventory book at a date | `GET /api/v1/inventory-book` | `report.read` | BR-INV-008, BR-INV-009, BR-APR-005 |
 | UC-INV-008 | List stock transfers | `GET /api/v1/stock-transfers` | `stock_transfer.read` | BR-INV-005, BR-APR-005 |
+| UC-INV-019 | List the opening loads | `GET /api/v1/stock-openings` | `stock_cost.read` | BR-INV-021, BR-APR-005 |
+| UC-INV-020 | See an opening load | `GET /api/v1/stock-openings/{id}` | `stock_cost.read` | BR-INV-021, BR-INV-022, BR-APR-005 |
 
 ---
 
@@ -482,7 +490,7 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 **Goal:** The user follows every movement of a product at one branch with its running balance.
 
-**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. The kinds are `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA`; with increment 6c-1 also `COMPRA` and `ANULACION_COMPRA`, each with `documentType` `SUPPLIER_INVOICE` and `documentNumber` the invoice's CMP number (UC-PAY-003, UC-PAY-004; tested by TC-PAY-003-06 and TC-PAY-004-02); the web labels them "Compra" and "Anulación de compra". **7b-1** (designed with UC-SAL, built with it): also `VENTA` (an outflow at the average cost) and `ANULACION_VENTA` (an inflow of the value its `VENTA` took), each with `documentType` `SALE` and `documentNumber` the sale's VTA number (UC-SAL-003, UC-SAL-004; BR-INV-013; tested by TC-SAL-003-07 and TC-SAL-004-02); labelled "Venta" and "Anulación de venta", the number a link to the sale (UC-SAL-002) for `sale.read`.
+**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. The kinds are `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA`; with increment 6c-1 also `COMPRA` and `ANULACION_COMPRA`, each with `documentType` `SUPPLIER_INVOICE` and `documentNumber` the invoice's CMP number (UC-PAY-003, UC-PAY-004; tested by TC-PAY-003-06 and TC-PAY-004-02); the web labels them "Compra" and "Anulación de compra". **7b-1** (designed with UC-SAL, built with it): also `VENTA` (an outflow at the average cost) and `ANULACION_VENTA` (an inflow of the value its `VENTA` took), each with `documentType` `SALE` and `documentNumber` the sale's VTA number (UC-SAL-003, UC-SAL-004; BR-INV-013; tested by TC-SAL-003-07 and TC-SAL-004-02); labelled "Venta" and "Anulación de venta", the number a link to the sale (UC-SAL-002) for `sale.read`. **Revision 12f** (designed 2026-12-08): an `APERTURA` of an opening load and its `ANULACION_APERTURA` carry `documentType` `STOCK_OPENING` and `documentNumber` the load's INI number; labelled "Carga inicial" and "Anulación de carga inicial", the number a link to the load (UC-INV-020) for `stock_cost.read`; the demo seeds' `APERTURA` keep no document (BR-INV-021).
 
 | Field | Value |
 |---|---|
@@ -2773,6 +2781,397 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-028-02 | Faults; another company | none | 5 001; `"3"`; a user with `product.update` only; 0 at `"0"` | `400` on the field; `412`; `403`; `200` | Another company still at 500 | api |
 | TC-INV-028-03 | Change the rate on screen (stage 4) | The administrator of the second demo company | "Configuración de precios", 7.5 %, "Guardar" | The price list shows the associate prices at the new rate | | e2e |
 
+### UC-INV-019: List the opening loads
+
+**Goal:** See the opening loads of stock the company has recorded, live and voided.
+
+**Description:** Lists the loads (BR-INV-021) with their number, branch, cut date, counter account, lines, total and status, newest cut date first. Slice 12f.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (with costs) |
+| Trigger | "Inventarios" › "Carga inicial" |
+
+**Preconditions:** Permission `stock_cost.read` (a load's lines are values at cost).
+
+**Postconditions (Success):** None (a read).
+
+**Rules:** BR-INV-021, BR-APR-005
+
+**Prototype:** V136 has no list of loads: a load is one item (`INV60` `opening()`, L13417), seen only on the kardex.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Carga inicial", may filter by branch, status and cut dates |
+| 2 | Web | Sends `GET /api/v1/stock-openings` with the filters |
+| 3 | System | Checks `stock_cost.read`; reads the page of loads of the tenant, newest cut date first |
+| 4 | System | Answers `200` with the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_cost.read` |
+
+**E2: Invalid query** (at Step 3) `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID` [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400`: a filter that is not a date, a status or an id; `from` after `to`; a sort field outside the whitelist; a size outside 1..200 |
+
+#### API Endpoint
+
+`GET /api/v1/stock-openings`: synchronous, offset pagination (`page`, `size`, default 50, at most 200). Filter whitelist: `branchId`, `status` (`CONTABILIZADA`, `ANULADA`), `from`, `to` (the cut date, ISO). Default sort `-cutDate,-number`; sortable `cutDate`, `number` (the last key the number, unique). Served by `stock_opening (tenant_id, cut_date DESC, number DESC)`.
+
+**Counts:** none (`hasNext`): a company records a few dozen loads once.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "0194…", "number": "INI-2026-000002", "branch": { "id": "…", "code": "SUC-02", "name": "Zona 10" },
+  "cutDate": "2026-12-01", "counterAccount": { "id": "…", "code": "311010101", "name": "Capital social" },
+  "costCenter": null, "lineCount": 3, "total": 1250000, "status": "CONTABILIZADA", "source": "CSV",
+  "createdAt": "2026-12-08T15:00:00Z", "createdBy": { "id": "…", "name": "Ana López" } } ],
+  "page": { "number": 0, "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-019-01 | Default order with a tie; filters | Three loads: two on one cut date, one voided | No query; `status=ANULADA`; `branchId`; `from`/`to` | `200` | Cut date descending, then number descending; each filter narrows | api |
+| TC-INV-019-02 | Invalid sort; no permission; another company | A load of another company | `sort=total`; a user with `stock.read` only; the list | `400` `SORT_FIELD_INVALID`; `403`; `200` | The other company's load is absent | api |
+| TC-INV-019-03 | The list on screen (stage 4) | A load of the demo | "Inventarios" › "Carga inicial" | The load with its number, branch, cut date and total | | e2e |
+
+### UC-INV-020: See an opening load
+
+**Goal:** See one load: its lines, its entry and, when voided, who voided it and why.
+
+**Description:** The load with its lines in line order (product, quantity, value and unit cost), its entry's number and state with its reversal, and the void's reason, time and person. Slice 12f.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (with costs) |
+| Trigger | A load on the list |
+
+**Preconditions:** Permission `stock_cost.read`.
+
+**Postconditions (Success):** None (a read).
+
+**Rules:** BR-INV-021, BR-INV-022, BR-APR-005
+
+**Prototype:** none (V136 has no load document).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a load |
+| 2 | Web | Sends `GET /api/v1/stock-openings/{id}` |
+| 3 | System | Checks `stock_cost.read`; reads the load, its lines and its entry's state (`ledger.api.Postings.states`) |
+| 4 | System | Answers `200` with the load and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_cost.read` |
+
+**E2: Not found** (at Step 3) `RESOURCE_NOT_FOUND` [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`: no such load, or another company's (ADR-0004) |
+
+#### API Endpoint
+
+`GET /api/v1/stock-openings/{id}`: synchronous. `ETag` the load's `version`.
+
+**Sample Response** `200`, `ETag: "1"`
+
+```json
+{ "id": "0194…", "version": 1, "number": "INI-2026-000002", "branch": { "id": "…", "code": "SUC-02", "name": "Zona 10" },
+  "cutDate": "2026-12-01", "counterAccount": { "id": "…", "code": "311010101", "name": "Capital social" }, "costCenter": null,
+  "lineCount": 1, "total": 1250000, "status": "CONTABILIZADA", "source": "MANUAL",
+  "lines": [ { "lineNo": 1, "product": { "id": "…", "code": "AB-BEB-00001", "name": "Agua pura 600 ml", "unit": "unidad" },
+               "quantity": 100000, "value": 1250000, "unitCost": 12500 } ],
+  "entry": { "id": "…", "number": "AP-2026-000003", "status": "POSTED", "reversalId": null, "reversalNumber": null },
+  "voidReason": null, "voidedAt": null, "voidedBy": null,
+  "createdAt": "2026-12-08T15:00:00Z", "createdBy": { "id": "…", "name": "Ana López" } }
+```
+
+`unitCost` is the line's value per unit, cents, round half up (`value × 1 000 / quantity`), for display only; the line's value is what posts.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-020-01 | A load and a voided one | A load of two lines; another voided | Both ids | `200` | Lines in order with their unit cost; the entry's number; the voided one's reason, person and reversal number | api |
+| TC-INV-020-02 | Another company's id; no permission | A load of another company | Its id; a user with `stock.read` only | `404`; `403` | | api |
+
+### UC-INV-021: Record an opening load
+
+**Goal:** Put the stock a company already holds at one branch into the books when it starts on BBA CORE.
+
+**Description:** Records a load of 1 to 499 lines for one branch and one cut date, typed or read by the browser from a CSV; saving posts it at once (c-23 a): the load takes its `INI` number, each product's inventory account is fixed, one AP entry posts (each line's value debited on its product's inventory account, the total credited on the counter account the load names) and each line enters the stock as an `APERTURA` (BR-INV-021). Slice 12f (c-70 b, a-29 c; the counter account equity only, provisional on a-59 b).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Carga inicial" › "Nueva carga" › "Registrar carga", confirmed |
+
+**Preconditions:** Permission `stock_opening.create`. The company has an open period for the cut date.
+
+**Postconditions (Success):** One `stock_opening` `CONTABILIZADA` with its lines, `version` 1; one entry AP, origin `INVENTORY`, document `STOCK_OPENING`; one `APERTURA` per line; each product's inventory account fixed; an `audit_event` `stock_opening.create` (INFO) with the number, branch, cut date, counter account, line count, total and source (the lines are the load's own record).
+
+**Rules:** BR-INV-021, BR-INV-015, BR-INV-001, BR-INV-009, BR-JRN-010, BR-NUM-001, BR-NUM-002, BR-DIM-002, BR-APR-005
+
+**Prototype:** V136 `INV60` `opening()` (L13417): one item at one branch, refused while the branch has movements of it or the item has no inventory account; an `AJUSTE_ENTRADA` and an entry against an equity account.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the branch, the cut date, the counter account and, with `dimension.read`, a cost centre; types the lines or imports a CSV (the browser reads it and shows unknown codes and repeated rows first); sees the entry's preview; "Registrar carga", confirms |
+| 2 | Web | Sends `POST /api/v1/stock-openings` with an `Idempotency-Key` |
+| 3 | System | Checks `stock_opening.create`; validates the body: 1 to 499 lines, each product once, quantities and values above zero, the cut date not after today (Guatemala) |
+| 4 | System | In one transaction: locks the branch and the cost centre `FOR SHARE` (each active); reads the counter account (an active posting equity account, no system role, no bank account's) |
+| 5 | System | Locks the products `FOR NO KEY UPDATE` in id order; each is the company's, active and a `PRODUCTO`; fixes each one's inventory account (BR-INV-015); a product for which none resolves is refused |
+| 6 | System | Under those locks, checks that no product has a movement at the branch other than a voided load's pair, and that the cut date is not before such a pair's date |
+| 7 | System | Takes the number `INI-YYYY-NNNNNN` (year of the cut date) and inserts the load and its lines |
+| 8 | System | Posts the entry through `ledger.api.Postings` (type AP, dated the cut date, reference the load's number; line n debits line n's product's account with its value and its item's business line, the last line credits the counter account with the total; the branch and the cost centre on every line) |
+| 9 | System | Inserts one `APERTURA` per line, in product id order, dated the cut date, at the line's quantity and value; writes the audit event |
+| 10 | System | Answers `201` with the load (UC-INV-020's shape), its `ETag` and `Location` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_opening.create` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-021, BR-JRN-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` with every field error: `REQUIRED`; `INVALID_FORMAT`; `OUT_OF_RANGE` (`cutDate` after today, `lines` empty or above 499, a quantity or value not above zero or above its maximum); `NOT_ALLOWED_VALUE` (`source`); `NOT_UNIQUE` on `lines[n].productId` (the second occurrence); `UNKNOWN_FIELD` |
+
+**E3: Branch or cost centre** (at Step 4) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400`: `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `branchId` or `costCenterId` |
+
+**E4: Counter account not allowed** (at Step 4) `VALIDATION_FAILED` (BR-INV-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400`: `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, or `REFERENCE_NOT_ALLOWED` on `counterAccountId` (a group account, not of the equity family, named by a system role, or a bank account's ledger account) |
+
+**E5: Product not allowed** (at Step 5) `VALIDATION_FAILED` (BR-INV-021, BR-INV-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400`: `REFERENCE_NOT_FOUND` (not the company's), `REFERENCE_INACTIVE` or `REFERENCE_NOT_ALLOWED` (a `SERVICIO`) on `lines[n].productId`, read under the product's lock |
+
+**E6: The product has movements at the branch** (at Step 6) `INV_OPENING_HAS_MOVEMENTS` (BR-INV-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.line` (1-based, the first in line order) and `params.product` (code); nothing is written. Two loads that share a product and a branch serialise on the product, and the second gets this |
+
+**E7: Before a voided load's exit** (at Step 6) `INV_MOVEMENT_BEFORE_LAST` (BR-INV-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.product` and `params.lastDate`: a voided load's exit at the branch is dated after the cut date (the void dates it on its own cut date, BR-INV-022); a reload is dated on or after it |
+
+**E8: No inventory account** (at Step 5) `INV_INVENTORY_ACCOUNT_MISSING` (BR-INV-015, BR-INV-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.product` (code): neither the item, nor a node above it, nor the `INVENTORY` role names an account |
+
+**E9: The ledger refuses** (at Step 8) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_ACCOUNT_NOT_POSTING`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-JRN-*)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's own answer, unchanged (`params.line` 1-based in the entry: line n is the load's line n, the last line the counter account); nothing is written and no number is used |
+
+**E10: Repeated request** (at Step 2) `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`; a lock wait `SERVICE_UNAVAILABLE` [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same key with the same body answers the stored `201`; with another body `422`; while the first runs `409`; a lock wait past the timeout `503` |
+
+#### Alternative Flows
+
+**A1: A product loaded again after a void** (at Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A product whose only movements at the branch are the `APERTURA` and `ANULACION_APERTURA` of voided loads is loaded as if it had none, dated on or after their date |
+
+**A2: A product not for purchase** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Loaded: an opening is not a purchase, so `purchasable` (BR-INV-017) is not asked |
+
+**A3: More than 499 rows in a CSV** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Says so and offers to split the rows into several loads of at most 499, recorded one after the other |
+
+#### API Endpoint
+
+`POST /api/v1/stock-openings`: synchronous. **`Idempotency-Key` required.** Body: `branchId`, `cutDate` (ISO), `counterAccountId`, `costCenterId` (optional, `null`), `source` (`MANUAL` or `CSV`, the audit's only; default `MANUAL`), `lines` (`[{ productId, quantity, value }]`: thousandths above 0; cents above 0, the line's total without IVA). The server receives JSON lines; no file is sent or stored.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "branchId": "…", "cutDate": "2026-12-01", "counterAccountId": "…", "costCenterId": null, "source": "CSV",
+  "lines": [ { "productId": "…", "quantity": 100000, "value": 1250000 } ] }
+```
+
+**Sample Response** `201`, `ETag: "1"`, `Location: /api/v1/stock-openings/{id}`: the load as UC-INV-020 answers it.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `INV_OPENING_HAS_MOVEMENTS` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_INVENTORY_ACCOUNT_MISSING` (422), the ledger's codes of E9, `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-021-01 | Record a load of two lines | Two goods with no movement at the branch, one on a node naming an inventory account, one on the role; an equity account | The load | `201` | `INI-YYYY-000001`; entry AP origin `INVENTORY` dated the cut date: line 1 and 2 debit each product's account with its business line, line 3 credits the counter account the total; two `APERTURA` with the values; the products' accounts fixed; stock and average cost; audit event | api |
+| TC-INV-021-02 | Field errors | none | No lines; 500 lines; quantity 0; value -1; a product twice; tomorrow; `source` `X`; an unknown field | `400` | Each field error | api |
+| TC-INV-021-03 | References | An inactive branch; an inactive cost centre; a service; an inactive good; another company's product | Each | `400` | The field and its code | api |
+| TC-INV-021-04 | Counter account not allowed | A group account; an asset account; an equity account a system role names; a bank account's ledger account; an inactive equity account | Each as `counterAccountId` | `400` | `REFERENCE_NOT_ALLOWED` or `REFERENCE_INACTIVE` on `counterAccountId` | api |
+| TC-INV-021-05 | The product has movements | A good bought at the branch; another with a seeded opening | A load naming them | `409` `INV_OPENING_HAS_MOVEMENTS` | `line`, `product`; nothing written, no number used | api |
+| TC-INV-021-06 | Reload after a void; before its exit | A voided load dated the 5th | A load of the same product dated the 3rd; then the 5th | `409` `INV_MOVEMENT_BEFORE_LAST`; `201` | `lastDate`; the second load's stock | api |
+| TC-INV-021-07 | No inventory account | No node, no product account, no `INVENTORY` role | A load | `422` `INV_INVENTORY_ACCOUNT_MISSING` | `product` | api |
+| TC-INV-021-08 | Closed month; required dimension | The cut date's month closed; a counter account requiring a project | Each | `409` `JRN_PERIOD_CLOSED`; `422` `JRN_LINE_DIMENSION_REQUIRED` with `line` the last | Nothing written | api |
+| TC-INV-021-09 | Idempotency; no permission; another company's ids | none | The same key twice; another body; a user without `stock_opening.create`; another company's branch | `201` twice the same; `422`; `403`; `400` | One load | api |
+| TC-INV-021-10 | The database refuses what the service would | Owner role | An `APERTURA` with no load by the application role; an `APERTURA` of a load at a product that moved; a load whose lines do not sum to its total; an entry naming the load with another date | Each refused | The trigger's refusal | api |
+| TC-INV-021-11 | Two loads at once | Two loads sharing a product and a branch, in two transactions | Both | One `201`, the other `409` `INV_OPENING_HAS_MOVEMENTS` | One `APERTURA` | api |
+| TC-INV-021-12 | Record a load on screen, typed and from a CSV (stage 4) | The demo's goods with no stock at a branch | "Nueva carga", two lines typed; then a CSV with an unknown code | The load's page; the unknown code shown before sending | | e2e |
+
+### UC-INV-022: Void an opening load
+
+**Goal:** Undo a mistaken load, so it can be loaded again correctly.
+
+**Description:** Voids the whole load, with a reason, by a person other than its recorder, while no movement follows any of its lines at its branch (BR-INV-022, a-59 b provisional): the entry is reversed on its own date (BR-JRN-014) and each line leaves the stock with an `ANULACION_APERTURA` dated the cut date at its value. Slice 12f (decisions 1, 2 and 5 a of the approved list).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | A load's page › "Anular", a reason, confirmed |
+
+**Preconditions:** Permission `stock_opening.void`. The load is `CONTABILIZADA`; the user did not record it.
+
+**Postconditions (Success):** The load `ANULADA` with `void_reason`, `voided_at`, `voided_by`, `version` + 1; its entry `VOIDED` with an `RV` reversal; one `ANULACION_APERTURA` per line; an `audit_event` `stock_opening.void` (INFO) with the number, the reason and the reversal's number.
+
+**Rules:** BR-INV-022, BR-APR-007, BR-JRN-014, BR-INV-009, BR-APR-005
+
+**Prototype:** none (V136 has no void of a load; a-59's fact).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Anular", types the reason, confirms |
+| 2 | Web | Sends `POST /api/v1/stock-openings/{id}/void` with `If-Match` the version read |
+| 3 | System | Checks `stock_opening.void`; validates the reason (1 to 500 characters) |
+| 4 | System | In one transaction: locks the load `FOR NO KEY UPDATE`; checks the version, the status `CONTABILIZADA` and that the user is not its recorder |
+| 5 | System | Voids the load's entry through `ledger.api.Postings.voidFor` (the reversal on the entry's date, in its open month; every `EntryVoidHolds` asked) |
+| 6 | System | Locks the products `FOR NO KEY UPDATE` in id order; checks each line's `APERTURA` is still the last movement of its product at the branch |
+| 7 | System | Inserts one `ANULACION_APERTURA` per line, dated the cut date (the trigger values it at its `APERTURA`); marks the load `ANULADA`; writes the audit event |
+| 8 | System | Answers `200` with the load and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_opening.void` |
+
+**E2: Not found** (at Step 4) `RESOURCE_NOT_FOUND` [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`: no such load, or another company's |
+
+**E3: The recorder voids** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.document` = `STOCK_OPENING`; the administrator included |
+
+**E4: Not live** (at Step 4) `INV_OPENING_STATUS_INVALID` (BR-INV-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` (`ANULADA`) |
+
+**E5: The stock moved** (at Step 6) `INV_OPENING_MOVED` (BR-INV-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.product` (code, the first in id order): a movement of any document follows its `APERTURA` at the branch; nothing is written and the reversal's number is not used |
+
+**E6: Invalid reason; stale version** (at Steps 3, 4) `VALIDATION_FAILED`, `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` `REQUIRED` or `TOO_LONG` on `reason`; `412` with `params.current`; no `If-Match` `428` |
+
+**E7: The ledger refuses** (at Step 5) `JRN_PERIOD_CLOSED`, `TRE_ENTRY_RECONCILED` (BR-JRN-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's or a holder's answer, unchanged: the entry's month is closed (slice 13 decides that case, c-75 a), or the entry is in a closed bank reconciliation |
+
+#### API Endpoint
+
+`POST /api/v1/stock-openings/{id}/void`: synchronous. **`If-Match` required.** Body: `reason` (1 to 500 characters).
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "reason": "Cantidades del conteo equivocadas" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the load (UC-INV-020's shape) `ANULADA`, its entry `VOIDED` with `reversalNumber`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `JRN_VOID_BY_AUTHOR` (422), `INV_OPENING_STATUS_INVALID` (409), `INV_OPENING_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-022-01 | Void by another person | A load of two lines by user A | User B voids it | `200` | `ANULADA` with reason and person; the entry `VOIDED`, an `RV` reversal on the cut date; two `ANULACION_APERTURA` dated the cut date at the lines' values; stock back to 0; audit event | api |
+| TC-INV-022-02 | The recorder; twice | A load by A | A voids; B voids twice | `422` `JRN_VOID_BY_AUTHOR` with `document` `STOCK_OPENING`; `200`; `409` `INV_OPENING_STATUS_INVALID` | | api |
+| TC-INV-022-03 | The stock moved | A load, then a transfer out of one of its products | B voids | `409` `INV_OPENING_MOVED` | `product`; nothing written, no RV number used | api |
+| TC-INV-022-04 | Faults; another company | none | No reason; 501 characters; `"7"`; no `If-Match`; another company's id; a user without `stock_opening.void` | `400`; `400`; `412`; `428`; `404`; `403` | | api |
+| TC-INV-022-05 | The database refuses what the service would | Owner role | A load set `ANULADA` by its recorder; an `ANULACION_APERTURA` of a live load; a voided load without its exits; the load's entry voided alone | Each refused | The trigger's refusal | api |
+| TC-INV-022-06 | Void a load on screen (stage 4) | A load recorded by another demo user | "Anular", a reason, confirm | The load "Anulada" with the reversal's number | | e2e |
+
 ## Implementation Status
 
 Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens.
@@ -2818,26 +3217,38 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-026 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
 | UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
 | UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
+| UC-INV-019 | Designed (slice 12f, 2026-12-08) |
+| UC-INV-020 | Designed (slice 12f, 2026-12-08) |
+| UC-INV-021 | Designed (slice 12f, 2026-12-08) |
+| UC-INV-022 | Designed (slice 12f, 2026-12-08) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..018, UC-INV-023..028 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..018, UC-INV-023..028 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-024, UC-INV-025, UC-INV-028 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..028 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..028 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `FILE_NOT_UPLOADED` | 422 | UC-INV-017 |
 | `FILE_TOO_LARGE` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_UPLOAD_NOT_FOUND` | 422 | UC-INV-017 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009, UC-INV-021 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009, UC-INV-021 |
 | `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 |
 | `INV_CLASS_PARENT_INACTIVE` | 409 | UC-INV-014 |
 | `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010 |
 | `INV_INVENTORY_ACCOUNT_FIXED` | 409 | UC-INV-005 (designed) |
+| `INV_INVENTORY_ACCOUNT_MISSING` | 422 | UC-INV-021 |
+| `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-INV-021 |
+| `INV_OPENING_HAS_MOVEMENTS` | 409 | UC-INV-021 |
+| `INV_OPENING_MOVED` | 409 | UC-INV-022 |
+| `INV_OPENING_STATUS_INVALID` | 409 | UC-INV-022 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-INV-022 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-INV-021, UC-INV-022 (the ledger's, passed through; with UC-INV-021 also its other posting codes, E9) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-INV-022 (a holder's, passed through) |
 | `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 |
 | `INV_PRICE_BELOW_COST` | 409 | UC-INV-024, UC-INV-025 |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 |
@@ -2845,14 +3256,14 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | since slice 12a-2 stage 2, raised through `inventory.api` (`productNotForPurchase`, `ItemAccounts.fixInventory`) for UC-PUR-003, UC-PUR-004, UC-PAY-003 (BR-INV-017) |
 | `INV_PRODUCT_NOT_FOR_SALE` | 422 | since slice 12a-2 stage 2, raised through `inventory.api` (`productNotForSale`, `Products.shareServices`, `StockEntries.saleOut`) for UC-SAL-003 (BR-INV-017) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
-| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-023, UC-INV-026 |
-| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-023, UC-INV-026, UC-INV-027 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-023..025 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017 |
-| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-023, UC-INV-026 |
-| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-024, UC-INV-025, UC-INV-028 |
-| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-024, UC-INV-025, UC-INV-028 |
-| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-024, UC-INV-025, UC-INV-028 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022 |
+| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026 |
+| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
+| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
+| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: "origin and destination must differ" is `NOT_ALLOWED_VALUE` on `destinationBranchId`; slice 12d uses `TOO_SHORT` for a reason under 5 characters.
 
@@ -2874,6 +3285,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.create` | UC-INV-009 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX` |
 | `stock_transfer.approve` | UC-INV-010, UC-INV-011 | `ADMIN`, `LOG_GER` |
+| `stock_opening.create` | UC-INV-021 (slice 12f) | `ADMIN`, `LOG_GER` |
+| `stock_opening.void` | UC-INV-022 (slice 12f; never the load's recorder, BR-APR-007) | `ADMIN`, `LOG_GER` |
 | `report.read` | UC-INV-007 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
 Audit actions written by this module: `product.create`, `product.update` (INFO), entity type `product`; since slice 12d `product.branch_price_update`, `product.price_tiers_update` (INFO), entity type `product`, and `price_setting.update` (INFO), entity type `price_setting`; `stock_transfer.create` (INFO), `stock_transfer.approve`, `stock_transfer.reject` (WARNING), entity type `stock_transfer`; `report.export` (entity type `report`) for the CSV of the book.
