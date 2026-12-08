@@ -4,7 +4,7 @@
 - **Date:** 2026-11-04
 - **Deciders:** Mauricio Flores
 - **Amended by:** ADR-0020 (2026-12-07): the visual direction (paper/navy/gold becomes the look of V136's shell), the typeface (Inter becomes Arial) and the meaning of gold (the action blue). The rest of this ADR stands.
-- **Amended by:** ADR-0024 (2026-12-08, Proposed): in the charts amendment, `chart-negative` (a loss) becomes a red that is neither the navy workspace's orange nor `danger` or `credit`, on every chart.
+- **Amended by:** ADR-0024 (accepted 2026-12-08): in the charts amendment, `chart-negative` (a loss) becomes a red that is neither the navy workspace's orange nor `danger` or `credit`, on every chart.
 
 ## Context
 An audit of the ASTRA V52 prototype found no design system: 72 style blocks, 1,910 distinct hex colours, 66 font sizes, 14 button families, 12 status pills, 9 tab styles, no dark mode, no loading indicators, no accessible dialog (details: `.claude/skills/design-system/references/prototype-audit.md`). Angular is the frontend (ADR-0002). `residentialview-web` already runs Angular 21 with Angular Material, CDK and a documented design-system skill.

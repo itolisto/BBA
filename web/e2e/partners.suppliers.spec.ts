@@ -143,12 +143,17 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(action).toHaveCSS('border-top-left-radius', '6px');
     await expect(action).toHaveCSS('background-image', 'none');
     await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
+    // Stage 5b, V231's measured values: fields with radius 11 (36 px high, asserted in the dialog: the search is compact), the
+    // status pills square (radius 4).
+    await expect(page.locator('.mdc-notched-outline__leading').first()).toHaveCSS('border-top-left-radius', '11px');
+    await expect(page.locator('bba-status-tag').first()).toHaveCSS('border-top-left-radius', '4px');
     await page.getByTestId('new-supplier').click();
     const dialog = page.locator('mat-dialog-container');
-    // Its dialog wears the navy title band, and its confirm stays navy, not orange.
+    // Its dialog wears the navy title band, and its confirm is the workspace's accent, the navy, not orange.
     await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
     await expect(dialog.locator('.mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     await expect(dialog.getByTestId('save-supplier').locator('button')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
+    await expect(dialog.locator('.mat-mdc-text-field-wrapper').first()).toHaveCSS('height', '36px');
     const name = `Proveedor e2e ${Date.now()}`;
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
@@ -265,6 +270,9 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await act(page, supplier.id, 'deactivate', { status: 'BLOQUEADO', reason: 'Revisión de riesgo' });
     await page.goto(`/socios/proveedores/${supplier.id}`);
     await page.getByTestId('reactivate').click();
+    // A confirmation asked on a navy-workspace screen wears the navy look (stage 5b): the title band, the confirm in the accent.
+    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
+    await expect(page.locator('mat-dialog-container .mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     await page.locator('mat-dialog-container').getByRole('button', { name: 'Reactivar' }).click();
     await expect(page.getByText('El proveedor quedó pendiente de revisión.')).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de revisión');

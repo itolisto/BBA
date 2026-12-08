@@ -64,12 +64,16 @@ ADR-0024 (1i), built 2026-12-08: the catalogue's components have a second look i
 | `bba-page-header` | V231's flat navy header: `ws-header-bg`, the `h1`, subtitle and meta in `on-ws-header`; outlined and text actions white on it with the `ws-header-control` outline; the filled action orange (`ws-action` with `on-ws-action`, 3:1 on the navy); focus ring `focus-ring-on-dark`. Corners and no shadow from the re-map |
 | `bba-card` | the heading as a navy title band across the card's top (`ws-header-bg`, `on-ws-header`, its `[meta]` too); corners `lg`, no shadow |
 | `bba-kpi-tile` | flat `bg-surface` with the 4 px `ws-header-bg` rule on the left (the one left edge the audit allows, `foundations.md`); a toggle's selection unchanged |
-| `bba-button` | `filled`: flat (no gradient, no shadow), `ws-action` with `on-ws-action` on a page, `ws-header-bg` with `on-ws-header` in a navy dialog; corners `ws` (6 px) for every variant |
+| `bba-button` | `filled`: flat (no gradient, no shadow), `ws-action` with `on-ws-action` on a page, the accent (`ws-accent` with `on-ws-accent`) in a navy dialog; `text`: the accent, navy; corners `ws` (6 px) for every variant; 36 px high |
 | `bba-table` | the head on `ws-table-head-bg` (the re-mapped `table-head-bg`), the rows' hairlines `ws-border` |
 | Dialogs | the title on a navy band (`ws-header-bg`, `on-ws-header`), corners `lg`, `shadow.ws-dialog`, the confirm navy (`dialogs.md`) |
-| Form fields | corners `ws` from the re-mapped `radius-control` |
+| Form fields, `bba-select`, `bba-date-input` | 36 px high (`ws-control-height`, V231's `.bp137` fields), corners 11 px (`ws-control`; 6 px in the boards' frame), the focus outline and the chosen marks in the re-mapped accent; the boundary stays `border-control` (V231's `#CFDCE9` is 1.39:1). The label still floats on the outline (V231's sits above it, 12 px bold: not ported) |
+| `bba-tabs` | V231's tabs (`.bp137-tabs`, `.ex-nav`; skinned in `_base.scss`, as Material's tab nav): a bar under a `ws-border` hairline, each tab an outlined button (`border-control`, corners `ws`, 13 px semibold), the chosen one filled `ws-accent` with `on-ws-accent`; no ink bar |
+| `bba-status-tag` | V231's square chip (`.bp137-chip`): corners `md` (4 px); the status colours unchanged |
+| `bba-table` (head) | at the body's size, bold, in sentence case (V231's `.ex-section thead th`), on `ws-table-head-bg` |
+| `ConfirmDialogService` | asked on a navy screen (a `.navy-workspace` or `.navy-dialog` in the page), the confirmation opens as a navy dialog; a `warn` confirm stays `danger` |
 
-Not varied yet: `bba-tabs` (no navy-workspace screen uses it; the boards' frame draws V231's tabs itself), `bba-status-tag` (V231's 4 px pill radius), the inputs' height and the labels' size. Overlays other than the screen's own dialogs keep Look A (`foundations.md`). First users: the supplier list and page with their dialogs (`partners`), and the boards' frame (`patterns.md`, "Dashboards").
+Not varied: a select's open panel and the date picker's calendar, toasts (`foundations.md`). Stage 5b (2026-12-08) took V231's measured values for the tabs, pills, fields, table head and confirmations. First users: the supplier list and page with their dialogs (`partners`), and the boards' frame (`patterns.md`, "Dashboards").
 
 ## Sizes
 

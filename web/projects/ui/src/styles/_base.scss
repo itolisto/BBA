@@ -286,17 +286,27 @@ main .form-stack .form-row:not(bba-card .form-row) {
 }
 
 // The navy workspace (ADR-0024, 1i; foundations.md, "Navy workspace"): the second component style, one class on a page's root
-// (`.navy-workspace`) or a dialog's pane (`.navy-dialog`, through `dialogSize(size, { look: 'navy' })`). It re-maps the tokens for
-// everything inside it; Material's overrides are read again inside it (`_material.scss`), since a custom property's var() is
-// resolved where it is declared. The components switch to their navy variant with `:host-context(...)` (components.md).
+// (`.navy-workspace`) or a dialog's pane (`.navy-dialog`, through `dialogSize(size, { look: 'navy' })`, and every confirmation
+// opened from a navy page). It re-maps the tokens for everything inside it; Material's overrides are read again inside it
+// (`_material.scss`), since a custom property's var() is resolved where it is declared. The components switch to their navy
+// variant with `:host-context(...)` (components.md). V231's measured values (stage 5b, the user's answer of 2026-12-08): its
+// workspace has no blue, so the accent is its navy (`ws-accent`, a light blue in dark); controls 36 px high with V231's radius 11
+// (the boards' frame squares them to `radius-ws`, as V231's boards); the control boundary stays `border-control` (V231's
+// `#CFDCE9` is 1.39:1, ADR-0020's deviation 2).
 .navy-workspace,
 .navy-dialog {
+  --accent: var(--ws-accent);
+  --accent-top: var(--ws-accent);
+  --on-accent: var(--on-ws-accent);
+  --accent-text: var(--ws-accent);
+  --bg-selected: var(--ws-selected-bg);
   --border: var(--ws-border);
   --table-head-bg: var(--ws-table-head-bg);
   --radius-card: var(--radius-lg);
   --radius-dialog: var(--radius-lg);
   --radius-button: var(--radius-ws);
-  --radius-control: var(--radius-ws);
+  --radius-control: var(--radius-ws-control);
+  --control-height: var(--ws-control-height);
   --shadow-card: none;
   --shadow-button: none;
   --shadow-dialog: var(--shadow-ws-dialog);
@@ -308,9 +318,60 @@ main .form-stack .form-row:not(bba-card .form-row) {
 .mat-drawer-content:has(.navy-workspace) {
   background: var(--ws-page-bg);
 }
-// V231's dialogs (`.bp137-modal`): the title on a navy band.
-.navy-dialog .mat-mdc-dialog-container .mat-mdc-dialog-title {
-  background: var(--ws-header-bg);
-  border-bottom: 0;
-  --focus-ring: var(--focus-ring-on-dark);
+// V231's dialogs (`.bp137-modal`): the title on a navy band, the footer white under a hairline.
+.navy-dialog .mat-mdc-dialog-container {
+  .mat-mdc-dialog-title {
+    background: var(--ws-header-bg);
+    border-bottom: 0;
+    --focus-ring: var(--focus-ring-on-dark);
+  }
+  .mat-mdc-dialog-actions {
+    background: var(--bg-surface);
+  }
+}
+// V231's table head on the boards (`.ex-section thead th`): the body's size and weight bold, in sentence case.
+.navy-workspace,
+.navy-dialog {
+  .data-table thead th {
+    font-size: var(--font-size-body);
+    letter-spacing: normal;
+    text-transform: none;
+  }
+}
+// V231's tabs (`.bp137-tabs`, `.ex-nav`): a white bar under a hairline, each tab an outlined button, the chosen one filled with the
+// accent; Material's ink bar gives way to the fill. `bba-tabs` is Material's tab nav, skinned here as the dialogs are.
+.navy-workspace bba-tabs {
+  .mat-mdc-tab-nav-bar {
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--ws-border);
+    --mat-tab-active-indicator-height: 0;
+    --mat-tab-divider-height: 0;
+    --mat-tab-container-height: var(--control-height);
+  }
+  .mat-mdc-tab-links {
+    gap: var(--space-2);
+  }
+  .mat-mdc-tab-link {
+    flex: none;
+    min-width: 0;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-ws);
+    background: var(--bg-surface);
+    --mat-tab-inactive-label-text-color: var(--text-primary);
+    --mat-tab-inactive-hover-label-text-color: var(--text-primary);
+    --mat-tab-inactive-focus-label-text-color: var(--text-primary);
+    --mat-tab-label-text-weight: var(--font-weight-semibold);
+    --mat-tab-label-text-size: var(--font-size-small);
+  }
+  .mat-mdc-tab-link.mdc-tab--active {
+    border-color: var(--ws-accent);
+    background: var(--ws-accent);
+    --mat-tab-active-label-text-color: var(--on-ws-accent);
+    --mat-tab-active-hover-label-text-color: var(--on-ws-accent);
+    --mat-tab-active-focus-label-text-color: var(--on-ws-accent);
+  }
+  .mdc-tab-indicator {
+    display: none;
+  }
 }

@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { FormControl, Validators } from '@angular/forms';
@@ -239,11 +240,14 @@ export class ConfirmDialogComponent {
 @Injectable({ providedIn: 'root' })
 export class ConfirmDialogService {
   private readonly dialog = inject(MatDialog);
+  private readonly document = inject(DOCUMENT);
 
   confirm(options: ConfirmOptions): Observable<boolean> {
+    // A confirmation asked on a navy-workspace screen, or from its dialog, wears the navy look (ADR-0024, stage 5b; dialogs.md).
+    const look = this.document.querySelector('.navy-workspace, .navy-dialog') ? 'navy' : 'default';
     // design-audit-ignore: the documented method name (destructive-actions.md), not window.confirm
     return this.dialog
-      .open<ConfirmDialogComponent, ConfirmOptions, boolean>(ConfirmDialogComponent, { ...dialogSize('sm'), data: options })
+      .open<ConfirmDialogComponent, ConfirmOptions, boolean>(ConfirmDialogComponent, { ...dialogSize('sm', { look }), data: options })
       .afterClosed()
       .pipe(map((answer) => answer === true));
   }

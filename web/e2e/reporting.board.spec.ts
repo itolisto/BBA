@@ -214,15 +214,30 @@ test.describe('ADR-0024 The boards full screen', () => {
     await expect(page.getByTestId('board-company')).toHaveText(/^BBA CORE · .+/);
     await expect(page.getByTestId('board-tab-executive-home')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('board-home')).toHaveText('Menú principal');
-    // One print path per board, the page's own: none in the frame, none on "Inicio ejecutivo" (UC-REP-003).
-    await expect(page.getByTestId('board-print')).toHaveCount(0);
+    // The board's title is the frame's, its only h1 (stage 5b); "Inicio ejecutivo" does not print (UC-REP-003): no "Imprimir / PDF".
+    await expect(page.getByTestId('board-title')).toHaveText('Inicio ejecutivo');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId('print')).toHaveCount(0);
 
     // A tab opens the other board; the back button returns to the first.
     await page.getByTestId('board-tab-board').click();
-    await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+    await expect(page.getByTestId('board-frame').getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
+    // One print path: the frame's "Imprimir / PDF" runs the board's own print, which reads the printed heading first.
+    const print = page.getByTestId('board-frame').getByTestId('print');
     await expect(page.getByTestId('print')).toHaveCount(1);
+    await expect(print).toHaveText(/Imprimir \/ PDF/);
+    await expect(print).toBeEnabled();
+    await page.evaluate(() => {
+      (window as unknown as { printed: number }).printed = 0;
+      window.print = () => {
+        (window as unknown as { printed: number }).printed++;
+      };
+    });
+    await print.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await expect(page.getByTestId('print-company')).toHaveText(/\S/);
     await page.goBack();
     await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();

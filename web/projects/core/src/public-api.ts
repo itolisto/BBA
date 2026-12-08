@@ -7,6 +7,7 @@ export * from './lib/http/idempotency-key';
 export * from './lib/http/provide-http';
 export * from './lib/http/resource-versions';
 export * from './lib/i18n/i18n';
+export * from './lib/page-frame';
 export * from './lib/session/session-renewal';
 export * from './lib/session/session.service';
 export * from './lib/session/session.store';

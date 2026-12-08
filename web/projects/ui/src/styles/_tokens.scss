@@ -59,8 +59,9 @@ body.light-theme {
   --ws-header-control: #92AFC1;
   --ws-action: #F2A249;
   --on-ws-action: #173349;
-  --ws-tab-active-bg: #103759;
-  --on-ws-tab-active: #FFFFFF;
+  --ws-accent: #103759;
+  --on-ws-accent: #FFFFFF;
+  --ws-selected-bg: #E3EEF7;
   --ws-page-bg: #F1F5F7;
   --ws-border: #C5D3DC;
   --ws-table-head-bg: #174560;
@@ -141,8 +142,9 @@ body.dark-theme {
   --ws-header-control: #92AFC1;
   --ws-action: #F2A249;
   --on-ws-action: #173349;
-  --ws-tab-active-bg: #7DBBFF;
-  --on-ws-tab-active: #0A1628;
+  --ws-accent: #7DBBFF;
+  --on-ws-accent: #0A1628;
+  --ws-selected-bg: #16315A;
   --ws-page-bg: #0A1628;
   --ws-border: #2A3D5C;
   --ws-table-head-bg: #12335C;
@@ -212,6 +214,7 @@ body.dark-theme {
   --radius-dialog: 20px;
   --radius-hero: 30px;
   --radius-ws: 6px;
+  --radius-ws-control: 11px;
   --radius-full: 999px;
   --shadow-sm: 0 1px 2px rgb(14 38 71 / 0.08);
   --shadow-md: 0 4px 12px rgb(14 38 71 / 0.10);
@@ -243,6 +246,7 @@ body.dark-theme {
   --sidenav-width: 276px;
   --sidenav-collapsed: 56px;
   --content-padding: 24px;
+  --ws-control-height: 36px;
   --control-height: 40px;
   --control-height-compact: 32px;
   --row-height: 32px;

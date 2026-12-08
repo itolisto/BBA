@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { OrgApi } from '@bba/api/org';
-import { FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
+import { FileDownload, PageFrame, SessionStore, errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -17,7 +17,8 @@ export interface CsvRequest {
  * print, and the heading that only paper shows (company, report, range). Printing is the browser's, from the print layout of
  * `@bba/ui`; a book that pages gives `prepare` to load what is not on screen yet. The printed heading names the company by its
  * legal name and NIT (UC-ORG-001, read when the user prints; slice 23a, decision 4), or by its name in the system while the
- * profile was never saved or cannot be read; the CSVs do not change.
+ * profile was never saved or cannot be read; the CSVs do not change. Inside a frame (`PageFrame`, the boards' frame of ADR-0024)
+ * "Imprimir" is the frame's "Imprimir / PDF", which runs this header's print: one print path, with its heading.
  */
 @Component({
   selector: 'bba-report-header',
@@ -40,15 +41,17 @@ export interface CsvRequest {
             (clicked)="download()"
           />
         }
-        <bba-button
-          variant="outlined"
-          icon="print"
-          data-testid="print"
-          [label]="'reporting.common.print' | translate"
-          [loading]="preparing()"
-          [disabled]="withCsv() ? !csv() : !printable()"
-          (clicked)="print()"
-        />
+        @if (!framed) {
+          <bba-button
+            variant="outlined"
+            icon="print"
+            data-testid="print"
+            [label]="'reporting.common.print' | translate"
+            [loading]="preparing()"
+            [disabled]="printDisabled()"
+            (clicked)="print()"
+          />
+        }
       </div>
     </bba-page-header>
     <header class="print-only" data-testid="print-head">
@@ -124,6 +127,20 @@ export class ReportHeaderComponent {
   protected readonly preparing = signal(false);
   /** The company's legal name and NIT for the printed heading, read at the first print. */
   protected readonly issuer = signal<{ legalName: string | null; nit: string | null } | null>(null);
+  protected readonly printDisabled = computed(() => (this.withCsv() ? !this.csv() : !this.printable()));
+  private readonly frame = inject(PageFrame, { optional: true });
+  protected readonly framed = this.frame !== null;
+
+  constructor() {
+    const frame = this.frame;
+    if (frame) {
+      const print = { run: () => void this.print(), loading: this.preparing.asReadonly(), disabled: this.printDisabled };
+      frame.setPrint(print);
+      inject(DestroyRef).onDestroy(() => {
+        if (frame.print() === print) frame.setPrint(null);
+      });
+    }
+  }
 
   protected async download(): Promise<void> {
     const csv = this.csv();

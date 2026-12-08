@@ -37,7 +37,7 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 | `nav-footer-bg`, `nav-footer-text`, `nav-footer-border`, `nav-footer-control`, `nav-footer-hover` | The rail's navy footer (ADR-0024): its background, the name, profile and button label, the hairline above it, the outlined button's boundary, the button's hover |
 | `ws-header-bg`, `on-ws-header`, `ws-header-control` | **Navy workspace** (ADR-0024, "Navy workspace" below): the flat page header, the title bands of cards and dialogs, their text, and an outlined button's boundary on them |
 | `ws-action`, `on-ws-action` | The navy workspace's main action (orange, always with the dark `on-ws-action` text; white on it fails) and the 3 px rule under a board's header. Never a status, never a chart colour, never outside the navy workspace |
-| `ws-tab-active-bg`, `on-ws-tab-active` | The active tab of a navy-workspace tab bar (navy in light, a light blue in dark) |
+| `ws-accent`, `on-ws-accent`, `ws-selected-bg` | The navy workspace's accent (re-mapped there onto `accent`, `on-accent`, `accent-text`; navy in light, a light blue in dark): the active tab, the chosen marks, links and text buttons, a dialog's confirm; and a chosen row (re-mapped onto `bg-selected`) |
 | `ws-page-bg`, `ws-border`, `ws-table-head-bg` | The navy workspace's page, its decorative hairlines, its table head (sentence case) |
 | `splash-bg-1` … `splash-bg-4`, `splash-text`, `splash-text-muted`, `splash-accent`, `splash-dots` | The splash only (the landing): the radial stops, the title, the subtitle, the signature's and the rule's amber marks, the dotted grid. The same in both themes: the splash is dark by design |
 | `chart-series-1`, `chart-series-2`, `chart-positive`, `chart-negative`, `chart-seq-1` … `chart-seq-5` | Data marks of `bba-column-chart` and `bba-bar-chart` only ("Chart colours", below); never text, never a status |
@@ -102,7 +102,7 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 
 ## Navy workspace
 
-ADR-0024 (1i): the screens V231 restyled (the boards, Cuentas por cobrar, the suppliers, the third parties, the stock adjustments) wear a second style. It is one class, `navy-workspace`, on a page's root element (or a dialog's pane: `dialogSize(size, { look: 'navy' })`), never a per-feature restyle. The class (global styles, `_base.scss`; a dialog's pane gets `navy-dialog`) re-maps tokens for everything inside it: `bg-page` → `ws-page-bg` (pages only), `border` → `ws-border`, `table-head-bg` → `ws-table-head-bg`, `radius-card` and `radius-dialog` → `lg`, `radius-button` and `radius-control` → `ws`, `shadow-card` and `shadow-button` → none, `shadow-dialog` → `ws-dialog`. `accent` is **not** re-mapped (as built, 2026-12-08): Material's overrides are declared on `<body>` and a custom property's `var()` resolves where it is declared, so `_material.scss` emits the overrides again inside both classes and sets only the filled button's colours there: `ws-action`/`on-ws-action` on a page, `ws-header-bg`/`on-ws-header` in a dialog (V231's navy "Guardar solicitud"; `dialogs.md`). Links, the focus ring, selected rows and the KPI toggle's border keep their tokens (`accent-text`, `focus-ring`, `bg-selected`, `accent`). The components switch to their navy variant themselves (`:host-context(.navy-workspace)`, `components.md`). The shell's content area takes `ws-page-bg` around such a page (`.mat-drawer-content:has(.navy-workspace)`). Overlays a navy screen opens other than its dialogs (a select's panel, a date picker, a confirmation through `ConfirmDialogService`, a toast) keep Look A.
+ADR-0024 (1i): the screens V231 restyled (the boards, Cuentas por cobrar, the suppliers, the third parties, the stock adjustments) wear a second style. It is one class, `navy-workspace`, on a page's root element (or a dialog's pane: `dialogSize(size, { look: 'navy' })`), never a per-feature restyle. The class (global styles, `_base.scss`; a dialog's pane gets `navy-dialog`) re-maps tokens for everything inside it: `bg-page` → `ws-page-bg` (pages only), `border` → `ws-border`, `table-head-bg` → `ws-table-head-bg`, `radius-card` and `radius-dialog` → `lg`, `radius-button` → `ws`, `radius-control` → `ws-control` (11 px; the boards' frame squares it to `ws`, as V231's boards), `control-height` → `ws-control-height` (36 px), `shadow-card` and `shadow-button` → none, `shadow-dialog` → `ws-dialog`, and (stage 5b, the user's "match V231", 2026-12-08) the accent: `accent`, `accent-top`, `accent-text` → `ws-accent`, `on-accent` → `on-ws-accent`, `bg-selected` → `ws-selected-bg` (V231's workspace has no blue: its tabs, confirm and chosen items are navy; in dark a light blue, as the navy vanishes on the dark surface). Material's overrides are declared on `<body>` and a custom property's `var()` resolves where it is declared, so `_material.scss` emits the overrides again inside both classes (a field's vertical padding is what 36 px leaves its text line), and sets the filled button to `ws-action`/`on-ws-action` on a page; in a dialog the filled confirm is the re-mapped accent (V231's navy "Guardar solicitud"; `dialogs.md`). The focus ring keeps `focus-ring` (ADR-0024, deviation 5). The components switch to their navy variant themselves (`:host-context(.navy-workspace)`, `components.md`). The shell's content area takes `ws-page-bg` around such a page (`.mat-drawer-content:has(.navy-workspace)`). A confirmation through `ConfirmDialogService` asked on a navy screen (or from its dialog) opens as a navy dialog. Other overlays (a select's open panel, the date picker's calendar, a toast) keep Look A: they read the theme's primary, and V231 measured none.
 
 Exception to "never a left colour edge": a navy-workspace KPI tile carries V231's 4 px navy rule on its left. It is the same on every tile, a frame and never a state.
 
@@ -238,9 +238,9 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --on-brand
 --on-hero
 --on-solid
+--on-ws-accent
 --on-ws-action
 --on-ws-header
---on-ws-tab-active
 --radius-button
 --radius-card
 --radius-control
@@ -252,6 +252,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --radius-nav
 --radius-sm
 --radius-ws
+--radius-ws-control
 --row-height
 --row-height-comfortable
 --shadow-button
@@ -294,12 +295,14 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --tooltip-text
 --warning
 --warning-bg
+--ws-accent
 --ws-action
 --ws-border
+--ws-control-height
 --ws-header-bg
 --ws-header-control
 --ws-page-bg
---ws-tab-active-bg
+--ws-selected-bg
 --ws-table-head-bg
 --z-base
 --z-drawer

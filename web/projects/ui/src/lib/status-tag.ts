@@ -23,6 +23,11 @@ export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' |
       white-space: nowrap;
       border: 1px solid transparent;
     }
+    // The navy workspace (ADR-0024, stage 5b): V231's square chip (.bp137-chip, radius 4); the status colours stay.
+    :host-context(.navy-workspace),
+    :host-context(.navy-dialog) {
+      border-radius: var(--radius-md);
+    }
     :host(.tone-success) {
       color: var(--success);
       background: var(--success-bg);

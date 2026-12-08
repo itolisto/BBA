@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { SessionStore } from '@bba/core';
+import { PageFrame, SessionStore } from '@bba/core';
+import { ButtonComponent } from '@bba/ui/button';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { filter } from 'rxjs';
 
@@ -15,22 +16,41 @@ interface BoardTab {
 
 /**
  * The boards' frame (ADR-0024, 1d): full screen, no rail, beside the shell as a parent route of its own (`/tableros`). V231's
- * header on the workspace navy: the company under "BBA CORE" and "Menú principal", which goes back to the splash; then the tabs of
- * the boards built so far. No "Imprimir / PDF" here: one print path per board, the page's own ("Junta directiva" prints with the
- * company's legal name and NIT through its report header; "Inicio ejecutivo" does not print, UC-REP-003). V231's other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de
- * negocio") come with round 7 (slice T-DASH): today "Inicio ejecutivo" holds the first two, and the last is a report. Each board
- * keeps its own h1 in its page; the frame's tabs are its navigation, not its title.
+ * header on the workspace navy: the company under "BBA CORE", the board's title (the page's only h1, given by its page header
+ * through `PageFrame`), "Imprimir / PDF" and "Menú principal", which goes back to the splash; then the tabs of the boards built so
+ * far. "Imprimir / PDF" is the board's own print (its report header hands it over, with its printed heading: one print path,
+ * stage 5b, the user's answer of 2026-12-08); a board that does not print ("Inicio ejecutivo", UC-REP-003) shows none. V231's
+ * other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de negocio") come with round 7 (slice T-DASH): today "Inicio
+ * ejecutivo" holds the first two, and the last is a report.
  */
 @Component({
   selector: 'bba-board-layout',
-  imports: [RouterOutlet, RouterLink, TranslatePipe],
+  imports: [RouterOutlet, RouterLink, TranslatePipe, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [PageFrame],
   template: `
     <div class="frame navy-workspace">
       <header class="band no-print" data-testid="board-frame">
         <div class="top">
-          <p class="eyebrow" data-testid="board-company">{{ 'web.boards.eyebrow' | translate: { company: company() } }}</p>
+          <div class="heading">
+            <p class="eyebrow" data-testid="board-company">{{ 'web.boards.eyebrow' | translate: { company: company() } }}</p>
+            @if (frame.title(); as title) {
+              <!-- The board page header's title, handed over through PageFrame: the page's only h1. -->
+              <h1 class="title" data-testid="board-title"><!-- design-audit-ignore -->{{ title }}</h1>
+            }
+          </div>
           <div class="actions">
+            @if (frame.print(); as print) {
+              <bba-button
+                variant="outlined"
+                icon="print"
+                data-testid="print"
+                [label]="'web.boards.print' | translate"
+                [loading]="print.loading()"
+                [disabled]="print.disabled()"
+                (clicked)="print.run()"
+              />
+            }
             <a class="home" routerLink="/" data-testid="board-home">{{ 'web.boards.home' | translate }}</a>
           </div>
         </div>
@@ -74,9 +94,25 @@ interface BoardTab {
       border-bottom: 3px solid var(--ws-action);
       color: var(--on-ws-header);
       --focus-ring: var(--focus-ring-on-dark);
+      --mat-button-outlined-label-text-color: var(--on-ws-header);
+      --mat-button-outlined-outline-color: var(--ws-header-control);
+      --mat-button-outlined-state-layer-color: var(--on-ws-header);
       @include bp.down(xs) {
         padding-inline: var(--space-4);
       }
+    }
+    .heading {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      min-width: 0;
+    }
+    .title {
+      margin: 0;
+      font-size: var(--font-size-title);
+      font-weight: var(--font-weight-bold);
+      line-height: var(--line-height-heading);
+      overflow-wrap: anywhere;
     }
     .top {
       display: flex;
@@ -100,9 +136,10 @@ interface BoardTab {
     }
     // "Menú principal": V231's orange main action of the frame (ADR-0024, 1e), a link because it navigates.
     .home {
+      box-sizing: border-box;
       display: inline-flex;
       align-items: center;
-      min-height: var(--control-height-compact);
+      min-height: var(--control-height);
       padding: 0 var(--space-4);
       border-radius: var(--radius-ws);
       background: var(--ws-action);
@@ -140,9 +177,13 @@ interface BoardTab {
       background: var(--bg-sunken);
     }
     .tab.active {
-      border-color: var(--ws-tab-active-bg);
-      background: var(--ws-tab-active-bg);
-      color: var(--on-ws-tab-active);
+      border-color: var(--ws-accent);
+      background: var(--ws-accent);
+      color: var(--on-ws-accent);
+    }
+    // V231's boards square their controls (radius 5-6, against 11 on the other navy screens).
+    .frame {
+      --radius-control: var(--radius-ws);
     }
     .content {
       padding: var(--content-padding);
@@ -157,6 +198,7 @@ export class BoardLayout {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
 
+  protected readonly frame = inject(PageFrame);
   protected readonly company = computed(() => this.store.me()?.tenant.name ?? '');
   protected readonly tabs = computed<BoardTab[]>(() => {
     const permissions = this.store.permissions();
