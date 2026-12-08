@@ -3,7 +3,7 @@
 -- not voided while a movement waits); BR-AST-014 (a transfer), BR-AST-016 (its authorisation, one step by another holder of
 -- fixed_asset.move), BR-AST-006 as revised (an ACTIVO asset's branch and cost centre change only through an approved transfer),
 -- BR-AST-008 and BR-AST-013 as revised (no void while a movement waits), BR-APR-002, BR-NUM-002 (the MAF code).
--- After V20261209060000__apr_fixed_asset_movement_subject (the subject type FIXED_ASSET_MOVEMENT).
+-- After V20261209001900__apr_fixed_asset_movement_subject (the subject type FIXED_ASSET_MOVEMENT).
 --
 -- What this migration admits is what stage 1 creates: a movement of kind TRASLADO, PENDIENTE, then APROBADO or RECHAZADO. Stage 2
 -- (the write-off) adds in its own forward migration the kind BAJA with its cause and amounts, the asset's status BAJA and the void
@@ -39,7 +39,7 @@
 -- the guards accept that and nothing else (TC-AST-013-06 runs the approval's statements). Find one with: SELECT m.code FROM fixed_asset_movement m JOIN approval_round r ON
 -- r.tenant_id = m.tenant_id AND r.id = m.round_id WHERE m.status = 'PENDIENTE' AND r.status <> 'OPEN'.
 --
--- At merge (db-reviewer 2026-12-08 W1): V20261209060000 restates the approval's subject checks and approval_subject_steps(); a
+-- At merge (db-reviewer 2026-12-08 W1): V20261209001900 restates the approval's subject checks and approval_subject_steps(); a
 -- subject type another track adds before it (a budget's, V20261209010100) is lost unless this file is regenerated from the live text
 -- after rebasing. ApprovalSubjectTypesTest (assets, TC-APR-001-04) fails when a SubjectType is missing from either check or the function.
 --

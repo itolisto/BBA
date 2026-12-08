@@ -178,8 +178,8 @@ internal class MovementFilter(
  * UC-AST-011..015 (BR-AST-014..016, BR-AST-018; slice 19b): an asset's movement, requested by a holder of `fixed_asset.move` and
  * approved or rejected in one step by another (a `FIXED_ASSET_MOVEMENT` round; the engine bars the requester, BR-APR-002). A transfer
  * moves the asset; a write-off posts its entry `BAJ` and sets the asset `BAJA`, and is voided by another person than its requester
- * (UC-AST-015, BR-APR-007). Plain SQL over `fixed_asset_movement` (`V20261209060100__ast_fixed_asset_movement.sql`,
- * `V20261209060300__ast_fixed_asset_write_off.sql`), whose guards refuse what this class refuses first. Lock order: for a write-off's
+ * (UC-AST-015, BR-APR-007). Plain SQL over `fixed_asset_movement` (`V20261209002000__ast_fixed_asset_movement.sql`,
+ * `V20261209002200__ast_fixed_asset_write_off.sql`), whose guards refuse what this class refuses first. Lock order: for a write-off's
  * approval the depreciation's advisory lock first (as a run's generation and void take it); then the asset `FOR NO KEY UPDATE`, then
  * the movement `FOR UPDATE`, then the dimension values `FOR SHARE` or the ledger's posting (UseCase-AST.md, "Lock order").
  */

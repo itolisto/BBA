@@ -375,10 +375,35 @@ class AssetWriteOffApiTest : AbstractApiTest() {
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.code").value("AST_MOVEMENT_STATUS_INVALID"))
             .andExpect(jsonPath("$.params.kind").value("TRASLADO"))
-        // E5: its month closed.
+        // E5 (BR-JRN-019): the write-off's month closed while it is the current month, so the reversal has no open month.
         w.c.closeMonth(2026, 6)
         w.void(movement).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("JRN_PERIOD_CLOSED"))
         assertEquals("BAJA", w.c.row(id, "status")["status"])
+    }
+
+    @Test
+    fun `TC-AST-015-04 a write-off's void after its month is closed is reversed today`() {
+        val w = WriteOffs()
+        val id = w.asset()
+        w.generateJune()
+        val movement = w.approved(id)
+        // A3 (BR-JRN-019, slice 13b): June closed, the void on 10 July reverses the entry in July; the entry keeps 15 June.
+        w.c.closeMonth(2026, 6)
+        clock.setTo(Instant.parse("2026-07-10T18:00:00Z"))
+        val voider = signedIn(w.tenant, ASSET_READ, ASSET_MOVE) // a new session: the earlier ones ended past their limits
+        w.void(movement, by = voider).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADO"))
+        val dates =
+            w
+                .query(
+                    "SELECT e.entry_date AS original, e.document_date AS document, r.entry_date AS reversal FROM fixed_asset_movement m " +
+                        "JOIN journal_entry e ON e.tenant_id = m.tenant_id AND e.id = m.entry_id " +
+                        "JOIN journal_entry r ON r.tenant_id = e.tenant_id AND r.id = e.reversed_by WHERE m.id = ?",
+                    UUID.fromString(movement),
+                ).single()
+        assertEquals(LocalDate.of(2026, 6, 15), (dates["original"] as java.sql.Date).toLocalDate())
+        assertEquals(LocalDate.of(2026, 6, 15), (dates["document"] as java.sql.Date).toLocalDate())
+        assertEquals(LocalDate.of(2026, 7, 10), (dates["reversal"] as java.sql.Date).toLocalDate())
+        assertEquals("ACTIVO", w.c.row(id, "status")["status"])
     }
 
     // ---- UC-AST-010, UC-PAY-004 --------------------------------------------------------------------------------------------------

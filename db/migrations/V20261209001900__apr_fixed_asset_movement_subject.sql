@@ -8,6 +8,7 @@
 -- one-step round). approval_round_subject_type_ck and approval_round_step_count_ck are replaced from their live text
 -- (V20261209000000__apr_period_reopen_subject), and approval_subject_steps() from its live text (the same migration) by CREATE OR
 -- REPLACE, which keeps its grant (db/CLAUDE.md, "Migrations"). Every existing subject, PERIOD_REOPEN included, keeps its branch.
+-- Renumbered at the merge after main's V20261209001800; no migration since V20261209000000 rewrote these three.
 --
 -- A FIXED_ASSET_MOVEMENT subject has one round only (approval_round_fixed_asset_movement_one_ck), as a PAYMENT (V20261123160100): a
 -- wrong request is rejected and requested again (BR-AST-016), never resubmitted, so a second round could only supersede the first and

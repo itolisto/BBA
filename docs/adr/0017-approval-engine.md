@@ -168,8 +168,8 @@ asset's movement (since stage 1 a transfer; stage 2 adds the write-off and slice
 approves or rejects it (BR-APR-001, BR-APR-002, BR-AST-016). One round per movement (`approval_round_fixed_asset_movement_one_ck`:
 its `number` is 1), never resubmitted (a rejected movement is requested again as a new one) and never withdrawn. Kept as the earlier
 types are: the closed list (`approval_round_subject_type_ck`), `approval_round_step_count_ck` and `approval_subject_steps()`, restated
-from main's live text by `V20261209060000__apr_fixed_asset_movement_subject`. The subject's guard (`fixed_asset_movement_guard`,
-`V20261209060100__ast_fixed_asset_movement`) ties the movement's status to its round, as a supplier's does: inserted with its own open
+from main's live text by `V20261209001900__apr_fixed_asset_movement_subject`. The subject's guard (`fixed_asset_movement_guard`,
+`V20261209002000__ast_fixed_asset_movement`) ties the movement's status to its round, as a supplier's does: inserted with its own open
 round submitted by the requester; `APROBADO` only with the round `APPROVED` and `RECHAZADO` only with it `REJECTED`, by the person
 whose step closed it. No assets trigger on `approval_round` (as for `PERIOD_REOPEN`): a round closed by a direct step leaves its
 movement `PENDIENTE`, and the application decides both in one transaction. The engine is unchanged; the plan is `assets`'

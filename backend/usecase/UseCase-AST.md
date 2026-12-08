@@ -24,9 +24,9 @@ Migration `V20261207230000__ast_fixed_asset` (header: what stages 2 and 4 add); 
 
 Stage 4's migrations: the ledger's `V20261208150000__jrn_depreciation_type` (origin `ASSETS`, type `DEP`, document type `DEPRECIATION_RUN` in `journal_entry`'s four checks) and `V20261208150100__ast_depreciation` (the two tables). The database proves what the depreciation's rules say whoever writes: a line is inserted only into a `CONTABILIZADA` run of its own month inserted by the same transaction and the same person, for an `ACTIVO` asset in or after its first month, on its class's accounts and the asset's dimensions, for exactly its quota, which is above 0 (`depreciation_line_guard`, the asset locked `FOR NO KEY UPDATE`); a run is inserted `CONTABILIZADA` and only becomes `ANULADA`, by someone other than its generator (BR-APR-007); a line only goes from live to not live, after its run's void, and never while the asset has a live line of a later month (BR-AST-011); at commit the run agrees with its entry (dated the month's last day, its total, its status following the run's, its lines the run's lines grouped by account and dimensions, `depreciation_run_entry_agrees`, deferred triggers on the run and on `journal_entry`); and an asset with a live line keeps its class, rate, start month, cost, acquisition date, asset account, business line and opening amounts, and is not voided (`fixed_asset_depreciated_tg`, BR-AST-006). Nothing is deleted.
 
-Slice 19b stage 1's migrations: the approval's `V20261209060000__apr_fixed_asset_movement_subject` (the subject `FIXED_ASSET_MOVEMENT`, one step, one round per movement; ADR-0017 amendment 10, the number the coordinator set (7 BUDGET, 8 STOCK_ADJUSTMENT, 9 THIRD_PARTY)) and `V20261209060100__ast_fixed_asset_movement` (the table, its guard and `fixed_asset.last_movement_id`). The database proves whoever writes: a movement is inserted `PENDIENTE` at version 1 by its requester for an `ACTIVO` asset (read `FOR SHARE`), its `from` the asset's location and custodian, a transfer's destination active and somewhere else, with its own open round submitted by the requester; it is decided once, `APROBADO` only with its round `APPROVED` and `RECHAZADO` only with it `REJECTED`, by the person whose step closed the round, never its requester; nothing but the decision changes; an approved movement is its asset's `last_movement_id` at commit (`fixed_asset_movement_applied_tg`); an `ACTIVO` asset's branch and cost centre change only when `last_movement_id` moves in the same write to an approved transfer of this asset decided in the same transaction, from its origin to its destination; and an asset is not voided while a movement of it waits (`fixed_asset_guard` as replaced). A round closed by a direct step leaves its movement `PENDIENTE` (no assets trigger on the engine's table, as for `PERIOD_REOPEN`): the application decides both in one transaction. Nothing is deleted.
+Slice 19b stage 1's migrations: the approval's `V20261209001900__apr_fixed_asset_movement_subject` (the subject `FIXED_ASSET_MOVEMENT`, one step, one round per movement; ADR-0017 amendment 10, the number the coordinator set (7 BUDGET, 8 STOCK_ADJUSTMENT, 9 THIRD_PARTY)) and `V20261209002000__ast_fixed_asset_movement` (the table, its guard and `fixed_asset.last_movement_id`). The database proves whoever writes: a movement is inserted `PENDIENTE` at version 1 by its requester for an `ACTIVO` asset (read `FOR SHARE`), its `from` the asset's location and custodian, a transfer's destination active and somewhere else, with its own open round submitted by the requester; it is decided once, `APROBADO` only with its round `APPROVED` and `RECHAZADO` only with it `REJECTED`, by the person whose step closed the round, never its requester; nothing but the decision changes; an approved movement is its asset's `last_movement_id` at commit (`fixed_asset_movement_applied_tg`); an `ACTIVO` asset's branch and cost centre change only when `last_movement_id` moves in the same write to an approved transfer of this asset decided in the same transaction, from its origin to its destination; and an asset is not voided while a movement of it waits (`fixed_asset_guard` as replaced). A round closed by a direct step leaves its movement `PENDIENTE` (no assets trigger on the engine's table, as for `PERIOD_REOPEN`): the application decides both in one transaction. Nothing is deleted.
 
-Slice 19b stage 2's migrations: the ledger's `V20261209060200__jrn_asset_write_off_type` (type `BAJ`, the branch `ASSETS` / `BAJ` / `FIXED_ASSET_MOVEMENT` in `journal_entry`'s type, origin and document checks, and the role `ASSET_WRITE_OFF` in `system_account_role_ck`, each restated from its live text, `NOT VALID` then `VALIDATE`) and `V20261209060300__ast_fixed_asset_write_off` (the write-off's and the void's columns and checks, `fixed_asset.disposed_on` and the status `BAJA`). The database proves whoever writes: a write-off occurred on or before its request's business date, never changes its cause, day or reference, is approved with its amounts and its entry (`fixed_asset_movement_amounts_ck`) and is voided once, nothing else changing, never by its requester; at commit (`fixed_asset_write_off_agrees`, on the movement and on `journal_entry`) its entry is its own (origin, type, document, date, reference, total the cost), `POSTED` while it is approved and `VOIDED` once it is voided, and while approved its asset is `BAJA` on its date by it, with its cost and accumulated depreciation, and the entry's lines are exactly BR-AST-015's; an asset becomes `BAJA` only by its approved write-off and changes then only back to `ACTIVO` by that write-off's void in the same transaction (`fixed_asset_guard`, replaced); a `BAJA` asset keeps its class's accounts (`fixed_asset_class_guard`, replaced) and its runs' lines live (`depreciation_line_disposed_tg`).
+Slice 19b stage 2's migrations: the ledger's `V20261209002100__jrn_asset_write_off_type` (type `BAJ`, the branch `ASSETS` / `BAJ` / `FIXED_ASSET_MOVEMENT` in `journal_entry`'s type, origin and document checks, and the role `ASSET_WRITE_OFF` in `system_account_role_ck`, each restated from its live text, `NOT VALID` then `VALIDATE`) and `V20261209002200__ast_fixed_asset_write_off` (the write-off's and the void's columns and checks, `fixed_asset.disposed_on` and the status `BAJA`). The database proves whoever writes: a write-off occurred on or before its request's business date, never changes its cause, day or reference, is approved with its amounts and its entry (`fixed_asset_movement_amounts_ck`) and is voided once, nothing else changing, never by its requester; at commit (`fixed_asset_write_off_agrees`, on the movement and on `journal_entry`) its entry is its own (origin, type, document, date, reference, total the cost), `POSTED` while it is approved and `VOIDED` once it is voided, and while approved its asset is `BAJA` on its date by it, with its cost and accumulated depreciation, and the entry's lines are exactly BR-AST-015's; an asset becomes `BAJA` only by its approved write-off and changes then only back to `ACTIVO` by that write-off's void in the same transaction (`fixed_asset_guard`, replaced); a `BAJA` asset keeps its class's accounts (`fixed_asset_class_guard`, replaced) and its runs' lines live (`depreciation_line_disposed_tg`).
 
 Months (`start_month`, `depreciated_through`) are stored as the first day of their month and travel as `YYYY-MM`. An asset's **first month** is the month after `depreciated_through`, else its start month: the first month the system depreciates. An asset is **fully depreciated** when its accumulated depreciation equals its cost. Its **accumulated depreciation** is its opening amount plus its live depreciation lines (since stage 4), and its **quota** for a month is round half-up of cost × rate ÷ 12 (in basis points: `(cost × rate_bp + 60 000) ÷ 120 000`), capped at its cost less its accumulated depreciation (BR-AST-002). An asset **waits for month M** when it is `ACTIVO`, its first month is M or earlier, it has no live depreciation for M and its quota is above 0: one query, `DepreciationQueue.waiting` (`DepreciationQueue.kt`), which UC-AST-007 and UC-AST-008 use and the close check of stage 5 (BR-AST-010) will share.
 
@@ -150,7 +150,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | UC-AST-011 | Request an asset's movement | `POST /api/v1/fixed-asset-movements` | `fixed_asset.move` | BR-AST-014, BR-AST-016, BR-NUM-002 |
 | UC-AST-013 | Approve an asset's movement | `POST /api/v1/fixed-asset-movements/{id}/approve` | `fixed_asset.move` | BR-AST-014, BR-AST-016, BR-APR-002 |
 | UC-AST-014 | Reject an asset's movement | `POST /api/v1/fixed-asset-movements/{id}/reject` | `fixed_asset.move` | BR-AST-016, BR-APR-002 |
-| UC-AST-015 | Void an approved write-off (provisional id) | `POST /api/v1/fixed-asset-movements/{id}/void` | `fixed_asset.move` | BR-AST-015, BR-APR-007, BR-JRN-005, BR-AST-011 |
+| UC-AST-015 | Void an approved write-off (provisional id) | `POST /api/v1/fixed-asset-movements/{id}/void` | `fixed_asset.move` | BR-AST-015, BR-APR-007, BR-JRN-005, BR-JRN-019, BR-AST-011 |
 
 ---
 
@@ -670,7 +670,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `status` `ANULADO` while a movement of the asset is `PENDIENTE`: `409` with `params.movementId` and `params.code`; nothing changes; the movement is decided first. The database refuses it too (`fixed_asset_guard`, `V20261209060100`) |
+| 1 | System | `status` `ANULADO` while a movement of the asset is `PENDIENTE`: `409` with `params.movementId` and `params.code`; nothing changes; the movement is decided first. The database refuses it too (`fixed_asset_guard`, `V20261209002000`) |
 
 #### Alternative Flows
 
@@ -1727,18 +1727,18 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 **Goal:** Another person than its requester undoes a write-off approved by mistake, so the asset is in the register again and its month's run may be voided.
 
-**Description:** Slice 19b stage 2, provisional (the user's revision of the 19b list's point 5, 2026-12-08: "allow a void of an approved write-off by another person, so a write-off month's run can be voided again after the write-off is voided"; the id was reserved by the orchestrator and stays provisional until confirmed). An `APROBADO` movement of kind `BAJA` is voided with a reason (1 to 500 characters) by a holder of `fixed_asset.move` who is not its requester (BR-APR-007; its approver may void it). Its entry `BAJ` is reversed on the entry's own date through `Postings.voidFor` (so the month of the write-off must be open, BR-JRN-005); the movement becomes `ANULADO` with the reason, the voider and the time, and keeps its number, its amounts and its entry; the asset is `ACTIVO` again, its disposal date cleared, its location and figures as they were, and its `last_movement_id` still names the movement. A transfer is never voided: another transfer moves the asset back.
+**Description:** Slice 19b stage 2, provisional (the user's revision of the 19b list's point 5, 2026-12-08: "allow a void of an approved write-off by another person, so a write-off month's run can be voided again after the write-off is voided"; the id was reserved by the orchestrator and stays provisional until confirmed). An `APROBADO` movement of kind `BAJA` is voided with a reason (1 to 500 characters) by a holder of `fixed_asset.move` who is not its requester (BR-APR-007; its approver may void it). Its entry `BAJ` is reversed through `Postings.voidFor` as every document's (BR-JRN-005, BR-JRN-019 since slice 13b): on the entry's own date while the write-off's month is open, else today in the current month, the entry keeping its date; the movement becomes `ANULADO` with the reason, the voider and the time, and keeps its number, its amounts and its entry; the asset is `ACTIVO` again, its disposal date cleared, its location and figures as they were, and its `last_movement_id` still names the movement. A transfer is never voided: another transfer moves the asset back.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Asset mover |
 | Trigger | "Anular baja" on a `BAJA` asset's page, or on the write-off's row of "Historial" |
 
-**Preconditions:** Permission `fixed_asset.move`; the movement an `APROBADO` write-off; the voider is not its requester; the write-off's month open.
+**Preconditions:** Permission `fixed_asset.move`; the movement an `APROBADO` write-off; the voider is not its requester; the month the reversal falls in open (the write-off's, or the current one once the write-off's is closed).
 
-**Postconditions (Success):** The movement `ANULADO`, `version` + 1, with `voidReason`, `voidedBy`, `voidedAt`; its entry `VOIDED` with its reversal `RV` on the same date; the asset `ACTIVO`, `version` + 1, `disposed_on` null; an `audit_event` `fixed_asset_movement.void` (WARNING) with the reason and the reversal.
+**Postconditions (Success):** The movement `ANULADO`, `version` + 1, with `voidReason`, `voidedBy`, `voidedAt`; its entry `VOIDED` with its reversal `RV` on the same date, or today once that month is closed (A3); the asset `ACTIVO`, `version` + 1, `disposed_on` null; an `audit_event` `fixed_asset_movement.void` (WARNING) with the reason and the reversal.
 
-**Rules:** BR-AST-015, BR-APR-007, BR-JRN-005, BR-AST-011
+**Rules:** BR-AST-015, BR-APR-007, BR-JRN-005, BR-JRN-019, BR-AST-011
 
 **Prototype:** None: V231 has no write-off's void (L21623 "Proceso pendiente de configuración"). The user's revision of the 19b list (2026-12-08).
 
@@ -1750,7 +1750,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | 2 | Web | Sends `POST /api/v1/fixed-asset-movements/{id}/void` with `{ "reason": "…" }` and `If-Match` |
 | 3 | System | Checks the permission and the body; reads the movement's asset and locks it `FOR NO KEY UPDATE`, then the movement `FOR UPDATE`; checks the version, that it is `APROBADO` and a `BAJA` |
 | 4 | System | Refuses its requester (`refuseVoidByAuthor`, `FIXED_ASSET_MOVEMENT`) |
-| 5 | System | Voids the entry (`Postings.voidFor`: the reversal on the entry's date, its month open) |
+| 5 | System | Voids the entry (`Postings.voidFor`: the reversal on the entry's date while its month is open, else today, A3) |
 | 6 | System | Sets the movement `ANULADO`; sets the asset `ACTIVO` with no disposal date; writes `fixed_asset_movement.void` |
 | 7 | System | Answers `200` with the movement, `ETag` its version |
 | 8 | Web | "Baja anulada. El activo vuelve al registro." |
@@ -1781,11 +1781,11 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 |---|---|---|
 | 1 | System | `422` with `params.document` `FIXED_ASSET_MOVEMENT`, administrator included; the database refuses it too (`fixed_asset_movement_guard`) |
 
-**E5: The write-off's month is closed** (at Step 5) `JRN_PERIOD_CLOSED` (BR-JRN-005)
+**E5: The month the reversal falls in is closed** (at Step 5) `JRN_PERIOD_CLOSED` (BR-JRN-005, BR-JRN-019)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `409` with `params.year` and `params.month`; nothing changes. The month is reopened first (UC-PER-005) |
+| 1 | System | The month the reversal would fall in is closed (the write-off's while it is the current month, else the current one): `409` with `params.year` and `params.month` of that month; nothing changes. Tested by TC-AST-015-02 |
 
 **E6: The entry is reconciled** (at Step 5) `TRE_ENTRY_RECONCILED` (BR-TRE-013)
 
@@ -1813,6 +1813,12 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 |---|---|---|
 | 1 | Web | The movement's `mayVoid` is false for its requester: "Anular baja" shows disabled with "Usted solicitó esta baja" |
 
+**A3: The write-off's month is closed** (at Step 5; BR-JRN-019, since slice 13b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The reversal is dated today, in the current month (open); the write-off and its entry keep their date. The asset is `ACTIVO` again as in the main flow. Tested by TC-AST-015-04 |
+
 #### API Endpoint
 
 `POST /api/v1/fixed-asset-movements/{id}/void`: synchronous. **`If-Match` required.** Body `{ "reason": "…" }`. Lock order: the movement's asset `FOR NO KEY UPDATE`, the movement `FOR UPDATE`, then the entry and its period (`Postings.voidFor`), as UC-AST-013.
@@ -1828,6 +1834,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | TC-AST-015-01 | A write-off voided by another person | An asset depreciated for June, written off | Void June's run; void the write-off as a third holder; void the run; generate June; write the asset off again | `409 AST_ASSET_DISPOSED` (UC-AST-009 E8); `200` `ANULADO`, the entry `VOIDED` with its reversal, `mayVoid` false; `200`; `201`; `200` | The asset `ACTIVO` with no disposal date and `last_movement_id` the movement; one `fixed_asset_movement.void` (WARNING) | api |
 | TC-AST-015-02 | A void's refusals (E2 to E5) | An approved write-off; a pending one; an approved transfer | Void as its requester; a stale version; as a reader; with no reason; the pending one; the transfer; after June is closed | `422 JRN_VOID_BY_AUTHOR` with `FIXED_ASSET_MOVEMENT`; `412`; `403`; `400 REQUIRED`; `409 AST_MOVEMENT_STATUS_INVALID`; the same with `kind` `TRASLADO`; `409 JRN_PERIOD_CLOSED` | The asset still `BAJA` | api |
 | TC-AST-015-03 | A write-off voided on screen | A write-off requested by the accountant and approved by the finance manager | As the administrator: "Anular baja" on the asset's page, "Motivo", "Anular baja"; as the accountant | "Baja anulada. El activo vuelve al registro."; the asset `Activo`; the button disabled with the reason | | e2e |
+| TC-AST-015-04 | A write-off's void after its month is closed (A3) | A write-off approved on 15/06/2026; June closed; the clock on 10/07/2026 | Void the write-off as another holder | `200`, `ANULADO` | The entry stays dated 15/06/2026, its reversal dated 10/07/2026; the asset `ACTIVO` | api |
 
 ## Implementation Status
 

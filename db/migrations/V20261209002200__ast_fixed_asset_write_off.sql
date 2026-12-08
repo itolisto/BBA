@@ -3,7 +3,7 @@
 -- than its requester; provisional id, user 2026-12-08, the 19b list's point 5 revised), UC-AST-009 as revised (a run is not voided
 -- while one of its assets is BAJA), UC-AST-010 as revised (disposed_on); BR-AST-015 (a write-off), BR-AST-011, BR-AST-016,
 -- BR-AST-018 (the application's check, below), BR-APR-002, BR-APR-007, BR-JRN-014.
--- After V20261209060100__ast_fixed_asset_movement (the movement, a transfer) and V20261209060200__jrn_asset_write_off_type (the
+-- After V20261209002000__ast_fixed_asset_movement (the movement, a transfer) and V20261209002100__jrn_asset_write_off_type (the
 -- ledger admits origin ASSETS, type BAJ and the document type FIXED_ASSET_MOVEMENT, and the role ASSET_WRITE_OFF).
 --
 -- 1. fixed_asset_movement gains the kind BAJA and the status ANULADO (a voided write-off), a write-off's cause (ROBO, EXTRAVIO,
@@ -11,15 +11,17 @@
 --    (required for a theft or a loss), the amounts set at approval (cost, accumulated depreciation, book value) with its entry, and a
 --    void's reason, who and when. Each kind carries exactly its own fields (a write-off names no destination); the amounts and the
 --    entry exist exactly when a write-off is APROBADO or ANULADO, and book value = cost - accumulated; ANULADO only for a write-off.
--- 2. fixed_asset_movement_guard is replaced (CREATE OR REPLACE from V20261209060100, its trigger and grants kept): a write-off is
+-- 2. fixed_asset_movement_guard is replaced (CREATE OR REPLACE from V20261209002000, its trigger and grants kept): a write-off is
 --    inserted with its cause, its day not after the request's business date and no amounts; a pending movement is decided once as
 --    before (a write-off's amounts and entry set with its approval); an APROBADO write-off turns ANULADO once, with its void's reason,
 --    who and when and nothing else, never by its requester (BR-APR-007: whoever recorded it; the decider may void it); nothing else
 --    changes a decided movement.
 -- 3. The write-off <-> entry agreement (ADR-0016, the document pattern of db/CLAUDE.md): deferred triggers on fixed_asset_movement
 --    (WHEN a write-off turns APROBADO or ANULADO) and on journal_entry (WHEN document_type = 'FIXED_ASSET_MOVEMENT') call
---    fixed_asset_write_off_agrees: the entry is the movement's (origin ASSETS, type BAJ, purpose MAIN, dated effective_date, its
---    code as reference, its cost as total), POSTED while APROBADO and VOIDED once ANULADO. While APROBADO (the approval's commit, the
+--    fixed_asset_write_off_agrees: the entry is the movement's (origin ASSETS, type BAJ, purpose MAIN, its document date
+--    effective_date: journal_entry.document_date, compared as every document type's since slice 13b, never entry_date; its
+--    code as reference, its cost as total), POSTED while APROBADO and VOIDED once ANULADO. The reversal's date is the ledger's
+--    (BR-JRN-019: the entry's date while its month is open, else today), never read here. While APROBADO (the approval's commit, the
 --    one event that writes lines) also: effective_date is the business day of decided_at and no live depreciation of the asset falls
 --    in a later month (BR-AST-018's database half; db-reviewer 2026-12-08); the asset is BAJA, disposed on effective_date, with this
 --    movement as its last; its cost and
@@ -29,7 +31,7 @@
 --    business line (BR-AST-015). A void's commit checks the states only (the entry VOIDED, the asset no longer BAJA by it): the role
 --    and the class may name other accounts by then.
 -- 4. fixed_asset gains the status BAJA and disposed_on (set exactly when BAJA). fixed_asset_guard is replaced (CREATE OR REPLACE
---    from V20261209060100): an ACTIVO asset becomes BAJA only when last_movement_id moves, in the same write, to an APROBADO BAJA of
+--    from V20261209002000): an ACTIVO asset becomes BAJA only when last_movement_id moves, in the same write, to an APROBADO BAJA of
 --    this asset decided in this transaction, disposed_on its effective_date, nothing else changed; a BAJA asset changes only back to
 --    ACTIVO, when its last movement (unchanged) is a write-off voided in this transaction, disposed_on cleared, nothing else changed;
 --    the TRASLADO block is kept; a kind still unknown is refused (fail closed: slice 19c restates the block for VENTA).
@@ -74,7 +76,7 @@ ALTER TABLE fixed_asset_movement ADD CONSTRAINT fixed_asset_movement_status_ck
   CHECK (status IN ('PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO')) NOT VALID;
 ALTER TABLE fixed_asset_movement VALIDATE CONSTRAINT fixed_asset_movement_status_ck;
 
--- V20261209060100's text, an ANULADO movement keeping its approval's who, when and date.
+-- V20261209002000's text, an ANULADO movement keeping its approval's who, when and date.
 ALTER TABLE fixed_asset_movement DROP CONSTRAINT fixed_asset_movement_decided_ck;
 ALTER TABLE fixed_asset_movement ADD CONSTRAINT fixed_asset_movement_decided_ck CHECK (
   (status = 'PENDIENTE' AND decided_by IS NULL AND decided_at IS NULL AND reject_reason IS NULL AND effective_date IS NULL)
@@ -232,7 +234,7 @@ BEGIN
        SELECT 1 FROM public.journal_entry e
         WHERE e.tenant_id = m.tenant_id AND e.id = m.entry_id AND e.origin = 'ASSETS' AND e.type = 'BAJ'
           AND e.document_type = 'FIXED_ASSET_MOVEMENT' AND e.document_id = m.id AND e.document_purpose = 'MAIN'
-          AND e.entry_date = m.effective_date AND e.reference = m.code AND e.total = m.cost
+          AND e.document_date = m.effective_date AND e.reference = m.code AND e.total = m.cost
           AND ((m.status = 'APROBADO' AND e.status = 'POSTED') OR (m.status = 'ANULADO' AND e.status = 'VOIDED'))) THEN
     RAISE EXCEPTION 'fixed_asset_movement %: its entry is its own, dated its approval, of its cost, posted while it is approved and voided once it is (BR-AST-015, BR-JRN-014)',
       m.code USING ERRCODE = 'check_violation';
@@ -337,7 +339,7 @@ ALTER TABLE fixed_asset VALIDATE CONSTRAINT fixed_asset_status_ck;
 ALTER TABLE fixed_asset ADD CONSTRAINT fixed_asset_disposed_ck CHECK ((status = 'BAJA') = (disposed_on IS NOT NULL)) NOT VALID;
 ALTER TABLE fixed_asset VALIDATE CONSTRAINT fixed_asset_disposed_ck;
 
--- V20261209060100's definition, with: an ACTIVO asset becomes BAJA through an approved write-off applied in the same write; a BAJA
+-- V20261209002000's definition, with: an ACTIVO asset becomes BAJA through an approved write-off applied in the same write; a BAJA
 -- asset changes only back to ACTIVO by its write-off's void in this transaction.
 CREATE OR REPLACE FUNCTION fixed_asset_guard() RETURNS trigger
 LANGUAGE plpgsql

@@ -1,7 +1,7 @@
 -- An asset's write-off entry and its system role (slice 19b stage 2). Owning module: ledger. Implements: UC-AST-013 (an approved
 -- write-off posts one entry), UC-AST-015 (its void reverses it), UC-NUM-001 (the series BAJ), UC-COA-007 (the role ASSET_WRITE_OFF);
 -- BR-NUM-001 (the type BAJ, origin ASSETS: the 19b list's Conflict 1, accepted by the user 2026-12-08), BR-AST-015, BR-COA-007,
--- BR-JRN-014. Before V20261209060300__ast_fixed_asset_write_off, whose deferred check proves a FIXED_ASSET_MOVEMENT entry is its
+-- BR-JRN-014. Before V20261209002200__ast_fixed_asset_write_off, whose deferred check proves a FIXED_ASSET_MOVEMENT entry is its
 -- movement's.
 --
 -- Four checks restated whole from their live text on main, each widened by one value or one branch and nothing else; dropped and
@@ -21,6 +21,8 @@
 --
 -- The tables hold every tenant's rows; the ALTERs take an ACCESS EXCLUSIVE lock until the migration commits. Validation reads the
 -- tables without RLS, so no FORCE is lifted. A branch that rebases onto a newer rewrite of any of them restates it from that text.
+-- Renumbered at the merge after main's V20261209001800 (13b, T-PRICE, T-AR); none of those rewrote these four checks (13b keeps
+-- its document_date rule in journal_entry_document_date_ck, apart), so the texts above are still main's live ones.
 
 -- 1 ---------------------------------------------------------------------------------------------------------------------------
 ALTER TABLE journal_entry DROP CONSTRAINT journal_entry_type_check;
