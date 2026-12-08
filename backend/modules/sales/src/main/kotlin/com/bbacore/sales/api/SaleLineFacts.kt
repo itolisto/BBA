@@ -26,7 +26,10 @@ data class ProductSales(
 /**
  * The sales of a range by product (T-PRICE stage 3, read by `reporting`). A live sale is one `EMITIDA`: a voided sale's entry is
  * reversed on its own date (BR-JRN-014), so the books count it nowhere and neither does this read; a sale waiting for the certifier
- * is posted and counts (ADR-0018). In the caller's transaction; no permission check (the caller's use case decides).
+ * is posted and counts (ADR-0018). Since slice 13b the ledger differs in two cases this read does not follow: a void across a
+ * closed month is reversed today (BR-JRN-019), so the books keep the sale in its month while this read drops it, and a sale dated
+ * in a closed month posts today, while this read counts it on its own date (`sale_date`), as UC-REP-020 says. In the caller's
+ * transaction; no permission check (the caller's use case decides).
  */
 interface SaleLineFacts {
     /**
