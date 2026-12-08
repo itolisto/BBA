@@ -71,7 +71,7 @@ export const REPORTING_MENU: MenuGroup = {
       query: { tipo: 'business-lines' },
       permission: 'report.read'
     },
-    { id: 'board', label: 'reporting.menu.board', icon: 'groups', route: '/reportes/junta-directiva', permission: 'report.read' },
+    { id: 'board', label: 'reporting.menu.board', icon: 'groups', route: '/tableros/junta-directiva', permission: 'report.read' },
     {
       id: 'control-centre',
       label: 'reporting.menu.controls',

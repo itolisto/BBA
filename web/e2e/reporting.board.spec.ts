@@ -63,8 +63,10 @@ test.describe('UC-REP-005 Board view of a year', () => {
 
       await openMenuEntry(page, 'board');
       await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/reportes/junta-directiva\\?anio=${year}`));
-      await expect(page.locator('[data-menu="board"]')).toHaveAttribute('aria-current', 'page');
+      // Full screen in the boards' frame (ADR-0024, 1d): no rail; the frame's tab is the chosen one.
+      await expect(page).toHaveURL(new RegExp(`/tableros/junta-directiva\\?anio=${year}`));
+      await expect(page.locator('mat-sidenav')).toHaveCount(0);
+      await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
       await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
       await expect(page.getByTestId('as-of')).toHaveText(`Cifras al ${board.asOf.split('-').reverse().join('/')}`);
 
@@ -132,7 +134,7 @@ test.describe('UC-REP-005 Board view of a year', () => {
       expect(monthly.totals.result).toBe(card.result);
 
       const read = page.waitForResponse((response) => /\/api\/v1\/reports\/monthly-results$/.test(response.url()));
-      await page.goto(`/reportes/junta-directiva?anio=${year}`);
+      await page.goto(`/tableros/junta-directiva?anio=${year}`);
       await read;
 
       // "Comparación de años": per year its net sales and result; the table holds what the year cards say.
@@ -196,5 +198,56 @@ test.describe('UC-REP-005 Board view of a year', () => {
       await accountant.context().close();
       await finance.context().close();
     }
+  });
+});
+
+test.describe('ADR-0024 The boards full screen', () => {
+  test('the frame: no rail, the tabs, the old address, the back button and "Menú principal"', async ({ page }) => {
+    const year = Number(today().slice(0, 4));
+    await signIn(page, USERS.finance);
+    // From the menu, the first board: full screen, no rail and no menu button; the company under "BBA CORE".
+    await openMenuEntry(page, 'executive-home');
+    await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);
+    await expect(page.getByTestId('board-frame')).toBeVisible();
+    await expect(page.locator('mat-sidenav')).toHaveCount(0);
+    await expect(page.getByTestId('open-menu')).toHaveCount(0);
+    await expect(page.getByTestId('board-company')).toHaveText(/^BBA CORE · .+/);
+    await expect(page.getByTestId('board-tab-executive-home')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('board-home')).toHaveText('Menú principal');
+    await expect(page.getByTestId('board-print')).toContainText('Imprimir / PDF');
+
+    // A tab opens the other board; the back button returns to the first.
+    await page.getByTestId('board-tab-board').click();
+    await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+    await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
+
+    // The board's old address redirects with its year; a reload of a deep link stays in the frame.
+    await page.goto(`/reportes/junta-directiva?anio=${year}`);
+    await expect(page).toHaveURL(new RegExp(`/tableros/junta-directiva\\?anio=${year}`));
+    await page.reload();
+    await expect(page.getByTestId('board-frame')).toBeVisible();
+
+    // The header and the tabs are not on paper.
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByTestId('board-frame')).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+
+    // "Menú principal" goes back to the splash, with the rail.
+    await page.getByTestId('board-home').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId('splash')).toBeVisible();
+    await expect(page.locator('mat-sidenav')).toHaveCount(1);
+  });
+
+  test('a cashier has "Inicio ejecutivo" alone in the frame, and "Junta directiva" is refused', async ({ page }) => {
+    await signIn(page, USERS.cashier);
+    await page.goto('/tableros/inicio-ejecutivo');
+    await expect(page.getByTestId('board-tab-executive-home')).toBeVisible();
+    await expect(page.getByTestId('board-tab-board')).toHaveCount(0);
+    await page.goto('/tableros/junta-directiva');
+    await expect(page.getByTestId('no-access')).toBeVisible();
   });
 });

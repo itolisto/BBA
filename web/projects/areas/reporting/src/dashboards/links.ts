@@ -132,7 +132,7 @@ export function payablesLink(asOf: string, today: string): ScreenLink {
 
 /** The board view (UC-REP-005), from the home page's "Ver también" (`report.read`). */
 export function boardLink(): ScreenLink {
-  return link('/reportes/junta-directiva');
+  return link('/tableros/junta-directiva');
 }
 
 /** The control centre (UC-REP-006), from the home page's "Ver también" (`report.read`). */

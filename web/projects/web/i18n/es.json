@@ -73,6 +73,13 @@
         "confirm": "Salir"
       }
     },
+    "boards": {
+      "board": "Junta directiva",
+      "eyebrow": "BBA CORE · {{company}}",
+      "home": "Menú principal",
+      "label": "Tableros",
+      "print": "Imprimir / PDF"
+    },
     "splash": {
       "signature": "Blue Business",
       "subtitle": "Plataforma de gestión empresarial"

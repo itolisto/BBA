@@ -127,7 +127,7 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       // "Ver también": the other dashboards, for a reader of reports (report.read).
       const seeAlso = page.getByTestId('see-also');
       await expect(seeAlso).toContainText('Ver también');
-      await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', '/reportes/junta-directiva');
+      await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', '/tableros/junta-directiva');
       await expect(seeAlso.getByTestId('see-control-centre')).toHaveAttribute('href', '/reportes/centro-de-control');
 
       // An earlier date (UC-REP-003 A3): in the URL, every tile at it, the agings' tiles say so.
@@ -184,6 +184,8 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       await expect(nobody.getByTestId('no-figures')).toBeVisible();
       await expect(nobody.getByTestId('as-of')).toHaveCount(0);
       await expect(nobody.locator('[data-tile]')).toHaveCount(0);
+      // The board is full screen (no rail): "Menú principal" goes back to the splash and its menu.
+      await nobody.getByTestId('board-home').click();
       await openMenuEntry(nobody, 'pending');
       await expect(nobody.getByRole('heading', { level: 1, name: 'Por atender' })).toBeVisible();
       await expect(nobody.getByTestId('no-access-notice')).toBeVisible();

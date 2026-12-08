@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { signedIn, signedOut, withNamespace } from '@bba/core';
+import { BoardLayout } from './boards/board-layout';
 import { ShellLayout } from './shell/shell-layout';
 
 // One loadChildren line per area (web/CLAUDE.md, "Workspace layout"); an area's own routes live in the area.
@@ -18,6 +19,13 @@ export const routes: Routes = [
   },
   { path: 'recuperar', loadComponent: () => import('./credentials/recover-page').then((page) => page.RecoverPage), title: 'BBA CORE' },
   { path: 'restablecer', loadComponent: () => import('./credentials/reset-page').then((page) => page.ResetPage), title: 'BBA CORE' },
+  // The boards, full screen in a frame of their own with no rail (ADR-0024, 1d): reporting's pages, a second parent beside the shell.
+  {
+    path: 'tableros',
+    component: BoardLayout,
+    canActivate: [signedIn],
+    loadChildren: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.BOARD_ROUTES))
+  },
   {
     path: '',
     component: ShellLayout,
@@ -25,14 +33,10 @@ export const routes: Routes = [
     children: [
       // The landing is V231's splash (ADR-0024, 1a): figure-free, the shell's own.
       { path: '', pathMatch: 'full', loadComponent: () => import('./splash/splash-page').then((page) => page.SplashPage) },
-      // "Por atender" (UC-REP-004) and "Inicio ejecutivo" (UC-REP-003): reporting's pages on paths of their own (ADR-0024).
+      // "Por atender" (UC-REP-004): reporting's page on a path of the shell's (ADR-0024).
       {
         path: 'por-atender',
         loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.PendingPage))
-      },
-      {
-        path: 'tableros/inicio-ejecutivo',
-        loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.ExecutiveHomePage))
       },
       { path: 'sin-acceso', loadComponent: () => import('./no-access/no-access-page').then((page) => page.NoAccessPage) },
       // "Mi cuenta" (ADR-0024, 1c): every signed-in user's, no permission; the password change, the theme and the version.

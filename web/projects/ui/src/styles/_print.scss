@@ -40,11 +40,11 @@
     font-size: 10pt;
   }
 
-  // The shell: the menu and the top bar are not part of a document, and the scrolling containers must let the content flow over
+  // The shell: the menu and its floating button are not part of a document, and the scrolling containers must let the content flow over
   // as many sheets as it needs. Material sets the content's margin inline, hence the override.
   mat-sidenav,
   .mat-drawer-backdrop,
-  .topbar,
+  .menu-button,
   .no-print {
     display: none !important;
   }

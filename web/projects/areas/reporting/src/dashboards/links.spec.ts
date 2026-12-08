@@ -111,7 +111,7 @@ describe('the control centre and the tiles', () => {
   });
 
   it('opens the board and the control centre from the home page', () => {
-    expect(boardLink()).toEqual({ route: '/reportes/junta-directiva', query: {} });
+    expect(boardLink()).toEqual({ route: '/tableros/junta-directiva', query: {} });
     expect(controlCentreLink()).toEqual({ route: '/reportes/centro-de-control', query: {} });
   });
 });
