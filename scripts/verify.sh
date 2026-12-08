@@ -50,6 +50,7 @@ in_backend() { (cd "$ROOT/backend" && "$@"); }
 
 # --- contract and design system: no build needed ----------------------------------------------------------------
 step "contract-check" python3 -I scripts/contract-check.py
+step "versions in step" python3 -I scripts/version.py check   # ADR-0025: web, backend and database agree until production
 step "contrast pairs" python3 -I .claude/skills/design-system/scripts/contrast-check.py
 step "token inventory" python3 -I .claude/skills/design-system/scripts/contrast-check.py --check-inventory
 step "token stylesheet" python3 -I .claude/skills/design-system/scripts/export-css.py --check
