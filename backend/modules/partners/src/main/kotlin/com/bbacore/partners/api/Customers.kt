@@ -42,9 +42,24 @@ data class CustomerTerms(
     val costCenterId: UUID?,
     val businessLineId: UUID?,
     val projectId: UUID?,
-    /** Slice 12d (BR-SAL-024): an associate takes the associate discount on a sale at the till. */
-    val associate: Boolean = false,
-)
+    /**
+     * BR-CLI-013 (T-AR): `SOCIO`, `EMPLEADO`, `PUBLICO`, `INSTITUCIONAL` or `ANTERIOR` (a customer from before the segments, pending
+     * classification). Credit is allowed only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`.
+     */
+    val segment: String,
+    /** BR-CLI-002 as revised: `NIT`, or `CUI` for a person, telling what [nit] holds. */
+    val idKind: String,
+) {
+    /**
+     * Slice 12d (BR-SAL-024): an associate takes the associate discount on a sale at the till. Derived since T-AR: the segment
+     * `SOCIO`; kept until the segment discount (T-PRICE) reads [segment] itself.
+     */
+    val associate: Boolean get() = segment == SOCIO
+
+    companion object {
+        const val SOCIO = "SOCIO"
+    }
+}
 
 /**
  * The customers of the request's tenant, for the modules that store references to them (`sales`: the customer of a sale). It joins

@@ -58,6 +58,10 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cliente | `customer` | A company's customer, approved before sales use it; code `CLI-YYYY-NNNNNN`; table `customer` (UC-CLI, BR-CLI-001) |
 | Tipo de cliente | `customerType` | `EMPRESA` (empresa o entidad), `FUNDACION` (fundación o entidad especial), `GOBIERNO` (entidad pública), `OTRO`; `CONSUMIDOR_FINAL` only on the consumer final (BR-CLI-007) |
 | Cliente de crédito / de contado | `creditEnabled` true / false | With credit, a limit and days above zero; on cash, both zero (BR-CLI-003) |
+| Segmento (de cliente) | `segment` (on `customer`) | T-AR, BR-CLI-013: `SOCIO` "Empleado asociado", `EMPLEADO` "Empleado no asociado", `PUBLICO` "Público general", `INSTITUCIONAL` "Institucional", `ANTERIOR` "Pendiente de clasificar" (a customer from before the segments, never chosen). Credit only for SOCIO, INSTITUCIONAL and an ANTERIOR customer that had it; a sensitive field (BR-CLI-004). V231 `ClientesAR` |
+| Código de empleado | `employeeCode` (`employee_code` on `customer`) | The company's own employee code of a customer who works there (V231's "código SAP"); required for a SOCIO, unique per company (BR-CLI-013). Invented in seeds and tests: never a real one |
+| Persona individual | `customerType` `PERSONA` | T-AR: a customer who is a person, the one type that may be identified by a CUI (BR-CLI-002 as revised) |
+| Documento de identificación | `idKind` (`id_kind` on `customer`) | `NIT` or `CUI`: what the customer's `nit` holds (BR-CLI-002 as revised) |
 | Exento de IVA / afecto a IVA | `vatExempt` true / false | An exempt customer's sales carry no IVA debit (BR-SAL-005, BR-SAL-007) |
 | Constancia de exención (número) / vigencia | `exemptionDocument` / `exemptionValidUntil` | The document that exempts a customer from IVA and the last day it is in force; required when exempt (BR-SAL-007) |
 | Cuentas contables del cliente | `receivablesAccount`, `salesAccount`, `vatDebitAccount` | "DEBE · Clientes / CxC", "HABER · Ventas", "HABER · IVA débito fiscal"; empty means the system account of the role, an own one stands beside the role's (BR-CLI-012) |
@@ -220,6 +224,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | DTE / FEL | `dte` / `fel` | Electronic tax document |
 | NIT | `nit` | Guatemalan tax id |
 | CUI / DPI | `cui`; an authorised third party's `dpi` | Personal id number (13 digits); accepted by SAT instead of the NIT of an individual buyer. An authorised third party carries its DPI as `dpi`, unique among the parties not rejected (BR-SUP-021) |
+| CUI / DPI | `cui`; on the customer `idKind` `CUI` | Personal id number (13 digits, the DPI's); accepted by SAT instead of the NIT of an individual buyer. A customer of type PERSONA may be identified by it, unique per kind (BR-CLI-002 as revised, T-AR, provisional) |
 | Consumidor final (CF) | `finalConsumer` | Buyer without NIT; DTE allowed only below the legal amount (BR-TAX-004). Each company has one customer "Consumidor Final", NIT `CF`, active without approval and fixed (BR-CLI-007) |
 | Certificador (FEL) | `felCertifier` | Entity authorised by SAT that signs and sends each DTE |
 | Contingencia (FEL) | `felContingency` | Issuing a DTE while the certifier is unreachable |
@@ -288,6 +293,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Rentabilidad ABC / clase ABC | `abcProfitability` (UC-REP-021), `abc` (`A`, `B`, `C`, `PERDIDA`, `SIN_APORTE`, `SIN_COSTO`), `shareBp`, `cumulativeBp` | Groups (artículo, clase, familia, línea de negocio, proveedor principal) by their share of the positive gain: A to 80 %, B to 95 %, C after (BR-REP-026); "Sin notas de crédito" until 15d |
 | Cédula de fijación / punto de equilibrio | `breakEven` (web only, nothing stored) | From fixed costs, a variable cost per unit and a price, the contribution per unit and the units that cover the fixed costs (N-3d) |
 | Asociado | `associate` (on `customer`) | A customer who gets the associate discount at the till (BR-SAL-024); never the consumer final; a sensitive field (BR-CLI-004). V136's `tipoCliente` `ASOCIADO_GENTRAC` is not ported |
+| Asociado | `associate` (read only on the customer's answer since T-AR: `segment` is `SOCIO`) | A customer who gets the associate discount at the till (BR-SAL-024); never the consumer final. Since T-AR the segment SOCIO "Empleado asociado" (BR-CLI-013): the column `associate` is gone. V136's `tipoCliente` `ASOCIADO_GENTRAC` is not ported |
 | Descuento de asociado / tasa de asociado / precio de asociado | `associateDiscountBp` (the rate), `associatePrice` | The company's rate in basis points, 500 (5 %) until changed (`price_setting`, UC-INV-027, UC-INV-028); the associate price is round half up(price × (10 000 − rate) / 10 000) (BR-SAL-024) |
 | Ahorro asociado | `discountKind` `ASSOCIATE` (slice 12d stage 3) | The counter's line showing the associate discount (V136 `savings57`); the sale's header discount is `NONE`, `MANUAL` or `ASSOCIATE` |
 | Configuración de precios | `priceSettings` (`price_setting`) | The company's pricing settings: today the associate rate (UC-INV-027, UC-INV-028) |

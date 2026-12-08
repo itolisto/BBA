@@ -67,8 +67,8 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Supplier invoices | 15: eleven spread over the last months; `CMP-2026-000012` Q1,200.00 (against OC 1) and `CMP-2026-000013` Q1,500.00 (direct expense, paid by cheque from BAC); `CMP-2026-000014` *Por autorizar* (Q1,260.00, OC 7) and `CMP-2026-000015` *Diferencia rechazada* (Q640.00, OC 8), both dated today, neither posted. **Three are unpaid and old**: `CMP-…000005` Q1,640.00 (dated 105 days before the load), `CMP-…000007` Q3,902.41 (75 days), `CMP-…000009` Q1,480.00 (40 days) |
 | Supplier payments | Nine posted (`PAG-…000001..8` and `…10`) and **`PAG-2026-000009` waiting for approval** (Q1,480.00, for `CMP-…000009`) |
 | Payables aging | Q8,222.41 on 2026-12-07: *Corriente* Q1,200.00, *1–30 días* Q1,480.00, *31–60 días* Q3,902.41, *61–90 días* Q1,640.00 (La Económica Q5,102.41, El Estudiante Q3,120.00). The two waiting invoices are not in it: an invoice counts once posted, from its invoice date (BR-PAY-007). Invoices move one bucket as the days pass (every supplier has 30 days of credit): `CMP-…000012` to *1–30* on 19 December, `CMP-…000007` to *61–90* and `CMP-…000005` to *Más de 90* on 23 December, `CMP-…000009` to *31–60* on 28 December |
-| Customers | 7: *Consumidor Final*, three active (*Hotel del Lago* Q50,000 credit, *Distribuidora El Quetzal* cash and an **associate**, *Fundación Educativa Maya* exempt, Q15,000 credit), *Constructora Altiplano* waiting for validation (its RTU mark is off), *Farmacia La Salud* (an associate) waiting for approval, *Comercial San Andrés* blocked |
-| Sales | Five credit sales `VTA-2026-000001..5` (one voided) and eight counter sales, among them `VTA-2026-000013`, an associate's sale at the till to *Distribuidora El Quetzal* with the associate discount (Q0.68 off, total Q12.82); the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
+| Customers | 9, each with a segment (T-AR): *Consumidor Final* (Público general), three active (*Hotel del Lago* Q50,000 credit, Institucional; *Lucía Morales Ejemplo* cash, **Empleado asociado** `DEMO-0001`; *Fundación Educativa Maya* exempt, Q15,000 credit, Institucional), *Constructora Altiplano* waiting for validation (its RTU mark is off, Institucional), *Carlos Ruiz Ejemplo* (Empleado asociado `DEMO-0002`) waiting for approval, *Comercial San Andrés* blocked and *Panadería La Espiga* active on cash (both **Pendiente de clasificar**), *Jorge Castillo Ejemplo* active on cash (Empleado no asociado). All the people are invented: the client's real associates come only through its own roster load |
+| Sales | Five credit sales `VTA-2026-000001..5` (one voided) and eight counter sales, among them `VTA-2026-000013`, an associate's sale at the till to *Lucía Morales Ejemplo* with the associate discount (Q0.68 off, total Q12.82); the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
 | Quotes | `COT-2026-000001` *Abierta*, Q1,375.00, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, Q5,070.00, converted into `VTA-2026-000005` at its quoted prices |
 | Prices | Branch prices: `AB-010` at 0101 (Q38.00), `AB-005` and `AB-003` at 0201 (seeded) and `AB-009` at 0101 set to **Q32.50** by `finanzas@` in the load; **Historial de cambios** has 4 rows, plus the lines of the price batch at 0201 (§16d.3, written from the code). Associate discount 5 % (the default). The practice company has one cash sale by `cajero4@` at 0101, its session open (§16d.7) |
 | Receivables aging | Q6,660.00, all *Corriente*: Hotel del Lago Q5,070.00 and Fundación Maya Q1,590.00 |
@@ -429,13 +429,13 @@ The load leaves two such invoices, both dated today:
 4. As `revisorventas@`: **Validar** → confirm. Toast "Se validó el cliente." State **Pendiente de aprobación**.
 5. As `comercial@`: **Por aprobar** → open → **Aprobar** → confirm. Toast "Se aprobó el cliente. Ya puede usarse en ventas." State **Activo**.
 
-**Shortcut with seeded data:** `CLI-2026-000006` (*Farmacia La Salud*) waits for `comercial@`.
+**Shortcut with seeded data:** `CLI-2026-000006` (*Carlos Ruiz Ejemplo*) waits for `comercial@`.
 
 **Show the control:** the person who sent a request cannot validate it, and the one who validated cannot approve: as `admin@` request a customer, open it: **Validar** is disabled with "Usted envió esta solicitud: otra persona debe revisarla."; after another person validates it, **Aprobar** is disabled for whoever validated ("Usted validó esta solicitud: otra persona debe aprobarla."). `ventas@` has no **Validar** or **Aprobar** at all.
 
 **More to show:** **Rechazar** asks for a reason ("Motivo del rechazo"); **Inactivar o bloquear** is refused if the customer owes money ("El cliente tiene un saldo de Q … en cuentas por cobrar…"); *Consumidor Final* (`CLI-2026-000001`) cannot be changed or stopped; *Comercial San Andrés* is *Bloqueado* ("Cheques rechazados en revisión."); *Fundación Educativa Maya* is exempt from IVA (its constancia is valid to the end of next year).
 
-**Associates (slice 12d):** the customer form has the switch **Asociado** («Recibe el descuento de asociado en caja. Cambiarlo en un cliente ya aprobado lo envía a revisión de nuevo.»). *Distribuidora El Quetzal* is an active associate and *Farmacia La Salud* an associate waiting for `comercial@`. Open El Quetzal to show the switch, but **do not change it**: that sends the customer back to review and the counter act of §16b loses its associate. What the discount does is in §16b.
+**Segments (T-AR; associates since slice 12d):** the list has a row of tiles per segment (*Empleado asociado, Empleado no asociado, Público general, Institucional, Pendiente de clasificar*); pressing one filters the list. The customer form asks the **Segmento**; an *Empleado asociado* needs its **Código de empleado**, and an *Empleado no asociado* or the *Público general* buys on cash only. A *Persona individual* may be identified by a **CUI (DPI)** instead of a NIT. *Lucía Morales Ejemplo* is an active associate and *Carlos Ruiz Ejemplo* an associate waiting for `comercial@`. Open Lucía to show the segment, but **do not change it**: that sends the customer back to review and the counter act of §16b loses its associate. What the discount does is in §16b.
 
 ---
 
@@ -464,7 +464,7 @@ The panel **"Vista previa de la partida de venta"** shows the entry. → **Emiti
 
 ### 10.2 Guards
 - **Credit limit:** a credit sale to *Fundación Educativa Maya* (Q15,000 limit) for `SV-001` × `700` → "La venta supera el crédito disponible del cliente: límite Q…, saldo Q…, venta Q…."
-- **Customer not active:** *Farmacia La Salud* or *Comercial San Andrés* are not offered, or are refused.
+- **Customer not active:** *Carlos Ruiz Ejemplo* or *Comercial San Andrés* are not offered, or are refused.
 - **Consumidor Final:** a sale of Q2,500.00 or more is refused ("únicamente para montos menores a Q 2,500.00…"; the form says so).
 - A cash sale with no open cash session: "Abra su caja en la sucursal 0101 antes de recibir efectivo o tarjeta." (see §12).
 - Not enough stock: "No hay existencia suficiente de … en la sucursal … para esa cantidad."
@@ -717,8 +717,8 @@ Optional: it is not needed to buy, sell or invoice. As `logistica@`: open a prod
 
 ### 16b.2 The associate discount at the till
 The counter gives an associate the discount by itself; a credit sale in **Nueva factura** does not.
-- **Show the loaded one:** open `VTA-2026-000013` (Escuintla, in `CAJ-2026-000002`): *Distribuidora El Quetzal*, 3 × AB-001, **Descuento de asociado (5 %)** Q0.68, total Q12.82.
-- **Live** (as `cajero@`, with an open session, §12.1): in **Punto de venta** pick the customer *Distribuidora El Quetzal* and add products: the ticket shows **Ahorro asociado (5 %)**. An associate's sale at the till takes no other discount («No admite otro descuento.»).
+- **Show the loaded one:** open `VTA-2026-000013` (Escuintla, in `CAJ-2026-000002`): *Lucía Morales Ejemplo*, 3 × AB-001, **Descuento de asociado (5 %)** Q0.68, total Q12.82.
+- **Live** (as `cajero@`, with an open session, §12.1): in **Punto de venta** pick the customer *Lucía Morales Ejemplo* and add products: the ticket shows **Ahorro asociado (5 %)**. An associate's sale at the till takes no other discount («No admite otro descuento.»).
 
 ### 16b.3 A price off the list: the supervisor's co-signature
 1. As `ventas@`: **Nueva factura** (§10.1), a line `AB-001` × `24`; change **Precio unitario (IVA incluido)** from Q4.00 to `3.75`. The line says "Precio de lista Q 4.00: requiere autorización del supervisor".

@@ -171,7 +171,7 @@ test.describe('UC-SAL-003 Issue a sale invoice', () => {
 
       // The preview shows the receivables debit, the sales credits and the IVA before posting (BR-SAL-014).
       const preview = page.getByTestId('entry-preview');
-      await expect(preview.locator('tr[data-preview="1"]')).toContainText('112010102');
+      await expect(preview.locator('tr[data-preview="1"]')).toContainText('112010107');
       await expect(preview.locator('tr[data-preview="1"]')).toContainText('34.00');
       await expect(preview.locator('tr[data-preview="2"]')).toContainText('411010101');
       await expect(preview.locator('tr[data-preview="3"]')).toContainText('411010101');

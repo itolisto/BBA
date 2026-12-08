@@ -273,13 +273,13 @@ internal class SalesCompany(
             "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
                 "credit_enabled, credit_limit, credit_days, vat_exempt, " +
                 "exemption_document, exemption_valid_until, receivables_account_id, " +
-                "sales_account_id, vat_debit_account_id, associate, created_by, updated_by) " +
+                "sales_account_id, vat_debit_account_id, segment, created_by, updated_by) " +
                 "VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(n)}', " +
                 "'PENDIENTE_VALIDACION', '$round', '${name ?: "Cliente $n, S.A."}', " +
                 "'${5_600_000 + n}', 'EMPRESA', true, $credit, $limit, " +
                 "${if (credit) days else 0}, $exemption, ${ref(
                     receivables,
-                )}, ${ref(sales)}, ${ref(vat)}, $associate, '${UUID.randomUUID()}', " +
+                )}, ${ref(sales)}, ${ref(vat)}, '${if (associate) "SOCIO" else "INSTITUCIONAL"}', '${UUID.randomUUID()}', " +
                 "'${UUID.randomUUID()}')",
         )
         if (status != "PENDIENTE_VALIDACION") {

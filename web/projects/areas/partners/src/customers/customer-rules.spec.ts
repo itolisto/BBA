@@ -1,9 +1,16 @@
 import type { AccountResponse, CustomerResponse, RoundView, SystemAccountResponse } from '@bba/api';
 import {
+  ALL_SEGMENTS,
+  type CustomerSegment,
+  SEGMENTS,
   actionsOf,
+  codeRequired,
+  creditAllowed,
+  cuiAllowed,
   currentRound,
   customerAccountOptions,
   missingQualifications,
+  normaliseCui,
   rejectionOf,
   restartsApproval,
   sensitiveChange,
@@ -60,13 +67,29 @@ describe('customer rules', () => {
     expect(restartsApproval(null, changes('nit'))).toBe(false);
   });
 
-  it('counts the associate flag set or cleared as sensitive (BR-CLI-004 as revised by slice 12d)', () => {
-    expect(sensitiveChange({ associate: true })).toBe(true);
-    expect(sensitiveChange({ associate: false })).toBe(true);
-    expect(restartsApproval('ACTIVO', { associate: true })).toBe(true);
-    expect(restartsApproval('ACTIVO', { associate: false, phone: '2300-0000' })).toBe(true);
-    expect(stoppedSensitive('INACTIVO', { associate: true })).toBe(true);
-    expect(restartsApproval('BLOQUEADO', { associate: true })).toBe(false);
+  it('counts the segment, the employee code and the id kind as sensitive (BR-CLI-004 as revised by T-AR)', () => {
+    expect(sensitiveChange({ segment: 'SOCIO' })).toBe(true);
+    expect(sensitiveChange({ employeeCode: 'E-1' })).toBe(true);
+    expect(sensitiveChange({ employeeCode: null })).toBe(true);
+    expect(sensitiveChange({ idKind: 'CUI' })).toBe(true);
+    expect(restartsApproval('ACTIVO', { segment: 'INSTITUCIONAL', phone: '2300-0000' })).toBe(true);
+    expect(stoppedSensitive('INACTIVO', { segment: 'SOCIO' })).toBe(true);
+    expect(restartsApproval('BLOQUEADO', { segment: 'SOCIO' })).toBe(false);
+  });
+
+  it('allows credit, asks for the code and offers a CUI by segment and type (BR-CLI-013, BR-CLI-002)', () => {
+    expect(SEGMENTS).not.toContain('ANTERIOR');
+    expect(ALL_SEGMENTS.at(-1)).toBe('ANTERIOR');
+    expect(['SOCIO', 'INSTITUCIONAL'].every((s) => creditAllowed(s as CustomerSegment))).toBe(true);
+    expect(creditAllowed('ANTERIOR', true)).toBe(true);
+    expect(creditAllowed('ANTERIOR')).toBe(false);
+    expect(creditAllowed('EMPLEADO')).toBe(false);
+    expect(creditAllowed('PUBLICO')).toBe(false);
+    expect(codeRequired('SOCIO')).toBe(true);
+    expect(codeRequired('EMPLEADO')).toBe(false);
+    expect(cuiAllowed('PERSONA')).toBe(true);
+    expect(cuiAllowed('EMPRESA')).toBe(false);
+    expect(normaliseCui('0101 23456-7890')).toBe('0101234567890');
   });
 
   it('counts the fiscal mark switched on as sensitive, switched off as not', () => {

@@ -206,7 +206,7 @@ def main():
     hotel = customers["Corporación Hotelera del Lago, S.A."]["id"]
     fundacion = customers["Fundación Educativa Maya"]["id"]
     consumer = next(c for c in customers.values() if c["nit"] == "CF")["id"]
-    quetzal = customers["Distribuidora El Quetzal, S.A."]["id"]  # an associate (seed 110, BR-SAL-024)
+    quetzal = customers["Lucía Morales Ejemplo"]["id"]  # an associate, segment SOCIO (seed 110, BR-SAL-024, BR-CLI-013)
     bi, bac = bank["BI Monetaria principal"], bank["BAC Monetaria quetzales"]
     made = {}  # what the summary prints
 
@@ -761,7 +761,7 @@ def summary(admin, made, today):
     """Prints what the manual quotes: balances, agings, documents."""
     print("\n==== SUMMARY (%s) ====" % today)
     tb = admin.get("/reports/trial-balance?from=%d-01-01&to=%s&level=6" % (today.year, today.isoformat()))
-    wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "112010102": "Clientes",
+    wanted = {"111010101": "Caja Tienda", "111020101": "Banco Industrial", "111020102": "BAC", "112010107": "Clientes",
               "112010103": "Clientes tarjetas", "112020101": "IVA crédito", "113010201": "Inventario", "211010101": "Proveedores",
               "211020201": "IVA débito", "311010101": "Socios"}
     for row in tb["rows"]:

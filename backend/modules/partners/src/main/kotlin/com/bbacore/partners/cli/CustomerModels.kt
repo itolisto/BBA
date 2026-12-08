@@ -31,6 +31,11 @@ internal enum class CustomerField(
     val verificationMark: Boolean = false,
     /** A change of it clears "perfil fiscal verificado" (BR-CLI-011: the NIT, and the legal name since 2026-11-24). */
     val fiscalDetail: Boolean = false,
+    /**
+     * A stored value a body may repeat but never choose (BR-CLI-013: the segment ANTERIOR, kept from before T-AR): the controller
+     * lets it through, the service refuses it on a create and on a change to it.
+     */
+    val kept: String? = null,
     val contactDetail: Boolean = false,
     /** The system role whose account this one stands in for at posting (BR-CLI-012). */
     val role: String? = null,
@@ -43,8 +48,32 @@ internal enum class CustomerField(
         "customerType",
         "customer_type",
         CustomerFieldKind.CODE,
-        allowed = listOf("EMPRESA", "FUNDACION", "GOBIERNO", "OTRO"),
+        allowed = listOf("EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "PERSONA"),
         default = "EMPRESA",
+    ),
+
+    /** BR-CLI-013 (T-AR): required on a create; ANTERIOR is only kept, never chosen; a sensitive change (BR-CLI-004). */
+    SEGMENT(
+        "segment",
+        "segment",
+        CustomerFieldKind.CODE,
+        required = true,
+        allowed = listOf("SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL"),
+        sensitive = true,
+        kept = "ANTERIOR",
+    ),
+
+    /** BR-CLI-013: the company's own employee (SAP) code, unique per company; required for a SOCIO. */
+    EMPLOYEE_CODE("employeeCode", "employee_code", CustomerFieldKind.TEXT, max = 20, sensitive = true),
+
+    /** BR-CLI-002 as revised (N-22 b): what `nit` holds, a NIT or (for a PERSONA) a CUI; a sensitive change. */
+    ID_KIND(
+        "idKind",
+        "id_kind",
+        CustomerFieldKind.CODE,
+        allowed = listOf("NIT", "CUI"),
+        default = "NIT",
+        sensitive = true,
     ),
     CONTACT_NAME("contactName", "contact_name", CustomerFieldKind.TEXT, max = 120, contactDetail = true),
     EMAIL("email", "email", CustomerFieldKind.EMAIL, max = 254, contactDetail = true),
@@ -56,8 +85,6 @@ internal enum class CustomerField(
     CREDIT_DAYS("creditDays", "credit_days", CustomerFieldKind.DAYS, default = 0L, sensitive = true),
     VAT_EXEMPT("vatExempt", "vat_exempt", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
 
-    /** Slice 12d (BR-SAL-024, BR-CLI-004): the associate discount at the till; never on the consumer final. */
-    ASSOCIATE("associate", "associate", CustomerFieldKind.BOOLEAN, default = false, sensitive = true),
     EXEMPTION_DOCUMENT("exemptionDocument", "exemption_document", CustomerFieldKind.TEXT, max = 60, sensitive = true),
     EXEMPTION_VALID_UNTIL("exemptionValidUntil", "exemption_valid_until", CustomerFieldKind.DATE, sensitive = true),
     RECEIVABLES_ACCOUNT(
@@ -135,10 +162,19 @@ internal data class CustomerResponse(
     val finalConsumer: Boolean,
     val legalName: String,
     val tradeName: String?,
-    @field:Schema(description = "Digits, the last may be K; `CF` for the consumer final")
+    @field:Schema(description = "A NIT (digits, the last may be K; `CF` for the consumer final) or, with `idKind` CUI, 13 digits")
     val nit: String,
-    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "CONSUMIDOR_FINAL"])
+    @field:Schema(allowableValues = ["NIT", "CUI"], description = "What `nit` holds (BR-CLI-002); CUI only for a PERSONA")
+    val idKind: String,
+    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "PERSONA", "CONSUMIDOR_FINAL"])
     val customerType: String,
+    @field:Schema(
+        allowableValues = ["SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL", "ANTERIOR"],
+        description = "BR-CLI-013: ANTERIOR is a customer from before the segments, pending classification",
+    )
+    val segment: String,
+    @field:Schema(description = "BR-CLI-013: the company's own employee code; set for a SOCIO")
+    val employeeCode: String?,
     val contactName: String?,
     val email: String?,
     val phone: String?,
@@ -151,7 +187,11 @@ internal data class CustomerResponse(
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
-    @field:Schema(description = "Slice 12d (BR-SAL-024): the associate discount at the till; false on the consumer final")
+    @field:Schema(
+        description =
+            "Read only, derived: `segment` is SOCIO (BR-SAL-024's associate discount at the till); kept until the segment " +
+                "discount replaces its readers",
+    )
     val associate: Boolean,
     @field:Schema(description = "Null: the system account of the role applies")
     val receivablesAccount: CustomerAccountRef?,
@@ -199,10 +239,23 @@ internal data class CustomerListResponse(
 internal data class CustomerRequest(
     val legalName: String?,
     val tradeName: String?,
-    @field:Schema(description = "Digits, the last may be K; punctuation and leading zeros are removed")
+    @field:Schema(
+        description =
+            "A NIT (digits, the last may be K; punctuation and leading zeros are removed) or, with `idKind` CUI, 13 digits " +
+                "(spaces and hyphens removed)",
+    )
     val nit: String?,
-    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO"])
+    @field:Schema(allowableValues = ["NIT", "CUI"], description = "Default NIT; CUI only for a PERSONA")
+    val idKind: String?,
+    @field:Schema(allowableValues = ["EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "PERSONA"])
     val customerType: String?,
+    @field:Schema(
+        allowableValues = ["SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL"],
+        description = "Required on a create; a stored ANTERIOR may be repeated, never chosen (BR-CLI-013)",
+    )
+    val segment: String?,
+    @field:Schema(description = "Required for a SOCIO; unique in the company")
+    val employeeCode: String?,
     val contactName: String?,
     val email: String?,
     val phone: String?,
@@ -215,8 +268,6 @@ internal data class CustomerRequest(
     val vatExempt: Boolean?,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
-    @field:Schema(description = "Slice 12d (BR-SAL-024): default false; a sensitive change (BR-CLI-004)")
-    val associate: Boolean?,
     val receivablesAccountId: UUID?,
     val salesAccountId: UUID?,
     val vatDebitAccountId: UUID?,

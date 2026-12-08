@@ -20,13 +20,13 @@ import { headers } from './support/api';
 
 /**
  * Slice 12d: prices at sale (BR-SAL-023, BR-SAL-024, UC-SAL-013). The seeds give AB-010 (Carne adobada por libra, base Q39.50) its
- * own price at 0101, Q38.00, and make Distribuidora El Quetzal an associate (db/seeds/README.md). The supervisor is the commercial
+ * own price at 0101, Q38.00, and make Lucía Morales Ejemplo an associate (segment SOCIO; db/seeds/README.md). The supervisor is the commercial
  * manager (`comercial@`, COM_GER, `price_override.approve` until slice 15); the password is the demo's, read from the environment.
  * Every sale is voided in `finally` by the finance manager, which gives the stock back; the proofs it used stay used (append-only).
  */
 
 const BRANCH_PRICED = 'AB-010';
-const ASSOCIATE = 'Distribuidora El Quetzal, S.A.';
+const ASSOCIATE = 'Lucía Morales Ejemplo';
 
 /** Adds a product to the counter's ticket by its code, as a barcode reader would. */
 async function addProduct(page: Page, code: string): Promise<void> {

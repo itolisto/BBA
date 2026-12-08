@@ -108,9 +108,10 @@ internal object DashVolume {
                 )
                 s.execute(
                     "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, " +
-                        "fiscal_verified, " +
+                        "fiscal_verified, segment, " +
                         "created_by, updated_by) VALUES (md5('$t' || 'cu')::uuid, '$t', 'CLI-2026-000001', 'ACTIVO', " +
-                        "md5('$t' || 'cr')::uuid, 'Cliente de volumen, S.A.', '5600001', 'EMPRESA', true, '$user', '$user')",
+                        "md5('$t' || 'cr')::uuid, 'Cliente de volumen, S.A.', '5600001', 'EMPRESA', true, 'INSTITUCIONAL', '$user', " +
+                        "'$user')",
                 )
                 // Sale n: a cash sale dated n % SALE_DAYS days before today, certified but for the rejected, pending and voiding ones.
                 s.execute(

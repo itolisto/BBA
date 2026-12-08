@@ -366,6 +366,7 @@
       },
       "type": {
         "EMPRESA": "Empresa",
+        "PERSONA": "Persona individual",
         "FUNDACION": "Fundación",
         "GOBIERNO": "Entidad pública",
         "OTRO": "Otro",
@@ -379,11 +380,14 @@
         "creditMode": "Modalidad",
         "creditLimit": "Límite de crédito autorizado",
         "customerType": "Tipo de cliente",
+        "segment": "Segmento",
+        "employeeCode": "Código de empleado",
+        "idKind": "Documento de identificación",
+        "cui": "CUI",
         "vatCondition": "Condición de IVA",
         "exemptionDocument": "No. de constancia de exención",
         "exemptionValidUntil": "Vigencia de la constancia",
         "fiscalVerified": "Perfil fiscal verificado (RTU)",
-        "associate": "Asociado",
         "receivablesAccount": "DEBE · Clientes / cuentas por cobrar",
         "salesAccount": "HABER · Ventas / ingresos",
         "vatDebitAccount": "HABER · IVA débito fiscal",
@@ -416,7 +420,9 @@
           "receivables": "Cartera abierta"
         },
         "balance": "Saldo",
-        "actions": "Acciones"
+        "actions": "Acciones",
+        "segmentTiles": "Clientes por segmento",
+        "allSegments": "Todos los segmentos"
       },
       "tray": {
         "title": "Aprobación de clientes",
@@ -472,13 +478,12 @@
         "note": "Guardar no activa al cliente: pasa por revisión y aprobación de otras dos personas.",
         "finalConsumerNote": "Del Consumidor Final solo cambian el nombre comercial y los datos de contacto.",
         "restartWarning": "Este cambio envía el cliente a revisión de nuevo: no podrá usarse en ventas hasta que se apruebe.",
-        "stoppedWarning": "Para cambiar el NIT, el crédito, la exención de IVA, si es asociado, las cuentas, la sucursal o las dimensiones de un cliente inactivo o bloqueado, o para marcar su perfil fiscal como verificado, primero reactívelo.",
+        "stoppedWarning": "Para cambiar el NIT o el CUI, el segmento, el código de empleado, el crédito, la exención de IVA, las cuentas, la sucursal o las dimensiones de un cliente inactivo o bloqueado, o para marcar su perfil fiscal como verificado, primero reactívelo.",
         "created": "Se envió el cliente a revisión.",
         "saved": "Se guardó el cliente.",
         "savedToReview": "Se guardó el cliente y quedó pendiente de revisión.",
         "conflict": "Otra persona cambió este cliente. Se cargó la versión actual; revise sus cambios y guarde de nuevo.",
         "fiscalVerifiedHint": "Validar el cliente lo exige. Cambiar el NIT o la razón social lo quita; marcarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
-        "associateHint": "Recibe el descuento de asociado en caja. Cambiarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
         "markCleared": "Cambiar el NIT o la razón social quita «Perfil fiscal verificado (RTU)»: vuelva a marcarlo solo si verificó los datos nuevos.",
         "nitTaken": "Ya existe otro cliente con ese NIT.",
         "vatDebitNotApplicable": "No aplica mientras el cliente esté exento de IVA.",
@@ -486,7 +491,15 @@
         "noAccountRead": "Sus permisos no incluyen ver el catálogo de cuentas: se usarán las cuentas del sistema.",
         "noDimensionRead": "Sus permisos no incluyen ver las dimensiones.",
         "limitAboveZero": "Un cliente de crédito necesita un límite mayor que cero.",
-        "daysRange": "Escriba de 1 a {{max}} días."
+        "daysRange": "Escriba de 1 a {{max}} días.",
+        "segmentHint": "Define el crédito y el descuento en caja. Cambiarlo en un cliente ya aprobado lo envía a revisión de nuevo.",
+        "employeeCodeHint": "El código de empleado de la empresa. Obligatorio para un empleado asociado.",
+        "employeeCodeRequired": "Un empleado asociado necesita su código de empleado.",
+        "employeeCodeTaken": "Ya existe otro cliente con ese código de empleado.",
+        "cuiHint": "Los 13 dígitos del DPI; los espacios y guiones se quitan.",
+        "cuiTaken": "Ya existe otro cliente con ese CUI.",
+        "cashOnlyHint": "Un empleado no asociado o el público general compra solo de contado.",
+        "anteriorCashHint": "Un cliente pendiente de clasificar conserva el crédito que tenía, pero no pasa a crédito hasta que se le asigne un segmento."
       },
       "stop": {
         "title": "Inactivar o bloquear a {{name}}",
@@ -551,6 +564,17 @@
           "ANULADO": "Anulado",
           "DEVUELTO": "Devuelto"
         }
+      },
+      "segment": {
+        "SOCIO": "Empleado asociado",
+        "EMPLEADO": "Empleado no asociado",
+        "PUBLICO": "Público general",
+        "INSTITUCIONAL": "Institucional",
+        "ANTERIOR": "Pendiente de clasificar"
+      },
+      "idKind": {
+        "NIT": "NIT",
+        "CUI": "CUI (DPI)"
       }
     },
     "documents": {

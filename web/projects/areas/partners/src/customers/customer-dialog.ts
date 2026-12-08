@@ -35,8 +35,14 @@ import {
   type AccountField,
   CUSTOMER_MARK_RULES,
   CUSTOMER_TYPES,
+  type CustomerSegment,
   FINAL_CONSUMER_FIELDS,
+  SEGMENTS,
+  codeRequired,
+  creditAllowed,
+  cuiAllowed,
   customerAccountOptions,
+  normaliseCui,
   rejectionOf,
   restartsApproval,
   stoppedSensitive
@@ -49,13 +55,14 @@ export interface CustomerDialogData {
   readonly prefill?: { readonly legalName: string; readonly nit: string | null };
 }
 
-type TextField = 'legalName' | 'tradeName' | 'nit' | 'contactName' | 'email' | 'phone' | 'address' | 'exemptionDocument';
+type TextField = 'legalName' | 'tradeName' | 'nit' | 'employeeCode' | 'contactName' | 'email' | 'phone' | 'address' | 'exemptionDocument';
 type DimensionField = 'defaultBranchId' | 'costCenterId' | 'businessLineId' | 'projectId';
 
 const LIMITS: Record<TextField, number> = {
   legalName: 200,
   tradeName: 200,
   nit: 20,
+  employeeCode: 20,
   contactName: 120,
   email: 254,
   phone: 30,
@@ -85,8 +92,11 @@ const PAGE_SIZE = 200;
  * mark switched on among them). The three accounts offer only what BR-CLI-012 allows: the IVA debit account may only be the role's,
  * so it shows the system account instead of a picker (a picker stays, offering only the stored account, for a customer saved with an
  * own one). A change of the NIT or the legal name switches "perfil fiscal verificado" off, as the API does (BR-CLI-011); switched on
- * again it is sent, and the change restarts approval. Since slice 12d "Asociado" (BR-SAL-024), a sensitive change too (BR-CLI-004).
- * The consumer final's dialog offers only its five contact fields (BR-CLI-007), so never "Asociado".
+ * again it is sent, and the change restarts approval. Since T-AR (BR-CLI-013, in place of slice 12d's "Asociado") "Segmento", required:
+ * a SOCIO needs its "Código de empleado", an EMPLEADO or PUBLICO is cash only (the credit select is held on "De contado"), and an
+ * ANTERIOR customer (from before the segments) shows its segment until one is chosen, never offered back; and for a "Persona
+ * individual" a CUI in place of the NIT (BR-CLI-002 as revised). Each a sensitive change (BR-CLI-004). The consumer final's dialog
+ * offers only its five contact fields (BR-CLI-007): its segment PUBLICO is fixed.
  * Closes with the saved customer.
  */
 @Component({
@@ -152,12 +162,37 @@ const PAGE_SIZE = 200;
                 name="tradeName"
               />
               @if (!finalConsumer) {
+                <bba-select
+                  data-field="segment"
+                  [label]="'partners.customers.fields.segment' | translate"
+                  [control]="code('segment')"
+                  [options]="segmentOptions"
+                  [hint]="'partners.customers.dialog.segmentHint' | translate"
+                />
+                @if (showCode()) {
+                  <bba-field
+                    data-field="employeeCode"
+                    [label]="'partners.customers.fields.employeeCode' | translate"
+                    [control]="text('employeeCode')"
+                    [maxLength]="limit('employeeCode')"
+                    name="employeeCode"
+                    [hint]="'partners.customers.dialog.employeeCodeHint' | translate"
+                  />
+                }
+                @if (person()) {
+                  <bba-select
+                    data-field="idKind"
+                    [label]="'partners.customers.fields.idKind' | translate"
+                    [control]="code('idKind')"
+                    [options]="idKinds"
+                  />
+                }
                 <bba-field
-                  [label]="'partners.fields.nit' | translate"
+                  [label]="(cui() ? 'partners.customers.fields.cui' : 'partners.fields.nit') | translate"
                   [control]="text('nit')"
                   [maxLength]="limit('nit')"
                   name="nit"
-                  [hint]="'partners.dialog.nitHint' | translate"
+                  [hint]="(cui() ? 'partners.customers.dialog.cuiHint' : 'partners.dialog.nitHint') | translate"
                 />
               }
               <bba-field
@@ -198,6 +233,7 @@ const PAGE_SIZE = 200;
                   [label]="'partners.customers.fields.creditMode' | translate"
                   [control]="code('creditMode')"
                   [options]="creditModes"
+                  [hint]="cashOnly() ? (cashOnlyKey() | translate) : null"
                 />
                 @if (credit()) {
                   <bba-money-input
@@ -213,15 +249,6 @@ const PAGE_SIZE = 200;
                     name="creditDays"
                   />
                 }
-              </div>
-              <div class="switches">
-                <bba-switch
-                  data-field="associate"
-                  data-testid="customer-associate"
-                  [label]="'partners.customers.fields.associate' | translate"
-                  [control]="associate"
-                  [hint]="'partners.customers.dialog.associateHint' | translate"
-                />
               </div>
             </section>
 
@@ -391,6 +418,8 @@ export class CustomerDialog implements OnInit {
   private readonly key = new IdempotencyKey();
 
   protected readonly baseline = signal<CustomerResponse | null>(this.data.customer);
+  /** Whether the stored customer is on credit (an ANTERIOR one keeps it, BR-CLI-013). */
+  private readonly hadCredit = computed(() => this.baseline()?.creditEnabled === true);
   protected readonly finalConsumer = this.data.customer?.finalConsumer === true;
   protected readonly canAccounts = this.session.can('account.read');
   protected readonly canDimensions = this.session.can('dimension.read');
@@ -407,6 +436,15 @@ export class CustomerDialog implements OnInit {
   protected readonly customerTypes: SelectOption[] = CUSTOMER_TYPES.map((value) => ({
     value,
     label: this.translate.instant(`partners.customers.type.${value}`) as string
+  }));
+  /** BR-CLI-013: the four a person chooses, and `ANTERIOR` only for a customer that still has it (kept, never chosen again). */
+  protected readonly segmentOptions: SelectOption[] = [
+    ...SEGMENTS,
+    ...(this.data.customer?.segment === 'ANTERIOR' ? (['ANTERIOR'] as const) : [])
+  ].map((value) => ({ value, label: this.translate.instant(`partners.customers.segment.${value}`) as string }));
+  protected readonly idKinds: SelectOption[] = ['NIT', 'CUI'].map((value) => ({
+    value,
+    label: this.translate.instant(`partners.customers.idKind.${value}`) as string
   }));
   protected readonly accounts = signal<ComboOption[]>([]);
   /** The three accounts' own lists (BR-CLI-012); a field without one offers [accounts]. */
@@ -434,6 +472,8 @@ export class CustomerDialog implements OnInit {
     creditMode: new FormControl<string | null>('CASH'),
     vatMode: new FormControl<string | null>('SUBJECT'),
     customerType: new FormControl<string | null>('EMPRESA'),
+    segment: new FormControl<string | null>(null, this.finalConsumer ? [] : [Validators.required]),
+    idKind: new FormControl<string | null>('NIT'),
     ...Object.fromEntries(
       [...ACCOUNT_ROLES.map((a) => a.field), ...DIMENSIONS.map((d) => d.field)].map((field) => [
         field,
@@ -444,12 +484,22 @@ export class CustomerDialog implements OnInit {
   protected readonly creditLimit = new FormControl<number | null>(null);
   protected readonly validUntil = new FormControl('', { nonNullable: true });
   protected readonly fiscalVerified = new FormControl(false, { nonNullable: true });
-  /** "Asociado" (slice 12d, BR-SAL-024): the associate discount at the till; never on the consumer final, whose form lacks it. */
-  protected readonly associate = new FormControl(false, { nonNullable: true });
 
-  private readonly mode = signal({ credit: false, exempt: false });
+  private readonly mode = signal({ credit: false, exempt: false, segment: null as CustomerSegment | null, person: false, cui: false });
   protected readonly credit = computed(() => this.mode().credit);
   protected readonly exempt = computed(() => this.mode().exempt);
+  /** BR-CLI-013: EMPLEADO and PUBLICO are cash only; an ANTERIOR customer keeps the credit it had but gains none. */
+  protected readonly cashOnly = computed(() => !creditAllowed(this.mode().segment, this.hadCredit()));
+  /** Why the credit select is held on cash: the segment, or a customer pending classification. */
+  protected readonly cashOnlyKey = computed(() =>
+    this.mode().segment === 'ANTERIOR' ? 'partners.customers.dialog.anteriorCashHint' : 'partners.customers.dialog.cashOnlyHint'
+  );
+  /** The employee code for a SOCIO or an EMPLEADO, or whenever the customer has one. */
+  protected readonly showCode = computed(
+    () => this.mode().segment === 'SOCIO' || this.mode().segment === 'EMPLEADO' || !!this.baseline()?.employeeCode
+  );
+  protected readonly person = computed(() => this.mode().person);
+  protected readonly cui = computed(() => this.mode().cui);
 
   /** Marks the change clears (BR-CLI-011), switched off in the form when the change first touches what they verified. */
   private cleared = new Set<string>();
@@ -478,7 +528,7 @@ export class CustomerDialog implements OnInit {
       this.syncMarks();
       this.changed.set(this.diff());
     };
-    for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified, this.associate] as AbstractControl[]) {
+    for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified] as AbstractControl[]) {
       control.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(refresh);
     }
     if (this.finalConsumer) return;
@@ -490,7 +540,7 @@ export class CustomerDialog implements OnInit {
     return this.form.get(field) as FormControl<string>;
   }
 
-  protected code(field: 'customerType' | 'vatMode' | 'creditMode'): FormControl<string | null> {
+  protected code(field: 'customerType' | 'vatMode' | 'creditMode' | 'segment' | 'idKind'): FormControl<string | null> {
     return this.form.get(field) as FormControl<string | null>;
   }
 
@@ -603,6 +653,10 @@ export class CustomerDialog implements OnInit {
 
   /** A field error's text; a NIT already used reads "Ya existe otro cliente con ese NIT." (BR-CLI-002, the prototype's L6993). */
   private fieldErrorKey(field: string, code: string): string {
+    // T-AR: a CUI or an employee code already used, and credit refused for the segment (BR-CLI-002, BR-CLI-013).
+    if (field === 'nit' && code === 'NOT_UNIQUE' && this.cui()) return 'partners.customers.dialog.cuiTaken';
+    if (field === 'employeeCode' && code === 'NOT_UNIQUE') return 'partners.customers.dialog.employeeCodeTaken';
+    if (field === 'creditEnabled' && code === 'NOT_ALLOWED_VALUE') return this.cashOnlyKey();
     return partnerFieldErrorKey('partners.customers.dialog.nitTaken', field, code);
   }
 
@@ -630,8 +684,6 @@ export class CustomerDialog implements OnInit {
         return this.validUntil;
       case 'fiscalVerified':
         return this.fiscalVerified;
-      case 'associate':
-        return this.associate;
       case 'creditEnabled':
         return this.form.get('creditMode');
       case 'vatExempt':
@@ -662,6 +714,8 @@ export class CustomerDialog implements OnInit {
       else if (!/^\d{1,3}$/.test(days) || Number(days) < 1 || Number(days) > MAX_DAYS)
         fail(this.text('creditDays'), 'partners.customers.dialog.daysRange', { max: MAX_DAYS });
     }
+    if (codeRequired(this.mode().segment) && this.text('employeeCode').value.trim() === '')
+      fail(this.text('employeeCode'), 'partners.customers.dialog.employeeCodeRequired');
     if (this.exempt()) {
       if (this.text('exemptionDocument').value.trim() === '') fail(this.text('exemptionDocument'), 'ui.validation.required');
       if (this.validUntil.value === '' && !this.validUntil.errors) fail(this.validUntil, 'ui.validation.required');
@@ -670,11 +724,21 @@ export class CustomerDialog implements OnInit {
   }
 
   private syncMode(): void {
-    const credit = this.code('creditMode').value === 'CREDIT';
+    const segment = (this.code('segment').value ?? null) as CustomerSegment | null;
+    const person = cuiAllowed(this.code('customerType').value);
+    // BR-CLI-013: a cash-only segment holds the credit select on "De contado"; BR-CLI-002: a CUI only for a person.
+    const creditMode = this.code('creditMode');
+    if (!creditAllowed(segment, this.hadCredit())) {
+      if (creditMode.value !== 'CASH') creditMode.setValue('CASH', { emitEvent: false });
+      if (creditMode.enabled) creditMode.disable({ emitEvent: false });
+    } else if (creditMode.disabled) creditMode.enable({ emitEvent: false });
+    if (!person && this.code('idKind').value !== 'NIT') this.code('idKind').setValue('NIT', { emitEvent: false });
+    const credit = creditMode.value === 'CREDIT';
     const exempt = this.code('vatMode').value === 'EXEMPT';
+    const cui = this.code('idKind').value === 'CUI';
     const now = this.mode();
-    if (now.credit === credit && now.exempt === exempt) return;
-    this.mode.set({ credit, exempt });
+    if (now.credit === credit && now.exempt === exempt && now.segment === segment && now.person === person && now.cui === cui) return;
+    this.mode.set({ credit, exempt, segment, person, cui });
     // A hidden field is not sent, so an error it still holds must not keep the form from saving.
     if (!credit) for (const control of [this.creditLimit, this.text('creditDays')]) control.setErrors(null);
     if (!exempt) for (const control of [this.validUntil, this.text('exemptionDocument')]) control.setErrors(null);
@@ -712,9 +776,10 @@ export class CustomerDialog implements OnInit {
    */
   private values(): Record<string, string | number | boolean | null> {
     const raw = this.form.getRawValue() as Record<string, string | null>;
+    const cui = raw['idKind'] === 'CUI';
     const textOf = (field: string): string | null => {
       const v = (raw[field] ?? '').trim();
-      return v === '' ? null : field === 'nit' ? normaliseNit(v) : v;
+      return v === '' ? null : field === 'nit' ? (cui ? normaliseCui(v) : normaliseNit(v)) : v;
     };
     if (this.finalConsumer) return Object.fromEntries(FINAL_CONSUMER_FIELDS.map((field) => [field, textOf(field)]));
     const credit = raw['creditMode'] === 'CREDIT';
@@ -722,6 +787,9 @@ export class CustomerDialog implements OnInit {
     const out: Record<string, string | number | boolean | null> = {};
     for (const field of ['legalName', 'tradeName', 'nit', 'contactName', 'email', 'phone', 'address'] as const) out[field] = textOf(field);
     out['customerType'] = raw['customerType'];
+    out['segment'] = raw['segment'];
+    out['employeeCode'] = textOf('employeeCode');
+    out['idKind'] = raw['idKind'];
     out['creditEnabled'] = credit;
     out['creditLimit'] = credit ? this.creditLimit.value : 0;
     out['creditDays'] = credit ? Number(raw['creditDays']) : 0;
@@ -729,7 +797,6 @@ export class CustomerDialog implements OnInit {
     out['exemptionDocument'] = exempt ? textOf('exemptionDocument') : null;
     out['exemptionValidUntil'] = exempt && this.validUntil.value !== '' ? this.validUntil.value : null;
     out['fiscalVerified'] = this.fiscalVerified.value;
-    out['associate'] = this.associate.value;
     for (const field of [...ACCOUNT_ROLES.map((a) => a.field), ...DIMENSIONS.map((d) => d.field)]) out[field] = raw[field] ?? null;
     return out;
   }
@@ -746,6 +813,9 @@ export class CustomerDialog implements OnInit {
       phone: c.phone ?? null,
       address: c.address ?? null,
       customerType: c.customerType,
+      segment: c.segment,
+      employeeCode: c.employeeCode ?? null,
+      idKind: c.idKind,
       creditEnabled: c.creditEnabled,
       creditLimit: c.creditLimit,
       creditDays: c.creditDays,
@@ -753,7 +823,6 @@ export class CustomerDialog implements OnInit {
       exemptionDocument: c.exemptionDocument ?? null,
       exemptionValidUntil: c.exemptionValidUntil ?? null,
       fiscalVerified: c.fiscalVerified,
-      associate: c.associate,
       receivablesAccountId: c.receivablesAccount?.id ?? null,
       salesAccountId: c.salesAccount?.id ?? null,
       vatDebitAccountId: c.vatDebitAccount?.id ?? null,
@@ -766,9 +835,21 @@ export class CustomerDialog implements OnInit {
 
   private fill(c: CustomerResponse): void {
     const set = (field: string, value: unknown): void => this.form.get(field)?.setValue(value, { emitEvent: false });
-    for (const field of ['legalName', 'tradeName', 'nit', 'contactName', 'email', 'phone', 'address', 'exemptionDocument'] as const) {
+    for (const field of [
+      'legalName',
+      'tradeName',
+      'nit',
+      'employeeCode',
+      'contactName',
+      'email',
+      'phone',
+      'address',
+      'exemptionDocument'
+    ] as const) {
       set(field, c[field] ?? '');
     }
+    set('segment', c.finalConsumer ? null : c.segment);
+    set('idKind', c.idKind);
     set('creditMode', c.creditEnabled ? 'CREDIT' : 'CASH');
     set('creditDays', c.creditEnabled ? String(c.creditDays) : '30');
     set('vatMode', c.vatExempt ? 'EXEMPT' : 'SUBJECT');
@@ -778,7 +859,6 @@ export class CustomerDialog implements OnInit {
     this.creditLimit.setValue(c.creditEnabled ? c.creditLimit : null, { emitEvent: false });
     this.validUntil.setValue(c.exemptionValidUntil ?? '', { emitEvent: false });
     this.fiscalVerified.setValue(c.fiscalVerified, { emitEvent: false });
-    this.associate.setValue(c.associate === true, { emitEvent: false });
   }
 
   /**

@@ -48,17 +48,31 @@ internal class CustomerController(
 ) {
     // UC-CLI-001: offset paging, filters `q` and `status` (repeatable), sortable by `code` and `legalName`.
     private val listSpec =
-        ListSpec(sortable = setOf("code", "legalName"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, STATUS))
+        ListSpec(sortable = setOf("code", "legalName"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, STATUS, SEGMENT))
 
     @RequiresPermission(CliPermissions.CUSTOMER_READ)
     @GetMapping
     @Operation(operationId = "listCustomers", summary = "UC-CLI-001: List customers")
-    @Parameter(name = Q, `in` = ParameterIn.QUERY, description = "Code, names or NIT", schema = Schema(type = "string", maxLength = 50))
+    @Parameter(
+        name = Q,
+        `in` = ParameterIn.QUERY,
+        description = "Code, names, NIT or CUI, or employee code",
+        schema = Schema(type = "string", maxLength = 50),
+    )
     @Parameter(
         name = STATUS,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
         array = ArraySchema(schema = Schema(implementation = CustomerStatus::class)),
+    )
+    @Parameter(
+        name = SEGMENT,
+        `in` = ParameterIn.QUERY,
+        description = "Repeatable (BR-CLI-013)",
+        array =
+            ArraySchema(
+                schema = Schema(type = "string", allowableValues = ["SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL", "ANTERIOR"]),
+            ),
     )
     @Parameter(
         name = "page",
@@ -93,7 +107,8 @@ internal class CustomerController(
                 .filter(STATUS)
                 .map { value -> CustomerStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
                 .toSet()
-        return customers.list(list, CustomerFilter(text, statuses), session.permissions)
+        val segments = list.filter(SEGMENT).onEach { if (it !in SEGMENTS) throw invalid(SEGMENT) }.toSet()
+        return customers.list(list, CustomerFilter(text, statuses, segments), session.permissions)
     }
 
     @RequiresPermission(CliPermissions.CUSTOMER_READ)
@@ -258,6 +273,15 @@ internal class CustomerController(
         val fields = JsonBody.of(body, *CustomerField.entries.map { it.json }.toTypedArray())
         val extra = mutableListOf<FieldError>()
         val values = mutableMapOf<CustomerField, Any?>()
+        // BR-CLI-002 as revised: the kind the NIT is read by. A change that does not send it leaves it to the service, which knows
+        // the stored kind; here the text must be one or the other, so a malformed one is refused with the body's other errors.
+        val sentKind =
+            body
+                ?.get(CustomerField.ID_KIND.json)
+                ?.takeIf { it.isString }
+                ?.stringValue()
+                ?.takeIf { it in CustomerField.ID_KIND.allowed }
+        val kind = sentKind ?: (CustomerField.ID_KIND.default as String).takeIf { create }
         for (field in CustomerField.entries) {
             if (!fields.has(field.json)) {
                 if (create) {
@@ -284,27 +308,35 @@ internal class CustomerController(
                     CustomerFieldKind.NIT ->
                         fields.patchString(field.json, nullable = false, maxLength = field.max, trim = true, singleLine = true)?.let {
                             val text = checkNotNull(it.value)
-                            val nit = PartnerText.parseNit(text)
+                            val parsed =
+                                when (kind) {
+                                    NIT_KIND -> PartnerText.parseNit(text)
+                                    CUI_KIND -> PartnerText.parseCui(text)
+                                    else -> PartnerText.parseNit(text) ?: PartnerText.parseCui(text)
+                                }
                             when {
                                 // BR-CLI-002: CF is the consumer final's alone (BR-CLI-007).
                                 text.filter { c -> c.isLetterOrDigit() }.uppercase() == FINAL_CONSUMER_NIT ->
                                     null.also { extra += FieldError(field.json, FieldErrorCode.NOT_ALLOWED_VALUE) }
-                                // Punctuation and leading zeros go; any letter but K, or a K that is not last, is not a NIT.
-                                nit != null -> Present(nit)
+                                // A NIT: punctuation and leading zeros go; any letter but K, or a K that is not last, is not one. A
+                                // CUI: 13 digits, spaces and hyphens apart. The text goes on as sent: the service reads it by the
+                                // kind the customer will have.
+                                parsed != null -> Present(text)
                                 else ->
                                     null.also {
                                         extra +=
                                             FieldError(
                                                 field.json,
                                                 FieldErrorCode.INVALID_FORMAT,
-                                                mapOf("format" to "nit"),
+                                                mapOf("format" to if (kind == CUI_KIND) "cui" else "nit"),
                                             )
                                     }
                             }
                         }
                     CustomerFieldKind.CODE ->
                         fields.patchString(field.json, nullable = false, maxLength = MAX_CODE)?.let { patched ->
-                            if (patched.value in field.allowed) {
+                            // A kept value (the segment ANTERIOR) passes here; the service refuses choosing it (BR-CLI-013).
+                            if (patched.value in field.allowed || (field.kept != null && patched.value == field.kept)) {
                                 Present(patched.value)
                             } else {
                                 null.also {
@@ -352,7 +384,10 @@ internal class CustomerController(
     private companion object {
         const val Q = "q"
         const val STATUS = "status"
+        const val SEGMENT = "segment"
         const val REASON = "reason"
+        const val NIT_KIND = "NIT"
+        const val CUI_KIND = "CUI"
         const val MAX_Q = 50
         const val MAX_REASON = 500
         const val MAX_CODE = 40
@@ -361,6 +396,7 @@ internal class CustomerController(
         const val FINAL_CONSUMER_NIT = "CF"
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val STOP_STATUSES = listOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
+        val SEGMENTS = CustomerField.SEGMENT.allowed + listOfNotNull(CustomerField.SEGMENT.kept)
         val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }
 }

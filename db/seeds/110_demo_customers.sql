@@ -4,9 +4,15 @@
 -- migration's own function, as the company's creation will (BR-CLI-007; it takes CLI number 1 of the year). The first company
 -- also gets six synthetic customers in the statuses the screens show, each through real approval rounds by the three sales users
 -- of 030 (BR-APR-002), so the database's guards accept them; their codes come from the company's CLI series like any other
--- (BR-NUM-002). Since slice 12d two of them are associates (BR-SAL-024: the associate discount at the till): Distribuidora El Quetzal
--- (active, cash) and Farmacia La Salud (awaiting approval). Idempotent: a customer whose NIT exists is left as it is, and no number
--- is taken for it.
+-- (BR-NUM-002). Since slice 12d two of them are associates (BR-SAL-024: the associate discount at the till). Since track T-AR
+-- (BR-CLI-013) each customer has its segment, and the two associates are the segment SOCIO: two invented persons (type PERSONA) with
+-- invented employee codes, Lucía Morales Ejemplo (active, cash; until T-AR the company "Distribuidora El Quetzal, S.A." on the same NIT)
+-- and Carlos Ruiz Ejemplo (awaiting approval; until T-AR "Farmacia La Salud"). The roster of the company's real associates is never
+-- seeded: it comes only through the client's own load (T-AR's roster batch). The others: two INSTITUCIONAL (the hotel, the foundation) and
+-- the builder awaiting validation INSTITUCIONAL too; Comercial San Andrés (blocked) and, since T-AR, Panadería La Espiga (active,
+-- cash) are ANTERIOR, as the migration leaves the customers from before (the owner alone may write it, customer_segment_guard), so
+-- the "Pendiente de clasificar" tile and T-AR's clean-up have rows; and since T-AR one EMPLEADO, Jorge Castillo Ejemplo
+-- (active, cash). Idempotent: a customer whose NIT exists is left as it is, and no number is taken for it.
 
 BEGIN;
 
@@ -46,14 +52,20 @@ BEGIN
   END IF;
 
   FOR s IN SELECT * FROM (VALUES
-    -- nit, legal name, trade name, type, credit limit (cents, 0 for cash), credit days, exemption document, final status, associate
-    ('56781234', 'Corporación Hotelera del Lago, S.A.', 'Hotel del Lago', 'EMPRESA', 5000000, 30, NULL, 'ACTIVO', 1, false),
-    ('4455667K', 'Distribuidora El Quetzal, S.A.', 'El Quetzal', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 2, true),
-    ('77889900', 'Fundación Educativa Maya', NULL, 'FUNDACION', 1500000, 45, 'SAT-EX-2026-0158', 'ACTIVO', 3, false),
-    ('31415926', 'Constructora Altiplano, S.A.', 'Altiplano', 'EMPRESA', 10000000, 60, NULL, 'PENDIENTE_VALIDACION', 4, false),
-    ('27182818', 'Farmacia La Salud', NULL, 'EMPRESA', 0, 0, NULL, 'PENDIENTE_APROBACION', 5, true),
-    ('16180339', 'Comercial San Andrés', NULL, 'OTRO', 2500000, 30, NULL, 'BLOQUEADO', 6, false)
-  ) AS v (nit, legal_name, trade_name, customer_type, credit_limit, credit_days, exemption_document, final_status, ord, associate)
+    -- nit, legal name, trade name, type, credit limit (cents, 0 for cash), credit days, exemption document, final status, order,
+    -- segment, employee code (invented)
+    ('56781234', 'Corporación Hotelera del Lago, S.A.', 'Hotel del Lago', 'EMPRESA', 5000000, 30, NULL, 'ACTIVO', 1,
+      'INSTITUCIONAL', NULL),
+    ('4455667K', 'Lucía Morales Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'ACTIVO', 2, 'SOCIO', 'DEMO-0001'),
+    ('77889900', 'Fundación Educativa Maya', NULL, 'FUNDACION', 1500000, 45, 'SAT-EX-2026-0158', 'ACTIVO', 3, 'INSTITUCIONAL', NULL),
+    ('31415926', 'Constructora Altiplano, S.A.', 'Altiplano', 'EMPRESA', 10000000, 60, NULL, 'PENDIENTE_VALIDACION', 4,
+      'INSTITUCIONAL', NULL),
+    ('27182818', 'Carlos Ruiz Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'PENDIENTE_APROBACION', 5, 'SOCIO', 'DEMO-0002'),
+    ('16180339', 'Comercial San Andrés', NULL, 'OTRO', 2500000, 30, NULL, 'BLOQUEADO', 6, 'ANTERIOR', NULL),
+    ('14142135', 'Panadería La Espiga', 'La Espiga', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 7, 'ANTERIOR', NULL),
+    ('17320508', 'Jorge Castillo Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'ACTIVO', 8, 'EMPLEADO', NULL)
+  ) AS v (nit, legal_name, trade_name, customer_type, credit_limit, credit_days, exemption_document, final_status, ord, segment,
+    employee_code)
   ORDER BY ord
   LOOP
     CONTINUE WHEN EXISTS (SELECT 1 FROM customer WHERE tenant_id = t AND nit = s.nit);
@@ -71,12 +83,13 @@ BEGIN
 
     INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, trade_name, nit, customer_type, contact_name,
       email, phone, address, fiscal_verified, credit_enabled, credit_limit, credit_days, vat_exempt, exemption_document,
-      exemption_valid_until, associate, created_by, updated_by)
+      exemption_valid_until, segment, employee_code, created_by, updated_by)
     VALUES (cid, t, format('CLI-%s-%s', yr, lpad(num::text, 6, '0')), 'PENDIENTE_VALIDACION', rid, s.legal_name, s.trade_name,
       s.nit, s.customer_type, 'Contacto ' || coalesce(s.trade_name, s.legal_name), 'compras' || s.ord || '@cliente.example.test',
       '2300-000' || s.ord, 'Zona ' || s.ord || ', Ciudad de Guatemala', s.final_status <> 'PENDIENTE_VALIDACION',
       s.credit_limit > 0, s.credit_limit, s.credit_days, s.exemption_document IS NOT NULL, s.exemption_document,
-      CASE WHEN s.exemption_document IS NOT NULL THEN make_date(yr + 1, 12, 31) END, s.associate, assistant, assistant);
+      CASE WHEN s.exemption_document IS NOT NULL THEN make_date(yr + 1, 12, 31) END, s.segment, s.employee_code, assistant,
+      assistant);
 
     CONTINUE WHEN s.final_status = 'PENDIENTE_VALIDACION';
     INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at)

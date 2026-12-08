@@ -120,7 +120,7 @@ class SalesBookApiTest : AbstractApiTest() {
                 step("SUBMIT"),
                 "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
                     "credit_enabled, credit_limit, credit_days, vat_exempt, " +
-                    "exemption_document, exemption_valid_until, created_by, updated_by) " +
+                    "exemption_document, exemption_valid_until, segment, created_by, updated_by) " +
                     "VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(
                         k,
                     )}', 'PENDIENTE_VALIDACION', '$round', '$name', '${5_700_000 + k}', " +
@@ -130,7 +130,7 @@ class SalesBookApiTest : AbstractApiTest() {
                         )}'"
                     } else {
                         "NULL, NULL"
-                    }}, " +
+                    }}, 'INSTITUCIONAL', " +
                     "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
                 step("VALIDATE"),
                 "UPDATE customer SET status = 'PENDIENTE_APROBACION', version = version + 1 WHERE id = '$id'",

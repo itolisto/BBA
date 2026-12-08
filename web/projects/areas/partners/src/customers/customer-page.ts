@@ -114,7 +114,7 @@ const REASON_LENGTH = 500;
       }
       @default {
         @if (customer(); as c) {
-          <bba-page-header [title]="c.legalName" [subtitle]="c.code + ' · NIT ' + c.nit">
+          <bba-page-header [title]="c.legalName" [subtitle]="c.code + (c.idKind === 'CUI' ? ' · CUI ' : ' · NIT ') + c.nit">
             <div meta>
               <bba-status-tag data-testid="customer-status" [tone]="statusTone()" [label]="'partners.status.' + c.status | translate" />
               @if (c.finalConsumer) {
@@ -572,7 +572,10 @@ export class CustomerPage {
     return [
       { label: this.t('fields.legalName'), value: c.legalName },
       { label: this.t('fields.tradeName'), value: c.tradeName ?? null },
-      { label: this.t('fields.nit'), value: c.nit, mono: true },
+      // T-AR (BR-CLI-013): the segment and, when it has one, the employee code; the NIT or, for a person, the CUI (BR-CLI-002).
+      { label: this.t('customers.fields.segment'), value: this.label(`customers.segment.${c.segment}`, c.segment) },
+      ...(c.employeeCode ? [{ label: this.t('customers.fields.employeeCode'), value: c.employeeCode, mono: true }] : []),
+      { label: this.t(c.idKind === 'CUI' ? 'customers.fields.cui' : 'fields.nit'), value: c.nit, mono: true },
       { label: this.t('fields.contactName'), value: c.contactName ?? null },
       { label: this.t('fields.email'), value: c.email ?? null },
       { label: this.t('fields.phone'), value: c.phone ?? null },
@@ -588,9 +591,7 @@ export class CustomerPage {
             { label: this.t('customers.fields.creditLimit'), value: `Q ${formatMoney(c.creditLimit)}` },
             { label: this.t('fields.creditDays'), value: String(c.creditDays) }
           ]
-        : []),
-      // Slice 12d (BR-SAL-024): the associate discount at the till; the consumer final is never one.
-      ...(c.finalConsumer ? [] : [{ label: this.t('customers.fields.associate'), value: this.t(c.associate ? 'page.yes' : 'page.no') }])
+        : [])
     ];
   });
   protected readonly fiscal = computed<KeyValueItem[]>(() => {

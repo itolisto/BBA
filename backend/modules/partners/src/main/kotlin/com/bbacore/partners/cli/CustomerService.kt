@@ -13,6 +13,7 @@ import com.bbacore.ledger.api.Accounts
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.Dimensions
 import com.bbacore.partners.api.CustomerHolds
+import com.bbacore.partners.common.PartnerText
 import com.bbacore.partners.common.PartnerText.fold
 import com.bbacore.partners.common.PartnerText.folded
 import com.bbacore.partners.common.PartnerText.like
@@ -26,6 +27,7 @@ import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.Constraints
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
@@ -48,6 +50,8 @@ internal typealias CustomerValues = Map<CustomerField, Any?>
 internal class CustomerFilter(
     val text: String?,
     val statuses: Set<CustomerStatus>,
+    /** BR-CLI-013 (T-AR): the segments, ANTERIOR among them. */
+    val segments: Set<String> = emptySet(),
 )
 
 /**
@@ -101,8 +105,14 @@ internal class CustomerService(
             conditions += "c.status IN (:statuses)"
             params["statuses"] = filter.statuses.map { it.name }
         }
+        if (filter.segments.isNotEmpty()) {
+            conditions += "c.segment IN (:segments)"
+            params["segments"] = filter.segments.toList()
+        }
         filter.text?.let { text ->
-            val searched = listOf("c.code", "c.legal_name", "c.trade_name", "c.nit").map { "${folded(it)} LIKE :q ESCAPE '\\'" }
+            // The NIT column holds a CUI too (BR-CLI-002 as revised); the employee code since T-AR (BR-CLI-013).
+            val searched =
+                listOf("c.code", "c.legal_name", "c.trade_name", "c.nit", "c.employee_code").map { "${folded(it)} LIKE :q ESCAPE '\\'" }
             val nit = normaliseNit(text)
             conditions +=
                 "(" + (searched + listOfNotNull("c.nit LIKE :nit ESCAPE '\\'".takeIf { nit.isNotEmpty() })).joinToString(" OR ") + ")"
@@ -157,11 +167,21 @@ internal class CustomerService(
         values: CustomerValues,
         session: CurrentSession,
     ): CustomerResponse {
-        val (complete, termErrors) = withTerms(values, values) // E2 on the record as it will be stored
-        val nit = complete.getValue(CustomerField.NIT) as String
+        val (identified, identityErrors) = withSegment(values, values, create = true) // E2: the NIT or CUI, the segment
+        val (complete, termErrors) = withTerms(identified, identified) // E2 on the record as it will be stored
+        val nit = complete[CustomerField.NIT] as String?
+        val kind = complete.getValue(CustomerField.ID_KIND) as String
+        val employeeCode = complete[CustomerField.EMPLOYEE_CODE] as String?
         val errors =
-            termErrors + checkReferences(complete) + // E4
-                listOfNotNull(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken(nit, except = null) }) // E3
+            identityErrors + termErrors + checkReferences(complete) + // E4
+                listOfNotNull(
+                    FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf {
+                        identityErrors.isEmpty() && nit != null && nitTaken(nit, kind, except = null)
+                    },
+                    FieldError(CustomerField.EMPLOYEE_CODE.json, FieldErrorCode.NOT_UNIQUE).takeIf {
+                        employeeCode != null && codeTaken(employeeCode, except = null)
+                    },
+                ) // E3
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
 
         val now = clock.instant()
@@ -190,9 +210,10 @@ internal class CustomerService(
                 .sql("INSERT INTO customer (${columns.joinToString()}) VALUES (${columns.joinToString { ":$it" }})")
                 .params(params)
                 .update()
-        } catch (_: DuplicateKeyException) {
-            // Two requests at once with one NIT: the unique index decides (E3); the number goes back with the rollback.
-            throw nitNotUnique()
+        } catch (refused: DuplicateKeyException) {
+            // Two requests at once with one NIT or one employee code: the unique index decides (E3); the number goes back with the
+            // rollback.
+            throw notUnique(refused)
         }
         audit.write(
             AuditEvent(
@@ -200,7 +221,14 @@ internal class CustomerService(
                 action = "customer.create",
                 entityType = ENTITY,
                 entityId = id,
-                after = mapOf("code" to code, "legalName" to complete[CustomerField.LEGAL_NAME], "nit" to nit),
+                after =
+                    mapOf(
+                        "code" to code,
+                        "legalName" to complete[CustomerField.LEGAL_NAME],
+                        "nit" to nit,
+                        "idKind" to kind,
+                        "segment" to complete[CustomerField.SEGMENT],
+                    ),
             ),
         )
         return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
@@ -226,7 +254,9 @@ internal class CustomerService(
             }
         }
         // BR-CLI-003, BR-SAL-007 on the stored customer with the change applied (A3: switching credit or the exemption off clears).
-        val (applied, termErrors) = withTerms(row.values, values)
+        val (identified, identityErrors) = withSegment(row.values, values, create = false)
+        val (applied, appliedErrors) = withTerms(row.values, identified)
+        val termErrors = identityErrors + appliedErrors
         val changed = applied.filter { (field, value) -> row.values[field] != value }.toMutableMap()
         // BR-CLI-011: a change of the NIT or (since 2026-11-24) the legal name clears the fiscal mark unless the same change marks it
         // again. Marking it again is switching it back on, a sensitive change (BR-CLI-004), so it restarts approval even when the
@@ -236,10 +266,22 @@ internal class CustomerService(
         val remarked = fiscalTouched && values[CustomerField.FISCAL_VERIFIED] == true
         if (changed.isEmpty() && termErrors.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
 
-        val nitTaken = (changed[CustomerField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
+        // BR-CLI-002: unique per kind, so a change of either the NIT or its kind is checked; BR-CLI-013: the employee code.
+        val nitTaken =
+            identityErrors.isEmpty() &&
+                (CustomerField.NIT in changed || CustomerField.ID_KIND in changed) &&
+                nitTaken(
+                    (applied[CustomerField.NIT] ?: row.values[CustomerField.NIT]) as String,
+                    (applied[CustomerField.ID_KIND] ?: row.values[CustomerField.ID_KIND]) as String,
+                    except = id,
+                )
+        val codeTaken = (changed[CustomerField.EMPLOYEE_CODE] as String?)?.let { codeTaken(it, except = id) } == true
         val errors =
             termErrors + checkReferences(changed) +
-                listOfNotNull(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
+                listOfNotNull(
+                    FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken },
+                    FieldError(CustomerField.EMPLOYEE_CODE.json, FieldErrorCode.NOT_UNIQUE).takeIf { codeTaken },
+                )
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
         // BR-CLI-004: a sensitive field changed, or the fiscal mark switched on (false to true, or marked again as it is cleared;
@@ -260,8 +302,8 @@ internal class CustomerService(
         }
         try {
             write(row, sets, params, session)
-        } catch (_: DuplicateKeyException) {
-            throw nitNotUnique()
+        } catch (refused: DuplicateKeyException) {
+            throw notUnique(refused)
         }
         val names = referenceCodes(row.values + changed)
         audit.write(
@@ -486,6 +528,56 @@ internal class CustomerService(
         )
 
     /**
+     * BR-CLI-002 as revised and BR-CLI-013 on the record as it will be stored ([sent] applied to [stored]; on a create both are the
+     * whole record): the NIT or CUI read by the kind the customer will have (a change of the kind alone reads the stored text
+     * again), a CUI only for a PERSONA, the segment ANTERIOR kept but never chosen, credit only in a segment that allows it, and a
+     * SOCIO's employee code when the segment or the code is sent. [sent] with the NIT normalised, and the field errors.
+     */
+    private fun withSegment(
+        stored: CustomerValues,
+        sent: CustomerValues,
+        create: Boolean,
+    ): Pair<CustomerValues, List<FieldError>> {
+        val out = sent.toMutableMap()
+        val errors = mutableListOf<FieldError>()
+
+        fun merged(field: CustomerField): Any? = if (field in out) out[field] else stored[field]
+        val kind = merged(CustomerField.ID_KIND) as String
+        val kindChanged = !create && CustomerField.ID_KIND in sent && sent[CustomerField.ID_KIND] != stored[CustomerField.ID_KIND]
+        if (CustomerField.NIT in sent || kindChanged) {
+            val text = merged(CustomerField.NIT) as String
+            val parsed = if (kind == CUI) PartnerText.parseCui(text) else PartnerText.parseNit(text)
+            if (parsed == null) {
+                errors += FieldError(CustomerField.NIT.json, FieldErrorCode.INVALID_FORMAT, mapOf("format" to kind.lowercase()))
+            } else {
+                out[CustomerField.NIT] = parsed
+            }
+        }
+        if (kind == CUI && merged(CustomerField.CUSTOMER_TYPE) != PERSON) {
+            errors += FieldError(CustomerField.ID_KIND.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(NIT)))
+        }
+        val segment = merged(CustomerField.SEGMENT) as String
+        val kept = CustomerField.SEGMENT.kept
+        if (sent[CustomerField.SEGMENT] == kept && (create || stored[CustomerField.SEGMENT] != kept)) {
+            errors +=
+                FieldError(CustomerField.SEGMENT.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to CustomerField.SEGMENT.allowed))
+        }
+        // BR-CLI-013 (the user's decision 6, 2026-12-08): an ANTERIOR customer keeps the credit it had until it is classified, but
+        // gains none while it is ANTERIOR.
+        val credit = merged(CustomerField.CREDIT_ENABLED) == true
+        if (credit && (segment !in CREDIT_SEGMENTS || (segment == kept && stored[CustomerField.CREDIT_ENABLED] != true))) {
+            errors += FieldError(CustomerField.CREDIT_ENABLED.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("segment" to segment))
+        }
+        if (segment == SOCIO &&
+            (CustomerField.SEGMENT in sent || CustomerField.EMPLOYEE_CODE in sent) &&
+            merged(CustomerField.EMPLOYEE_CODE) == null
+        ) {
+            errors += FieldError(CustomerField.EMPLOYEE_CODE.json, FieldErrorCode.REQUIRED)
+        }
+        return out to errors
+    }
+
+    /**
      * [sent] applied to [stored] with the credit terms (BR-CLI-003) and the exemption (BR-SAL-007) checked on the result: the
      * values to store (credit off zeroes the limit and the days, the exemption off clears its document and date, A3) and the
      * field errors. On a create both are the whole record.
@@ -560,14 +652,32 @@ internal class CustomerService(
             }
     }
 
+    /** BR-CLI-002 as revised: unique per kind, a NIT among the NITs and a CUI among the CUIs. */
     private fun nitTaken(
         nit: String,
+        kind: String,
         except: UUID?,
     ): Boolean =
         jdbc
-            .sql("SELECT count(*) FROM customer WHERE tenant_id = :tenant AND nit = :nit AND id IS DISTINCT FROM :except")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT count(*) FROM customer WHERE tenant_id = :tenant AND id_kind = :kind AND nit = :nit AND id IS DISTINCT FROM :except",
+            ).param("tenant", TenantContext.require())
+            .param("kind", kind)
             .param("nit", nit)
+            .param("except", except)
+            .query(Long::class.java)
+            .single() > 0
+
+    /** BR-CLI-013: one employee code per company (`customer_employee_code_uq`). */
+    private fun codeTaken(
+        code: String,
+        except: UUID?,
+    ): Boolean =
+        jdbc
+            .sql(
+                "SELECT count(*) FROM customer WHERE tenant_id = :tenant AND employee_code = :code AND id IS DISTINCT FROM :except",
+            ).param("tenant", TenantContext.require())
+            .param("code", code)
             .param("except", except)
             .query(Long::class.java)
             .single() > 0
@@ -659,7 +769,10 @@ internal class CustomerService(
                 legalName = v[CustomerField.LEGAL_NAME] as String,
                 tradeName = v[CustomerField.TRADE_NAME] as String?,
                 nit = v[CustomerField.NIT] as String,
+                idKind = v[CustomerField.ID_KIND] as String,
                 customerType = v[CustomerField.CUSTOMER_TYPE] as String,
+                segment = v[CustomerField.SEGMENT] as String,
+                employeeCode = v[CustomerField.EMPLOYEE_CODE] as String?,
                 contactName = v[CustomerField.CONTACT_NAME] as String?,
                 email = v[CustomerField.EMAIL] as String?,
                 phone = v[CustomerField.PHONE] as String?,
@@ -671,7 +784,7 @@ internal class CustomerService(
                 vatExempt = v[CustomerField.VAT_EXEMPT] as Boolean,
                 exemptionDocument = v[CustomerField.EXEMPTION_DOCUMENT] as String?,
                 exemptionValidUntil = v[CustomerField.EXEMPTION_VALID_UNTIL] as LocalDate?,
-                associate = v[CustomerField.ASSOCIATE] as Boolean,
+                associate = v[CustomerField.SEGMENT] == SOCIO,
                 receivablesAccount = account(row, CustomerField.RECEIVABLES_ACCOUNT),
                 salesAccount = account(row, CustomerField.SALES_ACCOUNT),
                 vatDebitAccount = account(row, CustomerField.VAT_DEBIT_ACCOUNT),
@@ -750,11 +863,16 @@ internal class CustomerService(
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
-    private fun nitNotUnique() =
-        ApiException(
-            GenericErrorCode.VALIDATION_FAILED,
-            fieldErrors = listOf(FieldError(CustomerField.NIT.json, FieldErrorCode.NOT_UNIQUE)),
-        )
+    /** E3 decided by a unique index when two requests run at once: the NIT's or the employee code's, by the index's name. */
+    private fun notUnique(refused: DuplicateKeyException): ApiException {
+        val field =
+            when (Constraints.violated(refused)) {
+                "customer_nit_uq" -> CustomerField.NIT
+                "customer_employee_code_uq" -> CustomerField.EMPLOYEE_CODE
+                else -> throw refused
+            }
+        return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field.json, FieldErrorCode.NOT_UNIQUE)))
+    }
 
     private fun versionConflict(current: Long) = ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to current))
 
@@ -766,6 +884,13 @@ internal class CustomerService(
         private val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
         private val UNDER_REVIEW = setOf(CustomerStatus.PENDIENTE_VALIDACION, CustomerStatus.PENDIENTE_APROBACION)
         private val STOPPED = setOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
+        private const val NIT = "NIT"
+        private const val CUI = "CUI"
+        private const val PERSON = "PERSONA"
+        private const val SOCIO = "SOCIO"
+
+        /** BR-CLI-013: EMPLEADO and PUBLICO are cash only. */
+        private val CREDIT_SEGMENTS = setOf(SOCIO, "INSTITUCIONAL", "ANTERIOR")
         private val STOP_CLEARED = listOf("stop_reason = NULL", "stopped_at = NULL", "stopped_by = NULL")
 
         private val COLUMNS =

@@ -70,6 +70,16 @@ abstract class CustomerTestBase : AbstractApiTest() {
             by: TestClient = manager,
         ): ResultActions = by.post("$path/$id/stop", """{"status":"$status","reason":"Motivo de prueba"}""", ifMatch(version(id)))
 
+        /**
+         * An active customer made ANTERIOR, as the T-AR migration leaves a customer from before (BR-CLI-013); the owner role alone may
+         * write it (`customer_segment_guard`). Its version goes up by one.
+         */
+        fun anterior(fields: String = ""): String {
+            val id = active(fields)
+            check(owner(tenant, "UPDATE customer SET segment = 'ANTERIOR', version = version + 1 WHERE id = '$id'") == null)
+            return id
+        }
+
         /** A customer taken to ACTIVO by three people. */
         fun active(fields: String = ""): String {
             val id = request(fields)
@@ -110,12 +120,23 @@ abstract class CustomerTestBase : AbstractApiTest() {
 
     protected fun nextNit(): String = "${nits++}1"
 
-    /** A body that passes BR-CLI-010: the fiscal mark on, on cash, not exempt. */
+    /**
+     * A body that passes BR-CLI-010: the fiscal mark on, on cash, not exempt; segment INSTITUCIONAL (BR-CLI-013: credit allowed, no
+     * employee code) unless [fields] names one.
+     */
     protected fun body(
         nit: String,
         fields: String = "",
         name: String = "Cliente $nit, S.A.",
-    ): String = """{"legalName":"$name","nit":"$nit","fiscalVerified":true""" + (if (fields.isEmpty()) "" else ",$fields") + "}"
+    ): String =
+        """{"legalName":"$name","nit":"$nit","fiscalVerified":true""" +
+            (if ("\"segment\"" in fields) "" else ""","segment":"INSTITUCIONAL"""") +
+            (if (fields.isEmpty()) "" else ",$fields") + "}"
+
+    private var codes = 1_000
+
+    /** A new employee code of the company's own form (synthetic: never a real one). */
+    protected fun nextCode(): String = "E-${codes++}"
 
     protected fun create(
         client: TestClient,

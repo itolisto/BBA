@@ -3203,10 +3203,6 @@
           "address" : {
             "type" : [ "string", "null" ]
           },
-          "associate" : {
-            "description" : "Slice 12d (BR-SAL-024): default false; a sensitive change (BR-CLI-004)",
-            "type" : [ "boolean", "null" ]
-          },
           "businessLineId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -3231,7 +3227,7 @@
             "type" : [ "integer", "null" ]
           },
           "customerType" : {
-            "enum" : [ "EMPRESA", "FUNDACION", "GOBIERNO", "OTRO" ],
+            "enum" : [ "EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "PERSONA" ],
             "type" : [ "string", "null" ]
           },
           "defaultBranchId" : {
@@ -3239,6 +3235,10 @@
             "type" : [ "string", "null" ]
           },
           "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "description" : "Required for a SOCIO; unique in the company",
             "type" : [ "string", "null" ]
           },
           "exemptionDocument" : {
@@ -3251,11 +3251,16 @@
           "fiscalVerified" : {
             "type" : [ "boolean", "null" ]
           },
+          "idKind" : {
+            "description" : "Default NIT; CUI only for a PERSONA",
+            "enum" : [ "NIT", "CUI" ],
+            "type" : [ "string", "null" ]
+          },
           "legalName" : {
             "type" : [ "string", "null" ]
           },
           "nit" : {
-            "description" : "Digits, the last may be K; punctuation and leading zeros are removed",
+            "description" : "A NIT (digits, the last may be K; punctuation and leading zeros are removed) or, with `idKind` CUI, 13 digits (spaces and hyphens removed)",
             "type" : [ "string", "null" ]
           },
           "phone" : {
@@ -3271,6 +3276,11 @@
           },
           "salesAccountId" : {
             "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "segment" : {
+            "description" : "Required on a create; a stored ANTERIOR may be repeated, never chosen (BR-CLI-013)",
+            "enum" : [ "SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL" ],
             "type" : [ "string", "null" ]
           },
           "tradeName" : {
@@ -3292,7 +3302,7 @@
             "type" : [ "string", "null" ]
           },
           "associate" : {
-            "description" : "Slice 12d (BR-SAL-024): the associate discount at the till; false on the consumer final",
+            "description" : "Read only, derived: `segment` is SOCIO (BR-SAL-024's associate discount at the till); kept until the segment discount replaces its readers",
             "type" : "boolean"
           },
           "businessLine" : {
@@ -3336,7 +3346,7 @@
             "type" : "integer"
           },
           "customerType" : {
-            "enum" : [ "EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "CONSUMIDOR_FINAL" ],
+            "enum" : [ "EMPRESA", "FUNDACION", "GOBIERNO", "OTRO", "PERSONA", "CONSUMIDOR_FINAL" ],
             "type" : "string"
           },
           "defaultBranch" : {
@@ -3347,6 +3357,10 @@
             } ]
           },
           "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "description" : "BR-CLI-013: the company's own employee code; set for a SOCIO",
             "type" : [ "string", "null" ]
           },
           "exemptionDocument" : {
@@ -3367,11 +3381,16 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "idKind" : {
+            "description" : "What `nit` holds (BR-CLI-002); CUI only for a PERSONA",
+            "enum" : [ "NIT", "CUI" ],
+            "type" : "string"
+          },
           "legalName" : {
             "type" : "string"
           },
           "nit" : {
-            "description" : "Digits, the last may be K; `CF` for the consumer final",
+            "description" : "A NIT (digits, the last may be K; `CF` for the consumer final) or, with `idKind` CUI, 13 digits",
             "type" : "string"
           },
           "phone" : {
@@ -3417,6 +3436,11 @@
               "type" : "null"
             } ]
           },
+          "segment" : {
+            "description" : "BR-CLI-013: ANTERIOR is a customer from before the segments, pending classification",
+            "enum" : [ "SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL", "ANTERIOR" ],
+            "type" : "string"
+          },
           "status" : {
             "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
             "type" : "string"
@@ -3458,7 +3482,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "legalName", "nit", "status", "updatedAt", "vatExempt", "version" ],
+        "required" : [ "associate", "code", "createdAt", "creditDays", "creditEnabled", "creditLimit", "customerType", "finalConsumer", "fiscalVerified", "id", "idKind", "legalName", "nit", "segment", "status", "updatedAt", "vatExempt", "version" ],
         "type" : "object"
       },
       "CustomerRound" : {
@@ -19396,7 +19420,7 @@
       "get" : {
         "operationId" : "listCustomers",
         "parameters" : [ {
-          "description" : "Code, names or NIT",
+          "description" : "Code, names, NIT or CUI, or employee code",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -19410,6 +19434,17 @@
           "schema" : {
             "items" : {
               "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable (BR-CLI-013)",
+          "in" : "query",
+          "name" : "segment",
+          "schema" : {
+            "items" : {
+              "enum" : [ "SOCIO", "EMPLEADO", "PUBLICO", "INSTITUCIONAL", "ANTERIOR" ],
               "type" : "string"
             },
             "type" : "array"

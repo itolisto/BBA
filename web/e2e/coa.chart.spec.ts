@@ -103,9 +103,10 @@ test.describe('UC-COA-001 List account families', () => {
     const catalogue = rail(page).getByRole('button').first();
     await expect(catalogue).toContainText('Catálogo');
     // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round);
-    // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109.
-    await expect(catalogue).toContainText('365 cuentas · 252 de movimiento');
-    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('124 cuentas · 86 de movimiento');
+    // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109. Since T-AR the seeds add
+    // the provisional receivables account 112010107 (an asset) as well.
+    await expect(catalogue).toContainText('366 cuentas · 253 de movimiento');
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('125 cuentas · 87 de movimiento');
   });
 });
 

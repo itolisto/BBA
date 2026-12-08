@@ -79,6 +79,17 @@ internal object PartnerText {
 
     private val NIT = Regex("^[1-9][0-9]{0,11}[0-9K]$")
 
+    /**
+     * A CUI as stored (BR-CLI-002 as revised, N-22 b), or null when [text] is not one: the 13 digits of the DPI, with any spaces and
+     * hyphens between them removed; its leading zeros are kept (a CUI is a fixed-length number, not a NIT).
+     */
+    fun parseCui(text: String): String? {
+        if (text.any { it !in '0'..'9' && it != ' ' && it != '-' }) return null
+        return text.filter { it in '0'..'9' }.takeIf { CUI.matches(it) }
+    }
+
+    private val CUI = Regex("^[0-9]{13}$")
+
     /** Lower case without the accents of Spanish, as the SQL of [folded] does to a column. */
     fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
 

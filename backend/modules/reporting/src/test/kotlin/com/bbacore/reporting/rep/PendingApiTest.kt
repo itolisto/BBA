@@ -79,9 +79,9 @@ class PendingApiTest : AbstractApiTest() {
                     c.supplierInsert(id, round, k, "${4_100_000 + k}", "PENDIENTE_VALIDACION")
                 } else {
                     "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, " +
-                        "fiscal_verified, " +
+                        "fiscal_verified, segment, " +
                         "created_by, updated_by) VALUES ('$id', '${c.tenant}', 'CLI-2026-${"%06d".format(k)}', 'PENDIENTE_VALIDACION', " +
-                        "'$round', 'Cliente $k, S.A.', '${5_800_000 + k}', 'EMPRESA', true, '$uId', '$uId')"
+                        "'$round', 'Cliente $k, S.A.', '${5_800_000 + k}', 'EMPRESA', true, 'INSTITUCIONAL', '$uId', '$uId')"
                 },
                 c.step(round, "EDIT", vId),
             )

@@ -29,7 +29,9 @@ class CustomerBankLedgerApiTest : AbstractApiTest() {
             val refused =
                 seller.post(
                     "/api/v1/customers",
-                    """{"legalName":"Banco al lado","nit":"8810${index}0$index","salesAccountId":"${c.account(code)}"}""",
+                    """{"legalName":"Banco al lado","nit":"8810${index}0$index","segment":"INSTITUCIONAL","salesAccountId":"${c.account(
+                        code,
+                    )}"}""",
                     key(),
                 )
             refused.andExpect(status().isBadRequest)
@@ -40,7 +42,9 @@ class CustomerBankLedgerApiTest : AbstractApiTest() {
             seller
                 .post(
                     "/api/v1/customers",
-                    """{"legalName":"Al lado sin banco","nit":"88109999","salesAccountId":"${c.account("112020104")}"}""",
+                    """{"legalName":"Al lado sin banco","nit":"88109999","segment":"INSTITUCIONAL","salesAccountId":"${c.account(
+                        "112020104",
+                    )}"}""",
                     key(),
                 ).andExpect(status().isCreated)
         assertEquals("112020104", ok.read<String>("$.salesAccount.code"))

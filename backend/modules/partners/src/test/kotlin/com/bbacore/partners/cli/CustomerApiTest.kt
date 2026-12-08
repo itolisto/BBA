@@ -68,7 +68,10 @@ class CustomerApiTest : CustomerTestBase() {
             "legalName",
             "tradeName",
             "nit",
+            "idKind",
             "customerType",
+            "segment",
+            "employeeCode",
             "contactName",
             "email",
             "phone",
@@ -100,6 +103,9 @@ class CustomerApiTest : CustomerTestBase() {
         ).forEach { assertTrue(it in consumer, "field $it") }
         assertEquals(c.finalConsumer, consumer["id"])
         assertEquals(true, consumer["finalConsumer"])
+        assertEquals("PUBLICO", consumer["segment"], "BR-CLI-007 as revised")
+        assertEquals("NIT", consumer["idKind"])
+        assertEquals(false, consumer["associate"], "derived from the segment")
         assertNull(consumer["round"], "the consumer final has no round")
         assertTrue("receivablesAccount" in consumer && consumer["receivablesAccount"] == null, "a null field is sent as null")
         assertNull(consumer["rounds"], "rounds only in UC-CLI-002")
@@ -230,8 +236,11 @@ class CustomerApiTest : CustomerTestBase() {
         val c = Company()
         val caller = c.idOf(c.assistant)
         val answer =
-            create(c.assistant, """{"legalName":"Corporación Hotelera del Lago, S.A.","nit":"5678123-4"}""")
+            create(c.assistant, """{"legalName":"Corporación Hotelera del Lago, S.A.","nit":"5678123-4","segment":"INSTITUCIONAL"}""")
                 .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.segment").value("INSTITUCIONAL"))
+                .andExpect(jsonPath("$.idKind").value("NIT"))
+                .andExpect(jsonPath("$.employeeCode").isEmpty)
                 .andExpect(header().exists("Location"))
                 .andExpect(header().string("ETag", "\"1\""))
                 .andExpect(jsonPath("$.code").value("CLI-$year-000002"))
@@ -276,11 +285,12 @@ class CustomerApiTest : CustomerTestBase() {
         val refused =
             create(
                 c.assistant,
-                """{"nit":"12-AB","email":"x","creditDays":400,"customerType":"PERSONA","status":"ACTIVO","finalConsumer":true,""" +
+                """{"nit":"12-AB","email":"x","creditDays":400,"customerType":"PARTICULAR","status":"ACTIVO","finalConsumer":true,""" +
                     """"exemptionValidUntil":"2026-02-30"}""",
             ).expectError(400, "VALIDATION_FAILED")
         listOf(
             "legalName" to "REQUIRED",
+            "segment" to "REQUIRED",
             "nit" to "INVALID_FORMAT",
             "email" to "INVALID_FORMAT",
             "creditDays" to "OUT_OF_RANGE",
@@ -577,7 +587,10 @@ class CustomerApiTest : CustomerTestBase() {
                 """"costCenterId":"$center"""",
                 """"businessLineId":"$line"""",
                 """"projectId":"$project"""",
-                """"associate":true""", // slice 12d (BR-CLI-004 as revised)
+                // T-AR (BR-CLI-004 as revised): the segment (in place of slice 12d's associate), the employee code and the id kind.
+                """"segment":"SOCIO","employeeCode":"${nextCode()}"""",
+                """"employeeCode":"${nextCode()}"""",
+                """"idKind":"CUI","customerType":"PERSONA","nit":"0101234567890"""",
             )
         changes.forEach { change ->
             val id = c.active(creditExempt)
@@ -807,11 +820,11 @@ class CustomerApiTest : CustomerTestBase() {
             .patch(id, """{"salesAccountId":"${UUID.randomUUID()}","legalName":"X"}""")
             .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
             .andExpect(jsonPath("$.params.fields").value(contains("legalName", "salesAccountId")))
-        // Slice 12d (BR-SAL-024, BR-CLI-007): never an associate, and the database refuses it too.
+        // T-AR (BR-CLI-013, BR-CLI-007 as revised): its segment PUBLICO is fixed, and the database refuses a change too.
         c
-            .patch(id, """{"associate":true}""")
+            .patch(id, """{"segment":"SOCIO","employeeCode":"E-9"}""")
             .expectError(409, "CLI_FINAL_CONSUMER_FIXED")
-            .andExpect(jsonPath("$.params.fields").value(contains("associate")))
+            .andExpect(jsonPath("$.params.fields").value(contains("segment", "employeeCode")))
         assertEquals(version, c.version(id), "nothing changed by the refusals")
         assertEquals(1, auditEvents(c.tenant, "customer.update").size)
         assertEquals(0, c.query("SELECT 1 FROM approval_round WHERE subject_id = ?", UUID.fromString(id)).size)
@@ -851,7 +864,8 @@ class CustomerApiTest : CustomerTestBase() {
         val expired =
             create(
                 c.assistant,
-                """{"legalName":"Fundación Sin Requisitos","nit":"${nextNit()}","vatExempt":true,"exemptionDocument":"EX-3",""" +
+                """{"legalName":"Fundación Sin Requisitos","nit":"${nextNit()}","segment":"INSTITUCIONAL","vatExempt":true,""" +
+                    """"exemptionDocument":"EX-3",""" +
                     """"exemptionValidUntil":"${today.minusDays(1)}"}""",
             ).andExpect(status().isCreated).read<String>("$.id")
         c

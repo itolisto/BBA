@@ -275,9 +275,9 @@ internal class Dash(
                 "'CUSTOMER', '$id', 1, '${now()}')",
             step(round, "SUBMIT"),
             "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
-                "credit_enabled, credit_limit, credit_days, vat_exempt, created_by, updated_by) VALUES ('$id', '$tenant', " +
+                "credit_enabled, credit_limit, credit_days, vat_exempt, segment, created_by, updated_by) VALUES ('$id', '$tenant', " +
                 "'CLI-2026-${"%06d".format(k)}', 'PENDIENTE_VALIDACION', '$round', 'Cliente $k, S.A.', '${5_700_000 + k}', 'EMPRESA', " +
-                "true, true, 99999999999, 30, false, '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+                "true, true, 99999999999, 30, false, 'INSTITUCIONAL', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
             step(round, "VALIDATE"),
             "UPDATE customer SET status = 'PENDIENTE_APROBACION', version = version + 1 WHERE id = '$id'",
             step(round, "APPROVE"),

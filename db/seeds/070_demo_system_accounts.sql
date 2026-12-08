@@ -13,6 +13,11 @@
 -- debit notes' account, which a role may not name (BR-TRE-005).
 -- Since slice T-SUP (2026-12-08, BR-SUP-010 as widened, BR-SUP-022): SUPPLIERS_FOREIGN, an EXTERIOR supplier's payables, names
 -- V41's 211010105 "Proveedores Importaciones" (V231 L27127), provisional until the accountant confirms it.
+-- Since track T-AR (2026-12-08, the user's answer N-7 b): RECEIVABLES names a provisional company sub-account, 112010107 "Clientes
+-- locales (provisional)" under 1120101 CLIENTES, the receivables account V231 uses for every customer, added here as the company's own
+-- (origin COMPANY, as 613010108; not in the official V41 file) pending the accountant's answer. 112010101 and 112010102 stay in the
+-- chart for the customers that name them (BR-CLI-012) and for the entries already posted there; no entry is moved. A database seeded
+-- before keeps RECEIVABLES on 112010102 (the seed only adds) until someone names 112010107 on "Cuentas del sistema" (UC-COA-007).
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -35,10 +40,24 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '6130101'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '112010107', 'Clientes locales (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '1120101'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
+    -- The defaults 060_demo_dimensions.sql gives 112010102 (META41: cost centre 02, business line 05, neither required), so the
+    -- receivables lines keep the dimensions they had before the role moved; only an account with none is changed.
+    UPDATE account a
+    SET default_cost_center_id = cc.id, default_business_line_id = bl.id, version = a.version + 1, updated_at = now()
+    FROM cost_center cc, business_line bl
+    WHERE a.tenant_id = t AND a.code = '112010107' AND a.default_cost_center_id IS NULL AND a.default_business_line_id IS NULL
+      AND cc.tenant_id = t AND cc.code = '02' AND bl.tenant_id = t AND bl.code = '05';
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
-      ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010102'), ('VAT_CREDIT', '112020101'),
+      ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010107'), ('VAT_CREDIT', '112020101'),
       ('INVENTORY', '113010201'), ('SUPPLIERS', '211010101'), ('VAT_DEBIT', '211020201'), ('SALES', '411010101'),
       ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101'), ('CARD_RECEIVABLES', '112010103'),
       ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105')

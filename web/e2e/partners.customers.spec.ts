@@ -6,7 +6,7 @@ import { freshNit, personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
 
 // Customers are never deleted (BR-CLI-001), so the specs that create them do it in the second demo company, which holds only its
-// consumer final and which no spec counts. The first company's consumer final and six seeded customers
+// consumer final and which no spec counts. The first company's consumer final and eight seeded customers
 // (db/seeds/110_demo_customers.sql) are only read.
 
 /** Step [n] (from 1) of round [round] of the customer's history: a `bba-stepper` per round. */
@@ -21,17 +21,17 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await signIn(page, USERS.admin);
     await openMenuEntry(page, 'customers');
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
-    // The consumer final and six customers: four active (the consumer final among them), one under review, one awaiting approval,
+    // The consumer final and eight customers: six active (the consumer final among them), one under review, one awaiting approval,
     // one blocked.
     const tiles = page.getByTestId('customer-tiles');
-    await expect(tiles.locator('[data-tile="all"]')).toContainText('7');
-    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('4');
+    await expect(tiles.locator('[data-tile="all"]')).toContainText('9');
+    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('6');
     await expect(tiles.locator('[data-tile="PENDIENTE_VALIDACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="PENDIENTE_APROBACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="STOPPED"]')).toContainText('1');
 
     const rows = page.getByTestId('customers').locator('tbody tr');
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(9);
     const final = rows.filter({ has: page.getByTestId('final-consumer') });
     await expect(final).toHaveCount(1);
     await expect(final).toContainText('Consumidor Final');
@@ -41,7 +41,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await expect(rows).toHaveCount(1);
     await expect(page).toHaveURL(/estado=STOPPED/);
     await tiles.locator('[data-tile="all"] button').click();
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(9);
     await page.getByLabel('Buscar cliente').fill('lago');
     await expect(page).toHaveURL(/q=lago/);
     await expect(rows).toHaveCount(1);
@@ -50,13 +50,40 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await expect(page.getByRole('heading', { name: 'Corporación Hotelera del Lago, S.A.', level: 1 })).toBeVisible();
   });
 
+  test('TC-CLI-001-09 segment tiles on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await openMenuEntry(page, 'customers');
+    // T-AR (BR-CLI-013), the seeds: the hotel, the foundation and the builder INSTITUCIONAL; two SOCIO (one awaiting approval);
+    // one EMPLEADO; the consumer final PUBLICO; Comercial San Andrés and Panadería La Espiga from before the segments.
+    const tiles = page.getByTestId('segment-tiles');
+    await expect(tiles.locator('[data-tile="INSTITUCIONAL"] .figure')).toHaveText('3');
+    await expect(tiles.locator('[data-tile="SOCIO"] .figure')).toHaveText('2');
+    await expect(tiles.locator('[data-tile="EMPLEADO"] .figure')).toHaveText('1');
+    await expect(tiles.locator('[data-tile="PUBLICO"] .figure')).toHaveText('1');
+    await expect(tiles.locator('[data-tile="ANTERIOR"] .figure')).toHaveText('2');
+    const rows = page.getByTestId('customers').locator('tbody tr');
+    await tiles.locator('[data-tile="ANTERIOR"] button').click();
+    await expect(page).toHaveURL(/segmento=ANTERIOR/);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.getByTestId('customer-segment').first()).toHaveText('Pendiente de clasificar');
+    await tiles.locator('[data-tile="ANTERIOR"] button').click();
+    await expect(rows).toHaveCount(9);
+    // The search finds the employee code (its digits also match NITs, as any search does: UC-CLI-001).
+    await page.getByLabel('Buscar cliente').fill('demo-0001');
+    await expect(rows).not.toHaveCount(9);
+    const associate = rows.filter({ hasText: 'DEMO-0001' });
+    await expect(associate).toHaveCount(1);
+    await expect(associate.getByTestId('customer-segment')).toContainText('Empleado asociado');
+  });
+
   test("TC-CLI-002-01 customer's page on screen", async ({ page }) => {
     await signIn(page, USERS.admin);
     await page.goto('/socios/clientes?q=lago');
     await page.getByTestId('customer-link').click();
     await expect(page.getByTestId('customer-status')).toHaveText('Activo');
-    // The seeded customer has no accounts of its own: the system account of each role applies (db/seeds/070).
-    await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 112010102');
+    // The seeded customer has no accounts of its own: the system account of each role applies (db/seeds/070; receivables on the
+    // provisional 112010107 since T-AR).
+    await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 112010107');
     await expect(page.getByTestId('accounts')).toContainText('Cuenta del sistema: 411010101');
     await expect(page.getByTestId('history').locator('[data-round]')).toHaveCount(1);
     await expect(page.getByTestId('history').locator('[data-round="1"] li[data-step]')).toHaveCount(3);
@@ -69,7 +96,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
   test('TC-CLI-002-05 read only for a reader', async ({ page }) => {
     await signIn(page, USERS.auditor);
     await page.goto('/socios/clientes');
-    await expect(page.getByTestId('customers').locator('tbody tr')).toHaveCount(7);
+    await expect(page.getByTestId('customers').locator('tbody tr')).toHaveCount(9);
     await expect(page.getByTestId('new-customer')).toHaveCount(0);
     await page.goto('/socios/clientes?q=altiplano');
     await page.getByTestId('customer-link').click();
@@ -90,6 +117,9 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(freshNit());
     await dialog.getByLabel('Contacto principal').fill('Luisa Mendoza');
+    // T-AR (BR-CLI-013): the segment is required; an institutional customer may have credit.
+    await dialog.getByRole('combobox', { name: 'Segmento' }).click();
+    await page.getByRole('option', { name: 'Institucional' }).click();
     // A new customer is "de contado" (BR-CLI-003); on credit it needs a limit and days.
     await dialog.locator('[data-field="creditEnabled"]').click();
     await page.getByRole('option', { name: 'De crédito' }).click();
@@ -105,6 +135,34 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
     await expect(page.getByTestId('customer-status')).toHaveText('Pendiente de revisión');
     await expect(page.getByTestId('credit')).toContainText('Q 15,000.00');
     await expect(step(page, 1, 1).locator('.detail')).toHaveText(by('Ventas Otra'));
+  });
+
+  test('TC-CLI-003-17 segment and employee code on screen', async ({ page }) => {
+    await signIn(page, USERS.sales2);
+    await openMenuEntry(page, 'customers');
+    await page.getByTestId('new-customer').click();
+    const dialog = page.locator('mat-dialog-container');
+    // Invented, as every person in the specs: the real associates come only through the client's own roster load.
+    const name = `Persona Ejemplo ${Date.now()}`;
+    const code = `E2E-${Date.now() % 1_000_000}`;
+    await dialog.getByLabel('Razón social').fill(name);
+    await dialog.getByLabel('NIT').fill(freshNit());
+    // An employee who is not an associate buys on cash only: the credit select is held on "De contado".
+    await dialog.getByRole('combobox', { name: 'Segmento' }).click();
+    await page.getByRole('option', { name: 'Empleado no asociado' }).click();
+    await expect(dialog.locator('[data-field="creditEnabled"]')).toContainText('De contado');
+    await expect(dialog.getByText('Un empleado no asociado o el público general compra solo de contado.')).toBeVisible();
+    // An associate needs its employee code.
+    await dialog.getByRole('combobox', { name: 'Segmento' }).click();
+    await page.getByRole('option', { name: 'Empleado asociado' }).click();
+    await dialog.getByTestId('save-customer').click();
+    await expect(dialog.getByText('Un empleado asociado necesita su código de empleado.').first()).toBeVisible();
+    await dialog.getByLabel('Código de empleado').fill(code);
+    await dialog.getByTestId('save-customer').click();
+    await expect(page.getByText('Se envió el cliente a revisión.')).toBeVisible();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await expect(page.getByText('Empleado asociado', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(code, { exact: true }).first()).toBeVisible();
   });
 
   test('TC-CLI-004-01 sensitive change on screen', async ({ page, browser }) => {

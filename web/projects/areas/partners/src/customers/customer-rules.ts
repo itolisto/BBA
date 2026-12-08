@@ -26,10 +26,49 @@ export const STATUSES: readonly CustomerStatus[] = [
   'BLOQUEADO'
 ];
 
-/** The types a request may choose; `CONSUMIDOR_FINAL` belongs to the consumer final alone (BR-CLI-007). */
-export const CUSTOMER_TYPES: readonly Exclude<CustomerType, 'CONSUMIDOR_FINAL'>[] = ['EMPRESA', 'FUNDACION', 'GOBIERNO', 'OTRO'];
+/**
+ * The types a request may choose; `CONSUMIDOR_FINAL` belongs to the consumer final alone (BR-CLI-007). `PERSONA` ("Persona
+ * individual") since T-AR: the one type that may carry a CUI (BR-CLI-002 as revised).
+ */
+export const CUSTOMER_TYPES: readonly Exclude<CustomerType, 'CONSUMIDOR_FINAL'>[] = ['EMPRESA', 'PERSONA', 'FUNDACION', 'GOBIERNO', 'OTRO'];
 
-/** BR-CLI-004: a change of any of these starts a new approval round (`associate` since slice 12d, BR-SAL-024). */
+export type CustomerSegment = CustomerResponse['segment'];
+export type IdKind = CustomerResponse['idKind'];
+
+/** BR-CLI-013: the segments a person may choose; `ANTERIOR` is only kept from before the segments, never chosen. */
+export const SEGMENTS: readonly Exclude<CustomerSegment, 'ANTERIOR'>[] = ['SOCIO', 'EMPLEADO', 'PUBLICO', 'INSTITUCIONAL'];
+
+/** Every segment, for the list's filter and tiles (`ANTERIOR` last: "Pendiente de clasificar"). */
+export const ALL_SEGMENTS: readonly CustomerSegment[] = [...SEGMENTS, 'ANTERIOR'];
+
+/**
+ * BR-CLI-013: the segments that may have credit; `EMPLEADO` and `PUBLICO` are cash only, and an `ANTERIOR` customer keeps the
+ * credit it [hadCredit] until it is classified but gains none (the user's decision 6, 2026-12-08).
+ */
+export function creditAllowed(segment: CustomerSegment | null, hadCredit = false): boolean {
+  if (segment === 'ANTERIOR') return hadCredit;
+  return segment === null || segment === 'SOCIO' || segment === 'INSTITUCIONAL';
+}
+
+/** BR-CLI-013: a `SOCIO` carries the company's employee code. */
+export function codeRequired(segment: CustomerSegment | null): boolean {
+  return segment === 'SOCIO';
+}
+
+/** BR-CLI-002 as revised (N-22 b, provisional): a CUI is offered only for a person. */
+export function cuiAllowed(customerType: string | null): boolean {
+  return customerType === 'PERSONA';
+}
+
+/** A CUI as the API keeps it: its 13 digits, leading zeros kept (spaces and hyphens removed). */
+export function normaliseCui(text: string): string {
+  return text.replace(/[\s-]/g, '');
+}
+
+/**
+ * BR-CLI-004: a change of any of these starts a new approval round (`associate` since slice 12d, BR-SAL-024; since T-AR the segment,
+ * the employee code and the id kind in its place, BR-CLI-013).
+ */
 export const SENSITIVE_FIELDS = [
   'nit',
   'creditEnabled',
@@ -38,7 +77,9 @@ export const SENSITIVE_FIELDS = [
   'vatExempt',
   'exemptionDocument',
   'exemptionValidUntil',
-  'associate',
+  'segment',
+  'employeeCode',
+  'idKind',
   'receivablesAccountId',
   'salesAccountId',
   'vatDebitAccountId',

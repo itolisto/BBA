@@ -28,7 +28,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
-import { type CustomerStatus, STATUSES, STATUS_TONE } from './customer-rules';
+import { ALL_SEGMENTS, type CustomerSegment, type CustomerStatus, STATUSES, STATUS_TONE } from './customer-rules';
 
 type Load =
   | { state: 'loading' }
@@ -53,7 +53,10 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
  * the "stopped" tile is `estado=STOPPED`). The consumer final is listed with its tag. "Nuevo cliente" for who may request one
  * (UC-CLI-003); a row opens the customer. 7b-1 (UC-CLI-001 A3): when the API sends the receivables (`sale.read`), the tile "Cartera
  * abierta" (the company's total, not a filter), the column "Saldo" and the available credit under "Crédito"; "Facturar" on an
- * ACTIVO row for `sale.create` opens the issue page with the customer chosen (a route of the sales area, never its code).
+ * ACTIVO row for `sale.create` opens the issue page with the customer chosen (a route of the sales area, never its code). Since
+ * T-AR (BR-CLI-013): a second row of tiles counts the customers by segment and filters by it when pressed, "Pendiente de clasificar"
+ * the customers from before the segments; a segment filter (`?segmento=SOCIO`), the column "Segmento", and the search also finds a
+ * CUI and an employee code.
  */
 @Component({
   selector: 'bba-customers-page',
@@ -124,6 +127,20 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
       }
     </ul>
 
+    <ul class="tiles" data-testid="segment-tiles" [attr.aria-label]="'partners.customers.list.segmentTiles' | translate">
+      @for (segment of segments; track segment) {
+        <li>
+          <bba-kpi-tile
+            [attr.data-tile]="segment"
+            [label]="'partners.customers.segment.' + segment | translate"
+            [value]="segmentCounts()[segment] === undefined ? '…' : formatCount(segmentCounts()[segment]!)"
+            [pressed]="segmentFilter() === segment"
+            (toggled)="pickSegment(segment)"
+          />
+        </li>
+      }
+    </ul>
+
     <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
       <bba-search
         class="search"
@@ -137,6 +154,14 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
         [control]="status"
         [options]="statusOptions"
         [emptyLabel]="'partners.list.allStatuses' | translate"
+      />
+      <bba-select
+        class="status"
+        data-field="segment"
+        [label]="'partners.customers.fields.segment' | translate"
+        [control]="segment"
+        [options]="segmentOptions"
+        [emptyLabel]="'partners.customers.list.allSegments' | translate"
       />
     </bba-filters-bar>
 
@@ -180,6 +205,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                 <th bba-sort-header="code" [label]="'partners.list.code' | translate"></th>
                 <th bba-sort-header="legalName" [label]="'partners.customers.list.customer' | translate"></th>
                 <th scope="col">{{ 'partners.list.nit' | translate }}</th>
+                <th scope="col" class="hide-sm">{{ 'partners.customers.fields.segment' | translate }}</th>
                 <th scope="col" class="wide-col">{{ 'partners.customers.list.contact' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'partners.customers.list.credit' | translate }}</th>
                 @if (showBalance()) {
@@ -215,6 +241,12 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                     }
                   </th>
                   <td class="mono">{{ customer.nit }}</td>
+                  <td class="hide-sm" data-testid="customer-segment">
+                    <span class="line">{{ 'partners.customers.segment.' + customer.segment | translate }}</span>
+                    @if (customer.employeeCode) {
+                      <span class="sub text-secondary mono">{{ customer.employeeCode }}</span>
+                    }
+                  </td>
                   <td class="wide-col">
                     @if (customer.contactName || customer.phone || customer.email) {
                       @if (customer.contactName) {
@@ -356,6 +388,8 @@ export class CustomersPage implements OnInit {
   readonly estado = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
+  /** T-AR (BR-CLI-013): one segment, `?segmento=SOCIO`. */
+  readonly segmento = input<string | undefined>();
   /** 15a (UC-SAL-003 A13): `?nuevo=si&nombre=&nit=` opens "Solicitar cliente" with a quote's prospect, then leaves the URL. */
   readonly nuevo = input<string | undefined>();
   readonly nombre = input<string | undefined>();
@@ -377,6 +411,13 @@ export class CustomersPage implements OnInit {
     value,
     label: this.translate.instant(`partners.status.${value}`) as string
   }));
+  protected readonly segments = ALL_SEGMENTS;
+  protected readonly segmentCounts = signal<Record<string, number | undefined>>({});
+  protected readonly segment = new FormControl<string | null>(null);
+  protected readonly segmentOptions: SelectOption[] = ALL_SEGMENTS.map((value) => ({
+    value,
+    label: this.translate.instant(`partners.customers.segment.${value}`) as string
+  }));
   protected readonly formatCount = formatCount;
   protected readonly canInvoice = this.session.can('sale.create');
   private generation = 0;
@@ -394,12 +435,17 @@ export class CustomersPage implements OnInit {
     const value = this.estado() ?? '';
     return (STATUSES as readonly string[]).includes(value) || value === 'STOPPED' ? value : null;
   });
-  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter()));
+  protected readonly segmentFilter = computed<CustomerSegment | null>(() => {
+    const value = this.segmento() ?? '';
+    return (ALL_SEGMENTS as readonly string[]).includes(value) ? (value as CustomerSegment) : null;
+  });
+  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter() || this.segmentFilter()));
 
   constructor() {
     effect(() => {
       this.q();
       this.statusFilter();
+      this.segmentFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -409,7 +455,10 @@ export class CustomersPage implements OnInit {
   ngOnInit(): void {
     this.status.setValue(this.statusFilter() === 'STOPPED' ? null : this.statusFilter(), { emitEvent: false });
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
+    this.segment.setValue(this.segmentFilter(), { emitEvent: false });
+    this.segment.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ segmento: value, pagina: null }));
     void this.loadCounts();
+    void this.loadSegmentCounts();
     if (this.nuevo() === 'si') {
       const prefill = { legalName: (this.nombre() ?? '').slice(0, 200), nit: this.nit()?.slice(0, 20) ?? null };
       this.navigate({ nuevo: null, nombre: null, nit: null });
@@ -454,6 +503,13 @@ export class CustomersPage implements OnInit {
     this.navigate({ estado, pagina: null });
   }
 
+  /** A segment tile filters by its segment; pressed again it clears the filter. */
+  protected pickSegment(segment: CustomerSegment): void {
+    const segmento = this.segmentFilter() === segment ? null : segment;
+    this.segment.setValue(segmento, { emitEvent: false });
+    this.navigate({ segmento, pagina: null });
+  }
+
   protected search(text: string): void {
     this.navigate({ q: text === '' ? null : text, pagina: null });
   }
@@ -468,7 +524,8 @@ export class CustomersPage implements OnInit {
 
   protected clearFilters(): void {
     this.status.setValue(null, { emitEvent: false });
-    this.navigate({ q: null, estado: null, pagina: null });
+    this.segment.setValue(null, { emitEvent: false });
+    this.navigate({ q: null, estado: null, segmento: null, pagina: null });
   }
 
   protected openApprovals(): void {
@@ -517,6 +574,20 @@ export class CustomersPage implements OnInit {
     );
   }
 
+  /** Each segment tile is the `total` of the list with that segment and one row (BR-CLI-013; UC-CLI-001, "Counts"). */
+  private async loadSegmentCounts(): Promise<void> {
+    await Promise.all(
+      ALL_SEGMENTS.map(async (segment) => {
+        try {
+          const answer = await firstValueFrom(this.api.listCustomers({ query: { segment: [segment], size: 1 } }));
+          this.segmentCounts.update((counts) => ({ ...counts, [segment]: answer.page.total ?? 0 }));
+        } catch {
+          // The list shows its own error state; a tile without a count shows "…".
+        }
+      })
+    );
+  }
+
   protected async reload(): Promise<void> {
     const generation = ++this.generation;
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
@@ -527,6 +598,7 @@ export class CustomersPage implements OnInit {
           query: {
             ...(this.q() ? { q: this.q() } : {}),
             ...(statuses.length ? { status: statuses } : {}),
+            ...(this.segmentFilter() ? { segment: [this.segmentFilter()!] } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE

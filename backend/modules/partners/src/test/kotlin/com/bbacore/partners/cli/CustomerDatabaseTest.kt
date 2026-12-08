@@ -14,7 +14,7 @@ import java.util.UUID
  * amendment 4), broken as the owner role so they hold without the application.
  */
 class CustomerDatabaseTest : CustomerTestBase() {
-    private val insertColumns = "tenant_id, code, status, current_round_id, final_consumer, legal_name, nit, customer_type"
+    private val insertColumns = "tenant_id, code, status, current_round_id, final_consumer, legal_name, nit, customer_type, segment"
 
     @Test
     fun `TC-CLI-003-09 the database keeps the shape`() {
@@ -25,8 +25,16 @@ class CustomerDatabaseTest : CustomerTestBase() {
         val t = c.tenant
 
         fun insert(values: String) = owner(t, "INSERT INTO customer ($insertColumns) VALUES ('$t', $values)")
-        assertEquals(CHECK, insert("'CLI-2026-000090', 'ACTIVO', NULL, false, 'x', '90', 'EMPRESA'"), "ACTIVO with no round")
-        assertEquals(CHECK, insert("'CLI-2026-000091', 'ACTIVO', '$round', false, 'x', '91', 'EMPRESA'"), "a new customer is not ACTIVO")
+        assertEquals(
+            CHECK,
+            insert("'CLI-2026-000090', 'ACTIVO', NULL, false, 'x', '90', 'EMPRESA', 'INSTITUCIONAL'"),
+            "ACTIVO with no round",
+        )
+        assertEquals(
+            CHECK,
+            insert("'CLI-2026-000091', 'ACTIVO', '$round', false, 'x', '91', 'EMPRESA', 'INSTITUCIONAL'"),
+            "a new customer is not ACTIVO",
+        )
         assertEquals(CHECK, owner(t, "UPDATE customer SET code = 'CLI001', version = version + 1 $where"), "the code's shape")
         assertEquals(CHECK, owner(t, "UPDATE customer SET nit = '12-3', version = version + 1 $where"), "the NIT's shape")
         assertEquals(CHECK, owner(t, "UPDATE customer SET nit = '012345', version = version + 1 $where"), "a leading zero (2026-11-24)")
@@ -40,7 +48,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
             CHECK,
             owner(
                 t,
-                "INSERT INTO customer (id, $insertColumns) VALUES ('$fresh', '$t', 'CLI-2026-000093', 'ACTIVO', '$freshRound', false, 'x', '93', 'EMPRESA')",
+                "INSERT INTO customer (id, $insertColumns) VALUES ('$fresh', '$t', 'CLI-2026-000093', 'ACTIVO', '$freshRound', false, 'x', '93', 'EMPRESA', 'INSTITUCIONAL')",
             ),
             "ACTIVO at its insert, on its own round just submitted",
         )
@@ -48,14 +56,14 @@ class CustomerDatabaseTest : CustomerTestBase() {
             CHECK,
             owner(
                 t,
-                "INSERT INTO customer (id, $insertColumns) VALUES ('$fresh', '$t', 'CLI093', 'PENDIENTE_VALIDACION', '$freshRound', false, 'x', '93', 'EMPRESA')",
+                "INSERT INTO customer (id, $insertColumns) VALUES ('$fresh', '$t', 'CLI093', 'PENDIENTE_VALIDACION', '$freshRound', false, 'x', '93', 'EMPRESA', 'INSTITUCIONAL')",
             ),
             "a malformed code at its insert",
         )
         val strangerRound = submittedRound(t, UUID.randomUUID())
         assertEquals(
             CHECK,
-            insert("'CLI-2026-000094', 'PENDIENTE_VALIDACION', '$strangerRound', false, 'x', '94', 'EMPRESA'"),
+            insert("'CLI-2026-000094', 'PENDIENTE_VALIDACION', '$strangerRound', false, 'x', '94', 'EMPRESA', 'INSTITUCIONAL'"),
             "another subject's round, just submitted",
         )
         // The consumer final turned into an ordinary customer under review, with a fresh round of its own: only the
@@ -73,7 +81,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
         // The consumer final: one per company, and no other customer looks like one.
         assertEquals(
             "23505",
-            insert("'CLI-2026-000092', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL'"),
+            insert("'CLI-2026-000092', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', 'PUBLICO'"),
             "a second consumer final",
         )
         assertEquals(CHECK, owner(t, "UPDATE customer SET nit = 'CF', version = version + 1 $where"), "NIT CF on another customer")
@@ -99,7 +107,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
             owner(
                 other,
                 "INSERT INTO customer ($insertColumns, credit_enabled, credit_limit, credit_days) VALUES " +
-                    "('$other', 'CLI-2026-000001', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', true, 100, 1)",
+                    "('$other', 'CLI-2026-000001', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', 'PUBLICO', true, 100, 1)",
             ),
             "a consumer final on credit",
         )
@@ -108,20 +116,24 @@ class CustomerDatabaseTest : CustomerTestBase() {
             owner(
                 other,
                 "INSERT INTO customer ($insertColumns, sales_account_id) VALUES ('$other', 'CLI-2026-000001', 'ACTIVO', NULL, true, " +
-                    "'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', '${chart.getValue("411010101")}')",
+                    "'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', 'PUBLICO', '${chart.getValue("411010101")}')",
             ),
             "a consumer final with an account of its own",
         )
         assertEquals(
             CHECK,
-            insertIn("'CLI-2026-000001', 'PENDIENTE_VALIDACION', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL'"),
+            insertIn("'CLI-2026-000001', 'PENDIENTE_VALIDACION', NULL, true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', 'PUBLICO'"),
             "a consumer final under review",
         )
-        assertEquals(CHECK, insertIn("'CLI-2026-000001', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'EMPRESA'"), "of another type")
+        assertEquals(
+            CHECK,
+            insertIn("'CLI-2026-000001', 'ACTIVO', NULL, true, 'Consumidor Final', 'CF', 'EMPRESA', 'PUBLICO'"),
+            "of another type",
+        )
         val otherRound = submittedRound(other, UUID.randomUUID())
         assertEquals(
             CHECK,
-            insertIn("'CLI-2026-000001', 'ACTIVO', '$otherRound', true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL'"),
+            insertIn("'CLI-2026-000001', 'ACTIVO', '$otherRound', true, 'Consumidor Final', 'CF', 'CONSUMIDOR_FINAL', 'PUBLICO'"),
             "a consumer final with a round",
         )
 
@@ -130,7 +142,8 @@ class CustomerDatabaseTest : CustomerTestBase() {
         assertEquals(null, owner(t, "UPDATE customer SET phone = '1', trade_name = 'Mostrador', version = version + 1 $cf"))
         assertEquals(CHECK, owner(t, "UPDATE customer SET legal_name = 'Otro', version = version + 1 $cf"), "its legal name")
         assertEquals(CHECK, owner(t, "UPDATE customer SET fiscal_verified = true, version = version + 1 $cf"), "its fiscal mark")
-        assertEquals(CHECK, owner(t, "UPDATE customer SET associate = true, version = version + 1 $cf"), "an associate (slice 12d)")
+        assertEquals(CHECK, owner(t, "UPDATE customer SET segment = 'SOCIO', version = version + 1 $cf"), "a SOCIO (T-AR)")
+        assertEquals(CHECK, owner(t, "UPDATE customer SET employee_code = 'E-1', version = version + 1 $cf"), "an employee code")
         assertEquals(
             CHECK,
             owner(t, "UPDATE customer SET credit_enabled = true, credit_limit = 100, credit_days = 1, version = version + 1 $cf"),
@@ -172,7 +185,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
             asApp(
                 c.tenant,
                 "INSERT INTO customer ($insertColumns) VALUES ('${c.tenant}', 'CLI-2026-000099', 'PENDIENTE_VALIDACION', '$round', " +
-                    "false, 'x', '99', 'EMPRESA')",
+                    "false, 'x', '99', 'EMPRESA', 'INSTITUCIONAL')",
             ).sqlState(),
         )
         assertEquals("42501", asApp(c.tenant, "UPDATE customer SET final_consumer = true WHERE id = '${c.finalConsumer}'").sqlState())
@@ -299,7 +312,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
             "phone = repeat('x', 31)" to "phone over 30",
             "address = repeat('x', 301)" to "address over 300",
             "status = 'BORRADOR'" to "a status outside the six",
-            "customer_type = 'PERSONA'" to "a type outside the five",
+            "customer_type = 'PARTICULAR'" to "a type outside the six",
             "credit_enabled = true, credit_limit = 100000000000, credit_days = 30" to "a limit over 99 999 999 999",
             "credit_enabled = true, credit_limit = 100, credit_days = 366" to "days over 365",
             "vat_exempt = true, exemption_document = ' ', exemption_valid_until = '2030-01-01'" to "a blank exemption document",
@@ -316,7 +329,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
                 t,
                 "INSERT INTO customer (id, $insertColumns) VALUES " +
                     "('$fresh', '$t', '$code', 'PENDIENTE_VALIDACION', '$round', false, 'x', " +
-                    "'96', 'EMPRESA')",
+                    "'96', 'EMPRESA', 'INSTITUCIONAL')",
             ),
             "a code already used",
         )
@@ -330,7 +343,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
                     "('$again', '$t', 'CLI-2026-000098', 'PENDIENTE_VALIDACION', '${submittedRound(
                         t,
                         again,
-                    )}', false, 'x', '$nit', 'EMPRESA')",
+                    )}', false, 'x', '$nit', 'EMPRESA', 'INSTITUCIONAL')",
             ),
             "a NIT already used",
         )
@@ -373,7 +386,7 @@ class CustomerDatabaseTest : CustomerTestBase() {
                 t,
                 "INSERT INTO customer (id, $insertColumns) VALUES " +
                     "('$fresh', '$t', 'CLI-2026-000097', 'PENDIENTE_VALIDACION', '$validated', " +
-                    "false, 'x', '97', 'EMPRESA')",
+                    "false, 'x', '97', 'EMPRESA', 'INSTITUCIONAL')",
             ),
             "a new customer names its first round, just submitted",
         )
@@ -397,6 +410,71 @@ class CustomerDatabaseTest : CustomerTestBase() {
             update(review, "status = 'INACTIVO', stop_reason = 'x', stopped_at = now()"),
             "only an active customer is stopped",
         )
+    }
+
+    @Test
+    fun `TC-CLI-003-15 the database keeps the segments, the employee code and the CUI`() {
+        val c = Company()
+        val t = c.tenant
+        val cash = c.active()
+        val credit = c.active(""""creditEnabled":true,"creditLimit":100000,"creditDays":30""")
+
+        fun set(
+            id: String,
+            assignments: String,
+        ) = owner(t, "UPDATE customer SET $assignments, version = version + 1 WHERE id = '$id'")
+        mapOf(
+            "segment = 'ASOCIADO'" to "a segment outside the five",
+            "employee_code = ' E-1'" to "an employee code with spaces around it",
+            "employee_code = repeat('9', 21)" to "an employee code over 20",
+            "employee_code = ''" to "an empty employee code",
+            "id_kind = 'DPI'" to "an id kind outside the two",
+            "id_kind = 'CUI', nit = '0101234567890'" to "a CUI for a company",
+            "id_kind = 'CUI', customer_type = 'PERSONA', nit = '12345'" to "a CUI not of 13 digits",
+            "id_kind = 'CUI', customer_type = 'PERSONA', nit = '010123456789K'" to "a CUI with a letter",
+            "nit = '0101234567890'" to "a NIT with a leading zero",
+        ).forEach { (assignments, what) -> assertEquals(CHECK, set(cash, assignments), what) }
+        assertEquals(CHECK, set(credit, "segment = 'EMPLEADO'"), "EMPLEADO on credit")
+        assertEquals(CHECK, set(credit, "segment = 'PUBLICO'"), "PUBLICO on credit")
+        assertEquals(null, set(credit, "segment = 'SOCIO', employee_code = 'E-77'"), "the control: a SOCIO on credit")
+        assertEquals(null, set(cash, "id_kind = 'CUI', customer_type = 'PERSONA', nit = '0101234567890'"), "the control: a person's CUI")
+        // Unique per kind, and one employee code per company.
+        val other = c.active()
+        assertEquals(null, set(other, "customer_type = 'PERSONA', nit = '1012345678901'"), "the same digits as a NIT")
+        val third = c.active()
+        assertEquals(null, set(third, "id_kind = 'CUI', customer_type = 'PERSONA', nit = '1012345678901'"), "and as a CUI")
+        assertEquals("23505", set(c.active(), "id_kind = 'CUI', customer_type = 'PERSONA', nit = '0101234567890'"), "a CUI used")
+        assertEquals("23505", set(c.active(), "employee_code = 'E-77'"), "an employee code used")
+        assertEquals(null, set(c.active(), "employee_code = 'e-77'"), "codes are compared as written")
+        // The consumer final: PUBLICO on a NIT with no employee code.
+        val cf = c.finalConsumer
+        assertEquals(CHECK, set(cf, "segment = 'PUBLICO', employee_code = 'E-1'"), "the consumer final with a code")
+        // ANTERIOR: never entered but by the owner (customer_segment_guard), and left once.
+        assertEquals("23514", asApp(t, "UPDATE customer SET segment = 'ANTERIOR', version = version + 1 WHERE id = '$cash'").sqlState())
+        assertEquals(null, set(cash, "segment = 'ANTERIOR'"), "the owner keeps a customer from before")
+        assertEquals(
+            null,
+            asApp(t, "UPDATE customer SET segment = 'INSTITUCIONAL', version = version + 1 WHERE id = '$cash'").sqlState(),
+            "the application role leaves it",
+        )
+
+        // A new customer on its own first round, just submitted (so customer_guard lets it through): refused for ANTERIOR alone.
+        fun newCustomer(segment: String): Result<*> {
+            val (fresh, round) = UUID.randomUUID() to UUID.randomUUID()
+            return asApp(
+                t,
+                "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
+                    "VALUES ('$round', '$t', 'CUSTOMER', '$fresh', 1, now()); " +
+                    "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                    "VALUES ('$t', '$round', 'SUBMIT', '${UUID.randomUUID()}', now()); " +
+                    "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, segment) " +
+                    "VALUES ('$fresh', '$t', 'CLI-2026-000088', 'PENDIENTE_VALIDACION', '$round', 'x', '88', 'EMPRESA', '$segment')",
+            )
+        }
+        assertEquals(null, newCustomer("INSTITUCIONAL").sqlState(), "the control, rolled back")
+        val refused = newCustomer("ANTERIOR").exceptionOrNull() as SQLException?
+        assertEquals("23514", refused?.sqlState)
+        assertTrue(refused?.message?.contains("ANTERIOR") == true, "refused by customer_segment_guard: ${refused?.message}")
     }
 
     private fun Result<*>.sqlState(): String? = (exceptionOrNull() as SQLException?)?.sqlState

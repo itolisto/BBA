@@ -4,8 +4,8 @@
 -- on one of them names a partner of that kind. From the V41 chart (data/chart_of_accounts_v41.csv) and the system roles of
 -- 070_demo_system_accounts.sql:
 --   - SUPPLIER: the payables group PROVEEDORES (2110101), 211010101..211010105; the role SUPPLIERS names 211010101.
---   - CUSTOMER: the receivables group CLIENTES (1120101), 112010101, 112010102 (the role RECEIVABLES), 112010104, 112010105 and
---     112010106. Left without a kind: 112010103, "Clientes tarjetas de credito" (the role CARD_RECEIVABLES: its counterpart is the
+--   - CUSTOMER: the receivables group CLIENTES (1120101), 112010101, 112010102, 112010104, 112010105, 112010106 and, since track
+--     T-AR, 112010107 (the role RECEIVABLES, a provisional company account added by 070). Left without a kind: 112010103, "Clientes tarjetas de credito" (the role CARD_RECEIVABLES: its counterpart is the
 --     card processor, settled by treasury's card settlements, not a customer) and 112010199, the provision for bad debts.
 -- Fills only an empty kind: an account whose kind someone has set (UC-COA-004) is left as it is. Idempotent.
 
@@ -30,7 +30,7 @@ BEGIN
         ('211010101', 'SUPPLIER'), ('211010102', 'SUPPLIER'), ('211010103', 'SUPPLIER'), ('211010104', 'SUPPLIER'),
         ('211010105', 'SUPPLIER'),
         ('112010101', 'CUSTOMER'), ('112010102', 'CUSTOMER'), ('112010104', 'CUSTOMER'), ('112010105', 'CUSTOMER'),
-        ('112010106', 'CUSTOMER')
+        ('112010106', 'CUSTOMER'), ('112010107', 'CUSTOMER')
       ) AS v (code, kind)
      WHERE a.tenant_id = t AND a.code = v.code AND a.partner_kind IS NULL AND a.role = 'POSTING';
   END LOOP;
