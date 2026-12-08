@@ -357,6 +357,7 @@
         "PURCHASE_ORDER_REVISION": "Revisiones de órdenes por aprobar",
         "SUPPLIER_INVOICE_AUTHORIZATION": "Facturas de proveedor por autorizar",
         "PAYMENT_APPROVAL": "Pagos por aprobar",
+        "BUDGET_APPROVAL": "Presupuestos por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",
@@ -463,7 +464,8 @@
         "PAYMENT": "Pagos por aprobar",
         "PURCHASE_ORDER_REVISION": "Revisiones de órdenes de compra por aprobar",
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
-        "STOCK_TRANSFER": "Traslados por autorizar"
+        "STOCK_TRANSFER": "Traslados por autorizar",
+        "BUDGET": "Presupuestos en aprobación"
       },
       "openedSince": "La más antigua desde el {{date}}",
       "reopenUntil": "Reabierto hasta el {{date}}",

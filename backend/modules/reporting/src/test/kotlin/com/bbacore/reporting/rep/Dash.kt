@@ -46,6 +46,8 @@ internal object Profiles {
         )
     val CONTADOR =
         arrayOf(
+            "budget.prepare",
+            "budget.read",
             "cash.operate",
             "cash.read",
             "fixed_asset.move",
@@ -81,6 +83,8 @@ internal object Profiles {
     val FIN_GER =
         arrayOf(
             "bank.read",
+            "budget.approve",
+            "budget.read",
             "cash.read",
             "fixed_asset.move",
             "fixed_asset.read",
@@ -101,6 +105,7 @@ internal object Profiles {
     val AUDITOR =
         arrayOf(
             "bank.read",
+            "budget.read",
             "cash.read",
             "customer.read",
             "dte_import.read",
@@ -118,6 +123,9 @@ internal object Profiles {
     val ADMIN =
         arrayOf(
             "bank.read",
+            "budget.approve",
+            "budget.prepare",
+            "budget.read",
             "cash.operate",
             "cash.read",
             "fixed_asset.move",

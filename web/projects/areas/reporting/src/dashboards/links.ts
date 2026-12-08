@@ -36,6 +36,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' });
     case 'PAYMENT_APPROVAL':
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'BUDGET_APPROVAL':
+      return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'FIXED_ASSET_MOVEMENT_APPROVAL':
@@ -112,6 +114,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     case 'FIXED_ASSET_MOVEMENT':
       // Slice 19b: "Traslados y bajas", its tab "Por autorizar".
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
+    case 'BUDGET':
+      return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
   }
 }
 

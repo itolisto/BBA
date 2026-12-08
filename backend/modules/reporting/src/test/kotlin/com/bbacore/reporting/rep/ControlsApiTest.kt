@@ -231,7 +231,7 @@ class ControlsApiTest : AbstractApiTest() {
             return sections.filter { JsonPath.read<Any?>(body, "$.$it") != null } to
                 JsonPath.read<List<String>>(body, "$.approvalRounds[*].subject")
         }
-        val subjects = listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER")
+        val subjects = listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER", "BUDGET")
         assertEquals(sections - "bankStatements" to subjects, shown(*Profiles.CONTADOR), "CONTADOR")
         assertEquals(
             // dteBatches since slice T-SUP (dte_import.read for TESORERIA, the user's answers of 2026-12-08).
@@ -241,7 +241,7 @@ class ControlsApiTest : AbstractApiTest() {
         )
         assertEquals(sections to subjects, shown(*Profiles.AUDITOR), "AUDITOR")
         assertEquals(
-            sections - "dteBatches" to listOf("PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER"),
+            sections - "dteBatches" to listOf("PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER", "BUDGET"),
             shown(*Profiles.FIN_GER),
             "FIN_GER",
         )
@@ -306,8 +306,8 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals(c.alertCount(batch).toLong(), count(body, "$.dteBatches.alerts"))
         assertEquals("${today.minusDays(90)}", JsonPath.read(body, "$.dteBatches.since"))
         val rounds = JsonPath.read<List<Map<String, Any?>>>(body, "$.approvalRounds")
-        assertEquals(listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER"), rounds.map { it["subject"] })
-        assertEquals(listOf(2, 0, 0, 1, 1), rounds.map { it["open"] })
+        assertEquals(listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER", "BUDGET"), rounds.map { it["subject"] })
+        assertEquals(listOf(2, 0, 0, 1, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])

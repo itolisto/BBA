@@ -73,6 +73,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 "purchase_order.read" to "PURCHASE_ORDER",
                 "payment.read" to "PAYMENT",
                 "stock_transfer.read" to "STOCK_TRANSFER",
+                "budget.read" to "BUDGET",
             )
         for (code in CODES) {
             val one = c.client(code)

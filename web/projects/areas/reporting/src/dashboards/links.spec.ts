@@ -28,6 +28,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PURCHASE_ORDER_REVISION', '/compras/ordenes', { bandeja: 'revisiones' }],
     ['SUPPLIER_INVOICE_AUTHORIZATION', '/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' }],
     ['PAYMENT_APPROVAL', '/compras/pagos', { estado: 'PENDIENTE_APROBACION' }],
+    ['BUDGET_APPROVAL', '/reportes/presupuestos', { estado: 'EN_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['FIXED_ASSET_MOVEMENT_APPROVAL', '/activos-fijos/movimientos', { estado: 'PENDIENTE' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
@@ -94,6 +95,7 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });
     expect(approvalLink('FIXED_ASSET_MOVEMENT')).toEqual({ route: '/activos-fijos/movimientos', query: { estado: 'PENDIENTE' } });
+    expect(approvalLink('BUDGET')).toEqual({ route: '/reportes/presupuestos', query: { estado: 'EN_APROBACION' } });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
   });

@@ -1,6 +1,9 @@
 package com.bbacore.reporting.rep
 
 import com.bbacore.approval.api.Approvals
+import com.bbacore.approval.api.StepKind
+import com.bbacore.approval.api.Subject
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
@@ -48,11 +51,11 @@ internal data class BudgetLineRow(
 )
 
 /**
- * UC-REP-010..013 and UC-REP-023: the budget's versions and their lines (BR-REP-014..018). Plain SQL with a lock and a conditional
- * update for every write, as the other guarded records (backend/CLAUDE.md, "Persistence"); the database keeps the same rules
- * (migration `rep_budget_version`). The submission, the approval and the rejection (UC-REP-014, UC-REP-015, UC-REP-024) take the
- * version through [lock] the same way: the version `FOR NO KEY UPDATE` with its `If-Match`, then its round, then (an approval)
- * [lockYear] and the year's version in force.
+ * UC-REP-010..015, UC-REP-023 and UC-REP-024: the budget's versions and their lines (BR-REP-014..018). Plain SQL with a lock and a
+ * conditional update for every write, as the other guarded records (backend/CLAUDE.md, "Persistence"); the database keeps the same
+ * rules (migration `rep_budget_version`). The submission, the approval and the rejection take the version through [lock] the same
+ * way: the version `FOR NO KEY UPDATE` with its `If-Match`, then its round (the engine's, `Approvals.approve` and `reject`), then (an
+ * approval) [lockYear] and the year's version in force. Their round is the engine's subject `BUDGET` (ADR-0017, amendment 7).
  *
  * Lock order: a creation takes the year's transaction-level advisory lock, then the version in force `FOR SHARE`; a change takes the
  * version `FOR NO KEY UPDATE`, then writes its lines (whose guard takes the same row lock).
@@ -399,6 +402,171 @@ internal class BudgetService(
         return detail(checkNotNull(find(id, lock = false)))
     }
 
+    // ---- UC-REP-014 ---------------------------------------------------------------------------------------------------------------
+
+    /** UC-REP-014: the draft's creator opens its round (one step, ADR-0017 amendment 7); its lines then freeze (BR-REP-015). */
+    @Transactional
+    fun submit(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): BudgetVersionResponse {
+        val row = lock(id, expectedVersion)
+        if (row.status != BudgetStatus.BORRADOR) throw statusInvalid(row) // E2
+        if (row.createdBy != session.userId) throw ApiException(RepErrorCode.REP_BUDGET_NOT_DRAFT_CREATOR) // E1
+        checkYear(row.year) // E3
+        val stored = lines(id)
+        if (stored.isEmpty()) throw ApiException(RepErrorCode.REP_BUDGET_EMPTY) // E5
+        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, stored.map { it.account.id to it.amounts }) } // E4
+        val round = approvals.submit(Subject(SubjectType.BUDGET, id), session.userId)
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE budget_version SET status = 'EN_APROBACION', current_round_id = :round, updated_at = :now, " +
+                        "updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'BORRADOR'",
+                ).param("round", round.id)
+                .param("now", clock.instant().toSqlTimestamp())
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .param("version", expectedVersion)
+                .update()
+        check(updated == 1) { "the version is locked and its version checked" }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "budget_version.submit",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("year" to row.year, "number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "year" to row.year,
+                        "number" to row.number,
+                        "status" to BudgetStatus.EN_APROBACION.name,
+                        "round" to round.number,
+                    ),
+            ),
+        )
+        return detail(checkNotNull(find(id, lock = false)))
+    }
+
+    // ---- UC-REP-015 ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * UC-REP-015: another person approves the version (the engine refuses its submitter, BR-APR-002); the year's version in force, if
+     * any, goes `REEMPLAZADA` first, since `budget_version_in_force_uq` is not deferrable and the deferred
+     * `budget_version_superseded_tg` checks the newer one at commit. Locks: the version, then its round (inside
+     * `Approvals.approve`), then the year ([lockYear]) and the version in force.
+     */
+    @Transactional
+    fun approve(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): BudgetVersionResponse {
+        val row = lock(id, expectedVersion)
+        if (row.status != BudgetStatus.EN_APROBACION) throw statusInvalid(row) // E2
+        checkYear(row.year) // E3
+        row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, lines(id).map { it.account.id to it.amounts }) } // E4
+        approvals.approve(checkNotNull(row.currentRoundId), session.userId) // E1
+        lockYear(row.year)
+        val tenant = TenantContext.require()
+        val replaced =
+            jdbc
+                .sql(
+                    "SELECT id, number, version FROM budget_version WHERE tenant_id = :tenant AND fiscal_year = :year " +
+                        "AND status = 'APROBADA' FOR NO KEY UPDATE",
+                ).param("tenant", tenant)
+                .param("year", row.year)
+                .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getInt("number"), rs.getLong("version")) }
+                .optional()
+                .orElse(null)
+        val now = clock.instant().toSqlTimestamp()
+        replaced?.let { (oldId, _, oldVersion) ->
+            val superseded =
+                jdbc
+                    .sql(
+                        "UPDATE budget_version SET status = 'REEMPLAZADA', superseded_at = :now, updated_at = :now, updated_by = :user, " +
+                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'APROBADA'",
+                    ).param("now", now)
+                    .param("user", session.userId)
+                    .param("tenant", tenant)
+                    .param("id", oldId)
+                    .param("version", oldVersion)
+                    .update()
+            check(superseded == 1) { "the version in force is locked" }
+        }
+        setStatus(row, expectedVersion, BudgetStatus.APROBADA, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "budget_version.approve",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("year" to row.year, "number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "year" to row.year,
+                        "number" to row.number,
+                        "status" to BudgetStatus.APROBADA.name,
+                        "replaced" to replaced?.second,
+                    ),
+            ),
+        )
+        return detail(checkNotNull(find(id, lock = false)))
+    }
+
+    // ---- UC-REP-024 ---------------------------------------------------------------------------------------------------------------
+
+    /** UC-REP-024: another person sends the version back to its creator with [reason]; no year check (a past year's goes back too). */
+    @Transactional
+    fun reject(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): BudgetVersionResponse {
+        val row = lock(id, expectedVersion)
+        if (row.status != BudgetStatus.EN_APROBACION) throw statusInvalid(row) // E2
+        approvals.reject(checkNotNull(row.currentRoundId), session.userId, reason) // E1
+        setStatus(row, expectedVersion, BudgetStatus.BORRADOR, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "budget_version.reject",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("year" to row.year, "number" to row.number, "status" to row.status.name),
+                after = mapOf("year" to row.year, "number" to row.number, "status" to BudgetStatus.BORRADOR.name, REASON to reason),
+            ),
+        )
+        return detail(checkNotNull(find(id, lock = false)))
+    }
+
+    /** A version in approval to [status], under its lock and its client's version (the guard checks its round). */
+    private fun setStatus(
+        row: BudgetVersionRow,
+        expectedVersion: Long,
+        status: BudgetStatus,
+        session: CurrentSession,
+    ) {
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE budget_version SET status = :status, updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'EN_APROBACION'",
+                ).param("status", status.name)
+                .param("now", clock.instant().toSqlTimestamp())
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", row.id)
+                .param("version", expectedVersion)
+                .update()
+        check(updated == 1) { "the version is locked and its version checked" }
+    }
+
     // ---- shared with the decisions (UC-REP-014, UC-REP-015, UC-REP-024) -----------------------------------------------------------
 
     /**
@@ -540,7 +708,6 @@ internal class BudgetService(
                             },
                     )
                 },
-            // The rounds come with the submission (UC-REP-014, slice 18c stage 3: Approvals.history of the BUDGET subject).
             rounds = rounds(row),
             version = row.version,
         )
@@ -564,9 +731,27 @@ internal class BudgetService(
 
     // ---- private ------------------------------------------------------------------------------------------------------------------
 
-    /** The version's rounds, newest first. None before the engine admits the subject type `BUDGET` (stage 3). */
-    @Suppress("UnusedParameter")
-    private fun rounds(row: BudgetVersionRow): List<BudgetRoundResponse> = emptyList()
+    /**
+     * The version's rounds, newest first (`Approvals.history` of its `BUDGET` subject): who submitted each, and the step that closed
+     * it, an approval or a rejection with its reason. A version never submitted has none.
+     */
+    private fun rounds(row: BudgetVersionRow): List<BudgetRoundResponse> {
+        if (row.currentRoundId == null) return emptyList()
+        return approvals.history(Subject(SubjectType.BUDGET, row.id)).map { round ->
+            val submit = round.steps.firstOrNull { it.kind == StepKind.SUBMIT }
+            val close = round.steps.lastOrNull { it.kind == StepKind.APPROVE || it.kind == StepKind.REJECT }
+            BudgetRoundResponse(
+                id = round.id,
+                number = round.number,
+                status = round.status.name,
+                stepCount = round.stepCount,
+                submittedBy = submit?.actorId,
+                closedBy = close?.actorId,
+                closedAt = close?.occurredAt,
+                reason = close?.reason,
+            )
+        }
+    }
 
     /** The year's draft or version in approval (`budget_version_open_uq`). */
     private fun openVersion(year: Int): UUID? =

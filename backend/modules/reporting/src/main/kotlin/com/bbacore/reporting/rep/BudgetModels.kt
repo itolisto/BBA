@@ -168,6 +168,11 @@ internal data class CreateBudgetVersionRequest(
     @field:Schema(description = "5 to 200 characters; required for a modification", nullable = true) val reason: String?,
 )
 
+@Schema(description = "UC-REP-024: a rejection")
+internal data class BudgetRejectRequest(
+    @field:Schema(description = "Why, for the version's creator", minLength = 5, maxLength = 500) val reason: String,
+)
+
 @Schema(description = "UC-REP-013: one line of the set")
 internal data class BudgetLineRequest(
     val accountId: UUID,

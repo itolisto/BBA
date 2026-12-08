@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -13,10 +12,9 @@ import java.util.UUID
 /**
  * UC-REP-010..013 and UC-REP-023 with versions in approval, approved and replaced (slice 18c). Their rounds are written as the owner
  * (`BudgetApiBase.Company.submit`, `approve`): a BUDGET round, its creator's SUBMIT step, another user's APPROVE step, then the
- * version's transitions, through every guard. The engine admits the subject type BUDGET only from stage 3's migration
- * (`apr_budget_subject`); until it is in, these cases cannot write a round.
+ * version's transitions, through every guard (the engine's BUDGET subject, migration `apr_budget_subject`). The submission, the
+ * approval and the rejection through the API are `BudgetDecisionApiTest`'s.
  */
-@Disabled("slice 18c stage 3: needs the approval engine's BUDGET subject (migration apr_budget_subject)")
 class BudgetRoundApiTest : BudgetApiBase() {
     private val twelve = { amount: Long -> List(12) { amount } }
 
@@ -117,7 +115,6 @@ class BudgetRoundApiTest : BudgetApiBase() {
         assertTrue(lines[2].contains(COST) && lines[2].trimEnd('"').endsWith("0.00"), lines[2])
     }
 
-    /** Needs `BudgetService.rounds`, which stage 3 fills from `Approvals.history` of the BUDGET subject (empty in stage 2). */
     @Test
     fun `TC-REP-011-02 the original itself and a rejected round`() {
         val c = Company()

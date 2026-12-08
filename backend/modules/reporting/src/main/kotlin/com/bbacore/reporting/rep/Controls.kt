@@ -282,6 +282,7 @@ internal class ControlsService(
                 SubjectType.PURCHASE_ORDER to Part.ROUNDS_PURCHASE_ORDER,
                 SubjectType.PAYMENT to Part.ROUNDS_PAYMENT,
                 SubjectType.STOCK_TRANSFER to Part.ROUNDS_STOCK_TRANSFER,
+                SubjectType.BUDGET to Part.ROUNDS_BUDGET,
             )
 
         /** `accounting_period`'s unique `(tenant_id, year, month)`. */

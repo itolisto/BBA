@@ -40,6 +40,7 @@ internal enum class PendingKind {
     PURCHASE_ORDER_REVISION,
     SUPPLIER_INVOICE_AUTHORIZATION,
     PAYMENT_APPROVAL,
+    BUDGET_APPROVAL,
     STOCK_TRANSFER_APPROVAL,
     FIXED_ASSET_MOVEMENT_APPROVAL,
     CASH_CLOSE_REVIEW,
@@ -258,6 +259,7 @@ internal class PendingService(
                 PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
                 PendingKind.FIXED_ASSET_MOVEMENT_APPROVAL to (SubjectType.FIXED_ASSET_MOVEMENT to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
+                PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
             )
         private val SALE_LINES = setOf(PendingKind.SALE_FEL_PENDING, PendingKind.SALE_FEL_REJECTED, PendingKind.SALE_VOID_PENDING)
 

@@ -301,6 +301,7 @@ class PendingApiTest : AbstractApiTest() {
                         Profiles.FIN_GER to
                             listOf(
                                 "PAYMENT_APPROVAL",
+                                "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "PERIOD_CLOSE_DUE",
                                 "PERIOD_REOPEN_APPROVAL",

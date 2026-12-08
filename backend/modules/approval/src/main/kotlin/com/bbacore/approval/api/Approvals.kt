@@ -48,6 +48,12 @@ enum class SubjectType(
      * rejected by another holder of `fixed_asset.move` (BR-AST-016, BR-APR-001 revised; one round per movement, never withdrawn).
      */
     FIXED_ASSET_MOVEMENT(setOf(1)),
+
+    /**
+     * A budget version: one step, approved or rejected by a holder of `budget.approve` other than its creator, who submits it
+     * (BR-REP-015, BR-REP-016; ADR-0017, amendment 7; slice 18c).
+     */
+    BUDGET(setOf(1)),
 }
 
 /** One object under approval. */

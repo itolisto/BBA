@@ -114,17 +114,20 @@ abstract class BudgetApiBase : AbstractApiTest() {
             return id
         }
 
-        // ---- rounds, written as the owner (slice 18c stage 3 brings the engine's BUDGET subject) -------------------------------
+        // ---- rounds, written as the owner, past the application (the API's own decisions are BudgetDecisionApiTest's) -------
 
-        /** Submits draft [id] in a new BUDGET round, its SUBMIT step by its creator; the round's id. */
+        /**
+         * Submits draft [id] in a new BUDGET round, its SUBMIT step by its creator; the round's id. It opens at [OPENED], before the
+         * fixed clock, so the application may close it (`approval_round_closed_after_ck`).
+         */
         fun submit(id: UUID): UUID {
             val round = UUID.randomUUID()
             owner(
                 "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) VALUES ('$round', '$tenant', " +
                     "'BUDGET', '$id', (SELECT coalesce(max(number), 0) + 1 FROM approval_round WHERE subject_type = 'BUDGET' " +
-                    "AND subject_id = '$id'), now())",
+                    "AND subject_id = '$id'), '$OPENED')",
                 "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) VALUES ('$tenant', '$round', 'SUBMIT', " +
-                    "(SELECT created_by FROM budget_version WHERE id = '$id'), now())",
+                    "(SELECT created_by FROM budget_version WHERE id = '$id'), '$OPENED')",
                 "UPDATE budget_version SET status = 'EN_APROBACION', current_round_id = '$round', version = version + 1 WHERE id = '$id'",
             )
             return round
@@ -179,6 +182,9 @@ abstract class BudgetApiBase : AbstractApiTest() {
     internal companion object {
         const val PATH = "/api/v1/budget-versions"
         const val YEAR = 2026
+
+        /** When a round written as the owner opens: before the fixed clock (`fixedToday`). */
+        const val OPENED = "2026-11-17T17:00:00Z"
 
         const val CASH = "111010101"
         const val SALES = "411010101"

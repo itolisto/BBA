@@ -115,6 +115,9 @@ internal enum class Part(
     ),
     SUPPLIER_INVOICE_AUTHORIZATION(setOf(RepCodes.SUPPLIER_INVOICE_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
     PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
+
+    /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
+    BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
 
     /** Slice 19b (BR-AST-016): the assets' movements another holder of `fixed_asset.move` decides. */
@@ -146,6 +149,9 @@ internal enum class Part(
     ROUNDS_PURCHASE_ORDER(setOf(RepCodes.PURCHASE_ORDER_READ)),
     ROUNDS_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_STOCK_TRANSFER(setOf(RepCodes.STOCK_TRANSFER_READ)),
+
+    /** Slice 18c: the budget versions in approval. */
+    ROUNDS_BUDGET(setOf(RepPermissions.BUDGET_READ)),
 }
 
 /** The one gate of BR-REP-008: whether [permissions] show [part]. */

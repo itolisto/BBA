@@ -41,7 +41,10 @@ import java.time.Clock
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
-/** UC-REP-010..013 and UC-REP-023: the budget's versions (BR-REP-014..018). Read under `budget.read`, prepared under `budget.prepare`. */
+/**
+ * UC-REP-010..015, UC-REP-023 and UC-REP-024: the budget's versions (BR-REP-014..018). Read under `budget.read`, prepared and
+ * submitted under `budget.prepare`, approved or rejected under `budget.approve`.
+ */
 @RestController
 @Tag(name = "REP")
 internal class BudgetController(
@@ -174,6 +177,59 @@ internal class BudgetController(
         return answer(budgets.discard(versionId, version, session))
     }
 
+    @RequiresPermission(RepPermissions.BUDGET_PREPARE)
+    @PostMapping("$PATH/{id}/submit")
+    @Operation(operationId = "submitBudgetVersion", summary = "UC-REP-014: Submit a budget draft for approval (its creator)")
+    fun submit(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BudgetVersionResponse> {
+        val versionId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(budgets.submit(versionId, version, session))
+    }
+
+    @RequiresPermission(RepPermissions.BUDGET_APPROVE)
+    @PostMapping("$PATH/{id}/approve")
+    @Operation(
+        operationId = "approveBudgetVersion",
+        summary = "UC-REP-015: Approve a budget version, which replaces the year's version in force (never by its submitter)",
+    )
+    fun approve(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BudgetVersionResponse> {
+        val versionId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(budgets.approve(versionId, version, session))
+    }
+
+    @RequiresPermission(RepPermissions.BUDGET_APPROVE)
+    @PostMapping("$PATH/{id}/reject")
+    @Operation(
+        operationId = "rejectBudgetVersion",
+        summary = "UC-REP-024: Reject a budget version back to its creator with a reason (never by its submitter)",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = BudgetRejectRequest::class))])
+    fun reject(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BudgetVersionResponse> {
+        val versionId = uuid(id)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REJECT_REASON, trim = true, minLength = MIN_REASON)
+        fields.validate()
+        val version = IfMatch.parse(ifMatch)
+        return answer(budgets.reject(versionId, version, checkNotNull(reason), session))
+    }
+
     // ---- parsing ------------------------------------------------------------------------------------------------------------------
 
     /**
@@ -270,6 +326,9 @@ internal class BudgetController(
         const val MAX_YEAR = 9999L
         const val MIN_REASON = 5
         const val MAX_REASON = 200
+
+        /** UC-REP-024 E3: a rejection's reason, 5 to 500 characters (the engine's bound, `Approvals.reject`). */
+        const val MAX_REJECT_REASON = 500
         const val MAX_LINES = 1000
 
         /** The database's bound on a line's annual amount (`budget_line_annual_ck`). */
