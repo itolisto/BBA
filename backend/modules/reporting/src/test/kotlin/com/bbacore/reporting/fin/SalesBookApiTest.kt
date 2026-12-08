@@ -2,6 +2,7 @@ package com.bbacore.reporting.fin
 
 import com.bbacore.integrations.api.SimulatedCertifier
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.sales.api.FelOutboxJob
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -26,6 +28,9 @@ import java.util.UUID
 class SalesBookApiTest : AbstractApiTest() {
     @Autowired
     private lateinit var certifier: SimulatedCertifier
+
+    @Autowired
+    private lateinit var worker: FelOutboxJob
 
     @BeforeEach
     @AfterEach
@@ -170,6 +175,98 @@ class SalesBookApiTest : AbstractApiTest() {
         fun owner(vararg sql: String) {
             TestTenants.asOwner(tenant) { connection -> connection.createStatement().use { st -> sql.forEach { st.execute(it) } } }
         }
+    }
+
+    @Test
+    fun `TC-SAL-005-05 a closed month's book never changes, a late certification, a cancellation and a rejection after the close`() {
+        clock.setTo(Instant.parse("2026-10-20T18:00:00Z"))
+        val shop = Shop()
+        val other = Shop()
+        val live = shop.sale(shop.service(11_200))
+        val within = shop.sale(shop.service(5_600)).also { shop.void(it).andExpect(status().isOk) }
+        val asked = shop.sale(shop.service(33_600))
+        certifier.mode = SimulatedMode.UNREACHABLE
+        shop.void(asked).andExpect(status().isOk).also { assertEquals("ANULACION_PENDIENTE", it.read<String>("$.felStatus")) }
+        val certifiedLater = shop.sale(shop.service(22_400))
+        val rejectedLater = other.sale(other.service(44_800))
+        certifier.mode = SimulatedMode.SUCCEED
+        val october = arrayOf("year" to "2026", "month" to "10")
+        val declared = shop.reader.get(book, *october).andExpect(status().isOk)
+        assertEquals(setOf(live, within, asked), declared.read<List<String>>("$.items[*].saleId").toSet())
+        val otherDeclared =
+            other.reader
+                .get(book, *october)
+                .andExpect(status().isOk)
+                .body()
+
+        // October closed by force on 1 December with both sales pending (UC-PER-003 A3 writes it so); the certifier then answers.
+        listOf(shop, other).forEach {
+            it.owner(
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = '2026-12-01T06:30:00Z', closed_by = NULL, forced = true, " +
+                    "closed_with_pending = true, pending_snapshot = '[]', version = version + 1 WHERE year = 2026 AND month = 10",
+            )
+        }
+        clock.setTo(Instant.parse("2026-12-01T15:00:00Z"))
+        worker.runFor(shop.tenant)
+        certifier.mode = SimulatedMode.REJECT
+        worker.runFor(other.tenant)
+        certifier.mode = SimulatedMode.SUCCEED
+
+        fun fel(
+            company: Shop,
+            id: String,
+        ) = TestTenants.query(company.tenant, "SELECT fel_status FROM sale WHERE id = ?::uuid", id).single()["fel_status"]
+        assertEquals(
+            listOf("ANULADO", "CERTIFICADO", "RECHAZADO"),
+            listOf(fel(shop, asked), fel(shop, certifiedLater), fel(other, rejectedLater)),
+        )
+
+        val reader = signedIn(shop.tenant, "report.read", "sale.read")
+        assertEquals(declared.body(), reader.get(book, *october).andExpect(status().isOk).body(), "October's book as declared")
+        val otherReader = signedIn(other.tenant, "report.read", "sale.read")
+        assertEquals(otherDeclared, otherReader.get(book, *october).andExpect(status().isOk).body())
+        val december = reader.get(book, "year" to "2026", "month" to "12").andExpect(status().isOk)
+        assertEquals(setOf(certifiedLater, asked), december.read<List<String>>("$.items[*].saleId").toSet())
+
+        fun row(
+            id: String,
+            field: String,
+        ) = december.read<List<Any>>("$.items[?(@.saleId == '$id')].$field").single()
+        assertEquals(
+            listOf("2026-10-20", "2026-12-01", false, 22_400),
+            listOf("saleDate", "bookedOn", "reversal", "total").map { row(certifiedLater, it) },
+            "certified after October closed: booked the day it was certified",
+        )
+        assertEquals(
+            listOf("2026-10-20", "2026-12-01", true, false, -33_600),
+            listOf("saleDate", "bookedOn", "reversal", "cancelled", "total").map { row(asked, it) },
+            "its cancellation, a reversal row",
+        )
+        assertEquals(
+            listOf(1, 0, 1, 22_400 - 33_600),
+            listOf("validCount", "cancelledCount", "reversalCount", "total").map { december.read<Number>("$.summary.$it").toInt() },
+        )
+        val november = reader.get(book, "year" to "2026", "month" to "11").andExpect(status().isOk)
+        assertEquals(0, november.read<List<Any>>("$.items").size)
+        val otherDecember = otherReader.get(book, "year" to "2026", "month" to "12").andExpect(status().isOk)
+        assertEquals(0, otherDecember.read<List<Any>>("$.items").size, "a rejected sale has no DTE, so no row and no reversal")
+
+        // December closed, then October reopened and closed again (BR-PER-009): neither closed book changes (db-reviewer B1).
+        val declaredDecember = december.body()
+        shop.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = '2026-12-01T20:00:00Z', closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 12",
+        )
+        shop.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, forced = false, " +
+                "closed_with_pending = false, pending_snapshot = NULL, version = version + 1 WHERE year = 2026 AND month = 10",
+        )
+        shop.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = '2026-12-01T21:00:00Z', closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 10",
+        )
+        assertEquals(declaredDecember, reader.get(book, "year" to "2026", "month" to "12").andExpect(status().isOk).body())
+        assertEquals(declared.body(), reader.get(book, *october).andExpect(status().isOk).body())
     }
 
     @Test

@@ -30,6 +30,12 @@
           <dt>{{ 'reporting.salesBook.cancelled' | translate }}</dt>
           <dd data-testid="cancelled-count">{{ formatCount(summary.cancelledCount) }}</dd>
         </div>
+        @if (summary.reversalCount > 0) {
+          <div>
+            <dt>{{ 'reporting.salesBook.reversals' | translate }}</dt>
+            <dd data-testid="reversal-count">{{ formatCount(summary.reversalCount) }}</dd>
+          </div>
+        }
         <div>
           <dt>{{ 'reporting.salesBook.vat' | translate }}</dt>
           <dd>{{ formatMoney(summary.vat) }}</dd>
@@ -74,8 +80,19 @@
           </thead>
           <tbody>
             @for (row of book.answer.items; track row.saleId) {
-              <tr [attr.data-number]="row.number" [attr.data-cancelled]="row.cancelled">
-                <td class="cell-nowrap">{{ formatDate(row.saleDate) }}</td>
+              <tr [attr.data-number]="row.number" [attr.data-cancelled]="row.cancelled" [attr.data-reversal]="row.reversal">
+                <td class="cell-nowrap">
+                  {{ formatDate(row.saleDate) }}
+                  @if (row.reversal) {
+                    <div class="text-caption text-secondary" data-testid="row-reversal">
+                      {{ 'reporting.salesBook.reversalRow' | translate: { date: formatDate(row.bookedOn) } }}
+                    </div>
+                  } @else if (row.bookedOn !== row.saleDate) {
+                    <div class="text-caption text-secondary" data-testid="row-booked-on">
+                      {{ 'reporting.salesBook.bookedOn' | translate: { date: formatDate(row.bookedOn) } }}
+                    </div>
+                  }
+                </td>
                 <td class="mono">{{ row.dteType }}</td>
                 <td class="mono cell-nowrap" data-testid="row-series">{{ row.dteSeries }}</td>
                 <td class="mono cell-nowrap" data-testid="row-dte">{{ row.dteNumber }}</td>

@@ -35,12 +35,21 @@ import java.util.UUID
 
 @Schema(
     description =
-        "One live supplier invoice of the purchases book (UC-REP-001, BR-REP-004). " +
+        "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the " +
+            "void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). " +
             "goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
 )
 internal data class PurchasesBookRow(
     val invoiceId: UUID,
-    val invoiceDate: LocalDate,
+    @field:Schema(description = "The invoice's own date, the DTE's") val invoiceDate: LocalDate,
+    @field:Schema(
+        description =
+            "The day the row is booked: the invoice's entry date, its own date unless it was recorded after its month closed " +
+                "(BR-JRN-018); for a reversal row, its void's date",
+    )
+    val bookedOn: LocalDate,
+    @field:Schema(description = "A reversal row: the void, in this month, of an invoice an earlier month's book declared (BR-JRN-019)")
+    val reversal: Boolean,
     @field:Schema(allowableValues = ["FACT", "FCAM", "FPEQ"]) val dteType: String,
     @field:Schema(description = "The type was inferred by the migration that typed the invoices recorded before (D1)")
     val dteTypeInferred: Boolean,
@@ -59,9 +68,10 @@ internal data class PurchasesBookRow(
     @field:Schema(description = "Cents") val total: Long,
 )
 
-@Schema(description = "The month's summary over every row, whatever the page (BR-REP-002)")
+@Schema(description = "The month's summary over every row, whatever the page (BR-REP-002); a reversal row subtracts its amounts")
 internal data class PurchasesBookSummary(
-    val documentCount: Long,
+    @field:Schema(description = "The invoices booked in the month") val documentCount: Long,
+    @field:Schema(description = "The reversal rows: voids in the month of invoices booked in an earlier month") val reversalCount: Long,
     val goodsBase: Long,
     val servicesBase: Long,
     val fixedAssetsBase: Long,
@@ -82,10 +92,10 @@ internal data class PurchasesBookResponse(
 )
 
 /**
- * UC-REP-001 (BR-REP-002, BR-REP-004, BR-PAY-008): the tenant's live supplier invoices dated in the month, in the book's order
- * (invoice date, internal number, id) through `supplier_invoice_date_idx`, each with its lines' bases summed by kind through the
- * lines' primary key. The supplier's NIT and name are the invoice's copies (D3): the supplier table is not read. Served here with
- * the other books, reading purchasing's tables as the sales book reads the sale's (backend/CLAUDE.md, "Modules").
+ * UC-REP-001 (BR-REP-002, BR-REP-004, BR-PAY-008): the supplier invoices booked in the month and the reversal rows of the
+ * invoices booked earlier and voided in it ([BOOK], slice 13b), in the book's order, each with its lines' bases summed by kind
+ * through the lines' primary key. The supplier's NIT and name are the invoice's copies (D3): the supplier table is not read.
+ * Served here with the other books, reading purchasing's tables as the sales book reads the sale's (backend/CLAUDE.md, "Modules").
  */
 @Service
 internal class PurchasesBookService(
@@ -114,6 +124,7 @@ internal class PurchasesBookService(
                 .query { rs, _ ->
                     PurchasesBookSummary(
                         documentCount = rs.getLong("documents"),
+                        reversalCount = rs.getLong("reversals"),
                         goodsBase = rs.getLong("goods"),
                         servicesBase = rs.getLong("services"),
                         fixedAssetsBase = rs.getLong("fixed_assets"),
@@ -141,7 +152,7 @@ internal class PurchasesBookService(
         limit: Int,
     ): Long =
         jdbc
-            .sql("SELECT count(*) FROM (SELECT 1 $FROM LIMIT :limit) capped")
+            .sql("SELECT count(*) FROM (SELECT 1 FROM ($BOOK) k LIMIT :limit) capped")
             .params(params(month) + mapOf("limit" to limit + 1))
             .query(Long::class.java)
             .single()
@@ -153,10 +164,14 @@ internal class PurchasesBookService(
     private fun ResultSet.toRow(): PurchasesBookRow {
         val credit = getBoolean("vat_credit")
         val type = getString("dte_type")
-        val total = getLong("total")
+        val reversal = getBoolean("reversal")
+        val sign = if (reversal) -1L else 1L
+        val total = sign * getLong("total")
         return PurchasesBookRow(
             invoiceId = getObject("id", UUID::class.java),
             invoiceDate = getObject("invoice_date", LocalDate::class.java),
+            bookedOn = getObject("booked_on", LocalDate::class.java),
+            reversal = reversal,
             dteType = type,
             dteTypeInferred = getBoolean("dte_type_inferred"),
             dteSeries = getString("dte_series"),
@@ -165,12 +180,12 @@ internal class PurchasesBookService(
             supplierNit = getString("supplier_nit"),
             supplierName = getString("supplier_name"),
             vatCredit = credit,
-            goodsBase = if (credit) getLong("goods") else 0,
-            servicesBase = if (credit) getLong("services") else 0,
-            fixedAssetsBase = if (credit) getLong("fixed_assets") else 0,
+            goodsBase = if (credit) sign * getLong("goods") else 0,
+            servicesBase = if (credit) sign * getLong("services") else 0,
+            fixedAssetsBase = if (credit) sign * getLong("fixed_assets") else 0,
             noCredit = if (!credit && type != SMALL_TAXPAYER) total else 0,
             smallTaxpayer = if (!credit && type == SMALL_TAXPAYER) total else 0,
-            vat = if (credit) getLong("vat_total") else 0,
+            vat = if (credit) sign * getLong("vat_total") else 0,
             total = total,
         )
     }
@@ -180,9 +195,46 @@ internal class PurchasesBookService(
         const val PRELIMINARY = true
         const val SMALL_TAXPAYER = "FPEQ"
 
-        /** The month's live invoices: a range of supplier_invoice_date_idx, the status checked on the row. */
-        const val FROM =
-            "FROM supplier_invoice WHERE tenant_id = :tenant AND invoice_date BETWEEN :first AND :last AND status = 'CONTABILIZADA'"
+        /** The invoice's columns every branch of [BOOK] reads. */
+        private const val COLUMNS =
+            "i.tenant_id, i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, " +
+                "i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total"
+
+        /** [BOOK]'s columns, named in every read of it (db/CLAUDE.md, "Queries": no `SELECT *`). */
+        private const val BOOK_COLUMNS =
+            "tenant_id, id, invoice_date, dte_type, dte_type_inferred, dte_series, dte_number, number, supplier_nit, supplier_name, " +
+                "vat_credit, vat_total, total, booked_on, reversal"
+
+        /**
+         * An invoice kept in its book month: live, or voided by a reversal dated after that month (a void across its closed month,
+         * BR-JRN-019), whose month keeps it as declared. A void within the month leaves it out, as before 13b.
+         */
+        private const val KEPT =
+            "(i.status = 'CONTABILIZADA' OR (i.status = 'ANULADA' AND EXISTS (SELECT 1 FROM journal_entry r " +
+                "WHERE r.tenant_id = e.tenant_id AND r.id = e.reversed_by AND r.entry_date > :last)))"
+
+        /**
+         * The month's rows (slice 13b, provisional until the accountant answers a-73): an invoice is booked in its entry's month, so
+         * a closed month's book never changes. 1. The invoices dated in the month and posted in it, through
+         * `supplier_invoice_date_idx`. 2. The late ones, dated in a closed month and posted in this one (BR-JRN-018), through
+         * `journal_entry_late_document_idx`. 3. The reversal rows: an invoice booked in an earlier month and voided in this one,
+         * through `journal_entry_reversal_idx`. Each invoice through its entry by `supplier_invoice_entry_key`.
+         */
+        const val BOOK =
+            "SELECT $COLUMNS, e.entry_date AS booked_on, false AS reversal FROM supplier_invoice i " +
+                "JOIN journal_entry e ON e.tenant_id = i.tenant_id AND e.id = i.entry_id " +
+                "WHERE i.tenant_id = :tenant AND i.invoice_date BETWEEN :first AND :last AND i.status IN ('CONTABILIZADA', 'ANULADA') " +
+                "AND e.tenant_id = :tenant AND e.entry_date <= :last AND $KEPT " +
+                "UNION ALL SELECT $COLUMNS, e.entry_date, false FROM journal_entry e " +
+                "JOIN supplier_invoice i ON i.tenant_id = e.tenant_id AND i.entry_id = e.id " +
+                "WHERE e.tenant_id = :tenant AND e.document_date < e.entry_date AND e.entry_date BETWEEN :first AND :last " +
+                "AND e.document_type = 'SUPPLIER_INVOICE' AND i.tenant_id = :tenant AND $KEPT " +
+                "UNION ALL SELECT $COLUMNS, r.entry_date, true FROM journal_entry r " +
+                "JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.reversal_of " +
+                "JOIN supplier_invoice i ON i.tenant_id = e.tenant_id AND i.entry_id = e.id " +
+                "WHERE r.tenant_id = :tenant AND r.type = 'RV' AND r.entry_date BETWEEN :first AND :last " +
+                "AND e.tenant_id = :tenant AND e.document_type = 'SUPPLIER_INVOICE' AND e.entry_date < :first " +
+                "AND i.tenant_id = :tenant AND i.status = 'ANULADA'"
 
         /** One invoice's line bases by kind, through the lines' primary key (tenant_id, invoice_id, line_no). */
         private const val BASES =
@@ -191,26 +243,28 @@ internal class PurchasesBookService(
                 "coalesce(sum(l.base) FILTER (WHERE l.kind = 'ACTIVO_FIJO'), 0)::bigint AS fixed_assets " +
                 "FROM supplier_invoice_line l WHERE l.tenant_id = i.tenant_id AND l.invoice_id = i.id"
 
+        /** The book's order: the day booked, then the invoice's date and number, an invoice before its reversal, then the id. */
+        private const val ORDER = "booked_on, invoice_date, number, reversal, id"
+
         /** A page of the month's rows ([paged]: `:limit` and `:offset`), or every row, each with its bases. */
         fun rowsSql(paged: Boolean): String =
-            "SELECT i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, " +
-                "i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total, b.goods, b.services, b.fixed_assets " +
-                "FROM (SELECT tenant_id, id, invoice_date, dte_type, dte_type_inferred, dte_series, dte_number, number, " +
-                "supplier_nit, supplier_name, vat_credit, vat_total, total $FROM " +
-                "ORDER BY invoice_date, number, id" + (if (paged) " LIMIT :limit OFFSET :offset" else "") + ") i " +
-                "CROSS JOIN LATERAL ($BASES) b ORDER BY i.invoice_date, i.number, i.id"
+            "SELECT i.id, i.invoice_date, i.booked_on, i.reversal, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, " +
+                "i.number, i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total, b.goods, b.services, b.fixed_assets " +
+                "FROM (SELECT $BOOK_COLUMNS FROM ($BOOK) k ORDER BY $ORDER" + (if (paged) " LIMIT :limit OFFSET :offset" else "") + ") i " +
+                "CROSS JOIN LATERAL ($BASES) b ORDER BY i.booked_on, i.invoice_date, i.number, i.reversal, i.id"
 
-        /** The month's summary with the rows' rules (BR-REP-004, D4). */
+        /** The month's summary with the rows' rules (BR-REP-004, D4); a reversal row subtracts. */
         const val SUMMARY_SQL =
-            "SELECT count(*) AS documents, " +
-                "coalesce(sum(b.goods) FILTER (WHERE i.vat_credit), 0)::bigint AS goods, " +
-                "coalesce(sum(b.services) FILTER (WHERE i.vat_credit), 0)::bigint AS services, " +
-                "coalesce(sum(b.fixed_assets) FILTER (WHERE i.vat_credit), 0)::bigint AS fixed_assets, " +
-                "coalesce(sum(i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type <> '$SMALL_TAXPAYER'), 0)::bigint AS no_credit, " +
-                "coalesce(sum(i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type = '$SMALL_TAXPAYER'), 0)::bigint AS small, " +
-                "coalesce(sum(i.vat_total) FILTER (WHERE i.vat_credit), 0)::bigint AS vat, " +
-                "coalesce(sum(i.total), 0)::bigint AS total " +
-                "FROM (SELECT tenant_id, id, dte_type, vat_credit, vat_total, total $FROM) i CROSS JOIN LATERAL ($BASES) b"
+            "SELECT count(*) FILTER (WHERE NOT i.reversal) AS documents, count(*) FILTER (WHERE i.reversal) AS reversals, " +
+                "coalesce(sum(i.sign * b.goods) FILTER (WHERE i.vat_credit), 0)::bigint AS goods, " +
+                "coalesce(sum(i.sign * b.services) FILTER (WHERE i.vat_credit), 0)::bigint AS services, " +
+                "coalesce(sum(i.sign * b.fixed_assets) FILTER (WHERE i.vat_credit), 0)::bigint AS fixed_assets, " +
+                "coalesce(sum(i.sign * i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type <> '$SMALL_TAXPAYER'), 0)::bigint " +
+                "AS no_credit, " +
+                "coalesce(sum(i.sign * i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type = '$SMALL_TAXPAYER'), 0)::bigint AS small, " +
+                "coalesce(sum(i.sign * i.vat_total) FILTER (WHERE i.vat_credit), 0)::bigint AS vat, " +
+                "coalesce(sum(i.sign * i.total), 0)::bigint AS total " +
+                "FROM (SELECT $BOOK_COLUMNS, CASE WHEN reversal THEN -1 ELSE 1 END AS sign FROM ($BOOK) k) i CROSS JOIN LATERAL ($BASES) b"
     }
 }
 
@@ -239,6 +293,8 @@ internal class PurchasesBookExport(
             "Serie",
             "Número",
             "Interno",
+            "Registrada",
+            "Reversión",
             "NIT",
             "Proveedor",
             "No genera crédito",
@@ -257,6 +313,8 @@ internal class PurchasesBookExport(
                 it.dteSeries,
                 it.dteNumber,
                 it.number,
+                it.bookedOn.toString(),
+                if (it.reversal) "Sí" else "No",
                 it.supplierNit,
                 it.supplierName,
                 Csv.money(it.noCredit),
@@ -277,7 +335,9 @@ internal class PurchasesBookExport(
             null,
             null,
             null,
-            "${s.documentCount} documentos",
+            null,
+            null,
+            "${s.documentCount} documentos · ${s.reversalCount} reversiones",
             Csv.money(s.noCredit),
             Csv.money(s.smallTaxpayer),
             Csv.money(s.goodsBase),

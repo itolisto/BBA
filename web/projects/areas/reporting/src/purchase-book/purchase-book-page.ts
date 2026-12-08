@@ -178,7 +178,7 @@ export class PurchaseBookPage implements OnInit {
         (pages) =>
           pagesAgree(
             pages.map((answer) => ({ ids: answer.items.map((row) => row.invoiceId), summary: answer.summary })),
-            (summary) => summary.documentCount
+            (summary) => summary.documentCount + summary.reversalCount
           ),
         PRINT_MAX_ROWS
       );

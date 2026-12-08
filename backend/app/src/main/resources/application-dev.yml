@@ -47,3 +47,9 @@ bba:
     jwt:
       # A key made at start-up: restarting the application signs everyone out. Never outside development.
       ephemeral-key: true
+  periods:
+    jobs:
+      # The forced close and the warning emails (UC-PER-003 A3, A4) are off on the local and e2e stacks (the user, 2026-12-08): the
+      # seeds open every month of the year, and a pass would close the old ones by force. On by default everywhere else; the AWS
+      # demo, which also runs this profile, sets it in its own file (infra/aws-demo/scripts/box-install.sh).
+      enabled: false

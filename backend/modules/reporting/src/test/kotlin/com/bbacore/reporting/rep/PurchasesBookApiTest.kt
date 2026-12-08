@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * UC-REP-001, the purchases book (BR-REP-002, BR-REP-004, BR-PAY-008), on invoices recorded and voided through purchasing's API, with
@@ -251,5 +252,77 @@ class PurchasesBookApiTest : ReportApiTest() {
         val number = c.stored(id)["number"] as String
         assertTrue(lines.single { it.contains(number) }.startsWith("\"2026-11-04\",\"FACT\",\"Sí\""))
         assertTrue(lines.single { it.contains(c.stored(plain)["number"] as String) }.startsWith("\"2026-11-05\",\"FACT\",\"No\""))
+    }
+
+    @Test
+    fun `TC-REP-001-15 a closed month's book never changes, a late invoice and a void after the close`() {
+        val c = company()
+        val kept = c.record(listOf(c.expense(11_200)), LocalDate.of(2026, 10, 20))
+        val voidedLater = c.record(listOf(c.goods(22_400)), LocalDate.of(2026, 10, 21))
+        val voidedWithin = c.record(listOf(c.expense(5_600)), LocalDate.of(2026, 10, 22)).also { c.void(it) }
+        val before = c.reader.book(*october)
+        assertEquals(listOf(kept, voidedLater), before.rows().map { it["invoiceId"] }, "a void within the month leaves it out")
+        val declared = before.andReturn().response.contentAsString
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 10",
+        )
+
+        // After the close: an invoice dated in October posts on 17/11 (BR-JRN-018), and an October invoice is voided (BR-JRN-019).
+        val late = c.record(listOf(c.expense(33_600)), LocalDate.of(2026, 10, 25))
+        c.void(voidedLater)
+
+        assertEquals(
+            declared,
+            c.reader
+                .book(*october)
+                .andReturn()
+                .response.contentAsString,
+            "October's book as declared",
+        )
+        val answer = c.reader.book(*november)
+        val rows = answer.rows()
+        assertEquals(listOf(voidedLater, late), rows.map { it["invoiceId"] }, "both booked on 17/11, by their own dates")
+        assertEquals(listOf("2026-10-21", "2026-11-17", true), listOf(rows[0]["invoiceDate"], rows[0]["bookedOn"], rows[0]["reversal"]))
+        assertEquals(-22_400L, rows[0].long("total"))
+        assertEquals(-c.bases(voidedLater).getValue("INVENTARIO"), rows[0].long("goodsBase"))
+        assertEquals(-(c.stored(voidedLater)["vat_total"] as Long), rows[0].long("vat"))
+        assertEquals(listOf("2026-10-25", "2026-11-17", false), listOf(rows[1]["invoiceDate"], rows[1]["bookedOn"], rows[1]["reversal"]))
+        assertEquals(33_600L, rows[1].long("total"))
+        rows.forEach { assertEquals(it.long("total"), amounts.sumOf { field -> it.long(field) }, "the columns add up to the total") }
+        assertEquals(1L, answer.summary("documentCount"))
+        assertEquals(1L, answer.summary("reversalCount"))
+        (amounts + "total").forEach { field -> assertEquals(rows.sumOf { it.long(field) }, answer.summary(field), field) }
+        assertFalse(rows.any { it["invoiceId"] == voidedWithin })
+        assertEquals(0L, c.reader.book(*october).summary("reversalCount"))
+
+        // November closed, then October reopened and closed again (BR-PER-009): neither closed book changes.
+        val declaredNovember = answer.andReturn().response.contentAsString
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 11",
+        )
+        c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE year = 2026 AND month = 10",
+        )
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 10",
+        )
+        assertEquals(
+            declaredNovember,
+            c.reader
+                .book(*november)
+                .andReturn()
+                .response.contentAsString,
+        )
+        assertEquals(
+            declared,
+            c.reader
+                .book(*october)
+                .andReturn()
+                .response.contentAsString,
+        )
     }
 }

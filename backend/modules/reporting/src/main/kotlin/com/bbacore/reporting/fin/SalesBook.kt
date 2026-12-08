@@ -33,10 +33,23 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 
-@Schema(description = "One DTE of the sales book (UC-SAL-005); a cancelled one has every amount 0")
+@Schema(
+    description =
+        "One row of the sales book (UC-SAL-005): a DTE booked in the month, a cancelled one with every amount 0; or a reversal row, " +
+            "the cancellation in the month of a DTE booked in an earlier one, with every amount negated (slice 13b, provisional a-73)",
+)
 internal data class SalesBookRow(
     val saleId: UUID,
-    val saleDate: LocalDate,
+    @field:Schema(description = "The sale's own date, the DTE's") val saleDate: LocalDate,
+    @field:Schema(
+        description =
+            "The day the row is booked: the sale's entry date (its own date unless it was recorded after its month closed, " +
+                "BR-JRN-018) while that month was open at the certification, else the day it was certified; for a reversal row, " +
+                "the cancellation's date",
+    )
+    val bookedOn: LocalDate,
+    @field:Schema(description = "A reversal row: the cancellation, in this month, of a DTE an earlier month's book declared (BR-JRN-019)")
+    val reversal: Boolean,
     @field:Schema(allowableValues = ["FACT"]) val dteType: String,
     val dteSeries: String,
     val dteNumber: String,
@@ -52,10 +65,15 @@ internal data class SalesBookRow(
     @field:Schema(description = "Cents") val total: Long,
 )
 
-@Schema(description = "The month's summary over every row, the cancelled ones counted apart and not summed")
+@Schema(
+    description =
+        "The month's summary over every row, the cancelled ones counted apart and not summed; a reversal row counted apart and " +
+            "subtracted",
+)
 internal data class SalesBookSummary(
     val validCount: Long,
     val cancelledCount: Long,
+    @field:Schema(description = "The reversal rows: cancellations in the month of DTEs booked in an earlier month") val reversalCount: Long,
     val goodsBase: Long,
     val servicesBase: Long,
     val exempt: Long,
@@ -72,11 +90,11 @@ internal data class SalesBookResponse(
 )
 
 /**
- * UC-SAL-005 (BR-REP-002, BR-INT-001, BR-SAL-011): the month's sales that obtained a DTE (`CERTIFICADO`, `ANULACION_PENDIENTE`,
- * `ANULADO`), in the book's order (the sale date, then the DTE's series and number, then the id), through `sale_book_idx`. A
- * cancelled DTE stays as a row with its amounts at 0; a sale pending certification or rejected has no DTE and is left out. One of
- * the books, so it lives here with them and reads the sales table as the inventory book reads the stock's (backend/CLAUDE.md,
- * "Modules": `reporting` only reads the modules below it).
+ * UC-SAL-005 (BR-REP-002, BR-INT-001, BR-SAL-011): the sales that obtained a DTE (`CERTIFICADO`, `ANULACION_PENDIENTE`,
+ * `ANULADO`) booked in the month, and the reversal rows of those booked earlier and cancelled in it ([BOOK], slice 13b), in the
+ * book's order. A DTE cancelled within its book month stays as a row with its amounts at 0; a sale pending certification or
+ * rejected has no DTE and is left out. One of the books, so it lives here with them and reads the sales table as the inventory
+ * book reads the stock's (backend/CLAUDE.md, "Modules": `reporting` only reads the modules below it).
  */
 @Service
 internal class SalesBookService(
@@ -89,22 +107,28 @@ internal class SalesBookService(
         page: Int,
         size: Int?,
     ): SalesBookResponse {
-        val params =
-            mapOf<String, Any?>("tenant" to TenantContext.require(), "first" to month.atDay(1), "last" to month.atEndOfMonth())
+        val params = params(month)
         val rows =
             jdbc
-                .sql(
-                    "SELECT id, sale_date, fel_series, fel_number, number, receiver_nit, receiver_name, fel_status, vat_exempt, " +
-                        "goods_base, services_base, vat_total, total $FROM ORDER BY sale_date, fel_series, fel_number, id" +
-                        if (size != null) " LIMIT :limit OFFSET :offset" else "",
-                ).params(params + if (size != null) mapOf("limit" to size + 1, "offset" to (page - 1) * size) else emptyMap())
-                .query { rs, _ ->
-                    val cancelled = rs.getString("fel_status") == CANCELLED
+                .sql(rowsSql(paged = size != null))
+                .params(
+                    params +
+                        if (size != null) {
+                            mapOf("limit" to size + 1, "offset" to (page - 1) * size, "window" to (page - 1) * size + size + 1)
+                        } else {
+                            emptyMap()
+                        },
+                ).query { rs, _ ->
+                    val cancelled = rs.getBoolean("cancelled")
+                    val reversal = rs.getBoolean("reversal")
+                    val sign = if (reversal) -1L else 1L
                     val exempt = rs.getBoolean("vat_exempt")
                     val live = !cancelled
                     SalesBookRow(
                         saleId = rs.getObject("id", UUID::class.java),
                         saleDate = rs.getObject("sale_date", LocalDate::class.java),
+                        bookedOn = rs.getObject("booked_on", LocalDate::class.java),
+                        reversal = reversal,
                         dteType = DTE_TYPE,
                         dteSeries = rs.getString("fel_series"),
                         dteNumber = rs.getString("fel_number"),
@@ -112,31 +136,24 @@ internal class SalesBookService(
                         receiverNit = rs.getString("receiver_nit"),
                         receiverName = rs.getString("receiver_name"),
                         cancelled = cancelled,
-                        goodsBase = if (live && !exempt) rs.getLong("goods_base") else 0,
-                        servicesBase = if (live && !exempt) rs.getLong("services_base") else 0,
-                        exempt = if (live && exempt) rs.getLong("total") else 0,
+                        goodsBase = if (live && !exempt) sign * rs.getLong("goods_base") else 0,
+                        servicesBase = if (live && !exempt) sign * rs.getLong("services_base") else 0,
+                        exempt = if (live && exempt) sign * rs.getLong("total") else 0,
                         exports = 0,
-                        vat = if (live) rs.getLong("vat_total") else 0,
-                        total = if (live) rs.getLong("total") else 0,
+                        vat = if (live) sign * rs.getLong("vat_total") else 0,
+                        total = if (live) sign * rs.getLong("total") else 0,
                     )
                 }.list()
         // The summary aggregated in SQL over the whole month, whatever the page (db/CLAUDE.md, "Queries").
         val summary =
             jdbc
-                .sql(
-                    "SELECT count(*) FILTER (WHERE fel_status <> '$CANCELLED') AS " +
-                        "valid, count(*) FILTER (WHERE fel_status = '$CANCELLED') " +
-                        "AS cancelled, coalesce(sum(goods_base) FILTER (WHERE fel_status <> '$CANCELLED' AND NOT vat_exempt), 0)::bigint " +
-                        "AS goods, coalesce(sum(services_base) FILTER (WHERE fel_status <> '$CANCELLED' AND NOT vat_exempt), 0)::bigint " +
-                        "AS services, coalesce(sum(total) FILTER (WHERE fel_status " +
-                        "<> '$CANCELLED' AND vat_exempt), 0)::bigint AS exempt, " +
-                        "coalesce(sum(vat_total) FILTER (WHERE fel_status <> '$CANCELLED'), 0)::bigint AS vat, " +
-                        "coalesce(sum(total) FILTER (WHERE fel_status <> '$CANCELLED'), 0)::bigint AS total $FROM",
-                ).params(params)
+                .sql(SUMMARY_SQL)
+                .params(params)
                 .query { rs, _ ->
                     SalesBookSummary(
                         validCount = rs.getLong("valid"),
                         cancelledCount = rs.getLong("cancelled"),
+                        reversalCount = rs.getLong("reversals"),
                         goodsBase = rs.getLong("goods"),
                         servicesBase = rs.getLong("services"),
                         exempt = rs.getLong("exempt"),
@@ -156,22 +173,82 @@ internal class SalesBookService(
         limit: Int,
     ): Long =
         jdbc
-            .sql("SELECT count(*) FROM (SELECT 1 $FROM LIMIT :limit) capped")
-            .param("tenant", TenantContext.require())
-            .param("first", month.atDay(1))
-            .param("last", month.atEndOfMonth())
-            .param("limit", limit + 1)
+            .sql("SELECT count(*) FROM (SELECT 1 FROM ($BOOK) k LIMIT :limit) capped")
+            .params(params(month) + mapOf("limit" to limit + 1))
             .query(Long::class.java)
             .single()
 
-    private companion object {
-        const val DTE_TYPE = "FACT"
-        const val CANCELLED = "ANULADO"
+    private fun params(month: YearMonth): Map<String, Any?> =
+        mapOf("tenant" to TenantContext.require(), "first" to month.atDay(1), "last" to month.atEndOfMonth())
 
-        /** The partial index's predicate repeated, so the planner proves sale_book_idx serves it. */
-        const val FROM =
-            "FROM sale WHERE tenant_id = :tenant AND sale_date BETWEEN :first AND :last " +
-                "AND fel_status IN ('CERTIFICADO', 'ANULACION_PENDIENTE', 'ANULADO')"
+    internal companion object {
+        const val DTE_TYPE = "FACT"
+
+        private const val COLUMNS =
+            "s.id, s.sale_date, s.fel_series, s.fel_number, s.number, s.receiver_nit, s.receiver_name, s.vat_exempt, s.goods_base, " +
+                "s.services_base, s.vat_total, s.total"
+
+        /** [BOOK]'s columns, named in every read of it (db/CLAUDE.md, "Queries": no `SELECT *`). */
+        private const val BOOK_COLUMNS =
+            "id, sale_date, fel_series, fel_number, number, receiver_nit, receiver_name, vat_exempt, goods_base, services_base, " +
+                "vat_total, total, booked_on, reversal, cancelled"
+
+        /** Cancelled within its book month (a reversal by the month's end): an "Anulada" row with every amount 0, as before 13b. */
+        private const val CANCELLED =
+            "(s.fel_status = 'ANULADO' AND EXISTS (SELECT 1 FROM journal_entry e JOIN journal_entry r ON r.tenant_id = e.tenant_id " +
+                "AND r.id = e.reversed_by WHERE e.tenant_id = s.tenant_id AND e.id = s.entry_id AND r.entry_date <= :last))"
+
+        /**
+         * The month's rows (slice 13b, provisional until the accountant answers a-73), read only from facts written once, so that a
+         * closed month's book never changes, a reopening of an earlier month included (ADR-0023 amendment 3). 1. The DTEs booked in
+         * the month (`sale.book_date`, written at the certification: the entry's date while its month was open, else the day
+         * certified), through `sale_book_date_idx`. 2. The reversal rows: a DTE booked in an earlier month and cancelled in this one
+         * (BR-JRN-019, ADR-0023 amendment 2), through `journal_entry_reversal_idx`. A sale with no DTE (pending, rejected) has no
+         * `book_date` and is in neither. Within its book month a cancelled DTE is a row at 0, as before. This is branch 1.
+         */
+        private const val BOOKED =
+            "SELECT $COLUMNS, s.book_date AS booked_on, false AS reversal, $CANCELLED AS cancelled FROM sale s " +
+                "WHERE s.tenant_id = :tenant AND s.book_date IS NOT NULL AND s.book_date BETWEEN :first AND :last"
+
+        /** [BOOK]'s second branch: the reversal rows of the month (few). */
+        private const val REVERSALS =
+            "SELECT $COLUMNS, r.entry_date, true, false FROM journal_entry r " +
+                "JOIN sale s ON s.tenant_id = r.tenant_id AND s.entry_id = r.reversal_of " +
+                "WHERE r.tenant_id = :tenant AND r.type = 'RV' AND r.entry_date BETWEEN :first AND :last " +
+                "AND s.tenant_id = :tenant AND s.fel_status = 'ANULADO' AND s.book_date < :first"
+
+        /** The month's rows: [BOOKED], then [REVERSALS] (the KDoc above them). */
+        const val BOOK = "$BOOKED UNION ALL $REVERSALS"
+
+        /**
+         * The book's order: the day booked, then the DTE's series and number, then the id; `sale_book_date_idx`'s, so a page reads
+         * the month's DTEs in index order and only sorts its few reversal rows. A DTE and its reversal row are never in one month
+         * (the reversal row only when the DTE was booked in an earlier one), so no key orders them.
+         */
+        private const val ORDER = "booked_on, fel_series, fel_number, id"
+
+        /** The rows of [BOOK] in the book's order, one page plus one row when [paged] (`:limit`, `:offset`). */
+        fun rowsSql(paged: Boolean): String =
+            if (paged) {
+                // The booked DTEs read in `sale_book_date_idx`'s order up to the page's end (`:window`, offset plus limit), so a
+                // busy month's page never reads, nor tells cancelled, the whole month: measured by ReportPlanTest.
+                "SELECT $BOOK_COLUMNS FROM (($BOOKED ORDER BY s.book_date, s.fel_series, s.fel_number, s.id LIMIT :window) " +
+                    "UNION ALL $REVERSALS) k ORDER BY $ORDER LIMIT :limit OFFSET :offset"
+            } else {
+                "SELECT $BOOK_COLUMNS FROM ($BOOK) k ORDER BY $ORDER"
+            }
+
+        /** The month's summary over [BOOK]: the reversal rows counted apart and subtracted, the cancelled ones counted, not summed. */
+        const val SUMMARY_SQL =
+            "SELECT count(*) FILTER (WHERE NOT cancelled AND NOT reversal) AS valid, count(*) FILTER (WHERE cancelled) AS " +
+                "cancelled, count(*) FILTER (WHERE reversal) AS reversals, " +
+                "coalesce(sum(sign * goods_base) FILTER (WHERE NOT cancelled AND NOT vat_exempt), 0)::bigint AS goods, " +
+                "coalesce(sum(sign * services_base) FILTER (WHERE NOT cancelled AND NOT vat_exempt), 0)::bigint AS services, " +
+                "coalesce(sum(sign * total) FILTER (WHERE NOT cancelled AND vat_exempt), 0)::bigint AS exempt, " +
+                "coalesce(sum(sign * vat_total) FILTER (WHERE NOT cancelled), 0)::bigint AS vat, " +
+                "coalesce(sum(sign * total) FILTER (WHERE NOT cancelled), 0)::bigint AS total " +
+                "FROM (SELECT vat_exempt, goods_base, services_base, vat_total, total, reversal, cancelled, " +
+                "CASE WHEN reversal THEN -1 ELSE 1 END AS sign FROM ($BOOK) k) b"
     }
 }
 
@@ -198,6 +275,8 @@ internal class SalesBookExport(
                 "Serie",
                 "Número",
                 "Interno",
+                "Registrada",
+                "Reversión",
                 "NIT",
                 "Cliente",
                 "Estado",
@@ -215,6 +294,8 @@ internal class SalesBookExport(
                 it.dteSeries,
                 it.dteNumber,
                 it.number,
+                it.bookedOn.toString(),
+                if (it.reversal) "Sí" else "No",
                 it.receiverNit,
                 it.receiverName,
                 if (it.cancelled) "Anulada" else "Vigente",
@@ -234,7 +315,9 @@ internal class SalesBookExport(
             null,
             null,
             null,
-            "${s.validCount} vigentes · ${s.cancelledCount} anuladas",
+            null,
+            null,
+            "${s.validCount} vigentes · ${s.cancelledCount} anuladas · ${s.reversalCount} reversiones",
             null,
             Csv.money(s.goodsBase),
             Csv.money(s.servicesBase),

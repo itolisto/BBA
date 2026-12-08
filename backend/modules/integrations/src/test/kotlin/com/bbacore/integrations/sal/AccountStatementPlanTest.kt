@@ -85,12 +85,12 @@ class AccountStatementPlanTest : SaleTestBase() {
                     """
                     INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id,
                       condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base,
-                      services_base, line_count, status, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, entry_id, created_by,
+                      services_base, line_count, status, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, entry_id, created_by,
                       updated_by)
                     SELECT md5('vd' || n)::uuid, '$t', 'VTA-2026-' || lpad(n::text, 6, '0'), ($customerArray)[1 + n % $CUSTOMERS], '1234567',
                            'Cliente', make_date(2026, 1, 1) + (n % 320), make_date(2026, 1, 1) + (n % 320) + 30,
                            make_date(2026, 1, 1) + (n % 320), '${c.b1}', 'CREDITO', '$receivables', false, 1200, 100000, 0, 100000, 89286,
-                           10714, 0, 89286, 1, 'EMITIDA', 'CERTIFICADO', md5('fel' || n)::uuid, 'SIM', 'N' || n, now(), md5('ve' || n)::uuid,
+                           10714, 0, 89286, 1, 'EMITIDA', 'CERTIFICADO', md5('fel' || n)::uuid, 'SIM', 'N' || n, now(), make_date(2026, 1, 1) + (n % 320), md5('ve' || n)::uuid,
                            '$user', '$user'
                     FROM generate_series(1, $SALES) AS n
                     """.trimIndent(),

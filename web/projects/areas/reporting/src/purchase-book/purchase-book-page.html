@@ -32,6 +32,12 @@
           <dt>{{ 'reporting.purchaseBook.documents' | translate }}</dt>
           <dd data-testid="document-count">{{ formatCount(summary.documentCount) }}</dd>
         </div>
+        @if (summary.reversalCount > 0) {
+          <div>
+            <dt>{{ 'reporting.purchaseBook.reversals' | translate }}</dt>
+            <dd data-testid="reversal-count">{{ formatCount(summary.reversalCount) }}</dd>
+          </div>
+        }
         <div>
           <dt>{{ 'reporting.purchaseBook.vat' | translate }}</dt>
           <dd>{{ formatMoney(summary.vat) }}</dd>
@@ -86,8 +92,19 @@
           </thead>
           <tbody>
             @for (row of book.answer.items; track row.invoiceId) {
-              <tr [attr.data-number]="row.number">
-                <td class="cell-nowrap">{{ formatDate(row.invoiceDate) }}</td>
+              <tr [attr.data-number]="row.number" [attr.data-reversal]="row.reversal">
+                <td class="cell-nowrap">
+                  {{ formatDate(row.invoiceDate) }}
+                  @if (row.reversal) {
+                    <div class="text-caption text-secondary" data-testid="row-reversal">
+                      {{ 'reporting.purchaseBook.reversalRow' | translate: { date: formatDate(row.bookedOn) } }}
+                    </div>
+                  } @else if (row.bookedOn !== row.invoiceDate) {
+                    <div class="text-caption text-secondary" data-testid="row-booked-on">
+                      {{ 'reporting.purchaseBook.bookedOn' | translate: { date: formatDate(row.bookedOn) } }}
+                    </div>
+                  }
+                </td>
                 <td class="mono cell-nowrap" data-testid="row-type">
                   <span aria-hidden="true">{{ row.dteType }}</span>
                   <span class="sr-only">{{ 'reporting.purchaseBook.dteTypes.' + row.dteType | translate }}</span>

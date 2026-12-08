@@ -398,6 +398,23 @@ class ReportPlanTest : AbstractApiTest() {
         val rejectedByIndex =
             plan(busy, "Sales rejected, sequential scans off", PendingService.SALES_REJECTED_SQL, report, "since" to today.minusDays(30))
         withoutSeqScan = false
+        // Slice 13b stage 4: the sales book of the month (UC-SAL-005, ADR-0023 amendment 3), its DTEs by `sale.book_date` and its
+        // reversal rows by `journal_entry_reversal_idx`; the page and the summary.
+        val salesMonth = arrayOf<Pair<String, Any?>>("first" to LocalDate.parse("2026-11-01"), "last" to LocalDate.parse("2026-11-30"))
+        val salesBook =
+            listOf(
+                plan(
+                    busy,
+                    "Sales book, first page of the month",
+                    SalesBookService.rowsSql(paged = true),
+                    report,
+                    *salesMonth,
+                    "limit" to 51,
+                    "offset" to 0,
+                    "window" to 51,
+                ),
+                plan(busy, "Sales book, the month's summary", SalesBookService.SUMMARY_SQL, report, *salesMonth),
+            )
         // The stock at an earlier date, recorded: UC-INV-007's own read, one probe per pair.
         val stockBefore =
             plan(
@@ -444,6 +461,9 @@ class ReportPlanTest : AbstractApiTest() {
             .filter { (title, _) -> title.startsWith("UC-REP-003") || title.endsWith("without the DTE codes") }
             .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
         assertTrue(ms(stockBefore) > 0)
+        salesBook.forEach { text ->
+            assertTrue(text.contains("sale_book_date_idx") && !text.contains("Seq Scan on sale ") && ms(text) < BUDGET_MS, text)
+        }
     }
 
     @Autowired private lateinit var monthly: MonthlyResultsService

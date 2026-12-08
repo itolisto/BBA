@@ -563,19 +563,28 @@ export class ImportPage implements OnInit {
     await this.save();
   }
 
-  protected async save(): Promise<void> {
+  /**
+   * "Sin movimientos" (A5, BR-TRE-009 as revised in slice 13b): the month typed in with no line, the bank showing nothing; the typed
+   * rows on screen are not sent. Only a typed statement may be empty, never one from a file.
+   */
+  protected async saveEmpty(): Promise<void> {
+    await this.save(true);
+  }
+
+  protected async save(empty = false): Promise<void> {
     if (this.saving()) return;
     this.form.markAllAsTouched();
-    this.manual.markAllAsTouched();
+    if (!empty) this.manual.markAllAsTouched();
     const value = this.form.getRawValue();
     const account = this.account();
     const period = this.period();
-    if (!account || !period || this.form.invalid || this.monthProblem() || this.tooMany() || this.tooLarge()) return;
-    const csv = value.source === 'CSV';
+    if (!account || !period || this.form.invalid || this.monthProblem()) return;
+    if (!empty && (this.tooMany() || this.tooLarge())) return;
+    const csv = !empty && value.source === 'CSV';
     if (csv && (!this.file() || !this.formatReady())) return;
-    if (!csv && this.manual.invalid) return;
-    const lines = this.lines();
-    if (lines.length === 0) {
+    if (!csv && !empty && this.manual.invalid) return;
+    const lines = empty ? [] : this.lines();
+    if (!empty && lines.length === 0) {
       this.failure.set({ key: 'treasury.import.noLines', params: {} });
       return;
     }
@@ -603,7 +612,7 @@ export class ImportPage implements OnInit {
       );
       const imported = answer.import?.imported ?? lines.length;
       const skipped = answer.import?.skipped.length ?? 0;
-      this.toast.success(skipped > 0 ? 'treasury.import.doneSkipped' : 'treasury.import.done', {
+      this.toast.success(empty ? 'treasury.import.doneEmpty' : skipped > 0 ? 'treasury.import.doneSkipped' : 'treasury.import.done', {
         count: imported,
         skipped,
         period: periodText(this.translate, period)

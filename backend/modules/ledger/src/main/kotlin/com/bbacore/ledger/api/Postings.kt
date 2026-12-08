@@ -135,13 +135,17 @@ data class PostedEntry(
     val date: LocalDate,
 )
 
-/** An entry's number and state, and its reversal once voided: what a document's page shows of its entry. */
+/**
+ * An entry's number and state, and its reversal once voided: what a document's page shows of its entry; and its [date] (since slice
+ * 13b: the day a sale's DTE is booked when certified, ADR-0023 amendment 3).
+ */
 data class EntryState(
     val id: UUID,
     val number: String,
     val status: String,
     val reversalId: UUID?,
     val reversalNumber: String?,
+    val date: LocalDate,
 )
 
 /**

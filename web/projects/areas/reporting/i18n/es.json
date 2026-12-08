@@ -200,6 +200,9 @@
       "valid": "Vigentes",
       "cancelled": "Anuladas",
       "cancelledRow": "Anulada",
+      "reversals": "Reversiones",
+      "reversalRow": "Anulada el {{date}}: reversión de un mes ya declarado",
+      "bookedOn": "Registrada el {{date}}",
       "footer": "TOTALES · {{valid}} VIGENTES · {{cancelled}} ANULADAS",
       "emptyTitle": "Sin ventas en el período.",
       "emptyBody": "No hay facturas de venta con DTE en este mes; el resumen está en cero."
@@ -222,6 +225,9 @@
       "vat": "IVA",
       "total": "Total",
       "documents": "Documentos",
+      "reversals": "Reversiones",
+      "reversalRow": "Anulada el {{date}}: reversión de un mes ya declarado",
+      "bookedOn": "Registrada el {{date}}",
       "footer": "TOTALES · {{count}} DOCUMENTOS",
       "dteTypes": {
         "FACT": "Factura",

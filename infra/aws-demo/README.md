@@ -37,8 +37,8 @@ To narrow who may reach the web: `-var 'allowed_cidrs=["203.0.113.0/24"]'`.
 ## Deploy and load
 
 ```sh
-infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start
-infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart
+infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start (periods' jobs held)
+infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart (periods' jobs on)
 ```
 
 The deploy builds the jar and the web on your machine, uploads a bundle to the artifacts bucket and runs
@@ -62,6 +62,11 @@ BBA_API=http://<elastic-ip>/api/v1 BBA_WEB_ORIGIN=http://<elastic-ip> python3 -I
 
 It runs once on a fresh database (a second run adds a second story) and only in July to December 2026.
 
+Then deploy once more without `--seed`: it turns the periods' jobs on (the nightly forced close and the warning emails,
+UC-PER-003 A3 and A4). The seeding deploy holds them, so its start does not close the bare seeds' months by force before the
+story posts its history; the story closes the months before the previous one by a person (ADR-0023 amendment 2, point 5, and
+amendment 3).
+
 ## Use it
 
 - The web: `terraform output public_url`. Sign in as the demo users of `docs/demo/manual-demo.md`.
@@ -73,7 +78,7 @@ It runs once on a fresh database (a second run adds a second story) and only in 
 ## Start over / tear down
 
 - Reload the story from scratch: recreate the database (`terraform apply -replace=aws_db_instance.main`, then
-  then `deploy.sh --seed` and `demo-data.py`; the bootstrap and the seeds run again on the empty database).
+  then `deploy.sh --seed`, `demo-data.py` and a plain `deploy.sh`; the bootstrap and the seeds run again on the empty database).
 - Everything: `terraform destroy -var account_id=...` (the buckets are emptied by Terraform).
 
 ## What this deliberately is not

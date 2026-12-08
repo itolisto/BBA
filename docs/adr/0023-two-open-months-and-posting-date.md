@@ -186,19 +186,22 @@ built in stage 2), point 6 as built, provisional until the accountant answers ca
    that month is accepted. Provisional until the accountant answers card a-77 (a tax and accounting question: from which date such
    an asset counts). Tested by TC-AST-004-09 (the asset) and TC-PAY-003-15 (the stock).
 
-## Amendment 2 (Proposed, slice 13b stage 3, 2026-12-08)
+## Amendment 2 (Accepted, the user 2026-12-08; written as Proposed with slice 13b stage 3)
 
-What the forced close needed that the decision and amendment 1 do not say.
+What the forced close needed that the decision and amendment 1 do not say. The user accepted it on 2026-12-08, relayed by the
+coordinator: points 1 to 4 as written (the use case ids, the emails only to users who accepted their invitation, a day missed not
+sent later), with the empty bank statement of a month the bank shows nothing in typed only, never from a file (BR-TRE-009), and
+point 5, the user's own answer.
 
 1. **A cancellation already asked when a forced close shuts the month.** "What resolves after a forced close" names a sale rejected
    by the certifier after the close; it does not name a sale whose cancellation was asked while its month was open and is still
    `ANULACION_PENDIENTE` when the forced close shuts the month (BR-PER-005 holds a person's close, not the forced one). BR-JRN-019
    refuses a sale's void once its month is closed (a-12: a credit note), but that refusal is the request's (`Postings.checkVoid`
-   with `keepDate`, UC-SAL-004 E7), made while the month was open. **Proposed:** when the certifier confirms such a cancellation,
+   with `keepDate`, UC-SAL-004 E7), made while the month was open. **Accepted:** when the certifier confirms such a cancellation,
    the sale's entries are reversed today in the current month, as any document's void across a closed month (BR-JRN-019); its stock
    returns the same day. Built with no production change: the certifier's completion already voids through `Postings.voidFor`
    (`SaleFel`), whose date rule is BR-JRN-019's. Tested by TC-PER-003-26 (with a sale rejected after the close and a cash review
-   confirmed after it, both already decided above). Marked proposed in BR-JRN-019 and UC-SAL-004 E7.
+   confirmed after it, both already decided above). Cited in BR-JRN-019 and UC-SAL-004 E7.
 2. **The use case ids.** **[design]** The forced close and the emails were planned as UC-PER-007 and UC-PER-008. A use case has an
    endpoint (root `CLAUDE.md`, "Contract rules"; `scripts/contract-check.py`), and neither has one: they are written as UC-PER-003's
    alternative flows A3 (the system's close of a period, on the same row, with the same event) and A4 (the warnings), with
@@ -212,3 +215,44 @@ What the forced close needed that the decision and amendment 1 do not say.
    application was down is caught up at its next start; a failure there is logged and never stops the start. Each warning email is
    sent once per company, month and day, kept by a row of `period_close_warning` inserted in the transaction that queues them; a day
    missed is not sent later. The emails go to the active holders of `period.close` who accepted their invitation.
+5. **Where the jobs run (the user, 2026-12-08).** The forced close and the warning emails run in production and on the AWS demo, and
+   are off on the local development stack and the e2e stacks, whose seeds open every month of the year. One setting,
+   `bba.periods.jobs.enabled`, on by default in the shared `application.yml`, so a forgotten setting never turns it off in
+   production; the `dev` profile turns it off (`application-dev.yml`), and the AWS demo, which also runs `dev`, sets it in its own
+   file (`infra/aws-demo/scripts/box-install.sh`). The api tests turn it off (`application-test.yml`) and run one company's pass by
+   hand. The demo data closes the months before the previous one by a person, with every check passing, so the demo never shows a
+   forced close it did not stage (`scripts/demo-data.py`).
+
+## Amendment 3 (Proposed, slice 13b stage 4, 2026-12-08)
+
+What the books and the AWS demo needed that the decision and amendments 1 and 2 do not say.
+
+1. **The books of a closed month never change (the coordinator's decision, 2026-12-08; provisional with Decision 3 until the
+   accountant answers card a-73).** A void across a closed month appears in the month it happens as a reversal row with its amounts
+   negated; the closed month's purchases and sales books stay exactly as declared. **[design]** How it is read, so that nothing
+   after a close can change the closed month's rows or summary:
+   - A document is booked in its entry's month: a late document (BR-JRN-018) is listed in the month it posts, showing its own date
+     and the day it was booked (`bookedOn`). Entries never enter a closed month, so this set is frozen at the close.
+   - A void whose reversal is dated after the document's book month keeps the document there as declared (live, with its amounts)
+     and adds a reversal row in the reversal's month (`reversal: true`). A void within the book month is as before: the purchases
+     book leaves the invoice out; the sales book shows the DTE "Anulada" with every amount 0.
+   - A sale's DTE is booked on `sale.book_date`, written once at its certification by the posting's rule with the periods held
+     shared (`Postings.postingDate`): its entry's date while that month is open, else the day certified (a sale pending at a
+     forced close). The sale's guard checks it against the entry's period. A sale with no DTE (pending, rejected) has none, is in
+     no book, and its reversal adds no row.
+   - Each summary counts the reversal rows apart (`reversalCount`) and subtracts their amounts.
+   - Every fact the books read is written once (an entry's dates, a reversal's date, `book_date`), never a period's live state, so
+     a reopening (BR-PER-009) changes only the reopened month's own book, never a later closed one (the db-reviewer's B1 on a
+     first design that compared the certification with the period's `closed_at`).
+   Built by `PurchasesBookService.BOOK` and `SalesBookService.BOOK`, with two partial indexes (`journal_entry_late_document_idx`,
+   `V20261209100300__rep_books_closed_months`; `sale_book_date_idx`, `V20261209100400__sal_sale_book_date`, a new index on `sale`
+   that UseCase-REP.md sends to the user); tested by TC-REP-001-15 and TC-SAL-005-05 (each closed month's answer compared byte for
+   byte before and after the later events, an earlier month's reopening and close again included). BR-REP-004 revised. The
+   cheaper alternative if a-73 goes that way: book a DTE in its certification's month whenever that is later than its entry's,
+   which needs no column but moves an ordinary sale certified just past an open month's end.
+2. **The AWS demo's seeding deploy holds the periods' jobs.** **[design]** The seeding deploy starts the API before
+   `scripts/demo-data.py` posts the year's history; with the jobs on, the start-up pass would close January to two months back by
+   force on the bare seeds, with the seeded assets' depreciation pending, and the history could no longer post. So `deploy.sh --seed`
+   writes `bba.periods.jobs.enabled: false` into the demo's own file and every later deploy writes `true`; the story closes the old
+   months by a person, every check passing (each month's bank reconciliation and depreciation done first), and a plain deploy
+   after it turns the jobs on (`infra/aws-demo/README.md`). A forgotten step leaves the jobs on, never off.

@@ -152,10 +152,16 @@ internal class SaleFelRecorder(
         val row = checkNotNull(reads.find(saleId, lock = true))
         if (row.felStatus != FelStatus.PENDIENTE) return null
         val now = clock.instant()
+        // Slice 13b (ADR-0023 amendment 3): the day the DTE is booked, written once: the entry's date while its month is open, else
+        // today (a sale pending at a forced close), by the posting's own rule with the periods held shared, so a close waits.
+        val entryDate = checkNotNull(postings.states(listOf(row.entryId))[row.entryId]) { "a sale's entry exists" }.date
+        val bookDate = postings.postingDate(entryDate)
         update(
             row,
-            "fel_status = 'CERTIFICADO', fel_uuid = :uuid, fel_series = :series, fel_number = :felNumber, fel_certified_at = :certifiedAt",
+            "fel_status = 'CERTIFICADO', fel_uuid = :uuid, fel_series = :series, fel_number = :felNumber, " +
+                "fel_certified_at = :certifiedAt, book_date = :bookDate",
             mapOf(
+                "bookDate" to bookDate,
                 "uuid" to authorization.uuid,
                 "series" to authorization.series,
                 "felNumber" to authorization.number,

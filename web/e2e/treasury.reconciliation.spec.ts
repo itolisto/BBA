@@ -87,6 +87,31 @@ test.describe('UC-TRE-009 Import a bank statement', () => {
       await resetStatements(browser);
     }
   });
+
+  test('TC-TRE-009-15 a month with no movement on screen', async ({ page, browser }) => {
+    await resetStatements(browser);
+    await signIn(page, USERS.treasury);
+    try {
+      await openMenuEntry(page, 'bank-reconciliation');
+      await page.getByRole('combobox', { name: 'Cuenta bancaria' }).click();
+      await page.getByRole('option', { name: RECON_BANK }).click();
+      await page.getByTestId('import-statement').click();
+      await expect(page.getByRole('heading', { name: 'Importar estado de cuenta', level: 1 })).toBeVisible();
+      await page.getByRole('combobox', { name: 'Origen de las líneas' }).click();
+      await page.getByRole('option', { name: 'Digitar líneas' }).click();
+      await page.getByLabel('Saldo inicial según el banco').fill('1,000.00');
+      // "Sin movimientos en el mes" (A5): the typed row left blank on screen is not sent; the statement has no line of the bank.
+      await page.getByTestId('import-empty').click();
+
+      await expect(page.getByText(/Estado de cuenta de .* registrado sin movimientos\./)).toBeVisible();
+      await expect(page.getByTestId('statement-status')).toHaveText('Abierto');
+      const lines = page.getByTestId('pending-lines').getByTestId('line');
+      await expect(lines).toHaveCount(1);
+      await expect(lines.first()).toContainText('Saldo inicial');
+    } finally {
+      await resetStatements(browser);
+    }
+  });
 });
 
 test.describe('UC-TRE-010 List bank statements', () => {

@@ -268,7 +268,16 @@
               [label]="'treasury.import.addLine' | translate"
               (clicked)="addLine()"
             />
+            <bba-button
+              variant="text"
+              icon="event"
+              data-testid="import-empty"
+              [label]="'treasury.import.empty' | translate"
+              [loading]="saving()"
+              (clicked)="saveEmpty()"
+            />
           </div>
+          <p class="text-caption text-secondary">{{ 'treasury.import.emptyHint' | translate }}</p>
           <p class="summary" aria-live="polite">
             {{ 'treasury.import.summary' | translate: { count: count(totals().count), total: money(totals().total) } }}
           </p>

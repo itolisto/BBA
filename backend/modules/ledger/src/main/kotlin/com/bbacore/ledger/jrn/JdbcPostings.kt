@@ -75,7 +75,7 @@ internal class JdbcPostings(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT e.id, e.number, e.status, r.id AS reversal_id, r.number AS reversal_number FROM journal_entry e " +
+                "SELECT e.id, e.number, e.status, e.entry_date, r.id AS reversal_id, r.number AS reversal_number FROM journal_entry e " +
                     "LEFT JOIN journal_entry r ON r.tenant_id = e.tenant_id AND r.id = e.reversed_by " +
                     "WHERE e.tenant_id = :tenant AND e.id = ANY(:ids) ORDER BY e.id",
             ).param("tenant", TenantContext.require())
@@ -87,6 +87,7 @@ internal class JdbcPostings(
                     rs.getString("status"),
                     rs.getObject("reversal_id", UUID::class.java),
                     rs.getString("reversal_number"),
+                    rs.getObject("entry_date", LocalDate::class.java),
                 )
             }.list()
             .associateBy { it.id }

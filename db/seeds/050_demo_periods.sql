@@ -2,6 +2,9 @@
 
 -- The 2026 fiscal year, opened in the three demo tenants: twelve open months each (UC-PER-002), so the demo can post a journal
 -- entry without opening the year first. Idempotent. RLS is forced, so each tenant is bound before its rows are written.
+-- The seeds close no month: the e2e specs start from twelve open months. The demo story (scripts/demo-data.py, section 9b) closes
+-- January to two months back by a person after it posts (slice 13b; ADR-0023 amendment 2, point 5), so the periods' nightly pass,
+-- on in the AWS demo, finds nothing to close by force.
 
 BEGIN;
 

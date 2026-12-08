@@ -10353,8 +10353,13 @@
         "type" : "object"
       },
       "PurchasesBookRow" : {
-        "description" : "One live supplier invoice of the purchases book (UC-REP-001, BR-REP-004). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
+        "description" : "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
         "properties" : {
+          "bookedOn" : {
+            "description" : "The day the row is booked: the invoice's entry date, its own date unless it was recorded after its month closed (BR-JRN-018); for a reversal row, its void's date",
+            "format" : "date",
+            "type" : "string"
+          },
           "dteNumber" : {
             "type" : "string"
           },
@@ -10380,6 +10385,7 @@
             "type" : "integer"
           },
           "invoiceDate" : {
+            "description" : "The invoice's own date, the DTE's",
             "format" : "date",
             "type" : "string"
           },
@@ -10395,6 +10401,10 @@
           "number" : {
             "description" : "The internal CMP number",
             "type" : "string"
+          },
+          "reversal" : {
+            "description" : "A reversal row: the void, in this month, of an invoice an earlier month's book declared (BR-JRN-019)",
+            "type" : "boolean"
           },
           "servicesBase" : {
             "description" : "Cents: the bases of the GASTO lines; 0 without IVA credit",
@@ -10428,13 +10438,14 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
+        "required" : [ "bookedOn", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "reversal", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
         "type" : "object"
       },
       "PurchasesBookSummary" : {
-        "description" : "The month's summary over every row, whatever the page (BR-REP-002)",
+        "description" : "The month's summary over every row, whatever the page (BR-REP-002); a reversal row subtracts its amounts",
         "properties" : {
           "documentCount" : {
+            "description" : "The invoices booked in the month",
             "format" : "int64",
             "type" : "integer"
           },
@@ -10447,6 +10458,11 @@
             "type" : "integer"
           },
           "noCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reversalCount" : {
+            "description" : "The reversal rows: voids in the month of invoices booked in an earlier month",
             "format" : "int64",
             "type" : "integer"
           },
@@ -10467,7 +10483,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "noCredit", "servicesBase", "smallTaxpayer", "total", "vat" ],
+        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "noCredit", "reversalCount", "servicesBase", "smallTaxpayer", "total", "vat" ],
         "type" : "object"
       },
       "QuoteCustomerRef" : {
@@ -12906,8 +12922,13 @@
         "type" : "object"
       },
       "SalesBookRow" : {
-        "description" : "One DTE of the sales book (UC-SAL-005); a cancelled one has every amount 0",
+        "description" : "One row of the sales book (UC-SAL-005): a DTE booked in the month, a cancelled one with every amount 0; or a reversal row, the cancellation in the month of a DTE booked in an earlier one, with every amount negated (slice 13b, provisional a-73)",
         "properties" : {
+          "bookedOn" : {
+            "description" : "The day the row is booked: the sale's entry date (its own date unless it was recorded after its month closed, BR-JRN-018) while that month was open at the certification, else the day it was certified; for a reversal row, the cancellation's date",
+            "format" : "date",
+            "type" : "string"
+          },
           "cancelled" : {
             "type" : "boolean"
           },
@@ -12946,7 +12967,12 @@
           "receiverNit" : {
             "type" : "string"
           },
+          "reversal" : {
+            "description" : "A reversal row: the cancellation, in this month, of a DTE an earlier month's book declared (BR-JRN-019)",
+            "type" : "boolean"
+          },
           "saleDate" : {
+            "description" : "The sale's own date, the DTE's",
             "format" : "date",
             "type" : "string"
           },
@@ -12970,11 +12996,11 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cancelled", "dteNumber", "dteSeries", "dteType", "exempt", "exports", "goodsBase", "number", "receiverName", "receiverNit", "saleDate", "saleId", "servicesBase", "total", "vat" ],
+        "required" : [ "bookedOn", "cancelled", "dteNumber", "dteSeries", "dteType", "exempt", "exports", "goodsBase", "number", "receiverName", "receiverNit", "reversal", "saleDate", "saleId", "servicesBase", "total", "vat" ],
         "type" : "object"
       },
       "SalesBookSummary" : {
-        "description" : "The month's summary over every row, the cancelled ones counted apart and not summed",
+        "description" : "The month's summary over every row, the cancelled ones counted apart and not summed; a reversal row counted apart and subtracted",
         "properties" : {
           "cancelledCount" : {
             "format" : "int64",
@@ -12989,6 +13015,11 @@
             "type" : "integer"
           },
           "goodsBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reversalCount" : {
+            "description" : "The reversal rows: cancellations in the month of DTEs booked in an earlier month",
             "format" : "int64",
             "type" : "integer"
           },
@@ -13009,7 +13040,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cancelledCount", "exempt", "exports", "goodsBase", "servicesBase", "total", "validCount", "vat" ],
+        "required" : [ "cancelledCount", "exempt", "exports", "goodsBase", "reversalCount", "servicesBase", "total", "validCount", "vat" ],
         "type" : "object"
       },
       "SalesSection" : {

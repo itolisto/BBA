@@ -167,7 +167,7 @@ export class SalesBookPage implements OnInit {
         (pages) =>
           pagesAgree(
             pages.map((answer) => ({ ids: answer.items.map((row) => row.saleId), summary: answer.summary })),
-            (summary) => summary.validCount + summary.cancelledCount
+            (summary) => summary.validCount + summary.cancelledCount + summary.reversalCount
           ),
         PRINT_MAX_ROWS
       );

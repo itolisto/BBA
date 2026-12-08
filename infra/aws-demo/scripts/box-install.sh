@@ -95,6 +95,12 @@ else
 fi
 
 echo "== 4. configuration"
+# The periods' jobs (the forced close and the warning emails, UC-PER-003 A3, A4; ADR-0023 amendment 2, point 5) run on the demo, as
+# in production. Only the seeding deploy holds them: its API starts before scripts/demo-data.py posts the year's history, and the
+# start-up pass would close January to two months back by force on the bare seeds. The story closes those months by a person; the
+# next plain deploy turns the jobs on. Any deploy without --seed writes true, so a forgotten step never leaves them off.
+PERIOD_JOBS=true
+if [ "$SEED" = "--seed" ]; then PERIOD_JOBS=false; fi
 if [ ! -f /etc/bba/jwt.pem ]; then
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /etc/bba/jwt.pem
 fi
@@ -129,6 +135,9 @@ bba:
   mail:
     from: "BBA CORE <no-reply@bba.demo>"
     web-base-url: http://$PUBLIC_IP
+  periods:
+    jobs:
+      enabled: $PERIOD_JOBS
   fel:
     simulated:
       store: /var/lib/bba/fel/dtes.log
