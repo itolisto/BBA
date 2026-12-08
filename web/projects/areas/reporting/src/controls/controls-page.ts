@@ -81,6 +81,10 @@ export class ControlsPage {
   protected readonly periodsLink = periodsLink;
   protected readonly date = formatDate;
   protected readonly instant = formatInstant;
+  /** The last day an approved reopening keeps a month open: the day before `reopenUntil`, the start of the 8th day (BR-PER-009). */
+  protected lastDay(reopenUntil: string): string {
+    return formatInstant(new Date(Date.parse(reopenUntil) - 1).toISOString()).slice(0, 10);
+  }
 
   constructor() {
     void this.reload();

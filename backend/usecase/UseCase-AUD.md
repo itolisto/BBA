@@ -170,7 +170,7 @@ The costliest shape is a filter that matches nothing behind a large index: it re
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-AUD-001-01 | Read the log on screen | The administrator closed and reopened a period | Open "Bitácora", pick "Crítico" | The two period events, newest first, with the administrator's name and "Crítico" | The filter is in the address bar; clearing it shows the other events | e2e |
+| TC-AUD-001-01 | Read the log on screen | The administrator closed a period and asked its reopening, the finance manager approved it (slice 13a) | Open "Bitácora", pick "Crítico" | The three period events, newest first: the approval with the finance manager's name, the request and the close with the administrator's, and "Crítico" | The filter is in the address bar; clearing it shows the other events | e2e |
 | TC-AUD-001-02 | Default order and a tie | Events at three times, two of them at the same instant | `GET /audit-events` | `200` | Time descending, then id descending; `actor.name` of each user; null for the system | api |
 | TC-AUD-001-03 | Pages by cursor | 120 events | `size=50` three times following `nextCursor` | 50, 50, 20 | No event repeated or skipped; `hasNext` false on the last; a cursor sent with another filter gives `400 CURSOR_INVALID` | api |
 | TC-AUD-001-04 | Filters | Events of two users, three severities, several actions and records | Each filter alone, `severity=WARNING&severity=CRITICAL`, and two combined | Only the matching events | `dateFrom`/`dateTo` cut at midnight in Guatemala, not UTC | api |

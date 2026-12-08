@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
 import type { PeriodResponse } from '@bba/api';
 import { PerApi } from '@bba/api/per';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
-  BannerComponent,
   ButtonComponent,
   ConfirmDialogService,
   EmptyStateComponent,
@@ -17,10 +17,13 @@ import {
   formatDate,
   formatInstant,
   todayInGuatemala,
-  TableComponent
+  TableComponent,
+  dialogSize
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { PeriodChecksDialogComponent, type PeriodChecksDialogData } from './period-checks-dialog';
+import { canDecide, lastOpenDay, reopenLastDay } from './period-checks';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; periods: PeriodResponse[] };
 
@@ -28,8 +31,10 @@ const MINIMUM_YEAR = 2000;
 const MOTIVE_LENGTH = 500;
 
 /**
- * The accounting periods of one fiscal year (UC-PER-001..004): the twelve months with their state, and for those who may, the
- * actions to open the year, close a month and reopen it with a motive. The year is in the URL (`?anio=2026`).
+ * The accounting periods of one fiscal year (UC-PER-001..006, UC-PER-009): the twelve months with their state (`FUTURE` "Por abrir",
+ * open, closed, since slice 13a reopened until a day, closed by the system or with pending items, a reopening requested), and for
+ * those who may, the actions: open the year, see a month's checks, close it through them, request its reopening with a reason, and
+ * approve or reject another person's request. The year is in the URL (`?anio=2026`).
  */
 @Component({
   selector: 'bba-periods-page',
@@ -41,8 +46,6 @@ const MOTIVE_LENGTH = 500;
     ErrorStateComponent,
     EmptyStateComponent,
     StatusTagComponent,
-    BannerComponent,
-    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -56,6 +59,7 @@ export class PeriodsPage implements OnInit {
   private readonly api = inject(PerApi);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly dialog = inject(MatDialog);
   private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
 
@@ -66,12 +70,6 @@ export class PeriodsPage implements OnInit {
   // One key per dialog: a retry of the same request is the same attempt (UC-PER-004, idempotent).
   private readonly reopenKey = new IdempotencyKey();
   private generation = 0;
-  /**
-   * UC-PER-003 E7 with `holder` `CASH_SESSION` (the 7d fix round): cash closes of the period wait for review; said under the header
-   * after the dialog, with a link to them for who reads every session.
-   */
-  protected readonly held = signal<{ count: number } | null>(null);
-  protected readonly canCash = this.session.can('cash.read');
 
   protected readonly year = computed(() => {
     const parsed = Number(this.anio());
@@ -123,29 +121,77 @@ export class PeriodsPage implements OnInit {
     }
   }
 
+  /**
+   * The close (UC-PER-003) and "Verificaciones" (UC-PER-006) share one dialog: it lists the month's checks, each failing one with a
+   * link to its list (since slice 13a, in place of the 7d banner of the cash closes in review), and in `close` mode closes the month.
+   */
   protected close(period: PeriodResponse): void {
-    this.held.set(null);
+    this.openChecks(period, 'close');
+  }
+
+  protected showChecks(period: PeriodResponse): void {
+    this.openChecks(period, 'view');
+  }
+
+  private openChecks(period: PeriodResponse, mode: PeriodChecksDialogData['mode']): void {
+    this.dialog
+      .open<PeriodChecksDialogComponent, PeriodChecksDialogData, boolean>(PeriodChecksDialogComponent, {
+        ...dialogSize('md'),
+        data: { period, mode }
+      })
+      .afterClosed()
+      .subscribe((done) => {
+        if (mode === 'close') this.afterChange(!!done, 'ledger.periods.closed', period);
+      });
+  }
+
+  /** UC-PER-005: another holder of `period.reopen` approves the request; the month opens through its 7th day. */
+  protected approve(period: PeriodResponse): void {
+    const pending = period.pendingReopen;
+    if (!pending) return;
     this.confirm
       .confirm({
-        title: 'ledger.periods.closeTitle',
-        message: 'ledger.periods.closeMessage',
-        params: { period: this.periodName(period) },
+        title: 'ledger.periods.approveTitle',
+        message: 'ledger.periods.approveMessage',
+        warning: 'ledger.periods.approveWarning',
+        params: { period: this.periodName(period), reason: pending.reason, until: formatDate(reopenLastDay(todayInGuatemala())) },
         tone: 'warn',
-        confirmLabel: 'ledger.periods.close',
-        icon: 'lock',
-        action: async () => {
-          try {
-            return await firstValueFrom(this.api.closePeriod({ path: { id: period.id } }));
-          } catch (error) {
-            const failure = toApiError(error);
-            if (failure.code === 'PER_DOCUMENTS_PENDING' && failure.params['holder'] === 'CASH_SESSION') {
-              this.held.set({ count: Number(failure.params['count'] ?? 0) });
-            }
-            throw error;
-          }
-        }
+        confirmLabel: 'ledger.periods.approve',
+        icon: 'lock_open',
+        action: () =>
+          firstValueFrom(this.api.approvePeriodReopen({ path: { id: pending.id }, header: { 'If-Match': `"${pending.version}"` } }))
       })
-      .subscribe((done) => this.afterChange(done, 'ledger.periods.closed', period));
+      .subscribe((done) => this.afterChange(done, 'ledger.periods.approved', period));
+  }
+
+  /** UC-PER-009: another holder of `period.reopen` rejects the request with a reason; the month stays closed. */
+  protected reject(period: PeriodResponse): void {
+    const pending = period.pendingReopen;
+    if (!pending) return;
+    this.confirm
+      .confirm({
+        title: 'ledger.periods.rejectTitle',
+        message: 'ledger.periods.rejectMessage',
+        params: { period: this.periodName(period), reason: pending.reason },
+        tone: 'warn',
+        confirmLabel: 'ledger.periods.reject',
+        icon: 'block',
+        reason: { label: 'ledger.periods.motive', maxLength: MOTIVE_LENGTH },
+        action: (reason) =>
+          firstValueFrom(
+            this.api.rejectPeriodReopen({ path: { id: pending.id }, header: { 'If-Match': `"${pending.version}"` } }, { reason })
+          )
+      })
+      .subscribe((done) => this.afterChange(done, 'ledger.periods.rejected', period));
+  }
+
+  /** Whether the signed-in person may decide [period]'s request: a holder of `period.reopen` who did not ask (BR-APR-002). */
+  protected decides(period: PeriodResponse): boolean {
+    return this.session.can('period.reopen') && canDecide(period, this.session.me()?.user.id);
+  }
+
+  protected openUntil(period: PeriodResponse): string | null {
+    return period.reopenUntil ? formatDate(lastOpenDay(period.reopenUntil)) : null;
   }
 
   protected reopen(period: PeriodResponse): void {
@@ -172,6 +218,11 @@ export class PeriodsPage implements OnInit {
     if (done) this.toast.success(notice, { period: this.periodName(period) });
     // A refusal (stale version, already closed) leaves the dialog open with its code; closing it by cancel still re-reads, cheaply.
     void this.reload();
+  }
+
+  /** The tone table of components.md: open success, closed neutral, `FUTURE` info. */
+  protected stateTone(status: PeriodResponse['status']): 'success' | 'neutral' | 'info' {
+    return status === 'OPEN' ? 'success' : status === 'FUTURE' ? 'info' : 'neutral';
   }
 
   protected periodName(period: PeriodResponse): string {

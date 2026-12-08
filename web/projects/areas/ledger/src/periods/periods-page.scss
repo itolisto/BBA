@@ -8,3 +8,9 @@
   text-align: center;
   font-weight: var(--font-weight-semibold);
 }
+.note {
+  margin-top: var(--space-1);
+}
+.note .text-secondary {
+  margin-left: var(--space-2);
+}

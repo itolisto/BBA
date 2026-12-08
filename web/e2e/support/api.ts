@@ -1,4 +1,5 @@
 import { type Page } from '@playwright/test';
+import { USERS, signIn } from './session';
 import { WEB_URL } from './stack';
 
 /** Account fields the specs read. */
@@ -48,9 +49,12 @@ export interface PeriodJson {
   id: string;
   year: number;
   month: number;
-  status: 'OPEN' | 'CLOSED';
+  status: 'FUTURE' | 'OPEN' | 'CLOSED';
   entryCount: number;
   version: number;
+  /** A reopening waiting for another person's decision (UC-PER-004, slice 13a). */
+  pendingReopen: { id: string; reason: string; requestedBy: string; version: number } | null;
+  reopenUntil: string | null;
 }
 
 /** The headers of a write from the app: the XSRF token of the context's cookie and the app's Origin. */
@@ -69,21 +73,56 @@ export async function periodsOf(page: Page, year: number): Promise<PeriodJson[]>
 /**
  * Puts a month in the wanted state through the API, so a spec starts from a known state and leaves the seeded one behind. Entries and
  * opened years cannot be deleted, so specs find what they made by a unique concept and use months nobody else posts into.
+ *
+ * Since slice 13a a close passes the month's checks (UC-PER-006: the month must hold no pending sale, cash close or session, no
+ * bank account without its closed reconciliation, no waiting supplier invoice, no balance difference), and a reopening is a request
+ * the page's user sends (`period.reopen`) and another person approves: the finance manager (`FIN_GER`), signed in in a context of
+ * its own (UC-PER-004, UC-PER-005). A request already pending is approved as it is.
  */
 export async function setPeriod(page: Page, year: number, month: number, status: 'OPEN' | 'CLOSED'): Promise<void> {
   const period = (await periodsOf(page, year)).find((item) => item.month === month);
   if (!period) throw new Error(`period ${year}-${month} does not exist`);
   if (period.status === status) return;
-  const answer =
-    status === 'CLOSED'
-      ? await page.request.post(`/api/v1/periods/${period.id}/close`, {
-          headers: await headers(page, { 'If-Match': `"${period.version}"` })
-        })
-      : await page.request.post(`/api/v1/periods/${period.id}/reopen`, {
-          data: { motive: 'e2e: restore' },
-          headers: await headers(page, { 'If-Match': `"${period.version}"` })
-        });
-  if (!answer.ok()) throw new Error(`setting ${year}-${month} to ${status} answered ${answer.status()}`);
+  if (status === 'CLOSED') {
+    const answer = await page.request.post(`/api/v1/periods/${period.id}/close`, {
+      headers: await headers(page, { 'If-Match': `"${period.version}"` })
+    });
+    if (!answer.ok()) throw new Error(`closing ${year}-${month} answered ${answer.status()}: ${await answer.text()}`);
+    return;
+  }
+  const pending = period.pendingReopen ?? (await requestReopen(page, period, 'e2e: restore'));
+  await decideReopen(page, pending, 'approve');
+}
+
+/** UC-PER-004: the page's user asks to reopen [period]; answers the pending request. */
+export async function requestReopen(page: Page, period: PeriodJson, reason: string): Promise<{ id: string; version: number }> {
+  const answer = await page.request.post(`/api/v1/periods/${period.id}/reopen-requests`, {
+    data: { reason },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok()) throw new Error(`requesting ${period.year}-${period.month} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as { id: string; version: number };
+}
+
+/**
+ * UC-PER-005 or UC-PER-009 by another person: the finance manager, in a browser context of its own so the page's session is left
+ * alone. A rejection gives a fixed reason.
+ */
+export async function decideReopen(page: Page, request: { id: string; version: number }, decision: 'approve' | 'reject'): Promise<void> {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('no browser to sign the approver in');
+  const context = await browser.newContext({ baseURL: WEB_URL, locale: 'es-GT' });
+  try {
+    const other = await context.newPage();
+    await signIn(other, USERS.finance);
+    const answer = await other.request.post(`/api/v1/period-reopen-requests/${request.id}/${decision}`, {
+      ...(decision === 'reject' ? { data: { reason: 'e2e: restore' } } : {}),
+      headers: await headers(other, { 'If-Match': `"${request.version}"` })
+    });
+    if (!answer.ok()) throw new Error(`${decision} of ${request.id} answered ${answer.status()}: ${await answer.text()}`);
+  } finally {
+    await context.close();
+  }
 }
 
 /** A journal entry as the specs read it. */

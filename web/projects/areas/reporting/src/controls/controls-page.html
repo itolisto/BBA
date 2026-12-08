@@ -42,7 +42,7 @@
                       <th scope="row" class="month">{{ monthName(period.month) }}</th>
                       <td>
                         <bba-status-tag
-                          [tone]="period.status === 'OPEN' ? 'success' : 'neutral'"
+                          [tone]="period.status === 'OPEN' ? 'success' : period.status === 'FUTURE' ? 'info' : 'neutral'"
                           [label]="'reporting.controls.periodStatus.' + period.status | translate"
                         />
                       </td>
@@ -52,6 +52,18 @@
                             'reporting.controls.closedOn'
                               | translate: { date: period.closedAt ? instant(period.closedAt).slice(0, 10) : '—' }
                           }}
+                          @if (period.forced) {
+                            <div class="text-caption" data-testid="forced">{{ 'reporting.controls.forced' | translate }}</div>
+                          }
+                          @if (period.closedWithPending) {
+                            <a class="link" data-testid="with-pending" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
+                              'reporting.controls.withPending' | translate
+                            }}</a>
+                          }
+                        } @else if (period.reopenUntil) {
+                          <span data-testid="reopen-until">{{
+                            'reporting.controls.reopenUntil' | translate: { date: lastDay(period.reopenUntil) }
+                          }}</span>
                         } @else if (period.holds; as holds) {
                           <a class="link" data-testid="holds" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
                             'reporting.controls.holds.' + plural(holds) | translate: { count: count(holds) }

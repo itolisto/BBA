@@ -8,11 +8,13 @@ import { openMenuEntry } from './support/menu';
 
 test('TC-AUD-001-01 read the log on screen', async ({ page }) => {
   await signIn(page, USERS.admin);
-  // A month of the seeded year that no spec posts into: closed and reopened, so two CRITICAL events exist now.
+  // A month of the seeded year that no spec posts into: closed and reopened, so three CRITICAL events exist now: the close and the
+  // reopening's request by the administrator, then its approval by the finance manager (UC-PER-004, UC-PER-005 since slice 13a).
   const year = 2026;
   const periods = await periodsOf(page, year);
   const month = 2;
-  const original = periods.find((period) => period.month === month)!.status;
+  // February of the seeded year is past, never FUTURE.
+  const original = periods.find((period) => period.month === month)!.status as 'OPEN' | 'CLOSED';
   try {
     await setPeriod(page, year, month, 'CLOSED');
     await setPeriod(page, year, month, 'OPEN');
@@ -22,8 +24,10 @@ test('TC-AUD-001-01 read the log on screen', async ({ page }) => {
     await expect(page).toHaveURL(/severidad=CRITICAL/);
     const rows = page.getByTestId('audit-log').locator('tbody tr');
     await expect(rows.nth(0)).toHaveAttribute('data-action', 'period.reopen');
-    await expect(rows.nth(1)).toHaveAttribute('data-action', 'period.close');
-    await expect(rows.nth(0)).toContainText('Administrador');
+    await expect(rows.nth(1)).toHaveAttribute('data-action', 'period.reopen_request');
+    await expect(rows.nth(2)).toHaveAttribute('data-action', 'period.close');
+    await expect(rows.nth(0)).toContainText('Finanzas Demo');
+    await expect(rows.nth(1)).toContainText('Administrador');
     await expect(rows.nth(0)).toContainText('Crítico');
     await page.getByTestId('clear-filters').click();
     await expect(page).not.toHaveURL(/severidad=/);

@@ -12,21 +12,6 @@
   </div>
 </bba-page-header>
 
-@if (held(); as h) {
-  <bba-banner tone="warning" data-testid="period-cash-held">
-    {{ 'ledger.periods.cashHeld' | translate: { count: h.count } }}
-    @if (canCash) {
-      <a
-        action
-        class="link"
-        data-testid="period-cash-held-link"
-        routerLink="/ventas/caja/sesiones"
-        [queryParams]="{ estado: 'EN_REVISION' }"
-        >{{ 'ledger.periods.cashHeldLink' | translate }}</a
-      >
-    }
-  </bba-banner>
-}
 @switch (load().state) {
   @case ('loading') {
     <bba-spinner [label]="'ledger.periods.loading' | translate" />
@@ -76,14 +61,49 @@
               <td class="cell-nowrap hide-xs">{{ formatDate(period.startsOn) }}</td>
               <td class="cell-nowrap hide-xs">{{ formatDate(period.endsOn) }}</td>
               <td class="num hide-xs" data-testid="entry-count">{{ formatCount(period.entryCount) }}</td>
-              <td>
-                <bba-status-tag
-                  [tone]="period.status === 'OPEN' ? 'success' : 'neutral'"
-                  [label]="'ledger.periods.state.' + period.status | translate"
-                />
+              <td data-testid="period-state">
+                <bba-status-tag [tone]="stateTone(period.status)" [label]="'ledger.periods.state.' + period.status | translate" />
+                @if (openUntil(period); as until) {
+                  <div class="note text-caption" data-testid="reopen-until">
+                    {{ 'ledger.periods.reopenUntil' | translate: { date: until } }}
+                  </div>
+                }
+                @if (period.forced) {
+                  <div class="note text-caption" data-testid="forced">{{ 'ledger.periods.forced' | translate }}</div>
+                }
+                @if (period.closedWithPending) {
+                  <div class="note" data-testid="with-pending">
+                    <bba-status-tag tone="warning" [label]="'ledger.periods.withPending' | translate" />
+                  </div>
+                }
+                @if (period.pendingReopen; as pending) {
+                  <div class="note" data-testid="reopen-pending">
+                    <bba-status-tag tone="warning" [label]="'ledger.periods.reopenPending' | translate" />
+                    <span class="text-secondary">{{ pending.reason }}</span>
+                  </div>
+                }
+                @if (period.checks; as checks) {
+                  @if (checks.blocking > 0) {
+                    <div class="note text-caption" data-testid="checks-failing">
+                      {{
+                        'ledger.periods.checksFailing.' + (checks.blocking === 1 ? 'one' : 'other') | translate: { count: checks.blocking }
+                      }}
+                    </div>
+                  }
+                }
               </td>
               <td class="cell-nowrap text-secondary hide-xs">{{ period.closedAt ? formatInstant(period.closedAt) : '—' }}</td>
               <td class="actions">
+                @if (period.status === 'OPEN') {
+                  <bba-button
+                    variant="text"
+                    size="sm"
+                    icon="fact_check"
+                    [label]="'ledger.periods.checksShort' | translate"
+                    [ariaLabel]="'ledger.periods.checks.titleShort' | translate"
+                    (clicked)="showChecks(period)"
+                  />
+                }
                 @if (period.status === 'OPEN' && session.can('period.close')) {
                   <bba-button
                     variant="text"
@@ -102,6 +122,25 @@
                     [label]="'ledger.periods.reopenShort' | translate"
                     [ariaLabel]="'ledger.periods.reopen' | translate"
                     (clicked)="reopen(period)"
+                  />
+                }
+                @if (period.status === 'CLOSED' && decides(period)) {
+                  <bba-button
+                    variant="text"
+                    size="sm"
+                    icon="lock_open"
+                    [label]="'ledger.periods.approveShort' | translate"
+                    [ariaLabel]="'ledger.periods.approve' | translate"
+                    (clicked)="approve(period)"
+                  />
+                  <bba-button
+                    variant="text"
+                    size="sm"
+                    tone="warn"
+                    icon="block"
+                    [label]="'ledger.periods.rejectShort' | translate"
+                    [ariaLabel]="'ledger.periods.rejectLabel' | translate"
+                    (clicked)="reject(period)"
                   />
                 }
               </td>

@@ -194,9 +194,7 @@
     "periods": {
       "actions": "Acciones",
       "close": "Cerrar período",
-      "cashHeld": "Hay {{count}} cierre(s) de caja pendientes de revisión en el período: confírmelos o rechácelos antes de cerrar.",
-      "cashHeldLink": "Ver los cierres pendientes",
-      "closeMessage": "Mientras esté cerrado no se podrán contabilizar ni anular partidas de este mes. Se puede reabrir con un motivo.",
+      "closeMessage": "Mientras esté cerrado no se podrán contabilizar ni anular partidas de este mes. Se puede reabrir por solicitud aprobada por otra persona.",
       "closeShort": "Cerrar",
       "closeTitle": "¿Cerrar el período {{period}}?",
       "closed": "Se cerró el período {{period}}.",
@@ -216,7 +214,6 @@
       "reopenMessage": "Otra persona con permiso de reabrir debe aprobar la solicitud. El motivo queda en la bitácora.",
       "reopenShort": "Reabrir",
       "reopenTitle": "¿Solicitar la reapertura del período {{period}}?",
-      "reopened": "Se reabrió el período {{period}}.",
       "state": {
         "OPEN": "Abierto",
         "CLOSED": "Cerrado",
@@ -226,7 +223,52 @@
       "subtitle": "Los meses del ejercicio fiscal y su estado",
       "title": "Períodos contables",
       "to": "Hasta",
-      "reopenRequested": "Se envió la solicitud de reapertura del período {{period}}: otra persona con permiso de reabrir debe aprobarla."
+      "reopenRequested": "Se envió la solicitud de reapertura del período {{period}}: otra persona con permiso de reabrir debe aprobarla.",
+      "cancel": "Cancelar",
+      "reopenUntil": "Reabierto hasta el {{date}}",
+      "forced": "Cerrado por el sistema",
+      "withPending": "Con pendientes",
+      "reopenPending": "Reapertura solicitada",
+      "checksFailing": {
+        "one": "1 verificación pendiente",
+        "other": "{{count}} verificaciones pendientes"
+      },
+      "checksShort": "Verificaciones",
+      "approve": "Aprobar reapertura",
+      "approveShort": "Aprobar",
+      "approveTitle": "¿Aprobar la reapertura del período {{period}}?",
+      "approveMessage": "Motivo de la solicitud: «{{reason}}».",
+      "approveWarning": "El mes quedará abierto hasta el {{until}}, salvo que se cierre antes. Queda en la bitácora.",
+      "approved": "Se aprobó la reapertura del período {{period}}.",
+      "reject": "Rechazar",
+      "rejectShort": "Rechazar",
+      "rejectLabel": "Rechazar la reapertura",
+      "rejectTitle": "¿Rechazar la reapertura del período {{period}}?",
+      "rejectMessage": "Motivo de la solicitud: «{{reason}}». El mes sigue cerrado.",
+      "rejected": "Se rechazó la reapertura del período {{period}}.",
+      "checks": {
+        "title": "Verificaciones del período {{period}}",
+        "titleShort": "Ver las verificaciones del período",
+        "loading": "Cargando verificaciones…",
+        "check": "Verificación",
+        "state": "Estado",
+        "count": "Pendientes",
+        "passed": "Correcto",
+        "pending": "Pendiente",
+        "warning": "Aviso",
+        "open": "Ver la lista",
+        "done": "Listo",
+        "blocking": "Mientras una verificación esté pendiente, el período no se puede cerrar.",
+        "warnings": "Al cerrar, acepta los avisos de la lista.",
+        "code": {
+          "SAL_SALES_FEL_WAITING": "Ventas pendientes ante el certificador FEL",
+          "POS_CLOSES_IN_REVIEW": "Cierres de caja en revisión",
+          "POS_SESSIONS_OPEN": "Sesiones de caja abiertas",
+          "TRE_RECONCILIATIONS_OPEN": "Cuentas bancarias sin conciliación cerrada",
+          "JRN_BALANCE_DIFFERENCES": "Diferencias en la verificación de saldos",
+          "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar"
+        }
+      }
     },
     "register": {
       "account": "Cuenta",

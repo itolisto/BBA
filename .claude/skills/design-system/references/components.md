@@ -126,6 +126,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Journal entry | reversal | info | Reversión |
 | Accounting period | `OPEN` | success | Abierto |
 | Accounting period | `CLOSED` | neutral | Cerrado |
+| Accounting period | `FUTURE` (the calendar has not reached it, slice 13a) | info | Por abrir (UC-PER-001) |
+| Accounting period | a reopening requested (`pendingReopen`, waits for another person, BR-PER-009) | warning | Reapertura solicitada (UC-PER-004) |
+| Accounting period | `closedWithPending` (closed by the system with blocking checks failing, slice 13b) | warning | Con pendientes (UC-PER-001) |
+| Period close check | passed | success | Correcto (UC-PER-006) |
+| Period close check | a blocking check failing (the close is refused) | warning | Pendiente (UC-PER-006) |
+| Period close check | a warning failing (the close asks to accept it) | info | Aviso (UC-PER-006) |
 | Approval step | `PENDIENTE_VALIDACION`, `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_APROBACION` | warning | Pendiente de … |
 | Approval | `APROBADA` | success | Aprobada |
 | Approval | `RECHAZADA` / `RECHAZADO` | danger | Rechazada |

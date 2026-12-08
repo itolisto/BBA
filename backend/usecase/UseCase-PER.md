@@ -903,15 +903,17 @@ The close's refusal keeps the code `PER_DOCUMENTS_PENDING` (released with 7b-1) 
 
 | UC | Status |
 |---|---|
-| UC-PER-001 | Implemented (backend and web); slice 13a's states: backend implemented (stage 2), web pending |
-| UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend implemented (stage 2), web pending |
-| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend implemented (stage 2), web pending |
-| UC-PER-004 | Revised with slice 13a (a request): backend implemented (stage 2), web pending |
-| UC-PER-005 | Backend implemented (slice 13a stage 2), web pending |
-| UC-PER-006 | Backend implemented (slice 13a stage 2), web pending |
-| UC-PER-009 | Backend implemented (slice 13a stage 2), web pending |
+| UC-PER-001 | Implemented (backend and web); slice 13a's states: backend (stage 2) and web (stage 3) implemented |
+| UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend (stage 2) and web (stage 3) implemented |
+| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented |
+| UC-PER-004 | Revised with slice 13a (a request): backend (stage 2) and web (stage 3) implemented |
+| UC-PER-005 | Implemented (backend and web, slice 13a stages 2 and 3) |
+| UC-PER-006 | Implemented (backend and web, slice 13a stages 2 and 3) |
+| UC-PER-009 | Implemented (backend and web, slice 13a stages 2 and 3) |
 
 The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.
+
+The web of slice 13a (stage 3, 2026-12-08): on the periods screen each month's state with its marks under it ("Por abrir" in the info tone, "Reabierto hasta el DD/MM/YYYY" (the day before `reopenUntil`), "Cerrado por el sistema", "Con pendientes", "Reapertura solicitada" with the request's reason, and "{n} verificaciones pendientes" from `checks`); "Verificaciones" on an open month and "Cerrar" open one dialog (`period-checks-dialog.ts`) that lists the month's checks (UC-PER-006: "Correcto", "Pendiente", "Aviso", the count for who reads it, "Ver la lista" for a failing check whose list the user reads); in close mode it closes through the API, sending `confirmWarnings` when a warning fails, and shows a refusal inline with the checks read again. It replaces the 7d banner of the cash closes in review (UC-PER-003 E7): each failing check now links to its own list. "Solicitar reapertura" asks with a reason (one `Idempotency-Key` per dialog); "Aprobar" and "Rechazar" (with a reason) are offered to a holder of `period.reopen` who did not ask (the API decides, BR-APR-002), the approval saying until which day the month will be open. The requester is not named on the screen: `pendingReopen` carries the id only [design].
 
 The number of entries (2026-11-20): `entryCount` on every period the API returns (`PeriodEntryCountApiTest`), the column "Partidas" on the screen. Below the sm width the column is hidden with the two dates, so the close and reopen buttons stay in view on a phone.
 

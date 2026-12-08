@@ -1,5 +1,6 @@
-import { type Page, expect, test } from '@playwright/test';
-import { periodsOf, postEntry, setPeriod, today } from './support/api';
+import { type Browser, type Page, expect, test } from '@playwright/test';
+import { closeBalanced, openSession } from './support/cash';
+import { periodsOf, postEntry, requestReopen, setPeriod, today } from './support/api';
 import { USERS, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
 import { menuIds } from './support/menu';
@@ -14,6 +15,41 @@ async function openPeriods(page: Page, year = YEAR): Promise<void> {
   await signIn(page, USERS.admin);
   await page.goto(`/contabilidad/periodos?anio=${year}`);
 }
+
+/** Another person's session in a browser context of its own, so the spec's own session is left alone. */
+async function personIn(browser: Browser, email: string): Promise<Page> {
+  const context = await browser.newContext({ baseURL: WEB_URL, locale: 'es-GT' });
+  const other = await context.newPage();
+  await signIn(other, email);
+  return other;
+}
+
+/** December closed with a reopening the administrator requested, as the API answers it (UC-PER-004). */
+async function decemberRequested(page: Page): Promise<{ id: string; version: number }> {
+  await setPeriod(page, YEAR, MONTH, 'CLOSED');
+  const period = (await periodsOf(page, YEAR)).find((item) => item.month === MONTH)!;
+  return period.pendingReopen ?? (await requestReopen(page, period, 'Ajuste autorizado por gerencia'));
+}
+
+/**
+ * An open cash session of the cashier (who reads no period), so the current month's check `POS_SESSIONS_OPEN` fails; closed
+ * balanced in `finally` (UC-POS-005 A1: nothing posted).
+ */
+async function withOpenSession(browser: Browser, body: () => Promise<void>): Promise<void> {
+  const cashier = await personIn(browser, USERS.cashier);
+  const session = await openSession(cashier);
+  try {
+    await body();
+  } finally {
+    await closeBalanced(cashier, session.id);
+    await cashier.context().close();
+  }
+}
+
+const currentMonth = (): { year: number; month: number } => {
+  const [year, month] = today().split('-').map(Number);
+  return { year, month };
+};
 
 test.describe('UC-PER-001 List the periods of a fiscal year', () => {
   test('TC-PER-001-01 periods of an opened year', async ({ page }) => {
@@ -77,7 +113,30 @@ test.describe('UC-PER-002 Open a fiscal year', () => {
     await page.goto(`/contabilidad/periodos?anio=${target}`);
     await page.getByRole('button', { name: `Abrir ejercicio ${target}` }).click();
     await expect(page.locator('tbody tr')).toHaveCount(12);
-    await expect(page.locator('tbody tr').filter({ hasText: 'Abierto' })).toHaveCount(12);
+    // Since slice 13a the months the calendar has not reached are "Por abrir" (BR-PER-006): the whole next year.
+    await expect(page.locator('tbody tr').filter({ hasText: 'Por abrir' })).toHaveCount(12);
+  });
+});
+
+test.describe('UC-PER-001 The states of slice 13a', () => {
+  test('TC-PER-001-13 the states on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    // A month of the next year is FUTURE once that year is opened (TC-PER-002-01 opens it; opened here if it ran on no stack yet).
+    if ((await periodsOf(page, YEAR + 1)).length === 0) {
+      await page.goto(`/contabilidad/periodos?anio=${YEAR + 1}`);
+      await page.getByRole('button', { name: `Abrir ejercicio ${YEAR + 1}` }).click();
+    }
+    await page.goto(`/contabilidad/periodos?anio=${YEAR + 1}`);
+    const january = page.locator('tr[data-period="1"]');
+    await expect(january.getByTestId('period-state')).toContainText('Por abrir');
+    await expect(january.getByRole('button')).toHaveCount(0);
+
+    // December closed, then reopened by request and another person's approval: open until the 7th day counting today.
+    await setPeriod(page, YEAR, MONTH, 'CLOSED');
+    await setPeriod(page, YEAR, MONTH, 'OPEN');
+    await page.goto(`/contabilidad/periodos?anio=${YEAR}`);
+    await expect(december(page).getByTestId('period-state')).toContainText('Abierto');
+    await expect(december(page).getByTestId('reopen-until')).toHaveText(/^Reabierto hasta el \d{2}\/\d{2}\/\d{4}$/);
   });
 });
 
@@ -94,29 +153,114 @@ test.describe('UC-PER-003 Close a period', () => {
       await expect(december(page)).toContainText('Abierto');
 
       await december(page).getByRole('button', { name: 'Cerrar período' }).click();
+      // Since slice 13a the dialog lists the month's checks first (UC-PER-006).
+      await expect(dialog(page).getByTestId('period-checks')).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cerrar período' }).click();
       await expect(december(page)).toContainText('Cerrado');
-      await expect(december(page).getByRole('button', { name: 'Reabrir período' })).toBeVisible();
+      await expect(december(page).getByRole('button', { name: 'Solicitar reapertura' })).toBeVisible();
+    } finally {
+      await setPeriod(page, YEAR, MONTH, 'OPEN');
+    }
+  });
+
+  test('TC-PER-003-17 the close dialog shows the checks', async ({ page, browser }) => {
+    const { year, month } = currentMonth();
+    await withOpenSession(browser, async () => {
+      await openPeriods(page, year);
+      const row = page.locator(`tr[data-period="${month}"]`);
+      await row.getByRole('button', { name: 'Cerrar período' }).click();
+      const line = dialog(page).locator('tr[data-check="POS_SESSIONS_OPEN"]');
+      await expect(line).toContainText('Sesiones de caja abiertas');
+      await expect(line).toContainText('Pendiente');
+      await expect(dialog(page).getByTestId('checks-blocking')).toBeVisible();
+      // The API decides: the close is refused with its message, the dialog stays open and the month open.
+      await dialog(page).getByRole('button', { name: 'Cerrar período' }).click();
+      await expect(dialog(page).getByRole('alert')).toContainText('No se puede cerrar el período');
+      await dialog(page).getByRole('button', { name: 'Cancelar' }).click();
+      await expect(row.getByTestId('period-state')).toContainText('Abierto');
+    });
+  });
+});
+
+test.describe('UC-PER-006 The close checks of a period', () => {
+  test('TC-PER-006-01 checks on screen', async ({ page, browser }) => {
+    const { year, month } = currentMonth();
+    await withOpenSession(browser, async () => {
+      await openPeriods(page, year);
+      await page.locator(`tr[data-period="${month}"]`).getByRole('button', { name: 'Ver las verificaciones del período' }).click();
+      const rows = dialog(page).getByTestId('period-checks').locator('tbody tr');
+      // Every check the modules answer, each with its state in words.
+      await expect(rows).toHaveCount(6);
+      for (const state of await rows.locator('bba-status-tag').allTextContents()) expect(['Correcto', 'Pendiente']).toContain(state.trim());
+      // A failing line links to its list, for who reads it (the administrator reads the cash sessions).
+      const line = dialog(page).locator('tr[data-check="POS_SESSIONS_OPEN"]');
+      await expect(line).toContainText('Pendiente');
+      await line.getByTestId('check-link').click();
+      await expect(page).toHaveURL(/\/ventas\/caja\/sesiones\?estado=ABIERTA/);
+    });
+  });
+});
+
+test.describe('UC-PER-004 Request the reopening of a period', () => {
+  test('TC-PER-004-01 request from the screen', async ({ page }) => {
+    await openPeriods(page);
+    await setPeriod(page, YEAR, MONTH, 'CLOSED');
+    await page.reload();
+    try {
+      await december(page).getByRole('button', { name: 'Solicitar reapertura' }).click();
+      const confirm = dialog(page).getByRole('button', { name: 'Solicitar reapertura' });
+      await expect(confirm).toBeDisabled();
+      await dialog(page).getByLabel('Motivo').fill('Ajuste autorizado por gerencia');
+      await expect(confirm).toBeEnabled();
+      await confirm.click();
+      // Nothing changes until another person approves (BR-PER-009).
+      await expect(december(page).getByTestId('reopen-pending')).toContainText('Reapertura solicitada');
+      await expect(december(page).getByTestId('period-state')).toContainText('Cerrado');
+      await expect(december(page).getByRole('button', { name: 'Solicitar reapertura' })).toHaveCount(0);
     } finally {
       await setPeriod(page, YEAR, MONTH, 'OPEN');
     }
   });
 });
 
-test.describe('UC-PER-004 Reopen a period', () => {
-  test('TC-PER-004-01 reopen from the screen', async ({ page }) => {
+test.describe('UC-PER-005 Approve a reopening', () => {
+  test('TC-PER-005-01 approve from the screen', async ({ page, browser }) => {
     await openPeriods(page);
-    await setPeriod(page, YEAR, MONTH, 'CLOSED');
-    await page.reload();
+    await decemberRequested(page);
+    const finance = await personIn(browser, USERS.finance);
     try {
-      await december(page).getByRole('button', { name: 'Reabrir período' }).click();
-      const confirm = dialog(page).getByRole('button', { name: 'Reabrir período' });
-      await expect(confirm).toBeDisabled();
-      await dialog(page).getByLabel('Motivo').fill('Ajuste autorizado por gerencia');
-      await expect(confirm).toBeEnabled();
-      await confirm.click();
-      await expect(december(page)).toContainText('Abierto');
+      // The requester sees no decision buttons (BR-APR-002).
+      await page.reload();
+      await expect(december(page).getByRole('button', { name: 'Aprobar reapertura' })).toHaveCount(0);
+
+      await finance.goto(`/contabilidad/periodos?anio=${YEAR}`);
+      await december(finance).getByRole('button', { name: 'Aprobar reapertura' }).click();
+      await dialog(finance).getByRole('button', { name: 'Aprobar reapertura' }).click();
+      await expect(december(finance).getByTestId('period-state')).toContainText('Abierto');
+      await expect(december(finance).getByTestId('reopen-until')).toContainText('Reabierto hasta el');
     } finally {
+      await finance.context().close();
+      await setPeriod(page, YEAR, MONTH, 'OPEN');
+    }
+  });
+});
+
+test.describe('UC-PER-009 Reject a reopening', () => {
+  test('TC-PER-009-01 reject from the screen', async ({ page, browser }) => {
+    await openPeriods(page);
+    await decemberRequested(page);
+    const finance = await personIn(browser, USERS.finance);
+    try {
+      await finance.goto(`/contabilidad/periodos?anio=${YEAR}`);
+      await december(finance).getByRole('button', { name: 'Rechazar la reapertura' }).click();
+      const confirm = dialog(finance).getByRole('button', { name: 'Rechazar' });
+      await expect(confirm).toBeDisabled();
+      await dialog(finance).getByLabel('Motivo').fill('No corresponde: el ajuste va en el mes en curso');
+      await confirm.click();
+      await expect(december(finance).getByTestId('period-state')).toContainText('Cerrado');
+      await expect(december(finance).getByTestId('reopen-pending')).toHaveCount(0);
+    } finally {
+      await finance.context().close();
       await setPeriod(page, YEAR, MONTH, 'OPEN');
     }
   });

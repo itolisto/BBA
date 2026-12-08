@@ -112,7 +112,9 @@
       },
       "period": {
         "close": "Período cerrado",
-        "reopen": "Período reabierto"
+        "reopen": "Reapertura aprobada",
+        "reopen_request": "Reapertura solicitada",
+        "reopen_reject": "Reapertura rechazada"
       },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",

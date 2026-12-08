@@ -461,7 +461,10 @@
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
         "STOCK_TRANSFER": "Traslados por autorizar"
       },
-      "openedSince": "La más antigua desde el {{date}}"
+      "openedSince": "La más antigua desde el {{date}}",
+      "reopenUntil": "Reabierto hasta el {{date}}",
+      "forced": "Cerrado por el sistema",
+      "withPending": "Con pendientes"
     },
     "compare": {
       "label": "Comparar con",
