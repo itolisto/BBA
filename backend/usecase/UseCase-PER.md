@@ -709,6 +709,8 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 | 4 | System | Answers `200` with the checks: blocking first, then warnings, each by holder and code |
 | 5 | Web | Lists each check with a tag "Correcto", "Pendiente" (blocking) or "Aviso", its count and a link to its list for a user who reads it |
 
+A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its state: the depreciation's (check 6) then counts every asset whose quota for the month is not posted, a forecast for a `FUTURE` month and a lost quota for a `CLOSED` one. The screen offers "Verificaciones" on an open month only, and the periods' summary (UC-PER-001) and the control centre ask open months and those closed with pending items (Claude's note at 13a's merge, db-reviewer 2026-12-08).
+
 #### Error Flows
 
 **E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
