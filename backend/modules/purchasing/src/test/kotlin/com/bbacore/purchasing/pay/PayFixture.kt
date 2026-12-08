@@ -254,8 +254,8 @@ internal class PayCompany(
     fun recorded(body: String = body()): String = record(body).andExpect(status().isCreated).read("$.id")
 
     /**
-     * An invoice recorded on [date], a day before today (BR-PAY-007 as revised in slice 12c: the aging at a date counts the invoices
-     * posted by then): the clock moved to noon of [date] in Guatemala for the record, by a recorder signed in then, and moved back.
+     * An invoice recorded on [date], a day before today: the clock moved to noon of [date] in Guatemala for the record, by a recorder
+     * signed in then, and moved back (a record as it happened that day; BR-PAY-007 counts a posted invoice from its invoice date).
      */
     fun recordedOn(
         date: LocalDate,

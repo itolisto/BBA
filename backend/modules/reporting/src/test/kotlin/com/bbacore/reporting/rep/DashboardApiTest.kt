@@ -237,7 +237,7 @@ class DashboardApiTest : AbstractApiTest() {
         val second = c.sale(33_600, date = earlier)
         // A receipt dated before D and voided today, after D: the aging at D still subtracts it (BR-SAL-021).
         c.voidReceipt(c.receipt(first, 10_000, date = earlier))
-        // Recorded on its date, by a recorder signed in then: the aging at a date counts what posted by then (BR-PAY-007, slice 12c).
+        // Recorded on its date, by a recorder signed in then, as it happened that day.
         val back = clock.instant()
         clock.setTo(Instant.parse("2026-11-13T18:00:00Z"))
         try {

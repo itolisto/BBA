@@ -149,12 +149,12 @@ class SupplierStatementApiTest : AbstractApiTest() {
     }
 
     /**
-     * Since slice 12c (BR-PAY-007 as revised): an invoice that waits for the authorisation of its differences counts from the day it
-     * posts, and a discarded one never. The statement charges an invoice on the later of its invoice date and its posting's business
-     * date, so every cut still joins the aging's and the movements add up to it (BR-PAY-040).
+     * Since slice 12c an invoice may wait for the authorisation of its differences; it counts once posted, from its invoice date (the
+     * date of its entry; BR-PAY-007, user 2026-12-07), and a discarded one never. An invoice recorded days after its date, and paid on
+     * a date before its recording, is charged on its invoice date too, so every cut still joins the aging's (BR-PAY-040).
      */
     @Test
-    fun `TC-PAY-030-04 a waiting invoice is charged the day it is authorised, a discarded one never`() {
+    fun `TC-PAY-030-04 a waiting invoice is charged on its date once authorised, a discarded one never, a late record on its date`() {
         val c = company()
         val today = c.today()
         val d0 = today.minusDays(10)
@@ -181,6 +181,17 @@ class SupplierStatementApiTest : AbstractApiTest() {
                 """{"reason":"Se registrará de nuevo"}""",
                 ifMatch(version(c, "supplier_invoice", discarded)),
             ).andExpect(status().isOk)
+        // Recorded at d0 + 3, dated d0 - 1, and paid at d0 + 3 with a payment dated d0 + 1 (both before its recording).
+        at(d0.plusDays(3))
+        val late =
+            c
+                .record(
+                    c.body(listOf(c.expense(20_000)), date = d0.minusDays(1), vatCredit = false),
+                    by = signedIn(c.tenant, INV_READ, INV_POST),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        val d = desk(c)
+        val paid = d.posted(d.body(listOf(late to 5_000L), date = d0.plusDays(1)))
         clock.reset()
 
         val whole = statement(c, d0.minusDays(1), today)
@@ -189,8 +200,15 @@ class SupplierStatementApiTest : AbstractApiTest() {
         val dated = whole.list("movements").associate { it["documentId"] to it["date"] }
         assertFalse(discarded in dated, "a discarded invoice never appears")
         assertEquals(d0.toString(), dated[plain], "an invoice posted when recorded: its invoice date")
-        assertEquals(d0.plusDays(1).toString(), dated[authorised], "a waiting invoice: the day it is authorised")
-        listOf(d0 to d0, d0.plusDays(1) to d0.plusDays(1), d0 to d0.plusDays(1)).forEach { (from, to) ->
+        assertEquals(d0.toString(), dated[authorised], "a waiting invoice once authorised: its invoice date")
+        assertEquals(d0.minusDays(1).toString(), dated[late], "recorded late: its invoice date")
+        assertEquals(d0.plusDays(1).toString(), dated[paid], "its payment: the payment's date")
+        listOf(
+            d0 to d0,
+            d0.plusDays(1) to d0.plusDays(1),
+            d0 to d0.plusDays(1),
+            d0.minusDays(1) to d0.plusDays(2),
+        ).forEach { (from, to) ->
             val part = statement(c, from, to)
             consistent(part)
             assertEquals(aging(c, from.minusDays(1)), part["openingBalance"].long(), "$from")

@@ -154,8 +154,9 @@ internal class PayablesService(
         const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
 
         /**
-         * The suppliers with a balance at `:asOf`, one row each: their invoices posted by `:asOf` (slice 12c: by the business date of
-         * `posted_at`, so a waiting or discarded invoice never counts) with a balance at `:asOf` (the total less the
+         * The suppliers with a balance at `:asOf`, one row each: their invoices dated on or before `:asOf` and posted now (`posted_at`
+         * set, read in their current state as a payment is: a waiting or discarded invoice never counts, one authorised later counts from
+         * its invoice date, the date of its entry; user, 2026-12-07) with a balance at `:asOf` (the total less the
          * payments applied to it that are dated on or before `:asOf` and posted, or voided after it; BR-PAY-007), summed by bucket of
          * days past due (0 or less: current). `:supplier` null means every supplier.
          */
@@ -171,7 +172,7 @@ internal class PayablesService(
                 "SELECT i.supplier_id, i.total - coalesce(pd.amount, 0) AS balance, :asOf - i.due_date AS days FROM supplier_invoice i " +
                 "LEFT JOIN paid pd ON pd.invoice_id = i.id " +
                 "WHERE i.tenant_id = :tenant AND i.invoice_date <= :asOf " +
-                "AND (i.posted_at AT TIME ZONE 'America/Guatemala')::date <= :asOf " +
+                "AND i.posted_at IS NOT NULL " +
                 "AND (i.status = 'CONTABILIZADA' OR (i.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
                 "AND i.total - coalesce(pd.amount, 0) > 0 " +
                 "SUPPLIER_FILTER" +

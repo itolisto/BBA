@@ -265,21 +265,21 @@ class SupplierInvoiceReadApiTest : AbstractApiTest() {
         val treasurer = signedIn(c.tenant, PAY_READ)
         val today = c.today()
         val d = today.minusDays(5)
-        // Each recorded on its date (slice 12c: the aging at a date counts the invoices posted by then, BR-PAY-007 as revised).
+        // Each recorded on its date.
         c.recordedOn(today.minusDays(7), c.body(listOf(c.expense(7000)), supplier = s, date = today.minusDays(7)))
         c.recordedOn(today.minusDays(2), c.body(listOf(c.expense(2000)), supplier = s, date = today.minusDays(2)))
         val late = c.recordedOn(today.minusDays(8), c.body(listOf(c.expense(8000)), supplier = s, date = today.minusDays(8)))
         c.void(late, by = finance, version = 1).andExpect(status().isOk)
-        // Dated before D but recorded today, after D: not in the aging at D, in today's.
+        // Dated before D but recorded today, after D: posted now, so it counts at D from its invoice date (BR-PAY-007; user, 2026-12-07).
         c.record(c.body(listOf(c.expense(500)), supplier = s, date = today.minusDays(6)), by = accountant).andExpect(status().isCreated)
         val row = treasurer.get(PAYABLES, "asOf" to d.toString()).read<List<Map<String, Any?>>>("$.items").single()
         assertEquals(
-            15_000L,
+            15_500L,
             row["total"].long(),
-            "dated and posted on or before D; the one voided after D counts, the one voided before does not, the one posted after D not",
+            "dated on or before D and posted now; the one voided after D counts, the one voided before does not",
         )
-        assertEquals(2L, row["invoiceCount"].long())
-        assertEquals(15_000L, row["due1To30"].long(), "aged against D")
+        assertEquals(3L, row["invoiceCount"].long())
+        assertEquals(15_500L, row["due1To30"].long(), "aged against D")
         assertTrue(treasurer.get(PAYABLES).read<List<Any>>("$.items").isNotEmpty())
         assertEquals(9_500L, treasurer.get(PAYABLES).read<Any>("$.totals.total").long(), "today: the live ones only")
     }

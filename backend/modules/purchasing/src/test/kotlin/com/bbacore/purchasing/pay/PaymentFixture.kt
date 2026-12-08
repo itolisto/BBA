@@ -103,7 +103,7 @@ internal class PaymentDesk(
 
     /**
      * A recorded invoice of [supplier] for [cents] (one expense line, no IVA credit), dated [date]; one dated before today is recorded
-     * on its date (`recordedOn`), so the aging at a past date counts it (BR-PAY-007 as revised in slice 12c).
+     * on its date (`recordedOn`), as it happened that day.
      */
     fun invoiceOf(
         cents: Long,

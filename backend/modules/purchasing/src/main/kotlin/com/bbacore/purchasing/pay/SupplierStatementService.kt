@@ -147,19 +147,19 @@ internal class SupplierStatementService(
 
         /**
          * The movements of `:supplier` dated `:from`..`:to` (BR-PAY-040 on BR-PAY-007's clauses), by date, then the event's time, then
-         * the document's id and the kind. An invoice counts once posted (BR-PAY-007 as revised in slice 12c): on the later of its invoice
-         * date and its posting's business date (its recording, or the authorisation of one that waited), and a waiting or discarded
-         * one, never posted, never appears; a payment counts once posted (`CONTABILIZADO`, or
+         * the document's id and the kind. An invoice counts once posted (BR-PAY-007; user, 2026-12-07), on its invoice date, the date
+         * of its entry, even when it was recorded or authorised later; a waiting or discarded one, never posted, never appears; a
+         * payment counts once posted (`CONTABILIZADO`, or
          * `ANULADO`, which only a posted one becomes), on its payment date, and its void on its own; one pending approval or rejected
          * never appears. Meant to use `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`; not measured at volume yet.
          */
         val MOVEMENTS =
             "SELECT day, at, kind, document_type, document_id, number, reference, due_date, charge, credit FROM (" +
-                "SELECT greatest(i.invoice_date, (i.posted_at $GT) AS day, i.posted_at AS at, 'INVOICE' AS kind, " +
-                "'SUPPLIER_INVOICE' AS document_type, i.id AS document_id, i.number, i.dte_series || '-' || i.dte_number AS reference, " +
-                "i.due_date, i.total AS charge, 0::bigint AS credit FROM supplier_invoice i " +
-                "WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier AND i.posted_at IS NOT NULL AND i.invoice_date <= :to " +
-                "AND greatest(i.invoice_date, (i.posted_at $GT) BETWEEN :from AND :to " +
+                "SELECT i.invoice_date AS day, i.posted_at AS at, 'INVOICE' AS kind, 'SUPPLIER_INVOICE' AS document_type, " +
+                "i.id AS document_id, i.number, i.dte_series || '-' || i.dte_number AS reference, i.due_date, i.total AS charge, " +
+                "0::bigint AS credit FROM supplier_invoice i " +
+                "WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier AND i.posted_at IS NOT NULL " +
+                "AND i.invoice_date BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT (i.voided_at $GT, i.voided_at, 'INVOICE_VOID', 'SUPPLIER_INVOICE', i.id, i.number, " +
                 "i.dte_series || '-' || i.dte_number, i.due_date, 0, i.total FROM supplier_invoice i " +
