@@ -3,7 +3,8 @@ import type { MenuGroup } from '@bba/core';
 /**
  * The fixed assets area's menu entries (data only, alias `@bba/assets/menu`): the shell imports this file, never the area's code.
  * The ids are the ones the rail already lists in its group "Activos fijos" (V231's MENU22), so they replace its "Próximamente";
- * "Depreciación" (slice 19a stage 4) has no slot there and names its group.
+ * "Depreciación" (slice 19a stage 4) and "Traslados y bajas" (slice 19b, V231's `trasladosAF63`, which has no menu entry there)
+ * have no slot there and name their group.
  */
 export const ASSETS_MENU: MenuGroup = {
   id: 'assets',
@@ -35,6 +36,14 @@ export const ASSETS_MENU: MenuGroup = {
       label: 'assets.menu.depreciation',
       icon: 'event',
       route: '/activos-fijos/depreciacion',
+      permission: 'fixed_asset.read',
+      group: 'assets'
+    },
+    {
+      id: 'asset-movements',
+      label: 'assets.menu.movements',
+      icon: 'swap_horiz',
+      route: '/activos-fijos/movimientos',
       permission: 'fixed_asset.read',
       group: 'assets'
     }

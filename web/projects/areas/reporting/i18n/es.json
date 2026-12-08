@@ -365,7 +365,8 @@
         "DTE_ALERTS": "Filas de DTE recibidos con alerta",
         "LOW_STOCK": "Productos bajo el mínimo",
         "PERIOD_CLOSE_DUE": "Mes anterior por cerrar",
-        "PERIOD_REOPEN_APPROVAL": "Reaperturas de período por aprobar"
+        "PERIOD_REOPEN_APPROVAL": "Reaperturas de período por aprobar",
+        "FIXED_ASSET_MOVEMENT_APPROVAL": "Traslados y bajas de activos por autorizar"
       },
       "batch": "Lote importado el {{date}}: {{count}}",
       "batches": "Lotes con alerta",

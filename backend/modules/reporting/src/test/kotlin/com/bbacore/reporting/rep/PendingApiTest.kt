@@ -161,6 +161,20 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-REP-004-14 the assets' movements`() {
+        val c = company()
+        val u = c.client("fixed_asset.read", "fixed_asset.move")
+        val v = c.client("fixed_asset.read", "fixed_asset.move")
+        val reader = c.client("fixed_asset.read")
+        // Slice 19b (BR-AST-016): a movement's round as UC-AST-011 opens it, written as the owner; the endpoints' agreement with the
+        // round is AssetMovementApiTest's.
+        c.openRound("FIXED_ASSET_MOVEMENT", c.userId(u))
+        assertEquals(0L to 1L, u.count("FIXED_ASSET_MOVEMENT_APPROVAL"), "the requester does not decide")
+        assertEquals(1L to 1L, v.count("FIXED_ASSET_MOVEMENT_APPROVAL"))
+        assertEquals(emptyList<String>(), reader.kinds().filter { it.startsWith("FIXED_ASSET") })
+    }
+
+    @Test
     fun `TC-REP-004-05 cash closes in review`() {
         val c = company()
         val cashierC = c.client("cash.read", "cash.operate")
@@ -271,10 +285,28 @@ class PendingApiTest : AbstractApiTest() {
                             )
                     ),
                 "CONTADOR" to
-                    (Profiles.CONTADOR to listOf("CASH_CLOSE_REVIEW", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "DTE_ALERTS")),
+                    (
+                        Profiles.CONTADOR to
+                            listOf(
+                                "FIXED_ASSET_MOVEMENT_APPROVAL",
+                                "CASH_CLOSE_REVIEW",
+                                "SALE_FEL_PENDING",
+                                "SALE_FEL_REJECTED",
+                                "DTE_ALERTS",
+                            )
+                    ),
                 "TESORERIA" to (Profiles.TESORERIA to listOf("CASH_CLOSE_REVIEW")),
                 "FIN_GER" to
-                    (Profiles.FIN_GER to listOf("PAYMENT_APPROVAL", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_VOID_PENDING")),
+                    (
+                        Profiles.FIN_GER to
+                            listOf(
+                                "PAYMENT_APPROVAL",
+                                "FIXED_ASSET_MOVEMENT_APPROVAL",
+                                "PERIOD_CLOSE_DUE",
+                                "PERIOD_REOPEN_APPROVAL",
+                                "SALE_VOID_PENDING",
+                            )
+                    ),
                 "AUDITOR" to (Profiles.AUDITOR to emptyList()),
                 "ADMIN" to (Profiles.ADMIN to ALL_LINES),
                 "none" to (emptyArray<String>() to emptyList()),

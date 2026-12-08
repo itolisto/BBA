@@ -24,6 +24,8 @@ the result):
   * T-PRICE: after the purchases, a price batch ("Modificar precios", series MP) at Escuintla, 30 % over each Abarrotes
     good's last net purchase; and in the practice company ("Empresa de práctica", N-4 b) one cash sale at the counter by
     its cashier, the session left open for the presenter. The segment discount waits for T-AR (stage 5).
+  * Slice 19b: the seeded pick-up transferred to Quetzaltenango, and a laptop bought today written off (stolen), its loss
+    posted (BAJ); both requested by the accountant and approved by the finance manager.
   * Slice 12f: one opening load of stock per branch (0201, 0301, 0401) on the goods seed 090 gave no stock there, each
     with its AP entry, recorded by the logistics manager so another person may void one live.
   * Track T-AR: a roster batch of four invented associates waiting for its review, and one contract of the foundation
@@ -601,6 +603,32 @@ def main():
     made["statement"] = (SPANISH_MONTHS[prev_month - 1], closing)
     print("bank statement of %s reconciled and closed: closing balance %s" % (made["statement"][0], q(closing)))
 
+    # ---- 8b. Slice 19b: a fixed asset's transfer and a write-off (the accountant requests, the finance manager approves) -
+    # The seeded pick-up (ANT-0001) moves to Quetzaltenango: a transfer posts nothing. The write-off is of a laptop bought
+    # today on its own invoice and completed to start next month, so no month waits for its depreciation (BR-AST-018); its
+    # approval posts the loss today (BAJ). The presenter may void it live as the administrator (UC-AST-015).
+    pickup = next(a for a in items(contador.get("/fixed-assets?q=ANT-0001&status=ACTIVO")) if a["previousCode"] == "ANT-0001")
+    transfer = contador.post("/fixed-asset-movements", {
+        "assetId": pickup["id"], "kind": "TRASLADO", "reason": "Reasignado a la operación de occidente",
+        "toBranchId": branches["0301"], "toCostCenterId": cost_centres["03"], "toCustodian": "Supervisor de Quetzaltenango"})
+    finanzas.act("/fixed-asset-movements/%s/approve" % transfer["id"], version=transfer["version"])
+    laptop_invoice = invoice(sup_estudiante, TODAY.isoformat(), [{
+        "kind": "ACTIVO_FIJO", "description": "Laptop Lenovo ThinkPad", "accountId": accounts["121010103"], "quantity": 1000,
+        "unitPrice": money(5600)}])
+    laptop = items(contador.get("/fixed-assets?status=PENDIENTE&invoiceId=%s" % laptop_invoice["id"]))[0]
+    laptop = contador.get("/fixed-assets/%s" % laptop["id"])
+    next_month = "%d-%02d" % (TODAY.year + TODAY.month // 12, TODAY.month % 12 + 1)
+    contador.post("/fixed-assets/%s/complete" % laptop["id"], {
+        "classId": laptop["class"]["id"], "branchId": branches["0101"], "costCenterId": cost_centres["06"],
+        "businessLineId": None, "startMonth": next_month}, version=laptop["version"])
+    write_off = contador.post("/fixed-asset-movements", {
+        "assetId": laptop["id"], "kind": "BAJA", "reason": "Robada del vehículo de reparto", "cause": "ROBO",
+        "occurredOn": TODAY.isoformat(), "evidenceReference": "Denuncia MP-%s-1187" % TODAY.year})
+    write_off = finanzas.act("/fixed-asset-movements/%s/approve" % write_off["id"], version=write_off["version"])
+    made["asset_movements"] = (transfer["code"], write_off["code"], write_off["writeOff"]["entry"]["number"],
+                               q(write_off["writeOff"]["bookValue"]))
+    print("fixed assets: transfer %s approved, write-off %s posted as %s for %s" % made["asset_movements"])
+
     # ---- 9. Debit accounts for the received-DTE bulk record (admin; no new approval round) ---------------------------
     for supplier in (sup_economica, sup_estudiante):
         admin.patch("/suppliers/" + supplier, {"debitAccountId": accounts["612010109"]})
@@ -791,7 +819,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar"):
+                "price_batch", "practice", "tar", "asset_movements"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

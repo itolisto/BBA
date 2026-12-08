@@ -38,6 +38,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
+    case 'FIXED_ASSET_MOVEMENT_APPROVAL':
+      return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'PERIOD_CLOSE_DUE':
@@ -108,7 +110,7 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     case 'PERIOD_REOPEN':
       return link('/contabilidad/periodos');
     case 'FIXED_ASSET_MOVEMENT':
-      // Slice 19b: "Traslados y bajas", its tab "Por autorizar" (the screen comes with stage 3).
+      // Slice 19b: "Traslados y bajas", its tab "Por autorizar".
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
   }
 }

@@ -162,6 +162,9 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'CARD_SETTLEMENT') return this.session.can('bank.read') ? ['/tesoreria/liquidaciones', document.id] : null;
     // Slice 19a stage 4: a depreciation run's entry opens "Depreciación" (UC-AST-008, `fixed_asset.read`), which lists the runs.
     if (document.type === 'DEPRECIATION_RUN') return this.session.can('fixed_asset.read') ? ['/activos-fijos/depreciacion'] : null;
+    // Slice 19b: a write-off's entry opens the history of "Traslados y bajas" (UC-AST-012, `fixed_asset.read`).
+    if (document.type === 'FIXED_ASSET_MOVEMENT')
+      return this.session.can('fixed_asset.read') ? ['/activos-fijos/movimientos', 'historial'] : null;
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;

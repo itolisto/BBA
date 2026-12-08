@@ -6,6 +6,11 @@ import {
   loadTotals,
   monthAfter,
   monthText,
+  movementDecideState,
+  movementTone,
+  movementVoidState,
+  needsEvidence,
+  paddedMonthParams,
   pageOf,
   parseMonthText,
   parsePercent,
@@ -199,5 +204,32 @@ describe('the depreciation helpers (slice 19a stages 2 and 4)', () => {
     expect(assetVoidState({ ...asset, status: 'ANULADO' }, true, 'u2')).toBe('hidden');
     expect(assetVoidState({ ...asset, depreciation: [{}] }, true, 'u2')).toBe('hidden');
     expect(assetVoidState({ ...asset, createdBy: null }, true, 'u2')).toBe('allowed');
+  });
+});
+
+describe('the movement helpers (slice 19b)', () => {
+  const pending = { kind: 'TRASLADO', status: 'PENDIENTE', mayDecide: true, mayVoid: false, barredReason: null };
+  const writeOff = { kind: 'BAJA', status: 'APROBADO', mayDecide: false, mayVoid: true, barredReason: null };
+
+  it('offers the decision on a waiting movement, disabled to its requester (UC-AST-013, UC-AST-014)', () => {
+    expect(movementDecideState(pending)).toBe('allowed');
+    expect(movementDecideState({ ...pending, mayDecide: false, barredReason: 'REQUESTER' })).toBe('requester');
+    expect(movementDecideState({ ...pending, mayDecide: false, barredReason: 'PERMISSION' })).toBe('hidden');
+    expect(movementDecideState({ ...pending, status: 'APROBADO' })).toBe('hidden');
+  });
+
+  it("offers an approved write-off's void to another person only (UC-AST-015 A2)", () => {
+    expect(movementVoidState(writeOff)).toBe('allowed');
+    expect(movementVoidState({ ...writeOff, mayVoid: false, barredReason: 'REQUESTER' })).toBe('requester');
+    expect(movementVoidState({ ...writeOff, mayVoid: false, barredReason: 'PERMISSION' })).toBe('hidden');
+    expect(movementVoidState({ ...writeOff, kind: 'TRASLADO' })).toBe('hidden');
+    expect(movementVoidState({ ...writeOff, status: 'ANULADO' })).toBe('hidden');
+  });
+
+  it('tones, causes and month params', () => {
+    expect(['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'].map(movementTone)).toEqual(['warning', 'success', 'danger', 'neutral']);
+    expect(['ROBO', 'EXTRAVIO', 'INSERVIBLE', 'OTRO', null].map(needsEvidence)).toEqual([true, true, false, false, false]);
+    expect(paddedMonthParams({ year: 2026, month: 3 })).toEqual({ year: 2026, month: '03' });
+    expect(paddedMonthParams({ code: 'X' })).toEqual({ code: 'X' });
   });
 });

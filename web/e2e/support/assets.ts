@@ -127,3 +127,104 @@ export async function voidRun(page: Page, id: string | null): Promise<void> {
 
 /** A month as the screen shows it: `MM/YYYY`. */
 export const monthLabel = (year: number, month: number): string => `${String(month).padStart(2, '0')}/${year}`;
+
+/** The id of a dimension value of the first company by its code. */
+async function dimensionValue(page: Page, kind: 'branches' | 'cost-centers', code: string): Promise<string> {
+  const answer = await page.request.get(`/api/v1/dimensions/${kind}?active=true&size=200`);
+  const found = ((await answer.json()) as { items: { id: string; code: string }[] }).items.find((item) => item.code === code);
+  if (!found) throw new Error(`${kind} ${code} not found`);
+  return found.id;
+}
+
+/**
+ * UC-AST-004 through the API as [page]'s user (the accountant): an invoice's first pending asset completed at ASTRA Zona 12 (0101)
+ * · Tecnología (06), starting the month after its acquisition (today), so no month waits for its depreciation and its write-off is
+ * approved at once (BR-AST-018). Slice 19b's specs move only such assets of their own, never the seeded ones the depreciation specs
+ * count.
+ */
+export async function completeInvoiceAsset(page: Page, invoiceId: string): Promise<AssetJson> {
+  const [pending] = await pendingAssetsOf(page, invoiceId);
+  const raw = (await (await page.request.get(`/api/v1/fixed-assets/${pending.id}`)).json()) as {
+    class: { id: string };
+    acquisitionDate: string;
+    version: number;
+  };
+  const [year, month] = raw.acquisitionDate.split('-').map(Number);
+  const startMonth = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
+  const answer = await page.request.post(`/api/v1/fixed-assets/${pending.id}/complete`, {
+    data: {
+      classId: raw.class.id,
+      branchId: await dimensionValue(page, 'branches', '0101'),
+      costCenterId: await dimensionValue(page, 'cost-centers', '06'),
+      businessLineId: null,
+      startMonth
+    },
+    headers: await headers(page, { 'If-Match': `"${raw.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`completing ${pending.code} answered ${answer.status()}: ${await answer.text()}`);
+  return assetOf(page, pending.id);
+}
+
+/** A movement as UC-AST-012 answers it (the fields the specs read). */
+export interface MovementJson {
+  id: string;
+  code: string;
+  kind: 'TRASLADO' | 'BAJA';
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
+  version: number;
+  asset: { id: string; code: string; description: string };
+  writeOff?: { bookValue: number | null; entry: { id: string; number: string } | null } | null;
+}
+
+/** UC-AST-011 through the API as [page]'s user (the accountant): a transfer to Escuintla (0201) · Operaciones (03), or a write-off. */
+export async function requestMovement(page: Page, assetId: string, kind: 'TRASLADO' | 'BAJA'): Promise<MovementJson> {
+  const body =
+    kind === 'TRASLADO'
+      ? {
+          assetId,
+          kind,
+          reason: 'Prueba e2e: reasignación',
+          toBranchId: await dimensionValue(page, 'branches', '0201'),
+          toCostCenterId: await dimensionValue(page, 'cost-centers', '03')
+        }
+      : { assetId, kind, reason: 'Prueba e2e: equipo robado', cause: 'ROBO', occurredOn: todayGT(), evidenceReference: 'Denuncia E2E-1' };
+  const answer = await page.request.post('/api/v1/fixed-asset-movements', {
+    data: body,
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`requesting a ${kind} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as MovementJson;
+}
+
+/** UC-AST-012 through the API: an asset's movements, newest first. */
+export async function movementsOf(page: Page, assetId: string): Promise<MovementJson[]> {
+  const answer = await page.request.get(`/api/v1/fixed-asset-movements?assetId=${assetId}&size=200`);
+  if (!answer.ok()) throw new Error(`listing movements answered ${answer.status()}`);
+  return ((await answer.json()) as { items: MovementJson[] }).items;
+}
+
+/** UC-AST-013 through the API as [page]'s user (the finance manager: never the requester, BR-APR-002). */
+export async function approveMovement(page: Page, movement: MovementJson): Promise<MovementJson> {
+  const answer = await page.request.post(`/api/v1/fixed-asset-movements/${movement.id}/approve`, {
+    headers: await headers(page, { 'If-Match': `"${movement.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`approving ${movement.code} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as MovementJson;
+}
+
+/**
+ * The cleanup of every movement spec, as [page]'s user (the finance manager, who requested none of them): a waiting movement of the
+ * asset rejected (UC-AST-014) and an approved write-off voided (UC-AST-015), so its invoice can be voided after (UC-PAY-004 E16, E17).
+ */
+export async function settleMovements(page: Page, assetId: string | null): Promise<void> {
+  if (!assetId) return;
+  for (const m of await movementsOf(page, assetId)) {
+    const action = m.status === 'PENDIENTE' ? 'reject' : m.kind === 'BAJA' && m.status === 'APROBADO' ? 'void' : null;
+    if (!action) continue;
+    const answer = await page.request.post(`/api/v1/fixed-asset-movements/${m.id}/${action}`, {
+      data: { reason: 'Limpieza de la prueba e2e' },
+      headers: await headers(page, { 'If-Match': `"${m.version}"` })
+    });
+    if (!answer.ok()) throw new Error(`${action} of ${m.code} answered ${answer.status()}: ${await answer.text()}`);
+  }
+}

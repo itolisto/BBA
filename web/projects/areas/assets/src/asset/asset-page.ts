@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { FixedAssetClassResponse, FixedAssetResponse } from '@bba/api';
+import type { FixedAssetClassResponse, FixedAssetMovementResponse, FixedAssetResponse } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
@@ -25,9 +25,11 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, assetTone, assetVoidState, monthText, rateText, yearMonthText } from '../asset-rules';
+import { LIMITS, assetTone, assetVoidState, monthText, movementTone, movementVoidState, rateText, yearMonthText } from '../asset-rules';
+import { MovementActions } from '../movements/movement-actions';
 import { AssetDialog, type AssetDialogData } from './asset-dialog';
 import { CompleteDialog, type CompleteDialogData } from './complete-dialog';
+import { MovementDialog, type MovementDialogData } from './movement-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; asset: FixedAssetResponse };
 
@@ -40,6 +42,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * "Anular" with a reason (A2, decision 9: loaded by mistake), shown disabled with the reason to whoever loaded it (E13, BR-APR-007:
  * the user's decision 2026-12-08); an invoice asset is voided only with its invoice, E11, and a depreciated one only after its runs,
  * E12. Once voided, the reason, who and when.
+ *
+ * Slice 19b: for who holds `fixed_asset.move`, on an `ACTIVO` asset with no movement waiting, "Trasladar" (which also needs
+ * `dimension.read`) and "Dar de baja" (UC-AST-011); a waiting movement is said in a banner that leads to "Traslados y bajas"; a
+ * `BAJA` asset shows its write-off date and "Anular baja" (UC-AST-015), disabled with the reason to its requester. The section
+ * "Movimientos" lists the asset's transfers and write-offs, newest first.
  */
 @Component({
   selector: 'bba-asset-page',
@@ -120,6 +127,50 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   }
                 }
               }
+              @if (canMove && a.status === 'ACTIVO' && !a.pendingMovement) {
+                @if (canReadDimensions) {
+                  <bba-button
+                    variant="outlined"
+                    icon="swap_horiz"
+                    data-testid="transfer"
+                    [label]="'assets.asset.transfer' | translate"
+                    (clicked)="requestMovement('TRASLADO')"
+                  />
+                }
+                <bba-button
+                  variant="outlined"
+                  tone="warn"
+                  icon="playlist_remove"
+                  data-testid="write-off"
+                  [label]="'assets.asset.writeOff' | translate"
+                  (clicked)="requestMovement('BAJA')"
+                />
+              }
+              @if (a.status === 'BAJA' && writeOff(); as w) {
+                @switch (writeOffVoidState(w)) {
+                  @case ('allowed') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="undo"
+                      data-testid="void-write-off"
+                      [label]="'assets.asset.voidWriteOff' | translate"
+                      (clicked)="voidWriteOff(w)"
+                    />
+                  }
+                  @case ('requester') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="undo"
+                      data-testid="void-write-off"
+                      [label]="'assets.asset.voidWriteOff' | translate"
+                      [disabled]="true"
+                    />
+                    <span class="barred" data-testid="void-write-off-barred">{{ 'assets.asset.voidWriteOffBarred' | translate }}</span>
+                  }
+                }
+              }
             </div>
           </bba-page-header>
 
@@ -128,6 +179,20 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
           @if (a.status === 'ACTIVO' && a.depreciation.length > 0 && session.can('fixed_asset.update')) {
             <bba-banner tone="info" data-testid="frozen-note">{{ 'assets.asset.frozenNote' | translate }}</bba-banner>
+          }
+          @if (a.pendingMovement; as pending) {
+            <bba-banner tone="warning" data-testid="pending-movement">
+              {{
+                'assets.asset.pendingMovement'
+                  | translate: { code: pending.code, kind: ('assets.movement.kinds.' + pending.kind | translate) }
+              }}
+              <a routerLink="/activos-fijos/movimientos" data-testid="to-movements">{{ 'assets.asset.toMovements' | translate }}</a>
+            </bba-banner>
+          }
+          @if (a.status === 'BAJA') {
+            <bba-banner tone="info" data-testid="disposed-note">{{
+              'assets.asset.disposedNote' | translate: { date: date(a.disposedOn ?? '') }
+            }}</bba-banner>
           }
           @if (a.status === 'ANULADO') {
             <bba-banner tone="info" data-testid="voided-note">{{
@@ -188,6 +253,59 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 </bba-table>
               }
             </bba-card>
+            <bba-card class="wide" [heading]="'assets.asset.movements' | translate" data-testid="asset-movements">
+              @if (a.movements.length === 0) {
+                <bba-empty-state data-testid="movements-empty" icon="swap_horiz" [title]="'assets.asset.noMovements' | translate" />
+              } @else {
+                <bba-table [label]="'assets.asset.movements' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'assets.movement.code' | translate }}</th>
+                      <th scope="col">{{ 'assets.movement.kind' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'assets.movement.origin' | translate }}</th>
+                      <th scope="col">{{ 'assets.movement.destination' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'assets.movement.date' | translate }}</th>
+                      <th scope="col">{{ 'assets.common.status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (m of a.movements; track m.id) {
+                      <tr data-testid="movement-row" [attr.data-code]="m.code" [attr.data-status]="m.status" [attr.data-kind]="m.kind">
+                        <th scope="row" class="mono cell-nowrap">{{ m.code }}</th>
+                        <td>{{ 'assets.movement.kinds.' + m.kind | translate }}</td>
+                        <td class="hide-xs">{{ place(m.from) }}</td>
+                        <td>
+                          @if (m.writeOff; as w) {
+                            {{ 'assets.movement.cause.' + w.cause | translate }} · {{ date(w.occurredOn) }}
+                            @if (w.entry; as entry) {
+                              <div class="sub">
+                                @if (session.can('journal.read')) {
+                                  <a [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                } @else {
+                                  {{ entry.number }}
+                                }
+                                @if (entry.reversalNumber) {
+                                  ({{ 'assets.movement.reversal' | translate: { number: entry.reversalNumber } }})
+                                }
+                              </div>
+                            }
+                          } @else {
+                            {{ place(m.to) }}
+                          }
+                        </td>
+                        <td class="hide-xs cell-nowrap">{{ m.effectiveDate ? date(m.effectiveDate) : instant(m.requestedAt) }}</td>
+                        <td>
+                          <bba-status-tag [tone]="movementTone(m.status)" [label]="'assets.movement.status.' + m.status | translate" />
+                          @if (m.rejectReason || m.voidReason) {
+                            <div class="sub">{{ m.rejectReason ?? m.voidReason }}</div>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            </bba-card>
           </div>
         }
       }
@@ -213,6 +331,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       margin: var(--space-3) 0 0;
       color: var(--text-secondary);
     }
+    .sub {
+      color: var(--text-secondary);
+      font-size: var(--font-size-caption);
+    }
+    .wide {
+      grid-column: 1 / -1;
+    }
     .sections {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -232,14 +357,18 @@ export class AssetPage {
   private readonly confirmation = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly movementActions = inject(MovementActions);
   protected readonly session = inject(SessionStore);
   protected readonly canReadDimensions = this.session.can('dimension.read');
+  protected readonly canMove = this.session.can('fixed_asset.move');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly asset = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.asset : null;
   });
+  /** A `BAJA` asset's approved write-off (UC-AST-015 voids it). */
+  protected readonly writeOff = computed(() => this.asset()?.movements.find((m) => m.kind === 'BAJA' && m.status === 'APROBADO') ?? null);
   private classes: FixedAssetClassResponse[] | null = null;
   private busy = false;
 
@@ -305,6 +434,24 @@ export class AssetPage {
 
   protected tone(status: string): 'success' | 'warning' | 'neutral' {
     return assetTone(status);
+  }
+
+  protected movementTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
+    return movementTone(status);
+  }
+
+  protected writeOffVoidState(m: FixedAssetMovementResponse): 'hidden' | 'requester' | 'allowed' {
+    return movementVoidState(m);
+  }
+
+  protected place(location: FixedAssetMovementResponse['from'] | null | undefined): string {
+    if (!location) return '—';
+    const parts = [location.branch, location.costCenter].filter((v) => !!v).map((v) => `${v!.code} ${v!.name}`);
+    return parts.length > 0 ? parts.join(' · ') : '—';
+  }
+
+  protected date(iso: string): string {
+    return iso ? formatDate(iso) : '—';
   }
 
   protected yearMonth(year: number, month: number): string {
@@ -412,10 +559,34 @@ export class AssetPage {
     }
   }
 
+  /** UC-AST-011: "Trasladar" or "Dar de baja"; the page is read again to show the waiting movement. */
+  protected async requestMovement(kind: 'TRASLADO' | 'BAJA'): Promise<void> {
+    const asset = this.asset();
+    if (!asset || asset.status !== 'ACTIVO') return;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<MovementDialog, MovementDialogData, FixedAssetMovementResponse>(MovementDialog, {
+          ...dialogSize('md'),
+          data: { asset, kind },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) this.toast.success(`assets.movement.dialog.requested.${kind}`);
+    void this.refreshQuietly(asset.id);
+  }
+
+  /** UC-AST-015: the asset `ACTIVO` again; the page is read again either way. */
+  protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
+    await this.movementActions.voidWriteOff(m);
+    void this.refreshQuietly(m.asset.id);
+  }
+
   private async refreshQuietly(id: string): Promise<void> {
     try {
       const fresh = await firstValueFrom(this.api.getFixedAsset({ path: { id } }));
-      if (fresh.version !== this.asset()?.version) this.load.set({ state: 'ready', asset: fresh });
+      // A movement's request or decision changes what the page shows without the asset's version (its pending movement, the list).
+      this.load.set({ state: 'ready', asset: fresh });
     } catch {
       // The page keeps what it shows.
     }

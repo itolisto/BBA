@@ -67,6 +67,8 @@ internal object RepCodes {
     const val STOCK_TRANSFER_READ = "stock_transfer.read"
     const val STOCK_TRANSFER_CREATE = "stock_transfer.create"
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"
+    const val FIXED_ASSET_READ = "fixed_asset.read"
+    const val FIXED_ASSET_MOVE = "fixed_asset.move"
 }
 
 /**
@@ -114,6 +116,9 @@ internal enum class Part(
     SUPPLIER_INVOICE_AUTHORIZATION(setOf(RepCodes.SUPPLIER_INVOICE_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
     PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
+
+    /** Slice 19b (BR-AST-016): the assets' movements another holder of `fixed_asset.move` decides. */
+    FIXED_ASSET_MOVEMENT_APPROVAL(setOf(RepCodes.FIXED_ASSET_MOVE, RepCodes.FIXED_ASSET_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 
     /** Slice 13a (BR-PER-010, c-73 b): the previous month still open from the 20th. */

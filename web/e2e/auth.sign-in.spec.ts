@@ -78,11 +78,13 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-lists',
       'price-margins',
       'price-history',
-      // 19a (UC-AST-002, UC-AST-010): the fixed assets' master, location view and book; since stage 4 "Depreciación" (UC-AST-008).
+      // 19a (UC-AST-002, UC-AST-010): the fixed assets' master, location view and book; since stage 4 "Depreciación" (UC-AST-008),
+      // and since 19b "Traslados y bajas" (UC-AST-012).
       'fixed-assets',
       'assets-by-location',
       'assets-book',
       'depreciation',
+      'asset-movements',
       'dimensions',
       'number-series',
       // 23a (UC-ORG-001..004): "Empresa", under Configuración.

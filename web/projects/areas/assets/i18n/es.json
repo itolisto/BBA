@@ -4,7 +4,8 @@
       "register": "Maestro de activos fijos",
       "location": "Existencias por ubicación",
       "book": "Libro de activos fijos",
-      "depreciation": "Depreciación"
+      "depreciation": "Depreciación",
+      "movements": "Traslados y bajas"
     },
     "common": {
       "code": "Código",
@@ -109,7 +110,16 @@
       "invoice": "Factura de origen",
       "invoiceLine": "línea {{line}}",
       "dte": "DTE {{series}}-{{number}}",
-      "frozenNote": "El activo tiene depreciación contabilizada: su clase, tasa, línea de negocio, fechas y montos no cambian mientras exista. Para corregirlos, anule antes sus depreciaciones."
+      "frozenNote": "El activo tiene depreciación contabilizada: su clase, tasa, línea de negocio, fechas y montos no cambian mientras exista. Para corregirlos, anule antes sus depreciaciones.",
+      "transfer": "Trasladar",
+      "writeOff": "Dar de baja",
+      "voidWriteOff": "Anular baja",
+      "voidWriteOffBarred": "Usted solicitó esta baja: debe anularla otra persona.",
+      "pendingMovement": "El movimiento {{code}} ({{kind}}) espera su autorización.",
+      "toMovements": "Ver en Traslados y bajas",
+      "disposedNote": "Dado de baja el {{date}}. Ya no se deprecia ni figura en el registro.",
+      "movements": "Movimientos",
+      "noMovements": "El activo no tiene traslados ni bajas."
     },
     "dialog": {
       "title": "Editar el activo {{code}}",
@@ -270,6 +280,105 @@
       "voidMessage": "Anular la depreciación de {{month}}. Se revierte su partida y el mes queda pendiente.",
       "reason": "Motivo",
       "voided": "Depreciación anulada."
+    },
+    "movement": {
+      "title": "Traslados y bajas",
+      "subtitle": "Los traslados y bajas de activos fijos: los que esperan autorización y su historial.",
+      "tray": "Por autorizar",
+      "trayCount": "Por autorizar ({{count}})",
+      "history": "Historial",
+      "loading": "Cargando movimientos…",
+      "trayEmpty": "No hay movimientos por autorizar.",
+      "historyEmpty": "Aún no hay traslados ni bajas.",
+      "historyEmptyFiltered": "No hay movimientos con estos filtros.",
+      "code": "Código",
+      "asset": "Activo",
+      "kind": "Tipo",
+      "allKinds": "Todos los tipos",
+      "allStatuses": "Todos los estados",
+      "allBranches": "Todas las sucursales",
+      "from": "Desde",
+      "to": "Hasta",
+      "origin": "Origen",
+      "destination": "Destino",
+      "requestedBy": "Solicitado por",
+      "date": "Fecha",
+      "actions": "Acciones",
+      "custodian": "Custodio: {{name}}",
+      "bookValue": "Valor en libros {{amount}}",
+      "reversal": "revertida por {{number}}",
+      "decideBarred": "Usted solicitó este movimiento: debe decidirlo otra persona.",
+      "voidBarred": "Usted solicitó esta baja: debe anularla otra persona.",
+      "kinds": {
+        "TRASLADO": "Traslado",
+        "BAJA": "Baja"
+      },
+      "status": {
+        "PENDIENTE": "Por autorizar",
+        "APROBADO": "Aprobado",
+        "RECHAZADO": "Rechazado",
+        "ANULADO": "Anulado"
+      },
+      "cause": {
+        "ROBO": "Robo",
+        "EXTRAVIO": "Extravío",
+        "INSERVIBLE": "Inservible",
+        "OTRO": "Otro"
+      },
+      "dialog": {
+        "title": {
+          "TRASLADO": "Trasladar {{code}}",
+          "BAJA": "Dar de baja {{code}}"
+        },
+        "intro": {
+          "TRASLADO": "El activo se mueve cuando otra persona con el permiso aprueba el traslado.",
+          "BAJA": "La baja se contabiliza el día que otra persona con el permiso la aprueba, por el valor en libros del activo."
+        },
+        "toBranch": "Sucursal destino",
+        "toCostCenter": "Centro de costo destino",
+        "toCustodian": "Nuevo custodio",
+        "custodianHint": "Opcional: vacío, el activo conserva su custodio.",
+        "cause": "Causa",
+        "occurredOn": "Fecha del hecho",
+        "evidence": "Referencia de evidencia",
+        "evidenceRequired": "Obligatoria para un robo o un extravío (denuncia, acta).",
+        "evidenceOptional": "Opcional para esta causa.",
+        "reason": "Motivo",
+        "oneLine": "Escríbalo en una sola línea.",
+        "afterToday": "No puede ser posterior a hoy.",
+        "save": {
+          "TRASLADO": "Solicitar traslado",
+          "BAJA": "Solicitar baja"
+        },
+        "requested": {
+          "TRASLADO": "Traslado solicitado. Queda por autorizar.",
+          "BAJA": "Baja solicitada. Queda por autorizar."
+        }
+      },
+      "approve": {
+        "titleTRASLADO": "¿Aprobar el traslado {{code}}?",
+        "messageTRASLADO": "Aprobar el traslado de {{asset}} a {{branch}} · {{costCenter}}.",
+        "titleBAJA": "¿Aprobar la baja {{code}}?",
+        "messageBAJA": "Aprobar la baja de {{asset}} por {{cause}}.",
+        "warningBAJA": "Se contabiliza hoy la pérdida por su valor en libros y el activo sale del registro.",
+        "confirm": "Aprobar",
+        "doneTRASLADO": "Traslado aprobado.",
+        "doneBAJA": "Baja aprobada: partida {{entry}} por {{bookValue}}."
+      },
+      "reject": {
+        "title": "¿Rechazar el movimiento {{code}}?",
+        "message": "Rechazar el movimiento de {{asset}}. El activo no cambia.",
+        "reason": "Motivo del rechazo",
+        "confirm": "Rechazar",
+        "done": "Movimiento rechazado."
+      },
+      "void": {
+        "title": "¿Anular la baja {{code}}?",
+        "message": "Anular la baja de {{asset}} ({{cause}}, valor en libros {{bookValue}}). Se revierte la partida {{entry}} en su fecha y el activo vuelve al registro.",
+        "reason": "Motivo",
+        "confirm": "Anular baja",
+        "done": "Baja anulada. El activo vuelve al registro."
+      }
     }
   }
 }

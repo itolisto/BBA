@@ -414,3 +414,52 @@ export const LOAD_TEMPLATE =
   LOAD_COLUMNS.join(',') +
   '\r\n' +
   'COMP,Laptop Lenovo T14,PF3XYZ,Contabilidad,EQ-114,FAC 4471,10/02/2025,12500.00,3819.09,12/2025,02/2025,33.33,0101,01,\r\n';
+
+/** A movement's status tone (slice 19b): waiting `PENDIENTE` warning, `APROBADO` success, `RECHAZADO` danger, `ANULADO` neutral. */
+export function movementTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'PENDIENTE') return 'warning';
+  if (status === 'APROBADO') return 'success';
+  return status === 'RECHAZADO' ? 'danger' : 'neutral';
+}
+
+/** The fields of a movement the actions read: what UC-AST-012 answers for the session. */
+export interface MovementActionFacts {
+  readonly kind: string;
+  readonly status: string;
+  readonly mayDecide: boolean;
+  readonly mayVoid: boolean;
+  readonly barredReason?: string | null;
+}
+
+/**
+ * Whether "Aprobar" and "Rechazar" are offered on a movement (UC-AST-013, UC-AST-014): a `PENDIENTE` one the session may decide;
+ * shown disabled with the reason to its requester (BR-APR-002), hidden from who lacks `fixed_asset.move`.
+ */
+export function movementDecideState(m: MovementActionFacts): 'hidden' | 'requester' | 'allowed' {
+  if (m.status !== 'PENDIENTE') return 'hidden';
+  if (m.mayDecide) return 'allowed';
+  return m.barredReason === 'REQUESTER' ? 'requester' : 'hidden';
+}
+
+/**
+ * Whether "Anular baja" is offered (UC-AST-015): an `APROBADO` write-off the session may void; shown disabled with the reason to its
+ * requester (A2, BR-APR-007), hidden from who lacks `fixed_asset.move`.
+ */
+export function movementVoidState(m: MovementActionFacts): 'hidden' | 'requester' | 'allowed' {
+  if (m.kind !== 'BAJA' || m.status !== 'APROBADO') return 'hidden';
+  if (m.mayVoid) return 'allowed';
+  return m.barredReason === 'REQUESTER' ? 'requester' : 'hidden';
+}
+
+/** The causes of a write-off (BR-AST-015); a theft or a loss needs an evidence reference. */
+export const WRITE_OFF_CAUSES = ['ROBO', 'EXTRAVIO', 'INSERVIBLE', 'OTRO'] as const;
+
+export function needsEvidence(cause: string | null | undefined): boolean {
+  return cause === 'ROBO' || cause === 'EXTRAVIO';
+}
+
+/** A refusal's `month` (`AST_DEPRECIATION_INCOMPLETE`) on two digits, as the screens show months. */
+export function paddedMonthParams(params: Record<string, unknown>): Record<string, unknown> {
+  const month = Number(params['month']);
+  return Number.isInteger(month) && month >= 1 && month <= 12 ? { ...params, month: String(month).padStart(2, '0') } : params;
+}

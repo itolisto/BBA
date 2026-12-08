@@ -48,6 +48,8 @@ internal object Profiles {
         arrayOf(
             "cash.operate",
             "cash.read",
+            "fixed_asset.move",
+            "fixed_asset.read",
             "customer.read",
             "dte_import.create",
             "dte_import.read",
@@ -80,6 +82,8 @@ internal object Profiles {
         arrayOf(
             "bank.read",
             "cash.read",
+            "fixed_asset.move",
+            "fixed_asset.read",
             "payment.approve",
             "payment.read",
             "period.close",
@@ -116,6 +120,8 @@ internal object Profiles {
             "bank.read",
             "cash.operate",
             "cash.read",
+            "fixed_asset.move",
+            "fixed_asset.read",
             "customer.approve",
             "customer.read",
             "customer.review",

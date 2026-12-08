@@ -58,7 +58,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | "Maestro de activos fijos" (`activos`) | UC-AST-002, UC-AST-001 | same |
 | "Existencias por ubicación" (`existenciasAF63`) | UC-AST-002 (sort `location`) | same |
 | "Libro de Activos Fijos" (`libroActivos`) | UC-AST-010 | same |
-| "Traslados de activos fijos" (L13490, no menu entry, "Proceso pendiente de configuración"; V231 L21623, identical) | UC-AST-011..014 (slice 19b stage 1, backend); the screen "Traslados y bajas" in stage 3 | deliberate: one step by another holder of `fixed_asset.move`, not V231's three-step plan (L14829; plan §5f) |
+| "Traslados de activos fijos" (L13490, no menu entry, "Proceso pendiente de configuración"; V231 L21623, identical) | UC-AST-011..015 (slice 19b); the screen "Traslados y bajas" (`/activos-fijos/movimientos`, tabs "Por autorizar" and "Historial") and, on an asset's page, "Trasladar", "Dar de baja", "Anular baja" and "Movimientos" (stage 3) | deliberate: one step by another holder of `fixed_asset.move`, not V231's three-step plan (L14829; plan §5f) |
 
 ### Maestro de activos fijos (`assetView` L4236-4237)
 
@@ -1462,7 +1462,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | 2 | Web | Sends `GET /api/v1/fixed-asset-movements?status=PENDIENTE` |
 | 3 | System | Reads the page of the tenant's movements matching the filters, in the sort asked, with the total count, each with its asset's code and description, the dimension values' codes and names and the people's names |
 | 4 | System | Answers `200` with the page; `mayDecide` and `barredReason` from the session |
-| 5 | Web | Rows "Código", "Activo", "Tipo", "Origen", "Destino", "Solicitado por", "Fecha", "Estado", with "Aprobar" and "Rechazar" when `mayDecide`, else disabled with the reason; an empty state "No hay movimientos por autorizar." |
+| 5 | Web | Rows "Código", "Activo", "Tipo", "Origen", "Destino" (a write-off's cause, day, reference and, once approved, its book value and entry), "Solicitado por" (with the request's date and time), "Estado" (with who decided and when, and a rejection's or a void's reason), with "Aprobar" and "Rechazar" when `mayDecide`, else disabled with the reason ("Usted solicitó este movimiento"); in "Historial", "Anular baja" on an approved write-off when `mayVoid`, else disabled with the reason; an empty state "No hay movimientos por autorizar." |
 
 #### Error Flows
 
@@ -1843,11 +1843,11 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | UC-AST-008 | Implemented (backend and web): backend 2026-12-08 (slice 19a stage 4: `DepreciationRuns.kt`, `DepreciationQueue.waitingMonths`, `DepreciationRunApiTest`; stage 5 at slice 13a's merge, 2026-12-08: the close check `DepreciationPeriodChecks`, `DepreciationPeriodCheckApiTest`, TC-AST-008-04); web 2026-12-08 (`depreciation-page.ts`: "Meses por depreciar" and the runs, the year, the status, `sort=month` and the page in the URL; e2e `assets.depreciation.spec.ts`, run green 2026-12-08 (merge of 19a stages 2 and 4)) |
 | UC-AST-009 | Implemented (backend and web): backend 2026-12-08 (slice 19a stage 4: `DepreciationRuns.kt`, `DepreciationRunApiTest`); web 2026-12-08 (`depreciation-page.ts`: "Anular" with "Motivo" for `depreciation.void`, shown disabled with the reason to the run's generator, BR-APR-007; e2e `assets.depreciation.spec.ts`, run green 2026-12-08 (merge of 19a stages 2 and 4)) |
 | UC-AST-010 | Implemented (backend and web): backend 2026-12-07 (slice 19a stage 3: `FixedAssetBook.kt`, `FixedAssetBookApiTest`); web 2026-12-07 (stage 6: `book/book-page.ts`, print and CSV; e2e `web/e2e/assets.book.spec.ts`, run green 2026-12-08 (merge of 19a stages 2 and 4)) |
-| UC-AST-011 | Backend implemented 2026-12-08 (slice 19b stage 1: migrations `apr_fixed_asset_movement_subject` and `ast_fixed_asset_movement`, `AssetMovements.kt`, `AssetMovementController.kt`, `AssetMovementApiTest`; stage 2, the write-off: migrations `jrn_asset_write_off_type` and `ast_fixed_asset_write_off`, `AssetWriteOffApiTest`); web pending (stage 3) |
-| UC-AST-012 | Backend implemented 2026-12-08 (slice 19b stage 1: `AssetMovementReader`, `AssetMovementApiTest`); web pending (stage 3) |
-| UC-AST-013 | Backend implemented 2026-12-08 (slice 19b stage 1: `AssetMovementService.approve`, `AssetMovementApiTest`; stage 2: `AssetMovementService.writeOff`, `DepreciationQueue.firstWaiting`, `AssetWriteOffApiTest`); web pending (stage 3) |
-| UC-AST-014 | Backend implemented 2026-12-08 (slice 19b stage 1: `AssetMovementService.reject`, `AssetMovementApiTest`); web pending (stage 3) |
-| UC-AST-015 | Provisional id. Backend implemented 2026-12-08 (slice 19b stage 2: `AssetMovementService.void`, `AssetWriteOffApiTest`); web pending (stage 3) |
+| UC-AST-011 | Implemented (backend and web): backend 2026-12-08 (slice 19b stage 1: migrations `apr_fixed_asset_movement_subject` and `ast_fixed_asset_movement`, `AssetMovements.kt`, `AssetMovementController.kt`, `AssetMovementApiTest`; stage 2, the write-off: migrations `jrn_asset_write_off_type` and `ast_fixed_asset_write_off`, `AssetWriteOffApiTest`); web 2026-12-08 (stage 3: `asset/movement-dialog.ts`, "Trasladar" and "Dar de baja" on `asset/asset-page.ts`; e2e `web/e2e/assets.movements.spec.ts`) |
+| UC-AST-012 | Implemented (backend and web): backend 2026-12-08 (slice 19b stage 1: `AssetMovementReader`, `AssetMovementApiTest`); web 2026-12-08 (stage 3: `movements/movements-page.ts`, the tabs "Por autorizar" and "Historial"; e2e `web/e2e/assets.movements.spec.ts`) |
+| UC-AST-013 | Implemented (backend and web): backend 2026-12-08 (slice 19b stage 1: `AssetMovementService.approve`, `AssetMovementApiTest`; stage 2: `AssetMovementService.writeOff`, `DepreciationQueue.firstWaiting`, `AssetWriteOffApiTest`); web 2026-12-08 (stage 3: `movements/movement-actions.ts`; e2e `web/e2e/assets.movements.spec.ts`) |
+| UC-AST-014 | Implemented (backend and web): backend 2026-12-08 (slice 19b stage 1: `AssetMovementService.reject`, `AssetMovementApiTest`); web 2026-12-08 (stage 3: `movements/movement-actions.ts`; e2e `web/e2e/assets.movements.spec.ts`) |
+| UC-AST-015 | Provisional id. Implemented (backend and web): backend 2026-12-08 (slice 19b stage 2: `AssetMovementService.void`, `AssetWriteOffApiTest`); web 2026-12-08 (stage 3: `movements/movement-actions.ts`, "Anular baja" on the asset's page and in the history; e2e `web/e2e/assets.movements.spec.ts`) |
 
 ## Error Codes Used
 
