@@ -19,11 +19,12 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/clases',
       permission: 'product.read'
     },
-    // "Fijación de precios" (slice 12d) fills V136's three slots of the rail's group `pricing`: one screen, its tab in `?vista=`.
+    // "Fijación de precios" (slice 12d) fills three of the five slots of V231's group `pricing` (ADR-0024 1g: "Bitácora de precios";
+    // "Lista de venta" and "Rentabilidad ABC" keep our names until N-3 builds them): one screen, its tab in `?vista=`.
     // "Listas de precios" names its view too, so the other two are active on theirs (the first entry wins only when none matches).
     // ADR-0024 (1h, the user's answer of 2026-12-08): every pricing entry needs `stock_cost.read` besides its own code, in the menu
     // only (the screen and the server decide as before). V231's "Modificar precios", a batch price change (N-3), is not built: its
-    // entry will need `sale_price.update` too.
+    // "Próximamente" in the rail already needs `sale_price.update` too, and so will its entry.
     {
       id: 'price-lists',
       label: 'inventory.menu.priceLists',
@@ -78,7 +79,7 @@ export const INVENTORY_MENU: MenuGroup = {
       icon: 'upload',
       route: '/inventario/carga-inicial',
       permission: 'stock_cost.read',
-      // Not in V136's rail (a load is one item there, seen on the kardex): it closes the group "Inventarios".
+      // Not in V231's rail (a load is one item there, seen on the kardex): it closes the group "Inventarios".
       group: 'inventory'
     }
   ]

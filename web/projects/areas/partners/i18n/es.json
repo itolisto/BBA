@@ -2,9 +2,9 @@
   "partners": {
     "menu": {
       "suppliers": "Maestro de proveedores",
-      "approvals": "Aprobación de proveedores",
-      "customers": "Clientes",
-      "customerApprovals": "Aprobación de clientes"
+      "approvals": "Solicitudes y autorizaciones",
+      "customers": "Maestro de clientes",
+      "customerApprovals": "Solicitudes y autorizaciones"
     },
     "status": {
       "PENDIENTE_VALIDACION": "Pendiente de revisión",

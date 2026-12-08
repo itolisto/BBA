@@ -3,7 +3,7 @@
 - **Status:** Accepted (the decisions below were taken by the user on 2026-12-07; the three deviations from V136 listed under "Decision" are Claude's and wait for the user's review)
 - **Date:** 2026-12-07
 - **Deciders:** Mauricio Flores
-- **Amended by:** ADR-0024 (accepted 2026-12-08): the look and the shell of V231 (the splash landing in place of the hero, Open Sans 800 for the rail titles and the splash, the navy rail footer and "Mi cuenta", no topbar, the boards full screen, the orange main action of the navy workspace). The rest of this ADR stands.
+- **Amended by:** ADR-0024 (accepted 2026-12-08): the look and the shell of V231 (the splash landing in place of the hero, Open Sans 800 for the rail titles and the splash, the navy rail footer and "Mi cuenta", no topbar, the boards full screen, the orange main action of the navy workspace, and since its stage 1g the menu: V231's 15 groups, order and labels in place of V136's). The rest of this ADR stands.
 - **Amends:** ADR-0008 (design system): its visual direction, its typeface and the meaning of gold. The rest of ADR-0008 stands (Angular Material + CDK with a custom Material 3 theme, `bba-` components, tokens as the one source, light and dark, Material Symbols Outlined, the charts amendment).
 
 ## Context

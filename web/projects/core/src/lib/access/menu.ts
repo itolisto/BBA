@@ -20,7 +20,7 @@ export interface MenuEntry {
   readonly permission: string;
   /**
    * The rail group this entry sits in when the shell's rail catalogue (`web/src/app/shell/rail.ts`) does not list its id yet: a screen
-   * V136 has no slot for names its group here, so shipping it never edits a shell file. An id the catalogue lists (every V136 entry,
+   * V231 has no slot for names its group here, so shipping it never edits a shell file. An id the catalogue lists (every V231 entry,
    * built or "Próximamente") is placed there and this field is ignored.
    */
   readonly group?: RailGroupId;
@@ -28,13 +28,14 @@ export interface MenuEntry {
   readonly alsoRequires?: readonly string[];
 }
 
-/** The ids of the rail's 14 groups (V136's menu, ADR-0020): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
+/** The ids of the rail's 15 groups (V231's menu, ADR-0024 1g): the one list `MenuEntry.group` and the shell's catalogue are typed with. */
 export const RAIL_GROUP_IDS = [
   'dashboards',
   'finance',
   'payables',
   'purchases',
   'sales',
+  'receivables',
   'treasury',
   'inventory',
   'pricing',
@@ -72,7 +73,7 @@ export interface RailSoon {
   readonly icon: string;
 }
 
-/** One group of the rail (V136's menu, ADR-0020): the accordion the side navigation shows. */
+/** One group of the rail (V231's menu, ADR-0024 1g): the accordion the side navigation shows. */
 export interface RailGroup {
   readonly id: RailGroupId;
   readonly label: string;

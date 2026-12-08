@@ -164,7 +164,7 @@ The **short path** (≈ 45 min) is marked ★; the **full tour** is about 90 min
 3. **Inicio** greets the person ("Le damos la bienvenida, …"). As an auditor they see "Por atender → Nada por atender.", **"Resultado del año"** (tag **Preliminar**; Ventas netas, Costo de ventas, Gastos de operación, Resultado, Margen bruto and Margen neto, the two margins with a level tag), the chart **"Ventas y resultado por mes"** (one column per month of 2026 and a line for the result; **Ver tabla** shows the numbers), **"Liquidez"**, **"Saldos"**, **"Ver también"** and last **"Su sesión"** with company, user, email and profile. Open the side menu: only reading entries. There is no **Nueva partida** button anywhere.
 4. Side menu foot → **Salir** → **Salir**. Sign in as `admin@example.test`. Now "Por atender" lists the work of every area (§1.3); each line is a link.
 
-**Expect:** the side menu has a search box (*Buscar módulo o reporte...*) and fourteen groups, in order: *Dashboards* (it holds **Inicio**), *Finanzas y Contabilidad, Cuentas por pagar, Compras, Ventas y Facturación, Tesorería y Bancos, Inventarios de mercadería, Fijación de precios, Activos Fijos, Nómina y Operación, Integraciones, Reportería, Auditoría y Control, Configuración*. One group is open at a time, the one that holds the current page. Entries for screens not built yet show greyed with *Próximamente* and do not open. A group where the person may open nothing is hidden. The top bar has a light/dark toggle. The foot has the user, **Cambiar contraseña** and **Salir**.
+**Expect:** the side menu has a search box (*Buscar módulo o reporte...*) and fifteen groups, V231's (ADR-0024), in order: *Dashboards* (it holds **Por atender** and **Inicio ejecutivo**), *Finanzas y Contabilidad, Cuentas por pagar, Compras, Ventas y Facturación, Cuentas por cobrar, Tesorería y Bancos, Inventarios de mercadería, Fijación de precios, Activos Fijos, Nómina y Operación, Integraciones, Reportería, Auditoría y Control, Configuración*. One group is open at a time, the one that holds the current page. Entries for screens not built yet show greyed with *Próximamente* and do not open. A group where the person may open nothing is hidden. There is no top bar: the light/dark switch and **Cambiar contraseña** are on **Configuración → Mi cuenta**. The navy foot has the user's name, the profile and **Cerrar sesión**.
 
 **Show once:** sign in as `sinperfil@example.test`: "Todavía no tiene accesos asignados en esta empresa" and an empty menu. Typing a URL such as `/contabilidad/partidas` as that user gives **"Sin acceso"**.
 
@@ -249,7 +249,7 @@ Since slice 13a (2026-12-08, ADR-0023) a person closes a month only when every m
 
 **Say:** "A supplier cannot be used in a purchase until two other people have checked it: one validates, another approves. The person who requested it can do neither. This is segregation of duties and it is enforced by the server."
 
-**Where:** **Side menu → Cuentas por pagar → Maestro de proveedores** and **→ Aprobación de proveedores**.
+**Where:** **Side menu → Cuentas por pagar → Maestro de proveedores** and **→ Solicitudes y autorizaciones**.
 
 ### 6.1 Request a supplier (buyer)
 As `compras@`: **Proveedores → Nuevo proveedor**. The dialog has four sections.
@@ -270,7 +270,7 @@ As `compras@`: **Proveedores → Nuevo proveedor**. The dialog has four sections
 → **Enviar a revisión**. Toast "Se envió el proveedor a revisión." The supplier gets code `PRV-2026-00000N` and the state **Pendiente de revisión**.
 
 ### 6.2 Validate and approve
-- As `revisor@`: **Aprobación de proveedores → Por revisar** → open the supplier → **Validar** → confirm. State **Pendiente de aprobación**.
+- As `revisor@`: **Solicitudes y autorizaciones → Por revisar** → open the supplier → **Validar** → confirm. State **Pendiente de aprobación**.
 - As `logistica@`: **Por aprobar** → open → **Aprobar** → confirm. State **Activo**: "Ya puede usarse en compras."
 
 **Shortcut with seeded data:** `PRV-2026-000003` (*Servicios de Limpieza Brillante*) is waiting for `revisor@`, and `PRV-2026-000004` (*Transportes Rápidos del Sur*) for `logistica@`.
@@ -415,11 +415,11 @@ The load leaves two such invoices, both dated today:
 
 **Say:** "Customers go through the same two-person approval as suppliers: one person requests, another validates, another approves. And the system will not validate a customer whose tax profile has not been verified."
 
-**Where:** **Side menu → Ventas y Facturación → Clientes** and **→ Aprobación de clientes** (tabs **Por revisar** and **Por aprobar**).
+**Where:** **Side menu → Cuentas por cobrar → Maestro de clientes** and **→ Solicitudes y autorizaciones** (tabs **Por revisar** and **Por aprobar**).
 
 **Do**
 1. As `ventas@`: **Clientes** (the list has tiles *Clientes, Activos, Por revisar, Por aprobar, Inactivos o bloqueados* and the open portfolio). Open *Constructora Altiplano, S.A.* (`CLI-2026-000005`). The page shows it **Pendiente de revisión** with the sections General, Crédito (Q100,000 credit, 60 days), Fiscal, Contabilidad, Sucursal y dimensiones.
-2. As `revisorventas@`: **Aprobación de clientes → Por revisar** → open it → **Validar** → confirm. **Refused:** "El cliente no cumple los requisitos para validarse o aprobarse: falta verificar su perfil fiscal…" (the RTU mark is off).
+2. As `revisorventas@`: **Solicitudes y autorizaciones → Por revisar** → open it → **Validar** → confirm. **Refused:** "El cliente no cumple los requisitos para validarse o aprobarse: falta verificar su perfil fiscal…" (the RTU mark is off).
 3. As `ventas@`: **Editar** → switch **on** "Perfil fiscal verificado (RTU)" → **Guardar**. Toast "Se guardó el cliente y quedó pendiente de revisión." (A change of a sensitive field restarts the round, and the person who edited can no longer validate it.)
 4. As `revisorventas@`: **Validar** → confirm. Toast "Se validó el cliente." State **Pendiente de aprobación**.
 5. As `comercial@`: **Por aprobar** → open → **Aprobar** → confirm. Toast "Se aprobó el cliente. Ya puede usarse en ventas." State **Activo**.
@@ -485,7 +485,7 @@ Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anul
 
 **Say:** "A customer's payment is applied to specific sales, oldest first. No advance payments: everything received is applied. A returned cheque brings the debt back."
 
-**Where:** **Side menu → Ventas y Facturación → Cuentas por cobrar** and **→ Cobros**.
+**Where:** **Side menu → Cuentas por cobrar → Saldos y vencimientos** and **→ Cobros**.
 
 **Do**
 1. **Cuentas por cobrar** (as `tesoreria@`): total owed, the **Antigüedad** chart (every sale is *Corriente*: sales cannot be dated more than five days back), then the table by customer (Hotel del Lago Q5,070.00, Fundación Maya Q1,590.00). Row actions **Cobrar** and **Ficha**; **Descargar CSV**.
@@ -532,7 +532,7 @@ Cash receipts (**Forma de cobro** *Efectivo*) need the recorder's open cash sess
 
 **Say:** "Every bank movement posts its journal entry at once, so the bank balance always agrees with the books. There is no approval for a movement, but only the finance manager can void one: the person who records is not the person who voids."
 
-**Where:** **Side menu → Tesorería y Bancos → Posición bancaria** and **→ Movimientos bancarios**.
+**Where:** **Side menu → Tesorería y Bancos → Tesorería · Posición bancaria** and **→ Movimientos bancarios**.
 
 ### 13.1 Bank accounts (finance manager)
 As `finanzas@`: **Cuentas bancarias** lists *BI Monetaria principal* (Banco Industrial) and *BAC Monetaria quetzales*, with **Saldo**. To create one: **Nueva cuenta bancaria**.
@@ -606,7 +606,7 @@ Three lines stay pending. Each one has a button on its row:
 
 **Say:** "SAT lists every electronic invoice issued to the company. The accountant imports that file; the system compares each row with the suppliers, the orders and the invoices already recorded, and says what to do with it: record it in bulk, record it one by one against an order, or look at it first. Nothing is posted until someone records it, and an invoice from a supplier who still has open orders waits for the logistics manager."
 
-**Where:** **Side menu → Finanzas y Contabilidad → DTE recibidos (SAT)**, as `contador@` (also `admin@`; `auditor@` reads); step 6 as `logistica@`.
+**Where:** **Side menu → Finanzas y Contabilidad → Base única SAT/FEL** (the page «DTE recibidos (SAT)»), as `contador@` (also `admin@`; `auditor@` reads); step 6 as `logistica@`.
 
 **Do**
 1. **Importar archivo de SAT** → «Archivo CSV de DTE recibidos» → choose `docs/demo/out/dte-recibidos-sat.csv` (CSV or TXT up to 5 MB; XLSX is not supported). The columns are found by their names (NIT emisor, Nombre emisor, Tipo de DTE, Serie, Número DTE, Número de autorización, Fecha emisión, Estado, Moneda, Total, IVA, IDP). **Separador decimal de los montos** `.` → **Vista previa** → **Importar**. Toast "Se importaron 6 DTE."
@@ -699,7 +699,7 @@ Optional: it is not needed to buy, sell or invoice. As `logistica@`: open a prod
 
 **Say:** "Each branch can have its own list price. The finance manager sets it, with a reason, and every change stays in a history. Associates of the company pay a little less at the till, by themselves. And a seller who sells below or above the list price, or gives a discount, needs a supervisor to authorise it right there, on the seller's screen, with the supervisor's own credentials."
 
-**Where:** **Side menu → Fijación de precios** (three entries, one page «Fijación de precios» with three tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) and **Ventas y Facturación → Cambios de precio**. Everyone with products reads the lists and the history; **Márgenes de venta** needs cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); setting a price needs `finanzas@` or `admin@`.
+**Where:** **Side menu → Fijación de precios** (V231's five entries: *Modificar precios* and *Integración de precios* greyed *Próximamente*, then **Bitácora de precios**, **Listas de precios** and **Márgenes de venta**, which open one page «Fijación de precios» with three tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) and **Ventas y Facturación → Cambios de precio**. Everyone with products reads the lists and the history; **Márgenes de venta** needs cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); setting a price needs `finanzas@` or `admin@`.
 
 ### 16b.1 Branch prices (finance manager)
 1. As `finanzas@`: **Fijación de precios → Listas de precios**. Pick the **Sucursal** `0101`. The table lists each product for sale with **Precio de lista**, **Origen** (*Sucursal* when the branch has its own price, *Escala* when the tier prices apply; "Con precios por volumen") and **Precio de asociado**. `AB-009` shows Q32.50, *Sucursal*: the price the load set.
@@ -867,19 +867,20 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 
 ## 21. Quick reference: where is everything
 
-The side menu has fourteen groups (the prototype V136's); a group opens on click and the search box above them finds an entry by name. Entries for screens not built yet are greyed with *Próximamente*. Page titles keep their own names (for example the entry *Operaciones de compra* opens the page *Órdenes de compra*).
+The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V231 has no entry for sit at the end of the nearest group); a group opens on click and the search box above them finds an entry by name. Entries for screens not built yet are greyed with *Próximamente*. Page titles keep their own names (for example the entry *Operaciones de compra* opens the page *Órdenes de compra*).
 
 | You want | Side menu path | Who |
 |---|---|---|
-| The dashboard | Inicio | everyone |
+| What waits for you | Dashboards → Por atender | everyone |
+| The dashboard | Dashboards → Inicio ejecutivo | everyone with a permission |
 | Post an entry | Finanzas y Contabilidad → Partida de diario | `contador@`, `admin@` |
 | See / void entries (also with a later reversal date) | Finanzas y Contabilidad → Partidas | read: `contador@`, `finanzas@`, `auditor@`; void: `finanzas@`, `admin@` |
 | Chart, system accounts | Finanzas y Contabilidad → Plan de cuentas (button *Cuentas del sistema*) | read: most; edit: `admin@` |
 | Close / reopen months | Finanzas y Contabilidad → Períodos contables | `finanzas@`, `admin@` |
 | Statements, books and reports | Reportería (nine entries) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
 | Board, control centre | Dashboards → Junta directiva · Auditoría y Control → Centro de control | the same |
-| Suppliers | Cuentas por pagar → Maestro de proveedores / Aprobación de proveedores | request `compras@`; validate `revisor@`; approve `logistica@` |
-| Customers | Ventas y Facturación → Clientes / Aprobación de clientes | request `ventas@`; validate `revisorventas@`; approve `comercial@` |
+| Suppliers | Cuentas por pagar → Maestro de proveedores / Solicitudes y autorizaciones | request `compras@`; validate `revisor@`; approve `logistica@` |
+| Customers | Cuentas por cobrar → Maestro de clientes / Solicitudes y autorizaciones | request `ventas@`; validate `revisorventas@`; approve `comercial@` |
 | Purchase orders | Compras → Operaciones de compra | prepare `compras@`; up to Q5,000 `revisor@` (one step); up to Q25,000 `logistica@` (one step); above, `revisor@` then `admin@`; cancel `revisor@`, `logistica@`; revision: propose `compras@`, approve as an order of its total |
 | Supplier invoices | Compras → Facturas de proveedor | record and compare again `contador@`; authorise or reject differences `logistica@`; void `finanzas@` |
 | Payables aging | Cuentas por pagar → Saldos y vencimientos | `contador@`, `finanzas@`, `tesoreria@`, `auditor@` |
@@ -887,18 +888,18 @@ The side menu has fourteen groups (the prototype V136's); a group opens on click
 | Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; co-sign a price or a discount `comercial@`, `finanzas@`; void `finanzas@` |
 | Price changes at sale | Ventas y Facturación → Cambios de precio | `finanzas@`, `comercial@`, `auditor@`, `admin@` |
 | Quotes | Ventas y Facturación → Cotizaciones | create, change, cancel and convert `ventas@`, `contador@`; read the sales profiles |
-| Receivables aging | Ventas y Facturación → Cuentas por cobrar | sales profiles, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
+| Receivables aging | Cuentas por cobrar → Saldos y vencimientos | sales profiles, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
 | Statements of account | **Estado de cuenta** on an aging row or the partner's page | customers `sale.read` + `receipt.read`; suppliers `supplier_invoice.read` + `payment.read` (e.g. `finanzas@`) |
-| Receipts | Ventas y Facturación → Cobros | record `tesoreria@`; void `finanzas@` |
+| Receipts | Cuentas por cobrar → Cobros | record `tesoreria@`; void `finanzas@` |
 | Counter and cash | Ventas y Facturación → Facturación tienda · POS / Caja / Sesiones de caja | operate `cajero@`; review `tesoreria@`, `contador@`, `admin@` |
-| Bank accounts | Tesorería y Bancos → Posición bancaria | manage `finanzas@` |
+| Bank accounts | Tesorería y Bancos → Tesorería · Posición bancaria | manage `finanzas@` |
 | Bank movements | Tesorería y Bancos → Movimientos bancarios | record `tesoreria@`; void `finanzas@` |
 | Reconciliation, card settlements | Tesorería y Bancos → Conciliación diaria / semanal / Liquidaciones de tarjetas | `tesoreria@`; reopen `finanzas@` |
-| Received DTEs | Finanzas y Contabilidad → DTE recibidos (SAT) | `contador@`, `admin@` |
+| Received DTEs | Finanzas y Contabilidad → Base única SAT/FEL | `contador@`, `admin@` |
 | Products, stock, book | Inventarios de mercadería → Artículos / Existencias / Libro de Inventarios | products and photos `logistica@` |
 | Item catalogue (classes, families) | Inventarios de mercadería → Clases y familias | create and edit nodes `logistica@`, `admin@`; the accounts of a class `admin@` only |
 | Transfers | Inventarios de mercadería → Traslados de mercadería | request `compras@`; authorise `logistica@` |
-| Prices | Fijación de precios → Listas de precios / Márgenes de venta / Historial de cambios (one page, three tabs; button *Configuración de precios*) | read: whoever reads products (margins: cost access); set prices and the associate rate `finanzas@`, `admin@` |
+| Prices | Fijación de precios → Bitácora de precios / Listas de precios / Márgenes de venta (one page, three tabs; button *Configuración de precios*) | read: whoever reads products (margins: cost access); set prices and the associate rate `finanzas@`, `admin@` |
 | Fixed assets | Activos Fijos → Maestro de activos fijos / Existencias por ubicación / Libro de activos fijos (button *Carga inicial*) | read `contador@`, `finanzas@`, `logistica@`, `auditor@`; load, edit, void `contador@`, `admin@`; the book's ledger side needs reports |
 | Dimensions, numbering | Finanzas y Contabilidad → Dimensiones… · Configuración → Series de numeración | edit `admin@` |
 | Users and profiles | Configuración → Usuarios y perfiles | `admin@` |

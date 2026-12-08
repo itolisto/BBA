@@ -1,7 +1,7 @@
 {
   "treasury": {
     "menu": {
-      "bankAccounts": "Posición bancaria",
+      "bankAccounts": "Tesorería · Posición bancaria",
       "bankMovements": "Movimientos bancarios",
       "reconciliation": "Conciliación diaria / semanal",
       "cardSettlements": "Liquidaciones de tarjetas"

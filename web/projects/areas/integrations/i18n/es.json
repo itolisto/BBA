@@ -1,7 +1,7 @@
 {
   "integrations": {
     "menu": {
-      "receivedDtes": "DTE recibidos (SAT)"
+      "receivedDtes": "Base única SAT/FEL"
     },
     "common": {
       "cancel": "Cancelar",

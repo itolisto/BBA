@@ -1,16 +1,17 @@
 import type { MenuGroup, RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
 
 /**
- * The rail the side navigation shows (ADR-0020): V136's 14 groups, in V136's order, each with the ids of its entries in V136's order.
- * An id is a built screen when an area declares it in its `<area>.menu.ts`, and a greyed-out "Próximamente" entry when it only
- * appears in `COMING_SOON`. A screen that ships declares an entry with the id the catalogue already lists, so it replaces the
- * "Próximamente" with no edit here; an id listed in two groups (the books, in Finanzas and in Reportería, as in V136) shows twice.
- * A built screen V136 has no slot for names its group in its own entry (`MenuEntry.group`) and goes to the end of that group.
- * `rail.spec.ts` checks the whole against the real menu, so an entry can never be dropped without a failing test.
+ * The rail the side navigation shows (ADR-0024 1g): V231's 15 groups, in V231's order, each with the ids of its entries in V231's
+ * order (V231's final rail: `MENU22` L14399 with the entries later patches inject, `docs/prototype-map.md`). An id is a built screen
+ * when an area declares it in its `<area>.menu.ts`, and a greyed-out "Próximamente" entry when it only appears in `COMING_SOON`. A
+ * screen that ships declares an entry with the id the catalogue already lists, so it replaces the "Próximamente" with no edit here;
+ * an id listed in two groups (the books, in Finanzas and in Reportería, as in V231) shows twice. Our screens V231 has no entry for
+ * close each group, after V231's (1g c: each moves into its module's page as that module is reworked); a built screen the catalogue
+ * does not list names its group in its own entry (`MenuEntry.group`) and goes after them. `rail.spec.ts` checks the whole against the
+ * real menu, so an entry can never be dropped without a failing test.
  *
- * Not listed on purpose (not ported, `docs/prototype-map.md`): Configuración de proveedores, Configuración de clientes, Centro de
- * reportería, Organización y centros (the tab "Estructura" of Dimensiones). Panel de control and Gerencia are "Inicio ejecutivo" for
- * now (round 7). The landing, V231's splash, is no entry: the rail's brand card opens it (ADR-0024).
+ * Not listed on purpose (not ported, `docs/prototype-map.md`): Centro de reportería, Organización y centros (the tab "Estructura" of
+ * Dimensiones). The landing, V231's splash, is no entry: the rail's brand card opens it (ADR-0024).
  */
 interface RailGroupDefinition {
   readonly id: RailGroupId;
@@ -51,7 +52,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'dashboards',
     label: 'web.menu.group.dashboards',
     icon: 'dashboard',
-    entries: ['pending', 'executive-home', 'board', 'customer-profitability']
+    // "Por atender" is ours (ADR-0024 1a), first for every user.
+    entries: ['pending', 'executive-home', 'control-panel', 'board', 'management', 'business-line-profitability']
   },
   {
     id: 'finance',
@@ -61,7 +63,6 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'received-dtes',
       'fx-rates',
       'new-entry',
-      'journal-register',
       'journal-book',
       'general-ledger',
       'balance-sheet',
@@ -70,14 +71,16 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'equity-changes',
       'chart-of-accounts',
       'dimensions',
-      'periods'
+      'periods',
+      // Ours, with no V231 entry.
+      'journal-register'
     ]
   },
   {
     id: 'payables',
     label: 'web.menu.group.payables',
     icon: 'request_quote',
-    entries: ['payables', 'suppliers', 'supplier-approvals', 'isr-withholdings', 'supplier-payments']
+    entries: ['suppliers', 'payables', 'supplier-approvals', 'isr-withholdings', 'supplier-payments']
   },
   {
     id: 'purchases',
@@ -89,18 +92,13 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'sales',
     label: 'web.menu.group.sales',
     icon: 'receipt_long',
-    entries: [
-      'sale-invoices',
-      'counter',
-      'quotes',
-      'credit-debit-notes',
-      'customers',
-      'receivables',
-      'customer-approvals',
-      'receipts',
-      'cash-desk',
-      'cash-sessions'
-    ]
+    entries: ['sale-invoices', 'counter', 'quotes', 'credit-debit-notes', 'cash-desk', 'cash-sessions']
+  },
+  {
+    id: 'receivables',
+    label: 'web.menu.group.receivables',
+    icon: 'paid',
+    entries: ['customers', 'receivables', 'customer-approvals', 'segment-discounts', 'receipts']
   },
   {
     id: 'treasury',
@@ -112,9 +110,16 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'inventory',
     label: 'web.menu.group.inventory',
     icon: 'inventory_2',
-    entries: ['products', 'stock', 'inventory-book', 'transfers', 'catalogue']
+    entries: ['products', 'stock', 'stock-adjustments', 'inventory-book', 'transfers', 'catalogue']
   },
-  { id: 'pricing', label: 'web.menu.group.pricing', icon: 'sell', entries: ['price-lists', 'price-margins', 'price-history'] },
+  {
+    id: 'pricing',
+    label: 'web.menu.group.pricing',
+    icon: 'sell',
+    // V231's "Lista de venta" and "Rentabilidad ABC" are ours "Listas de precios" and "Márgenes de venta" until round 4's sale list
+    // and ABC profitability (N-3) are built (ADR-0024, deviations of 1g).
+    entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins']
+  },
   {
     id: 'assets',
     label: 'web.menu.group.assets',
@@ -148,34 +153,47 @@ export const RAIL: readonly RailGroupDefinition[] = [
   }
 ];
 
-/** V136 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. */
-export const COMING_SOON: Readonly<Record<string, { readonly label: string; readonly icon: string }>> = {
-  'customer-profitability': { label: 'web.menu.soon.customerProfitability', icon: 'trending_up' },
+/** A V231 screen not built: its label, its icon, and the codes a user must hold to see it greyed (all of them), when it has any. */
+interface SoonEntry {
+  readonly label: string;
+  readonly icon: string;
+  readonly permissions?: readonly string[];
+}
+
+/**
+ * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. The pricing
+ * group's carry its audience (ADR-0024 1h): `stock_cost.read` as the built entries' `alsoRequires`, and `sale_price.update` for
+ * "Modificar precios", so the group stays hidden from whoever may open nothing in it.
+ */
+export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
+  'control-panel': { label: 'web.menu.soon.controlPanel', icon: 'monitor_heart' },
+  management: { label: 'web.menu.soon.management', icon: 'bar_chart' },
+  'business-line-profitability': { label: 'web.menu.soon.businessLineProfitability', icon: 'trending_up' },
   'fx-rates': { label: 'web.menu.soon.fxRates', icon: 'payments' },
   'isr-withholdings': { label: 'web.menu.soon.isrWithholdings', icon: 'receipt' },
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
-  quotes: { label: 'web.menu.soon.quotes', icon: 'description' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
+  'segment-discounts': { label: 'web.menu.soon.segmentDiscounts', icon: 'savings' },
   'cash-flow': { label: 'web.menu.soon.cashFlow', icon: 'trending_up' },
-  'price-lists': { label: 'web.menu.soon.priceLists', icon: 'sell' },
-  'price-margins': { label: 'web.menu.soon.priceMargins', icon: 'savings' },
-  'price-history': { label: 'web.menu.soon.priceHistory', icon: 'history' },
-  'fixed-assets': { label: 'web.menu.soon.fixedAssets', icon: 'domain' },
-  'assets-by-location': { label: 'web.menu.soon.assetsByLocation', icon: 'warehouse' },
-  'assets-book': { label: 'web.menu.soon.assetsBook', icon: 'menu_book' },
+  'stock-adjustments': { label: 'web.menu.soon.stockAdjustments', icon: 'inventory' },
+  'price-batch': {
+    label: 'web.menu.soon.priceBatch',
+    icon: 'edit',
+    permissions: ['product.read', 'stock_cost.read', 'sale_price.update']
+  },
+  'price-integration': { label: 'web.menu.soon.priceIntegration', icon: 'data_table', permissions: ['product.read', 'stock_cost.read'] },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },
   'integrations-centre': { label: 'web.menu.soon.integrationsCentre', icon: 'link' },
   'fel-queue': { label: 'web.menu.soon.felQueue', icon: 'receipt_long' },
-  'approval-plans': { label: 'web.menu.soon.approvalPlans', icon: 'rule' },
   'settings-backups': { label: 'web.menu.soon.settingsBackups', icon: 'folder' }
 };
 
 /**
  * The rail for one user (UC-AUTH-004 step 5): a built entry needs its permission and every one of `alsoRequires`; a "Próximamente"
- * entry has no permission and shows only when `showSoon` (the user holds at least one permission, so a user with none still sees an
- * empty menu); a "Próximamente" is never shown for an id an area declares, even one the user may not open; a group with nothing
- * left is not shown.
+ * entry shows only when `showSoon` (the user holds at least one permission, so a user with none still sees an empty menu) and the
+ * user holds every code it names; a "Próximamente" is never shown for an id an area declares, even one the user may not open; a group
+ * with nothing left is not shown.
  */
 export function buildRail(menu: readonly MenuGroup[], can: (permission: string) => boolean, showSoon: boolean): RailGroup[] {
   const declared = menu.flatMap((area) => area.entries);
@@ -194,7 +212,8 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
   };
   const soon = (id: string): RailSoon | null => {
     const entry = COMING_SOON[id];
-    return showSoon && entry && !declaredIds.has(id) ? { kind: 'soon', id, label: entry.label, icon: entry.icon } : null;
+    if (!showSoon || !entry || declaredIds.has(id) || !(entry.permissions ?? []).every(can)) return null;
+    return { kind: 'soon', id, label: entry.label, icon: entry.icon };
   };
 
   return RAIL.map((group) => {

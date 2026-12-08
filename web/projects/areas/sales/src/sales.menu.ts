@@ -37,7 +37,7 @@ export const SALES_MENU: MenuGroup = {
       icon: 'history',
       route: '/ventas/cambios-de-precio',
       permission: 'price_override.read',
-      // Slice 12d (UC-SAL-013): V136 has no slot for it; last in Ventas.
+      // Slice 12d (UC-SAL-013): V231 has no slot for it; last in Ventas.
       group: 'sales'
     }
   ]

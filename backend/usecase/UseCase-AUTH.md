@@ -577,6 +577,8 @@ Every error flow also clears the access and refresh cookies. The web then drops 
 
 **Prototype:** `showERP28` L6899 (rail name and profile), `can27` L6805, `profile27` L6801, `can` L7272. Deliberate differences: no profile means no permissions (the prototype falls back to `ADMIN`, and its check passes when the function is missing); `ADMIN` holds an explicit list, not `*`; the menu shows only what the user may open (the prototype shows everything).
 
+**Web, ADR-0024 1g (2026-12-08):** the menu is V231's rail (`MENU22` L14399 with its later patches): 15 groups in V231's order and labels (`web/projects/web/src/app/shell/rail.ts`), our screens with no V231 slot at the end of the nearest group. A screen not built is greyed with "Próximamente", shown only to a user who holds at least one permission; one that names codes (the pricing group's, ADR-0024 1h: `stock_cost.read`, and `sale_price.update` for "Modificar precios") only to a user who holds them all, so a group stays hidden from whoever may open nothing in it.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |

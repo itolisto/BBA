@@ -2,7 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { menuIds, openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
-/** The side menu as V136's rail (ADR-0020): an accordion, a search, and entries "Próximamente" that open nothing. */
+/** The side menu as V231's rail (ADR-0024 1g): an accordion, a search, and entries "Próximamente" that open nothing. */
 test.describe('UC-AUTH-004 The rail of the side menu', () => {
   const head = (page: Page, group: string) => page.locator(`[data-group="${group}"] [data-group-head]`);
 
@@ -81,6 +81,48 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     expect(await menuIds(page)).toEqual([]);
   });
 
+  test('ADR-0024 1g the fifteen groups of V231, in its order and with its words', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await expect(page.locator('[data-group]')).toHaveCount(15);
+    const groups = await page.locator('[data-group]').evaluateAll((items) => items.map((item) => item.getAttribute('data-group')));
+    expect(groups).toEqual([
+      'dashboards',
+      'finance',
+      'payables',
+      'purchases',
+      'sales',
+      'receivables',
+      'treasury',
+      'inventory',
+      'pricing',
+      'assets',
+      'payroll',
+      'integrations',
+      'reports',
+      'audit',
+      'settings'
+    ]);
+    await expect(head(page, 'receivables')).toContainText('Cuentas por cobrar');
+    await head(page, 'receivables').click();
+    const receivables = page.locator('[data-group="receivables"]');
+    await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
+    await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
+    await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
+    await expect(receivables.locator('[data-soon="segment-discounts"]')).toContainText('Descuentos por segmento');
+    // Ours, with no V231 entry, closes the group.
+    await expect(receivables.locator('[data-menu], [data-soon]').last()).toHaveAttribute('data-menu', 'receipts');
+
+    // Cuentas por pagar opens with "Maestro de proveedores"; the received DTEs are V231's "Base única SAT/FEL", first in Finanzas.
+    await head(page, 'payables').click();
+    await expect(page.locator('[data-group="payables"] [data-menu]').first()).toHaveAttribute('data-menu', 'suppliers');
+    await head(page, 'finance').click();
+    await expect(page.locator('[data-group="finance"] [data-menu], [data-group="finance"] [data-soon]').first()).toHaveText(
+      /Base única SAT\/FEL/
+    );
+    await openMenuEntry(page, 'customers');
+    await expect(page).toHaveURL(/\/socios\/clientes/);
+  });
+
   test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {
     const PRICING = ['price-lists', 'price-margins', 'price-history'];
     // COMPRAS_AUX reads the products but not their cost: no pricing entry (the menu only; the screen's own checks are unchanged).
@@ -88,12 +130,18 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     const buyer = await menuIds(page);
     expect(buyer).toContain('products');
     for (const id of PRICING) expect(buyer).not.toContain(id);
+    // Nor the group's "Próximamente": the group is not there at all.
+    await expect(head(page, 'pricing')).toHaveCount(0);
     // LOG_GER holds both: the three entries.
     const manager = await (await browser.newContext()).newPage();
     try {
       await signIn(manager, USERS.logistics);
       const ids = await menuIds(manager);
       for (const id of PRICING) expect(ids).toContain(id);
+      // "Integración de precios" is greyed for them; "Modificar precios" needs sale_price.update too, which LOG_GER lacks.
+      await head(manager, 'pricing').click();
+      await expect(manager.locator('[data-soon="price-integration"]')).toContainText('Próximamente');
+      await expect(manager.locator('[data-soon="price-batch"]')).toHaveCount(0);
     } finally {
       await manager.context().close();
     }

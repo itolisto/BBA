@@ -2,7 +2,7 @@ import type { MenuGroup } from '@bba/core';
 
 /**
  * The fixed assets area's menu entries (data only, alias `@bba/assets/menu`): the shell imports this file, never the area's code.
- * The ids are the ones the rail already lists in its group "Activos fijos" (V136's MENU22), so they replace its "Próximamente";
+ * The ids are the ones the rail already lists in its group "Activos fijos" (V231's MENU22), so they replace its "Próximamente";
  * "Depreciación" (slice 19a stage 4) has no slot there and names its group.
  */
 export const ASSETS_MENU: MenuGroup = {

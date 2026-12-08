@@ -72,12 +72,12 @@ describe('buildRail', () => {
     ).toBe(false);
   });
 
-  it('puts a built screen V136 has no slot for at the end of the group its entry names', () => {
+  it('puts a built screen V231 has no slot for at the end of the group its entry names', () => {
     const treasury = ids(buildRail(menu, only('bank.read'), true), 'treasury');
     expect(treasury[treasury.length - 1]).toBe('cheque-book');
   });
 
-  it('lists a book in both groups it belongs to, as V136 does', () => {
+  it('lists a book in both groups it belongs to, as V231 does', () => {
     const rail = buildRail(MENU, () => true, true);
     for (const id of ['journal-book', 'general-ledger', 'balance-sheet', 'income-statement', 'trial-balance']) {
       expect(rail.filter((g) => g.entries.some((e) => e.id === id)).map((g) => g.id)).toEqual(['finance', 'reports']);
@@ -89,8 +89,35 @@ describe('the rail catalogue against the real menu', () => {
   const declared = MENU.flatMap((area) => area.entries);
   const listed = new Set(RAIL.flatMap((group) => group.entries));
 
-  it('has the 14 groups of V136, once each', () => {
+  it('has the 15 groups of V231, once each, Cuentas por cobrar after Ventas y Facturación (ADR-0024 1g)', () => {
     expect(RAIL.map((group) => group.id)).toEqual([...RAIL_GROUP_IDS]);
+    expect(RAIL_GROUP_IDS).toHaveLength(15);
+    expect(RAIL_GROUP_IDS.indexOf('receivables')).toBe(RAIL_GROUP_IDS.indexOf('sales') + 1);
+  });
+
+  it('holds the customers, their balances, their approvals and the receipts in Cuentas por cobrar (ADR-0024 1g)', () => {
+    const rail = buildRail(MENU, () => true, true);
+    expect(ids(rail, 'receivables')).toEqual(['customers', 'receivables', 'customer-approvals', 'segment-discounts', 'receipts']);
+    expect(ids(rail, 'sales')).not.toContain('customers');
+    expect(ids(rail, 'payables')[0]).toBe('suppliers');
+  });
+
+  it('shows a "Próximamente" that names codes only to a user who holds them all: the pricing group (ADR-0024 1h)', () => {
+    // A reader of products without their cost sees no pricing group at all, greyed entries included.
+    expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual([]);
+    expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read'), true), 'pricing')).toEqual([
+      'price-integration',
+      'price-history',
+      'price-lists',
+      'price-margins'
+    ]);
+    expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'sale_price.update'), true), 'pricing')).toEqual([
+      'price-batch',
+      'price-integration',
+      'price-history',
+      'price-lists',
+      'price-margins'
+    ]);
   });
 
   it('places every screen an area declares: listed by id, or naming its group', () => {

@@ -166,7 +166,7 @@ El **camino corto** (≈ 45 min) está marcado con ★; el **recorrido completo*
 3. **Inicio** saluda a la persona ("Le damos la bienvenida, …"). Como auditor ve "Por atender → Nada por atender.", **"Resultado del año"** (etiqueta **Preliminar**; Ventas netas, Costo de ventas, Gastos de operación, Resultado, Margen bruto y Margen neto, los dos márgenes con una etiqueta de nivel), el gráfico **"Ventas y resultado por mes"** (una columna por mes de 2026 y una línea para el resultado; **Ver tabla** muestra los números), **"Liquidez"**, **"Saldos"**, **"Ver también"** y por último **"Su sesión"** con empresa, usuario, correo y perfil. Abra el menú lateral: solo hay entradas de lectura. No hay un botón **Nueva partida** en ninguna parte.
 4. Pie del menú lateral → **Salir** → **Salir**. Ingrese como `admin@example.test`. Ahora "Por atender" enumera el trabajo de todas las áreas (§1.3); cada línea es un enlace.
 
-**Resultado esperado:** el menú lateral tiene un cuadro de búsqueda (*Buscar módulo o reporte...*) y catorce grupos, en este orden: *Dashboards* (contiene **Inicio**), *Finanzas y Contabilidad, Cuentas por pagar, Compras, Ventas y Facturación, Tesorería y Bancos, Inventarios de mercadería, Fijación de precios, Activos Fijos, Nómina y Operación, Integraciones, Reportería, Auditoría y Control, Configuración*. Un solo grupo está abierto a la vez, el que contiene la página actual. Las entradas de pantallas aún no construidas aparecen en gris con *Próximamente* y no se abren. Un grupo en el que la persona no puede abrir nada queda oculto. La barra superior tiene un conmutador de modo claro/oscuro. El pie tiene el usuario, **Cambiar contraseña** y **Salir**.
+**Resultado esperado:** el menú lateral tiene un cuadro de búsqueda (*Buscar módulo o reporte...*) y quince grupos, los de V231 (ADR-0024), en este orden: *Dashboards* (contiene **Por atender** e **Inicio ejecutivo**), *Finanzas y Contabilidad, Cuentas por pagar, Compras, Ventas y Facturación, Cuentas por cobrar, Tesorería y Bancos, Inventarios de mercadería, Fijación de precios, Activos Fijos, Nómina y Operación, Integraciones, Reportería, Auditoría y Control, Configuración*. Un solo grupo está abierto a la vez, el que contiene la página actual. Las entradas de pantallas aún no construidas aparecen en gris con *Próximamente* y no se abren. Un grupo en el que la persona no puede abrir nada queda oculto. No hay barra superior: el conmutador de modo claro/oscuro y **Cambiar contraseña** están en **Configuración → Mi cuenta**. El pie azul marino tiene el nombre del usuario, el perfil y **Cerrar sesión**.
 
 **Mostrar una vez:** ingrese como `sinperfil@example.test`: "Todavía no tiene accesos asignados en esta empresa" y un menú vacío. Digitar una URL como `/contabilidad/partidas` con ese usuario da **"Sin acceso"**.
 
@@ -251,7 +251,7 @@ Desde el slice 13a (2026-12-08, ADR-0023) una persona cierra un mes solo cuando 
 
 **Decir:** "Un proveedor no puede usarse en una compra hasta que otras dos personas lo hayan revisado: una lo valida, otra lo aprueba. La persona que lo solicitó no puede hacer ninguna de las dos cosas. Esto es separación de funciones y lo hace cumplir el servidor."
 
-**Dónde:** **Menú lateral → Cuentas por pagar → Maestro de proveedores** y **→ Aprobación de proveedores**.
+**Dónde:** **Menú lateral → Cuentas por pagar → Maestro de proveedores** y **→ Solicitudes y autorizaciones**.
 
 ### 6.1 Solicitar un proveedor (comprador)
 Como `compras@`: **Proveedores → Nuevo proveedor**. El cuadro de diálogo tiene cuatro secciones.
@@ -272,7 +272,7 @@ Como `compras@`: **Proveedores → Nuevo proveedor**. El cuadro de diálogo tien
 → **Enviar a revisión**. Aviso "Se envió el proveedor a revisión." El proveedor recibe el código `PRV-2026-00000N` y el estado **Pendiente de revisión**.
 
 ### 6.2 Validar y aprobar
-- Como `revisor@`: **Aprobación de proveedores → Por revisar** → abra el proveedor → **Validar** → confirmar. Estado **Pendiente de aprobación**.
+- Como `revisor@`: **Solicitudes y autorizaciones → Por revisar** → abra el proveedor → **Validar** → confirmar. Estado **Pendiente de aprobación**.
 - Como `logistica@`: **Por aprobar** → abrir → **Aprobar** → confirmar. Estado **Activo**: "Ya puede usarse en compras."
 
 **Atajo con datos de la semilla:** `PRV-2026-000003` (*Servicios de Limpieza Brillante*) espera a `revisor@`, y `PRV-2026-000004` (*Transportes Rápidos del Sur*) a `logistica@`.
@@ -417,11 +417,11 @@ La carga deja dos facturas así, ambas con fecha de hoy:
 
 **Decir:** "Los clientes pasan por la misma aprobación de dos personas que los proveedores: una persona solicita, otra valida y otra aprueba. Y el sistema no validará un cliente cuyo perfil fiscal no haya sido verificado."
 
-**Dónde:** **Menú lateral → Ventas y Facturación → Clientes** y **→ Aprobación de clientes** (pestañas **Por revisar** y **Por aprobar**).
+**Dónde:** **Menú lateral → Cuentas por cobrar → Maestro de clientes** y **→ Solicitudes y autorizaciones** (pestañas **Por revisar** y **Por aprobar**).
 
 **Hacer**
 1. Como `ventas@`: **Clientes** (la lista tiene los recuadros *Clientes, Activos, Por revisar, Por aprobar, Inactivos o bloqueados* y la cartera abierta). Abra *Constructora Altiplano, S.A.* (`CLI-2026-000005`). La página lo muestra **Pendiente de revisión** con las secciones General, Crédito (crédito de Q100,000, 60 días), Fiscal, Contabilidad, Sucursal y dimensiones.
-2. Como `revisorventas@`: **Aprobación de clientes → Por revisar** → ábralo → **Validar** → confirme. **Rechazado:** "El cliente no cumple los requisitos para validarse o aprobarse: falta verificar su perfil fiscal…" (la marca del RTU está apagada).
+2. Como `revisorventas@`: **Solicitudes y autorizaciones → Por revisar** → ábralo → **Validar** → confirme. **Rechazado:** "El cliente no cumple los requisitos para validarse o aprobarse: falta verificar su perfil fiscal…" (la marca del RTU está apagada).
 3. Como `ventas@`: **Editar** → **active** "Perfil fiscal verificado (RTU)" → **Guardar**. Aviso "Se guardó el cliente y quedó pendiente de revisión." (El cambio de un campo sensible reinicia la ronda, y la persona que editó ya no puede validarlo.)
 4. Como `revisorventas@`: **Validar** → confirme. Aviso "Se validó el cliente." Estado **Pendiente de aprobación**.
 5. Como `comercial@`: **Por aprobar** → abra → **Aprobar** → confirme. Aviso "Se aprobó el cliente. Ya puede usarse en ventas." Estado **Activo**.
@@ -487,7 +487,7 @@ Mostrar el control: emita una venta pequeña como `admin@` y ábrala como `admin
 
 **Decir:** "El pago de un cliente se aplica a ventas específicas, las más antiguas primero. No hay anticipos: todo lo recibido se aplica. Un cheque devuelto hace volver la deuda."
 
-**Dónde:** **Menú lateral → Ventas y Facturación → Cuentas por cobrar** y **→ Cobros**.
+**Dónde:** **Menú lateral → Cuentas por cobrar → Saldos y vencimientos** y **→ Cobros**.
 
 **Hacer**
 1. **Cuentas por cobrar** (como `tesoreria@`): total adeudado, la gráfica de **Antigüedad** (toda venta es *Corriente*: las ventas no pueden fecharse más de cinco días atrás), luego la tabla por cliente (Hotel del Lago Q5,070.00, Fundación Maya Q1,590.00). Acciones de fila **Cobrar** y **Ficha**; **Descargar CSV**.
@@ -534,7 +534,7 @@ Los cobros en efectivo (**Forma de cobro** *Efectivo*) necesitan la sesión de c
 
 **Decir:** "Cada movimiento bancario registra su partida de diario de inmediato, de modo que el saldo del banco siempre coincide con los libros. No hay aprobación para un movimiento, pero solo el gerente de finanzas puede anular uno: quien registra no es quien anula."
 
-**Dónde:** **Menú lateral → Tesorería y Bancos → Posición bancaria** y **→ Movimientos bancarios**.
+**Dónde:** **Menú lateral → Tesorería y Bancos → Tesorería · Posición bancaria** y **→ Movimientos bancarios**.
 
 ### 13.1 Cuentas bancarias (gerente de finanzas)
 Como `finanzas@`: **Cuentas bancarias** lista *BI Monetaria principal* (Banco Industrial) y *BAC Monetaria quetzales*, con **Saldo**. Para crear una: **Nueva cuenta bancaria**.
@@ -608,7 +608,7 @@ Tres líneas quedan pendientes. Cada una tiene un botón en su fila:
 
 **Decir:** "SAT lista cada factura electrónica emitida a la empresa. El contador importa ese archivo; el sistema compara cada fila con los proveedores, las órdenes y las facturas ya registradas, y dice qué hacer con ella: registrarla en bloque, registrarla una por una contra una orden, o revisarla primero. Nada se registra hasta que alguien lo registre, y una factura de un proveedor que aún tiene órdenes abiertas espera al gerente de logística."
 
-**Dónde:** **Menú lateral → Finanzas y Contabilidad → DTE recibidos (SAT)**, como `contador@` (también `admin@`; `auditor@` lee); el paso 6 como `logistica@`.
+**Dónde:** **Menú lateral → Finanzas y Contabilidad → Base única SAT/FEL** (la página «DTE recibidos (SAT)»), como `contador@` (también `admin@`; `auditor@` lee); el paso 6 como `logistica@`.
 
 **Hacer**
 1. **Importar archivo de SAT** → «Archivo CSV de DTE recibidos» → elija `docs/demo/out/dte-recibidos-sat.csv` (CSV o TXT de hasta 5 MB; no se admite XLSX). Las columnas se encuentran por sus nombres (NIT emisor, Nombre emisor, Tipo de DTE, Serie, Número DTE, Número de autorización, Fecha emisión, Estado, Moneda, Total, IVA, IDP). **Separador decimal de los montos** `.` → **Vista previa** → **Importar**. Aviso "Se importaron 6 DTE."
@@ -701,7 +701,7 @@ Opcional: no es necesaria para comprar, vender ni facturar. Como `logistica@`: a
 
 **Decir:** "Cada sucursal puede tener su propio precio de lista. El gerente de finanzas lo fija, con un motivo, y cada cambio queda en un historial. Los asociados de la empresa pagan un poco menos en caja, de forma automática. Y un vendedor que vende por debajo o por encima del precio de lista, o que da un descuento, necesita que un supervisor lo autorice ahí mismo, en la pantalla del vendedor, con las credenciales del propio supervisor."
 
-**Dónde:** **Menú lateral → Fijación de precios** (tres entradas, una página «Fijación de precios» con tres pestañas: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) y **Ventas y Facturación → Cambios de precio**. Todos los que tienen acceso a los productos leen las listas y el historial; **Márgenes de venta** requiere acceso a costos (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); fijar un precio requiere `finanzas@` o `admin@`.
+**Dónde:** **Menú lateral → Fijación de precios** (las cinco entradas de V231: *Modificar precios* e *Integración de precios* en gris con *Próximamente*, luego **Bitácora de precios**, **Listas de precios** y **Márgenes de venta**, que abren una página «Fijación de precios» con tres pestañas: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) y **Ventas y Facturación → Cambios de precio**. Todos los que tienen acceso a los productos leen las listas y el historial; **Márgenes de venta** requiere acceso a costos (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); fijar un precio requiere `finanzas@` o `admin@`.
 
 ### 16b.1 Precios por sucursal (gerente de finanzas)
 1. Como `finanzas@`: **Fijación de precios → Listas de precios**. Elija la **Sucursal** `0101`. La tabla lista cada producto a la venta con **Precio de lista**, **Origen** (*Sucursal* cuando la sucursal tiene su propio precio, *Escala* cuando se aplican los precios por escala; "Con precios por volumen") y **Precio de asociado**. `AB-009` muestra Q32.50, *Sucursal*: el precio que fijó la carga.
@@ -869,19 +869,20 @@ Construido y demostrable: todo lo anterior. **Aún no construido**, así que no 
 
 ## 21. Referencia rápida: dónde está cada cosa
 
-El menú lateral tiene catorce grupos (los del prototipo V136); un grupo se abre con un clic y el cuadro de búsqueda sobre ellos encuentra una entrada por nombre. Las entradas de pantallas aún no construidas aparecen en gris con *Próximamente*. Los títulos de página conservan sus propios nombres (por ejemplo, la entrada *Operaciones de compra* abre la página *Órdenes de compra*).
+El menú lateral tiene quince grupos (los del prototipo V231, ADR-0024; nuestras pantallas sin entrada en V231 quedan al final del grupo más cercano); un grupo se abre con un clic y el cuadro de búsqueda sobre ellos encuentra una entrada por nombre. Las entradas de pantallas aún no construidas aparecen en gris con *Próximamente*. Los títulos de página conservan sus propios nombres (por ejemplo, la entrada *Operaciones de compra* abre la página *Órdenes de compra*).
 
 | Usted quiere | Ruta en el menú lateral | Quién |
 |---|---|---|
-| El dashboard | Inicio | todos |
+| Lo que espera por usted | Dashboards → Por atender | todos |
+| El dashboard | Dashboards → Inicio ejecutivo | todos los que tienen algún permiso |
 | Contabilizar una partida | Finanzas y Contabilidad → Partida de diario | `contador@`, `admin@` |
 | Ver / anular partidas (también con una fecha de reversión posterior) | Finanzas y Contabilidad → Partidas | leer: `contador@`, `finanzas@`, `auditor@`; anular: `finanzas@`, `admin@` |
 | Plan de cuentas, cuentas del sistema | Finanzas y Contabilidad → Plan de cuentas (botón *Cuentas del sistema*) | leer: la mayoría; editar: `admin@` |
 | Cerrar / reabrir meses | Finanzas y Contabilidad → Períodos contables | `finanzas@`, `admin@` |
 | Estados financieros, libros y reportes | Reportería (nueve entradas) y Finanzas y Contabilidad (*Balance de comprobación* abre «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
 | Junta directiva, centro de control | Dashboards → Junta directiva · Auditoría y Control → Centro de control | los mismos |
-| Proveedores | Cuentas por pagar → Maestro de proveedores / Aprobación de proveedores | solicita `compras@`; valida `revisor@`; aprueba `logistica@` |
-| Clientes | Ventas y Facturación → Clientes / Aprobación de clientes | solicita `ventas@`; valida `revisorventas@`; aprueba `comercial@` |
+| Proveedores | Cuentas por pagar → Maestro de proveedores / Solicitudes y autorizaciones | solicita `compras@`; valida `revisor@`; aprueba `logistica@` |
+| Clientes | Cuentas por cobrar → Maestro de clientes / Solicitudes y autorizaciones | solicita `ventas@`; valida `revisorventas@`; aprueba `comercial@` |
 | Órdenes de compra | Compras → Operaciones de compra | prepara `compras@`; hasta Q5,000 `revisor@` (un paso); hasta Q25,000 `logistica@` (un paso); por encima, `revisor@` y luego `admin@`; cancelan `revisor@`, `logistica@`; revisión: propone `compras@`, aprueba como una orden de su total |
 | Facturas de proveedor | Compras → Facturas de proveedor | registra y compara de nuevo `contador@`; autoriza o rechaza diferencias `logistica@`; anula `finanzas@` |
 | Antigüedad de cuentas por pagar | Cuentas por pagar → Saldos y vencimientos | `contador@`, `finanzas@`, `tesoreria@`, `auditor@` |
@@ -889,18 +890,18 @@ El menú lateral tiene catorce grupos (los del prototipo V136); un grupo se abre
 | Ventas | Ventas y Facturación → Facturación y ventas | emiten `ventas@`, `contador@`, `cajero@`; cofirman un precio o un descuento `comercial@`, `finanzas@`; anula `finanzas@` |
 | Cambios de precio en la venta | Ventas y Facturación → Cambios de precio | `finanzas@`, `comercial@`, `auditor@`, `admin@` |
 | Cotizaciones | Ventas y Facturación → Cotizaciones | crean, cambian, cancelan y convierten `ventas@`, `contador@`; leen los perfiles de ventas |
-| Antigüedad de cuentas por cobrar | Ventas y Facturación → Cuentas por cobrar | perfiles de ventas, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
+| Antigüedad de cuentas por cobrar | Cuentas por cobrar → Saldos y vencimientos | perfiles de ventas, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
 | Estados de cuenta | **Estado de cuenta** en una fila de antigüedad o en la página del socio | clientes `sale.read` + `receipt.read`; proveedores `supplier_invoice.read` + `payment.read` (p. ej. `finanzas@`) |
-| Cobros | Ventas y Facturación → Cobros | registra `tesoreria@`; anula `finanzas@` |
+| Cobros | Cuentas por cobrar → Cobros | registra `tesoreria@`; anula `finanzas@` |
 | Mostrador y caja | Ventas y Facturación → Facturación tienda · POS / Caja / Sesiones de caja | opera `cajero@`; revisan `tesoreria@`, `contador@`, `admin@` |
-| Cuentas bancarias | Tesorería y Bancos → Posición bancaria | administra `finanzas@` |
+| Cuentas bancarias | Tesorería y Bancos → Tesorería · Posición bancaria | administra `finanzas@` |
 | Movimientos bancarios | Tesorería y Bancos → Movimientos bancarios | registra `tesoreria@`; anula `finanzas@` |
 | Conciliación, liquidaciones de tarjeta | Tesorería y Bancos → Conciliación diaria / semanal / Liquidaciones de tarjetas | `tesoreria@`; reabre `finanzas@` |
-| DTE recibidos | Finanzas y Contabilidad → DTE recibidos (SAT) | `contador@`, `admin@` |
+| DTE recibidos | Finanzas y Contabilidad → Base única SAT/FEL | `contador@`, `admin@` |
 | Productos, existencias, libro | Inventarios de mercadería → Artículos / Existencias / Libro de Inventarios | productos y fotos `logistica@` |
 | Catálogo de artículos (clases, familias) | Inventarios de mercadería → Clases y familias | crean y editan nodos `logistica@`, `admin@`; las cuentas de una clase solo `admin@` |
 | Traslados | Inventarios de mercadería → Traslados de mercadería | solicita `compras@`; autoriza `logistica@` |
-| Precios | Fijación de precios → Listas de precios / Márgenes de venta / Historial de cambios (una página, tres pestañas; botón *Configuración de precios*) | leer: quien lee productos (márgenes: acceso a costos); fijar precios y la tasa de asociado `finanzas@`, `admin@` |
+| Precios | Fijación de precios → Bitácora de precios / Listas de precios / Márgenes de venta (una página, tres pestañas; botón *Configuración de precios*) | leer: quien lee productos (márgenes: acceso a costos); fijar precios y la tasa de asociado `finanzas@`, `admin@` |
 | Activos fijos | Activos Fijos → Maestro de activos fijos / Existencias por ubicación / Libro de activos fijos (botón *Carga inicial*) | leen `contador@`, `finanzas@`, `logistica@`, `auditor@`; cargan, editan, anulan `contador@`, `admin@`; el lado contable del libro requiere reportes |
 | Dimensiones, numeración | Finanzas y Contabilidad → Dimensiones… · Configuración → Series de numeración | edita `admin@` |
 | Usuarios y perfiles | Configuración → Usuarios y perfiles | `admin@` |

@@ -2,7 +2,7 @@
   "sales": {
     "menu": {
       "saleInvoices": "Facturación y ventas",
-      "receivables": "Cuentas por cobrar",
+      "receivables": "Saldos y vencimientos",
       "receipts": "Cobros",
       "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
