@@ -106,7 +106,9 @@ internal data class QuoteLineView(
     val product: QuoteProductRef,
     val description: String?,
     @field:Schema(description = "Thousandths") val quantity: Long,
-    @field:Schema(description = "Cents: the list price for the quantity at the quote's branch when the line was written (BR-INV-024, else the tier, BR-INV-006)") val listPrice: Long,
+    @field:Schema(
+        description = "Cents: the list price for the quantity at the quote's branch when written (BR-INV-024, else the tier, BR-INV-006)",
+    ) val listPrice: Long,
     @field:Schema(description = "Cents, IVA included: the quoted price") val unitPrice: Long,
     @field:Schema(description = "Cents") val amount: Long,
     @field:Schema(description = "Cents: the line's share of the header discount (BR-SAL-006)") val discount: Long,

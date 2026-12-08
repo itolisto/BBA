@@ -239,7 +239,7 @@ export interface SaleDraftHeader {
   /** Slice 12d (BR-SAL-023): the supervisor's proof of a manual discount. */
   readonly discountCosignatureId?: string | null;
   readonly notes: string;
-  /** 15a (UC-SAL-003 A12): the quote the sale converts. */
+  /** 15a (UC-SAL-003 A13): the quote the sale converts. */
   readonly quoteId?: string | null;
 }
 

@@ -3,13 +3,25 @@ import { today } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { cancelQuotes, createQuote, quoteOf } from './support/quotes';
-import { CREDIT_CUSTOMER, SALE_BRANCH, SALE_PRODUCT, SALE_SERVICE, customerByName, money } from './support/sales';
+import {
+  BUSINESS_LINE,
+  COST_CENTER,
+  CREDIT_CUSTOMER,
+  SALE_BRANCH,
+  SALE_PRODUCT,
+  SALE_SERVICE,
+  customerByName,
+  money,
+  supervisorSigns,
+  voidSales
+} from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
 // The quotes are written in the first demo company by its seller (ventas@, VENTAS_AUX: sale.create) and cancelled in `finally`
-// (UC-SAL-024): a quote is never deleted, it keeps its number. No spec here converts a quote: the conversion issues a sale, covered
-// by the api tests (TC-SAL-003-34..37); the page's "Convertir a venta" is only checked to open the issue page with `?cotizacion=`.
+// (UC-SAL-024): a quote is never deleted, it keeps its number. The conversion is covered by the api tests (TC-SAL-003-42..51);
+// TC-SAL-021-02 checks that "Convertir a venta" opens the issue page with `?cotizacion=`, and TC-SAL-003-52 converts one at a price
+// off the list with the supervisor (slice 12d), voiding its sale in `finally`.
 
 /** A date [days] before today, ISO. */
 function daysAgo(days: number): string {
@@ -175,6 +187,49 @@ test.describe('UC-SAL-024 Cancel a quote', () => {
       await expect(page.getByTestId('edit-quote')).toHaveCount(0);
     } finally {
       await cancelQuotes(page, [id]);
+    }
+  });
+});
+
+test.describe('UC-SAL-003 Issue a sale invoice from a quote (A13, with slice 12d)', () => {
+  test('TC-SAL-003-52 a converted line off the list asks the supervisor', async ({ page, browser }) => {
+    // The one spec that converts a quote: the 15a list's decision 3 seen on the page. AB-010 has its own price Q38.00 at 0101
+    // (seeds, slice 12d); the quote offers it at Q36.00. The supervisor is the commercial manager (`supervisorSigns`).
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let quoteId: string | null = null;
+    let saleId: string | null = null;
+    try {
+      const customer = await customerByName(page, CREDIT_CUSTOMER);
+      const quote = await createQuote(page, { customerId: customer.id, lines: [{ code: 'AB-010', units: 1, unitPrice: 3_600 }] });
+      quoteId = quote.id;
+      await page.goto(`/ventas/cotizaciones/${quote.id}`);
+      await page.getByTestId('convert-quote').click();
+      await expect(page.getByTestId('sale-from-quote')).toContainText(quote.number);
+      await pick(page, page, 'Centro de costo', COST_CENTER.name);
+      await pick(page, page, 'Línea de negocio', BUSINESS_LINE.name);
+      const row = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      // The quoted price, with the list price at the branch beside it (BR-SAL-023).
+      await expect(row.getByTestId('line-price').locator('input')).toHaveValue('36.00');
+      await expect(row.getByTestId('line-off-list')).toContainText('Q 38.00');
+
+      const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('issue-sale').getByRole('button').click();
+      await expect(page.getByTestId('cosign-summary')).toContainText('Q 36.00');
+      await supervisorSigns(page, 'Precio cotizado al cliente');
+      await confirmDialog(page, 'Emitir factura');
+      const created = await answer;
+      expect(created.status()).toBe(201);
+      const sale = (await created.json()) as { id: string; quote: { id: string } | null };
+      saleId = sale.id;
+      expect(sale.quote?.id).toBe(quote.id);
+      await expect(page).toHaveURL(new RegExp(`/ventas/${sale.id}$`));
+      await expect(page.getByTestId('sale-quote-link')).toHaveText(quote.number);
+      await expect(page.getByTestId('price-authorization')).toContainText('Precio cotizado al cliente');
+    } finally {
+      // The sale's void frees the quote, which is then cancelled.
+      await voidSales(finance, [saleId]);
+      await cancelQuotes(page, [quoteId]);
     }
   });
 });

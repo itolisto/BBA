@@ -243,7 +243,7 @@ internal class SaleService(
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
 
-        // Step 3a (15a, BR-SAL-031): the quote the sale converts, locked before the sale's own locks; E21, E22.
+        // Step 3a (15a, BR-SAL-031): the quote the sale converts, locked before the sale's own locks; E24, E25.
         val quoteNumber = command.quoteId?.let { quotes.lockForSale(it, command.customerId) }
 
         // Step 4: the customer locked before anything that references it.
@@ -613,8 +613,9 @@ internal class SaleService(
                     "cash_tendered, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, associate_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, " +
-                    ":number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, :branch, :costCenter, " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, " +
+                    ":branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :associateRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :now, :user, :now, :user)",

@@ -356,7 +356,7 @@ export class CustomersPage implements OnInit {
   readonly estado = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
-  /** 15a (UC-SAL-003 A12): `?nuevo=si&nombre=&nit=` opens "Solicitar cliente" with a quote's prospect, then leaves the URL. */
+  /** 15a (UC-SAL-003 A13): `?nuevo=si&nombre=&nit=` opens "Solicitar cliente" with a quote's prospect, then leaves the URL. */
   readonly nuevo = input<string | undefined>();
   readonly nombre = input<string | undefined>();
   readonly nit = input<string | undefined>();

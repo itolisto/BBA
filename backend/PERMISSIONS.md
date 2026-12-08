@@ -226,7 +226,7 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `receipt.return` | Record that the bank returned a receipt's cheque unpaid, which posts the return's entry and reopens the sales' balances (UC-SAL-011, increment 10a-2, built 2026-11-27, backend and web); from a statement line `bank.read` and `bank.reconcile` too |
 | `receipt.void` | Void a receipt, which reverses its entry and restores the sales' balances (UC-SAL-010); since increment 10a-2 (designed 2026-11-27, built 2026-11-27, backend and web), void a returned cheque's record, which reverses the return's entry and applies the receipt again (UC-SAL-012), never by the return's author |
 | `sale.approve` | Approve a sale (unused: no use case asks for it) |
-| `sale.create` | Issue a sale invoice, which posts its entries, moves its stock and is sent to the certifier (UC-SAL-003); since slice 15a, create, change and cancel quotes (UC-SAL-022..024) and convert one into a sale (UC-SAL-003 A12) |
+| `sale.create` | Issue a sale invoice, which posts its entries, moves its stock and is sent to the certifier (UC-SAL-003); since slice 15a, create, change and cancel quotes (UC-SAL-022..024) and convert one into a sale (UC-SAL-003 A13) |
 | `sale.read` | Read sales (UC-SAL-001, UC-SAL-002), the receivables balances on the customer list and page (UC-CLI-001, UC-CLI-002, increment 7b-1), and the receivables aged by customer (UC-SAL-006, increment 7b-2); since slice 15a, the quotes (UC-SAL-020, UC-SAL-021) and, with `receipt.read`, a customer's statement of account (UC-SAL-025) |
 | `sale.review` | Review a sale (unused: no use case asks for it) |
 | `sale.void` | Void a certified sale: its DTE is cancelled through the certifier and its entries and stock reversed (UC-SAL-004) |

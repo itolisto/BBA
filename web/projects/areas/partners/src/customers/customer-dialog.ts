@@ -45,7 +45,7 @@ import {
 export interface CustomerDialogData {
   /** The customer to change, or null to request a new one. */
   readonly customer: CustomerResponse | null;
-  /** 15a (UC-SAL-003 A12): a new customer's name and NIT taken from a quote's prospect, editable. */
+  /** 15a (UC-SAL-003 A13): a new customer's name and NIT taken from a quote's prospect, editable. */
   readonly prefill?: { readonly legalName: string; readonly nit: string | null };
 }
 

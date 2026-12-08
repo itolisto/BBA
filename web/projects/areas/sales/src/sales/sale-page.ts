@@ -115,7 +115,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
           }
           @if (s.quote; as quote) {
-            <!-- 15a (UC-SAL-003 A12): the quote the sale converted. -->
+            <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
             <p class="text-secondary note" data-testid="sale-quote">
               {{ 'sales.page.fromQuote' | translate }}
               <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>

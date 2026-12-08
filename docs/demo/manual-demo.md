@@ -417,10 +417,10 @@ Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anul
 **Ventas y Facturación → Cotizaciones**: chips *Abiertas, Vencidas, Convertidas, Anuladas*; a quote reads *Vencida* once its validity ended and is still convertible at the day's prices.
 1. As `ventas@`: open `COT-2026-000001` (the prospect's). **Imprimir** shows the print layout without the menu (the browser saves it as a PDF).
 2. **Editar**: change *Validez (días)* to `30`, add a line `SV-001` × `2` → **Guardar cambios**; the total changes and the version moves on.
-3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
+3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. The quote carries a discount, a manual discount on the sale: **Emitir factura** asks for the supervisor first (*Autorización del supervisor*, the commercial manager, as in the price changes of slice 12d), and so does any line whose quoted price differs from its list price at the branch. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
 4. **Anular** (with a reason) on another open quote: it keeps its number and shows who cancelled it and why.
 
-**Say:** "A quote moves no stock, credit or account; the sale checks everything again when it is issued. A price that differs from the item's price at conversion is not checked by a supervisor yet: that comes with the price lists (slice 12d)."
+**Say:** "A quote moves no stock, credit or account; the sale checks everything again when it is issued. A quote carries no authorisation: a quoted price that differs from today's list price at the branch, or the quote's discount, needs the supervisor at conversion, as on any sale."
 
 ---
 

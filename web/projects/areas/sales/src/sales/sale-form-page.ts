@@ -11,7 +11,15 @@ import {
 } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type { AccountResponse, BankAccountResponse, CashSessionResponse, CustomerResponse, ProductResponse, QuoteResponse, SaleResponse } from '@bba/api';
+import type {
+  AccountResponse,
+  BankAccountResponse,
+  CashSessionResponse,
+  CustomerResponse,
+  ProductResponse,
+  QuoteResponse,
+  SaleResponse
+} from '@bba/api';
 import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
@@ -180,7 +188,7 @@ type Line = ReturnType<typeof newLine>;
 export class SaleFormPage implements OnInit {
   /** The customer chosen by a customer's "Facturar" (UC-CLI-002 A3). */
   readonly cliente = input<string | undefined>();
-  /** 15a (UC-SAL-003 A12): the quote "Convertir a venta" converts. */
+  /** 15a (UC-SAL-003 A13): the quote "Convertir a venta" converts. */
   readonly cotizacion = input<string | undefined>();
 
   private readonly api = inject(SalApi);
@@ -215,7 +223,7 @@ export class SaleFormPage implements OnInit {
   private discountProof: HeldProof | null = null;
   private readonly dialog = inject(MatDialog);
   private readonly key = new IdempotencyKey();
-  /** 15a (A12): the quote the sale converts, sent as `quoteId`; its prospect, when it has no customer, is said above the form. */
+  /** 15a (A13): the quote the sale converts, sent as `quoteId`; its prospect, when it has no customer, is said above the form. */
   protected readonly quote = signal<QuoteResponse | null>(null);
   /** 15a (A13): the quoted price each converted line takes once its list price is read; the list price stays beside it. */
   private readonly quotedPrices = new Map<Line, number>();
@@ -514,7 +522,7 @@ export class SaleFormPage implements OnInit {
   }
 
   /**
-   * 15a (UC-SAL-003 A12): the quote's customer when it is active (a prospect's quote leaves the consumer final, the seller picks or
+   * 15a (UC-SAL-003 A13): the quote's customer when it is active (a prospect's quote leaves the consumer final, the seller picks or
    * requests the customer), its branch, discount, notes and lines, each line at its quoted price while the sale's date is not after
    * the quote's validity, else at the day's list price at the branch (BR-INV-024). The seller may change anything; the sale is not
    * compared with the quote. A quoted price other than the line's list price, like a typed one, and the quote's discount, like a
@@ -550,7 +558,7 @@ export class SaleFormPage implements OnInit {
     if (this.lines.length === 0) this.addLine();
   }
 
-  /** "Crear cliente" from a prospect's quote: the customers' page opens the request with its name and NIT (A12). */
+  /** "Crear cliente" from a prospect's quote: the customers' page opens the request with its name and NIT (A13). */
   protected readonly prospectCustomerLink = computed(() => {
     const prospect = this.quote()?.prospect;
     return prospect ? { nuevo: 'si', nombre: prospect.name, ...(prospect.nit ? { nit: prospect.nit } : {}) } : null;

@@ -425,7 +425,7 @@ The request body of UC-CLI-003 and UC-CLI-004 holds the same fields but `code`, 
 |---|---|---|
 | 1 | User | Marks "Exento de IVA": "No. de constancia" and "Vigencia" become required, and the IVA debit account shows "No aplica" |
 
-**A3: From a prospect's quote** (at Step 1) (slice 15a, web built 2026-12-07; UC-SAL-003 A12)
+**A3: From a prospect's quote** (at Step 1) (slice 15a, web built 2026-12-07; UC-SAL-003 A13)
 
 | Step | Actor/System | Action |
 |---|---|---|

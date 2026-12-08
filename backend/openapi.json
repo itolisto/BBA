@@ -9366,7 +9366,7 @@
             "type" : "integer"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included; default the tier price (BR-INV-006)",
+            "description" : "Cents, IVA included; default the list price at the quote's branch (BR-INV-024)",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -9400,7 +9400,7 @@
             "type" : "integer"
           },
           "listPrice" : {
-            "description" : "Cents: the tier price for the quantity when the line was written (BR-INV-006)",
+            "description" : "Cents: the list price for the quantity at the quote's branch when written (BR-INV-024, else the tier, BR-INV-006)",
             "format" : "int64",
             "type" : "integer"
           },

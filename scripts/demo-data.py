@@ -260,14 +260,15 @@ def main():
         if received:
             body["receivedIn"] = received
         if quote:
-            # Slice 15a (UC-SAL-003 A12): the sale converts the quote, at the quoted prices.
+            # Slice 15a (UC-SAL-003 A13): the sale converts the quote, at the quoted prices. They are the list prices at 0101 and
+            # the quote has no discount, so no supervisor is asked (BR-SAL-023); a price off the list would need a co-signature.
             body["quoteId"] = quote["id"]
             body["lines"] = [{"productId": line["product"]["id"], "quantity": line["quantity"], "unitPrice": line["unitPrice"]}
                              for line in quote["lines"]]
         return session.post("/sales", body)
 
     def quote(session, date, lines, customer=None, prospect=None, discount=0):
-        """Slice 15a (UC-SAL-022): a quote at 0101, priced at the tier (no price sent), valid 15 days."""
+        """Slice 15a (UC-SAL-022): a quote at 0101, priced at its list price there (no price sent, BR-INV-024), valid 15 days."""
         body = {"quoteDate": date, "validityDays": 15, "branchId": branches["0101"], "discount": discount,
                 "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in lines]}
         if customer:
@@ -277,7 +278,8 @@ def main():
         return session.post("/quotes", body)
 
     # Two quotes (slice 15a): a prospect's left open for the presenter to convert or cancel, and the hotel's converted into
-    # s3 below at its tier prices, the same lines s3 always had, so no balance of the story changes.
+    # s3 below at its list prices, the same lines s3 always had, so no balance of the story changes. The open one has a discount:
+    # converted on screen, it asks the supervisor for it (BR-SAL-023), as any manual discount.
     q_open = quote(ventas, ago(3), [("AB-003", 50), ("SV-001", 40)],
                    prospect={"name": "Constructora Peñón, S.A.", "nit": "4455667", "contact": "Ana López, 5555-1234"}, discount=5000)
     q_hotel = quote(ventas, ago(2), [("AB-004", 30), ("AB-005", 10), ("SV-001", 180)], customer=hotel)

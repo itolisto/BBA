@@ -33,7 +33,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * UC-SAL-020..024: quotes (BR-SAL-030), and the check a sale makes of the quote it converts (BR-SAL-031, UC-SAL-003 E21 and E22).
+ * UC-SAL-020..024: quotes (BR-SAL-030), and the check a sale makes of the quote it converts (BR-SAL-031, UC-SAL-003 E24 and E25).
  * Plain SQL with a lock and a conditional update for every write, as the other guarded documents (backend/CLAUDE.md,
  * "Persistence"); the database keeps the same rules (migration `sal_quote`).
  *
@@ -291,8 +291,8 @@ internal class QuoteService(
 
     /**
      * BR-SAL-031, UC-SAL-003 step 3a: the quote [quoteId] a sale for [customerId] converts, locked `FOR NO KEY UPDATE` before the
-     * sale's own locks. Not a quote of the tenant: `quoteId` `REFERENCE_NOT_FOUND`; cancelled or named by a live sale: E21; for
-     * another customer: E22. An `ABIERTA` quote whose validity ended converts (the issue page prices it at the day's prices).
+     * sale's own locks. Not a quote of the tenant: `quoteId` `REFERENCE_NOT_FOUND`; cancelled or named by a live sale: E24; for
+     * another customer: E25. An `ABIERTA` quote whose validity ended converts (the issue page prices it at the day's prices).
      */
     fun lockForSale(
         quoteId: UUID,
@@ -522,7 +522,7 @@ internal class QuoteService(
             "lineCount" to (priced?.lines?.size ?: row?.lineCount),
         )
 
-    /** E3/E4 of UC-SAL-023/024, E21 of UC-SAL-003: only an `ABIERTA` quote no live sale names. */
+    /** E3/E4 of UC-SAL-023/024, E24 of UC-SAL-003: only an `ABIERTA` quote no live sale names. */
     private fun refuseUnlessOpen(row: QuoteRow) {
         if (row.stored == QuoteRow.ANULADA) {
             throw ApiException(SalErrorCode.SAL_QUOTE_STATUS_INVALID, mapOf("status" to QuoteStatus.ANULADA.name))

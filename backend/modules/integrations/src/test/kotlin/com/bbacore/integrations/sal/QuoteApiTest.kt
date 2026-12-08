@@ -50,11 +50,15 @@ class QuoteApiTest : SaleTestBase() {
     // ---- UC-SAL-022 ---------------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-SAL-022-01 a customer's quote is created ABIERTA, numbered COT, priced at the tier, valid 15 days, audited`() {
+    fun `TC-SAL-022-01 a customer's quote is created ABIERTA, numbered COT, priced at the list price, valid 15 days, audited`() {
         val c = company()
         val answer =
             c.createQuote(
-                c.quoteBody(listOf(c.line(c.goods, 2_000), c.line(c.service, 1_000, 600_000)), extra = """"discount":1000"""),
+                // The service itself at a price of its own (the fixture's `line` would sell another service at its list price, 12d).
+                c.quoteBody(
+                    listOf(c.line(c.goods, 2_000), """{"productId":"${c.service}","quantity":1000,"unitPrice":600000}"""),
+                    extra = """"discount":1000""",
+                ),
             )
         answer.andExpect(status().isCreated)
         val id = answer.read<String>("$.id")
@@ -66,7 +70,7 @@ class QuoteApiTest : SaleTestBase() {
         assertEquals(c.today().plusDays(15).toString(), answer.read("$.validUntil"))
         assertEquals(c.credit.toString(), answer.read("$.customer.id"))
         assertNull(answer.read<Any?>("$.prospect"))
-        // The goods at their tier price (5 000 a unit, two units), the service at the price sent: 10 000 + 600 000, less 1 000.
+        // The goods at their list price, the tier (5 000 a unit, two units), the service at the price sent: 10 000 + 600 000, less 1 000.
         assertEquals(listOf(5_000, 600_000), answer.read<List<Int>>("$.lines[*].unitPrice"))
         assertEquals(listOf(5_000, 520_000), answer.read<List<Int>>("$.lines[*].listPrice"))
         assertEquals(610_000, answer.read<Int>("$.subtotal"))
@@ -81,6 +85,27 @@ class QuoteApiTest : SaleTestBase() {
         assertTrue(event.after!!.contains("COT-${c.today().year}-000001"))
         // It moves nothing: no entry, no stock, no balance.
         assertEquals(0, c.balance())
+    }
+
+    @Test
+    fun `TC-SAL-022-14 a line without a price takes the list price at the quote's branch, the branch's own price first`() {
+        val c = company()
+        // Slice 12d (UC-INV-024, BR-INV-024): the good has its own price at the first branch; the second keeps the tier (5 000).
+        signedIn(c.tenant, "sale_price.update", "product.read", "stock_cost.read")
+            .put("/api/v1/products/${c.goods}/branch-prices/${c.b1}", """{"unitPrice":4800,"reason":"Precio de la zona"}""", "\"0\"")
+            .andExpect(status().isOk)
+        val atBranch = c.createQuote(c.quoteBody(listOf(c.line(c.goods, 2_000)))).andExpect(status().isCreated)
+        assertEquals(listOf(4_800), atBranch.read<List<Int>>("$.lines[*].unitPrice"))
+        assertEquals(listOf(4_800), atBranch.read<List<Int>>("$.lines[*].listPrice"))
+        val other =
+            c
+                .createQuote(c.quoteBody(listOf(c.line(c.goods, 2_000))).replace(c.b1.toString(), c.b2.toString()))
+                .andExpect(status().isCreated)
+        assertEquals(listOf(5_000), other.read<List<Int>>("$.lines[*].listPrice"))
+        // Converted at the first branch at that price, the sale is at its list price: no supervisor.
+        c
+            .issue(c.body(listOf(c.line(c.goods, 2_000, 4_800)), extra = """"quoteId":"${atBranch.read<String>("$.id")}""""))
+            .andExpect(status().isCreated)
     }
 
     @Test
@@ -517,7 +542,7 @@ class QuoteApiTest : SaleTestBase() {
     // ---- UC-SAL-003 (revision 15a) ------------------------------------------------------------------------------------------------
 
     @Test
-    fun `TC-SAL-003-34 a sale converts an open quote, names it, and the quote reads CONVERTIDA`() {
+    fun `TC-SAL-003-42 a sale converts an open quote, names it, and the quote reads CONVERTIDA`() {
         val c = company()
         val id = c.quoted()
         val number = c.quote(id).read<String>("$.number")
@@ -530,7 +555,7 @@ class QuoteApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-35 a quote with a live sale is not converted again`() {
+    fun `TC-SAL-003-43 a quote with a live sale is not converted again`() {
         val c = company()
         val id = c.quoted()
         val first = c.convert(id).andExpect(status().isCreated).read<String>("$.number")
@@ -542,7 +567,7 @@ class QuoteApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-36 a customer quote converts only to that customer, a prospect quote to any`() {
+    fun `TC-SAL-003-44 a customer quote converts only to that customer, a prospect quote to any`() {
         val c = company()
         val id = c.quoted()
         val other = c.customer()
@@ -552,7 +577,7 @@ class QuoteApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-37 a sale the certifier rejects frees the quote`() {
+    fun `TC-SAL-003-45 a sale the certifier rejects frees the quote`() {
         val c = company()
         val id = c.quoted()
         mode(SimulatedMode.REJECT)
@@ -561,7 +586,7 @@ class QuoteApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-38 a cancelled quote or an unknown one is not converted`() {
+    fun `TC-SAL-003-46 a cancelled quote or an unknown one is not converted`() {
         val c = company()
         val id = c.quoted()
         c.cancelQuote(id).andExpect(status().isOk)
@@ -572,11 +597,98 @@ class QuoteApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-39 an ABIERTA quote whose validity ended still converts`() {
+    fun `TC-SAL-003-47 an ABIERTA quote whose validity ended still converts`() {
         val c = company()
         val id = c.quoted(c.quoteBody(date = c.today().minusDays(20)))
         assertEquals("VENCIDA", c.quote(id).read("$.status"))
         c.convert(id).andExpect(status().isCreated)
+        assertEquals("CONVERTIDA", c.quote(id).read("$.status"))
+    }
+
+    // ---- UC-SAL-003 A13 with slice 12d (the 15a list's decision 3: a quoted price off the list asks the supervisor) ---------------
+
+    private fun SalesCompany.convertLines(
+        quote: String,
+        lines: List<String>,
+        discount: Long? = null,
+        discountProof: String? = null,
+    ): ResultActions = issue(body(lines, discount = discount, discountProof = discountProof, extra = """"quoteId":"$quote""""))
+
+    private fun SalesCompany.proofsUsedBy(sale: String): List<Any?> =
+        query("SELECT used_line FROM co_signature WHERE used_document_id = '$sale' ORDER BY used_line").map { it["used_line"] }
+
+    @Test
+    fun `TC-SAL-003-48 a conversion at the list price needs no co-signature`() {
+        val c = company()
+        // Quoted at the list price (none sent: 5 000 at the branch), no discount; converted at that price, sent as the page sends it.
+        val id = c.quoted(c.quoteBody(listOf(c.line(c.goods, 2_000))))
+        assertEquals(listOf(5_000), c.quote(id).read<List<Int>>("$.lines[*].unitPrice"))
+        val sale = c.convertLines(id, listOf(c.line(c.goods, 2_000, 5_000))).andExpect(status().isCreated)
+        val saleId = sale.read<String>("$.id")
+        assertEquals(id, sale.read("$.quote.id"))
+        assertEquals("NONE", sale.read("$.discountKind"))
+        assertNull(c.sale(saleId).read<Any?>("$.lines[0].priceAuthorization"))
+        assertEquals(0L, c.query("SELECT count(*) AS n FROM co_signature").single()["n"])
+        assertEquals("CONVERTIDA", c.quote(id).read("$.status"))
+    }
+
+    @Test
+    fun `TC-SAL-003-49 a quoted price off the list is refused without a supervisor's proof and issued with one`() {
+        val c = company()
+        val id = c.quoted(c.quoteBody(listOf(c.line(c.goods, 2_000, 4_500))))
+        assertEquals(listOf(5_000), c.quote(id).read<List<Int>>("$.lines[*].listPrice"))
+        c
+            .convertLines(id, listOf(c.line(c.goods, 2_000, 4_500)))
+            .expectError(422, "SAL_PRICE_COSIGNATURE_REQUIRED")
+            .also {
+                assertEquals(1, it.read<Int>("$.params.lineNo"))
+                assertEquals(5_000, it.read<Number>("$.params.listPrice").toInt())
+            }
+        assertEquals(0L, c.saleCount())
+        assertEquals("ABIERTA", c.quote(id).read("$.status"))
+        val proof = c.priceProof(c.goods, 2_000, 4_500)
+        val sale = c.convertLines(id, listOf(c.line(c.goods, 2_000, 4_500, proof = proof))).andExpect(status().isCreated)
+        val saleId = sale.read<String>("$.id")
+        assertEquals(id, sale.read("$.quote.id"))
+        assertEquals(listOf(5_000), sale.read<List<Number>>("$.lines[*].listPrice").map { it.toInt() })
+        assertEquals(listOf(4_500), sale.read<List<Number>>("$.lines[*].unitPrice").map { it.toInt() })
+        assertEquals(listOf<Any?>(1), c.proofsUsedBy(saleId))
+        assertEquals("Autorizado por la gerencia", c.sale(saleId).read<String>("$.lines[0].priceAuthorization.reason"))
+        assertEquals("CONVERTIDA", c.quote(id).read("$.status"))
+    }
+
+    @Test
+    fun `TC-SAL-003-50 a quote at the list price of its day asks the supervisor once the list price moved`() {
+        val c = company()
+        val id = c.quoted(c.quoteBody(listOf(c.line(c.goods, 1_000))))
+        // The list price rises after the quote (the owner's tier change, as TC-SAL-003-36); the quote keeps 5 000 as its list price.
+        c.owner("UPDATE product_price_tier SET unit_price = 5500 WHERE product_id = '${c.goods}' AND from_quantity = 0")
+        assertEquals(listOf(5_000), c.quote(id).read<List<Int>>("$.lines[*].listPrice"))
+        c
+            .convertLines(id, listOf(c.line(c.goods, 1_000, 5_000)))
+            .expectError(422, "SAL_PRICE_COSIGNATURE_REQUIRED")
+            .also { assertEquals(5_500, it.read<Number>("$.params.listPrice").toInt()) }
+        val proof = c.priceProof(c.goods, 1_000, 5_000)
+        val sale = c.convertLines(id, listOf(c.line(c.goods, 1_000, 5_000, proof = proof))).andExpect(status().isCreated)
+        assertEquals(listOf<Any?>(1), c.proofsUsedBy(sale.read("$.id")))
+        assertEquals("CONVERTIDA", c.quote(id).read("$.status"))
+    }
+
+    @Test
+    fun `TC-SAL-003-51 a quote's discount carried to the sale is a manual discount and asks the supervisor`() {
+        val c = company()
+        val id = c.quoted(c.quoteBody(listOf(c.line(c.goods, 2_000)), extra = """"discount":1000"""))
+        c
+            .convertLines(id, listOf(c.line(c.goods, 2_000, 5_000)), discount = 1_000)
+            .expectError(422, "SAL_PRICE_COSIGNATURE_REQUIRED")
+            .also { assertEquals("discount", it.read<String>("$.params.field")) }
+        val proof = c.discountProof(10_000, 1_000)
+        val sale =
+            c
+                .convertLines(id, listOf(c.line(c.goods, 2_000, 5_000)), discount = 1_000, discountProof = proof)
+                .andExpect(status().isCreated)
+        assertEquals("MANUAL", sale.read("$.discountKind"))
+        assertEquals(listOf<Any?>(0), c.proofsUsedBy(sale.read("$.id")))
         assertEquals("CONVERTIDA", c.quote(id).read("$.status"))
     }
 }

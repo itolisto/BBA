@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { type QuoteResponse, SalApi } from '@bba/api';
+import type { QuoteResponse } from '@bba/api';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -31,7 +32,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * contact), the dates and validity, the branch, the lines with discount, base and IVA, the totals, the notes, and the sales that
  * named it (links). "Imprimir / PDF" (A1) prints the quote with the browser's print layout, letter portrait, without the rail.
  * While the quote is open and no live sale names it (BR-SAL-030, BR-SAL-031), for who holds `sale.create`: "Editar" (UC-SAL-023),
- * "Convertir a venta" (UC-SAL-003 A12, the issue page with the quote's content) and "Anular" (UC-SAL-024: a reason, the version on
+ * "Convertir a venta" (UC-SAL-003 A13, the issue page with the quote's content) and "Anular" (UC-SAL-024: a reason, the version on
  * screen as `If-Match`; a refusal is said in the dialog). A cancelled quote shows who cancelled it, when and why.
  */
 @Component({

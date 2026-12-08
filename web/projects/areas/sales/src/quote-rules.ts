@@ -138,9 +138,10 @@ export function quoteBody(header: QuoteDraftHeader, lines: readonly QuoteDraftLi
 }
 
 /**
- * UC-SAL-003 A12: the price a converted line proposes: the quoted one while the sale's date is not after the quote's `validUntil`,
- * else none (the page proposes the day's tier price). Nothing is compared with the item's price here: the supervisor's check of a
- * differing price belongs to slice 12d (the list's decision 3).
+ * UC-SAL-003 A13: the price a converted line proposes: the quoted one while the sale's date is not after the quote's `validUntil`,
+ * else none (the page proposes the day's list price at the branch). Nothing is compared with the item's price here: the issue page
+ * keeps the line's list price beside it, so a quoted price off it asks the supervisor as a typed one does (BR-SAL-023, the 15a
+ * list's decision 3).
  */
 export function convertedPrice(quotedPrice: number, validUntil: string, saleDate: string): number | null {
   return saleDate <= validUntil ? quotedPrice : null;

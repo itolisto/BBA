@@ -168,7 +168,7 @@ describe('saleBody (UC-SAL-003)', () => {
     expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
   });
 
-  it('15a: sends the converted quote only when there is one (UC-SAL-003 A12)', () => {
+  it('15a: sends the converted quote only when there is one (UC-SAL-003 A13)', () => {
     expect(saleBody({ ...header, quoteId: BRANCH }, lines).quoteId).toBe(BRANCH);
     expect(saleBody({ ...header, quoteId: null }, lines)).not.toHaveProperty('quoteId');
   });

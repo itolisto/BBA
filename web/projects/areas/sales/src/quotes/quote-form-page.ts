@@ -10,7 +10,11 @@ import {
   Validators
 } from '@angular/forms';
 import { Router } from '@angular/router';
-import { CliApi, type CustomerResponse, DimApi, InvApi, type ProductResponse, type QuoteResponse, SalApi } from '@bba/api';
+import type { CustomerResponse, ProductResponse, QuoteResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -46,6 +50,7 @@ import {
   quoteOpen
 } from '../quote-rules';
 import {
+  type BranchListPrice,
   type DraftLine,
   FIRST_SALE_DATE,
   MAX_LINE_QUANTITY,
@@ -55,8 +60,8 @@ import {
   SALE_NOTES_LENGTH,
   exemptionExpired,
   fieldPath,
+  listPriceOf,
   saleTotals,
-  tierPrice,
   vatRateOn
 } from '../sale-rules';
 import { loadCustomers, loadProducts } from '../sales/sale-choices';
@@ -103,7 +108,7 @@ function newLine() {
     description: new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_DESCRIPTION_LENGTH) }),
     quantity: new FormControl('1', { nonNullable: true, validators: [Validators.required, lineQuantity] }),
     unitPrice: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_UNIT_PRICE)]),
-    /** The tier price the page last proposed; while the price equals it, a new quantity proposes again. Not sent. */
+    /** The list price the page last proposed; while the price equals it, a new quantity or branch proposes again. Not sent. */
     proposed: new FormControl<number | null>(null)
   });
 }
@@ -113,8 +118,8 @@ type Line = ReturnType<typeof newLine>;
 /**
  * "Nueva cotización" (UC-SAL-022, `/ventas/cotizaciones/nueva`) and "Editar cotización" (UC-SAL-023, `/ventas/cotizaciones/:id/editar`):
  * the party (an active customer, or a prospect: a name, an optional NIT and one contact text), the date, the validity in days (15
- * by default) with the date it ends, the branch, the lines (product, description, quantity, unit price with IVA: the tier price of
- * the quantity proposed, editable), the header discount, the notes and the totals as the issue page computes them (the customer's
+ * by default) with the date it ends, the branch, the lines (product, description, quantity, unit price with IVA: the list price of
+ * the quantity at the branch proposed, BR-INV-024, editable), the header discount, the notes and the totals as the issue page computes them (the customer's
  * exemption when valid on the date). A quote moves no stock, credit or account. Saving creates the quote with one `Idempotency-Key`
  * (kept on a refusal, so a retry is the same intention), or sends the whole quote as a change with the version read as `If-Match`;
  * the API's field errors go under their fields and lines, its refusals above the button. Then the quote's page opens.
@@ -162,6 +167,8 @@ export class QuoteFormPage implements OnInit {
   /** The quote being changed, as read: its number and version. */
   private readonly original = signal<QuoteResponse | null>(null);
   private readonly details = signal<ReadonlyMap<string, ProductResponse>>(new Map());
+  /** Slice 12d (UC-INV-023): each product's list price at a branch, keyed `branch|product`; null where the branch has none. */
+  private readonly branchPrices = signal<ReadonlyMap<string, BranchListPrice | null>>(new Map());
   private readonly key = new IdempotencyKey();
 
   protected readonly partyKind = new FormControl<string | null>(this.canCustomers ? 'customer' : 'prospect', Validators.required);
@@ -268,6 +275,7 @@ export class QuoteFormPage implements OnInit {
 
   ngOnInit(): void {
     this.partyKind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.failure.set(null));
+    this.branchId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.repriceAll());
     void this.start();
   }
 
@@ -354,7 +362,7 @@ export class QuoteFormPage implements OnInit {
         },
         { emitEvent: false }
       );
-      void this.readDetail(line.product.id);
+      void this.readDetail(line.product.id).then(() => this.readBranchPrice(this.branchId.value, line.product.id));
     }
     if (this.lines.length === 0) this.addLine();
   }
@@ -377,22 +385,57 @@ export class QuoteFormPage implements OnInit {
       const detail = await firstValueFrom(this.inventory.getProduct({ path: { id } }));
       this.details.update((map) => new Map(map).set(id, detail));
     } catch {
-      // Without the detail the list's base price is proposed; the server prices a line sent without a price at its tier.
+      // Without the detail the list's base price is proposed; the server prices a line sent without a price at its list price.
     }
   }
 
   private async productChanged(row: Line, id: string | null): Promise<void> {
     if (!id) return;
     await this.readDetail(id);
+    await this.readBranchPrice(this.branchId.value, id);
     if (row.controls.productId.value === id) this.propose(row, true);
   }
 
-  /** BR-INV-006: the tier price of the quantity; a new quantity changes the price only while the user has not typed one. */
+  /**
+   * Slice 12d (UC-INV-023), as the sale form: a product's list price at a branch, read once per branch and product; nothing without
+   * `product.read` (the tiers stand in, and the server keeps the list price it computes as the line's `listPrice`).
+   */
+  private async readBranchPrice(branchId: string | null, productId: string): Promise<void> {
+    const code = this.product(productId)?.code;
+    const key = `${branchId}|${productId}`;
+    if (!branchId || !code || this.branchPrices().has(key) || !this.session.can('product.read')) return;
+    try {
+      const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
+      const item = list.items.find((entry) => entry.product.id === productId);
+      this.branchPrices.update((map) => new Map(map).set(key, item ? { source: item.source, listPrice: item.listPrice } : null));
+    } catch {
+      // The tiers stand in.
+    }
+  }
+
+  /** Another branch, so every line's list price again; a price the user typed stays. */
+  private async repriceAll(): Promise<void> {
+    const branch = this.branchId.value;
+    await Promise.all(
+      this.lines.controls.map(async (row) => {
+        const id = row.controls.productId.value;
+        if (!id) return;
+        await this.readBranchPrice(branch, id);
+        this.propose(row);
+      })
+    );
+  }
+
+  /**
+   * BR-INV-024 (since the rebase on slice 12d): the list price at the quote's branch, the branch's own price or else the tier of the
+   * quantity (BR-INV-006), as the sale proposes it; a new quantity or branch changes the price only while the user has not typed one.
+   */
   private propose(row: Line, force = false): void {
     const id = row.controls.productId.value;
     if (!id) return;
     const detail = this.details().get(id);
-    const price = tierPrice(detail?.priceTiers, parseQuantity(row.controls.quantity.value)) ?? this.product(id)?.basePrice ?? null;
+    const branch = this.branchPrices().get(`${this.branchId.value}|${id}`);
+    const price = listPriceOf(branch, detail?.priceTiers, parseQuantity(row.controls.quantity.value), this.product(id)?.basePrice);
     const current = row.controls.unitPrice.value;
     if (price !== null && (force || current === null || current === row.controls.proposed.value)) {
       row.patchValue({ unitPrice: price, proposed: price });
