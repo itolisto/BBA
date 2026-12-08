@@ -145,7 +145,7 @@ const SIZE = 50;
         <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
       }
       @default {
-        @if ($any(load()).items.length === 0 && page() === 1) {
+        @if (items().length === 0 && page() === 1) {
           @if (filtered()) {
             <bba-empty-state variant="filtered" (clearFilters)="clearFilters()" />
           } @else {
@@ -181,7 +181,7 @@ const SIZE = 50;
               </tr>
             </thead>
             <tbody>
-              @for (invoice of $any(load()).items; track invoice.id) {
+              @for (invoice of items(); track invoice.id) {
                 <tr [attr.data-id]="invoice.id" [attr.data-number]="invoice.number">
                   <th scope="row" class="cell-nowrap">
                     <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
@@ -214,12 +214,17 @@ const SIZE = 50;
                     </div>
                   </td>
                   <td class="cell-nowrap hide-xs">
-                    @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', invoice.entry.id]">{{
-                        invoice.entry.number
-                      }}</a>
+                    <!-- An invoice waiting for the authorisation of its differences has no entry yet (UC-PAY-003 A5, slice 12c). -->
+                    @if (invoice.entry; as entry) {
+                      @if (canJournal) {
+                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                          entry.number
+                        }}</a>
+                      } @else {
+                        <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
+                      }
                     } @else {
-                      <span class="mono" data-testid="entry-number">{{ invoice.entry.number }}</span>
+                      <span class="text-secondary" data-testid="entry-none">—</span>
                     }
                   </td>
                 </tr>
@@ -320,6 +325,11 @@ export class InvoicesPage implements OnInit {
   protected readonly canSuppliers = this.session.can('supplier.read');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** The rows, typed, so the template checker sees which of their fields may be null (a waiting invoice's entry). */
+  protected readonly items = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.items : [];
+  });
   protected readonly supplierChoices = signal<ComboOption[]>([]);
   protected readonly supplier = new FormControl<string | null>(null);
   protected readonly open = new FormControl<string | null>(null);

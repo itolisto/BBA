@@ -1,5 +1,6 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
+import { ConsoleErrors } from './support/console';
 import { productByCode } from './support/inventory';
 import { act, branchId, confirmDialog, finish, orderOf, supplierId, todayGT } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
@@ -33,13 +34,23 @@ interface Team {
 /** Q450.00 on the order; the invoice bills 6 units at Q454.50 per unit. */
 const INVOICED_PRICE = 45_450;
 
+// Every page of a test is watched: a waiting invoice has no entry yet, and a screen that read its number logged a TypeError
+// while the test still passed (the list of invoices, 2026-12-08). Asserted after the test, so its clean-up has run.
+let consoleErrors = new ConsoleErrors();
+test.beforeEach(() => {
+  consoleErrors = new ConsoleErrors();
+});
+test.afterEach(() => {
+  expect(consoleErrors.messages, 'no error in the browser console').toEqual([]);
+});
+
 async function team(browser: Browser, contador: Page): Promise<Team> {
   return {
-    contador,
-    finance: await personPage(browser, USERS.finance),
-    purchasing: await personPage(browser, USERS.purchasing),
-    reviewer: await personPage(browser, USERS.reviewer),
-    logistics: await personPage(browser, USERS.logistics)
+    contador: consoleErrors.watch(contador),
+    finance: consoleErrors.watch(await personPage(browser, USERS.finance)),
+    purchasing: consoleErrors.watch(await personPage(browser, USERS.purchasing)),
+    reviewer: consoleErrors.watch(await personPage(browser, USERS.reviewer)),
+    logistics: consoleErrors.watch(await personPage(browser, USERS.logistics))
   };
 }
 
@@ -273,6 +284,8 @@ test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"'
       await invoiceLine.getByTestId('pending-link').click();
       await expect(logistics).toHaveURL(/\/compras\/facturas\?estado=PENDIENTE_AUTORIZACION/);
       await expect(logistics.getByText(waiting.number)).toBeVisible();
+      // A waiting invoice has no entry yet: its row shows a dash where the entry goes.
+      await expect(logistics.locator(`tr[data-number="${waiting.number}"]`).getByTestId('entry-none')).toHaveText('—');
 
       // Rejected, the purchasing assistant proposes a revision (level 2: the logistics manager's single step, R3).
       await invoiceAct(logistics, waiting.invoiceId, 'reject-difference', { reason: 'El proveedor subió el precio' });
