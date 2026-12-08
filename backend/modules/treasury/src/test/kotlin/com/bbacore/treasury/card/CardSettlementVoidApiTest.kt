@@ -108,19 +108,34 @@ class CardSettlementVoidApiTest : CardTestBase() {
             .void(mine)
             .expectError(409, "TRE_CARD_SETTLEMENT_STATUS_INVALID")
             .andExpect(jsonPath("$.params.status").value("ANULADA"))
-        // In a closed period.
+        // In a closed period (slice 13b, BR-JRN-019): refused only while the current month (November) is closed too; then reversed
+        // today in November, the entry staying in October.
         val bac = Card()
         bac.sales(10_000, "2026-10-02")
         val october = bac.c.imported(10, listOf(L("2026-10-05", 10_000)), opening = 0)
         val old = bac.settled(bac.c.lineId(october, 10_000), 10_000, 0, date = "2026-10-05")
-        bac.c.owner(
-            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
-                "version = version + 1 WHERE id = '${bac.c.periods.getValue(10)}'",
-        )
+
+        fun close(month: Int) =
+            bac.c.owner(
+                "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE id = '${bac.c.periods.getValue(month)}'",
+            )
+        close(10)
+        close(11)
         val before = counter(bac.c, "RV")
-        bac.void(old).expectError(409, "JRN_PERIOD_CLOSED")
+        bac.void(old).expectError(409, "JRN_PERIOD_CLOSED").andExpect(jsonPath("$.params.month").value(11))
         assertEquals(before, counter(bac.c, "RV"), "no number taken")
         assertEquals("REGISTRADA", bac.c.rows("SELECT status FROM card_settlement WHERE id = ?", old).single()["status"])
+        bac.c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE id = '${bac.c.periods.getValue(11)}'",
+        )
+        bac.void(old).andExpect(status().isOk)
+        val reversal =
+            bac.c
+                .rows("SELECT entry_date::text AS d FROM journal_entry WHERE reversal_of = ?", bac.entryOf(old))
+                .single()["d"]
+        assertEquals("2026-11-26", reversal)
         // Two voids at once: one voids it, the other finds it voided or its version gone; one reversal.
         val twice = Card()
         val (id, _) = twice.recorded()

@@ -66,6 +66,8 @@ internal class JdbcPostings(
         journal.checkPeriod(date)
     }
 
+    override fun postingDate(date: LocalDate): LocalDate = journal.postingDate(date)
+
     override fun states(ids: Collection<UUID>): Map<UUID, EntryState> {
         if (ids.isEmpty()) return emptyMap()
         return jdbc

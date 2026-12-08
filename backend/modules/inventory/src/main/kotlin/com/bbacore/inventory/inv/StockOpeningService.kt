@@ -296,6 +296,9 @@ internal class StockOpeningService(
             )
         // The entry first: the load names it by a foreign key checked at once. Its agreement with the load, the lines and the
         // movements is checked at commit (`journal_entry_stock_opening_tg`, `stock_opening_check`).
+        // Slice 13b: BR-INV-021 keeps the cut date in an open month, so the load posts on it or not at all (the strict check, not
+        // Postings.post's late posting, BR-JRN-018); the same period lock the posting takes next.
+        postings.checkPeriod(command.cutDate)
         val entry =
             postings.post(
                 PostingCommand(

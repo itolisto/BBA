@@ -354,8 +354,15 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
             "INSERT INTO accounting_period (tenant_id, year, month) VALUES ('${c.tenant}', ${previous.year}, ${previous.monthValue})",
         )
         c.closePeriod(previous.year, previous.monthValue)
+        // Since slice 13b (BR-JRN-018): an invoice of a closed month posts today in the current month, keeping its own date; refused
+        // only while the current month is closed too, for the current month.
+        c.closePeriod(today.year, today.monthValue)
         val closed = c.record(c.body(date = previous)).refused(409, "JRN_PERIOD_CLOSED")
-        assertEquals(previous.monthValue, closed.read<Int>("$.params.month"))
+        assertEquals(today.monthValue, closed.read<Int>("$.params.month"))
+        c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE year = ${today.year} AND month = ${today.monthValue}",
+        )
         // A month with no period, not before the first IVA rate on record (2026-01-01, BR-PAY-009).
         val missing = today.minusMonths(2)
         if (!missing.isBefore(LocalDate.of(2026, 1, 1))) c.record(c.body(date = missing)).refused(409, "JRN_PERIOD_MISSING")
@@ -382,6 +389,11 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         assertTrue(c.query("SELECT id FROM stock_movement").isEmpty())
         assertNull(c.counter("CMP"), "no number taken")
         assertEquals("CMP-${today.year}-000001", c.record(c.body()).created().read<String>("$.number"))
+        // The previous month still closed, the current one open: posted late (BR-JRN-018).
+        val late = UUID.fromString(c.record(c.body(date = previous)).created().read<String>("$.entry.id"))
+        val dates = c.query("SELECT entry_date::text AS e, document_date::text AS d FROM journal_entry WHERE id = ?", late).single()
+        assertEquals(today.toString(), dates["e"])
+        assertEquals(previous.toString(), dates["d"])
     }
 
     @Test

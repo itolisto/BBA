@@ -329,13 +329,13 @@ class ReceiptRecordApiTest : SaleTestBase() {
                 assertEquals(bound.second, it.read<String>("$.fieldErrors[0].params.${bound.first}"))
             }
         }
-        d.record(d.body(listOf(novemberSale to 1_000L), date = november)).expectError(409, "JRN_PERIOD_CLOSED").also {
-            assertEquals(2026, it.read<Number>("$.params.year").toInt())
-            assertEquals(11, it.read<Number>("$.params.month").toInt())
-        }
+        // Since slice 13b (BR-JRN-018) a receipt of closed November posts today, in January 2027, and keeps its number of 2026.
+        val late = d.record(d.body(listOf(novemberSale to 1_000L), date = november)).andExpect(status().isCreated)
+        assertTrue(late.read<String>("$.number").startsWith("REC-2026-"))
+        assertTrue(late.read<String>("$.entry.number").startsWith("IN-2027-"))
         // A November sale is collected in December: its receipt posts in December.
         d.record(d.body(listOf(novemberSale to 1_000L), date = LocalDate.of(2026, 12, 31))).andExpect(status().isCreated)
-        assertEquals(numbered2026!! + 1, c.counter("REC", 2026))
+        assertEquals(numbered2026!! + 2, c.counter("REC", 2026))
         assertEquals(numbered2027, c.counter("REC", 2027))
         assertEquals(in2026!! + 1, c.counter("IN", 2026))
         val e = desk(second)

@@ -714,12 +714,13 @@ internal class SupplierInvoiceService(
         )
 
         if (differences.isNotEmpty()) {
-            // A5 (slice 12c, BR-PAY-021): the invoice waits. Its date's month must be open now and is held shared, as it will post on
-            // that date (Postings.checkPeriod); its number is taken, its round submitted by the recorder; nothing posts, no stock
-            // moves, the supplier owes nothing yet, and the order's status stays (its lines' quantities are held).
+            // A5 (slice 12c, BR-PAY-021): the invoice waits. The month it would post in now is held shared (Postings.postingDate:
+            // its date's while open, else the current one, BR-JRN-018 since slice 13b), as an invoice that posts would hold it; its
+            // number is taken, its round submitted by the recorder; nothing posts, no stock moves, the supplier owes nothing yet, and
+            // the order's status stays (its lines' quantities are held).
             // The CMP counter before the period, the posting's order (step 9: the number, then the entry's shared hold of the period).
             val number = numbers.next(SERIES, command.invoiceDate.year)
-            postings.checkPeriod(command.invoiceDate)
+            postings.postingDate(command.invoiceDate)
             val round = approvals.submit(Subject(SubjectType.SUPPLIER_INVOICE, id), session.userId)
             insertInvoice(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, round.id, fingerprintOf(differences))
             auditRecord(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, null)

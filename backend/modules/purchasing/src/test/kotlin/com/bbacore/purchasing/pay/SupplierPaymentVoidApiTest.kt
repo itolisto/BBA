@@ -98,9 +98,26 @@ class SupplierPaymentVoidApiTest : AbstractApiTest() {
         val invoice = d.invoiceOf(500_000, date = lastMonth)
         val inClosed = d.posted(d.body(listOf(invoice to 10_000L), date = lastMonth))
         c.closePeriod(lastMonth.year, lastMonth.monthValue)
-        val aj = c.counter("RV", lastMonth.year)
-        d.void(inClosed).refused(409, "JRN_PERIOD_CLOSED")
-        assertEquals(aj, c.counter("RV", lastMonth.year), "no number taken")
+        // Since slice 13b (BR-JRN-019): refused only while the current month is closed too, for it; then reversed today.
+        val today = c.today()
+        c.closePeriod(today.year, today.monthValue)
+        val aj = c.counter("RV", today.year)
+        d.void(inClosed).refused(409, "JRN_PERIOD_CLOSED").also { assertEquals(today.monthValue, it.read<Int>("$.params.month")) }
+        assertEquals(aj, c.counter("RV", today.year), "no number taken")
+        c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE year = ${today.year} AND month = ${today.monthValue}",
+        )
+        d.void(inClosed).andExpect(status().isOk)
+        assertEquals(
+            today.toString(),
+            c
+                .query(
+                    "SELECT r.entry_date::text AS d FROM journal_entry r JOIN journal_entry e ON e.reversed_by = r.id " +
+                        "WHERE e.document_type = 'SUPPLIER_PAYMENT' AND e.document_id = ?",
+                    UUID.fromString(inClosed),
+                ).single()["d"],
+        )
         val open = d.invoiceOf(500_000)
         val pending = d.prepared(d.body(listOf(open to 10_000L)))
         val rejected = d.prepared(d.body(listOf(open to 10_000L))).also { d.reject(it).andExpect(status().isOk) }

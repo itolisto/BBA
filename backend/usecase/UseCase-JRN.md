@@ -183,7 +183,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period exists but is closed, including when it was closed after the entry was validated: the check is made under the lock. Answers `409` with `params.year` and `params.month`; nothing is written and no number is taken |
+| 1 | System | The period exists but is closed, including when it was closed after the entry was validated: the check is made under the lock. Answers `409` with `params.year` and `params.month`; nothing is written and no number is taken. Since slice 13b a module's posting of a document whose month is closed posts in the current month instead (A-late); it answers this code only when the current month is closed too (its `year` and `month`), or when the document's month is the current one or later (that month). A manual entry has no document date to keep and is refused as before |
 
 **E6: A line with both sides** (at Step 4) `JRN_LINE_BOTH_SIDES` (BR-JRN-002)
 
@@ -289,6 +289,14 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Before taking the period's shared lock, a conditional update opens it (`FUTURE` to `OPEN` where its first day is on or before today), with the audit event `period.open` (CRITICAL, the system actor, `after.status` `OPEN`). Two first postings of a month do not deadlock: the second waits for the first's update, finds the month open and goes on. Every module's posting and `Postings.checkPeriod`, `checkVoid` share this step |
+
+**A-late: A document of a closed month** (at Step 8) [api], since slice 13b (BR-JRN-018; ADR-0023, ADR-0016 amendment 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only a module's posting through `ledger.api.Postings` (never a manual entry). The module passes its document's date; the period of that date is read under its shared lock (A-open first). Open: the entry is dated the document's date, as before. Closed, and today (America/Guatemala) in a later month: the current month's period is taken under its shared lock too (A-open first, so a missed nightly opening never blocks it), and the entry is dated today, numbered in today's year (BR-NUM-001); the closed month stays locked shared, so a reopening waits for the posting. Missing or `FUTURE`: E4 or E22 for the document's month (Decision 2 of the 13 list: no posting into a future month) |
+| 2 | System | The entry stores the document's date (`document_date`, written once) beside its own; `Postings.post` answers the entry's date (`PostedEntry.date`), the audit event `journal_entry.post` carries both (`after.date`, `after.documentDate`), and UC-JRN-003 shows it (`document.date`). The database proves the pair at the insert: the entry's date is the document's, or later only while the document's month is `CLOSED`, read `FOR SHARE` (`journal_entry_insert_guard`, `V20261209100000__jrn_posting_date`), and the document's agreement function compares the document's date with `document_date` |
+| 3 | System | A document whose own rule keeps it in its month checks its period strictly first with `Postings.checkPeriod` and is refused E5 for a closed month: a depreciation run (BR-AST-009), an opening load of stock (BR-INV-021), and a document recorded from a bank statement line, which is matched with that line in its month (BR-TRE-015: a bank movement, a card settlement, a deposit's correction, a cheque's return). A supplier invoice that waits for its authorisation holds the month it would post in now (`Postings.postingDate`, BR-PAY-021) |
 
 **E16: Waited too long for a lock** (at Step 8) [api] `SERVICE_UNAVAILABLE`
 
@@ -435,6 +443,10 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-48 | A month not reached (E22, slice 13a) | The next month's period `FUTURE` | `POST` dated in it | `409 JRN_PERIOD_FUTURE` | `params.year`, `params.month`; no number taken; the database refuses the same insert as the owner role (the period is not `OPEN`) | api |
 | TC-JRN-001-49 | The month opens at its first posting (A-open, slice 13a) | The current month's period still `FUTURE` (the clock moved past its first day) | `POST` dated today | `201` | The period is `OPEN`, `version` one higher, `updatedBy` null; one `audit_event` `period.open` by the system, `CRITICAL` | api |
 | TC-JRN-001-50 | Two first postings at once (A-open, slice 13a) | The current month `FUTURE` | Two postings sent together | Both `201` | One `period.open` event; no deadlock | api |
+| TC-JRN-001-51 | A document of a closed month posts late (A-late, slice 13b, BR-JRN-018) | March closed, April open, today 15/04 | `Postings.post` of a bank movement dated 10/03; another dated 02/04; `postingDate(10/03)`; on 05/01/2027, December closed, one dated 20/12 | Dated 15/04 in April's period, `document_date` 10/03; the second on its own date; `postingDate` 15/04; the last dated 05/01/2027, numbered `IN-2027-` | The audit event carries `date` and `documentDate`; each case rolled back before its commit (the ledger has no document) | api |
+| TC-JRN-001-52 | A late document still refuses (E4, E5, E22; slice 13b) | March closed | A document of April with April closed; one of March with April closed; one of a `FUTURE` June; one of 2025; one of March on 05/01/2027 with 2027 not opened | `JRN_PERIOD_CLOSED` for April twice; `JRN_PERIOD_FUTURE`; `JRN_PERIOD_MISSING`; `JRN_PERIOD_MISSING` for 2027 | Nothing written | api |
+| TC-JRN-001-53 | The database dates a document's entry (BR-JRN-018, `V20261209100000`) | March closed, April open | As the application role: an entry dated 15/04 for a document of 02/04; one for a document of 10/03; one naming no document date; a document date after the entry's; a depreciation run's and an opening load's entry dated after their closed month; a document date on a manual entry | `BR-JRN-018` refusal; accepted; accepted with `document_date` = entry date; `BR-JRN-018` refusal; refused twice (ADR-0023 amendment 1, point 1); `journal_entry_document_date_ck` | `journal_entry_insert_guard` | api |
+| TC-JRN-001-54 | The migration gives each document's entry its date (`V20261209100000`; db-reviewer 2026-12-08) | A scratch database migrated to `V20261209000100`; two companies, each with a posted and a voided bank movement's entry, the reversal and a manual entry | Migrate to `V20261209100000` | Each document's entry carries its own date as `document_date`, in both companies; the reversals and manual entries none | FORCE back on `journal_entry`; `journal_entry_void_only_tg` enabled again; `journal_entry_document_date_ck` validated | api |
 
 ### UC-JRN-002: List journal entries
 
@@ -653,7 +665,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the reversal's date (the original's when none was sent) is closed. Answers `409` with `params.year` and `params.month`; nothing changes and no number is taken |
+| 1 | System | The period of the reversal's date (the original's when none was sent) is closed. Answers `409` with `params.year` and `params.month`; nothing changes and no number is taken. A document's void through `Postings.voidFor` is dated today when its entry's month is closed (A4) and answers this code only when the current month is closed too |
 | 2 | Web | Says the period is closed and, for a user with `period.reopen`, points to the periods screen; for a manual entry it suggests a later date in an open period (stage 2) |
 
 **E4: Already voided** (at Step 5) `JRN_ENTRY_NOT_POSTED` (BR-JRN-008)
@@ -747,7 +759,14 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Chooses a later date in the dialog, such as the first day of the open month when the entry's month is closed |
-| 2 | System | Posts the reversal on that date into that date's period; the original stays in its own period (open or closed) and only its status, reason and `reversed_by` change. The two sit in different periods' balances; both stay in the books (BR-FIN-001). A `null` date is the original's. A document's entry has no such choice: `Postings.voidFor` keeps its entry's date (ADR-0016), and the database refuses a document's reversal on any other date |
+| 2 | System | Posts the reversal on that date into that date's period; the original stays in its own period (open or closed) and only its status, reason and `reversed_by` change. The two sit in different periods' balances; both stay in the books (BR-FIN-001). A `null` date is the original's. A document's entry has no such choice: `Postings.voidFor` dates it by A4 |
+
+**A4: A document's void across a closed month** (at Step 5) [api], since slice 13b (BR-JRN-019; ADR-0023, ADR-0016 amendment 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Only `Postings.voidFor` and `Postings.checkVoid`, a module voiding its document. The period of the entry's date is read under its shared lock: open, the reversal keeps the entry's date, as before; closed, the reversal is dated today in the current month, taken under its shared lock (A-open of UC-JRN-001 first), and the original stays in its closed month. `checkVoid` answers the same refusal before the document changes. The void holds (E12) are asked with no reversal date, so an entry matched in a closed bank reconciliation is still refused (ADR-0023 amendment 1, point 5, Proposed) |
+| 2 | System | The database allows a document's reversal on a later date only while the original's period is `CLOSED`, read `FOR SHARE` (`journal_entry_insert_guard` and `journal_entry_void_only`, `V20261209100000__jrn_posting_date`); the original's `document_date` stays frozen |
 
 #### API Endpoint
 
@@ -803,6 +822,9 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-004-32 | The void's own check holds past the insert guard (slice 12e stage 1b; db-reviewer 2026-12-07) | A manual entry with a supplier partner | As the owner role, the reversal's insert guard disabled within the attempt: a reversal dated before it, one of another partner, one with none, each named by the void; then one dated after with its partner | The first three refused ("must be this entry's reversal"), the fourth passes; each attempt rolls back and the guard is enabled again | Nothing written; `journal_entry_void_only` refuses on its own | api |
 | TC-JRN-004-33 | The counterpart date is the database's (slice 12e stage 1b, `V20261207150300`) | A manual entry of 10/03 | Reverse it dated 12/03; then, on another entry, the owner updates `counterpart_date` (void-only guard disabled within the attempt) and the application role tries to | The voided entry carries 12/03 and the reversal 10/03; an entry with no counterpart keeps none, the owner's update included; the application role is refused (no grant) | The column is set by `journal_entry_counterpart_date_tg` alone | api |
 | TC-JRN-004-34 | The migration gives each pair its counterpart's date (slice 12e stage 1b, `V20261207150300`; db-reviewer 2026-12-07) | A scratch database migrated to `V20261207150200`; two companies, each with a voided manual entry and its reversal (two days later in one, the same date in the other) and a plain entry | Migrate to `V20261207150300` | Each voided entry carries its reversal's date and each reversal its original's, in both companies; the plain entries none | FORCE back on `journal_entry`; `journal_entry_void_only_tg` enabled again; `journal_entry_counterpart_date_tg` in place | api |
+| TC-JRN-004-35 | A document's void across a closed month (A4, slice 13b, BR-JRN-019) | March open | `Postings.voidFor` of a document with no entry; post and void one of 10/03 while March is open; post another, close March, `checkVoid` and `voidFor` it | Nothing voided; the reversal dated 10/03 in March; then dated 15/04 in April | Rolled back before the commit | api |
+| TC-JRN-004-36 | The void across a closed month needs the current month (E3, slice 13b) | March and April closed after the posting | `checkVoid`, then `voidFor` | `JRN_PERIOD_CLOSED` for April both times | Nothing written | api |
+| TC-JRN-004-37 | The database dates a document's reversal (BR-JRN-019, `V20261209100000`) | March open | As the application role: a reversal dated 15/04 of an entry of 10/03; then March closed in the same transaction, the reversal and the void naming it | `BR-JRN-019` refusal; then both accepted | `journal_entry_insert_guard`, `journal_entry_void_only` | api |
 
 ---
 

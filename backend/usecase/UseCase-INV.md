@@ -3047,7 +3047,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's own answer, unchanged (`params.line` 1-based in the entry: line n is the load's line n, the last line the counter account); nothing is written and no number is used |
+| 1 | System | The ledger's own answer, unchanged (`params.line` 1-based in the entry: line n is the load's line n, the last line the counter account); nothing is written and no number is used Since slice 13b this document stays in its own month: a closed month still refuses it (strict `Postings.checkPeriod`, UC-JRN-001 A-late step 3). |
 
 **E10: Repeated request** (at Step 2) `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`; a lock wait `SERVICE_UNAVAILABLE` [api]
 
@@ -3183,7 +3183,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's or a holder's answer, unchanged: the entry's month is closed (slice 13 decides that case, c-75 a), or the entry is in a closed bank reconciliation |
+| 1 | System | The ledger's or a holder's answer, unchanged: the entry's month is closed (slice 13 decides that case, c-75 a), or the entry is in a closed bank reconciliation Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 #### API Endpoint
 

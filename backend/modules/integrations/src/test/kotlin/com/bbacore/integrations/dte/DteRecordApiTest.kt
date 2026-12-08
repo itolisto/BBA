@@ -318,11 +318,17 @@ class DteRecordApiTest : DteTestBase() {
         c.record(batch, rows[3], c.recordBody(byHand, "E6", "4", date)).expectError(409, "INT_ROW_STATUS_INVALID").also {
             assertEquals("DUPLICADA", it.read<String>("$.params.status"))
         }
+        // A DTE of a closed month posts late in the current month since slice 13b (BR-JRN-018): refused only with the current month
+        // closed too, for that month.
+        val today = c.today()
         c.owner(
             "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
-                "version = version + 1 WHERE year = ${old.year} AND month = ${old.monthValue}",
+                "version = version + 1 WHERE (year, month) IN ((${old.year}, ${old.monthValue}), (${today.year}, ${today.monthValue}))",
         )
-        c.record(batch, rows[4], c.recordBody(closed, "E6", "5", old)).expectError(409, "JRN_PERIOD_CLOSED")
+        c
+            .record(batch, rows[4], c.recordBody(closed, "E6", "5", old))
+            .expectError(409, "JRN_PERIOD_CLOSED")
+            .also { assertEquals(today.monthValue, it.read<Int>("$.params.month")) }
         assertEquals(invoicesBefore + 1, c.invoiceCount()) // the one recorded by hand
         rows.forEach { assertEquals(1L, c.rowVersion(it)) }
         rows.forEach { assertEquals("PENDIENTE", c.storedStatus(it)) }

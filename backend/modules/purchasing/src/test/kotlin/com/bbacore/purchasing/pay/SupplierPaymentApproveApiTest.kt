@@ -283,7 +283,8 @@ class SupplierPaymentApproveApiTest : AbstractApiTest() {
             .also { assertEquals(Codes.OTHER_BANK, it.read<String>("$.params.account")) }
         c.owner("UPDATE account SET status = 'ACTIVE', version = version + 1 WHERE id = '${c.account(Codes.OTHER_BANK)}'")
         c.closePeriod(2026, 12)
-        d.approve(closed).refused(409, "JRN_PERIOD_CLOSED")
+        // Since slice 13b a payment of closed December posts late in the current month (BR-JRN-018), January 2027, not opened here.
+        d.approve(closed).refused(409, "JRN_PERIOD_MISSING").also { assertEquals(2027, it.read<Int>("$.params.year")) }
         d.approve(missing).refused(409, "JRN_PERIOD_MISSING")
         listOf(closed, missing, bankLine).forEach {
             val after = d.reader.get("$PAYMENTS/$it")

@@ -378,6 +378,9 @@ internal class CardSettlementService(
         )
         val now = clock.instant()
         val id = UuidV7.generate(now)
+        // Slice 13b: a settlement is matched with its payout line in the line's month (BR-TRE-015), so it posts on its own date or
+        // not at all (the strict check, not Postings.post's late posting, BR-JRN-018).
+        postings.checkPeriod(command.date)
         val entry =
             postings.post(
                 PostingCommand(

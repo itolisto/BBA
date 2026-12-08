@@ -135,6 +135,9 @@ class DteBulkRecordApiTest : DteTestBase() {
 
     @Test
     fun `TC-INT-005-04 a refusal at posting refuses the request`() {
+        // On 1 December: the day before is November's, open; a DTE of October posts late in December (BR-JRN-018, slice 13b), so with
+        // October and December closed it is refused at posting while the November row before it posted.
+        clock.setTo(Instant.parse("2026-12-01T18:00:00Z"))
         val c = company()
         val limited = c.supplier(creditLimit = 150_000)
         val other = c.supplier()
@@ -157,13 +160,15 @@ class DteBulkRecordApiTest : DteTestBase() {
             assertEquals(112_000, it.read<Int>("$.params.reasonParams.balance"))
             assertEquals(112_000, it.read<Int>("$.params.reasonParams.total"))
         }
+        val today = c.today()
         c.owner(
             "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
-                "version = version + 1 WHERE year = ${old.year} AND month = ${old.monthValue}",
+                "version = version + 1 WHERE (year, month) IN ((${old.year}, ${old.monthValue}), (${today.year}, ${today.monthValue}))",
         )
         c.bulk(batch, listOf(rows[0], rows[3])).expectError(422, "INT_BULK_ROW_REFUSED").also {
             assertEquals(4, it.read<Int>("$.params.row"))
             assertEquals("JRN_PERIOD_CLOSED", it.read<String>("$.params.reason"))
+            assertEquals(today.monthValue, it.read<Int>("$.params.reasonParams.month"))
             assertEquals(old.year, it.read<Int>("$.params.reasonParams.year"))
         }
         assertEquals(0L, c.invoiceCount())

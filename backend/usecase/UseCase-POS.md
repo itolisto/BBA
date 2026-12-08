@@ -772,7 +772,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged: no period for today (`409`); the period closed (`409`, `year`, `month`); the bank's ledger account or the cash account inactive (`422`, its code); an account that requires a cost centre, business line or project the deposit does not carry (`422`, `line` 1 the bank account, 2 the cash account) |
+| 1 | System | The ledger's answer, unchanged: no period for today (`409`); the period closed (`409`, `year`, `month`); the bank's ledger account or the cash account inactive (`422`, its code); an account that requires a cost centre, business line or project the deposit does not carry (`422`, `line` 1 the bank account, 2 the cash account) Since slice 13b a document of a closed month is not refused for it: its entry posts today in the current month, the document keeping its date (UC-JRN-001 A-late, BR-JRN-018); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Shows the ledger's message for the code |
 
 **E9: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -949,7 +949,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A close dimension that is not a value of the company (`400`, `REFERENCE_NOT_FOUND`) or is inactive (`REFERENCE_INACTIVE`); the ledger's answer, unchanged: no period for today (`409`); the period closed (`409`); an account inactive (`422`); an account that requires a dimension the close does not name (`422`, `line` 1 the cash account, 2 the difference account) |
+| 1 | System | A close dimension that is not a value of the company (`400`, `REFERENCE_NOT_FOUND`) or is inactive (`REFERENCE_INACTIVE`); the ledger's answer, unchanged: no period for today (`409`); the period closed (`409`); an account inactive (`422`); an account that requires a dimension the close does not name (`422`, `line` 1 the cash account, 2 the difference account) Since slice 13b a document of a closed month is not refused for it: its entry posts today in the current month, the document keeping its date (UC-JRN-001 A-late, BR-JRN-018); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Marks the dimension the account requires and keeps the count |
 
 **E10: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -1130,7 +1130,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the deposit's date is closed (a session open across a month's close). Answers `409` with `year` and `month` |
+| 1 | System | The period of the deposit's date is closed (a session open across a month's close). Answers `409` with `year` and `month` Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 **E9: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
 
@@ -1289,7 +1289,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged: the period of the close date missing or closed (only if it was reopened and closed again by hand: the count held it, UC-PER-003 E7), an account inactive, or an account that requires a dimension the count did not name (`line` 1 the cash account, 2 the difference account). The session stays `EN_REVISION`; the reviewer may reject it so the drawer is counted again with the dimension |
+| 1 | System | The ledger's answer, unchanged: the period of the close date missing or closed (only if it was reopened and closed again by hand: the count held it, UC-PER-003 E7), an account inactive, or an account that requires a dimension the count did not name (`line` 1 the cash account, 2 the difference account). The session stays `EN_REVISION`; the reviewer may reject it so the drawer is counted again with the dimension Since slice 13b a document of a closed month is not refused for it: its entry posts today in the current month, the document keeping its date (UC-JRN-001 A-late, BR-JRN-018); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 **E8: Invalid body, missing or reused key** (at Steps 2 and 3) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -1633,7 +1633,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged: no period or a closed one for the date (`409`); an account inactive (`422`, its code); a dimension an account requires that the correction does not name, or an inactive one (`422`, `line` 1 the bank account the statement shows, 2 the other side). No line of a correction copies another entry's, so no exemption applies |
+| 1 | System | The ledger's answer, unchanged: no period or a closed one for the date (`409`); an account inactive (`422`, its code); a dimension an account requires that the correction does not name, or an inactive one (`422`, `line` 1 the bank account the statement shows, 2 the other side). No line of a correction copies another entry's, so no exemption applies Since slice 13b: recorded from a bank statement line, the document stays in its month and a closed month refuses it (UC-JRN-001 A-late step 3); otherwise its entry posts today in the current month, the document keeping its date (BR-JRN-018). |
 
 **E14: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -1830,7 +1830,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the correction's date is closed. Answers `409` with `year` and `month` |
+| 1 | System | The period of the correction's date is closed. Answers `409` with `year` and `month` Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 **E10: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
 

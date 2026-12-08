@@ -954,7 +954,7 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged:<br>- no period for the sale date (`409`);<br>- the period closed (`409`, `year` and `month`);<br>- an account inactive (`422`, its code);<br>- a line whose account requires a dimension the sale does not name (`422`, `line`), since no default is filled in (BR-DIM-002).<br>`line` is the entry's line: 1 for the debit, then the sales credits (the sale lines with a base above 0, in line order), then the IVA; for the cost entry its own lines |
+| 1 | System | The ledger's answer, unchanged:<br>- no period for the sale date (`409`);<br>- the period closed (`409`, `year` and `month`);<br>- an account inactive (`422`, its code);<br>- a line whose account requires a dimension the sale does not name (`422`, `line`), since no default is filled in (BR-DIM-002).<br>`line` is the entry's line: 1 for the debit, then the sales credits (the sale lines with a base above 0, in line order), then the IVA; for the cost entry its own lines Since slice 13b a document of a closed month is not refused for it: its entry posts today in the current month, the document keeping its date (UC-JRN-001 A-late, BR-JRN-018); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Shows the ledger's message for the code and keeps the page's values |
 
 **E13: Insufficient stock** (at Step 10) `INV_INSUFFICIENT_STOCK` (BR-INV-002)
@@ -1343,7 +1343,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the sale's date is closed (`Postings.checkVoid`). Answers `409` with `year` and `month`; nothing changes, the certifier is not asked |
+| 1 | System | The period of the sale's date is closed (`Postings.checkVoid`). Answers `409` with `year` and `month`; nothing changes, the certifier is not asked Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Says the period is closed |
 
 **E8: No reason** (at Step 3) [api] `VALIDATION_FAILED`
@@ -2013,7 +2013,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged:<br>- no period for the receipt date (`409`);<br>- the period closed (`409`, `year` and `month`);<br>- the cash or bank account inactive (`422`, its code);<br>- a dimension the cash or bank account requires (`422`, `line` 1, the debit, which carries none).<br>A receivables account or a dimension value of a credit line deactivated since the sale was issued is not refused, nor a dimension the receivables account requires now that the sale's line did not carry (BR-JRN-016, Draft: the user decides; if declined, these answer `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_INACTIVE` or `JRN_LINE_DIMENSION_REQUIRED` with `line` n + 1). Nothing changes and no number is taken |
+| 1 | System | The ledger's answer, unchanged:<br>- no period for the receipt date (`409`);<br>- the period closed (`409`, `year` and `month`);<br>- the cash or bank account inactive (`422`, its code);<br>- a dimension the cash or bank account requires (`422`, `line` 1, the debit, which carries none).<br>A receivables account or a dimension value of a credit line deactivated since the sale was issued is not refused, nor a dimension the receivables account requires now that the sale's line did not carry (BR-JRN-016, Draft: the user decides; if declined, these answer `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_INACTIVE` or `JRN_LINE_DIMENSION_REQUIRED` with `line` n + 1). Nothing changes and no number is taken Since slice 13b a document of a closed month is not refused for it: its entry posts today in the current month, the document keeping its date (UC-JRN-001 A-late, BR-JRN-018); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Shows the ledger's message for the code and keeps the page's values; for a closed period, that the receipt can be dated in an open period |
 
 **E12: No open cash session** (at Step 5) `POS_SESSION_REQUIRED` (BR-POS-004), 7d (built 2026-11-26)
@@ -2128,7 +2128,7 @@ Every refusal saves nothing and takes no number.
 | TC-SAL-009-07 | Which sales can be collected (E3, E6, BR-SAL-011) | Sales of the customer: one pending certification (the certifier unreachable); one with its void pending; one rejected; one voided; a cash sale; a sale of another customer; a random id; a sale named twice | A receipt naming each | `409 SAL_SALE_NOT_COLLECTABLE` with `line`, `sale`, `status` and `felStatus` four times (`EMITIDA`/`PENDIENTE`, `EMITIDA`/`ANULACION_PENDIENTE`, `ANULADA`/`RECHAZADO`, `ANULADA`/`ANULADO`); `400` with `REFERENCE_NOT_ALLOWED` on `applications[0].saleId` twice, `REFERENCE_NOT_FOUND`, `NOT_UNIQUE` on `applications[1].saleId` | Nothing saved; once the pending sale is certified by the worker, the same receipt is `201` | api |
 | TC-SAL-009-08 | Partial applications and the balance (E7, A2) | A certified credit sale of 100 000 | Receipts of 100 001; of 60 000; of 40 001; of 40 000 | `422 SAL_RECEIPT_ABOVE_BALANCE` with `line` 1, `sale`, `balance` 100000, `amount` 100001; `201`; `422` with `balance` 40000; `201` | UC-SAL-001: `balance` 40000 between, then 0 and not in `open=true`; UC-SAL-002 `receipts` lists both, newest first; the refused ones saved nothing and took no number | api |
 | TC-SAL-009-09 | The amount is applied in full (E5) | A certified credit sale of 100 000 | `amount` 50000 with one application of 40000; `amount` 30000 with 40000 | `422 SAL_RECEIPT_UNAPPLIED` with `amount` 50000 and `applied` 40000; then `amount` 30000 and `applied` 40000 | Nothing saved | api |
-| TC-SAL-009-10 | Dates, periods and numbers | The test clock at 2027-01-05; the periods of December 2026 and January 2027 open, November 2026 closed; a sale dated 2026-12-20; a second company whose year 2027 is not opened, with a certified sale of December 2026 | Receipt dates 2026-12-31; 2027-01-05; 2027-01-06; 2025-12-31; 2026-12-19; a sale of November collected on a November date; in the second company, a receipt dated 2027-01-05 | `201` with `REC-2026-…` and its entry in the 2026 `IN` series; `201` with `REC-2027-000001`; `400` with `OUT_OF_RANGE` on `receiptDate`: `max` 2027-01-05, `min` 2026-01-01, `min` 2026-12-20; `409 JRN_PERIOD_CLOSED` with `year` and `month`; `409 JRN_PERIOD_MISSING` | The refused ones took no `REC` or `IN` number; a November sale collected in December posts in December | api |
+| TC-SAL-009-10 | Dates, periods and numbers | The test clock at 2027-01-05; the periods of December 2026 and January 2027 open, November 2026 closed; a sale dated 2026-12-20; a second company whose year 2027 is not opened, with a certified sale of December 2026 | Receipt dates 2026-12-31; 2027-01-05; 2027-01-06; 2025-12-31; 2026-12-19; a sale of November collected on a November date; in the second company, a receipt dated 2027-01-05 | `201` with `REC-2026-…` and its entry in the 2026 `IN` series; `201` with `REC-2027-000001`; `400` with `OUT_OF_RANGE` on `receiptDate`: `max` 2027-01-05, `min` 2026-01-01, `min` 2026-12-20; since slice 13b `201` with `REC-2026-…` and its entry in the 2027 `IN` series, posted late (BR-JRN-018; before 13b `409 JRN_PERIOD_CLOSED`); `409 JRN_PERIOD_MISSING` | The refused ones took no `REC` or `IN` number; a November sale collected in December posts in December | api |
 | TC-SAL-009-11 | Invalid body | none | No applications; 51 applications; an application without `saleId` or `amount`; `amount` 0; an application's `amount` 0; two applications totalling above 1 000 000 000 000; `form` `TARJETA`; `reference` with `#`; `reference` of 41; `notes` of 501; `currency` `USD`; `"status": "ANULADO"`; `debitAccountId`; an unknown field | `400 VALIDATION_FAILED` for each | The field codes of E2 on the paths named there; every error in one answer; nothing saved | api |
 | TC-SAL-009-12 | The cash account is missing (E8) | The `CASH` role without an account; a bank account | An `EFECTIVO` receipt; the same as a `DEPOSITO` to the bank account | `422 SAL_SYSTEM_ACCOUNT_MISSING` with `role` `CASH`; `201` | Nothing saved by the refusal | api |
 | TC-SAL-009-13 | A customer not active is collected (A4) | A customer with an open certified credit sale whose credit limit is then changed (UC-CLI-004), so it is `PENDIENTE_VALIDACION`; another rejected after such a change (`RECHAZADO`) | A receipt for each | `201` twice | `customer_balance` lower for both; no status check answered | api |
@@ -2201,7 +2201,7 @@ Every refusal saves nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the receipt's date is closed. Answers `409` with `year` and `month`; nothing changes and no number is taken |
+| 1 | System | The period of the receipt's date is closed. Answers `409` with `year` and `month`; nothing changes and no number is taken Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Says the period is closed |
 
 **E5: No reason** (at Step 3) [api] `VALIDATION_FAILED`
@@ -2403,7 +2403,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged: no period or a closed one for the date (`409`); the bank's ledger account inactive (`422`), or requiring a dimension (`422`, `line` 1, which carries none). A receivables account or a dimension value of a copied debit line deactivated since, or a dimension the receivables account requires now that the receipt's line did not carry, is not refused (BR-JRN-016, Draft) |
+| 1 | System | The ledger's answer, unchanged: no period or a closed one for the date (`409`); the bank's ledger account inactive (`422`), or requiring a dimension (`422`, `line` 1, which carries none). A receivables account or a dimension value of a copied debit line deactivated since, or a dimension the receivables account requires now that the receipt's line did not carry, is not refused (BR-JRN-016, Draft) Since slice 13b: recorded from a bank statement line, the document stays in its month and a closed month refuses it (UC-JRN-001 A-late step 3); otherwise its entry posts today in the current month, the document keeping its date (BR-JRN-018). |
 
 **E10: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
 
@@ -2585,7 +2585,7 @@ Every refusal changes nothing and takes no number.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the return's date is closed. Answers `409` with `year` and `month` |
+| 1 | System | The period of the return's date is closed. Answers `409` with `year` and `month` Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 **E10: Matched in a closed bank reconciliation** (at Step 5) `TRE_ENTRY_RECONCILED` (BR-TRE-013)
 

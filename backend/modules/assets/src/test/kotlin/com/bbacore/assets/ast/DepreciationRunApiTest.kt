@@ -343,9 +343,26 @@ class DepreciationRunApiTest : AbstractApiTest() {
         // E3: already voided.
         k.void(june).andExpect(status().isOk)
         k.void(june, version = 2).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_RUN_STATUS_INVALID"))
-        // E6: May closed refuses the void of its run (June voided, May's is the latest now).
+        // E6 since slice 13b (BR-JRN-019): May closed, the void of its run (June voided, May's is the latest now) is reversed today in
+        // June, the entry staying in May; with June closed too it is refused for June.
         k.c.closeMonth(2026, 5)
-        k.void(may).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("JRN_PERIOD_CLOSED"))
+        k.c.closeMonth(2026, 6)
+        k
+            .void(may)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("JRN_PERIOD_CLOSED"))
+            .andExpect(jsonPath("$.params.month").value(6))
+        k.c.reopenMonth(2026, 6)
+        k.void(may).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
+        val dates =
+            k
+                .query(
+                    "SELECT e.entry_date AS original, r.entry_date AS reversal FROM depreciation_run d JOIN journal_entry e " +
+                        "ON e.id = d.entry_id JOIN journal_entry r ON r.id = e.reversed_by WHERE d.id = ?",
+                    may,
+                ).single()
+        assertEquals(LocalDate.of(2026, 5, 31), (dates["original"] as java.sql.Date).toLocalDate())
+        assertEquals(LocalDate.of(2026, 6, 15), (dates["reversal"] as java.sql.Date).toLocalDate())
         assertNotNull(july)
     }
 

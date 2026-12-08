@@ -38,6 +38,11 @@ internal data class EntryDocumentResponse(
     val id: UUID,
     @field:Schema(allowableValues = ["MAIN", "COST"])
     val purpose: String,
+    /**
+     * The document's own date (slice 13b): the entry's date, or an earlier one when the document's month was closed at the
+     * posting and the entry posted in the current month (BR-JRN-018).
+     */
+    val date: LocalDate,
 )
 
 /**

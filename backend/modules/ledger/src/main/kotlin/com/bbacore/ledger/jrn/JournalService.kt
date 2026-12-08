@@ -30,6 +30,7 @@ import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -38,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 /** The filters of the register (UC-JRN-002), already checked by the controller. */
@@ -175,15 +177,18 @@ internal class JournalService(
         val credit = spec.lines.sumOf { it.credit }
         if (debit != credit) throw ApiException(JrnErrorCode.JRN_ENTRY_UNBALANCED, mapOf("debit" to debit, "credit" to credit))
 
-        // Step 8: the period under a shared lock, the number, the entry and its lines, the audit event.
-        val period = lockPeriod(spec.date.year, spec.date.monthValue)
-        val number = numbers.next(spec.type, spec.date.year)
+        // Step 8: the period under a shared lock, the number, the entry and its lines, the audit event. A document's entry posts in
+        // its own month while that month is open, else in the current month dated today (BR-JRN-018, slice 13b; A-late); a manual
+        // entry only on its own date.
+        val (date, period) = if (spec.document != null) postingPeriod(spec.date) else spec.date to lockPeriod(spec.date)
+        val number = numbers.next(spec.type, date.year)
         val id =
             insertEntry(
                 number = number,
                 type = spec.type,
                 origin = spec.origin,
-                date = spec.date,
+                date = date,
+                documentDate = spec.document?.let { spec.date },
                 periodId = period.id,
                 concept = spec.concept,
                 total = debit,
@@ -199,7 +204,7 @@ internal class JournalService(
         val after =
             linkedMapOf<String, Any?>(
                 "number" to number,
-                "date" to spec.date.toString(),
+                "date" to date.toString(),
                 "total" to debit,
                 "lineCount" to spec.lines.size,
                 "reference" to spec.reference,
@@ -213,6 +218,7 @@ internal class JournalService(
             after["documentType"] = it.type.name
             after["documentId"] = it.id.toString()
             after["documentPurpose"] = spec.purpose.name
+            after["documentDate"] = spec.date.toString()
         }
         audit.write(
             AuditEvent(
@@ -223,7 +229,7 @@ internal class JournalService(
                 after = after,
             ),
         )
-        return PostedEntry(id, number, STATUS_POSTED)
+        return PostedEntry(id, number, STATUS_POSTED, date)
     }
 
     /** UC-JRN-002. */
@@ -340,8 +346,10 @@ internal class JournalService(
      * voided. The reversal is inserted before the original is marked, because the mark points at it (the database checks that the
      * pair mirrors each other). [expectedVersion] is the client's `If-Match`, or null for a document's void, which its document's
      * lock guards instead. [reversalDate] is a manual entry's chosen date (ADR-0021, checked by [void]: not before the entry); a
-     * document's void passes none and keeps the entry's date (ADR-0016). The period locked is the reversal's: the entry's own may
-     * be closed by then, and nothing is written in it (the entry's status is not a figure of its period).
+     * manual void without one keeps the entry's date. A document's void passes none: its reversal is dated the entry's date while
+     * the entry's month is open, else today in the current month (BR-JRN-019, slice 13b; [voidPeriod]). The period written is the
+     * reversal's: the entry's own may be closed by then, and nothing is written in it (the entry's status is not a figure of its
+     * period).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun reverse(
@@ -352,16 +360,23 @@ internal class JournalService(
         reversalDate: LocalDate? = null,
     ): VoidedEntry {
         val id = first.id
-        check(reversalDate == null || first.origin == ORIGIN_MANUAL) { "only a manual entry's reversal takes another date" }
-        val date = reversalDate ?: first.date
-        val period = lockPeriod(date.year, date.monthValue) // E3
+        check(reversalDate == null || first.origin == ORIGIN_MANUAL) { "only a manual entry's reversal is given a date" }
+        val (date, period) =
+            when {
+                reversalDate != null -> reversalDate to lockPeriod(reversalDate) // E3
+                first.origin == ORIGIN_MANUAL -> first.date to lockPeriod(first.date) // E3
+                else -> voidPeriod(first) // E3, BR-JRN-019
+            }
         val original = lockEntry(id)
         if (original.status != STATUS_POSTED) throw ApiException(JrnErrorCode.JRN_ENTRY_NOT_POSTED) // E4, a second void got here first
         if (expectedVersion != null && original.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
         }
         // ADR-0016, amendment 2 (UC-JRN-004 E12 and every document's void, BR-TRE-013): with the entry locked, each holder may refuse
-        // it with its own code; nothing is written yet and no number is taken.
+        // it with its own code; nothing is written yet and no number is taken. The reversal's date is passed only for a manual void's
+        // chosen date (ADR-0021, BR-TRE-013 as revised by conflict #13). A document's void across a closed month (BR-JRN-019) is
+        // asked with none, so a closed reconciliation still holds it as before 13b: whether its later reversal frees it as a manual
+        // one's does is ADR-0023 amendment 1, point 5, for the user.
         voidHolds.forEach { it.check(listOf(id), reversalDate) }
 
         val number = numbers.next(TYPE_REVERSAL, date.year)
@@ -437,7 +452,7 @@ internal class JournalService(
                     ),
             ),
         )
-        return VoidedEntry(id, original.number, reversalId, number)
+        return VoidedEntry(id, original.number, reversalId, number, date)
     }
 
     // ---- reads ---------------------------------------------------------------------------------------------------
@@ -676,20 +691,18 @@ internal class JournalService(
     }
 
     /**
-     * `Postings.checkVoid`: the period of each live entry of [document], locked shared and open (UC-JRN-004 E3's refusal, without
-     * writing). Distinct periods in date order, so two checks of one document lock in one order. Then (ADR-0016, amendment 2) the
-     * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them: a reconciliation's
-     * close, which locks its matched entries `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
+     * `Postings.checkVoid`: the period each live entry of [document] would be reversed in, locked shared and open, by [voidPeriod]'s
+     * rule (UC-JRN-004 E3's refusal, without writing; BR-JRN-019 since slice 13b): the entry's own while it is open, else the
+     * current month's. Entries in date order, so two checks of one document lock in one order. Then (ADR-0016, amendment 2) the
+     * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them, with no reversal
+     * date as [reverse] asks a document's (ADR-0023 amendment 1, point 5): a reconciliation's close, which locks its matched entries
+     * `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun checkVoid(document: DocumentRef) {
         val live = liveEntriesOf(document)
-        live
-            .map { it.date.year to it.date.monthValue }
-            .distinct()
-            .sortedWith(compareBy({ it.first }, { it.second }))
-            .forEach { (year, month) -> lockPeriod(year, month) }
         if (live.isEmpty()) return
+        live.sortedWith(compareBy({ it.date }, { it.id })).forEach { voidPeriod(it) }
         val locked =
             jdbc
                 .sql("SELECT id FROM journal_entry WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
@@ -697,25 +710,76 @@ internal class JournalService(
                 .param("ids", SqlArrayValue("uuid", *live.map { it.id }.toTypedArray()))
                 .query { rs, _ -> rs.getObject("id", UUID::class.java) }
                 .list()
-        voidHolds.forEach { it.check(locked) }
+        voidHolds.forEach { it.check(locked, null) }
     }
 
-    /** `Postings.checkPeriod`: the period of [date], locked shared and open, without writing (UC-POS-005 A6). */
+    /**
+     * `Postings.checkPeriod`: the period of [date], locked shared and open, without writing (UC-POS-005 A6). Strict: a closed
+     * month refuses (a document whose own rule keeps it in its month, BR-AST-009, BR-INV-021, checks it before it posts).
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     fun checkPeriod(date: LocalDate) {
-        lockPeriod(date.year, date.monthValue)
+        lockPeriod(date)
+    }
+
+    /** `Postings.postingDate`: the date a document dated [date] posts on now, its periods locked shared ([postingPeriod]). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun postingDate(date: LocalDate): LocalDate = postingPeriod(date).first
+
+    /**
+     * BR-JRN-018 (slice 13b): the date and period a document dated [documentDate] posts its entry on, each period locked shared
+     * until the end of the transaction, in date order. The document's own month while it is open; else, when that month is
+     * closed and today (America/Guatemala) is after the document's date, the current month, dated today (A-late); a document's
+     * month that is missing or `FUTURE` refuses as before (E4, E22: no posting into a future month, Decision 2). The closed month
+     * stays locked shared, so a reopening waits for this posting and the database's insert guard reads it closed.
+     */
+    private fun postingPeriod(documentDate: LocalDate): Pair<LocalDate, PeriodRow> {
+        val own = readPeriod(documentDate)
+        if (own.status == STATUS_OPEN) return documentDate to own
+        return laterPeriod(documentDate)
+    }
+
+    /**
+     * BR-JRN-019 (slice 13b): the date and period a document's entry [entry] is reversed on, each period locked shared until the end
+     * of the transaction, in date order: the entry's own date while its month is open, else today in the current month. Only for a
+     * document's entry (a manual entry's void keeps its own rule, ADR-0021).
+     */
+    private fun voidPeriod(entry: EntrySummaryResponse): Pair<LocalDate, PeriodRow> {
+        val own = readPeriod(entry.date)
+        if (own.status == STATUS_OPEN) return entry.date to own
+        return laterPeriod(entry.date)
+    }
+
+    /**
+     * Today and its period, locked shared and open, for a date whose own month is closed; `JRN_PERIOD_CLOSED` with that month when
+     * today is not after it in a later month (a month closed by hand before it ended), and the refusals of today's own month.
+     */
+    private fun laterPeriod(date: LocalDate): Pair<LocalDate, PeriodRow> {
+        val today = BusinessDate.today(clock)
+        if (YearMonth.from(today) <= YearMonth.from(date)) {
+            throw ApiException(JrnErrorCode.JRN_PERIOD_CLOSED, mapOf("year" to date.year, "month" to date.monthValue))
+        }
+        return today to lockPeriod(today)
+    }
+
+    /** The period of [date], locked shared and open ([readPeriod]), else `JRN_PERIOD_CLOSED`. */
+    private fun lockPeriod(date: LocalDate): PeriodRow {
+        val period = readPeriod(date)
+        if (period.status != STATUS_OPEN) {
+            throw ApiException(JrnErrorCode.JRN_PERIOD_CLOSED, mapOf("year" to date.year, "month" to date.monthValue))
+        }
+        return period
     }
 
     /**
      * The period of the date, locked shared until the end of the transaction: a close takes it exclusively and waits for us,
      * so nothing slips into a period that is being closed. Since slice 13a a `FUTURE` month that has started opens first, by
      * [PeriodOpener]'s conditional update, never by upgrading the shared lock (UC-JRN-001 A-open); one that has not answers
-     * `JRN_PERIOD_FUTURE` (E22, BR-PER-006).
+     * `JRN_PERIOD_FUTURE` (E22, BR-PER-006). An existing `OPEN` or `CLOSED` row is answered as it is.
      */
-    private fun lockPeriod(
-        year: Int,
-        month: Int,
-    ): PeriodRow {
+    private fun readPeriod(date: LocalDate): PeriodRow {
+        val year = date.year
+        val month = date.monthValue
         opener.openIfStarted(year, month)
         val period =
             jdbc
@@ -730,7 +794,6 @@ internal class JournalService(
         val params = mapOf<String, Any?>("year" to year, "month" to month)
         if (period == null) throw ApiException(JrnErrorCode.JRN_PERIOD_MISSING, params)
         if (period.status == "FUTURE") throw ApiException(JrnErrorCode.JRN_PERIOD_FUTURE, params)
-        if (period.status != "OPEN") throw ApiException(JrnErrorCode.JRN_PERIOD_CLOSED, params)
         return period
     }
 
@@ -750,16 +813,18 @@ internal class JournalService(
         actor: UUID,
         purpose: PostingPurpose = PostingPurpose.MAIN,
         partner: PartnerRef? = null,
+        documentDate: LocalDate? = null,
     ): UUID {
         val id = UuidV7.generate(clock.instant())
         val now = clock.instant().toSqlTimestamp()
         jdbc
             .sql(
                 "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, " +
-                    "total, line_count, reference, reversal_of, document_type, document_id, document_purpose, partner_kind, partner_id, " +
-                    "created_at, created_by, updated_at, updated_by) " +
+                    "total, line_count, reference, reversal_of, document_type, document_id, document_purpose, document_date, " +
+                    "partner_kind, partner_id, created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :type, :origin, :date, :period, :concept, 'POSTED', 'GTQ', :total, :lines, " +
-                    ":reference, :reversalOf, :documentType, :documentId, :purpose, :partnerKind, :partnerId, :now, :user, :now, :user)",
+                    ":reference, :reversalOf, :documentType, :documentId, :purpose, :documentDate, :partnerKind, :partnerId, " +
+                    ":now, :user, :now, :user)",
             ).param("id", id)
             .param("partnerKind", partner?.kind?.name)
             .param("partnerId", partner?.id)
@@ -777,6 +842,7 @@ internal class JournalService(
             .param("documentType", document?.type?.name)
             .param("documentId", document?.id)
             .param("purpose", document?.let { purpose.name })
+            .param("documentDate", documentDate)
             .param("now", now)
             .param("user", actor)
             .update()
@@ -833,7 +899,12 @@ internal class JournalService(
             voidReason = getString("void_reason"),
             document =
                 getString("document_type")?.let {
-                    EntryDocumentResponse(it, getObject("document_id", UUID::class.java), getString("document_purpose"))
+                    EntryDocumentResponse(
+                        it,
+                        getObject("document_id", UUID::class.java),
+                        getString("document_purpose"),
+                        getObject("document_date", LocalDate::class.java),
+                    )
                 },
             partner = getString("partner_kind")?.let { EntryPartnerResponse(it, getObject("partner_id", UUID::class.java), null, null) },
             version = getLong("version"),
@@ -854,6 +925,7 @@ internal class JournalService(
         const val ORIGIN_MANUAL = "MANUAL"
         const val ORIGIN_REVERSAL = "REVERSAL"
         const val STATUS_POSTED = "POSTED"
+        private const val STATUS_OPEN = "OPEN"
 
         /** The kinds a line carries, in the order the checks and the answers name them, with their column. */
         val LINE_DIMENSIONS =
@@ -875,7 +947,7 @@ internal class JournalService(
         const val SELECT =
             "SELECT e.id, e.number, e.type, e.origin, e.entry_date, e.period_id, e.concept, e.status, e.currency, e.total, " +
                 "e.line_count, e.reference, e.reversal_of, e.reversed_by, e.void_reason, e.document_type, e.document_id, " +
-                "e.document_purpose, e.partner_kind, e.partner_id, e.version, e.created_at, e.created_by, " +
+                "e.document_purpose, e.document_date, e.partner_kind, e.partner_id, e.version, e.created_at, e.created_by, " +
                 "e.updated_at, e.updated_by FROM journal_entry e"
     }
 }

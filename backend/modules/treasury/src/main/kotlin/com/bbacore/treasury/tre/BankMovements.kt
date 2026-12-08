@@ -357,6 +357,9 @@ internal class BankMovementService(
         )
         val now = clock.instant()
         val id = UuidV7.generate(now)
+        // Slice 13b: a movement recorded from a statement line is matched with it in the line's month (BR-TRE-015), so it posts on
+        // its own date or not at all; one typed by hand posts late when its month is closed (BR-JRN-018, Postings.post).
+        if (command.statementLineId != null) postings.checkPeriod(command.date)
         val entry =
             postings.post(
                 PostingCommand(

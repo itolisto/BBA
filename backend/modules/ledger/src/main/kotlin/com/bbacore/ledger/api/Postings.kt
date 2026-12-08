@@ -124,11 +124,15 @@ data class PostingCommand(
     val actor: UUID,
 )
 
-/** An entry as the poster sees it. [status] is `POSTED` or `VOIDED`. */
+/**
+ * An entry as the poster sees it. [status] is `POSTED` or `VOIDED`. [date] is the entry's date: the document's own while its month
+ * is open, else the day it was recorded in the current month (BR-JRN-018, slice 13b).
+ */
 data class PostedEntry(
     val id: UUID,
     val number: String,
     val status: String,
+    val date: LocalDate,
 )
 
 /** An entry's number and state, and its reversal once voided: what a document's page shows of its entry. */
@@ -155,12 +159,16 @@ data class PostedLine(
     val projectId: UUID? = null,
 )
 
-/** A document's entry once voided, with its reversal. */
+/**
+ * A document's entry once voided, with its reversal and the reversal's date: the entry's own while its month is open, else the day
+ * of the void in the current month (BR-JRN-019, slice 13b).
+ */
 data class VoidedEntry(
     val id: UUID,
     val number: String,
     val reversalId: UUID,
     val reversalNumber: String,
+    val reversalDate: LocalDate,
 )
 
 /**
@@ -168,19 +176,29 @@ data class VoidedEntry(
  * The checks and the SQL are those of a manual entry (UC-JRN-001) and a void (UC-JRN-004), and so are their failures: an
  * `ApiException` with the ledger's codes (`JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`...), whose
  * `line` is 1-based in [PostingCommand.lines].
+ *
+ * The dates (slice 13b, ADR-0023; ADR-0016 amendment 5): a module passes its document's own date as [PostingCommand.date], and the
+ * ledger picks the entry's date: that date while its month is open, else today (America/Guatemala) in the current month
+ * (BR-JRN-018, a late document); the entry keeps the document's date beside its own (`journal_entry.document_date`), which the
+ * document's agreement function compares. A void is dated likewise: the entry's own date while its month is open, else today
+ * (BR-JRN-019). A document whose own rule keeps it in its month (a depreciation run, an opening load of stock) checks its period
+ * strictly first ([checkPeriod]).
  */
 interface Postings {
     /**
      * Posts the entry. Locks, in this order: the accounts (shared, in id order), the dimension values (shared), the period of the
-     * date (shared: a close waits), the number counter. A second live entry for the same document and purpose is refused by the
-     * database (an error, not a code: the caller holds its document locked, so it never asks twice).
+     * date (shared: a close waits) and, when that month is closed, the current month's (shared), the number counter. Refuses
+     * `JRN_PERIOD_MISSING` and `JRN_PERIOD_FUTURE` for the document's month, and `JRN_PERIOD_CLOSED` only when the current month is
+     * closed too, or the document's month is the current one or later. A second live entry for the same document and purpose is
+     * refused by the database (an error, not a code: the caller holds its document locked, so it never asks twice).
      */
     fun post(command: PostingCommand): PostedEntry
 
     /**
-     * Voids every live entry of [document] by a reversal on its date (BR-JRN-014), locking each entry's period shared and then the
-     * entry. The caller locks its document first, so two voids of one document wait for each other. A closed period refuses it
-     * with `JRN_PERIOD_CLOSED`; with each entry locked, every [EntryVoidHolds] is asked and may refuse it with its own code
+     * Voids every live entry of [document] by a reversal (BR-JRN-014) on the entry's date while its month is open, else today in
+     * the current month (BR-JRN-019), locking each entry's period shared (and the current month's when it reverses there) and then
+     * the entry. The caller locks its document first, so two voids of one document wait for each other. A closed current month
+     * refuses it with `JRN_PERIOD_CLOSED`; with each entry locked, every [EntryVoidHolds] is asked and may refuse it with its own code
      * (`TRE_ENTRY_RECONCILED`, ADR-0016 amendment 2). Answers the entries voided, none when the document has no live entry.
      */
     fun voidFor(
@@ -190,9 +208,9 @@ interface Postings {
     ): List<VoidedEntry>
 
     /**
-     * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period of each live entry of
-     * [document] is locked shared until the end of the caller's transaction (a close waits) and must be open, else
-     * `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in id order and every
+     * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period each live entry of
+     * [document] would be reversed in ([voidFor]'s rule) is locked shared until the end of the caller's transaction (a close waits)
+     * and must be open, else `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in id order and every
      * [EntryVoidHolds] is asked with them (ADR-0016, amendment 2: `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the
      * document has no live entry.
      */
@@ -200,10 +218,19 @@ interface Postings {
 
     /**
      * The period of [date], locked shared until the end of the caller's transaction (a close waits) and open, else
-     * `JRN_PERIOD_MISSING` or `JRN_PERIOD_CLOSED` with its `year` and `month`; checked without writing. A document that will post on
-     * [date] later holds the period with it (UC-POS-005 A6: a cash close waiting for review, BR-POS-007, BR-PER-005).
+     * `JRN_PERIOD_MISSING`, `JRN_PERIOD_FUTURE` or `JRN_PERIOD_CLOSED` with its `year` and `month`; checked without writing. A
+     * document that will post on [date] later holds the period with it (UC-POS-005 A6: a cash close waiting for review, BR-POS-007,
+     * BR-PER-005). Strict: a closed month refuses even where [post] would post late, so a document whose own rule keeps it in its
+     * month (BR-AST-009, BR-INV-021) asks it before it posts.
      */
     fun checkPeriod(date: LocalDate)
+
+    /**
+     * The date an entry of a document dated [date] would post on now, by [post]'s rule (BR-JRN-018): [date] while its month is open,
+     * else today in the current month; the periods locked shared until the end of the caller's transaction, and [post]'s refusals.
+     * Checked without writing: a document that posts later records with it (a supplier invoice waiting for authorisation, BR-PAY-021).
+     */
+    fun postingDate(date: LocalDate): LocalDate
 
     /** The entries among [ids] with their reversals, in one read; an id that is not an entry of the tenant is missing. */
     fun states(ids: Collection<UUID>): Map<UUID, EntryState>

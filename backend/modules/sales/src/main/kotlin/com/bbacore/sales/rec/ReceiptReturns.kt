@@ -206,6 +206,9 @@ internal class ReceiptReturnService(
         val now = clock.instant()
         val id = UuidV7.generate(now)
         val document = DocumentRef(DocumentType.RECEIPT_RETURN, id)
+        // Slice 13b: a return recorded from a statement line is matched with it in the line's month (BR-TRE-015), so it posts on its
+        // own date or not at all; one recorded by hand posts late when its month is closed (BR-JRN-018, Postings.post).
+        if (command.statementLineId != null) postings.checkPeriod(date)
         val entry =
             postings.post(
                 PostingCommand(

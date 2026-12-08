@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.sql.SQLException
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -273,16 +274,22 @@ class BankMovementApiTest : AbstractApiTest() {
 
     @Test
     fun `TC-TRE-007-07 the ledger refuses`() {
+        // Since slice 13b a movement of a closed month posts late (BR-JRN-018): refused only while the current month is closed too.
+        clock.setTo(Instant.parse("$YEAR-06-15T18:00:00Z"))
         val c = Company()
         TestTenants.asOwner(c.tenant) {
             it.createStatement().use { s ->
                 s.execute(
                     "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
-                        "version = version + 1 WHERE id = '${c.periods.getValue(4)}'",
+                        "version = version + 1 WHERE id IN ('${c.periods.getValue(4)}', '${c.periods.getValue(6)}')",
                 )
             }
         }
-        c.record(c.body(date = "$YEAR-04-10")).expectError(409, "JRN_PERIOD_CLOSED")
+        c.record(c.body(date = "$YEAR-04-10")).expectError(409, "JRN_PERIOD_CLOSED").andExpect(jsonPath("$.params.month").value(6))
+        c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE id = '${c.periods.getValue(6)}'",
+        )
         c.record(c.body(date = "${YEAR + 1}-01-10")).expectError(409, "JRN_PERIOD_MISSING")
         c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE code = '613010102'")
         c
@@ -539,6 +546,7 @@ class BankMovementApiTest : AbstractApiTest() {
 
     @Test
     fun `TC-TRE-008-03 closed period, already voided, two at once`() {
+        clock.setTo(Instant.parse("$YEAR-06-15T18:00:00Z"))
         val c = Company()
         val april = c.recorded(c.body(date = "$YEAR-04-10"))
         c.owner(
@@ -546,9 +554,20 @@ class BankMovementApiTest : AbstractApiTest() {
                 "version = version + 1 " +
                 "WHERE id = '${c.periods.getValue(4)}'",
         )
-        c.void(april).expectError(409, "JRN_PERIOD_CLOSED")
+        // Since slice 13b (BR-JRN-019): refused only while the current month (June) is closed too; then reversed today in June.
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE id = '${c.periods.getValue(6)}'",
+        )
+        c.void(april).expectError(409, "JRN_PERIOD_CLOSED").andExpect(jsonPath("$.params.month").value(6))
         assertEquals("REGISTRADO", c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", april).single()["status"])
         assertEquals(0, c.rows("SELECT 1 FROM journal_entry WHERE type = 'RV'").size)
+        c.owner(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+                "WHERE id = '${c.periods.getValue(6)}'",
+        )
+        c.void(april).andExpect(status().isOk)
+        assertEquals("$YEAR-06-15", c.rows("SELECT entry_date::text AS d FROM journal_entry WHERE type = 'RV'").single()["d"])
 
         val once = c.recorded(c.body(reference = "BOL-2"))
         c.void(once).andExpect(status().isOk)
@@ -635,15 +654,15 @@ class BankMovementApiTest : AbstractApiTest() {
             } finally {
                 pool.shutdownNow()
             }
+        // They queue on the period's row. March's statement is closed with the deposit outstanding, so the close passes either way
+        // (main, ec8a8579). The void first: reversed on the movement's date in open March. The close first: since slice 13b the void
+        // of a document whose month is closed is dated today (BR-JRN-019), so the void always succeeds.
         assertEquals(200, closing.first, closing.second)
-        val voided = voiding.first == 200
-        if (!voided) {
-            assertEquals(409, voiding.first, voiding.second)
-            assertEquals("JRN_PERIOD_CLOSED", JsonPath.read<String>(voiding.second, "$.code"), voiding.second)
-        }
-        val movement = c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", id).single()["status"]
-        assertEquals(if (voided) "ANULADO" else "REGISTRADO", movement)
-        assertEquals(if (voided) "VOIDED" else "POSTED", c.entryOf(id)["status"])
+        assertEquals(200, voiding.first, voiding.second)
+        assertEquals("ANULADO", c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", id).single()["status"])
+        assertEquals("VOIDED", c.entryOf(id)["status"])
+        val reversed = c.rows("SELECT entry_date::text AS d FROM journal_entry WHERE reversal_of = ?", c.entryOf(id)["id"]).single()["d"]
+        assertTrue(reversed == "$YEAR-03-10" || (reversed as String) > "$YEAR-03-31", "the movement's date, or today after March: $reversed")
     }
 
     @Test

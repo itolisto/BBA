@@ -161,6 +161,15 @@ internal class AssetCompany(
         "ALTER TABLE accounting_period ENABLE TRIGGER USER",
     )
 
+    /** Reopens month [month] of [year], as the owner (exempt from BR-PER-009's request). */
+    fun reopenMonth(
+        year: Int,
+        month: Int,
+    ) = owner(
+        "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
+            "WHERE year = $year AND month = $month",
+    )
+
     fun row(
         id: UUID,
         columns: String,

@@ -4550,6 +4550,10 @@
       },
       "EntryDocumentResponse" : {
         "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -4563,7 +4567,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "id", "purpose", "type" ],
+        "required" : [ "date", "id", "purpose", "type" ],
         "type" : "object"
       },
       "EntryLineResponse" : {

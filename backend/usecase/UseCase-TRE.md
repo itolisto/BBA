@@ -815,7 +815,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged: no period for the date (`409`), the period closed (`409`, `year` and `month`), the bank account's ledger account inactive (`422`, its code), a line without a value its account requires or with an inactive value (`422`, `line` 1 for the bank account and 2 for the other side). Nothing is saved and no number is taken |
+| 1 | System | The ledger's answer, unchanged: no period for the date (`409`), the period closed (`409`, `year` and `month`), the bank account's ledger account inactive (`422`, its code), a line without a value its account requires or with an inactive value (`422`, `line` 1 for the bank account and 2 for the other side). Nothing is saved and no number is taken Since slice 13b: recorded from a bank statement line, the document stays in its month and a closed month refuses it (UC-JRN-001 A-late step 3); otherwise its entry posts today in the current month, the document keeping its date (BR-JRN-018). |
 | 2 | Web | Shows the ledger's message for the code in the dialog and keeps the values |
 
 **E6: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -876,7 +876,7 @@ none.
 | TC-TRE-007-04 | Validation | none | Each missing field; `amount` 0 and 1 000 000 000 001; `kind` `RETIRO`; a 31-character reference; `counterpartAccountId` on a transfer; `destinationBankAccountId` on a deposit; `"status": "ANULADO"` | `400 VALIDATION_FAILED` each | The field codes of E2 on their fields; every error in one answer; nothing saved | api |
 | TC-TRE-007-05 | Bank accounts that cannot be used | An inactive bank account; another tenant's | Record on each; a transfer to the same account | `400 VALIDATION_FAILED` | `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`, `NOT_ALLOWED_VALUE` on `destinationBankAccountId`; nothing saved | api |
 | TC-TRE-007-06 | The other account (BR-TRE-005) | The accounts the system roles name; a bank account's ledger account (an inactive bank account's too); a grouping account; another receivables and another suppliers account beside the role's; an inactive account; the cash account; deposits in transit | A deposit against each | `400 VALIDATION_FAILED` with `REFERENCE_NOT_ALLOWED` for the roles (receivables, suppliers, inventory, IVA, sales), the bank ledger accounts, the grouping account and the two siblings, `REFERENCE_INACTIVE` for the inactive one; `201` for cash and for deposits in transit | Nothing saved for the refusals; an unknown dimension id gives `REFERENCE_NOT_FOUND` on its field | api |
-| TC-TRE-007-07 | The ledger refuses | A closed period; a month with no period; an expense account that requires a cost centre; an inactive cost centre | A movement on each | `409 JRN_PERIOD_CLOSED`, `409 JRN_PERIOD_MISSING`, `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 2, `422 JRN_LINE_DIMENSION_INACTIVE` | No movement, no entry, no number taken (the next movement takes the number the refused one would have) | api |
+| TC-TRE-007-07 | The ledger refuses | A closed period, and since slice 13b the current month closed too (refused for the current month: a closed month alone posts late, BR-JRN-018); a month with no period; an expense account that requires a cost centre; an inactive cost centre | A movement on each | `409 JRN_PERIOD_CLOSED`, `409 JRN_PERIOD_MISSING`, `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 2, `422 JRN_LINE_DIMENSION_INACTIVE` | No movement, no entry, no number taken (the next movement takes the number the refused one would have) | api |
 | TC-TRE-007-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice; then `422 IDEMPOTENCY_KEY_REUSED` | One movement and one entry | api |
 | TC-TRE-007-09 | Tenant isolation and no permission | Tenants A and B | As B, a movement on A's bank account and against A's account; as a user with `bank.read` only | `400` with `REFERENCE_NOT_FOUND` on both fields; `403 AUTH_FORBIDDEN` with `bank_movement.create` | Nothing saved in A | api |
 | TC-TRE-007-10 | The database keeps the movement and its entry together | A recorded deposit | As the owner role: a movement whose entry does not exist or names another document; a movement `ANULADO` whose entry is `POSTED`; a change of the amount, the kind or the bank account; a delete; the movement's entry voided alone by SQL, with a proper reversal; an entry inserted with the document of a movement that does not exist, or of a voided movement whose entry it is not | The database refuses each at commit or at once | The deferred checks (the movement's and the journal's side) and the guard name the failure; the entry stays `POSTED`; no delete grant for the application role | api |
@@ -937,7 +937,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the movement's date is closed. Answers `409` with `year` and `month`; nothing changes and no number is taken |
+| 1 | System | The period of the movement's date is closed. Answers `409` with `year` and `month`; nothing changes and no number is taken Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 | 2 | Web | Says the period is closed and, for a user with `period.reopen`, points to the periods screen |
 
 **E5: No reason** (at Step 3) [api] `VALIDATION_FAILED`
@@ -1004,8 +1004,8 @@ none.
 |---|---|---|---|---|---|---|
 | TC-TRE-008-01 | Void on screen | A deposit the spec records as the treasurer; the finance manager | "Anular movimiento", a reason, confirm | The notice; the page reads "Anulado" with the reason and the reversal's number | The list shows it "Anulado"; the treasurer sees no "Anular movimiento" | e2e |
 | TC-TRE-008-02 | Void and its reversal | A deposit at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `ANULADO`, `voidReason`, `voidedBy`; the entry `VOIDED` with a reversal `RV` on its date whose lines mirror it; one `bank_movement.void`, one `journal_entry.void`, one `journal_entry.post`; the bank account keeps `hasMovements` | api |
-| TC-TRE-008-03 | Closed period, already voided, two at once | A deposit in a closed period; a voided movement; a deposit voided by two requests at once | `POST` each | `409 JRN_PERIOD_CLOSED` (nothing changes, no number taken); `409 TRE_MOVEMENT_STATUS_INVALID` with `status` `ANULADO`; one `200` and one `409 TRE_MOVEMENT_STATUS_INVALID` or `412` | One reversal only | api |
-| TC-TRE-008-04 | A void and a close at the same moment | A deposit in an open period; since slice 13a its bank account's statement of the month closed with the deposit outstanding, so BR-PER-008's check 2 passes | A void and a close of its period together | Either the void succeeded and the period closed after it, or the period closed and the void got `409 JRN_PERIOD_CLOSED` | No half-done void: the movement is `ANULADO` exactly when its entry is `VOIDED` | api |
+| TC-TRE-008-03 | Closed period, already voided, two at once | A deposit in a closed period, and since slice 13b the current month closed too (refused for it), then the current month reopened (`200`, the reversal dated today, BR-JRN-019); a voided movement; a deposit voided by two requests at once | `POST` each | `409 JRN_PERIOD_CLOSED` (nothing changes, no number taken); `409 TRE_MOVEMENT_STATUS_INVALID` with `status` `ANULADO`; one `200` and one `409 TRE_MOVEMENT_STATUS_INVALID` or `412` | One reversal only | api |
+| TC-TRE-008-04 | A void and a close at the same moment | A deposit in an open period; since slice 13a its bank account's statement of the month closed with the deposit outstanding, so BR-PER-008's check 2 passes | A void and a close of its period together | The close passes; the void succeeds either way: before the close, reversed on the movement's date; after it, since slice 13b, dated today (BR-JRN-019). Before 13b the void after the close got `409 JRN_PERIOD_CLOSED` | No half-done void: the movement `ANULADO` and its entry `VOIDED` | api |
 | TC-TRE-008-05 | Body and versions | A deposit at version 1 | No reason; `"   "`; 201 characters; an extra field; `If-Match: "2"`; no header | `400` (`REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 1; `428` | Movement unchanged | api |
 | TC-TRE-008-06 | Tenant isolation and no permission | A deposit of tenant A | `POST` as a user of B with `bank_movement.void`; as the treasurer (`bank_movement.create` only) | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `bank_movement.void` | Nothing changes | api |
 | TC-TRE-008-07 | The recorder cannot void it (E8, BR-APR-007) | A deposit recorded by the finance manager (`bank_movement.create` and `bank_movement.void`) | The finance manager voids it; then another person with `bank_movement.void` | `422 JRN_VOID_BY_AUTHOR` with `document` `BANK_MOVEMENT`; then `200` | After the refusal the movement `REGISTRADO` at version 1, its entry `POSTED`, no `bank_movement.void` | api |
@@ -1536,7 +1536,7 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-TRE-007 E3 to E5: an inactive bank account (`REFERENCE_INACTIVE` on `bankAccountId`, the statement's), the other account refused by BR-TRE-005, the posting refused by the ledger. Nothing is recorded or matched and no number is taken |
+| 1 | System | As UC-TRE-007 E3 to E5: an inactive bank account (`REFERENCE_INACTIVE` on `bankAccountId`, the statement's), the other account refused by BR-TRE-005, the posting refused by the ledger. Nothing is recorded or matched and no number is taken Since slice 13b this document stays in its own month: a closed month still refuses it (strict `Postings.checkPeriod`, UC-JRN-001 A-late step 3). |
 | 2 | Web | A closed period says to leave the line outstanding and record it in the next month's reconciliation (A1) |
 
 **E7: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -1931,7 +1931,7 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The ledger's answer, unchanged; `line` 1 the bank's, 2 the commission's (or the receivable's when there is no commission line), 3 the receivable's. Nothing is saved and no number is taken |
+| 1 | System | The ledger's answer, unchanged; `line` 1 the bank's, 2 the commission's (or the receivable's when there is no commission line), 3 the receivable's. Nothing is saved and no number is taken Since slice 13b this document stays in its own month: a closed month still refuses it (strict `Postings.checkPeriod`, UC-JRN-001 A-late step 3). |
 
 **E8: The statement line cannot be used** (at Step 4) `TRE_LINE_AMOUNT_MISMATCH`, `TRE_LINE_STATUS_INVALID`, `TRE_STATEMENT_STATUS_INVALID`, `TRE_STATEMENT_PREVIOUS_OPEN` (BR-TRE-015, BR-TRE-016)
 
@@ -2169,7 +2169,7 @@ none.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `409` with `year` and `month`; nothing changes, no number taken |
+| 1 | System | Answers `409` with `year` and `month`; nothing changes, no number taken Since slice 13b the entry's closed month alone no longer refuses: the reversal is dated today in the current month (UC-JRN-004 A4, BR-JRN-019); `JRN_PERIOD_CLOSED` then names the current month, closed too. |
 
 **E5: The recorder voids it** (at Step 4) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
 
@@ -2238,7 +2238,7 @@ none.
 |---|---|---|---|---|---|---|
 | TC-TRE-018-01 | Void on screen | A settlement the spec records as the treasurer | The finance manager: "Anular liquidación", a reason, confirm | The notice; the page reads "Anulada" with the reversal's number | The list shows it "Anulada" | e2e |
 | TC-TRE-018-02 | Void and its reversal | A settlement of gross 1 250 000 at version 1 | `POST` with a reason, `If-Match: "1"` | `200`, `ETag: "2"` | `ANULADA`; the entry `VOIDED` with an `RV` reversal on its date mirroring its three lines; the card receivable's balance up by 1250000; `card_settlement.void`, `journal_entry.void`, `journal_entry.post` | api |
-| TC-TRE-018-03 | The recorder, the state, the period | A settlement recorded by the finance manager; a voided one; one in a closed period; one voided by two requests at once | Void each (the first by its recorder, then by another person) | `422 JRN_VOID_BY_AUTHOR` with `document` `CARD_SETTLEMENT`, then `200`; `409 TRE_CARD_SETTLEMENT_STATUS_INVALID`; `409 JRN_PERIOD_CLOSED`; one `200` and one `409` or `412` | No number taken by the refusals; one reversal; as the owner role the guard refuses `voided_by` equal to `created_by` | api |
+| TC-TRE-018-03 | The recorder, the state, the period | A settlement recorded by the finance manager; a voided one; one in a closed period; one voided by two requests at once | Void each (the first by its recorder, then by another person) | `422 JRN_VOID_BY_AUTHOR` with `document` `CARD_SETTLEMENT`, then `200`; `409 TRE_CARD_SETTLEMENT_STATUS_INVALID`; `409 JRN_PERIOD_CLOSED` for November while October and November are closed, then `200` with November open, the reversal dated today (slice 13b, BR-JRN-019); one `200` and one `409` or `412` | No number taken by the refusals; one reversal; as the owner role the guard refuses `voided_by` equal to `created_by` | api |
 | TC-TRE-018-04 | Reconciled (E8, BR-TRE-013) | A settlement matched in November's statement; November closed; then reopened | Void it; reopen (UC-TRE-024) and void it | `409 TRE_ENTRY_RECONCILED` with the statement's ids and month; then `200` | After the refusal the settlement, its entry, its match and the `RV` counter unchanged; after the void the match is removed (stage 2, the caller's decision: the design said it names a voided entry and November's close is refused, UC-TRE-013 E7) and November closes with the payout line outstanding; `bankAccountId` and `statementId` only for a voider with `bank.read`, the month to all (fix round of 10a) | api |
 | TC-TRE-018-05 | Body, versions, isolation, permission | A settlement of tenant A at version 1 | No reason; 501 characters; `If-Match: "2"`; no header; as B; as the treasurer | `400` twice; `412`; `428`; `404`; `403` with `bank_movement.void` | Unchanged | api |
 

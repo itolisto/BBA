@@ -279,7 +279,9 @@ internal class DepreciationRunService(
             .query { rs, _ -> rs.getInt("year") to rs.getInt("month") }
             .optional()
             .ifPresent { (year, month) -> throw ApiException(AstErrorCode.AST_RUN_NOT_LATEST, mapOf("year" to year, "month" to month)) }
-        // E6: the ledger reverses the entry on its date; a closed month refuses it (JRN_PERIOD_CLOSED), as a reconciled entry does.
+        // E6: the ledger reverses the entry on its date while its month is open, else today in the current month (BR-JRN-019, slice
+        // 13b: the closed month's assets then wait for no month, its quota lost as the 19 list's decision 7 says); a closed current
+        // month refuses it (JRN_PERIOD_CLOSED), as a reconciled entry does.
         val voided = postings.voidFor(DocumentRef(DocumentType.DEPRECIATION_RUN, id), reason, session.userId)
         val now = clock.instant().toSqlTimestamp()
         jdbc
