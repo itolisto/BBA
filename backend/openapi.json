@@ -302,6 +302,45 @@
         "required" : [ "open", "subject" ],
         "type" : "object"
       },
+      "AssetClassRef" : {
+        "description" : "An asset's class: its id, code, name and rate",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rateBp" : {
+            "description" : "Basis points",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "id", "name", "rateBp" ],
+        "type" : "object"
+      },
+      "AstRef" : {
+        "description" : "An account or a dimension value an asset or a class names: its id, code and name",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
       "AuditEventDetailResponse" : {
         "properties" : {
           "action" : {
@@ -1151,6 +1190,50 @@
         "required" : [ "from", "netMarginBp", "netSales", "otherIncome", "result", "to", "year" ],
         "type" : "object"
       },
+      "BookAsset" : {
+        "description" : "An asset of the book (UC-AST-010)",
+        "properties" : {
+          "accumulated" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "acquisitionDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "bookValue" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "previousCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "description" : "Basis points",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accumulated", "acquisitionDate", "bookValue", "code", "cost", "description", "id", "rateBp" ],
+        "type" : "object"
+      },
       "BookBranch" : {
         "description" : "A branch as the inventory book shows it",
         "properties" : {
@@ -1169,6 +1252,60 @@
           }
         },
         "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "BookClass" : {
+        "description" : "A class of the book: its assets, their totals and its two accounts; with report.read also the accounts' ledger balances and the differences (BR-AST-012)",
+        "properties" : {
+          "accumulated" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accumulatedAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "accumulatedBalance" : {
+            "description" : "Credits less debits at the date, positive; only with report.read",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "accumulatedDifference" : {
+            "description" : "The book's accumulated less the accumulated account's balance; only with report.read",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "assetAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "assetBalance" : {
+            "description" : "Debits less credits at the date; only with report.read",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "assets" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookAsset"
+            },
+            "type" : "array"
+          },
+          "bookValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "class" : {
+            "$ref" : "#/components/schemas/AssetClassRef"
+          },
+          "cost" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costDifference" : {
+            "description" : "The book's cost less the asset account's balance; only with report.read",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "accumulated", "accumulatedAccount", "assetAccount", "assets", "bookValue", "class", "cost" ],
         "type" : "object"
       },
       "BookDocumentRef" : {
@@ -1333,6 +1470,41 @@
           }
         },
         "required" : [ "accountCode", "accountName", "credit", "debit", "lineNo" ],
+        "type" : "object"
+      },
+      "BookTotals" : {
+        "description" : "The book's grand totals; the ledger's only with report.read",
+        "properties" : {
+          "accumulated" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accumulatedBalance" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "accumulatedDifference" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "assetBalance" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "bookValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cost" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costDifference" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "accumulated", "bookValue", "cost" ],
         "type" : "object"
       },
       "BranchPrice" : {
@@ -3200,6 +3372,37 @@
         "required" : [ "contentType", "size" ],
         "type" : "object"
       },
+      "DepreciationMonth" : {
+        "description" : "One month of an asset's live depreciation with its run's entry (filled from slice 19a stage 4)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "runId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "entryId", "entryNumber", "month", "runId", "year" ],
+        "type" : "object"
+      },
       "DimensionCreateRequest" : {
         "properties" : {
           "code" : {
@@ -4487,6 +4690,368 @@
         },
         "type" : "object"
       },
+      "FixedAssetBookResponse" : {
+        "description" : "UC-AST-010: the asset book at a date, against the ledger for who holds report.read",
+        "properties" : {
+          "classes" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BookClass"
+            },
+            "type" : "array"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ledgerShown" : {
+            "description" : "Whether the ledger's balances and the differences are in the answer (the caller holds report.read)",
+            "type" : "boolean"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/BookTotals"
+          }
+        },
+        "required" : [ "classes", "date", "ledgerShown", "totals" ],
+        "type" : "object"
+      },
+      "FixedAssetClassResponse" : {
+        "description" : "A fixed-asset class with its rate and its three accounts (UC-AST-001, BR-AST-001)",
+        "properties" : {
+          "accumulatedAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "assetAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "assetCount" : {
+            "description" : "The class's `ACTIVO` assets",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "expenseAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rateBp" : {
+            "description" : "Annual rate in basis points: 3333 is 33.33 %",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accumulatedAccount", "active", "assetAccount", "assetCount", "code", "expenseAccount", "id", "name", "rateBp", "version" ],
+        "type" : "object"
+      },
+      "FixedAssetPatchRequest" : {
+        "description" : "The body of UC-AST-005: a merge patch; or `status` `ANULADO` with `reason`",
+        "properties" : {
+          "acquisitionDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "classId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "custodian" : {
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          },
+          "depreciatedThrough" : {
+            "description" : "`YYYY-MM`",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "openingAccumulated" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "previousCode" : {
+            "maxLength" : 40,
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "format" : "int32",
+            "maximum" : 10000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "reason" : {
+            "description" : "With `status` only",
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          },
+          "serial" : {
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "startMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "ANULADO" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "FixedAssetResponse" : {
+        "description" : "An asset in full (UC-AST-003; the answer of UC-AST-005)",
+        "properties" : {
+          "accumulated" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accumulatedAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "acquisitionDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "assetAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "bookValue" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "class" : {
+            "$ref" : "#/components/schemas/AssetClassRef"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costCenter" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "custodian" : {
+            "type" : [ "string", "null" ]
+          },
+          "depreciatedThrough" : {
+            "description" : "`YYYY-MM`: the last month the opening amount covers; null when it is 0",
+            "type" : [ "string", "null" ]
+          },
+          "depreciation" : {
+            "description" : "The live depreciation by month, oldest first; empty until slice 19a stage 4",
+            "items" : {
+              "$ref" : "#/components/schemas/DepreciationMonth"
+            },
+            "type" : "array"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "expenseAccount" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "firstMonth" : {
+            "description" : "`YYYY-MM`: the first month the system depreciates; null when fully depreciated",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "openingAccumulated" : {
+            "description" : "Cents: the accumulated depreciation loaded with the asset",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "origin" : {
+            "enum" : [ "CARGA_INICIAL" ],
+            "type" : "string"
+          },
+          "previousCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "description" : "The asset's own annual rate in basis points, at most its class's (BR-AST-002)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reference" : {
+            "description" : "An opening asset's document of reference",
+            "type" : [ "string", "null" ]
+          },
+          "serial" : {
+            "type" : [ "string", "null" ]
+          },
+          "startMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVO", "ANULADO" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accumulated", "accumulatedAccount", "acquisitionDate", "assetAccount", "bookValue", "branch", "class", "code", "cost", "costCenter", "createdAt", "depreciation", "description", "expenseAccount", "id", "openingAccumulated", "origin", "rateBp", "startMonth", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "FixedAssetSummary" : {
+        "description" : "An asset as the lists show it (UC-AST-002)",
+        "properties" : {
+          "accumulated" : {
+            "description" : "Cents: the opening amount and the live depreciation (BR-AST-012)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "acquisitionDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "bookValue" : {
+            "description" : "Cents: cost less accumulated",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "class" : {
+            "$ref" : "#/components/schemas/AssetClassRef"
+          },
+          "code" : {
+            "description" : "`AF-YYYY-NNNNNN` (BR-NUM-002)",
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costCenter" : {
+            "$ref" : "#/components/schemas/AstRef"
+          },
+          "custodian" : {
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "origin" : {
+            "description" : "Slice 19a stage 2 adds `FACTURA`",
+            "enum" : [ "CARGA_INICIAL" ],
+            "type" : "string"
+          },
+          "previousCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "serial" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "description" : "Slice 19a stage 2 adds `PENDIENTE`",
+            "enum" : [ "ACTIVO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "accumulated", "acquisitionDate", "bookValue", "branch", "class", "code", "cost", "costCenter", "description", "id", "origin", "status", "version" ],
+        "type" : "object"
+      },
       "GeneralLedgerBookResponse" : {
         "properties" : {
           "accountFrom" : {
@@ -5747,6 +6312,36 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseFixedAssetClassResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FixedAssetClassResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseFixedAssetSummary" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FixedAssetSummary"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseItemClassResponse" : {
         "properties" : {
           "items" : {
@@ -6030,6 +6625,24 @@
           }
         },
         "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "LoadedAsset" : {
+        "description" : "A loaded asset: the row's index, its id and its code",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "index" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "id", "index" ],
         "type" : "object"
       },
       "MatchItemRef" : {
@@ -6573,6 +7186,116 @@
           }
         },
         "required" : [ "closingCredit", "closingDebit", "openingCredit", "openingDebit" ],
+        "type" : "object"
+      },
+      "OpeningLoadRequest" : {
+        "description" : "The body of UC-AST-006",
+        "properties" : {
+          "fileName" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "fileSha256" : {
+            "description" : "SHA-256 of the file, 64 hexadecimal characters",
+            "type" : [ "string", "null" ]
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OpeningLoadRow"
+            },
+            "maxLength" : 200,
+            "minLength" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "rows" ],
+        "type" : "object"
+      },
+      "OpeningLoadResponse" : {
+        "description" : "The answer of UC-AST-006",
+        "properties" : {
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoadedAsset"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "count", "items" ],
+        "type" : "object"
+      },
+      "OpeningLoadRow" : {
+        "description" : "One asset of an opening load (UC-AST-006): codes, not ids",
+        "properties" : {
+          "acquisitionDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "branchCode" : {
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "businessLineCode" : {
+            "maxLength" : 20,
+            "type" : [ "string", "null" ]
+          },
+          "classCode" : {
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costCenterCode" : {
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "custodian" : {
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          },
+          "depreciatedThrough" : {
+            "description" : "`YYYY-MM`; required when `openingAccumulated` is above 0",
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "openingAccumulated" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "previousCode" : {
+            "maxLength" : 40,
+            "type" : [ "string", "null" ]
+          },
+          "rateBp" : {
+            "description" : "Basis points; the class's when absent (BR-AST-002, provisional a-76)",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "reference" : {
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          },
+          "serial" : {
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "startMonth" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "acquisitionDate", "branchCode", "classCode", "cost", "costCenterCode", "description", "openingAccumulated", "startMonth" ],
         "type" : "object"
       },
       "OrderDimensionRef" : {
@@ -16158,6 +16881,277 @@
         },
         "summary" : "UC-PER-002: Open a fiscal year",
         "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/fixed-asset-classes" : {
+      "get" : {
+        "operationId" : "listFixedAssetClasses",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "active",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "`code`, `name`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseFixedAssetClassResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AST-001: List asset classes, rates and accounts",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-assets" : {
+      "get" : {
+        "operationId" : "listFixedAssets",
+        "parameters" : [ {
+          "description" : "Code, previous code, description, serial or custodian",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "classId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code`, `acquisitionDate`, `location`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseFixedAssetSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AST-002: List assets: the master and the location view",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-assets/book" : {
+      "get" : {
+        "operationId" : "getFixedAssetBook",
+        "parameters" : [ {
+          "description" : "Today in Guatemala when absent",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetBookResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AST-010: Asset book at a date against the ledger",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-assets/opening-load" : {
+      "post" : {
+        "operationId" : "loadFixedAssets",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpeningLoadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpeningLoadResponse"
+                }
+              }
+            },
+            "description" : "The loaded assets"
+          }
+        },
+        "summary" : "UC-AST-006: Load existing assets",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-assets/{id}" : {
+      "get" : {
+        "operationId" : "getFixedAsset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetResponse"
+                }
+              }
+            },
+            "description" : "The asset",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-003: View an asset",
+        "tags" : [ "AST" ]
+      },
+      "patch" : {
+        "operationId" : "updateFixedAsset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetResponse"
+                }
+              }
+            },
+            "description" : "The asset",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-005: Change an asset, or void a mistaken opening asset",
+        "tags" : [ "AST" ]
       }
     },
     "/api/v1/inventory-book" : {

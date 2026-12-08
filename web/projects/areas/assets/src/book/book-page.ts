@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AstApi, type BookClass, type FixedAssetBookResponse } from '@bba/api';
+import type { BookClass, FixedAssetBookResponse } from '@bba/api';
+import { AstApi } from '@bba/api/ast';
 import { type ApiError, FileDownload, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

@@ -2,7 +2,8 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { AstApi, type FixedAssetClassResponse, type OpeningLoadRequest } from '@bba/api';
+import type { FixedAssetClassResponse, OpeningLoadRequest } from '@bba/api';
+import { AstApi } from '@bba/api/ast';
 import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

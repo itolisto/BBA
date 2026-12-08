@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AstApi, DimApi, type FixedAssetClassResponse, type FixedAssetSummary } from '@bba/api';
+import type { FixedAssetClassResponse, FixedAssetSummary } from '@bba/api';
+import { AstApi } from '@bba/api/ast';
+import { DimApi } from '@bba/api/dim';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,

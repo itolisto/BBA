@@ -3,7 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { AstApi, DimApi, type FixedAssetClassResponse, type FixedAssetPatchRequest, type FixedAssetResponse } from '@bba/api';
+import type { FixedAssetClassResponse, FixedAssetPatchRequest, FixedAssetResponse } from '@bba/api';
+import { AstApi } from '@bba/api/ast';
+import { DimApi } from '@bba/api/dim';
 import { SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,
