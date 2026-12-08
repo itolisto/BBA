@@ -368,6 +368,8 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
     const finance = await context.newPage();
     try {
       await signIn(finance, USERS.finance);
+      // The landing is the splash since ADR-0024; the card is the page "Por atender".
+      await finance.goto('/por-atender');
       const line = finance.getByTestId('pending').locator('li[data-kind="PERIOD_REOPEN_APPROVAL"]');
       await expect(line.getByTestId('pending-link')).toHaveText('Reaperturas de período por aprobar');
       await expect(line.getByTestId('pending-count')).toHaveText('1');
