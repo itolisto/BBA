@@ -57,7 +57,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 
 | Area | What is there |
 |---|---|
-| Chart | The official V41 chart plus two company accounts (366 accounts); fiscal year 2026 open (12 open months) |
+| Chart | The official V41 chart plus three company accounts (367 accounts); fiscal year 2026 open (12 open months) |
 | Journal | The opening entry (`AP`, 2 January: bank, cash, stock and the three fixed assets below) and 44 summary entries, four per month from January to November (sales by region and business line, cost of sales, purchases of goods, operating expenses); `AJ-2026-000001`, an **adjustment** (class *Ajuste*) dated the 27th of last month, Q350.00 on `211010102` *Proveedores de servicios*, naming the supplier *Distribuidora La Económica* as its partner (§5.2); `DI-2026-000045` (Q480.00, an electricity payment posted twice by mistake, dated the 26th of last month), **voided** by `finanzas@` with its reversal dated **today**, a later open month (§5.3); plus the entries every document posted (supplier invoices, payments, sales, receipts, cash sessions, bank movements) |
 | Results to date | Ventas netas Q521,038.22, resultado Q58,594.55 (gross margin 42.65 %, net 11.25 %). Both margins tag as healthy |
 | Balances | Caja Tienda Q5,055.32 · Banco Industrial Q97,451.61 · BAC Q15,142.50 · Clientes Q6,660.00 · Clientes tarjetas Q241.00 · IVA crédito Q3,988.59 · Inventario Q31,061.24 · Proveedores Q8,222.41 · IVA débito Q974.60 · Socios Q255,510.84 (the last three are credit balances) |

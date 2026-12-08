@@ -24,12 +24,12 @@
 --    purchase (BR-INV-012), an opening load's line where it moved (BR-INV-021) and the load's void (BR-INV-022), as any movement.
 --    A unique index holds one movement per adjustment and product (a product appears once in an adjustment).
 -- 4. `stock_adjustment_agrees` (one adjustment as it stands at commit), run by the deferred constraint triggers on the adjustment
---    and on its entry (`journal_entry_stock_adjustment_tg`, the twenty-sixth trigger on a lower module's table, db/CLAUDE.md); a line
+--    and on its entry (`journal_entry_stock_adjustment_tg`, the twenty-seventh trigger on a lower module's table, db/CLAUDE.md); a line
 --    or a movement is checked on its own by `stock_adjustment_row_agrees` (12f's split: the whole check once per row grows with the
 --    square of the lines). The whole check: the lines are exactly line_count, their directions the reason's (BR-INV-030); while
 --    PENDIENTE or RECHAZADO no exit is valued and no movement names it; once APLICADO every line is valued, value_in and value_out
 --    are the sums of the entries' and the exits' values, each line has exactly one movement of its kind (product, branch, applied_on,
---    quantity, value, number), and its entry (exactly when a value is above zero) is its own AJ, origin INVENTORY, dated applied_on,
+--    quantity, value, number), and its entry (exactly when a value is above zero) is its own AJ, origin INVENTORY, its document date applied_on (13b's pattern),
 --    its reference the number, POSTED: its first lines are the adjustment's lines of a value above zero, in line order, each on its
 --    product's fixed inventory account (a debit for an entry, a credit for an exit), the rest the counterparts on the consumption
 --    account (CONSUMO_INTERNO) or the account the role INVENTORY_ADJUSTMENT names now, at most one per business line; every line with
@@ -39,6 +39,11 @@
 --    average rounds to nothing) moves the stock and posts no line, as a sale's cost of 0 (V20261125100300__sal_sale).
 -- 5. Isolation and grants.
 -- 6. `product_guard`: an adjustment's line is history (BR-INV-010), as a transfer is, so a named product keeps its kind.
+--
+-- Renumbered at the merge onto main 737f2da3, after main's V20261209002400 (13b, T-PRICE, T-AR, 19b, 18c-d). None of them rewrote
+-- product_guard (its live text V20261203100000), stock_movement_apply or the stock_movement checks restated above, so those texts
+-- are still main's live ones. Since 13b the agreement compares the entry's document_date (BR-JRN-018); the adjustment posts on its
+-- approval's business date, today, in a month that is always open, so its entry_date is the same day (BR-JRN-019: no void).
 --
 -- Not held by the database, the service's: the reason's extras naming a usable supplier, an account of family 6 that passes BR-INV-032
 -- (the CHECK holds that one is named exactly for CONSUMO_INTERNO), an active branch, cost centre and products, the requester's and
@@ -368,7 +373,7 @@ BEGIN
        SELECT 1 FROM public.journal_entry e
         WHERE e.tenant_id = a.tenant_id AND e.id = a.entry_id AND e.origin = 'INVENTORY' AND e.type = 'AJ'
           AND e.document_type = 'STOCK_ADJUSTMENT' AND e.document_id = a.id AND e.document_purpose = 'MAIN'
-          AND e.entry_date = a.applied_on AND e.reference = a.number AND e.status = 'POSTED') THEN
+          AND e.document_date = a.applied_on AND e.reference = a.number AND e.status = 'POSTED') THEN
     RAISE EXCEPTION 'stock_adjustment %: its entry is its own AJ entry of its approval''s date and number, posted (BR-INV-031, BR-JRN-014)',
       a.number USING ERRCODE = 'check_violation';
   END IF;

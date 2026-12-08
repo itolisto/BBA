@@ -3,28 +3,29 @@
 -- series of the manual AJ entries, shared), BR-JRN-014.
 --
 -- Two checks widened, nothing else; each is restated whole from its live text on main, which for both is
--- V20261208170000__jrn_stock_opening_type (slice 12f: origin INVENTORY, type AP, document STOCK_OPENING), so every value and branch
--- of that migration is kept (plan 5c, "Whole-constraint migrations"):
+-- V20261209002100__jrn_asset_write_off_type (slice 19b stage 2: ASSETS admits BAJ, document FIXED_ASSET_MOVEMENT), so every value and
+-- branch of that migration and of 12f's before it is kept (plan 5c, "Whole-constraint migrations"):
 -- - journal_entry_origin_type_ck: the INVENTORY branch takes AJ beside AP.
 -- - journal_entry_document_ck: + (origin = 'INVENTORY' AND type = 'AJ' AND document_type = 'STOCK_ADJUSTMENT' AND document_id IS NOT
 --   NULL AND document_purpose = 'MAIN').
--- journal_entry_origin_check (V20261208170000: INVENTORY admitted) and journal_entry_type_check (V20261208150000: AJ admitted since
--- the journal's first migration) are not touched. One live entry per document and purpose stays journal_entry_document_uq's. The
--- agreement of an adjustment with its entry is inventory's migration (V20261209120300__inv_stock_adjustment). The entry copies no
+-- journal_entry_origin_check (V20261208170000: INVENTORY admitted) and journal_entry_type_check (V20261209002100: AJ admitted since
+-- the journal's first migration) are not touched; nor is 13b's journal_entry_document_date_ck. One live entry per document and purpose stays journal_entry_document_uq's. The
+-- agreement of an adjustment with its entry is inventory's migration (V20261209002800__inv_stock_adjustment). The entry copies no
 -- other entry's lines, so the ledger's line guard gains no exemption; the partner columns stay MANUAL's (journal_entry_partner_ck).
 -- A manual entry's class (ADR-0021) is its origin MANUAL with its type: an INVENTORY entry of type AJ is no manual adjustment, and
 -- the journal's void refuses it as any document's entry (JRN_ENTRY_BELONGS_TO_DOCUMENT).
 --
 -- The table holds the entries of every tenant; the ALTERs take an ACCESS EXCLUSIVE lock until the migration commits. Each check is
 -- added NOT VALID and validated (every existing row passes the wider check: no INVENTORY entry is AJ yet); validation reads the
--- table without RLS, so no FORCE is lifted. A branch that rebases onto a newer rewrite of either restates it from that text.
+-- table without RLS, so no FORCE is lifted. Regenerated at the merge onto main 737f2da3 from 19b's text and renumbered after main's
+-- V20261209002400; a branch that rebases onto a newer rewrite of either restates it from that text.
 
 ALTER TABLE journal_entry DROP CONSTRAINT journal_entry_origin_type_ck;
 ALTER TABLE journal_entry ADD CONSTRAINT journal_entry_origin_type_ck CHECK (
   (origin = 'MANUAL' AND type IN ('DI', 'AJ', 'AP')) OR (origin = 'REVERSAL' AND type = 'RV')
   OR (origin = 'TREASURY' AND type IN ('IN', 'EG', 'TB'))
   OR (origin = 'PURCHASING' AND type IN ('CO', 'EG')) OR (origin = 'SALES' AND type IN ('VE', 'IN', 'EG', 'TB'))
-  OR (origin = 'ASSETS' AND type = 'DEP')
+  OR (origin = 'ASSETS' AND type IN ('DEP', 'BAJ'))
   OR (origin = 'INVENTORY' AND type IN ('AP', 'AJ'))
 ) NOT VALID;
 ALTER TABLE journal_entry VALIDATE CONSTRAINT journal_entry_origin_type_ck;
@@ -52,6 +53,8 @@ ALTER TABLE journal_entry ADD CONSTRAINT journal_entry_document_ck CHECK (
   OR (origin = 'ASSETS' AND type = 'DEP' AND document_type = 'DEPRECIATION_RUN' AND document_id IS NOT NULL
       AND document_purpose = 'MAIN')
   OR (origin = 'INVENTORY' AND type = 'AP' AND document_type = 'STOCK_OPENING' AND document_id IS NOT NULL
+      AND document_purpose = 'MAIN')
+  OR (origin = 'ASSETS' AND type = 'BAJ' AND document_type = 'FIXED_ASSET_MOVEMENT' AND document_id IS NOT NULL
       AND document_purpose = 'MAIN')
   OR (origin = 'INVENTORY' AND type = 'AJ' AND document_type = 'STOCK_ADJUSTMENT' AND document_id IS NOT NULL
       AND document_purpose = 'MAIN')
