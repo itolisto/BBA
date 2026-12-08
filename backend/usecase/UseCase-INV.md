@@ -3060,7 +3060,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-021-02 | Field errors | none | No lines; 500 lines; quantity 0; value -1; a product twice; tomorrow; `source` `X`; an unknown field | `400` | Each field error | api |
 | TC-INV-021-03 | References | An inactive branch; an inactive cost centre; a service; an inactive good; another company's product | Each | `400` | The field and its code | api |
 | TC-INV-021-04 | Counter account not allowed | A group account; an asset account; an equity account a system role names; a bank account's ledger account; an inactive equity account | Each as `counterAccountId` | `400` | `REFERENCE_NOT_ALLOWED` or `REFERENCE_INACTIVE` on `counterAccountId` | api |
-| TC-INV-021-05 | The product has movements | A good bought at the branch; another with a seeded opening | A load naming them | `409` `INV_OPENING_HAS_MOVEMENTS` | `line`, `product`; nothing written, no number used | api |
+| TC-INV-021-05 | The product has movements | A good transferred into the branch (a purchase is `purchasing`'s, above `inventory`); another with a seeded opening | A load naming them | `409` `INV_OPENING_HAS_MOVEMENTS` | `line`, `product`; nothing written, no number used | api |
 | TC-INV-021-06 | Reload after a void; before its exit | A voided load dated the 5th | A load of the same product dated the 3rd; then the 5th | `409` `INV_MOVEMENT_BEFORE_LAST`; `201` | `lastDate`; the second load's stock | api |
 | TC-INV-021-07 | No inventory account | No node, no product account, no `INVENTORY` role | A load | `422` `INV_INVENTORY_ACCOUNT_MISSING` | `product` | api |
 | TC-INV-021-08 | Closed month; required dimension | The cut date's month closed; a counter account requiring a project | Each | `409` `JRN_PERIOD_CLOSED`; `422` `JRN_LINE_DIMENSION_REQUIRED` with `line` the last | Nothing written | api |
@@ -3217,9 +3217,9 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-026 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
 | UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
 | UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
-| UC-INV-019 | Designed (slice 12f, 2026-12-08) |
-| UC-INV-020 | Designed (slice 12f, 2026-12-08) |
-| UC-INV-021 | Designed (slice 12f, 2026-12-08) |
+| UC-INV-019 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
+| UC-INV-020 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
+| UC-INV-021 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
 | UC-INV-022 | Designed (slice 12f, 2026-12-08) |
 
 ## Error Codes Used

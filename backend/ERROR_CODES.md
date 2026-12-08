@@ -166,7 +166,7 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `JRN_ACCOUNT_INACTIVE` | 422 | Line uses an inactive account | `account` (code) | BR-JRN-011 | UC-JRN-001 |
 | `JRN_ACCOUNT_NOT_POSTING` | 422 | Line uses a grouping account | `account` (code) | BR-JRN-003 | UC-JRN-001 |
 | `JRN_ACCOUNT_REQUIRES_DIMENSION` | 422 | Retired 2026-11-20, never reused: a line used an account that required a dimension, which a line could not carry yet; replaced by `JRN_LINE_DIMENSION_REQUIRED` | `account` (code) | BR-JRN-009 (superseded) | none |
-| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`; `SALE` with increment 7b-1; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27)), `documentId` | BR-JRN-014 | UC-JRN-004 |
+| `JRN_ENTRY_BELONGS_TO_DOCUMENT` | 409 | The entry was posted for a document and is voided only from it | `documentType` (`BANK_MOVEMENT`, `SUPPLIER_INVOICE`, `SUPPLIER_PAYMENT`; `SALE` with increment 7b-1; `CASH_DEPOSIT_CORRECTION` since 10a-2 stage 1 (built 2026-11-27), `RECEIPT_RETURN` since stage 2 (built 2026-11-27); `STOCK_OPENING` since slice 12f), `documentId` | BR-JRN-014 | UC-JRN-004 |
 | `JRN_ENTRY_IS_REVERSAL` | 422 | A reversal entry cannot be voided | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_NOT_POSTED` | 409 | The entry is not in state POSTED (already voided) | none | BR-JRN-008 | UC-JRN-004 |
 | `JRN_ENTRY_UNBALANCED` | 422 | Debits and credits differ | `debit`, `credit` (cents) | BR-JRN-001 | UC-JRN-001 |

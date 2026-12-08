@@ -98,6 +98,26 @@ internal class JdbcItemAccounts(
                 // BR-INV-017 (slice 12a-2): a product turned off for purchase since the invoice read it is refused under the lock.
                 rows.firstOrNull { !it.third }?.let { throw productNotForPurchase(it.first) }
             }
+        fix(tenant, array)
+        return posting(ids)
+    }
+
+    /**
+     * UC-INV-021 (slice 12f): the fix of [fixInventory] for an opening load's products, which its caller has already locked
+     * `FOR NO KEY UPDATE` in id order and checked (each the company's, active and a `PRODUCTO`). An opening is not a purchase, so
+     * `purchasable` (BR-INV-017) is not asked (UC-INV-021 A2); not in the `api`: no other module records an opening.
+     */
+    fun fixOpening(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts> {
+        if (ids.isEmpty()) return emptyMap()
+        fix(TenantContext.require(), SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+        return posting(ids)
+    }
+
+    /** Writes, for those of the locked products that have none fixed, the account their stock will be posted to (BR-INV-015). */
+    private fun fix(
+        tenant: UUID,
+        array: SqlArrayValue,
+    ) {
         // Under the lock: no movement of these products can be inserted meanwhile, so the account written is the one they post to.
         jdbc
             .sql(
@@ -107,6 +127,5 @@ internal class JdbcItemAccounts(
             ).param("tenant", tenant)
             .param("ids", array)
             .update()
-        return posting(ids)
     }
 }

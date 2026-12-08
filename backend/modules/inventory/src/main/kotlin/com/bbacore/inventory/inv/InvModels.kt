@@ -16,11 +16,21 @@ internal enum class ProductOrigin { LOCAL, IMPORTADO }
 internal enum class TransferStatus { PENDIENTE, COMPLETADO, RECHAZADO }
 
 /**
- * The kinds of stock movement written so far (APERTURA by the demo seeds only, until increment 6); COMPRA and ANULACION_COMPRA
- * are a supplier invoice's and its void's (BR-INV-011, BR-INV-012), VENTA and ANULACION_VENTA a sale's and its void's or
- * rejection's (BR-INV-013), written through `inventory.api.StockEntries`.
+ * The kinds of stock movement: APERTURA, by the demo seeds (no document) and since slice 12f an opening load's line, whose void is
+ * ANULACION_APERTURA (BR-INV-021, BR-INV-022); COMPRA and ANULACION_COMPRA are a supplier invoice's and its void's (BR-INV-011,
+ * BR-INV-012), VENTA and ANULACION_VENTA a sale's and its void's or rejection's (BR-INV-013), written through
+ * `inventory.api.StockEntries`.
  */
-internal enum class MovementKind { APERTURA, TRASPASO_SALIDA, TRASPASO_ENTRADA, COMPRA, ANULACION_COMPRA, VENTA, ANULACION_VENTA }
+internal enum class MovementKind {
+    APERTURA,
+    TRASPASO_SALIDA,
+    TRASPASO_ENTRADA,
+    COMPRA,
+    ANULACION_COMPRA,
+    VENTA,
+    ANULACION_VENTA,
+    ANULACION_APERTURA,
+}
 
 @Schema(description = "A branch as inventory shows it")
 internal data class BranchRef(
