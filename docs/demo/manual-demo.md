@@ -169,7 +169,7 @@ The **short path** (≈ 35 min) is marked ★; the **full tour** is about 75 min
 - **Side menu → Finanzas y Contabilidad → Plan de cuentas.** Family drawers (Activo … Gastos), search "Buscar por código o nombre" (try `caja`). Click an account such as `411010101` *Ventas de Abarrotes*: it requires **cost centre** and **business line** (defaults 02 Ventas and 05 Abarrotes).
 - Button **Cuentas del sistema** → the roles other modules post to (Caja, Banco, IVA crédito fiscal, Inventario, Proveedores, Clientes, Ventas, Costo de ventas, Clientes tarjetas de crédito, Comisiones por tarjetas, Diferencias de caja, …). This is how a sale, a bank movement or an invoice knows its accounts. "ISR retenido por pagar" has no account yet (waiting for the accountant).
 - **Side menu → Finanzas y Contabilidad → Dimensiones y centros de costo.** Tabs *Regiones y sucursales*, *Centros de costo*, *Líneas de negocio*, *Proyectos*. Create one live: tab **Proyectos** → **Nuevo proyecto** → Código `001`, Descripción `Remodelación sucursal Zona 12` → save. (Projects start empty.)
-- **Side menu → Configuración → Series de numeración.** Read-only: the last number issued per type this year (`DI`, `IN`, `EG`, `TB`, `AJ`, `CO`, `CMP`, `PAG`, `OC`, `PRV`, `CLI`, `VTA`, `VE`, `REC`, `CAJ`, `TRA`, …), with no gaps.
+- **Side menu → Configuración → Series de numeración.** Read-only: the last number issued per type this year (`DI`, `AJ`, `AP`, `RV`, `IN`, `EG`, `TB`, `CO`, `CMP`, `PAG`, `OC`, `PRV`, `CLI`, `VTA`, `VE`, `REC`, `CAJ`, `TRA`, …), with no gaps.
 
 **Expect:** a toast such as "Región … creada"; a code never changes once created; a value that is already used can be inactivated but not deleted.
 
@@ -198,11 +198,15 @@ Money is typed in quetzales. Picking the sales account fills **Centro de costo**
 ### 5.2 Show the guards (same screen)
 - Make it unbalanced (Haber `1200.00`): the status line reads "Diferencia de …" and **Contabilizar** stays disabled.
 - Date `15/12/2027` → after posting: "No se ha abierto el ejercicio de esa fecha." (2027 is not opened.)
+- A line on `211010101` Proveedores Locales (flagged *Proveedor* on its account card, slice 12e): **Contabilizar** waits for **Socio de la partida** ("Una cuenta de la partida exige un socio: elíjalo."); pick `Distribuidora La Económica, S.A.`. The **Clase** select offers Diario, Ajuste and Apertura.
 
 ### 5.3 Void it (finance manager)
 Sign in as `finanzas@`. **Side menu → Finanzas y Contabilidad → Partidas** → click the entry you just posted → **Anular partida** → Motivo `Error en el importe de la venta` → **Anular partida**.
 
-**Expect:** the original is **Anulada**, a reversal `AJ-2026-…` ("Ajuste (reversión)") appears with links **Ver la reversión** / **Ver la partida original**. The accountant has no void button: one person posts, another corrects ("Usted registró esta partida: debe anularla otra persona." even for the administrator).
+The dialog also asks **Fecha de la reversión**, today's entry date by default; a later date in an open month dates the reversal
+there (slice 12e, ADR-0021).
+
+**Expect:** the original is **Anulada**, a reversal `RV-2026-…` ("Reversión") appears with links **Ver la reversión** / **Ver la partida original**. The accountant has no void button: one person posts, another corrects ("Usted registró esta partida: debe anularla otra persona." even for the administrator).
 
 Open the monthly entries too (Partidas, filter by date, say 28 of a month): `Resumen de ventas de …`, `Costo de ventas de …` carry a branch, cost centre and business line on each line; that is where the region charts of §18 come from.
 
@@ -485,7 +489,7 @@ As `tesoreria@`: **Movimientos bancarios → Registrar movimiento**.
 **Expect:** toast "Se registró el movimiento IN-2026-0000NN."; the account page shows the new **Saldo**, and **Ver libro mayor** opens its ledger. `tesoreria@` sees the entry number as text; `finanzas@` and `admin@` can open it.
 
 ### 13.3 Void a movement
-As `finanzas@`: open the movement → **Anular movimiento** → Motivo `Depósito duplicado` → **Anular**. The movement is **Anulado**, the original entry **Anulada**, and an `AJ-…` reversal restores the balance. `tesoreria@` has no such button. A movement matched in a **closed** bank reconciliation cannot be voided: "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de …"
+As `finanzas@`: open the movement → **Anular movimiento** → Motivo `Depósito duplicado` → **Anular**. The movement is **Anulado**, the original entry **Anulada**, and an `RV-…` reversal restores the balance. `tesoreria@` has no such button. A movement matched in a **closed** bank reconciliation cannot be voided: "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de …"
 
 ---
 

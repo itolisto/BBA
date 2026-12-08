@@ -34,7 +34,9 @@
         "byOperation": "Según operación",
         "noProject": "Sin proyecto preasignado",
         "inactive": "Inactivo",
-        "defaultsNote": "Estos son valores predeterminados: la partida los propone en cada línea nueva de la cuenta y se pueden cambiar."
+        "defaultsNote": "Estos son valores predeterminados: la partida los propone en cada línea nueva de la cuenta y se pueden cambiar.",
+        "partnerKind": "Tipo de socio requerido",
+        "partnerKindNone": "Ninguno"
       },
       "sourceNote": "Observación del catálogo",
       "yourChoices": "Sus cambios: {{choices}}."
@@ -90,7 +92,10 @@
       "businessLine": "Línea de negocio",
       "project": "Proyecto",
       "origin": "Origen",
-      "voidFromDocument": "Se anula desde el documento."
+      "voidFromDocument": "Se anula desde el documento.",
+      "reversalDate": "Fecha de la reversión",
+      "reversalDateHint": "Por omisión, la fecha de la partida. Puede ser posterior, en un período abierto.",
+      "partner": "Socio"
     },
     "entry": {
       "title": "Nueva partida",
@@ -130,7 +135,16 @@
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
       "project": "Proyecto",
-      "requiredByAccount": "Exigido por la cuenta"
+      "requiredByAccount": "Exigido por la cuenta",
+      "class": "Clase",
+      "classHint": "Diario, ajuste o apertura.",
+      "partner": "Socio de la partida",
+      "partnerHint": "Opcional, salvo que una cuenta de la partida exija un socio. Se copia a cada línea.",
+      "partnerProblem": {
+        "required": "Una cuenta de la partida exige un socio: elíjalo.",
+        "kind": "Una cuenta de la partida exige un socio de otro tipo.",
+        "unavailable": "Una cuenta de la partida exige un socio, y su perfil no permite ver clientes ni proveedores: pida la partida a quien pueda elegirlo."
+      }
     },
     "entryStatus": {
       "POSTED": "Contabilizada",
@@ -138,12 +152,14 @@
     },
     "entryType": {
       "DI": "Diario",
-      "AJ": "Ajuste (reversión)",
+      "AJ": "Ajuste",
       "IN": "Ingresos",
       "EG": "Egresos",
       "TB": "Traslado bancario",
       "CO": "Compras",
-      "VE": "Ventas"
+      "VE": "Ventas",
+      "AP": "Apertura",
+      "RV": "Reversión"
     },
     "family": {
       "ALL": "Catálogo",
@@ -228,7 +244,9 @@
       "title": "Partidas",
       "to": "Hasta",
       "total": "Importe",
-      "type": "Tipo"
+      "type": "Tipo",
+      "partner": "Socio",
+      "allPartners": "Todos"
     },
     "role": {
       "GROUP": "Cuenta de agrupación",
@@ -340,6 +358,10 @@
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
       "RECEIPT_RETURN": "Cheque devuelto"
+    },
+    "partnerKind": {
+      "CUSTOMER": "Cliente",
+      "SUPPLIER": "Proveedor"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { accountByCode, headers, today } from './support/api';
+import { accountByCode, headers, seededSupplierId, today } from './support/api';
 import { USERS, signIn } from './support/session';
 import { openMenuEntry } from './support/menu';
 
@@ -206,6 +206,8 @@ test.describe('UC-DIM-004 Delete a value nothing uses', () => {
       data: {
         date: today(),
         concept: `e2e movimiento de centro de costo ${Date.now()}`,
+        // Slice 12e: the payables account asks for a supplier (BR-JRN-017).
+        partner: { kind: 'SUPPLIER', id: await seededSupplierId(page) },
         lines: [
           { accountId: suppliers.id, debit: 100, credit: 0, costCenterId: costCenter.id },
           { accountId: cash.id, debit: 0, credit: 100 }

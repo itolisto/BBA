@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { FormControl, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,6 +8,7 @@ import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Observable, firstValueFrom, from, isObservable, map } from 'rxjs';
 import { ButtonComponent } from './button';
+import { DateInputComponent } from './date-input';
 import { FieldComponent } from './field';
 import { dialogSize } from './dialog';
 
@@ -33,7 +34,7 @@ export interface ConfirmOptions {
    * runs, shows the API's error code inline on failure and stays open, and answers `true` only after it succeeded. Without it the
    * dialog answers `true` as soon as the user confirms.
    */
-  readonly action?: (reason: string) => Promise<unknown> | Observable<unknown>;
+  readonly action?: (reason: string, date: string | null) => Promise<unknown> | Observable<unknown>;
   /**
    * Asks for a written reason first (a void, a reopen). The confirm button stays disabled until the text, trimmed, is not empty;
    * the reason is handed to `action`.
@@ -46,6 +47,17 @@ export interface ConfirmOptions {
      * break: a deposit correction's void, UC-POS-011).
      */
     readonly singleLine?: boolean;
+  };
+  /**
+   * Asks for a date too, prefilled (a manual entry's reversal date, UC-JRN-004 A3: the original's date by default). The confirm
+   * button stays disabled while it is not a valid date on or after `min`; the date is handed to `action`. A refusal shows in the
+   * dialog's error line, as any other.
+   */
+  readonly date?: {
+    readonly label: string;
+    readonly initial: string;
+    readonly min?: string;
+    readonly hint?: string;
   };
   /**
    * The params a refusal's text is translated with; by default the API's own `params`. A screen formats here what the text shows
@@ -69,7 +81,16 @@ export interface ConfirmErrorLink {
 
 @Component({
   selector: 'bba-confirm-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, TranslatePipe, ButtonComponent, FieldComponent],
+  imports: [
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatIcon,
+    TranslatePipe,
+    ButtonComponent,
+    FieldComponent,
+    DateInputComponent
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.title | translate: data.params }}</h2>
@@ -86,6 +107,16 @@ export interface ConfirmErrorLink {
           [multiline]="!reason.singleLine"
           [maxLength]="reason.maxLength"
           [autofocus]="true"
+        />
+      }
+      @if (data.date; as date) {
+        <bba-date-input
+          class="date"
+          data-testid="confirm-date"
+          [label]="date.label | translate"
+          [control]="dateControl"
+          [min]="date.min ?? null"
+          [hint]="date.hint ? (date.hint | translate) : null"
         />
       }
       @if (failure(); as failed) {
@@ -113,7 +144,7 @@ export interface ConfirmErrorLink {
         [icon]="data.icon ?? null"
         [label]="data.confirmLabel | translate"
         [loading]="running()"
-        [disabled]="!!data.reason && !reasonText()"
+        [disabled]="(!!data.reason && !reasonText()) || (!!data.date && !dateValid())"
         (clicked)="accept()"
       />
     </mat-dialog-actions>
@@ -123,7 +154,8 @@ export interface ConfirmErrorLink {
       margin-top: var(--space-2);
     }
     .form-error,
-    .reason {
+    .reason,
+    .date {
       margin-top: var(--space-3);
     }
     .error-link {
@@ -145,6 +177,13 @@ export class ConfirmDialogComponent {
     validators: [Validators.maxLength(this.data.reason?.maxLength ?? 0)]
   });
   protected readonly reasonText = toSignal(this.reasonControl.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
+  protected readonly dateControl = new FormControl(this.data.date?.initial ?? '', { nonNullable: true });
+  private readonly dateValue = toSignal(this.dateControl.valueChanges, { initialValue: this.dateControl.value });
+  /** An ISO date the date input accepted, not before `min`. */
+  protected readonly dateValid = computed(() => {
+    const value = this.dateValue();
+    return value.length === 10 && !this.dateControl.errors && value >= (this.data.date?.min ?? '');
+  });
 
   protected href(link: ConfirmErrorLink): string {
     return this.router.serializeUrl(this.router.createUrlTree([...link.route], { queryParams: link.queryParams ?? {} }));
@@ -173,7 +212,7 @@ export class ConfirmDialogComponent {
     this.failure.set(null);
     this.ref.disableClose = true;
     try {
-      const result = action(this.reasonText());
+      const result = action(this.reasonText(), this.data.date ? this.dateControl.value : null);
       await firstValueFrom(isObservable(result) ? result : from(result), { defaultValue: undefined });
       this.ref.close(true);
     } catch (error) {

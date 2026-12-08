@@ -19,6 +19,15 @@
   @if (session.can('account.read')) {
     <bba-combobox class="account" [label]="'ledger.register.account' | translate" [control]="account" [options]="accounts()" />
   }
+  @if (canFilterPartner) {
+    <bba-combobox
+      class="partner"
+      data-testid="register-partner"
+      [label]="'ledger.register.partner' | translate"
+      [control]="partner"
+      [options]="partners()"
+    />
+  }
   <bba-search class="search" [label]="'ledger.register.search' | translate" [value]="q() ?? ''" (valueChange)="search($event)" />
   <bba-switch class="voided" [label]="'ledger.register.showVoided' | translate" [control]="showVoided" />
 </div>

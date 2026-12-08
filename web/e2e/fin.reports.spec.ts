@@ -103,7 +103,7 @@ test.describe('UC-FIN Books and financial statements', () => {
     const reversal = page.locator('tbody').filter({ hasText: `Reversión de ${entry.number}` });
     await expect(reversal).toHaveCount(1);
     await expect(reversal.locator('tr')).toHaveCount(4);
-    // In the order they were posted (P7 of 2026-11-20): the reversal comes after the entry it reverses, although AJ- sorts first.
+    // In the order they were posted (P7 of 2026-11-20): the reversal comes after the entry it reverses, by posting order, not by number.
     const numbers = await page
       .locator('tbody[data-number]')
       .evaluateAll((bodies) => bodies.map((body) => body.getAttribute('data-number')));

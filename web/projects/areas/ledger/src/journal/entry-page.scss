@@ -12,6 +12,12 @@
 .head .branch {
   flex: 0 1 18rem;
 }
+.head .class {
+  flex: 0 0 11rem;
+}
+.head .partner {
+  flex: 1 1 18rem;
+}
 .lines tr.dims td {
   padding-top: 0;
   border-top: none;

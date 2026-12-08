@@ -899,7 +899,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-001 | Implemented (backend and web) |
 | UC-COA-002 | Implemented (backend and web) |
 | UC-COA-003 | Implemented (backend and web) |
-| UC-COA-004 | Implemented (backend and web) |
+| UC-COA-004 | Implemented (backend and web); slice 12e: `partnerKind` (BR-COA-008), backend built (stage 1), web built (stage 2: "Tipo de socio requerido" on the account card) |
 | UC-COA-005 | Implemented (backend and web) |
 | UC-COA-006 | Implemented (backend and web); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26); the fourteenth role `CARD_FEES` designed with increment 10a (2026-11-26; TC-TRE-015-04; migration `coa_card_fees_role`), backend built 2026-11-26 (10a stage 2, `V20261126140000__coa_card_fees_role`; TC-COA-006-02 counts fourteen; seeded on the provisional company sub-account 613010109 until the fix round of 10a, 2026-11-27, then on V41's 613010104, a-33 asking the accountant to confirm it; a database seeded before keeps 613010109 until the role is moved through UC-COA-007); its label on "Cuentas del sistema" added to the web's translations, the e2e TC-COA-006-01 counting fourteen |
 | UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, built 2026-11-26; one role per account (E7, A2, TC-COA-007-14), fix round of 7d 2026-11-26 (backend and web); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (E6, TC-COA-007-15) |

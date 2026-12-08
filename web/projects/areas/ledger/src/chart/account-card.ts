@@ -52,7 +52,10 @@ const DEFAULTS = [
   }
 ] as const;
 type DefaultField = (typeof DEFAULTS)[number]['field'];
-type Choices = Partial<Record<Setting, boolean>> & Partial<Record<DefaultField, string | null>>;
+type Choices = Partial<Record<Setting, boolean>> &
+  Partial<Record<DefaultField, string | null>> & { partnerKind?: 'CUSTOMER' | 'SUPPLIER' | null };
+/** BR-COA-008 (slice 12e): the kind of partner a manual line on the account names. */
+const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
 
 /**
  * The card of the selected account (UC-COA-003 step 4): the official facts, read-only, and the control settings. The settings are
@@ -105,8 +108,13 @@ export class AccountCardComponent {
     requireProject: new FormControl(false, { nonNullable: true }),
     defaultCostCenterId: new FormControl<string | null>(null),
     defaultBusinessLineId: new FormControl<string | null>(null),
-    defaultProjectId: new FormControl<string | null>(null)
+    defaultProjectId: new FormControl<string | null>(null),
+    partnerKind: new FormControl<string | null>(null)
   });
+  protected readonly partnerKinds: SelectOption[] = PARTNER_KINDS.map((value) => ({
+    value,
+    label: this.translate.instant(`ledger.partnerKind.${value}`) as string
+  }));
   protected readonly defaults = DEFAULTS;
   protected readonly canReadDimensions = computed(() => this.session.can('dimension.read'));
   /** The active values of each kind (UC-DIM-001 A3). */
@@ -170,7 +178,15 @@ export class AccountCardComponent {
       const option = this.options(d.kind, null).find((o) => o.value === choices[d.field]);
       return `${this.translate.instant(d.label)}: ${option?.label ?? this.translate.instant(d.none)}`;
     });
-    return [...flags, ...values].join(', ');
+    const kind =
+      choices.partnerKind !== undefined
+        ? [
+            `${this.translate.instant('ledger.card.settings.partnerKind')}: ${this.translate.instant(
+              choices.partnerKind ? `ledger.partnerKind.${choices.partnerKind}` : 'ledger.card.settings.partnerKindNone'
+            )}`
+          ]
+        : [];
+    return [...flags, ...values, ...kind].join(', ');
   });
 
   constructor() {
@@ -239,6 +255,7 @@ export class AccountCardComponent {
     for (const d of DEFAULTS) {
       if (choices[d.field] !== undefined) this.form.controls[d.field].setValue(choices[d.field] ?? null);
     }
+    if (choices.partnerKind !== undefined) this.form.controls.partnerKind.setValue(choices.partnerKind);
     this.conflict.set(null);
   }
 
@@ -252,11 +269,12 @@ export class AccountCardComponent {
     }
   }
 
-  private changes(): (Setting | DefaultField)[] {
+  private changes(): (Setting | DefaultField | 'partnerKind')[] {
     const account = this.account();
     return [
       ...SETTINGS.filter((setting) => this.form.controls[setting].value !== account[setting]),
-      ...DEFAULTS.filter((d) => this.form.controls[d.field].value !== (account[d.answer]?.id ?? null)).map((d) => d.field)
+      ...DEFAULTS.filter((d) => this.form.controls[d.field].value !== (account[d.answer]?.id ?? null)).map((d) => d.field),
+      ...(this.form.controls.partnerKind.value !== (account.partnerKind ?? null) ? (['partnerKind'] as const) : [])
     ];
   }
 
@@ -273,7 +291,8 @@ export class AccountCardComponent {
       requireProject: account.requireProject,
       defaultCostCenterId: account.defaultCostCenter?.id ?? null,
       defaultBusinessLineId: account.defaultBusinessLine?.id ?? null,
-      defaultProjectId: account.defaultProject?.id ?? null
+      defaultProjectId: account.defaultProject?.id ?? null,
+      partnerKind: account.partnerKind ?? null
     });
     if (account.role === 'POSTING' && this.session.can('account.update')) this.form.enable();
     else this.form.disable();

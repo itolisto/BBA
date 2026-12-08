@@ -3,9 +3,11 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { AccountResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { JrnApi } from '@bba/api/jrn';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -17,15 +19,18 @@ import {
   FieldComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  SelectComponent,
+  type SelectOption,
   SpinnerComponent,
   ToastService,
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { type DimensionOptions, NO_DIMENSIONS, loadDimensionOptions } from '@bba/widgets';
 import { type DraftLine, type RequiredDimension, summarize } from './entry-math';
+import { type PartnerKind, loadPartnerOptions, parsePartner } from './partner-options';
 
 type Accounts =
   | { state: 'loading' }
@@ -36,7 +41,13 @@ type Accounts =
 interface AccountRule {
   readonly requires: readonly RequiredDimension[];
   readonly defaults: Readonly<Partial<Record<RequiredDimension, string>>>;
+  /** The kind of partner a manual line on the account names (BR-COA-008, BR-JRN-017), or null. */
+  readonly partnerKind: PartnerKind | null;
 }
+
+/** The manual entry's classes (UC-JRN-001, slice 12e): diario, ajuste, apertura. */
+const CLASSES = ['DI', 'AJ', 'AP'] as const;
+type EntryClass = (typeof CLASSES)[number];
 
 const PAGE_SIZE = 200;
 const MIN_ROWS = 2;
@@ -69,7 +80,7 @@ function ruleOf(account: AccountResponse): AccountRule {
   if (account.defaultCostCenter?.active) defaults.costCenterId = account.defaultCostCenter.id;
   if (account.defaultBusinessLine?.active) defaults.businessLineId = account.defaultBusinessLine.id;
   if (account.defaultProject?.active) defaults.projectId = account.defaultProject.id;
-  return { requires, defaults };
+  return { requires, defaults, partnerKind: account.partnerKind ?? null };
 }
 
 /**
@@ -90,6 +101,7 @@ function ruleOf(account: AccountResponse): AccountRule {
     BannerComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    SelectComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -101,9 +113,12 @@ export class EntryPage implements OnInit {
   private readonly dimensionsApi = inject(DimApi);
   protected readonly session = inject(SessionStore);
   private readonly journal = inject(JrnApi);
+  private readonly suppliersApi = inject(SupApi);
+  private readonly customersApi = inject(CliApi);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
 
   protected readonly accounts = signal<Accounts>({ state: 'loading' });
   protected readonly date = new FormControl(todayInGuatemala(), { nonNullable: true });
@@ -111,20 +126,31 @@ export class EntryPage implements OnInit {
   protected readonly reference = new FormControl('', { nonNullable: true });
   /** The entry's branch, sent on each line (the prototype's "Sucursal / Agencia", once per entry). */
   protected readonly branch = new FormControl<string | null>(null);
+  /** The entry's class (BR-NUM-001: DI, AJ or AP; RV is the reversal's alone). */
+  protected readonly entryClass = new FormControl<string | null>('DI');
+  /** The entry's partner, `KIND:id` (BR-JRN-017: one per entry, copied to its lines, informative only). */
+  protected readonly partner = new FormControl<string | null>(null);
   protected readonly rows = new FormArray<Row>([]);
   protected readonly form = new FormGroup({
     date: this.date,
     concept: this.concept,
     reference: this.reference,
     branch: this.branch,
+    entryClass: this.entryClass,
+    partner: this.partner,
     rows: this.rows
   });
+  protected readonly classOptions = signal<SelectOption[]>([]);
+  /** The customers and suppliers the person may read, for the partner picker (by code, name or NIT). */
+  protected readonly partnerOptions = signal<ComboOption[]>([]);
+  protected readonly canPickPartner = computed(() => this.session.can('supplier.read') || this.session.can('customer.read'));
   protected readonly posting = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
   protected readonly posted = signal<{ id: string; number: string } | null>(null);
   private readonly key = new IdempotencyKey();
 
   private readonly changes = toSignal(this.rows.valueChanges.pipe(startWith(null)));
+  private readonly partnerChanges = toSignal(this.partner.valueChanges.pipe(startWith(null)));
   private readonly dateChanges = toSignal(this.date.valueChanges.pipe(startWith(this.date.value)), { initialValue: this.date.value });
 
   protected readonly summary = computed(() => {
@@ -133,6 +159,28 @@ export class EntryPage implements OnInit {
     const rules = this.rules();
     return summarize(lines, /^\d{4}-\d{2}-\d{2}$/.test(this.dateChanges()) && !this.date.errors, (id) => rules.get(id)?.requires ?? []);
   });
+
+  /**
+   * BR-JRN-017 (UC-JRN-001 E19, E20): the kinds of partner the lines' accounts ask for, and what is wrong with the partner chosen:
+   * none chosen while a line asks for one, or one of another kind than a line asks for. The API checks it again.
+   */
+  protected readonly partnerProblem = computed<'required' | 'kind' | null>(() => {
+    this.changes();
+    this.partnerChanges();
+    const rules = this.rules();
+    const kinds = new Set(
+      this.rows.controls
+        .map((row) => row.controls.accountId.value)
+        .map((id) => (id ? (rules.get(id)?.partnerKind ?? null) : null))
+        .filter((kind): kind is PartnerKind => kind !== null)
+    );
+    if (kinds.size === 0) return null;
+    const chosen = parsePartner(this.partner.value)?.kind;
+    if (!chosen) return 'required';
+    return [...kinds].every((kind) => kind === chosen) ? null : 'kind';
+  });
+
+  protected readonly canPost = computed(() => this.summary().canPost && this.partnerProblem() === null);
 
   /** The three pickers of each line, in the order of the prototype's columns (L9016). */
   protected readonly lineDimensions = [
@@ -148,10 +196,12 @@ export class EntryPage implements OnInit {
   constructor() {
     this.addRow();
     this.addRow();
+    this.classOptions.set(CLASSES.map((value) => ({ value, label: this.translate.instant(`ledger.entryType.${value}`) as string })));
   }
 
   ngOnInit(): void {
     void this.loadAccounts();
+    void this.loadPartners();
     // Dropping the failure when the user changes anything: it described the entry as it was.
     this.rows.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.failure.set(null));
   }
@@ -177,6 +227,15 @@ export class EntryPage implements OnInit {
     } catch (error) {
       this.accounts.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  /** The partner picker's choices (BR-JRN-017): the suppliers and customers the person may read. */
+  private async loadPartners(): Promise<void> {
+    this.partnerOptions.set(
+      await loadPartnerOptions(this.session, this.suppliersApi, this.customersApi, (kind) =>
+        this.translate.instant(`ledger.partnerKind.${kind}`)
+      )
+    );
   }
 
   protected addRow(): void {
@@ -226,7 +285,7 @@ export class EntryPage implements OnInit {
   }
 
   protected async post(): Promise<void> {
-    if (this.posting() || !this.summary().canPost) return;
+    if (this.posting() || !this.canPost()) return;
     this.posting.set(true);
     this.failure.set(null);
     const concept = this.concept.value.trim();
@@ -237,6 +296,8 @@ export class EntryPage implements OnInit {
           { header: { 'Idempotency-Key': this.key.current() } },
           {
             date: this.date.value,
+            type: (this.entryClass.value ?? 'DI') as EntryClass,
+            partner: this.partnerRef(),
             concept: concept === '' ? null : concept,
             reference: reference === '' ? null : reference,
             lines: this.rows.controls
@@ -273,6 +334,10 @@ export class EntryPage implements OnInit {
     }
   }
 
+  private partnerRef(): { kind: PartnerKind; id: string } | null {
+    return parsePartner(this.partner.value);
+  }
+
   /** "Nueva partida": a clean form and a new key. */
   protected another(): void {
     this.posted.set(null);
@@ -281,6 +346,8 @@ export class EntryPage implements OnInit {
     this.addRow();
     this.concept.reset('');
     this.reference.reset('');
+    this.entryClass.reset('DI');
+    this.partner.reset(null);
     this.key.renew();
   }
 

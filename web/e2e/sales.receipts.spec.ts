@@ -412,7 +412,7 @@ test.describe('UC-SAL-010 Void a receipt', () => {
       await expect(finance.getByText(`Se anuló el cobro ${receipt.number}.`)).toBeVisible();
       await expect(finance.getByTestId('receipt-status')).toHaveText('Anulado');
       await expect(finance.getByTestId('voided-note')).toContainText('Se aplicó al cliente equivocado.');
-      await expect(finance.getByTestId('reversal-link')).toHaveText(/AJ-\d{4}-\d{6}/);
+      await expect(finance.getByTestId('reversal-link')).toHaveText(/RV-\d{4}-\d{6}/);
       await expect(finance.getByTestId('void-receipt')).toHaveCount(0);
 
       // The sale's balance is back to its total and "Anular venta" is enabled again.
@@ -594,7 +594,7 @@ test.describe("UC-SAL-012 Void a returned cheque's record", () => {
       await expect(page.getByTestId('receipt-status')).toHaveText('Contabilizado');
       const voided = page.getByTestId('receipt-returns').locator('tr[data-status="ANULADA"]');
       await expect(voided.getByTestId('return-status')).toHaveText('Anulada');
-      await expect(voided.getByTestId('return-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(voided.getByTestId('return-reversal')).toHaveText(/^RV-\d{4}-\d{6}$/);
       await expect(
         page.getByTestId('receipt-applications').locator(`tr[data-sale="${sale.number}"]`).getByTestId('line-balance')
       ).toHaveText(money(sale.total - 6_000));

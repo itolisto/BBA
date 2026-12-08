@@ -143,7 +143,7 @@ test.describe('UC-TRE-008 Void a bank movement', () => {
       await expect(finance.getByText('Se anuló el movimiento.')).toBeVisible();
       await expect(finance.getByTestId('movement-status')).toHaveText('Anulado');
       await expect(finance.getByTestId('void-data')).toContainText('Se registró en la cuenta equivocada');
-      await expect(finance.getByTestId('reversal-link')).toHaveText(/^AJ-\d{4}-\d+$/);
+      await expect(finance.getByTestId('reversal-link')).toHaveText(/^RV-\d{4}-\d+$/);
       await expect(finance.getByTestId('void-movement')).toHaveCount(0);
 
       await finance.goto('/tesoreria/movimientos?estado=ANULADO');

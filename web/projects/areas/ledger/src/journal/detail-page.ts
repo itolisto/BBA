@@ -94,6 +94,15 @@ export class EntryDetailPage implements OnInit {
       { label: t('ledger.detail.concept'), value: entry.concept ?? null },
       ...(entry.origin === 'REVERSAL' ? [] : [{ label: t('ledger.detail.reference'), value: entry.reference ?? null }]),
       { label: t('ledger.detail.type'), value: t(`ledger.entryType.${entry.type}`) },
+      // BR-JRN-017 (slice 12e): the entry's partner, informative; the API sends its code and name to a reader of its kind only.
+      ...(entry.partner
+        ? [
+            {
+              label: t('ledger.detail.partner'),
+              value: `${entry.partner.name ?? entry.partner.code ?? entry.partner.id} · ${t(`ledger.partnerKind.${entry.partner.kind}`)}`
+            }
+          ]
+        : []),
       { label: t('ledger.detail.total'), value: formatMoney(entry.total) },
       { label: t('ledger.detail.lineCount'), value: String(entry.lineCount) },
       { label: t('ledger.detail.postedAt'), value: formatInstant(entry.createdAt) },
@@ -221,9 +230,17 @@ export class EntryDetailPage implements OnInit {
         confirmLabel: 'ledger.detail.void',
         icon: 'block',
         reason: { label: 'ledger.detail.reason', maxLength: REASON_LENGTH },
+        // UC-JRN-004 A3 (ADR-0021): a manual entry's reversal may be dated later, in an open period; by default the entry's own date.
+        date: {
+          label: 'ledger.detail.reversalDate',
+          initial: entry.date,
+          min: entry.date,
+          hint: 'ledger.detail.reversalDateHint'
+        },
         // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
         errorLink: reconciledVoidLink(this.session.can('bank.read')),
-        action: (reason) => firstValueFrom(this.api.voidJournalEntry({ path: { id: entry.id } }, { reason }))
+        action: (reason, date) =>
+          firstValueFrom(this.api.voidJournalEntry({ path: { id: entry.id } }, { reason, reversalDate: date === entry.date ? null : date }))
       })
       .subscribe((done) => {
         if (done) this.toast.success('ledger.detail.voided', { number: entry.number });

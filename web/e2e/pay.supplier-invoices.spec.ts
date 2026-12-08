@@ -378,7 +378,7 @@ test.describe('UC-PAY-004 Void a supplier invoice', () => {
       await expect(finance.getByText('Se anuló la factura.')).toBeVisible();
       await expect(status(finance)).toHaveText('Anulada');
       await expect(finance.getByTestId('voided-note')).toContainText('Se registró con la serie equivocada.');
-      await expect(finance.getByTestId('reversal-link')).toHaveText(/AJ-\d{4}-\d{6}/);
+      await expect(finance.getByTestId('reversal-link')).toHaveText(/RV-\d{4}-\d{6}/);
       await expect(finance.getByTestId('invoice-balance')).toHaveText('Q 0.00');
       await expect(finance.getByTestId('void-invoice')).toHaveCount(0);
 

@@ -407,7 +407,7 @@ test.describe('UC-POS-006 Void a deposit', () => {
         treasury.getByText(`Se anuló el depósito de Q 10.00; el efectivo esperado volvió a Q ${money(sales[0].total)}.`)
       ).toBeVisible();
       await expect(row.getByTestId('deposit-status')).toHaveText('Anulado');
-      await expect(row.getByTestId('deposit-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(row.getByTestId('deposit-reversal')).toHaveText(/^RV-\d{4}-\d{6}$/);
       await expect(row.getByTestId('void-deposit')).toHaveCount(0);
       await expect(figure(treasury, 'figure-expected')).toHaveText(`Q ${money(sales[0].total)}`);
     } finally {
@@ -614,7 +614,7 @@ test.describe('UC-POS-011 Void a deposit correction', () => {
 
       await expect(page.getByText(`Se anuló la corrección; acreditado en su cuenta: Q ${money(1_000)}.`)).toBeVisible();
       await expect(correction.getByTestId('correction-status')).toHaveText('Anulada');
-      await expect(correction.getByTestId('correction-reversal')).toHaveText(/^AJ-\d{4}-\d{6}$/);
+      await expect(correction.getByTestId('correction-reversal')).toHaveText(/^RV-\d{4}-\d{6}$/);
       await expect(correction.getByTestId('void-correction')).toHaveCount(0);
       await expect(row.getByTestId('deposit-credited')).toHaveText(money(1_000));
     } finally {

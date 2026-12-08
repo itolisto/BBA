@@ -111,6 +111,8 @@ export async function postEntry(page: Page, concept: string, date = today(), ref
       date,
       concept,
       reference,
+      // Slice 12e (BR-COA-008, BR-JRN-017): the seeds flag 211010101 SUPPLIER, so the entry names the seeded active supplier.
+      partner: { kind: 'SUPPLIER', id: await seededSupplierId(page) },
       lines: [
         { accountId: suppliers.id, description: null, debit: 12500, credit: 0 },
         { accountId: cash.id, description: null, debit: 0, credit: 12500 }
@@ -120,6 +122,18 @@ export async function postEntry(page: Page, concept: string, date = today(), ref
   });
   if (!answer.ok()) throw new Error(`posting an entry answered ${answer.status()}`);
   return (await answer.json()) as EntryJson;
+}
+
+/** The seeded active supplier a manual entry on the payables account names (`db/seeds/080_demo_suppliers.sql`). */
+export const ENTRY_SUPPLIER = 'Distribuidora La Económica, S.A.';
+
+/** The id of [ENTRY_SUPPLIER], through UC-SUP-001 with the page's cookies (`supplier.read`). */
+export async function seededSupplierId(page: Page): Promise<string> {
+  const answer = await page.request.get('/api/v1/suppliers?status=ACTIVO&size=200');
+  const items = ((await answer.json()) as { items: { id: string; legalName: string }[] }).items;
+  const found = items.find((item) => item.legalName === ENTRY_SUPPLIER);
+  if (!found) throw new Error(`supplier ${ENTRY_SUPPLIER} not found`);
+  return found.id;
 }
 
 /** Voids an entry through the API; the reversal is found from `reversedBy` of the answer. */

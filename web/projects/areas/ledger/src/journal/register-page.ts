@@ -3,8 +3,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { EntrySummaryResponse } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
 import { CoaApi } from '@bba/api/coa';
 import { JrnApi } from '@bba/api/jrn';
+import { SupApi } from '@bba/api/sup';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   ButtonComponent,
@@ -28,6 +30,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
+import { loadPartnerOptions, parsePartner } from './partner-options';
 
 type Load =
   { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: EntrySummaryResponse[]; hasNext: boolean };
@@ -35,14 +38,16 @@ type Load =
 const SIZE = 50;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const SORTS = ['date', '-date', 'number', '-number'] as const;
-const TYPES = ['DI', 'AJ', 'IN', 'EG', 'TB'] as const;
+const TYPES = ['DI', 'AJ', 'AP', 'RV', 'IN', 'EG', 'TB'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACCOUNTS_PAGE = 200;
 
 /**
- * The register of journal entries (UC-JRN-002): newest first by default, filtered by date range, type, account, text and whether voided
- * entries show. Every filter, the sort and the page are in the URL (`?desde=&hasta=&tipo=AJ&cuenta=<id>&q=&anuladas=0&orden=number&pagina=2`),
- * so a view can be shared and reloaded. The account filter needs `account.read` to list the chart; without it the filter is not offered.
+ * The register of journal entries (UC-JRN-002): newest first by default, filtered by date range, type, account, partner, text and whether
+ * voided entries show. Every filter, the sort and the page are in the URL
+ * (`?desde=&hasta=&tipo=AJ&cuenta=<id>&socio=SUPPLIER:<id>&q=&anuladas=0&orden=number&pagina=2`), so a view can be shared and reloaded.
+ * The account filter needs `account.read` to list the chart; the partner filter (slice 12e, BR-JRN-017) `supplier.read` or
+ * `customer.read`; without them the filter is not offered.
  */
 @Component({
   selector: 'bba-register-page',
@@ -72,12 +77,15 @@ export class RegisterPage implements OnInit {
   readonly q = input<string | undefined>();
   readonly tipo = input<string | undefined>();
   readonly cuenta = input<string | undefined>();
+  readonly socio = input<string | undefined>();
   readonly anuladas = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
   private readonly api = inject(JrnApi);
   private readonly coa = inject(CoaApi);
+  private readonly suppliersApi = inject(SupApi);
+  private readonly customersApi = inject(CliApi);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
@@ -90,6 +98,9 @@ export class RegisterPage implements OnInit {
   protected readonly type = new FormControl<string | null>(null);
   protected readonly account = new FormControl<string | null>(null);
   protected readonly accounts = signal<ComboOption[]>([]);
+  protected readonly partner = new FormControl<string | null>(null);
+  protected readonly partners = signal<ComboOption[]>([]);
+  protected readonly canFilterPartner = this.session.can('supplier.read') || this.session.can('customer.read');
   protected readonly typeOptions: SelectOption[] = TYPES.map((value) => ({
     value,
     label: this.translate.instant(`ledger.entryType.${value}`) as string
@@ -103,8 +114,18 @@ export class RegisterPage implements OnInit {
   protected readonly year = Number(todayInGuatemala().slice(0, 4));
   protected readonly typeFilter = computed(() => ((TYPES as readonly string[]).includes(this.tipo() ?? '') ? this.tipo()! : null));
   protected readonly accountFilter = computed(() => (UUID.test(this.cuenta() ?? '') ? this.cuenta()! : null));
+  protected readonly partnerFilter = computed(() => parsePartner(this.socio()));
   protected readonly filtered = computed(
-    () => !!(this.desde() || this.hasta() || this.q() || this.anuladas() === '0' || this.typeFilter() || this.accountFilter())
+    () =>
+      !!(
+        this.desde() ||
+        this.hasta() ||
+        this.q() ||
+        this.anuladas() === '0' ||
+        this.typeFilter() ||
+        this.accountFilter() ||
+        this.partnerFilter()
+      )
   );
 
   constructor() {
@@ -116,6 +137,7 @@ export class RegisterPage implements OnInit {
       this.anuladas();
       this.typeFilter();
       this.accountFilter();
+      this.partnerFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -137,7 +159,11 @@ export class RegisterPage implements OnInit {
       // Typing in the box empties the choice (null) before another is picked: only a choice, or an emptied box, changes the list.
       if (value !== null || this.accountFilter() !== null) this.navigate({ cuenta: value, pagina: null });
     });
+    this.partner.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (value !== null || this.partnerFilter() !== null) this.navigate({ socio: value, pagina: null });
+    });
     if (this.session.can('account.read')) void this.loadAccounts();
+    if (this.canFilterPartner) void this.loadPartners();
   }
 
   /** A date reaches the URL only when it is complete and real, or when the box is emptied. */
@@ -168,6 +194,17 @@ export class RegisterPage implements OnInit {
     }
   }
 
+  /** The partner filter's choices (BR-JRN-017); the partner of the URL shows in the box once its name is known. */
+  private async loadPartners(): Promise<void> {
+    this.partners.set(
+      await loadPartnerOptions(this.session, this.suppliersApi, this.customersApi, (kind) =>
+        this.translate.instant(`ledger.partnerKind.${kind}`)
+      )
+    );
+    const chosen = this.partnerFilter();
+    this.partner.setValue(chosen ? `${chosen.kind}:${chosen.id}` : null, { emitEvent: false });
+  }
+
   protected sortBy(sort: string): void {
     this.navigate({ orden: sort === '-date' ? null : sort, pagina: null });
   }
@@ -182,7 +219,8 @@ export class RegisterPage implements OnInit {
     this.showVoided.setValue(true, { emitEvent: false });
     this.type.setValue(null, { emitEvent: false });
     this.account.setValue(null, { emitEvent: false });
-    this.navigate({ desde: null, hasta: null, q: null, anuladas: null, tipo: null, cuenta: null, pagina: null });
+    this.partner.setValue(null, { emitEvent: false });
+    this.navigate({ desde: null, hasta: null, q: null, anuladas: null, tipo: null, cuenta: null, socio: null, pagina: null });
   }
 
   protected open(id: string): void {
@@ -210,6 +248,7 @@ export class RegisterPage implements OnInit {
             ...(this.anuladas() === '0' ? { status: ['POSTED' as const] } : {}),
             ...(this.typeFilter() ? { type: [this.typeFilter() as (typeof TYPES)[number]] } : {}),
             ...(this.accountFilter() ? { accountId: this.accountFilter()! } : {}),
+            ...(this.partnerFilter() ? { partnerKind: this.partnerFilter()!.kind, partnerId: this.partnerFilter()!.id } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE

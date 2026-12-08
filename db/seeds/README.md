@@ -19,6 +19,7 @@ Files run in name order and are idempotent. They only add (or fill a column that
 | `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
 | `110_demo_customers.sql` | The consumer final of each company, and six customers of the first company in the statuses the screens show (below) |
 | `120_demo_item_catalogue.sql` | The item catalogue in both companies (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), each demo product on a family, and since stage 5 the classes' accounts and business lines of V136 (AB, SO, RE, IN; SV none), **provisional** until the accountant answers a-42 (review 4i); they close 113010101, 113020101, 113020401 and their groups to bank movements and expense lines (BR-INV-015). It sets the class of a demo product only while it has none |
+| `130_demo_account_partner_kinds.sql` | The partner kind of the partner-control accounts in both companies (slice 12e, BR-COA-008): SUPPLIER on 211010101..211010105, CUSTOMER on 112010101, 112010102, 112010104, 112010105 and 112010106 (not the card receivables 112010103 nor the provision 112010199). It sets a kind only while the account has none |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users

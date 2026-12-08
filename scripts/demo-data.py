@@ -190,8 +190,9 @@ def main():
     made = {}  # what the summary prints
 
     # ---- 1. Opening of the books, by hand (the accountant) -----------------------------------------------------------
-    def entry(date, concept, reference, lines):
-        """lines: (account code, debit, credit, extra) with amounts in cents; extra holds branch/cost centre/business line codes."""
+    def entry(date, concept, reference, lines, entry_class="DI"):
+        """lines: (account code, debit, credit, extra) with amounts in cents; extra holds branch/cost centre/business line codes.
+        entry_class: DI, AJ or AP (slice 12e, BR-NUM-001); no line names a partner-control account (BR-COA-008), so no partner."""
         body_lines = []
         for code, debit, credit, extra in lines:
             line = {"accountId": accounts[code], "debit": debit, "credit": credit}
@@ -202,7 +203,8 @@ def main():
             if extra.get("bl"):
                 line["businessLineId"] = lines_of_business[extra["bl"]]
             body_lines.append(line)
-        return contador.post("/journal-entries", {"date": date, "concept": concept, "reference": reference, "lines": body_lines})
+        return contador.post("/journal-entries", {"date": date, "type": entry_class, "concept": concept, "reference": reference,
+                                                  "lines": body_lines})
 
     # The seeded stock posted nothing to the ledger (APERTURA moves stock only), so the books open with its value.
     # Seed 090: sum of quantity x cost over the seven goods of the first company.
@@ -210,7 +212,7 @@ def main():
     opening_bank, opening_cash = money(80000), money(5000)
     entry("2026-01-02", "Saldos iniciales del ejercicio 2026", "APERTURA-2026", [
         ("111020101", opening_bank, 0, {}), ("111010101", opening_cash, 0, {}), ("113010201", opening_stock, 0, {}),
-        ("311010101", 0, opening_bank + opening_cash + opening_stock, {})])
+        ("311010101", 0, opening_bank + opening_cash + opening_stock, {})], entry_class="AP")
     print("opening entry: bank %s, cash %s, stock %s" % (q(opening_bank), q(opening_cash), q(opening_stock)))
 
     # ---- 2. Monthly summary entries, January to the month before today ---------------------------------------------

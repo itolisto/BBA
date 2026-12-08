@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { postEntry, today, voidEntry } from './support/api';
+import { ENTRY_SUPPLIER, postEntry, today, voidEntry } from './support/api';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -13,6 +13,16 @@ async function chooseAccount(page: Page, lineNumber: number, search: string, cod
   const box = line(page, lineNumber).getByRole('combobox');
   await box.fill(search);
   await page.getByRole('option').filter({ hasText: code }).click();
+}
+
+/**
+ * Names the seeded supplier as the entry's partner (slice 12e, BR-JRN-017): the seeds flag the payables account 211010101
+ * SUPPLIER (BR-COA-008), so an entry with a line on it names one.
+ */
+async function choosePartner(page: Page): Promise<void> {
+  const box = page.getByTestId('entry-partner').getByRole('combobox');
+  await box.fill('Económica');
+  await page.getByRole('option').filter({ hasText: ENTRY_SUPPLIER }).click();
 }
 
 async function openEntryForm(page: Page): Promise<void> {
@@ -32,6 +42,10 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await line(page, 1).getByLabel('Debe').fill('125');
     await line(page, 2).getByLabel('Haber').fill('125.00');
     await expect(page.getByTestId('difference')).toContainText('La partida cuadra');
+    // The payables account asks for a supplier (BR-JRN-017): the button waits for one.
+    await expect(page.getByTestId('entry-partner')).toContainText('Una cuenta de la partida exige un socio: elíjalo.');
+    await expect(page.getByRole('button', { name: 'Contabilizar' })).toBeDisabled();
+    await choosePartner(page);
     await page.getByRole('button', { name: 'Contabilizar' }).click();
 
     const banner = page.getByTestId('posted');
@@ -131,6 +145,7 @@ test.describe('UC-JRN-001 Post a manual journal entry', () => {
     await chooseAccount(page, 2, 'caja tienda', '111010101');
     await line(page, 1).getByLabel('Debe').fill('10');
     await line(page, 2).getByLabel('Haber').fill('10');
+    await choosePartner(page);
     await page.getByRole('button', { name: 'Contabilizar' }).click();
 
     await page.getByTestId('posted').getByRole('button', { name: 'Ver la partida' }).click();
@@ -170,9 +185,9 @@ test.describe('UC-JRN-002 List journal entries', () => {
       .filter({ has: page.locator(`[data-number="${original.number}"]`) })
       .or(page.locator(`tr[data-number="${original.number}"]`));
     await expect(originalRow).toContainText('Anulada');
-    // The reversal is an AJ entry of the same day. By number it lists after every DI of that day, and a persistent stack can hold
+    // The reversal is an RV entry of the same day (slice 12e). By number it lists apart from the DI entries of that day, and a persistent stack can hold
     // more than a page of entries on one day, so it is looked for by its type.
-    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=AJ`);
+    await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=RV`);
     await expect(page.locator('tr', { hasText: `Reversión de ${original.number}` })).toHaveCount(1);
     await page.goto(`/contabilidad/partidas?desde=${today()}&hasta=${today()}&tipo=DI`);
     await expect(originalRow).toContainText('Anulada');
@@ -196,11 +211,11 @@ test.describe('UC-JRN-002 filters and sort on screen', () => {
 
     // Type: only reversals, and the choice is in the URL.
     await page.getByRole('combobox', { name: 'Tipo' }).click();
-    await page.getByRole('option', { name: 'Ajuste (reversión)' }).click();
-    await expect(page).toHaveURL(/tipo=AJ/);
+    await page.getByRole('option', { name: 'Reversión' }).click();
+    await expect(page).toHaveURL(/tipo=RV/);
     await expect(page.getByRole('listbox')).toHaveCount(0);
-    await expect(rows.first()).toContainText('AJ-');
-    expect(await rows.evaluateAll((trs) => trs.every((tr) => (tr.getAttribute('data-number') ?? '').startsWith('AJ-')))).toBe(true);
+    await expect(rows.first()).toContainText('RV-');
+    expect(await rows.evaluateAll((trs) => trs.every((tr) => (tr.getAttribute('data-number') ?? '').startsWith('RV-')))).toBe(true);
     await page.getByRole('combobox', { name: 'Tipo' }).click();
     await page.getByRole('option', { name: 'Todos' }).click();
     await expect(page).not.toHaveURL(/tipo=/);

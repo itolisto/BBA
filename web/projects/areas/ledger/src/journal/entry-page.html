@@ -40,6 +40,28 @@
             [hint]="'ledger.entry.referenceHint' | translate"
             name="reference"
           />
+          <bba-select
+            class="class"
+            data-testid="entry-class"
+            [label]="'ledger.entry.class' | translate"
+            [control]="entryClass"
+            [options]="classOptions()"
+            [hint]="'ledger.entry.classHint' | translate"
+          />
+          @if (canPickPartner()) {
+            <bba-combobox
+              class="partner"
+              data-testid="entry-partner"
+              [label]="'ledger.entry.partner' | translate"
+              [control]="partner"
+              [options]="partnerOptions()"
+              [hint]="(partnerProblem() ? 'ledger.entry.partnerProblem.' + partnerProblem() : 'ledger.entry.partnerHint') | translate"
+            />
+          } @else if (partnerProblem()) {
+            <p class="partner-unavailable text-secondary" role="status" data-testid="entry-partner-unavailable">
+              {{ 'ledger.entry.partnerProblem.unavailable' | translate }}
+            </p>
+          }
           @if (session.can('dimension.read')) {
             <bba-combobox
               class="branch"
@@ -163,7 +185,7 @@
             icon="check"
             [label]="'ledger.entry.post' | translate"
             [loading]="posting()"
-            [disabled]="!summary().canPost"
+            [disabled]="!canPost()"
           />
         </div>
       </form>

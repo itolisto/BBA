@@ -67,6 +67,13 @@
     <bba-switch [label]="'ledger.card.settings.requireCostCenter' | translate" [control]="form.controls.requireCostCenter" />
     <bba-switch [label]="'ledger.card.settings.requireBusinessLine' | translate" [control]="form.controls.requireBusinessLine" />
     <bba-switch [label]="'ledger.card.settings.requireProject' | translate" [control]="form.controls.requireProject" />
+    <bba-select
+      data-testid="partnerKind"
+      [label]="'ledger.card.settings.partnerKind' | translate"
+      [control]="form.controls.partnerKind"
+      [options]="partnerKinds"
+      [emptyLabel]="'ledger.card.settings.partnerKindNone' | translate"
+    />
     @if (canReadDimensions() && posting()) {
       @for (d of defaults; track d.field) {
         <bba-select

@@ -186,7 +186,7 @@ test.describe('UC-TRE-018 Void a card settlement', () => {
       await dialog.getByRole('button', { name: 'Anular' }).click();
       await expect(finance.getByText('Se anuló la liquidación.')).toBeVisible();
       await expect(finance.getByTestId('settlement-status')).toHaveText('Anulada');
-      await expect(finance.getByTestId('reversal-link')).toHaveText(/AJ-\d{4}-\d+/);
+      await expect(finance.getByTestId('reversal-link')).toHaveText(/RV-\d{4}-\d+/);
       await expect(finance.getByTestId('settlement-match')).toHaveText('Sin conciliar');
 
       await finance.goto('/tesoreria/liquidaciones');
