@@ -81,6 +81,7 @@
       "profile": "Perfiles",
       "purchase_order": "Órdenes de compra",
       "report": "Reportes y estados financieros",
+      "budget": "Presupuestos",
       "sale": "Ventas",
       "sat": "Documentos SAT y FEL",
       "dte_import": "DTE recibidos (SAT)",
@@ -122,7 +123,8 @@
         "PAYMENT": "Pago a proveedor",
         "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
-        "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja"
+        "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
+        "BUDGET": "Versión del presupuesto anual"
       },
       "tier": {
         "any": "Cualquier monto",

@@ -37,7 +37,7 @@ Backend option 3 and web option 3. The current module table and the coding rules
 - No feature code in `kernel`, `platform` or `app`. Each table has one owning module; only the owner writes it.
 - Each module declares its own error-code enum and permission constants. A registry test compares them with the single `backend/ERROR_CODES.md` and `backend/PERMISSIONS.md`.
 - One architecture test (Konsist) checks the dependency table, the `internal` rule and the no-feature rule.
-- The prototype's two-way edges are resolved by placement: supplier balance is a payables read model in `purchasing`; fiscal notes belong to `sales`; books and statements live in `reporting`, the top, read-only module.
+- The prototype's two-way edges are resolved by placement: supplier balance is a payables read model in `purchasing`; fiscal notes belong to `sales`; books and statements live in `reporting`, the top, read-only module (amended 2026-12-08, slice 18c, the user's decision 1 on its list: `reporting` also writes its own budget tables, `budget_version` and `budget_line`, and nothing else; they feed no posting, and the module still reads the modules below it only).
 - **Persistence is JPA** with `ddl-auto: validate`, plus JdbcTemplate for report and keyset queries.
 
 **Web**

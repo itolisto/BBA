@@ -19,7 +19,8 @@ describe('plan texts (UC-APR-001)', () => {
       action: 'auth.actions.approve_unlimited',
       resource: 'auth.resources.purchase_order'
     });
-    expect(permissionParts('budget.approve')).toBeNull();
+    expect(permissionParts('budget.approve')).toEqual({ action: 'auth.actions.approve', resource: 'auth.resources.budget' });
+    expect(permissionParts('widget.approve')).toBeNull();
     expect(permissionParts('odd')).toBeNull();
   });
 

@@ -2,7 +2,7 @@
 
 ## Module Overview
 
-Management and tax reporting that is not one of the formal books and statements of `UseCase-FIN.md`. Every use case is a read. Backend module `reporting`, package `com.bbacore.reporting.rep`; web area `reporting`, menu group "Reportes": `/reportes/libro-de-compras` ("Libro de compras", UC-REP-001) and `/reportes/resultado-por-dimension` ("Resultado por dimensión", UC-REP-002; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with `?tipo=regions` or `?tipo=business-lines`); since slice 11a-2 (built 2026-11-30) `/reportes/junta-directiva` ("Junta directiva", UC-REP-005; since ADR-0024, 2026-12-08, at `/tableros/junta-directiva` in the boards' full-screen frame, the old address redirecting) and `/reportes/centro-de-control` ("Centro de control", UC-REP-006), and the home page at `/` ("Inicio", UC-REP-003 with the card "Por atender" of UC-REP-004; "Web" below). The module reads the tables of the modules below it with its own read-only SQL and writes none of them (`backend/CLAUDE.md`, "Modules": `reporting` only reads the modules below it).
+Management and tax reporting that is not one of the formal books and statements of `UseCase-FIN.md`. Every use case is a read, except the budget's (UC-REP-012..015, slice 18c), which write only this module's own two tables. Backend module `reporting`, package `com.bbacore.reporting.rep`; web area `reporting`, menu group "Reportes": `/reportes/libro-de-compras` ("Libro de compras", UC-REP-001) and `/reportes/resultado-por-dimension` ("Resultado por dimensión", UC-REP-002; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with `?tipo=regions` or `?tipo=business-lines`); since slice 11a-2 (built 2026-11-30) `/reportes/junta-directiva` ("Junta directiva", UC-REP-005; since ADR-0024, 2026-12-08, at `/tableros/junta-directiva` in the boards' full-screen frame, the old address redirecting) and `/reportes/centro-de-control` ("Centro de control", UC-REP-006), and the home page at `/` ("Inicio", UC-REP-003 with the card "Por atender" of UC-REP-004; "Web" below). The module reads the tables of the modules below it with its own read-only SQL and writes none of them (`backend/CLAUDE.md`, "Modules": `reporting` only reads the modules below it).
 
 Written 2026-11-28, slice 11a-1 (user, 2026-11-28): UC-REP-001, the purchases book, and UC-REP-002, the result by dimension. `UseCase-FIN.md`, "Common to every report", applies to both: the CSV through `Accept: text/csv`, the print layout, `report.export`, and the common error flows (`AUTH_FORBIDDEN` with `report.read`, `QUERY_PARAM_INVALID`).
 
@@ -10,11 +10,13 @@ Written 2026-11-30, slice 11a-2 (the user's approved list and decisions of 2026-
 
 Written 2026-12-01, slice 11b "charts" (the user's approval of 2026-12-01): UC-REP-007, the results month by month (`GET /api/v1/reports/monthly-results`, `report.read`; BR-REP-011), and the charts of five built screens: the card "Ventas y resultado por mes" on "Inicio" (UC-REP-003) and on "Junta directiva" (UC-REP-005) from UC-REP-007, the years and the regions of the board (UC-REP-005), the result by dimension (UC-REP-002), and the buckets of the two agings (UC-SAL-006, UC-PAY-005). The charts are our own SVG components of `@bba/ui`, `bba-column-chart` and `bba-bar-chart`, with no library (ADR-0008, amendment of 2026-12-01; the design system's `components.md`); what every chart does and what each page shows: "Web of slice 11b". No endpoint other than UC-REP-007 changes: each chart draws figures its page already reads.
 
+Written 2026-12-08, slice 18c "budgets" (the user's approval of the 18c list, 2026-12-08, every recommendation accepted): UC-REP-010..015, UC-REP-023 and UC-REP-024 (the list's discard and rejection, split from UC-REP-013 and UC-REP-015 because a use case has one operation), the budget of a fiscal year, an annual amount per budgetable result account with its twelve months, kept in versions another person approves and that then freeze (c-46 b, c-110 b, c-111 b; BR-REP-014..018). The first use cases of this module that write: `reporting` owns the budget's two tables and writes nothing else (decision 1; `backend/CLAUDE.md`, "Modules", and ADR-0013 amended). Their approval is the engine's subject `BUDGET`, one step (ADR-0017, amendment 7). Revised with it: UC-REP-004 (a line for the versions to approve), UC-REP-006 (the `BUDGET` rounds), UC-APR-001 (the budget's plan) and UC-COA-003's web (the account card shows the annual amount in force, read only, decision 2). Web: "Presupuestos" in "Reportes" (`/reportes/presupuestos`, `budget.read`), after "Junta directiva", and the version's page (`/reportes/presupuestos/{id}`). Slice 18d compares it with the books.
+
 **Why `reporting` serves the purchases book.** The precedent is the sales book. UC-SAL-005 is written in `UseCase-SAL.md`, but `reporting` serves it: it reads the `sale` table directly (`reporting.fin.SalesBook`), and its api tests live there. The inventory book (UC-INV-007) works the same way. The purchases book follows them. It reads `supplier_invoice` and `supplier_invoice_line` directly; the supplier's NIT and name are the invoice's copies (D3), so it does not read `supplier`. It needs no `purchasing.api` (the edge `reporting` → `purchasing` is in the module table; reads only). Its id is UC-REP-001 because this slice opens the module's file. The sales book keeps UC-SAL-005: ids are never moved.
 
 Not written yet, with where each belongs:
 
-- Deferred by the user (2026-11-28, again 2026-11-30 and 2026-12-01), with no slice yet: a budget series on the charts (no budget model; the monthly chart of slice 11b shows the books only), sparklines on the tiles of "Inicio", and the payroll's coverage bars (UC-PRL, UC-BIL, not started; the prototype's `btBillingPanel` L8564 is static); the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001); budgets, and with them the board's budget tile and its semáforo (there is no budget model; the semáforo exists only in the superseded `renderBoard` L2646-2647); profitability by customer ("Rentabilidad por Cliente", the prototype's is static bars of `RB_CLIENTS`, a sketch); a comparison of years before 2026 (no data before 2026-01-01: the board compares the years the company has opened from 2026, UC-REP-005).
+- Deferred by the user (2026-11-28, again 2026-11-30 and 2026-12-01), with no slice yet: sparklines on the tiles of "Inicio", and the payroll's coverage bars (UC-PRL, UC-BIL, not started; the prototype's `btBillingPanel` L8564 is static); the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001); the board's budget tile and its semáforo, and the budget series on the charts (slice 18d, the budget against the actual; the budget itself is UC-REP-010..015 since slice 18c; the semáforo exists only in the superseded `renderBoard` L2646-2647); profitability by customer ("Rentabilidad por Cliente", the prototype's is static bars of `RB_CLIENTS`, a sketch); a comparison of years before 2026 (no data before 2026-01-01: the board compares the years the company has opened from 2026, UC-REP-005).
 - The balance sheet and the changes in equity by dimension (the rest of the review's P8): deferred again by the user (2026-11-30), with no slice. Balance-sheet lines rarely carry a dimension, so such a statement would be mostly "Sin asignar"; it waits for the accountant's answer to question 11a-2-B. UC-REP-002 answers the result by dimension.
 - The thresholds of the key figures as company settings (BR-REP-007): later, with the company profile; fixed for every company until then (user, 2026-11-30).
 - A notice of low stock (an email or a message): later, with no slice. The count of products low at a branch is a line of "Por atender" (UC-REP-004, BR-INV-004).
@@ -24,7 +26,7 @@ Not written yet, with where each belongs:
 
 ## Entities
 
-Read only. No table of this module.
+Read only, except the budget's two tables (slice 18c, below: "Slice 18c: the budget"). The books and reports read:
 
 | Table | Owner | Used for |
 |---|---|---|
@@ -142,12 +144,46 @@ Still no table of this module. UC-REP-007 reads what the key figures read (slice
 
 UC-REP-007 reads one snapshot (`REPEATABLE READ`, read only), so its months and its totals agree.
 
+### Slice 18c: the budget
+
+Owner: **`reporting`**, package `reporting.rep` (decision 1 of the 18c list, user 2026-12-08). Its first tables and its first migration (`rep_`). Both are under RLS with `tenant_id` on every row, and every cross-row foreign key carries `tenant_id` (`db/CLAUDE.md`, "Tenancy").
+
+| Table | Owner | Used for |
+|---|---|---|
+| `budget_version` (new) | reporting | A year's numbered version: `fiscal_year`, `number` (unique per tenant and year), `status` (`BORRADOR`, `EN_APROBACION`, `APROBADA`, `REEMPLAZADA`, `DESCARTADA`), `based_on_id` (the version in force it copied, `null` when there was none), `reason` (required when `based_on_id` is set: a check keyed on the copy, not on the number, since a year's version 1 may be discarded), `current_round_id` (`approval_round`), `created_by`, `created_at`, `discarded_by`, `discarded_at`, `superseded_at`, the standard columns and `version` (`If-Match`). Never deleted. A version's `approvedAt` in the answers is its current round's closing time |
+| `budget_line` (new) | reporting | `(tenant_id, version_id, account_id)` primary key; `annual` and `m01`..`m12` (`bigint` cents, each ≥ 0, `annual` > 0) with the check `annual = m01 + … + m12` (BR-REP-014). Twelve columns, not a child table of months: a row check holds the sum, where a child table would need a deferred trigger. Written with its draft and replaced whole (no standard columns of its own: the version carries who changed it and when) |
+| `account` | ledger | A line's account: code, name, status, budgetable flag, role (posting) and family, through `ledger.api.Accounts` for a new line's check, and read with the lines for UC-REP-011 |
+| `accounting_period` | ledger | The closed months of a modification (BR-REP-018) |
+| `approval_round`, `approval_step` | approval | A version's rounds, through `approval.api.Approvals` |
+
+**Indexes:**
+- `budget_version_year_number_uq (tenant_id, fiscal_year, number)`: the year's list (UC-REP-010, sorted by number) and the next number.
+- `budget_version_open_uq (tenant_id, fiscal_year) WHERE status IN ('BORRADOR', 'EN_APROBACION')`: one version in the works per year (BR-REP-015).
+- `budget_version_in_force_uq (tenant_id, fiscal_year) WHERE status = 'APROBADA'`: one version in force per year; also the read of the version in force.
+- `budget_version_based_on_idx (tenant_id, based_on_id)`, `budget_version_round_idx (tenant_id, current_round_id)`: their foreign keys.
+- `budget_line` primary key: a version's lines, and one account's line in a version (UC-REP-010's `accountId`, 18d's reads); `budget_line_account_idx (tenant_id, account_id)`: its foreign key to `account`.
+
+**Guards** (database; each broken as the owner role: TC-REP-013-07 the line guard, the unique indexes, the reason check and the discard; TC-REP-015-06 the status tied to the round):
+- `budget_version_guard`, the transitions (BR-REP-015, BR-REP-016): inserted only `BORRADOR`; `BORRADOR → EN_APROBACION` names an `OPEN` `BUDGET` round of the version submitted by its creator; `EN_APROBACION → APROBADA` needs that round `APPROVED`, and `EN_APROBACION → BORRADOR` needs it `REJECTED`; `BORRADOR → DESCARTADA` by the creator or a holder of `budget.approve` (`discarded_by`); `APROBADA → REEMPLAZADA` only when a newer version of the year is `APROBADA` at commit (a deferred check); every other change of status, year, number, `based_on_id`, reason or creator refused.
+- `budget_line_guard`: no insert, update or delete unless the version is `BORRADOR`; the account a `POSTING` account of families 4, 5 and 6. Whether the account is active and budgetable is the application's check, on new lines only (a copy keeps its lines, BR-REP-014).
+
+**Lock order:** the version (`FOR NO KEY UPDATE`, `If-Match`), then its round (ADR-0017, "Lock order"); on an approval, then the year's version in force. The approval sets the version in force `REEMPLAZADA` before the new one `APROBADA`, since `budget_version_in_force_uq` is a partial unique index and cannot be deferred.
+
+**Audit:** `budget_version.create`, `.update`, `.discard`, `.submit`, `.approve`, `.reject`, each with the version's year and number; a CSV of a version writes `report.export`.
+
+**Counts:** none stored. `lineCount` on UC-REP-010's items is a `COUNT` over a version's lines by the primary key: a year has a few versions of at most a few hundred lines (`db/CLAUDE.md`, "Counters", rule 5). The approval line of UC-REP-004 and the subject of UC-REP-006 count open rounds as the other subjects do.
+
+**Volume:** a version holds at most one line per budgetable result account (V41 has 364 posting accounts, about half of them in families 4 to 6), so a version's lines and the year's list are read whole by their indexes; no plan is measured for 18c. 18d's reads (a year's version in force and its original, by their unique indexes, and their lines by the primary key) are measured with 18d.
+
 ## Actors
 
 | Actor | Description |
 |---|---|
 | Books reader | A user whose profile grants `report.read`: `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` (`PERMISSIONS.md`), the holders of the sales book (UC-SAL-005) |
 | Signed-in user | Any user of the company (`@AuthenticatedOnly`): the home page, "Inicio ejecutivo" since ADR-0024 (UC-REP-003), and the work waiting for them, "Por atender" (UC-REP-004), each part by the permission behind it (BR-REP-008) |
+| Budget reader | A user whose profile grants `budget.read`: `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` (slice 18c) |
+| Budget preparer | A holder of `budget.prepare` (`ADMIN`, `CONTADOR`): creates a version, writes its draft and submits it; only the draft's creator acts on it (BR-REP-016) |
+| Budget approver | A holder of `budget.approve` (`ADMIN`, `FIN_GER`): approves or rejects a version they did not submit (BR-APR-002), and may discard another person's draft |
 
 ## Prototype parity
 
@@ -324,6 +360,24 @@ The five dashboards below come from the prototype-scout inventory of 2026-11-30 
 | Payables aging: six cards in `apView` L3792, five in `detailView` L5786 (current, 1-30, 31-60, 61-90, +90), no chart | UC-PAY-005 | same tiles (its own parity table); deliberate: a column per bucket in order, from the answer's `totals` (user, 2026-12-01) |
 | Receivables `VISTAS.cartera` L1933: no buckets, no chart | UC-SAL-006 | deliberate: the buckets were added with 7b-2 (its parity table); a column per bucket in order, from `totals`, as the payables (user, 2026-12-01) |
 
+**Presupuestos (slice 18c)**: V231 (`docs/prototype3/ASTRA_V231.html`), from the 18c list's parity notes (2026-12-08; lines read there). The V136 rows above that deferred budgets are answered here.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| `ENT.budgets` rows {year, month, accounts as a pattern such as `'4*'`, region, agency, branch, costCenter, amount}, demo data (L10574-10576, L11649) | UC-REP-012..013, BR-REP-014 | deliberate: one amount per posting account and fiscal year with its twelve months, no pattern and no dimension (c-46 b) |
+| The account card `openPlan41` (L20445; a44 L20358-20360): "Cuenta presupuestable", "Presupuesto anual {año}", "la distribución mensual se gestiona en Presupuestos", saved on the card with no permission check, approval or version (`a44SaveAccount` L20298) | UC-COA-004 (the flag), UC-COA-003's web (the amount), UC-REP-010 | same flag; deliberate: the amount read only on the card with a link to "Presupuestos", changed only through a version another person approves (c-111 b over c-110 b's capture on the card, decision 2) |
+| The form "Nueva línea presupuestaria" (`budgetAdd` L10675: pattern, branch, cost centre) behind `VISTAS.presupuestos` L10673, reassigned at L11905 and L12298 (not live) | UC-REP-013 | deliberate: the version's grid, "Agregar cuenta" with the allowed accounts (c-46 b) |
+| No approval and no versions anywhere in V231 | UC-REP-014, UC-REP-015, BR-REP-015..017 | deliberate: versions approved by another person, frozen, the original beside the version in force (c-111 b) |
+| "Presupuesto y Ejecución" (`bbafBudget` L12109, wins at L12298; absent from the last menu `MENU22` L14399) and the board's budget tile (L28904-28906) | none | deferred: slice 18d (the budget against the actual, c-112 b) |
+
+## Web of slice 18c
+
+Designed 2026-12-08 (the 18c list, "Design"), area `reporting`:
+
+- **"Presupuestos"** (`/reportes/presupuestos?anio=`, `budget.read`) in `reporting.menu.ts` after "Junta directiva". The year's page lists its versions (UC-REP-010): number, status tag, "Basada en", reason, who and when, lines. Its actions: "Nuevo presupuesto" (no version in force) and "Modificar presupuesto" (one in force, with the reason in its dialog), for `budget.prepare`, while the year has no version in the works and is the current or the next one. `?estado=EN_APROBACION` (the link of UC-REP-004's line) opens the current or the next year, whichever has a version in approval.
+- **The version's page** (`/reportes/presupuestos/{id}`, UC-REP-011): the grid of the accounts by section (code · name), "Anual", "Ene" … "Dic"; "Repartir en partes iguales" per line; "Agregar cuenta" with the account picker filtered to the budgetable active posting accounts of families 4, 5 and 6; in a modification the closed months' cells read only (`closedMonths`, BR-REP-018); "Guardar", "Enviar a aprobación", "Descartar"; "Aprobar" and "Rechazar" (with a reason), shown disabled with the reason for the version's submitter (BR-APR-002); the original's column when it differs; the rounds as `bba-stepper`; CSV and print.
+- **The account card** (`ledger` area, UC-COA-003's web, decision 2): "Presupuesto anual {año}: Q… (versión n)", "Original: Q…" when it differs, and "Ver en Presupuestos"; "Sin presupuesto aprobado" when the year has none. Read through `@bba/api` (UC-REP-010 with `accountId`), hidden without `budget.read`; areas never import each other (`web/CLAUDE.md`, "Imports go").
+
 ## Web of slice 11a-2
 
 Designed 2026-11-30; built 2026-11-30 with the slice's web stage (`add-screen`): as written, with the departures named in "Implementation Status".
@@ -379,6 +433,19 @@ Two questions for ASTRA's accountant. They are written here and are not yet on t
 | UC-REP-007 | Results month by month ("Resultados mensuales") | `GET /api/v1/reports/monthly-results` | `report.read` | BR-REP-011, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-APR-005 |
 | UC-REP-020 | Margins per family ("Márgenes por familia") | `GET /api/v1/reports/family-margins` | `report.read` and `stock_cost.read` | BR-REP-025, BR-SAL-015, BR-JRN-014, BR-APR-005 |
 | UC-REP-021 | ABC profitability ("Rentabilidad ABC") | `GET /api/v1/reports/abc-profitability` | `report.read` and `stock_cost.read` | BR-REP-026, BR-SAL-015, BR-JRN-014, BR-INV-015, BR-APR-005 |
+
+### Budget Use Cases (slice 18c)
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-REP-010 | A year's budget versions, and the amount in force of one account | `GET /api/v1/budget-versions?year=&accountId=` | `budget.read` | BR-REP-015, BR-REP-017, BR-APR-005 |
+| UC-REP-011 | See a budget version (lines, months, original, rounds; CSV, print) | `GET /api/v1/budget-versions/{id}` | `budget.read` | BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005 |
+| UC-REP-012 | Create a budget version | `POST /api/v1/budget-versions` | `budget.prepare` (`Idempotency-Key`) | BR-REP-015, BR-REP-016, BR-REP-014, BR-APR-005 |
+| UC-REP-013 | Change a draft's lines | `PUT /api/v1/budget-versions/{id}/lines` | `budget.prepare` (the draft's creator) | BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005 |
+| UC-REP-014 | Submit a budget version for approval | `POST /api/v1/budget-versions/{id}/submit` | `budget.prepare` (the draft's creator) | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-REP-015 | Approve a budget version | `POST /api/v1/budget-versions/{id}/approve` | `budget.approve` | BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-REP-023 | Discard a budget draft | `POST /api/v1/budget-versions/{id}/discard` | `budget.prepare` (the draft's creator) or `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-005 |
+| UC-REP-024 | Reject a budget version | `POST /api/v1/budget-versions/{id}/reject` | `budget.approve` | BR-REP-015, BR-REP-016, BR-APR-001, BR-APR-002, BR-APR-005 |
 
 ### Signed-in user Use Cases
 
@@ -817,6 +884,7 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 | `PURCHASE_ORDER_REVISION` | `purchase_order.read`, and `purchase_order.review` or `purchase_order.approve` (slice 12c, user 2026-12-07) | Pending revisions of approved orders (UC-PUR-011, BR-PUR-010) whose next step the person may take: the step by R3's table as the revision's own review and authorisation apply it (UC-PUR-012, UC-PUR-013), with `purchase_order.review` for the review, `purchase_order.approve` for the authorisation and, at level 3, `purchase_order.approve_unlimited` too (BR-PUR-001); never the proposer, nor the reviewer at the authorisation (BR-APR-002, BR-PUR-002). One line for both steps, as the one list shows them. From `purchasing.api.PurchaseOrderApprovals.revisions` | Every pending revision | `/compras/ordenes?bandeja=revisiones` (UC-PUR-001's `revision=PENDIENTE`) |
 | `SUPPLIER_INVOICE_AUTHORIZATION` | `supplier_invoice.approve` and `supplier_invoice.read` (slice 12c, user 2026-12-07) | Supplier invoices `PENDIENTE_AUTORIZACION` (BR-PAY-021) the person did not record (BR-PAY-022), whose open round does not bar them (BR-APR-002: whoever compared it again submitted that round, UC-PAY-015) and whose order has no pending revision (UC-PAY-012 E9, BR-PUR-010). Known overcount: an invoice whose differences an approved revision changed still counts, though its authorisation is refused (`PAY_DIFFERENCES_CHANGED`) until the accountant compares it again (UC-PAY-014); no stored mark tells it apart, so the count would have to repeat the comparison (`docs/backlog.md`, B-002). A rejected difference (`DIFERENCIA_RECHAZADA`) waits for a revision or a discard, not for this person, and is not on the line (its own line: `docs/backlog.md`, B-001). From `purchasing.api.WaitingSupplierInvoices.toAuthorize` | Every invoice `PENDIENTE_AUTORIZACION` | `/compras/facturas?estado=PENDIENTE_AUTORIZACION` |
 | `PAYMENT_APPROVAL` | `payment.approve` and `payment.read` | Open `PAYMENT` rounds (payments `PENDIENTE_APROBACION`) the person did not prepare | As above | `/compras/pagos?estado=PENDIENTE_APROBACION` |
+| `BUDGET_APPROVAL` | `budget.approve` and `budget.read` (slice 18c, designed 2026-12-08) | Open `BUDGET` rounds (versions `EN_APROBACION`, BR-REP-015) the person did not submit (BR-APR-002, BR-REP-016: the submitter is the version's creator) | Every open `BUDGET` round | `/reportes/presupuestos?estado=EN_APROBACION` (the page opens the current or the next year, whichever has a version in approval; UC-REP-010) |
 | `STOCK_TRANSFER_APPROVAL` | `stock_transfer.approve` and `stock_transfer.read` | Open `STOCK_TRANSFER` rounds (transfers `PENDIENTE`) the person did not request | As above | `/inventario/traslados?estado=PENDIENTE` |
 | `FIXED_ASSET_MOVEMENT_APPROVAL` | `fixed_asset.move` and `fixed_asset.read` (slice 19b, BR-AST-016) | Open `FIXED_ASSET_MOVEMENT` rounds (movements `PENDIENTE`: transfers and write-offs) the person did not request | Every waiting movement | `/activos-fijos/movimientos?estado=PENDIENTE` |
 | `CASH_CLOSE_REVIEW` | `cash.read` and `cash.operate` | Sessions `EN_REVISION` whose cashier is not the person and that the person did not count (`closed_by`; BR-POS-007) | Every session in review | `/ventas/caja/sesiones?estado=EN_REVISION` |
@@ -839,7 +907,7 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004
+**Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-REP-016, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004
 
 **Prototype:** none (no pending-work item on any screen; checked again for the two lines of slice 12c, 2026-12-07: V136's "Inicio", `homeExecutive` L6016-6038, counts neither invoices waiting for an authorisation nor revised orders). The Panel's "Alertas de stock" (`alertasStock` L1296-1303) is its nearest element (parity table "Panel de Control").
 
@@ -851,7 +919,7 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 | 2 | System | Validates that the request has no parameter |
 | 3 | System | In one read-only transaction (one snapshot), for each line of "The lines" whose permissions the session holds, counts it ("Entities", the queries). An approval line counts the open rounds at its step and, among them, those the session's user may take (no `SUBMIT` or `EDIT` step of theirs; for `APPROVE` after a validation, no `VALIDATE` step of theirs; for a purchase order of level 3, the unlimited code; for a waiting supplier invoice, not its recorder and not while its order's revision is pending). A line the session may not act on is left out |
 | 4 | System | Answers `200` with the lines in the order of the table, zero counts included |
-| 5 | Web | Shows the page "Por atender" (a user with no permission at all also gets the warning) with each line whose count is above 0: its text ("Proveedores por revisar", "Proveedores por aprobar", "Clientes por revisar", "Clientes por aprobar", "Órdenes de compra por revisar", "Órdenes de compra por autorizar", "Revisiones de órdenes por aprobar", "Facturas de proveedor por autorizar", "Pagos por aprobar", "Traslados por autorizar", "Cierres de caja por revisar", "Ventas pendientes de certificar", "Ventas rechazadas por el certificador (últimos 30 días)", "Anulaciones de venta pendientes", "Filas de DTE recibidos con alerta", "Productos bajo el mínimo"), its count and its link. A DTE line links each batch (up to 5) by its import date. With every count at 0, or no line: "Nada por atender." |
+| 5 | Web | Shows the page "Por atender" (a user with no permission at all also gets the warning) with each line whose count is above 0: its text ("Proveedores por revisar", "Proveedores por aprobar", "Clientes por revisar", "Clientes por aprobar", "Órdenes de compra por revisar", "Órdenes de compra por autorizar", "Revisiones de órdenes por aprobar", "Facturas de proveedor por autorizar", "Pagos por aprobar", "Presupuestos por aprobar", "Traslados por autorizar", "Cierres de caja por revisar", "Ventas pendientes de certificar", "Ventas rechazadas por el certificador (últimos 30 días)", "Anulaciones de venta pendientes", "Filas de DTE recibidos con alerta", "Productos bajo el mínimo"), its count and its link. A DTE line links each batch (up to 5) by its import date. With every count at 0, or no line: "Nada por atender." |
 
 #### Error Flows
 
@@ -867,7 +935,7 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 
 `GET /api/v1/reports/pending`: `@AuthenticatedOnly`, synchronous, read-only.
 
-- **Parameters:** none. **Not paginated:** at most 18 lines (16 before slice 13a). **Sort:** fixed, the order of "The lines". No `If-Match`, no `Idempotency-Key`.
+- **Parameters:** none. **Not paginated:** at most 19 lines (18 before slice 18c, 16 before slice 13a). **Sort:** fixed, the order of "The lines". No `If-Match`, no `Idempotency-Key`.
 - **Line:** `{ kind, count, waiting, since, batches }`. `waiting` is set on the approval lines and `CASH_CLOSE_REVIEW`, else `null`. `since` (a date) is set on `SALE_FEL_REJECTED` (the first day of its 30 days) and on `DTE_ALERTS` (the first day of its 90 days), else `null`. `batches` is set on `DTE_ALERTS`: `[{ id, importedAt, dateFrom, dateTo, alerts }]`, else `null`. The web builds each link from `kind` and these fields; the API sends no route and no text.
 - **Counts:** `COUNT`, justified (`db/CLAUDE.md`, "Counters", rule 2): per person (segregation and permissions decide what counts), over bounded sets ("Entities", "Counts"), read when the home page opens.
 
@@ -1022,7 +1090,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AU
 | Cierres de caja (`cashReviews`) | `cash.read` | `count` of sessions `EN_REVISION`, `oldest` close date | `cash_session` |
 | Conciliación bancaria (`bankStatements`) | `bank.read` | `open`: statements `ABIERTO`; `openBefore`: those of a month before the current one | `bank_statement` |
 | DTE recibidos (`dteBatches`) | `dte_import.read` and `supplier_invoice.read` | `batches` with alerts and `alerts`, their rows with an alert, among the batches imported in the last 90 days (user, 2026-11-30), and `since`, the window's first day; the screen links the import list (UC-INT-001) for the older batches | `integrations.api.ReceivedDteAlerts` |
-| Aprobaciones (`approvalRounds`) | per subject: `supplier.read`, `customer.read`, `purchase_order.read`, `payment.read`, `stock_transfer.read` | For each subject the person may read, `{ subject, open, oldestOpenedAt }` over its open rounds; a subject the person may not read is left out of the list | `approval_round` |
+| Aprobaciones (`approvalRounds`) | per subject: `supplier.read`, `customer.read`, `purchase_order.read`, `payment.read`, `stock_transfer.read`, and since slice 18c (designed 2026-12-08) `budget.read` for `BUDGET` | For each subject the person may read, `{ subject, open, oldestOpenedAt }` over its open rounds; a subject the person may not read is left out of the list | `approval_round` |
 
 A count here is the company's: it is not cut by segregation of duties. The work a person may act on is UC-REP-004.
 
@@ -1035,7 +1103,7 @@ A count here is the company's: it is not cut by segregation of duties. The work 
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-APR-005
+**Rules:** BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-REP-015, BR-APR-005
 
 **Prototype:** `controlCenter` L5350-5365. Deliberate differences: the parity table "Centro de Control".
 
@@ -1083,7 +1151,8 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AU
                       { "subject": "CUSTOMER", "open": 0, "oldestOpenedAt": null },
                       { "subject": "PURCHASE_ORDER", "open": 1, "oldestOpenedAt": "2026-11-30T14:20:00Z" },
                       { "subject": "PAYMENT", "open": 0, "oldestOpenedAt": null },
-                      { "subject": "STOCK_TRANSFER", "open": 0, "oldestOpenedAt": null } ] }
+                      { "subject": "STOCK_TRANSFER", "open": 0, "oldestOpenedAt": null },
+                      { "subject": "BUDGET", "open": 1, "oldestOpenedAt": "2026-11-30T16:00:00Z" } ] }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
@@ -1387,6 +1456,551 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 | TC-REP-021-03 | Faults and the CSV | none | `groupBy=MARCA`; no `groupBy`; a user without `stock_cost.read`; `Accept: text/csv` | `400`; `400`; `403`; the file headed "SIN NOTAS DE CRÉDITO", one `report.export` | | api |
 | TC-REP-021-04 | The workbench's reports on screen | A cash sale of the first demo company's snack this month (voided at the end); its administrator | "Márgenes por familia", then "Rentabilidad ABC" by family, then the break-even sheet | The snack's family with its net sales; the ABC table with its totals and "Sin notas de crédito"; the sheet opens | BR-REP-025, BR-REP-026 | e2e |
 
+---
+
+### UC-REP-010: A year's budget versions, and the amount in force of one account
+
+**Goal:** Whoever reads the budget sees the versions of a fiscal year with their states, which one is in force and which is the original, and, for one account, its amount in force.
+
+**Description:** The page "Presupuestos" (`/reportes/presupuestos?anio=`) and the account card (UC-COA-003's web, decision 2 of the 18c list) read it. The year's versions are a handful (one in the works and one in force at a time, BR-REP-015), so the list is not paged. With `accountId` the answer adds that account's amount in force and its original annual amount (BR-REP-017).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget reader |
+| Trigger | Opens "Presupuestos", changes the year, or opens an account's card |
+
+**Preconditions:** Permission `budget.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-015, BR-REP-017, BR-APR-005
+
+**Prototype:** V231's account card "Presupuesto anual {año}" (`openPlan41` L20445, a44 L20358-20360); no list of versions anywhere (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/budget-versions?year=2026` (the card adds `accountId`) |
+| 2 | System | Validates the parameters: `year` four digits (default the current fiscal year, BR-FIN-007, `America/Guatemala`), `accountId` a UUID, `sort` from the whitelist |
+| 3 | System | In one read-only transaction reads the tenant's versions of the year (`budget_version_year_number_uq`), the version in force (`status = 'APROBADA'`) and the original (the lowest `number` among `APROBADA` and `REEMPLAZADA`, BR-REP-017); with `accountId`, that account's line in the version in force and in the original (the primary key of `budget_line`) |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the list: "Versión", status tag, "Basada en", "Motivo", "Creada por", "Fecha", "Cuentas"; the header says "Vigente: versión n" and "Original: versión m" when they differ, or "Sin presupuesto" when the year has none approved. "Nuevo presupuesto" (no version in force) or "Modificar presupuesto" (one in force), for `budget.prepare`, while the year has no version in the works and is the current or the next one |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `budget.read`.
+
+**E2: Invalid parameters** [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`: an unknown parameter, a year that does not parse, an `accountId` that is not a UUID answers `400` with `params.param`; an unknown sort field `400 SORT_FIELD_INVALID`.
+
+#### Alternative Flows
+
+**A1: No version** (at Step 3): `items` `[]`, `inForce` and `original` `null`; the page says "Sin presupuesto para {año}" with "Nuevo presupuesto" when allowed.
+
+**A2: An account with no line** (at Step 3): `account.inForce` carries the version in force's number with `annual` 0 and twelve zeros; the card says "Sin presupuesto para esta cuenta en la versión n". With no version in force, `account.inForce` is `null` and the card says "Sin presupuesto aprobado". An `accountId` of no account of the company is answered as an account with no line (never another company's figures).
+
+**A3: The original differs** (at Step 3): when the original is not the version in force, `account.original` carries its annual amount, and the card shows "Original: Q…" beside it.
+
+#### API Endpoint
+
+`GET /api/v1/budget-versions`: synchronous, read-only. **Parameters:** `year` (default the current fiscal year), `accountId` (optional), `sort` (whitelist `number`; default `-number`, newest version first; the number is unique per year, so no tie). **Not paginated:** a year's versions are few (bounded by BR-REP-015's states; each is a deliberate act). No `If-Match`, no `Idempotency-Key`.
+
+**Sample Response** `200`
+
+```json
+{ "year": 2026,
+  "inForce": { "id": "0193…", "number": 2, "approvedAt": "2026-03-02T16:10:00Z" },
+  "original": { "id": "0193…", "number": 1 },
+  "items": [
+    { "id": "0193…", "number": 3, "status": "EN_APROBACION", "basedOn": { "id": "0193…", "number": 2 }, "reason": "Ajuste por nueva sucursal",
+      "createdBy": { "id": "0193…", "name": "Contador Demo" }, "createdAt": "2026-06-01T15:00:00Z", "lineCount": 142, "version": 3 },
+    { "id": "0193…", "number": 2, "status": "APROBADA", "basedOn": { "id": "0193…", "number": 1 }, "reason": "Reasignación de gastos",
+      "createdBy": { "id": "0193…", "name": "Contador Demo" }, "createdAt": "2026-02-20T15:00:00Z", "lineCount": 140, "version": 4 },
+    { "id": "0193…", "number": 1, "status": "REEMPLAZADA", "basedOn": null, "reason": null,
+      "createdBy": { "id": "0193…", "name": "Contador Demo" }, "createdAt": "2025-11-10T15:00:00Z", "lineCount": 138, "version": 5 } ],
+  "account": null }
+```
+
+With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2, "annual": 12000000, "months": [1000000, …] }, "original": { "versionNumber": 1, "annual": 11000000 } }` (`original` `null` when it is the version in force or there is none).
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-010-01 | The year's versions | Version 1 approved, version 2 approved (1 replaced), version 3 in approval, version 4 of the next year in draft | `GET ?year=2026` | `200`, versions 3, 2, 1 | `inForce` 2, `original` 1; `basedOn` and `reason` as stored; the next year's draft absent | api |
+| TC-REP-010-02 | One account's amount | As above; account A in versions 1 and 2, account B only in 2, account C in none | `GET ?year=2026&accountId=A`, `B`, `C`, an unknown id | A: version 2's amount and months, `original.annual` version 1's; B: `original.annual` 0; C and the unknown id: `inForce.annual` 0, `original` 0 | A year with no version approved: `account.inForce` `null` | api |
+| TC-REP-010-03 | Sort, parameters, permission | | `?sort=number`; `?sort=status`; `?year=x`; `?foo=1`; a user without `budget.read` | Ascending by number; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` ×2; `403` | | api |
+| TC-REP-010-04 | Tenant isolation | Versions in tenants A and B | `GET` as a user of B; `accountId` of A's account | B's versions only; A's account answers no figure | | api |
+
+---
+
+### UC-REP-011: See a budget version
+
+**Goal:** Whoever reads the budget sees one version: its lines with their twelve months, the original beside it, and its approval rounds; prints it or downloads it.
+
+**Description:** The version's page (`/reportes/presupuestos/{id}`). The lines are embedded, unpaged: they are bounded by the chart's budgetable posting accounts of families 4, 5 and 6 (at most a few hundred of V41's 364 accounts). Each line carries the account's section of the income statement (BR-FIN-004), by which the page groups them. When the version is not the year's original, each line carries the original's amounts too (BR-REP-017). The rounds come from `approval.api.Approvals`. `closedMonths` lists the months of the year whose period is closed, so the page locks those cells of a modification (BR-REP-018).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget reader |
+| Trigger | Opens a version from the year's list, or from a link |
+
+**Preconditions:** Permission `budget.read`.
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005
+
+**Prototype:** none (V231 has no version; parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/budget-versions/{id}` |
+| 2 | System | In one read-only transaction reads the version, its lines with their accounts (code, name, status, budgetable flag, section), the year's original and its lines when it is another version, its rounds, and the year's closed periods |
+| 3 | System | Answers `200` with the version and its `ETag` |
+| 4 | Web | Shows the header (year, number, status tag, "Basada en versión n", reason, who and when), the grid by section ("Cuenta" code · name, "Anual", "Ene" … "Dic", and "Original" when it differs), each section's totals, and the rounds as `bba-stepper`. A draft's creator with `budget.prepare` edits the grid (UC-REP-013); "Aprobar" and "Rechazar" show for `budget.approve` on a version in approval, disabled with the reason ("Usted envió esta versión") for its submitter (BR-APR-002) |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `budget.read`.
+
+**E2: Not found** [api] `RESOURCE_NOT_FOUND`: `404` for an unknown id or another company's (ADR-0004).
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 3) [api]: with `Accept: text/csv`, one row per line: "Sección", "Código", "Cuenta", "Anual", the twelve months, and "Original anual" when the version is not the original (`UseCase-FIN.md`, "Common to every report"); writes `report.export` with the version's id.
+
+**A2: Print** (at Step 4): the books' print layout, "Presupuesto {año} · versión n" and its status, the original's column when it differs.
+
+#### API Endpoint
+
+`GET /api/v1/budget-versions/{id}`: synchronous, read-only; `ETag` with the version. Lines in a fixed order: the section's order of BR-FIN-004 (net sales, cost of sales, operating expenses, other income, financial items), then the account's code.
+
+**Sample Response** `200`
+
+```json
+{ "id": "0193…", "year": 2026, "number": 2, "status": "APROBADA", "basedOn": { "id": "0193…", "number": 1 }, "reason": "Reasignación de gastos",
+  "createdBy": { "id": "0193…", "name": "Contador Demo" }, "createdAt": "2026-02-20T15:00:00Z", "approvedAt": "2026-03-02T16:10:00Z",
+  "original": { "id": "0193…", "number": 1 }, "closedMonths": [1, 2],
+  "lines": [
+    { "account": { "id": "0193…", "code": "411010101", "name": "Ventas locales", "status": "ACTIVE", "budgetable": true, "section": "NET_SALES" },
+      "annual": 12000000, "months": [1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000],
+      "original": { "annual": 11000000, "months": [916666, …, 916674] } } ],
+  "rounds": [ { "id": "0193…", "number": 1, "status": "APPROVED", "stepCount": 1, "submittedBy": "0193…", "closedBy": "0193…", "closedAt": "2026-03-02T16:10:00Z", "reason": null } ],
+  "version": 4 }
+```
+
+A line's `original` is `null` on the original itself, and `{ "annual": 0, "months": [0, …] }` for an account the original did not carry.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-011-01 | A version with its original | Versions 1 and 2 approved; 2 adds an account and changes another | `GET` version 2 | `200` | Lines by section, then code; each `original` as version 1 carries it, the new account's zeros; the rounds; `closedMonths` the closed periods of the year | api |
+| TC-REP-011-02 | The original itself; a rejected round | Version 1 in force; a draft rejected once and resubmitted | `GET` each | Version 1: every `original` `null`, `original` `null`; the draft: two rounds, the first `REJECTED` with its reason | | api |
+| TC-REP-011-03 | CSV | Version 2 | `Accept: text/csv` | A file of the lines | Byte order mark; amounts as decimal text; one `report.export` audit event naming the version | api |
+| TC-REP-011-04 | Tenant isolation and permission | A version in tenant A | `GET` A's id as a user of B; as a user of A without `budget.read` | `404`; `403` | | api |
+
+---
+
+### UC-REP-012: Create a budget version
+
+**Goal:** The accountant starts a year's budget, or a modification of the budget in force.
+
+**Description:** Creates a draft for a fiscal year (BR-REP-015). While the year has no version in force, the draft starts empty. While it has one, the draft is a modification: it copies every line of the version in force as it stands (accounts no longer budgetable or active included: a copy keeps its lines, BR-REP-014), names it (`basedOn`), and needs a reason. The number is the next of the year. A year has at most one version in the works.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget preparer |
+| Trigger | "Nuevo presupuesto" or "Modificar presupuesto" on the year's page; types the reason for a modification |
+
+**Preconditions:** Permission `budget.prepare`.
+
+**Postconditions (Success):** A `budget_version` `BORRADOR` with the next number of the year, created by the caller, its lines copied when it is a modification; an `audit_event` `budget_version.create` with the year, the number, `basedOn` and the line count.
+
+**Rules:** BR-REP-015, BR-REP-016, BR-REP-014, BR-APR-005
+
+**Prototype:** none (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Nuevo presupuesto" (or "Modificar presupuesto", types the reason) and confirms |
+| 2 | Web | Sends `POST /api/v1/budget-versions` with `Idempotency-Key` and `{ year, reason }` |
+| 3 | System | Validates the body; checks the year is the current fiscal year or the next (`America/Guatemala`) |
+| 4 | System | Locks the year's version in force `FOR SHARE` if there is one; checks the year has no version `BORRADOR` or `EN_APROBACION` |
+| 5 | System | In one transaction: inserts the version with the next number of the year, `based_on_id` the version in force (or `null`), the reason; copies its lines; inserts the `audit_event` |
+| 6 | System | Answers `201` with the version as UC-REP-011 shows it, `Location` and `ETag` |
+| 7 | Web | Opens the version's page |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `budget.prepare`.
+
+**E2: A version in the works** (at Step 4) `REP_BUDGET_VERSION_OPEN` (BR-REP-015): `409` with `params.versionId`, the draft or the version in approval; nothing is written. Two creations at once: the second meets `budget_version_open_uq` (or the number's unique index) and answers the same code.
+
+**E3: Not the current or the next year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`.
+
+**E4: Reason missing** (at Step 3) [api] `VALIDATION_FAILED` (BR-REP-015): a modification with no `reason`, or a reason under 5 or over 200 characters: `400` with `fieldErrors` `reason` `REQUIRED`, `TOO_SHORT` or `TOO_LONG`. An unknown field or a `year` that is not an integer: `VALIDATION_FAILED` with `UNKNOWN_FIELD` or `INVALID_FORMAT`.
+
+#### Alternative Flows
+
+**A1: The modification** (at Step 5): the copy keeps each line's annual amount and months; the reason is stored. A reason sent for a first version (no version in force) is stored too.
+
+**A2: Replay** (at Step 2) [api]: the same `Idempotency-Key` with the same body answers the stored `201`; with another body `422 IDEMPOTENCY_KEY_REUSED`; without the header `400 VALIDATION_FAILED` naming it (`API_CONVENTIONS.md`, section on idempotency).
+
+#### API Endpoint
+
+`POST /api/v1/budget-versions`: synchronous. **`Idempotency-Key` required.** Body `{ "year": 2026, "reason": "Ajuste por nueva sucursal" }` (`reason` optional for a first version). `201` with the version (UC-REP-011's shape), `Location`, `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_VERSION_OPEN` (409), `REP_BUDGET_YEAR_INVALID` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-012-01 | Prepare and submit on screen | The demo company; `contador@` (budget.prepare); the next year has no version | "Presupuestos", next year, "Nuevo presupuesto"; "Agregar cuenta" with an income and an expense account, an annual amount each; "Repartir en partes iguales"; "Guardar"; "Enviar a aprobación" | The draft is saved with twelve equal parts (December the rest), then "En aprobación" with its round | In `finally` the version is rejected by `finanzas@` and discarded by `contador@`, so the year is free again | e2e |
+| TC-REP-012-02 | A first version starts empty | No version of the year | `POST { year }` | `201`, number 1, `BORRADOR`, no line, `basedOn` `null` | `audit_event` `budget_version.create`; `ETag` | api |
+| TC-REP-012-03 | A modification copies the version in force | Version 1 approved with 3 lines, one of them on an account made inactive and not budgetable since | `POST { year, reason }`; without `reason` | `201`, number 2, the 3 lines as version 1's, `basedOn` 1; `400 VALIDATION_FAILED` `reason` `REQUIRED` | The inactive account's line is copied (BR-REP-014) | api |
+| TC-REP-012-04 | One version in the works | A draft of the year; a version in approval of the next year | `POST` for each year; two `POST` at once for a free year | `409 REP_BUDGET_VERSION_OPEN` with `versionId` ×2; of the two at once one `201` and one `409` | | api |
+| TC-REP-012-05 | The year | Today in 2026 | `year` 2025, 2028; 2027 | `422 REP_BUDGET_YEAR_INVALID` ×2; `201` | | api |
+| TC-REP-012-06 | Idempotency, permission, tenant | | Replay; another body with the same key; no key; a user without `budget.prepare`; tenant B creates the year tenant A has in the works | Stored `201`; `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED`; `403`; `201` in B | A's draft never blocks B | api |
+
+---
+
+### UC-REP-013: Change a draft's lines
+
+**Goal:** The draft's creator writes the year's figures, account by account and month by month.
+
+**Description:** `PUT …/lines` replaces the draft's whole set of lines, so the grid is saved at once. A line sent with its annual amount only gets twelve equal parts (BR-REP-014). A line on an account not in the draft before (a new line) is checked: a posting account, budgetable, active, of families 4, 5 or 6; a line the draft already had keeps its account whatever its state since (a copy keeps its lines). In a modification, every month whose period is closed keeps the amount in force (BR-REP-018). A draft no longer wanted is discarded (UC-REP-023); a draft of a past year can only be discarded.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget preparer (the draft's creator) |
+| Trigger | "Guardar" on the version's grid |
+
+**Preconditions:** Permission `budget.prepare`; the version is `BORRADOR` and the caller created it.
+
+**Postconditions (Success):** The draft's lines are the set sent; `version` one higher; an `audit_event` `budget_version.update` with the counts of lines added, changed and removed.
+
+**Rules:** BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005
+
+**Prototype:** V231's "Cuenta presupuestable" and "Presupuesto anual" on the account card, saved there with no check (`a44SaveAccount` L20298); the form "Nueva línea presupuestaria" (`budgetAdd` L10675) not live (parity table).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Adds accounts ("Agregar cuenta", the picker filtered to the allowed accounts), types annual amounts, spreads them ("Repartir en partes iguales") or types months, clicks "Guardar" |
+| 2 | Web | Sends `PUT /api/v1/budget-versions/{id}/lines` with `If-Match` and `{ lines: [{ accountId, annual, months? }] }` |
+| 3 | System | Validates the body: each `accountId` once, `annual` an integer above 0, `months` absent or twelve integers of 0 or more |
+| 4 | System | Locks the version `FOR NO KEY UPDATE` where the id and the version match; checks it is `BORRADOR`, the caller is its creator, and its year the current or the next one |
+| 5 | System | Fills the months of a line sent without them (January to November the floor of annual ÷ 12, December the rest); checks each line's months add up to its annual; checks each new line's account (`ledger.api.Accounts`); for a modification, reads the year's closed periods and the version in force's lines and checks each closed month |
+| 6 | System | In one transaction: deletes the lines not sent, updates the changed ones, inserts the new ones; raises the version; inserts the `audit_event` |
+| 7 | System | Answers `200` with the version (UC-REP-011's shape) and its new `ETag` |
+| 8 | Web | Shows "Se guardó el presupuesto." |
+
+#### Error Flows
+
+**E1: Not the creator** (at Step 4) `REP_BUDGET_NOT_DRAFT_CREATOR` (BR-REP-016): `403`; nothing changes. Without `budget.prepare`: `403 AUTH_FORBIDDEN`.
+
+**E2: Not a draft** (at Step 4) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
+
+**E3: A past year's draft** (at Step 4) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`; the draft can only be discarded (UC-REP-023).
+
+**E4: An account the budget may not carry** (at Step 5) `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` (BR-REP-014, BR-COA-004): a new line's account is a grouping account (`NOT_POSTING`), not budgetable (`NOT_BUDGETABLE`), inactive (`INACTIVE`) or outside families 4, 5 and 6 (`FAMILY`): `422` with `params.accountId` and `params.reason`, the first such line in the body's order. An `accountId` of no account of the company: `400 VALIDATION_FAILED` with `lines[n].accountId` `REFERENCE_NOT_FOUND`.
+
+**E5: The months do not add up** (at Step 5) `REP_BUDGET_MONTHS_MISMATCH` (BR-REP-014): `422` with `params.accountId`, `params.annual` and `params.sum` (cents), the first such line.
+
+**E6: Invalid amounts** (at Step 3) [api] `VALIDATION_FAILED` (BR-REP-014): an annual of 0 or less, a month below 0, `months` not of twelve, an account twice: `400` with the field codes (`lines[n].annual` `OUT_OF_RANGE`, `lines[n].months` `INVALID_FORMAT` (not twelve) or `lines[n].months[m]` `OUT_OF_RANGE`, `lines[n].accountId` `NOT_UNIQUE`); more than 1 000 lines, `lines` `OUT_OF_RANGE`.
+
+**E7: A closed month changed** (at Step 5) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): in a modification, a line's month whose period is closed differs from the amount in force (0 for an account the version in force does not carry), or a line removed carried a month above 0 there: `422` with `params.accountId` and `params.month`, the first such month.
+
+**E8: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412` with `params.current`; `428`; `404`.
+
+#### Alternative Flows
+
+**A1: Equal parts** (at Step 5): a line sent with `annual` 1 200 001 cents and no `months` stores eleven months of 100 000 and December 100 001. The web's "Repartir en partes iguales" sends no `months` for that line.
+
+**A2: An empty set** (at Step 6): `lines: []` removes every line; the draft cannot be submitted until it has one (UC-REP-014 E5).
+
+#### API Endpoint
+
+`PUT /api/v1/budget-versions/{id}/lines`: synchronous. **`If-Match` required**; no `Idempotency-Key` (a replacement: repeating it gives the same set). Body `{ "lines": [ { "accountId": "0193…", "annual": 12000000 }, { "accountId": "0193…", "annual": 600000, "months": [50000, …] } ] }`, at most 1 000 lines. `200` with the version and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_NOT_DRAFT_CREATOR` (403), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` (422), `REP_BUDGET_MONTHS_MISMATCH` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-013-01 | The months' sum refused on screen | `contador@`'s draft of the next year with one line | Types a month so the twelve no longer add up to the annual; "Guardar" | The grid marks the line and says the months sum Q… against the annual Q…; nothing is saved | The draft is discarded in `finally` | e2e |
+| TC-REP-013-02 | Save the whole set | A draft with lines on A and B | `PUT` with B changed, C new (annual only), A left out | `200` | A gone, B changed, C with equal parts and December the rest; `version` +1; `audit_event` `budget_version.update` with 1 added, 1 changed, 1 removed | api |
+| TC-REP-013-03 | Accounts refused | Accounts: a group, a posting account not budgetable, an inactive one, a budgetable asset account | A new line on each | `422 REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` with `NOT_POSTING`, `NOT_BUDGETABLE`, `INACTIVE`, `FAMILY` | A copied line on an account made inactive since saves (BR-REP-014) | api |
+| TC-REP-013-04 | Amounts | | Months adding to annual − 1; annual 0; a month −1; eleven months; an account twice | `422 REP_BUDGET_MONTHS_MISMATCH` with `annual`, `sum`; `400 VALIDATION_FAILED` ×4 with their field codes | | api |
+| TC-REP-013-05 | Who changes, and when | A draft of U; a version in approval; a draft of a past year (created by a fixture) | `PUT` as V (`budget.prepare`); on the version in approval; on the past draft | `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `409 REP_BUDGET_STATUS_INVALID`; `422 REP_BUDGET_YEAR_INVALID` | | api |
+| TC-REP-013-06 | Closed months kept (BR-REP-018) | Version 1 in force; January and February closed; a modification | `PUT` changing B's March; changing B's February; adding D with 100 in January; removing E that carries January | `200`; `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 2; `month` 1; `month` 1 | | api |
+| TC-REP-013-08 | Concurrency and tenant | | A stale `If-Match`; none; another company's id | `412`; `428`; `404` | | api |
+| TC-REP-013-07 | The database's guards as the owner role (no round needed) | Versions in each state | As `bba_owner`: a line inserted, updated or deleted on a version not `BORRADOR`; a line on a group, on an asset account; months not adding up; an annual of 0; a version inserted other than `BORRADOR`; a change of its year, number, `based_on_id`, reason or creator; `DESCARTADA` by a user neither its creator nor a holder of `budget.approve`, or from a status other than `BORRADOR`; two drafts of one year; two versions in force; a reason missing on a copy | Each refused | Every write UC-REP-012, UC-REP-013 and UC-REP-023 make passes | api |
+
+---
+
+### UC-REP-014: Submit a budget version for approval
+
+**Goal:** The draft's creator sends the year's figures to be approved by another person.
+
+**Description:** Moves a draft from `BORRADOR` to `EN_APROBACION` and opens its approval round with the creator as submitter (`Approvals.submit`, subject `BUDGET`, one step: ADR-0017, amendment 7). A rejected version, back in draft, is submitted again in a new round. Once submitted its lines never change (BR-REP-015).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget preparer (the draft's creator) |
+| Trigger | "Enviar a aprobación" on the draft's page, confirms |
+
+**Preconditions:** Permission `budget.prepare`; the version is `BORRADOR` and the caller created it.
+
+**Postconditions (Success):** Status `EN_APROBACION`; `current_round_id` names a new round, `OPEN`, `step_count` 1, with the `SUBMIT` step by the creator; `version` one higher; an `audit_event` `budget_version.submit` with the year, the number and the round's number.
+
+**Rules:** BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005
+
+**Prototype:** none (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Enviar a aprobación"; the confirmation says who approves (`budget.approve`, never the submitter) and that the lines then freeze; confirms |
+| 2 | Web | Sends `POST /api/v1/budget-versions/{id}/submit` with `If-Match` |
+| 3 | System | Locks the version where the id and the version match; checks it is `BORRADOR`, the caller is its creator, its year the current or the next one, and it has a line |
+| 4 | System | For a modification, checks the closed months again (BR-REP-018) |
+| 5 | System | In one transaction: opens the round (`Approvals.submit`; the database sets its count, 1); sets `EN_APROBACION` and `current_round_id`; inserts the `audit_event` |
+| 6 | System | Answers `200` with the version and its new `ETag` |
+| 7 | Web | Shows "Se envió el presupuesto a aprobación." |
+
+#### Error Flows
+
+**E1: Not the creator** (at Step 3) `REP_BUDGET_NOT_DRAFT_CREATOR` (BR-REP-016): `403`. Without `budget.prepare`: `403 AUTH_FORBIDDEN` (BR-APR-005).
+
+**E2: Not a draft** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
+
+**E3: A past year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`.
+
+**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): a period closed since the draft was saved and the draft differs there: `422` with `params.accountId`, `params.month`; the creator corrects the draft.
+
+**E5: No line** (at Step 3) `REP_BUDGET_EMPTY` (BR-REP-015): `422`.
+
+**E6: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`; `428`; `404`.
+
+#### Alternative Flows
+
+**A1: The database ties the status to the round** (at Step 5) [api]: whoever writes it, `budget_version_guard` lets `EN_APROBACION` name only an `OPEN` `BUDGET` round of the version submitted by its creator (TC-REP-015-06).
+
+#### API Endpoint
+
+`POST /api/v1/budget-versions/{id}/submit`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (guarded by the version: a second call finds it `EN_APROBACION` and answers `409`). `200` with the version and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_NOT_DRAFT_CREATOR` (403), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `REP_BUDGET_EMPTY` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-014-01 | Submit | U's draft with lines | `POST …/submit` as U | `200 EN_APROBACION` | Round 1 `OPEN`, `stepCount` 1, submitted by U; `audit_event` `budget_version.submit`; a `PUT …/lines` now answers `409` | api |
+| TC-REP-014-02 | Refusals | U's empty draft; U's draft of a past year; a version in approval | As V; as U on each | `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `422 REP_BUDGET_EMPTY`; `422 REP_BUDGET_YEAR_INVALID`; `409` | | api |
+| TC-REP-014-03 | A month closed after the save (BR-REP-018) | A modification saved with March changed; March then closed | `POST …/submit` | `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 3 | | api |
+| TC-REP-014-04 | Resubmission after a rejection | A version rejected (UC-REP-015) | U changes a line and submits | `200`, round 2 `OPEN`; round 1 stays `REJECTED` | | api |
+| TC-REP-014-05 | Concurrency and tenant | | A stale `If-Match`; none; another company's id | `412`; `428`; `404` | | api |
+
+---
+
+### UC-REP-015: Approve a budget version
+
+**Goal:** A person other than the preparer approves the year's figures, which then are in force.
+
+**Description:** One step after the submission (ADR-0017, amendment 7). The approval closes the round `APPROVED`, sets the version `APROBADA` and, when the year had a version in force, sets that one `REEMPLAZADA` first in the same transaction (the database checks the pair at commit; BR-REP-015). The rejection is UC-REP-024. The submitter never approves (BR-APR-002), the administrator bound like anyone.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget approver |
+| Trigger | "Aprobar" on a version in approval |
+
+**Preconditions:** Permission `budget.approve`; the version is `EN_APROBACION`; the caller did not submit its round.
+
+**Postconditions (Success):** The round `APPROVED` with the `APPROVE` step by the caller; the version `APROBADA`; the previous version in force `REEMPLAZADA` with `superseded_at`; `version` one higher on each; an `audit_event` `budget_version.approve` (with the replaced version's number).
+
+**Rules:** BR-REP-015, BR-REP-016, BR-REP-018, BR-APR-001, BR-APR-002, BR-APR-005
+
+**Prototype:** none (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar" and confirms (the confirmation names the version it replaces) |
+| 2 | Web | Sends `POST /api/v1/budget-versions/{id}/approve` with `If-Match` |
+| 3 | System | Locks the version `FOR NO KEY UPDATE` where the id and the version match, then its round (ADR-0017, "Lock order"), then the year's version in force; checks it is `EN_APROBACION` and its year the current or the next one |
+| 4 | System | For a modification, checks the closed months again (BR-REP-018) |
+| 5 | System | In one transaction: `Approvals.approve` (the engine refuses the submitter, BR-APR-002); sets the version in force `REEMPLAZADA`, then this one `APROBADA`; inserts the `audit_event` |
+| 6 | System | Answers `200` with the version and its new `ETag` |
+| 7 | Web | Shows "Se aprobó el presupuesto: es el vigente para {año}." |
+
+#### Error Flows
+
+**E1: Segregation of duties** (at Step 5) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-REP-016): the caller submitted the round: `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; nothing changes. The web shows the actions disabled for the submitter with the reason (UC-REP-011). Without `budget.approve`: `403 AUTH_FORBIDDEN` (BR-APR-005).
+
+**E2: Not in approval** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
+
+**E3: A past year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`; the approver rejects it (UC-REP-024) so the creator can discard it.
+
+**E4: A closed month changed** (at Step 4) `REP_BUDGET_PAST_MONTH_CHANGED` (BR-REP-018): a period closed since the submission and the version differs there: `422` with `params.accountId`, `params.month`; the approver rejects it (UC-REP-024) for its preparer to correct.
+
+**E5: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`; `428`; `404`.
+
+#### Alternative Flows
+
+**A1: The first version of a year** (at Step 5): no version in force; the version becomes `APROBADA`, and is the year's original (BR-REP-017).
+
+**A2: The database ties the status to the round** [api]: `budget_version_guard` lets `APROBADA` follow only an `APPROVED` round of the version, `BORRADOR` from `EN_APROBACION` only a `REJECTED` one, and `REEMPLAZADA` only when a newer version of the year is `APROBADA` at commit (TC-REP-015-06). The tie is one way, as a supplier payment's (ADR-0017, amendment 3): nothing of `reporting` sits on `approval_round`, so a round closed by direct SQL leaves its version `EN_APROBACION` until a writer of the version acts.
+
+#### API Endpoint
+
+`POST /api/v1/budget-versions/{id}/approve`: synchronous, no body. **`If-Match` required**; no `Idempotency-Key` (guarded by the version: a second call finds it `APROBADA` and answers `409`). `200` with the version and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `APR_SEGREGATION_OF_DUTIES` (422), `REP_BUDGET_STATUS_INVALID` (409), `REP_BUDGET_YEAR_INVALID` (422), `REP_BUDGET_PAST_MONTH_CHANGED` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-015-01 | Approve as another user on screen | A version in approval submitted by `contador@` (seeded demo, or prepared by the spec) | As `contador@`: the actions disabled with the reason; as `finanzas@` (budget.approve): "Aprobar", confirms | The version shows "Aprobada" and is the year's version in force | The spec prepares its own version of the next year; an approved version is never deleted, so it stays approved on the spec's stack, which no other spec reads | e2e |
+| TC-REP-015-02 | Segregation (BR-APR-002) | A version submitted by U, who also holds `budget.approve`; ADMIN U | Approve as U | `422 APR_SEGREGATION_OF_DUTIES` `role` `SUBMITTER` | | api |
+| TC-REP-015-03 | The first approval and a replacement | Version 1 in approval; then version 2 copying it | Approve 1 as A; create, change, submit 2; approve 2 as A | 1 `APROBADA`; then 1 `REEMPLAZADA`, 2 `APROBADA` | The round `APPROVED` with `stepCount` 1; `audit_event`s; UC-REP-010's `inForce` 2, `original` 1 | api |
+| TC-REP-015-04 | Refusals | A draft; a version of a past year in approval (fixture); a modification whose February closed after its submission | Approve each | `409 REP_BUDGET_STATUS_INVALID`; `422 REP_BUDGET_YEAR_INVALID`; `422 REP_BUDGET_PAST_MONTH_CHANGED` `month` 2 | The two in approval are then rejected with `200` (UC-REP-024) | api |
+| TC-REP-015-05 | Concurrency, permission and tenant | | A stale `If-Match`; none; a user without `budget.approve`; another company's id | `412`; `428`; `403`; `404` | | api |
+| TC-REP-015-06 | The status tied to the round, and the engine's `BUDGET` breaks, as the owner role (ADR-0017, amendment 7) | Versions in each state with their rounds | As `bba_owner`: a `BUDGET` round with `step_count` 2; a `VALIDATE` step on a `BUDGET` round; a `WITHDRAW` of one; a version set `EN_APROBACION` naming no round, a round not `OPEN`, another version's round, or a round another user submitted; `APROBADA` while its round is `OPEN`; `BORRADOR` from `EN_APROBACION` while the round is not `REJECTED`; `REEMPLAZADA` with no newer version of the year `APROBADA` at commit | Each refused | Every transition UC-REP-014 and UC-REP-015 make passes | api |
+
+---
+
+### UC-REP-023: Discard a budget draft
+
+**Goal:** A draft no longer wanted is let go, so the year is free for another version.
+
+**Description:** Ends a draft as `DESCARTADA`. Its creator may discard it, and so may a holder of `budget.approve`, so an absent creator's draft does not block the year (`budget_version_open_uq`; BR-REP-016). A discard decides nothing: it never approves, rejects or replaces anything, and the draft is kept, never deleted (BR-REP-015). A draft of any year may be discarded, a past year's included (its only way out). A version in approval is rejected first (UC-REP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget preparer (the draft's creator), or budget approver |
+| Trigger | "Descartar" on a draft's page, confirms |
+
+**Preconditions:** The version is `BORRADOR`; the caller is its creator with `budget.prepare`, or holds `budget.approve`.
+
+**Postconditions (Success):** Status `DESCARTADA`, `discarded_by`, `discarded_at`; `version` one higher; an `audit_event` `budget_version.discard` with the year and the number.
+
+**Rules:** BR-REP-015, BR-REP-016, BR-APR-005
+
+**Prototype:** none (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Descartar"; the confirmation says the draft is kept as discarded and frees the year; confirms |
+| 2 | Web | Sends `POST /api/v1/budget-versions/{id}/discard` with `If-Match` |
+| 3 | System | Locks the version where the id and the version match; checks it is `BORRADOR`, and that the caller is its creator holding `budget.prepare` or holds `budget.approve` |
+| 4 | System | In one transaction: sets `DESCARTADA`, `discarded_by`, `discarded_at`; inserts the `audit_event` |
+| 5 | System | Answers `200` with the version and its new `ETag` |
+| 6 | Web | Returns to the year's page: "Se descartó el borrador." |
+
+#### Error Flows
+
+**E1: Neither its creator nor an approver** (at Step 3) `REP_BUDGET_NOT_DRAFT_CREATOR` (BR-REP-016): a holder of `budget.prepare` who did not create the draft and does not hold `budget.approve`: `403`; nothing changes. Holding neither code: `403 AUTH_FORBIDDEN` with `params.permission` = `budget.prepare` (BR-APR-005). The endpoint is `@AuthenticatedOnly` and the service checks the two codes, the exception `PERMISSIONS.md` "Naming" allows when the permission depends on who acts.
+
+**E2: Not a draft** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
+
+**E3: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`; `428`; `404`.
+
+#### Alternative Flows
+
+**A1: The database checks who discards** (at Step 4) [api]: `budget_version_guard` lets `DESCARTADA` follow only `BORRADOR`, with `discarded_by` the creator or a user holding `budget.approve` (TC-REP-013-07).
+
+#### API Endpoint
+
+`POST /api/v1/budget-versions/{id}/discard`: synchronous, no body. **`If-Match` required**; no `Idempotency-Key` (guarded by the version). `200` with the version and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `REP_BUDGET_NOT_DRAFT_CREATOR` (403), `REP_BUDGET_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-023-01 | The discard | Drafts of U, one of them of a past year (fixture) | Discard as U; as V with `budget.prepare` only; as W with `budget.approve`; the past year's as U | `200 DESCARTADA`, and a new draft of the year may then be created; `403 REP_BUDGET_NOT_DRAFT_CREATOR`; `200`; `200` | `audit_event` `budget_version.discard`; `discarded_by` | api |
+| TC-REP-023-02 | Refusals | A version in approval; an approved one | Discard each; a user with neither code; a stale `If-Match`; none; another company's id | `409 REP_BUDGET_STATUS_INVALID` ×2; `403 AUTH_FORBIDDEN`; `412`; `428`; `404` | | api |
+
+---
+
+### UC-REP-024: Reject a budget version
+
+**Goal:** A person other than the preparer sends the year's figures back with a reason, for their creator to correct.
+
+**Description:** One step after the submission (ADR-0017, amendment 7), the alternative to UC-REP-015. Closes the round `REJECTED` with its reason and returns the version to `BORRADOR`; its creator corrects it (UC-REP-013) and submits it again in a new round (UC-REP-014), or discards it (UC-REP-023). The submitter never rejects (BR-APR-002). No year check: a rejection only returns a version to its creator, so a past year's version in approval can be rejected and then discarded.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Budget approver |
+| Trigger | "Rechazar" on a version in approval, types the reason, confirms |
+
+**Preconditions:** Permission `budget.approve`; the version is `EN_APROBACION`; the caller did not submit its round.
+
+**Postconditions (Success):** The round `REJECTED` with the `REJECT` step by the caller and its reason; the version `BORRADOR`; `version` one higher; an `audit_event` `budget_version.reject` with the reason.
+
+**Rules:** BR-REP-015, BR-REP-016, BR-APR-001, BR-APR-002, BR-APR-005
+
+**Prototype:** none (parity table "Presupuestos (slice 18c)").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar", types the reason, confirms |
+| 2 | Web | Sends `POST /api/v1/budget-versions/{id}/reject` with `If-Match` and `{ reason }` |
+| 3 | System | Validates the reason; locks the version `FOR NO KEY UPDATE` where the id and the version match, then its round; checks it is `EN_APROBACION` |
+| 4 | System | In one transaction: `Approvals.reject` with the reason (the engine refuses the submitter, BR-APR-002); sets `BORRADOR`; inserts the `audit_event` |
+| 5 | System | Answers `200` with the version and its new `ETag` |
+| 6 | Web | Shows the rejected round with its reason; the draft is editable again by its creator |
+
+#### Error Flows
+
+**E1: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-REP-016): the caller submitted the round: `422` with `params.step` `REJECT` and `params.role` `SUBMITTER`. Without `budget.approve`: `403 AUTH_FORBIDDEN` (BR-APR-005).
+
+**E2: Not in approval** (at Step 3) `REP_BUDGET_STATUS_INVALID` (BR-REP-015): `409` with `params.status`.
+
+**E3: No reason** (at Step 3) [api] `VALIDATION_FAILED` (BR-REP-016): no `reason`, or under 5 or over 500 characters: `400` with `fieldErrors` `reason` `REQUIRED`, `TOO_SHORT` or `TOO_LONG`.
+
+**E4: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`; `428`; `404`.
+
+#### Alternative Flows
+
+**A1: The database ties the status to the round** [api]: `budget_version_guard` lets `BORRADOR` follow `EN_APROBACION` only with the version's round `REJECTED` (TC-REP-015-06).
+
+#### API Endpoint
+
+`POST /api/v1/budget-versions/{id}/reject`: synchronous, body `{ "reason": "Revisar los gastos de personal" }`. **`If-Match` required**; no `Idempotency-Key` (guarded by the version). `200` with the version and `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `APR_SEGREGATION_OF_DUTIES` (422), `REP_BUDGET_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-024-01 | Reject and resubmit | A version in approval submitted by U | Reject as A without a reason; with one; U changes a line and resubmits | `400 VALIDATION_FAILED`; `200 BORRADOR`, round `REJECTED` with the reason; a new round `OPEN` | `audit_event` `budget_version.reject` | api |
+| TC-REP-024-02 | Refusals | A version submitted by U (also `budget.approve`); a draft | Reject as U; the draft; a user without `budget.approve`; a stale `If-Match`; another company's id | `422 APR_SEGREGATION_OF_DUTIES` `SUBMITTER`; `409`; `403`; `412`; `404` | | api |
+
 ## Implementation Status
 
 | UC | Status |
@@ -1400,20 +2014,45 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 | UC-REP-007 | Implemented (backend and web). Fix round of slice 11b (2026-12-01): step 5's tag "Preliminar" from `preliminary` (parity C5, the coordinator's decision; TC-REP-003-12, TC-REP-005-07); TC-REP-007-05 reads February at its last day, so both months come from their stored balances (parity C1); the service's own guard on a date after today answers `400 QUERY_PARAM_INVALID` like `RepQuery.asOf` (security I3). Web 2026-12-01 (slice 11b stage 2): step 5 is the card of UC-REP-003 and UC-REP-005, `bba-monthly-card` (`web/projects/areas/reporting/src/dashboards/monthly-card.ts`) through `DashboardsApi.monthly`, tested through their pages (TC-REP-003-12, TC-REP-005-07); A1's empty text through the chart's `emptyTitle`; the month cut by `asOf` is "dic*" on the axis with "*dic: hasta el 1" in the caption (stage 3, `axisLabels` of `bba-column-chart`). Backend 2026-12-01 (slice 11b: `reporting.rep.MonthlyResultsService`, `GET /api/v1/reports/monthly-results`; api tests TC-REP-007-01..09 in `rep.MonthlyResultsApiTest`; at volume 31.1 ms at a mid-December date and 33.6 ms at December 31, medians, "Entities", "Slice 11b"; "As built" under the use case). Designed 2026-12-01 (slice 11b, the user's approval of 2026-12-01; the parameter `asOf` the coordinator's call): the income statement's own computation month by month (BR-REP-011); its charts are UC-REP-003's and UC-REP-005's |
 | UC-REP-020 | Implemented: backend 2026-12-08 (T-PRICE stage 3: `sales.api.SaleLineFacts`, `JdbcSaleLineFacts`, `reporting.rep.ProductProfitService`, `ProductProfitApiTest`); web 2026-12-08 (the tab "Márgenes por familia" of "Fijación de precios", `?vista=familias`, `family-margins.ts`; the target margin and "Revisar artículos" to UC-INV-041) |
 | UC-REP-021 | Implemented: backend 2026-12-08 (T-PRICE stage 3, with UC-REP-020); web 2026-12-08 (the tab "Rentabilidad ABC", `?vista=abc`, `abc-profitability.ts`, labelled "Sin notas de crédito"); the grouping by the customer's segment waits for T-AR |
+| UC-REP-010 | Designed (2026-12-08, slice 18c) |
+| UC-REP-011 | Designed (2026-12-08, slice 18c) |
+| UC-REP-012 | Designed (2026-12-08, slice 18c) |
+| UC-REP-013 | Designed (2026-12-08, slice 18c) |
+| UC-REP-014 | Designed (2026-12-08, slice 18c) |
+| UC-REP-015 | Designed (2026-12-08, slice 18c) |
+| UC-REP-023 | Designed (2026-12-08, slice 18c; split from the list's UC-REP-013, one operation per use case) |
+| UC-REP-024 | Designed (2026-12-08, slice 18c; split from the list's UC-REP-015, one operation per use case) |
+
+Revisions designed 2026-12-08 (slice 18c), to build with it; their test cases join the use cases' tables when they are built (the two use cases are implemented, so a row now would name a test not yet written):
+
+- UC-REP-004, the line `BUDGET_APPROVAL`. TC-REP-004-12 (api), Budget versions to approve (BR-REP-016, BR-APR-002; slice 18c): given A version submitted by U, who also holds `budget.approve`; approver A; a user with `budget.read` only; another company's version in approval; `GET` as U, A and the reader; A approves; expected U: `BUDGET_APPROVAL` `count` 0, `waiting` 1; A: `count` 1; the reader: no line; after the approval A: 0 and 0; U's approval is refused `422 APR_SEGREGATION_OF_DUTIES` `SUBMITTER`.
+- UC-REP-006, the subject `BUDGET`. TC-REP-006-07 (api), The budget's open rounds (slice 18c): given A version in approval; users with and without `budget.read`; `GET` as each; expected `200`; With `budget.read`: `{ subject: "BUDGET", open: 1, oldestOpenedAt }`, its round's opening time; without it the subject is left out.
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-020, UC-REP-021 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..007, UC-REP-020, UC-REP-021 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-010..015, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..007, UC-REP-010..015, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
-| `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003) |
+| `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003); UC-REP-012, UC-REP-013, UC-REP-024 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..007, UC-REP-020, UC-REP-021 |
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006) |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..007, UC-REP-010, UC-REP-020, UC-REP-021 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
+| `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013 |
+| `REP_BUDGET_EMPTY` | 422 | UC-REP-014 |
+| `REP_BUDGET_MONTHS_MISMATCH` | 422 | UC-REP-013 |
+| `REP_BUDGET_NOT_DRAFT_CREATOR` | 403 | UC-REP-013, UC-REP-014, UC-REP-023 |
+| `REP_BUDGET_PAST_MONTH_CHANGED` | 422 | UC-REP-013, UC-REP-014, UC-REP-015 |
+| `REP_BUDGET_STATUS_INVALID` | 409 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024 |
+| `REP_BUDGET_VERSION_OPEN` | 409 | UC-REP-012 |
+| `REP_BUDGET_YEAR_INVALID` | 422 | UC-REP-012..015 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-REP-011, UC-REP-013..015, UC-REP-023, UC-REP-024 |
+| `SORT_FIELD_INVALID` | 400 | UC-REP-010 |
+| `VERSION_CONFLICT`, `VERSION_REQUIRED` | 412, 428 | UC-REP-013..015, UC-REP-023, UC-REP-024 |
+| `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | 422, 409 | UC-REP-012 |
 | `PER_DOCUMENTS_PENDING` | 409 | UC-REP-006 (TC-REP-006-02: a period whose `holds` is above 0, raised by UC-PER-003) |
 
 No new code: the books' codes serve both; the codes the changes to UC-PAY-003 and UC-INT-004 raise are theirs, with a new `params` value each (`ERROR_CODES.md`). Slice 11a-2 adds none either: its four reads refuse only a parameter (`QUERY_PARAM_INVALID`) and, for the board and the control centre, the missing `report.read`; a hidden tile, line or section is `null`, not an error (BR-REP-008). Slice 11b adds none: UC-REP-007 refuses a parameter (`QUERY_PARAM_INVALID`) and the missing `report.read`, as the board does.
@@ -1423,6 +2062,9 @@ No new code: the books' codes serve both; the codes the changes to UC-PAY-003 an
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `report.read` | UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `budget.read` | UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
+| `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
 | none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |
 
 The internal number's link to the invoice (UC-REP-001) is shown only for `supplier_invoice.read`, which every seeded profile holding `report.read` holds (`PERMISSIONS.md`, "Seeded profiles"). `report.read` itself shows suppliers' NITs, legal names and invoice numbers (the purchases book) and dimension values' codes and names (the result by dimension) to whoever holds it, even without `supplier_invoice.read`, `supplier.read` or `dimension.read` (the user, 2026-11-30, L3 of the security review of slice 11a-1; `PERMISSIONS.md`). No new permission. Audit actions written: `report.export` (`UseCase-FIN.md`, "Common to every report").

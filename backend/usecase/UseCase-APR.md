@@ -18,7 +18,7 @@ Not written yet, with where each belongs:
 
 None. The plans are declarations in code (`approval.api.ApprovalPlan`), read on each request; no table, no company setting. The steps of a round stay the database's (`approval_round_step_count_ck`, `approval_subject_steps()`; ADR-0017, amendment 2): the declarations describe them and two tests keep them equal (UC-APR-001, "Drift").
 
-**Counts:** none; seven plans (five until slice 12c added the waiting supplier invoice and an order's revision).
+**Counts:** none; eight plans (five until slice 12c added the waiting supplier invoice and an order's revision, seven until slice 18c added the budget).
 
 ## Actors
 
@@ -59,7 +59,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 **Rules:** BR-APR-005
 
-**Shows** (enforces none of them; each one's `Related` names UC-APR-001): BR-APR-001, BR-APR-002, BR-APR-007, BR-PUR-001, BR-PUR-002, BR-PAY-017, BR-CLI-001, BR-INV-005, BR-SUP-001, BR-SUP-005
+**Shows** (enforces none of them; each one's `Related` names UC-APR-001): BR-APR-001, BR-APR-002, BR-APR-007, BR-PUR-001, BR-PUR-002, BR-PAY-017, BR-CLI-001, BR-INV-005, BR-SUP-001, BR-SUP-005, BR-REP-016 (since slice 18c)
 
 **Prototype:** V136 `PLANS27` L7225-7234, `plans27` L7252 and `sod27` L7253. Differences: "Prototype parity" below.
 
@@ -69,7 +69,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 |---|---|---|
 | 1 | Auditor | Opens "Usuarios y perfiles", tab "Planes de autorización" (or the menu entry of the same name) |
 | 2 | Web | Sends `GET /api/v1/approval-plans` |
-| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `ledger` PERIOD_REOPEN (since slice 13a: one step by another holder of `period.reopen`, BR-PER-009), `partners` CUSTOMER and SUPPLIER (designed, not built: THIRD_PARTY, one step, slice T-SUP's third parties, built only once the client confirms a real case, N-8; ADR-0017 amendment 9, Proposed), `purchasing` PAYMENT, PURCHASE_ORDER, PURCHASE_ORDER_REVISION and SUPPLIER_INVOICE (the last two since slice 12c), and since slice 19b `assets` FIXED_ASSET_MOVEMENT first (one step by another holder of `fixed_asset.move`, BR-AST-016) |
+| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `ledger` PERIOD_REOPEN (since slice 13a: one step by another holder of `period.reopen`, BR-PER-009), `partners` CUSTOMER and SUPPLIER (designed, not built: THIRD_PARTY, one step, slice T-SUP's third parties, built only once the client confirms a real case, N-8; ADR-0017 amendment 9, Proposed), `purchasing` PAYMENT, PURCHASE_ORDER, PURCHASE_ORDER_REVISION and SUPPLIER_INVOICE (the last two since slice 12c), and since slice 19b `assets` FIXED_ASSET_MOVEMENT first (one step by another holder of `fixed_asset.move`, BR-AST-016), and since slice 18c `reporting` BUDGET (`BudgetApprovalPlans`, submitted with `budget.prepare`, one step `APPROVE` with `budget.approve`, the bars `SUBMITTER_NOT_APPROVE` and `SUBMITTER_NOT_REJECT`; BR-REP-016) |
 | 4 | Web | One card per plan: what it approves, who submits, and for each tier ("Hasta Q5,000.00", "De Q5,000.01 a Q25,000.00", "Más de Q25,000.00", or "Cualquier monto") its steps in order with their permissions' names |
 
 #### Error Flows
@@ -98,7 +98,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 #### API Endpoint
 
-`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (seven plans), a fixed order (module, then subject type).
+`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (eight plans since slice 18c, seven before), a fixed order (module, then subject type).
 
 **Sample Response** `200` (the purchase order's plan; the other four have one unbounded tier)
 
@@ -136,7 +136,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-APR-001-01 | Plans on screen | The seeded auditor | Opens "Planes de autorización", then "Segregación de funciones" | Nine plans (since slice 13a's merge, "Reapertura de un período contable cerrado" among them; since slice 19b "Movimiento de activo fijo: traslado o baja"); the purchase order's three tiers with Q5,000.00 and Q25,000.00; the bars and BR-APR-007's line | No "Usuarios" tab for the auditor | e2e |
-| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, eight plans in the fixed order (since slice 13a the period reopening, one step, its requester barred) | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
+| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, nine plans in the fixed order (since slice 13a the period reopening, one step, its requester barred; since slice 18c the budget's, last) | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
 | TC-APR-001-03 | A parameter, no permission | none | `?sort=module`; a user without `approval_plan.read` | `400 QUERY_PARAM_INVALID` (`params.param` `sort`); `403 AUTH_FORBIDDEN` (`params.permission`) | | api |
 | TC-APR-001-04 | Every subject type declared | The whole application | The registry of declarations; the database's subject checks | Each `SubjectType` once; each tier's step count among its `stepCounts`; every permission declared | Since slice 19b the database admits each type in `approval_round_subject_type_ck` and `approval_round_step_count_ck`, and `approval_subject_steps()` gives a single-count type its count (`assets`' `ApprovalSubjectTypesTest`) | api |
 | TC-APR-001-05 | A purchase order's tiers | A supplier, orders of Q5,000.00, Q5,000.01, Q25,000.00 and Q25,000.01 submitted | The orders' `approval_level` and their rounds' step counts | Each order falls in the tier the declaration names for its total, with that tier's number of steps | | api |
@@ -154,7 +154,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | UC | Status |
 |---|---|
-| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07); the plans of slice 12c (a waiting supplier invoice, an order's revision) and the purchase order's R3 tiers added at 12c's merge, 2026-12-07; revision 17-adj designed 2026-12-08: `inventory` also declares `STOCK_ADJUSTMENT` (`AdjustmentApprovalPlans`: one step, approve or reject with `stock_adjustment.approve`, the submitter barred), built with the posting stage |
+| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07); the plans of slice 12c (a waiting supplier invoice, an order's revision) and the purchase order's R3 tiers added at 12c's merge, 2026-12-07; revision 17-adj designed 2026-12-08: `inventory` also declares `STOCK_ADJUSTMENT` (`AdjustmentApprovalPlans`: one step, approve or reject with `stock_adjustment.approve`, the submitter barred), built with the posting stage; revision designed 2026-12-08 (slice 18c): the budget's plan, declared by `reporting` |
 
 ## Error Codes Used
 

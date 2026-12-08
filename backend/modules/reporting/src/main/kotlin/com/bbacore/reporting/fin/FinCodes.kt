@@ -21,10 +21,18 @@ internal enum class RepPermission(
     override val code: String,
 ) : PermissionCode {
     REPORT_READ(RepPermissions.REPORT_READ),
+    BUDGET_READ(RepPermissions.BUDGET_READ),
+    BUDGET_PREPARE(RepPermissions.BUDGET_PREPARE),
+    BUDGET_APPROVE(RepPermissions.BUDGET_APPROVE),
 }
 
 internal object RepPermissions {
     const val REPORT_READ = "report.read"
+
+    /** The budget, slice 18c (UC-REP-010..015, BR-REP-016). */
+    const val BUDGET_READ = "budget.read"
+    const val BUDGET_PREPARE = "budget.prepare"
+    const val BUDGET_APPROVE = "budget.approve"
 }
 
 @Component

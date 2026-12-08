@@ -36,9 +36,9 @@
 | Statement | The control settings of an account (the budgetable flag and the flags that require a cost centre, a business line or a project) can be set only on a posting account, never on a grouping account. |
 | Source | Prototype `a44SaveAccount` L11622 (alert "Configure presupuesto y dimensiones en una cuenta de movimiento."), `renderDetail41` L11656 (save disabled for groups) |
 | Status | Draft |
-| Enforced by | UC-COA-004 (E1) |
-| Related / Conflicts | BR-DIM-002 (the account's default dimensions, set only on a posting account as well), BR-JRN-003. UC-JRN-001 reads the flags: from 2026-11-17 an account that required a dimension was refused (BR-JRN-009); since 2026-11-20 a line on it must carry the dimension (BR-JRN-013). |
-| Last reviewed | 2026-11-20 |
+| Enforced by | UC-COA-004 (E1); UC-REP-013 (E4: a new budget line only on a budgetable posting account; slice 18c) |
+| Related / Conflicts | BR-DIM-002 (the account's default dimensions, set only on a posting account as well), BR-JRN-003. UC-JRN-001 reads the flags: from 2026-11-17 an account that required a dimension was refused (BR-JRN-009); since 2026-11-20 a line on it must carry the dimension (BR-JRN-013). Since slice 18c (designed 2026-12-08) the budgetable flag selects the accounts a budget may carry (BR-REP-014): switching it off leaves the lines of approved versions alone and refuses new lines on the account (`REP_BUDGET_ACCOUNT_NOT_BUDGETABLE`). |
+| Last reviewed | 2026-12-08 (slice 18c: Related) |
 
 ### BR-COA-005: Account family is the first digit
 | Field | Value |

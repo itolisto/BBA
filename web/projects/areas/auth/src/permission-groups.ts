@@ -5,6 +5,7 @@ export const RESOURCES = [
   'period',
   'numbering',
   'report',
+  'budget',
   'audit',
   'user',
   'profile',

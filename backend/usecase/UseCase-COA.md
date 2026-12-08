@@ -9,7 +9,7 @@ Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-accoun
 Not written yet, with where each belongs:
 
 - Deactivating an account, or changing its name: not in the winning prototype (the `coa22` layer that had them, `save22` and `toggle22` L9281-9283, is unreachable since L11769). A use case of its own if a company needs it.
-- Annual budget amount (needs a per-year budget model).
+- Annual budget amount: written 2026-12-08 with slice 18c. The card shows the amount in force, read only (UC-COA-003's web, A1, from UC-REP-010); a budget is changed only through a version (UC-REP-012..015).
 - A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch is not ported (decided with the design of increment 7d, 2026-11-26: a cash sale's branch is its cash session's, `UseCase-POS.md`).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
 - Locking the accounts a system role names against a change of their status: no use case changes an account's status yet.
@@ -57,7 +57,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | Card identification: code, name, type, role, currency (L11675-11678) | UC-COA-003 | same |
 | Card "Naturaleza" (L11676) | none | deferred: BR-COA-003 (Draft) |
 | "Cuenta presupuestable" (L11681) | UC-COA-004 | same |
-| "Presupuesto anual" amount (L11682) | none | deferred: budgets, by the user (2026-11-28, no slice) |
+| "Presupuesto anual" amount (L11682) | UC-COA-003 (web, A1), UC-REP-010 | deliberate (slice 18c, decision 2, user 2026-12-08): the annual amount in force, read only, with "Ver en Presupuestos"; changed only through a budget version another person approves (BR-REP-015, BR-REP-017), never on the card |
 | Section "Dimensiones y automatización": "Centro de costo predeterminado" ("Según operación"), "Dimensión / línea de negocio" ("Según operación"), "Proyecto predeterminado" ("Sin proyecto preasignado"), the note "Estos son valores predeterminados. El usuario autorizado podrá completar dimensiones específicas de cada operación.", then the subsection "Validaciones en la operación" with the three "Exigir" (L11686-11698) | UC-COA-004 | same three defaults and empty choices (since 2026-11-20); deliberate: the business line is labelled "Línea de negocio predeterminada" and the note says how the entry uses the defaults; the "Exigir" switches come first, under the existing heading, then the defaults; the selects offer active values only (the prototype lists inactive ones marked "(Inactivo)", L11600), and a default that became inactive is shown marked "(Inactivo)" |
 | "Sucursal predeterminada" ("Según usuario y documento", L11687) | none | deliberate: the branch of a line is the entry's (UC-JRN-001); a user's default branch is not ported (7d: the branch of a cash sale is its cash session's, BR-SAL-016) |
 | "Exigir centro de costo / línea de negocio / proyecto" (L11694-11698) | UC-COA-004 | same; deliberate: a line on such an account must carry the dimension (BR-JRN-013, since 2026-11-20; until then the account was refused, BR-JRN-009); the prototype reads two of the flags only for the "Auto" tag and never when posting |
@@ -87,7 +87,7 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 |---|---|---|---|---|
 | UC-COA-001 | List account families with their counts | `GET /api/v1/account-families` | `account.read` | BR-COA-005, BR-APR-005 |
 | UC-COA-002 | List the accounts of a family | `GET /api/v1/accounts` | `account.read` | BR-COA-001, BR-COA-005, BR-APR-005 |
-| UC-COA-003 | Get one account | `GET /api/v1/accounts/{id}` | `account.read` | BR-COA-001, BR-APR-005 |
+| UC-COA-003 | Get one account | `GET /api/v1/accounts/{id}` | `account.read` (the card's budget amount, A1: `budget.read`, UC-REP-010) | BR-COA-001, BR-APR-005, BR-REP-017 |
 | UC-COA-004 | Update an account's control settings | `PATCH /api/v1/accounts/{id}` | `account.update` | BR-COA-004, BR-DIM-002, BR-APR-005 |
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
 | UC-COA-006 | List the system accounts | `GET /api/v1/system-accounts` | `account.read` | BR-COA-007, BR-APR-005 |
@@ -305,7 +305,7 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-COA-001, BR-APR-005
+**Rules:** BR-COA-001, BR-APR-005, BR-REP-017 (A1)
 
 **Prototype:** `renderDetail41` L11656 ("MANTENIMIENTO DE CUENTA"). Deliberate differences: no "Naturaleza" on the card (BR-COA-003 is a draft); "Partidas registradas" is labelled "Movimientos registrados", because it counts lines; the balance and the report links only with `report.read`.
 
@@ -332,6 +332,15 @@ All five endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Answers `403`, whether or not the id exists |
+
+#### Alternative Flows
+
+**A1: The annual budget on the card** (at Step 4, web only; slice 18c, designed 2026-12-08, decision 2 of the 18c list) [e2e]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | For a posting account of families 4, 5 or 6 and a user with `budget.read`, also sends `GET /api/v1/budget-versions?accountId={id}` (UC-REP-010, the current fiscal year) through `@bba/api`; this endpoint is unchanged |
+| 2 | Web | Shows "Presupuesto anual {año}: Q… (versión n)", "Original: Q…" when the original differs, and "Ver en Presupuestos" (`/reportes/presupuestos?anio=`); "Sin presupuesto aprobado" when the year has none, "Sin presupuesto para esta cuenta en la versión n" when the version in force carries no line for it. Read only (BR-REP-017). Hidden without `budget.read` |
 
 #### API Endpoint
 
@@ -899,7 +908,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 |---|---|
 | UC-COA-001 | Implemented (backend and web) |
 | UC-COA-002 | Implemented (backend and web) |
-| UC-COA-003 | Implemented (backend and web) |
+| UC-COA-003 | Implemented (backend and web). Revision designed 2026-12-08 (slice 18c, web only): A1, the annual budget in force on the card; its e2e joins the table when built: TC-COA-003-11 (e2e), The annual budget on the card (A1; slice 18c): given The demo company's approved budget of the current year; As `contador@`, open the card of an income account the budget carries, then of a budgetable account it does not; as a user without `budget.read`; expected "Presupuesto anual {año}: Q… (versión n)" with "Ver en Presupuestos", which opens the version; "Sin presupuesto para esta cuenta en la versión n"; nothing for the third user; No field on the card edits the amount. |
 | UC-COA-004 | Implemented (backend and web); slice 12e: `partnerKind` (BR-COA-008), backend built (stage 1), web built (stage 2: "Tipo de socio requerido" on the account card) |
 | UC-COA-005 | Implemented (backend and web) |
 | UC-COA-006 | Implemented (backend and web); the sixteenth role `ASSET_WRITE_OFF` built with slice 19b stage 2 (2026-12-08); the fifteenth role `SUPPLIERS_FOREIGN` built with slice T-SUP stage 2 (2026-12-08; its label on "Cuentas del sistema" with it; TC-COA-007-16); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26); the fourteenth role `CARD_FEES` designed with increment 10a (2026-11-26; TC-TRE-015-04; migration `coa_card_fees_role`), backend built 2026-11-26 (10a stage 2, `V20261126140000__coa_card_fees_role`; TC-COA-006-02 counts fourteen; seeded on the provisional company sub-account 613010109 until the fix round of 10a, 2026-11-27, then on V41's 613010104, a-33 asking the accountant to confirm it; a database seeded before keeps 613010109 until the role is moved through UC-COA-007); its label on "Cuentas del sistema" added to the web's translations, the e2e TC-COA-006-01 counting fourteen |

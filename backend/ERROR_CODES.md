@@ -42,6 +42,7 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-AST-013, UC-AST-014 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | The person submitted, edited or validated the round, so cannot take this step | `step` (`VALIDATE`, `APPROVE`, `REJECT`), `role` (`SUBMITTER`, `EDITOR`, `VALIDATOR`) | BR-APR-002; BR-PUR-002 for `REJECT` by the `VALIDATOR` of a purchase order; BR-PAY-017 for a supplier payment's preparer | UC-SUP-005..007, UC-INV-010, UC-INV-011, UC-PUR-006..008, UC-PAY-009, UC-PAY-011, UC-CLI-005..007, UC-REP-015, UC-REP-024 |
 
 ### AUD
 
@@ -292,6 +293,21 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 | `PUR_REVISION_PENDING` | 409 | A revision of the order already waits for its approval: a second one is not proposed, and the order is not cancelled | `revision` (its number) | BR-PUR-010 | UC-PUR-009 (E6), UC-PUR-011 |
 | `PUR_REVISION_STATUS_INVALID` | 409 | The action is not allowed in the revision's status (its review, authorisation, rejection or withdrawal) | `status` | BR-PUR-010 | UC-PUR-012..015 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | The order's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PUR-007 | UC-PUR-005..007 |
+
+### REP
+
+The codes of the budget (slice 18c, the user's approved 18c list, 2026-12-08; module `reporting`, package `reporting.rep`). The books and statements raise `FIN_` codes; the dashboards none.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | A new budget line names an account the budget may not carry | `accountId`, `reason` (`NOT_POSTING`, `NOT_BUDGETABLE`, `INACTIVE`, `FAMILY`) | BR-REP-014, BR-COA-004 | UC-REP-013 |
+| `REP_BUDGET_EMPTY` | 422 | A draft with no line cannot be submitted | none | BR-REP-015 | UC-REP-014 |
+| `REP_BUDGET_MONTHS_MISMATCH` | 422 | A line's twelve months do not add up to its annual amount | `accountId`, `annual`, `sum` (cents) | BR-REP-014 | UC-REP-013 |
+| `REP_BUDGET_NOT_DRAFT_CREATOR` | 403 | Only the draft's creator changes, submits or discards it (a discard also by a holder of `budget.approve`) | none | BR-REP-016 | UC-REP-013, UC-REP-014, UC-REP-023 |
+| `REP_BUDGET_PAST_MONTH_CHANGED` | 422 | A modification changes the amount in force of a month whose period is closed | `accountId`, `month` (1..12) | BR-REP-018 | UC-REP-013, UC-REP-014, UC-REP-015 |
+| `REP_BUDGET_STATUS_INVALID` | 409 | The version's status does not allow the action | `status` | BR-REP-015 | UC-REP-013, UC-REP-014, UC-REP-015, UC-REP-023, UC-REP-024 |
+| `REP_BUDGET_VERSION_OPEN` | 409 | The year already has a version in the works (a draft or one in approval) | `versionId` | BR-REP-015 | UC-REP-012 |
+| `REP_BUDGET_YEAR_INVALID` | 422 | The year is neither the current fiscal year nor the next one | `year` | BR-REP-015 | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-015 |
 
 ### SAL
 
