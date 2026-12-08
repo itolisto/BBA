@@ -981,7 +981,7 @@ Its test case is TC-PAY-003-25, written under UC-PAY-003: the test lives in `pur
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The supplier's balance is 0 but `purchasing` holds open orders of it, read while the supplier's row is locked (`SupplierHolds.openOrders`): orders in BORRADOR, PENDIENTE_REVISION or PENDIENTE_AUTORIZACION, orders APROBADA with a pending amount above 0, orders with a pending revision, and invoices of its orders neither posted nor discarded: waiting for the authorisation of their differences (BR-PAY-021) or with their differences rejected (DIFERENCIA_RECHAZADA, BR-PAY-022), until compared again or discarded (BR-PAY-023; user decision 2026-12-08). Answers `409` with `params.orders` (how many orders) and `params.waitingInvoices` (how many such invoices); nothing changes, no `audit_event`. INACTIVO and BLOQUEADO alike |
-| 2 | Web | "El proveedor tiene {orders} órdenes de compra abiertas y {waitingInvoices} facturas por autorizar o con diferencia rechazada: no se puede inactivar ni bloquear mientras las tenga." (each part only when above 0; the web prints both parts today) |
+| 2 | Web | "El proveedor tiene {orders} órdenes de compra abiertas y {waitingInvoices} facturas por autorizar o con diferencia rechazada: no se puede inactivar ni bloquear mientras las tenga." Each part only when above 0, singular for 1 ("1 orden de compra abierta", "1 factura por autorizar o con diferencia rechazada", "mientras la tenga" when the total is 1); the sentence is built by `openWorkMessage` in `supplier-rules.ts` |
 
 Its tests live in `purchasing` too (TC-SUP-008-05, written with stage 2 of slice T-SUP; TC-SUP-008-06, the rejected invoice, user decision 2026-12-08).
 

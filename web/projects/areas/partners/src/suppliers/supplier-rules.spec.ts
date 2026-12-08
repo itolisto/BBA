@@ -1,3 +1,4 @@
+import partners from '../../i18n/es.json';
 import { roleOnly } from '../common/role-siblings';
 import type { AccountResponse, RoundView, SupplierResponse, SystemAccountResponse } from '@bba/api';
 import {
@@ -11,6 +12,7 @@ import {
   normaliseCountry,
   normaliseForeignTaxId,
   normaliseNit,
+  openWorkMessage,
   originPrefill,
   payablesRole,
   peopleOf,
@@ -235,6 +237,43 @@ describe('supplier rules', () => {
       expect(documentSize(820)).toBe('820 B');
       expect(documentSize(34_400)).toBe('34 KB');
       expect(documentSize(2_400_000)).toBe('2.4 MB');
+    });
+  });
+
+  describe('the open work that keeps a supplier from stopping (UC-SUP-008 E6)', () => {
+    // The area's real catalogue, interpolated as ngx-translate does.
+    const t = (key: string, params: Record<string, unknown> = {}): string => {
+      const text = key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], partners);
+      return (text as string).replace(/{{\s*(\w+)\s*}}/g, (_, name: string) => String(params[name]));
+    };
+
+    it('names the open orders only, singular or plural', () => {
+      expect(openWorkMessage(1, 0, t)).toBe(
+        'El proveedor tiene 1 orden de compra abierta: no se puede inactivar ni bloquear mientras la tenga.'
+      );
+      expect(openWorkMessage(3, 0, t)).toBe(
+        'El proveedor tiene 3 órdenes de compra abiertas: no se puede inactivar ni bloquear mientras las tenga.'
+      );
+    });
+
+    it('names the waiting or rejected invoices only, never "0 órdenes"', () => {
+      const one = openWorkMessage(0, 1, t);
+      expect(one).toBe(
+        'El proveedor tiene 1 factura por autorizar o con diferencia rechazada: no se puede inactivar ni bloquear mientras la tenga.'
+      );
+      expect(one).not.toContain('órdenes');
+      expect(openWorkMessage(0, 2, t)).toContain('2 facturas por autorizar o con diferencia rechazada:');
+    });
+
+    it('joins both parts when both are above 0', () => {
+      expect(openWorkMessage(1, 1, t)).toBe(
+        'El proveedor tiene 1 orden de compra abierta y 1 factura por autorizar o con diferencia rechazada: no se puede inactivar ' +
+          'ni bloquear mientras las tenga.'
+      );
+      expect(openWorkMessage(2, 3, t)).toBe(
+        'El proveedor tiene 2 órdenes de compra abiertas y 3 facturas por autorizar o con diferencia rechazada: no se puede ' +
+          'inactivar ni bloquear mientras las tenga.'
+      );
     });
   });
 });

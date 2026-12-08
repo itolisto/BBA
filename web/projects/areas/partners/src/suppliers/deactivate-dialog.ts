@@ -8,6 +8,7 @@ import { errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type SelectOption, SelectComponent, formatMoney } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { type Translate, openWorkMessage } from './supplier-rules';
 
 export interface DeactivateDialogData {
   readonly supplier: SupplierResponse;
@@ -51,7 +52,7 @@ const REASON_LENGTH = 500;
         @if (failure(); as failure) {
           <div class="form-error" role="alert">
             <mat-icon aria-hidden="true">error</mat-icon>
-            <span>{{ failure.key | translate: failure.params }}</span>
+            <span>{{ failure }}</span>
           </div>
         }
       </mat-dialog-content>
@@ -97,7 +98,8 @@ export class DeactivateDialog {
     reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(REASON_LENGTH)] })
   });
   protected readonly saving = signal(false);
-  protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
+  /** The refusal's text, translated when it arrives. */
+  protected readonly failure = signal<string | null>(null);
 
   protected cancel(): void {
     if (!this.saving()) this.ref.close();
@@ -121,12 +123,18 @@ export class DeactivateDialog {
       this.ref.close(saved);
     } catch (error) {
       const failure = toApiError(error);
-      // UC-SUP-008 E5: the balance that holds the supplier comes in cents.
-      const balance = failure.params['balance'];
-      this.failure.set({
-        key: errorKey(failure.code),
-        params: typeof balance === 'number' ? { ...failure.params, balance: formatMoney(balance) } : failure.params
-      });
+      const t: Translate = (key, params) => this.translate.instant(key, params) as string;
+      if (failure.code === 'SUP_HAS_OPEN_ORDERS') {
+        // UC-SUP-008 E6: each part of the sentence only when its count is above 0.
+        const count = (name: string) => (typeof failure.params[name] === 'number' ? (failure.params[name] as number) : 0);
+        this.failure.set(openWorkMessage(count('orders'), count('waitingInvoices'), t));
+      } else {
+        // UC-SUP-008 E5: the balance that holds the supplier comes in cents.
+        const balance = failure.params['balance'];
+        this.failure.set(
+          t(errorKey(failure.code), typeof balance === 'number' ? { ...failure.params, balance: formatMoney(balance) } : failure.params)
+        );
+      }
       this.saving.set(false);
       this.ref.disableClose = false;
     }

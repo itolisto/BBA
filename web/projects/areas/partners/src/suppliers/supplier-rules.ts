@@ -286,3 +286,30 @@ export function supplierAccountOptions(
 ): ComboOption[] | null {
   return roleSiblingOptions(accounts, role, systemAccounts, bankLedgerIds, current);
 }
+
+/** A catalogue lookup with its interpolation values (`TranslateService.instant`). */
+export type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/**
+ * UC-SUP-008 E6 (`SUP_HAS_OPEN_ORDERS`, BR-SUP-002): the refusal built from the parts present, each only when its count is above 0,
+ * singular or plural by its count (ngx-translate has no plural forms, so the key is chosen here). Both counts 0 never comes from the
+ * API; it falls back to the code's own text.
+ */
+export function openWorkMessage(orders: number, waitingInvoices: number, t: Translate): string {
+  const parts: string[] = [];
+  if (orders > 0) {
+    parts.push(t(orders === 1 ? 'partners.deactivate.openWork.ordersOne' : 'partners.deactivate.openWork.ordersOther', { count: orders }));
+  }
+  if (waitingInvoices > 0) {
+    parts.push(
+      t(waitingInvoices === 1 ? 'partners.deactivate.openWork.invoicesOne' : 'partners.deactivate.openWork.invoicesOther', {
+        count: waitingInvoices
+      })
+    );
+  }
+  if (parts.length === 0) return t('core.errors.SUP_HAS_OPEN_ORDERS', { orders, waitingInvoices });
+  const joined = parts.length === 2 ? t('partners.deactivate.openWork.joined', { first: parts[0], second: parts[1] }) : parts[0];
+  return t(orders + waitingInvoices === 1 ? 'partners.deactivate.openWork.sentenceOne' : 'partners.deactivate.openWork.sentenceOther', {
+    parts: joined
+  });
+}

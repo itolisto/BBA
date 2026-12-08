@@ -199,7 +199,16 @@
       "confirmINACTIVO": "Inactivar",
       "confirmBLOQUEADO": "Bloquear",
       "note": "El proveedor conserva sus datos y su historial. Un proveedor bloqueado vuelve solo con una nueva aprobación.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "openWork": {
+        "sentenceOne": "El proveedor tiene {{parts}}: no se puede inactivar ni bloquear mientras la tenga.",
+        "sentenceOther": "El proveedor tiene {{parts}}: no se puede inactivar ni bloquear mientras las tenga.",
+        "ordersOne": "{{count}} orden de compra abierta",
+        "ordersOther": "{{count}} órdenes de compra abiertas",
+        "invoicesOne": "{{count}} factura por autorizar o con diferencia rechazada",
+        "invoicesOther": "{{count}} facturas por autorizar o con diferencia rechazada",
+        "joined": "{{first}} y {{second}}"
+      }
     },
     "fields": {
       "legalName": "Razón social",
