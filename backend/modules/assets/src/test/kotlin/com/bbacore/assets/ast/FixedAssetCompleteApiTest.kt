@@ -267,6 +267,33 @@ class FixedAssetCompleteApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-004-07 and TC-PAY-004-18 an invoice whose asset has a live depreciation is not voided`() {
+        val k = company()
+        val invoice = k.invoice(listOf(k.assetLine(1, 560_000)), june10)
+        val id = k.assetsOf(invoice).single()["id"] as UUID
+        k.c.admin
+            .post("$assets/$id/complete", body(k, start = "2026-06"), mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val generator = signedIn(k.tenant, ASSET_READ, DEP_POST)
+        val run =
+            generator
+                .post("/api/v1/depreciation-runs", """{"year":2026,"month":6}""", key())
+                .andExpect(status().isCreated)
+                .read("$.id")
+        k
+            .void(invoice)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_ASSET_DEPRECIATED"))
+            .andExpect(jsonPath("$.params.code").value("AF-2026-000001"))
+        // Its run voided first (by another person), the invoice is voided with its asset.
+        signedIn(k.tenant, ASSET_READ, DEP_VOID)
+            .post("/api/v1/depreciation-runs/$run/void", """{"reason":"Factura anulada"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        k.void(invoice).andExpect(status().isOk)
+        assertEquals("ANULADO", k.assetsOf(invoice).single()["status"])
+    }
+
+    @Test
     fun `TC-AST-004-05 the database keeps an invoice asset in step with its line`() {
         val k = company()
         val invoice = k.invoice(listOf(k.expenseLine(11_200), k.assetLine(2, 560_000)), june10)

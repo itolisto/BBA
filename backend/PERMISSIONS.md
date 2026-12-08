@@ -41,6 +41,8 @@ New with UC-AST (slice 19a, the user's approved 19 list, decision 8, 2026-12-07)
 
 | Code | Meaning |
 |---|---|
+| `depreciation.post` | Generate a month's depreciation, whole or its complement, which posts its entry (UC-AST-007, slice 19a stage 4); ADMIN and CONTADOR |
+| `depreciation.void` | Void a depreciation run and its entry (UC-AST-009); ADMIN and FIN_GER, someone other than its generator (BR-APR-007) |
 | `fixed_asset.import` | Load the assets the company owned before it starts on the system (UC-AST-006) |
 | `fixed_asset.read` | Read the fixed-asset classes, the assets and the asset book (UC-AST-001..003, UC-AST-010). The book's ledger side, the class accounts' balances and the differences, also needs `report.read` (user, 2026-12-07): without it the book is the register side only, JSON and CSV, so `LOG_GER` sees no ledger balance |
 | `fixed_asset.update` | Change an asset, and void an opening asset loaded by mistake (UC-AST-005) |

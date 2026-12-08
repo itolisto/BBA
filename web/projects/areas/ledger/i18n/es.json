@@ -158,6 +158,7 @@
       "TB": "Traslado bancario",
       "CO": "Compras",
       "VE": "Ventas",
+      "DEP": "Depreciación",
       "AP": "Apertura",
       "RV": "Reversión"
     },
@@ -344,7 +345,8 @@
       "REVERSAL": "Reversión",
       "TREASURY": "Tesorería",
       "PURCHASING": "Compras",
-      "SALES": "Ventas"
+      "SALES": "Ventas",
+      "ASSETS": "Activos fijos"
     },
     "documentType": {
       "BANK_MOVEMENT": "Movimiento bancario",
@@ -357,7 +359,8 @@
       "CASH_DEPOSIT": "Depósito de caja",
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
-      "RECEIPT_RETURN": "Cheque devuelto"
+      "RECEIPT_RETURN": "Cheque devuelto",
+      "DEPRECIATION_RUN": "Depreciación mensual"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",

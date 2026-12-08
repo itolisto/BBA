@@ -11,7 +11,7 @@ data class BookLineRef(
 
 /**
  * One journal line with what its entry says of it: what the bank reconciliation shows of a book item (UC-TRE-011, UC-TRE-021).
- * [entryStatus] is `POSTED` or `VOIDED`; [origin] `MANUAL`, `REVERSAL`, `TREASURY`, `PURCHASING`, `SALES`; [documentType] and
+ * [entryStatus] is `POSTED` or `VOIDED`; [origin] `MANUAL`, `REVERSAL`, `TREASURY`, `PURCHASING`, `SALES`, `ASSETS`; [documentType] and
  * [documentId] the document a module posted the entry for (ADR-0016), null for a manual entry or a reversal.
  */
 data class BookLine(

@@ -1,0 +1,74 @@
+package com.bbacore.assets.ast
+
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import java.time.YearMonth
+
+/** An open month with the assets still waiting for its depreciation (UC-AST-008). */
+internal data class WaitingMonth(
+    val year: Int,
+    val month: Int,
+    val assets: Int,
+)
+
+/**
+ * The one definition of "an asset waiting for month M" (BR-AST-009, BR-AST-010): an `ACTIVO` asset whose first month is at or before
+ * M, with no live depreciation of M and a quota above zero (round half-up of cost × rate ÷ 12, capped at what remains: BR-AST-002).
+ * A quota of zero (an asset of a few cents, or one fully depreciated) never waits, since the database refuses a line of zero. UC-AST-007
+ * generates from it, UC-AST-008 counts it, and stage 5's close check (BR-AST-010, slice 13a's `PeriodCloseChecks`) asks it too.
+ * Pending assets never wait (decision 6 of the 19 list). The SQL reads the asset as `a` and the month's first day from [monthStart],
+ * an SQL expression (a bound parameter or a column).
+ */
+@Component
+internal class DepreciationQueue(
+    private val jdbc: JdbcClient,
+) {
+    /** How many assets wait for [month]. */
+    fun count(month: YearMonth): Int =
+        jdbc
+            .sql("SELECT count(*) FROM fixed_asset a WHERE ${waiting(MONTH_START)}")
+            .param("tenant", TenantContext.require())
+            .param("monthStart", month.atDay(1))
+            .query(Int::class.java)
+            .single()
+
+    /**
+     * The open months at or before [through] where assets wait, oldest first (BR-AST-009: earlier waiting months first). A month whose
+     * period is closed never waits (the 19 list's decision 7: its quota is lost) and one with no period is not open. The periods are
+     * the ledger's `accounting_period`, read (a lower module's table, as the book reads `account`).
+     */
+    fun waitingMonths(through: YearMonth): List<WaitingMonth> =
+        jdbc
+            .sql(
+                "SELECT p.year, p.month, (SELECT count(*) FROM fixed_asset a WHERE ${waiting("p.starts_on")}) AS assets " +
+                    "FROM accounting_period p WHERE p.tenant_id = :tenant AND p.status = 'OPEN' AND p.starts_on <= :through " +
+                    "ORDER BY p.year, p.month",
+            ).param("tenant", TenantContext.require())
+            .param("through", through.atDay(1))
+            .query { rs, _ -> WaitingMonth(rs.getInt("year"), rs.getInt("month"), rs.getInt("assets")) }
+            .list()
+            .filter { it.assets > 0 }
+
+    companion object {
+        /** The month an asset first depreciates: the month after the opening amount's, else its start month (BR-AST-008). */
+        const val FIRST_MONTH = "coalesce((a.depreciated_through + interval '1 month')::date, a.start_month)"
+
+        /** What its live depreciation adds to the opening amount. */
+        const val LIVE =
+            "coalesce((SELECT sum(l.amount) FROM depreciation_line l WHERE l.tenant_id = a.tenant_id AND l.asset_id = a.id AND l.live), 0)"
+
+        /** BR-AST-002: the month's quota, capped at what remains (the database's `depreciation_line_guard` computes the same). */
+        const val QUOTA = "least((a.cost * a.rate_bp + 60000) / 120000, a.cost - a.opening_accumulated - $LIVE)"
+
+        /** A month's first day bound as `:monthStart`. */
+        const val MONTH_START = "CAST(:monthStart AS date)"
+
+        /** The condition, the tenant bound as `:tenant`. */
+        fun waiting(monthStart: String): String =
+            "a.tenant_id = :tenant AND a.status = 'ACTIVO' AND $FIRST_MONTH <= $monthStart " +
+                "AND NOT EXISTS (SELECT 1 FROM depreciation_line w WHERE w.tenant_id = a.tenant_id AND w.asset_id = a.id AND w.live " +
+                "AND w.year = extract(year FROM $monthStart)::int AND w.month = extract(month FROM $monthStart)::int) " +
+                "AND $QUOTA > 0"
+    }
+}

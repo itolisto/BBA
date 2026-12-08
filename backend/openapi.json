@@ -3498,6 +3498,27 @@
         "required" : [ "contentType", "size" ],
         "type" : "object"
       },
+      "DepreciationEntryRef" : {
+        "description" : "A run's entry (ADR-0016): its number and state, and its reversal once voided",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reversalNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "POSTED", "VOIDED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
       "DepreciationMonth" : {
         "description" : "One month of an asset's live depreciation with its run's entry (filled from slice 19a stage 4)",
         "properties" : {
@@ -3527,6 +3548,124 @@
           }
         },
         "required" : [ "amount", "entryId", "entryNumber", "month", "runId", "year" ],
+        "type" : "object"
+      },
+      "DepreciationRunList" : {
+        "description" : "UC-AST-008: the runs, and the open months still waiting with how many assets each",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DepreciationRunResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "waiting" : {
+            "description" : "The open months up to the current one where assets wait, oldest first (BR-AST-009, BR-AST-010)",
+            "items" : {
+              "$ref" : "#/components/schemas/WaitingMonth"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items", "page", "waiting" ],
+        "type" : "object"
+      },
+      "DepreciationRunRequest" : {
+        "description" : "The body of UC-AST-007",
+        "properties" : {
+          "month" : {
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "maximum" : 2999,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "month", "year" ],
+        "type" : "object"
+      },
+      "DepreciationRunResponse" : {
+        "description" : "A month's depreciation run (UC-AST-007..009)",
+        "properties" : {
+          "assetCount" : {
+            "description" : "How many assets it depreciated",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/DepreciationEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents: the entry's total",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "assetCount", "createdAt", "createdBy", "entry", "id", "month", "status", "total", "version", "year" ],
+        "type" : "object"
+      },
+      "DepreciationRunVoidRequest" : {
+        "description" : "The body of UC-AST-009",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "DimensionCreateRequest" : {
@@ -4359,7 +4498,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN" ],
             "type" : "string"
           }
         },
@@ -4483,7 +4622,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS" ],
             "type" : "string"
           },
           "partner" : {
@@ -4517,7 +4656,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -4578,7 +4717,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS" ],
             "type" : "string"
           },
           "partner" : {
@@ -4612,7 +4751,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -14613,6 +14752,24 @@
         },
         "required" : [ "reason" ],
         "type" : "object"
+      },
+      "WaitingMonth" : {
+        "properties" : {
+          "assets" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "assets", "month", "year" ],
+        "type" : "object"
       }
     }
   },
@@ -17674,6 +17831,159 @@
         "tags" : [ "CLI" ]
       }
     },
+    "/api/v1/depreciation-runs" : {
+      "get" : {
+        "operationId" : "listDepreciationRuns",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "maximum" : 2999,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "CONTABILIZADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`month` or `-month`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DepreciationRunList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AST-008: List runs, and the open months still waiting",
+        "tags" : [ "AST" ]
+      },
+      "post" : {
+        "operationId" : "generateDepreciation",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DepreciationRunRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DepreciationRunResponse"
+                }
+              }
+            },
+            "description" : "The run with its entry"
+          }
+        },
+        "summary" : "UC-AST-007: Generate a month's depreciation",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/depreciation-runs/{id}/void" : {
+      "post" : {
+        "operationId" : "voidDepreciationRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DepreciationRunVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DepreciationRunResponse"
+                }
+              }
+            },
+            "description" : "The run, now ANULADA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-009: Void a depreciation run",
+        "tags" : [ "AST" ]
+      }
+    },
     "/api/v1/dimensions/{kind}" : {
       "get" : {
         "operationId" : "listDimensionValues",
@@ -18931,7 +19241,7 @@
           "name" : "type",
           "schema" : {
             "items" : {
-              "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE" ],
+              "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
               "type" : "string"
             },
             "type" : "array"

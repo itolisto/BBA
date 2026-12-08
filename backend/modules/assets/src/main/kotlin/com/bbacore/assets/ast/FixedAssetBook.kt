@@ -249,7 +249,7 @@ internal class FixedAssetBookService(
             jdbc
                 .sql(
                     "SELECT a.id, a.class_id, a.code, a.previous_code, a.description, a.acquisition_date, a.status, a.rate_bp, a.cost, " +
-                        "${FixedAssetService.ACCUMULATED} AS accumulated FROM fixed_asset a " +
+                        "${FixedAssetService.ACCUMULATED_AT} AS accumulated FROM fixed_asset a " +
                         "WHERE a.tenant_id = :tenant AND a.status IN ('PENDIENTE', 'ACTIVO') AND a.acquisition_date <= :date " +
                         "ORDER BY a.class_id, a.code, a.id",
                 ).param("tenant", tenant)

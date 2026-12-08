@@ -8,6 +8,9 @@ enum class PostingOrigin {
     TREASURY,
     PURCHASING,
     SALES,
+
+    /** The fixed assets' monthly depreciation (slice 19a stage 4; entry type `DEP`, BR-NUM-001). */
+    ASSETS,
 }
 
 /** The kind of document an entry belongs to, and the origin that posts it. */
@@ -59,6 +62,13 @@ enum class DocumentType(
      * migration `sal_receipt_return`).
      */
     RECEIPT_RETURN(PostingOrigin.SALES, copiesDebits = true),
+
+    /**
+     * A month's depreciation run (UC-AST-007, slice 19a stage 4): its entry `DEP`, dated the month's last day, debits each class's
+     * expense account and credits its accumulated account per branch, cost centre and business line (BR-AST-009; the proof is the
+     * migration `ast_depreciation`).
+     */
+    DEPRECIATION_RUN(PostingOrigin.ASSETS),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -91,7 +101,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN`, `EG` and `TB` for sales), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN`, `EG` and `TB` for sales, `DEP` for assets), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(

@@ -2,10 +2,15 @@
   "core": {
     "errors": {
       "APR_SEGREGATION_OF_DUTIES": "Segregación de funciones: quien envió, modificó o validó esta solicitud no puede realizar este paso.",
+      "AST_ASSET_DEPRECIATED": "El activo ya tiene depreciación contabilizada: anule primero sus depreciaciones.",
       "AST_ASSET_NOT_PENDING": "El activo ya no está por completar.",
       "AST_ASSET_STATUS_INVALID": "El activo está anulado: ya no se puede modificar.",
       "AST_CLASS_ACCOUNT_MISMATCH": "La clase no corresponde a la cuenta del activo en la factura.",
       "AST_DIMENSION_REQUIRED": "La cuenta de depreciación de la clase exige una dimensión que el activo no tiene.",
+      "AST_EARLIER_MONTH_WAITING": "Un mes anterior aún tiene activos sin depreciar: genere primero ese mes.",
+      "AST_NOTHING_TO_DEPRECIATE": "Ningún activo espera la depreciación de ese mes.",
+      "AST_RUN_NOT_LATEST": "Un activo de esta depreciación ya tiene la de un mes posterior: anule primero esa.",
+      "AST_RUN_STATUS_INVALID": "La depreciación ya está anulada.",
       "AUD_EXPORT_TOO_LARGE": "Más de {{max}} eventos: acorte las fechas o filtre más.",
       "AUTH_ACCOUNT_LOCKED": "Demasiados intentos fallidos desde esta red. Intente de nuevo en {{minutes}} minutos.",
       "AUTH_COSIGN_LOCKED": "Demasiados intentos de autorización. Intente de nuevo en {{minutes}} minutos.",

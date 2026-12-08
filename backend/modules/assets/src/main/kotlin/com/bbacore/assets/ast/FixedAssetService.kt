@@ -5,6 +5,7 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.ledger.api.Postings
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.ApiException
@@ -78,6 +79,7 @@ internal class FixedAssetService(
     private val classes: FixedAssetClassService,
     private val dimensions: Dimensions,
     private val checks: AssetChecks,
+    private val postings: Postings,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -349,6 +351,12 @@ internal class FixedAssetService(
         )
         if (sets.isEmpty()) return checkNotNull(find(row.id)) // A1: nothing changes
 
+        // E12 (slice 19a stage 4): a live depreciation freezes the asset's figures (BR-AST-006; the database refuses it too).
+        val frozen = after.keys.filter { it in FROZEN }.sorted()
+        if (frozen.isNotEmpty() && depreciated(row.id)) {
+            throw ApiException(AstErrorCode.AST_ASSET_DEPRECIATED, mapOf("code" to row.code, "fields" to frozen))
+        }
+
         // E8: the first month held open when the first month or the value left changed (BR-AST-008).
         val stored = row.amounts()
         if (amounts.firstMonth != stored.firstMonth ||
@@ -376,6 +384,8 @@ internal class FixedAssetService(
         reason: String,
         session: CurrentSession,
     ): FixedAssetResponse {
+        // E12 (slice 19a stage 4): an asset with a live depreciation is not voided (its run is voided first, UC-AST-009).
+        if (depreciated(row.id)) throw ApiException(AstErrorCode.AST_ASSET_DEPRECIATED, mapOf("code" to row.code))
         val now = clock.instant().toSqlTimestamp()
         write(
             row,
@@ -493,8 +503,47 @@ internal class FixedAssetService(
                 .optional()
                 .orElse(null) ?: return null
         val names = actors.namesOf(listOfNotNull(row.createdBy, row.voidedBy))
-        return row.copy(createdByName = row.createdBy?.let(names::get), voidedByName = row.voidedBy?.let(names::get))
+        return row.copy(
+            createdByName = row.createdBy?.let(names::get),
+            voidedByName = row.voidedBy?.let(names::get),
+            depreciation = months(id),
+        )
     }
+
+    /** UC-AST-003: the asset's live depreciation by month, oldest first, with each run's entry. */
+    private fun months(id: UUID): List<DepreciationMonth> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT l.year, l.month, l.amount, l.run_id, r.entry_id FROM depreciation_line l JOIN depreciation_run r " +
+                        "ON r.tenant_id = l.tenant_id AND r.id = l.run_id WHERE l.tenant_id = :tenant AND l.asset_id = :id AND l.live " +
+                        "ORDER BY l.year, l.month",
+                ).param("tenant", TenantContext.require())
+                .param("id", id)
+                .query { rs, _ ->
+                    listOf(rs.getInt("year"), rs.getInt("month"), rs.getLong("amount"), rs.getObject("run_id"), rs.getObject("entry_id"))
+                }.list()
+        if (rows.isEmpty()) return emptyList()
+        val entries = postings.states(rows.map { it[4] as UUID })
+        return rows.map {
+            DepreciationMonth(
+                year = it[0] as Int,
+                month = it[1] as Int,
+                amount = it[2] as Long,
+                runId = it[3] as UUID,
+                entryId = it[4] as UUID,
+                entryNumber = entries.getValue(it[4] as UUID).number,
+            )
+        }
+    }
+
+    private fun depreciated(id: UUID): Boolean =
+        jdbc
+            .sql("SELECT $DEPRECIATED")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(Boolean::class.java)
+            .single()
 
     private fun where(filter: FixedAssetFilter): Pair<String, Map<String, Any?>> {
         val conditions = mutableListOf("a.tenant_id = :tenant")
@@ -590,8 +639,7 @@ internal class FixedAssetService(
             cost = s.cost,
             openingAccumulated = getLong("opening_accumulated"),
             depreciatedThrough = through?.toString(),
-            // Stage 4 counts the live depreciation too; until then the accumulated is the opening amount.
-            // Null for a pending asset (no start month yet) and a fully depreciated one.
+            // Null for a pending asset (no start month yet) and a fully depreciated one (its opening amount and live depreciation).
             firstMonth = if (amounts == null || s.accumulated >= s.cost) null else amounts.firstMonth.toString(),
             accumulated = s.accumulated,
             bookValue = s.bookValue,
@@ -633,8 +681,24 @@ internal class FixedAssetService(
         const val OPENING_ACCUMULATED = AssetChecks.OPENING_ACCUMULATED
         const val DEPRECIATED_THROUGH = AssetChecks.DEPRECIATED_THROUGH
 
-        /** The accumulated depreciation of an asset: its opening amount (stage 4 adds its live depreciation). */
-        const val ACCUMULATED = "a.opening_accumulated"
+        /** The accumulated depreciation of an asset: its opening amount and its live depreciation (BR-AST-012, slice 19a stage 4). */
+        const val ACCUMULATED = "(a.opening_accumulated + ${DepreciationQueue.LIVE})"
+
+        /**
+         * The same at the date bound as `:date` (UC-AST-010): a month's live depreciation counts from the month's last day, the date
+         * its entry carries, so the book agrees with the ledger's balance at that date.
+         */
+        const val ACCUMULATED_AT =
+            "(a.opening_accumulated + coalesce((SELECT sum(l.amount) FROM depreciation_line l WHERE l.tenant_id = a.tenant_id " +
+                "AND l.asset_id = a.id AND l.live AND (make_date(l.year, l.month, 1) + interval '1 month - 1 day')::date <= :date), 0))"
+
+        /** Whether the asset has a live depreciation (the freeze of BR-AST-006). */
+        const val DEPRECIATED =
+            "EXISTS (SELECT 1 FROM depreciation_line l WHERE l.tenant_id = :tenant AND l.asset_id = :id AND l.live)"
+
+        /** The fields a live depreciation freezes (BR-AST-006, UC-AST-005 E12). */
+        val FROZEN =
+            setOf(CLASS_ID, RATE_BP, BUSINESS_LINE_ID, START_MONTH, ACQUISITION_DATE, COST, OPENING_ACCUMULATED, DEPRECIATED_THROUGH)
 
         const val SUMMARY =
             "a.id, a.code, a.previous_code, a.description, a.serial, a.custodian, a.origin, a.status, " +

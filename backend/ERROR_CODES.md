@@ -50,14 +50,19 @@ The codes of the approval engine (ADR-0017), raised in the subject's use cases.
 | `AUD_EXPORT_TOO_LARGE` | 422 | More events match the export's filters than one file holds; narrow the dates or filter | `max` (the bound, `bba.audit.csv-max-events`) | BR-AUD-004 | UC-AUD-003 |
 ### AST
 
-The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-07); the depreciation's codes come with its stage.
+The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-07); the depreciation's codes since stage 4 (2026-12-08).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `AST_ASSET_DEPRECIATED` | 409 | The asset has a live depreciation: its class, rate, start month, cost, acquisition date, opening amounts and business line do not change, it is not voided, nor is the supplier invoice that created it; its runs are voided first (UC-AST-009) | `code` (the asset's code), `fields` (the frozen fields sent, a change only) | BR-AST-006, BR-AST-013 | UC-AST-005, UC-PAY-004 |
 | `AST_ASSET_NOT_PENDING` | 409 | Only a `PENDIENTE` asset is completed | `status` | BR-AST-006 | UC-AST-004 |
 | `AST_ASSET_STATUS_INVALID` | 409 | The asset's status does not allow the change: an `ANULADO` asset never changes again, a `PENDIENTE` one is completed instead (slice 19a stage 2); also an invoice asset's void, which only its invoice's void does (`origin` `FACTURA`) | `status`, `origin` (an invoice asset's void) | BR-AST-008, BR-AST-013 | UC-AST-005 |
 | `AST_CLASS_ACCOUNT_MISMATCH` | 422 | The class sent is not the one whose asset account is the asset's own (the invoice line's account set it) | `classId` (the asset's class) | BR-AST-007 | UC-AST-004 |
 | `AST_DIMENSION_REQUIRED` | 422 | The class's expense account requires a dimension the asset does not carry, so its depreciation could not post | `dimension` (`BUSINESS_LINE`, `PROJECT`), `index` (the row, opening load only) | BR-AST-006, BR-AST-008, BR-JRN-013 | UC-AST-004, UC-AST-005, UC-AST-006 |
+| `AST_EARLIER_MONTH_WAITING` | 409 | An earlier open month still has assets waiting for their depreciation; it is generated first | `year`, `month` (the oldest such month) | BR-AST-009 | UC-AST-007 |
+| `AST_NOTHING_TO_DEPRECIATE` | 409 | No asset waits for the month's depreciation: every `ACTIVO` asset depreciable in it has its live depreciation, or none is depreciable | none | BR-AST-002 | UC-AST-007 |
+| `AST_RUN_NOT_LATEST` | 409 | An asset of the run has a live depreciation of a later month; that month's run is voided first | `year`, `month` (the later month) | BR-AST-011 | UC-AST-009 |
+| `AST_RUN_STATUS_INVALID` | 409 | The run is already voided (`ANULADA`) | `status` | BR-AST-011 | UC-AST-009 |
 
 ### AUTH
 

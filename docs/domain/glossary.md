@@ -179,6 +179,10 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Mes de inicio (de la depreciación) | `startMonth` | The month an asset starts being used and depreciated (`YYYY-MM`, provisional a-68 c: full months, no proration) |
 | Primer mes (por depreciar) | `firstMonth` | The month after `depreciatedThrough`, or the start month: the first month the system depreciates an asset |
 | Custodio | `custodian` | The person who holds an asset (free text) |
+| Depreciación mensual (generación) | `depreciationRun`, table `depreciation_run`; status `CONTABILIZADA` / `ANULADA` | One generation of a month's depreciation: one entry type `DEP` ("Depreciación", origin `ASSETS` "Activos fijos") for the assets waiting, aggregated by class account and dimensions (UC-AST-007, BR-AST-009); voided by another person (UC-AST-009, BR-AST-011) |
+| Línea de depreciación | `depreciationLine`, table `depreciation_line`; `live` | One asset's quota in a run; live while its run is `CONTABILIZADA` (BR-AST-002) |
+| Cuota mensual (de depreciación) | `quota` | Cost × rate ÷ 12 rounded half up, capped at what remains of the cost (BR-AST-002) |
+| Mes por depreciar | `waiting` | An open month with `ACTIVO` assets that lack its depreciation (UC-AST-008, BR-AST-010) |
 | Código anterior (de un activo) | `previousCode` | The code the company gave an opening asset before the system, kept for reference |
 | Activo por completar | status `PENDIENTE` | An asset created from a supplier invoice's `ACTIVO_FIJO` line, waiting for its class, location and start month (BR-AST-005, slice 19a stage 2) |
 | Existencias por ubicación | `location` (sort) | The asset list ordered by branch, then cost centre (UC-AST-002) |

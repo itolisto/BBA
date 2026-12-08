@@ -6,6 +6,7 @@ import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
 import com.bbacore.numbering.api.NumberSequences
+import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
@@ -122,9 +123,22 @@ internal class InvoiceAssets(
         }
     }
 
-    /** UC-PAY-004 E14 (BR-AST-013): the invoice's live assets locked in id order. Stage 4 refuses one with a live depreciation. */
+    /**
+     * UC-PAY-004 E14 (BR-AST-013): the invoice's live assets locked in id order; one with a live depreciation refuses the void,
+     * `AST_ASSET_DEPRECIATED` with its code (slice 19a stage 4; its runs are voided first, UC-AST-009).
+     */
     override fun checkVoid(invoiceId: UUID) {
-        lockLive(invoiceId)
+        val ids = lockLive(invoiceId).map { it.first }
+        if (ids.isEmpty()) return
+        jdbc
+            .sql(
+                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND EXISTS (SELECT 1 FROM " +
+                    "depreciation_line l WHERE l.tenant_id = a.tenant_id AND l.asset_id = a.id AND l.live) ORDER BY a.code LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("ids", ids)
+            .query(String::class.java)
+            .optional()
+            .ifPresent { throw ApiException(AstErrorCode.AST_ASSET_DEPRECIATED, mapOf("code" to it)) }
     }
 
     /** BR-AST-013: the invoice's live assets (locked by [checkVoid] in this transaction) set `ANULADO` with the invoice's reason. */

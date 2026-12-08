@@ -18,9 +18,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | An asset's monthly depreciation is round half-up of its cost × its annual rate ÷ 12, capped at what remains (cost less accumulated depreciation), from its first month, in full months without proration, once per asset and month, for `ACTIVO` assets only; no residual value. An asset's rate is its class's; an opening asset keeps its own rate, which defaults to its class's and is never above it. |
 | Source | Prototype `controlRunDepreciation` V52 L3135, V136 L3527 (unreachable from V136's screens). Revised by the slice 19 list (user, 2026-12-07): c-118 b (a person generates the month), a-21 a (no residual value); **provisional** on a-68 c (from the month the asset starts being used, full month, no proration) and on a-76 (an opening asset keeps its own rate; the 19 list's flag on a-69: under a-69 a the class would set the rate, and BR-TAX-013 says a chosen rate is never varied) |
 | Status | Draft |
-| Enforced by | UC-AST-006 (an opening asset's rate, above 0 and at most its class's, E4), UC-AST-005 (E5: a rate or a class change keeps it at most the class's); database: `fixed_asset_guard`, `fixed_asset_rate_ck` and `fixed_asset_class_guard` (a class rate never below a live asset's, V20261207230000). The quota itself is computed by the depreciation (slice 19a stage 4) |
+| Enforced by | UC-AST-006 (an opening asset's rate, above 0 and at most its class's, E4), UC-AST-005 (E5: a rate or a class change keeps it at most the class's); database: `fixed_asset_guard`, `fixed_asset_rate_ck` and `fixed_asset_class_guard` (a class rate never below a live asset's, V20261207230000). The quota itself: UC-AST-007 (`DepreciationQueue.QUOTA`, the assets waiting for a month; A3, the last quota; TC-AST-007-01, TC-AST-007-03), and the database's `depreciation_line_guard` (a line's amount is the quota and above 0, an `ACTIVO` asset only, from its first month, once per asset and month by `depreciation_line_live_uq`; V20261208150100, TC-AST-007-06); slice 19a stage 4, built 2026-12-08 |
 | Related / Conflicts | BR-TAX-013, BR-JRN-004. The legacy 6117/1290 accounts are replaced by each class's (BR-AST-001). V136's `controlProjectedDep` counts months differently and is not ported; no capitalisation threshold (a-20) |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 4 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-003: Capitalised value from an invoice
 | Field | Value |
@@ -58,9 +58,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A pending asset becomes `ACTIVO` with a class whose asset account is its own, an active branch and cost centre, and the other dimensions the class's expense account requires, and a start month not before its acquisition month and not in a closed period; an `ACTIVO` asset sits on its class's asset account; its class, start month, cost, branch and cost centre freeze from its first live depreciation. |
 | Source | The user's answer c-119 b (2026-12-07), the slice 19 list (approved 2026-12-07); the start month **provisional** on a-68 c; the freeze from BR-TAX-013 (a chosen rate and its base are not varied) |
 | Status | Draft |
-| Enforced by | UC-AST-006 (an opening asset sits on its class's asset account and carries the dimensions its expense account requires, E5), UC-AST-005 (E5, E6: a class change moves the asset account with it; a business line the expense account requires is not cleared); database: `fixed_asset_guard` (V20261207230000). The completion: UC-AST-004 (E4 to E9; slice 19a stage 2, built 2026-12-08, TC-AST-004-01, TC-AST-004-03); database: `fixed_asset_completed_ck` (an `ACTIVO` asset has its branch, cost centre and start month, a `PENDIENTE` one none) and `fixed_asset_guard` as replaced (PENDIENTE becomes ACTIVO or ANULADO only; the branch and cost centre set only by the completion), `fixed_asset_class_guard` as replaced (a class's asset account does not change while a pending asset names it) (V20261208140000). The freeze comes with the depreciation (slice 19a stage 4) |
+| Enforced by | UC-AST-006 (an opening asset sits on its class's asset account and carries the dimensions its expense account requires, E5), UC-AST-005 (E5, E6: a class change moves the asset account with it; a business line the expense account requires is not cleared); database: `fixed_asset_guard` (V20261207230000). The completion: UC-AST-004 (E4 to E9; slice 19a stage 2, built 2026-12-08, TC-AST-004-01, TC-AST-004-03); database: `fixed_asset_completed_ck` (an `ACTIVO` asset has its branch, cost centre and start month, a `PENDIENTE` one none) and `fixed_asset_guard` as replaced (PENDIENTE becomes ACTIVO or ANULADO only; the branch and cost centre set only by the completion), `fixed_asset_class_guard` as replaced (a class's asset account does not change while a pending asset names it) (V20261208140000). The freeze: UC-AST-005 E12 (`AST_ASSET_DEPRECIATED`, TC-AST-005-14), and the database's `fixed_asset_depreciated_tg` (V20261208150100, TC-AST-007-05), slice 19a stage 4, built 2026-12-08; as UC-AST-005 was written with stage 1, the freeze also covers the rate, the business line, the acquisition date and an opening asset's amounts, which this statement does not name (reported to the user with stage 4) |
 | Related / Conflicts | BR-JRN-013 (the dimensions a line on the expense account must carry), BR-AST-008 |
-| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 4 built: Enforced by); 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-007: An asset line names a class's asset account
 | Field | Value |
@@ -88,9 +88,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A person generates the depreciation of an open month not after the current one, earlier waiting open months first: one entry dated the month's last day, debiting each class's expense account and crediting its accumulated account, aggregated by account, branch, cost centre and business line, with each asset's amount kept in the run; a later generation of the month posts only the assets still waiting. |
 | Source | The user's answer c-118 b (2026-12-07), the slice 19 list (approved 2026-12-07; entry type DEP, decision 3) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 4, after slice 12e) |
+| Enforced by | UC-AST-007 (E2 to E5, A2; TC-AST-007-01, TC-AST-007-02, TC-AST-007-04), UC-AST-008 (the months waiting, TC-AST-008-01); database: `depreciation_line_guard` (a line only into its own month's run generated in the same transaction, on its class's accounts and the asset's dimensions) and the deferred `depreciation_run_entry_agrees` on the run and on `journal_entry` (`journal_entry_depreciation_run_tg`: the entry dated the month's last day, with the run's total, its lines the run's lines grouped by account and dimensions) (V20261208150100, TC-AST-007-05, TC-AST-007-06); the ledger's `V20261208150000__jrn_depreciation_type` (origin `ASSETS`, type `DEP`, document `DEPRECIATION_RUN`). Slice 19a stage 4, built 2026-12-08 |
 | Related / Conflicts | BR-AST-002, BR-JRN-010 (an entry's lines; one line per asset would pass it past about 250 assets), BR-NUM-001 |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 4 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-010: A month's depreciation is complete
 | Field | Value |
@@ -98,7 +98,7 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A month's depreciation is complete when no `ACTIVO` asset depreciable in it (its first month at or before it, value remaining) lacks a live depreciation for it; a month with no depreciable asset holds nothing, and pending assets do not hold it. |
 | Source | The user's answer c-118 b (2026-12-07: the close requires it), the slice 19 list, decision 6 (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 5, after slice 13a's close checks) |
+| Enforced by | none yet (slice 19a stage 5, after slice 13a's close checks); the query it will ask is built with stage 4: `DepreciationQueue.waiting` and `waitingMonths` (`assets.ast`), which UC-AST-007 and UC-AST-008 use (TC-AST-008-01) |
 | Related / Conflicts | Refines BR-PER-002 (a check of the close), not BR-PER-005 (an outside party) |
 | Last reviewed | 2026-12-07 |
 
@@ -108,9 +108,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A depreciation run is voided with a reason by someone other than whoever generated it, while its month is open and none of its assets has a later live depreciation; its entry is reversed and the month waits again. |
 | Source | The slice 19 list (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 4) |
+| Enforced by | UC-AST-009 (E3 to E6, TC-AST-009-01, TC-AST-009-02), UC-AST-005 E12 (an asset's figures change again once its runs are voided); database: `depreciation_run_guard` (only the void changes a run, never by its generator), `depreciation_line_guard` (a line stops being live only after its run's void, latest month first, and none is inserted before a live later month) and the deferred run ↔ entry agreement (the entry `VOIDED` exactly when the run is `ANULADA`) (V20261208150100, TC-AST-007-05, TC-AST-007-06). Slice 19a stage 4, built 2026-12-08 |
 | Related / Conflicts | BR-APR-007 (widened by stage 4 to the run), BR-JRN-005 |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 4 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-012: The asset book against the ledger
 | Field | Value |
@@ -118,7 +118,7 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | The asset book at a date shows each asset acquired on or before it and not `ANULADO`, with its cost, its accumulated depreciation (the opening amount plus its live depreciation dated on or before the date) and its book value, and per class the totals beside the ledger's balances at that date of the class's asset and accumulated depreciation accounts and the differences; a difference is shown, never blocking. |
 | Source | The user's answer c-120 a (2026-12-07), the slice 19 list, decision 5 (approved 2026-12-07: the difference shown now, not blocking; a blocking check joins with the go-live plan's opening-balances import). Prototype `assetBookView` V136 L4239 (no ledger comparison) |
 | Status | Draft |
-| Enforced by | UC-AST-010; UC-AST-003 and UC-AST-002 (an asset's accumulated depreciation and book value) |
+| Enforced by | UC-AST-010; UC-AST-003 and UC-AST-002 (an asset's accumulated depreciation and book value); since stage 4 (2026-12-08) the live depreciation counts, in the book from the last day of its month, the date its entry carries (TC-AST-007-01, TC-AST-010-08) |
 | Related / Conflicts | BR-AST-001 (the class accounts stay open to other postings: decision 2 no, so the difference is a report), BR-AST-008. Who sees the ledger's side is a permission, not this rule: the balances and differences go only to a holder of `report.read` as well as `fixed_asset.read` (user, 2026-12-07; UC-AST-010 A2, PERMISSIONS.md "AST") |
 | Last reviewed | 2026-12-07 |
 
@@ -128,6 +128,6 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A supplier invoice's void is refused while one of its assets has a live depreciation; otherwise the void sets its assets `ANULADO`. |
 | Source | The slice 19 list (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | UC-PAY-004 (the revision 19a stage 2: the invoice's assets locked and set `ANULADO` through `purchasing.api.FixedAssetIntake.checkVoid` and `voided`, TC-AST-004-04; the refusal while one has a live depreciation, `AST_ASSET_DEPRECIATED`, comes with stage 4), UC-AST-005 (E11: an invoice asset is not voided on its own); database: the deferred `fixed_asset_invoice_check` (an invoice asset is `ANULADO` exactly when its invoice is `ANULADA`) and the deferred `supplier_invoice_fixed_asset_tg` on purchasing's `supplier_invoice` (a void that leaves one of its assets live is refused at commit, whoever writes it) (V20261208140000, TC-AST-004-05). Slice 19a stage 2, built 2026-12-08 |
+| Enforced by | UC-PAY-004 (the revision 19a stage 2: the invoice's assets locked and set `ANULADO` through `purchasing.api.FixedAssetIntake.checkVoid` and `voided`, TC-AST-004-04; since stage 4 (built 2026-12-08) the refusal while one has a live depreciation, `AST_ASSET_DEPRECIATED`, E14, TC-AST-004-07), UC-AST-005 (E11: an invoice asset is not voided on its own); database: the deferred `fixed_asset_invoice_check` (an invoice asset is `ANULADO` exactly when its invoice is `ANULADA`) and the deferred `supplier_invoice_fixed_asset_tg` on purchasing's `supplier_invoice` (a void that leaves one of its assets live is refused at commit, whoever writes it) (V20261208140000, TC-AST-004-05), and since stage 4 `fixed_asset_depreciated_tg` (an asset with a live depreciation is not voided, V20261208150100, TC-AST-007-05). Slice 19a stage 2, built 2026-12-08 |
 | Related / Conflicts | Widens BR-PAY-011 (Draft, revised with stage 2) |
-| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 4 built: Enforced by); 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
