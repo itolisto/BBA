@@ -55,6 +55,22 @@ The shell's top bar (menu button below md, theme switch) is part of the shell la
 
 All components: every state in the right column is designed (default, hover, focus-visible, active, disabled; plus loading/error where it applies), tokens only, light and dark, keyboard reachable, translated labels (the API sends codes, the web owns text).
 
+## Navy workspace variants
+
+ADR-0024 (1i), built 2026-12-08: the catalogue's components have a second look inside `.navy-workspace` (a page's root, `host: { class: 'navy-workspace' }`) or a dialog's pane `.navy-dialog` (`dialogSize(size, { look: 'navy' })`). The tokens they read are re-mapped there (`foundations.md`, "Navy workspace"); what each component does itself, through `:host-context(...)`:
+
+| Component | Navy variant |
+|---|---|
+| `bba-page-header` | V231's flat navy header: `ws-header-bg`, the `h1`, subtitle and meta in `on-ws-header`; outlined and text actions white on it with the `ws-header-control` outline; the filled action orange (`ws-action` with `on-ws-action`, 3:1 on the navy); focus ring `focus-ring-on-dark`. Corners and no shadow from the re-map |
+| `bba-card` | the heading as a navy title band across the card's top (`ws-header-bg`, `on-ws-header`, its `[meta]` too); corners `lg`, no shadow |
+| `bba-kpi-tile` | flat `bg-surface` with the 4 px `ws-header-bg` rule on the left (the one left edge the audit allows, `foundations.md`); a toggle's selection unchanged |
+| `bba-button` | `filled`: flat (no gradient, no shadow), `ws-action` with `on-ws-action` on a page, `ws-header-bg` with `on-ws-header` in a navy dialog; corners `ws` (6 px) for every variant |
+| `bba-table` | the head on `ws-table-head-bg` (the re-mapped `table-head-bg`), the rows' hairlines `ws-border` |
+| Dialogs | the title on a navy band (`ws-header-bg`, `on-ws-header`), corners `lg`, `shadow.ws-dialog`, the confirm navy (`dialogs.md`) |
+| Form fields | corners `ws` from the re-mapped `radius-control` |
+
+Not varied yet: `bba-tabs` (no navy-workspace screen uses it; the boards' frame draws V231's tabs itself), `bba-status-tag` (V231's 4 px pill radius), the inputs' height and the labels' size. Overlays other than the screen's own dialogs keep Look A (`foundations.md`). First users: the supplier list and page with their dialogs (`partners`), and the boards' frame (`patterns.md`, "Dashboards").
+
 ## Sizes
 
 Every size comes from a token (`foundations.md`, "Density"); a feature never writes one.

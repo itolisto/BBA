@@ -135,8 +135,20 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
   test('TC-SUP-003-01 request on screen', async ({ page }) => {
     await signIn(page, USERS.purchasing2);
     await page.goto('/socios/proveedores');
+    // V231's navy workspace (ADR-0024, 1i): the main action is the orange with its dark label (never white on it), flat and with
+    // V231's 6 px corners; the header is the flat navy. The contrast check cannot see what Material resolves, so the page is read.
+    const action = page.getByTestId('new-supplier').locator('button');
+    await expect(action).toHaveCSS('background-color', 'rgb(242, 162, 73)');
+    await expect(action).toHaveCSS('color', 'rgb(23, 51, 73)');
+    await expect(action).toHaveCSS('border-top-left-radius', '6px');
+    await expect(action).toHaveCSS('background-image', 'none');
+    await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     await page.getByTestId('new-supplier').click();
     const dialog = page.locator('mat-dialog-container');
+    // Its dialog wears the navy title band, and its confirm stays navy, not orange.
+    await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
+    await expect(dialog.locator('.mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
+    await expect(dialog.getByTestId('save-supplier').locator('button')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     const name = `Proveedor e2e ${Date.now()}`;
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);

@@ -214,12 +214,15 @@ test.describe('ADR-0024 The boards full screen', () => {
     await expect(page.getByTestId('board-company')).toHaveText(/^BBA CORE · .+/);
     await expect(page.getByTestId('board-tab-executive-home')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('board-home')).toHaveText('Menú principal');
-    await expect(page.getByTestId('board-print')).toContainText('Imprimir / PDF');
+    // One print path per board, the page's own: none in the frame, none on "Inicio ejecutivo" (UC-REP-003).
+    await expect(page.getByTestId('board-print')).toHaveCount(0);
+    await expect(page.getByTestId('print')).toHaveCount(0);
 
     // A tab opens the other board; the back button returns to the first.
     await page.getByTestId('board-tab-board').click();
     await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
     await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('print')).toHaveCount(1);
     await page.goBack();
     await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();

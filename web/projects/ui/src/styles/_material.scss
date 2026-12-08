@@ -233,4 +233,22 @@
     @include _theme(dark);
     @include _overrides;
   }
+  // The navy workspace (ADR-0024, 1i; `.navy-workspace` and `.navy-dialog` in _base.scss re-map the tokens): the overrides again,
+  // so Material reads the re-mapped radii and shadows, then its main action. On a page the orange with its dark text (white on it
+  // is 2.09:1, never); in a dialog the confirm stays navy, as V231's "Guardar solicitud".
+  body .navy-workspace,
+  body .navy-dialog {
+    @include _overrides;
+  }
+  body .navy-workspace {
+    --mat-button-filled-container-color: var(--ws-action);
+    --mat-button-filled-label-text-color: var(--on-ws-action);
+    --mat-button-filled-state-layer-color: var(--on-ws-action);
+  }
+  body .navy-dialog {
+    --mat-button-filled-container-color: var(--ws-header-bg);
+    --mat-button-filled-label-text-color: var(--on-ws-header);
+    --mat-button-filled-state-layer-color: var(--on-ws-header);
+    --mat-dialog-subhead-color: var(--on-ws-header);
+  }
 }

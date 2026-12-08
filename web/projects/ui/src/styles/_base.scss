@@ -284,3 +284,33 @@ main .form-stack .form-row:not(bba-card .form-row) {
     --mat-dialog-actions-padding: var(--space-3) var(--space-4) var(--space-4);
   }
 }
+
+// The navy workspace (ADR-0024, 1i; foundations.md, "Navy workspace"): the second component style, one class on a page's root
+// (`.navy-workspace`) or a dialog's pane (`.navy-dialog`, through `dialogSize(size, { look: 'navy' })`). It re-maps the tokens for
+// everything inside it; Material's overrides are read again inside it (`_material.scss`), since a custom property's var() is
+// resolved where it is declared. The components switch to their navy variant with `:host-context(...)` (components.md).
+.navy-workspace,
+.navy-dialog {
+  --border: var(--ws-border);
+  --table-head-bg: var(--ws-table-head-bg);
+  --radius-card: var(--radius-lg);
+  --radius-dialog: var(--radius-lg);
+  --radius-button: var(--radius-ws);
+  --radius-control: var(--radius-ws);
+  --shadow-card: none;
+  --shadow-button: none;
+  --shadow-dialog: var(--shadow-ws-dialog);
+}
+.navy-workspace {
+  --bg-page: var(--ws-page-bg);
+}
+// The page's own ground, painted by the shell's content area around it.
+.mat-drawer-content:has(.navy-workspace) {
+  background: var(--ws-page-bg);
+}
+// V231's dialogs (`.bp137-modal`): the title on a navy band.
+.navy-dialog .mat-mdc-dialog-container .mat-mdc-dialog-title {
+  background: var(--ws-header-bg);
+  border-bottom: 0;
+  --focus-ring: var(--focus-ring-on-dark);
+}

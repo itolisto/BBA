@@ -69,6 +69,8 @@ const REASON_LENGTH = 500;
  */
 @Component({
   selector: 'bba-supplier-page',
+  // V231's navy workspace (ADR-0024, 1i), as the supplier list.
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -776,7 +778,7 @@ export class SupplierPage {
     const saved = await firstValueFrom(
       this.dialog
         .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
-          ...dialogSize('lg'),
+          ...dialogSize('lg', { look: 'navy' }),
           data: { supplier },
           autoFocus: 'first-tabbable'
         })
@@ -835,7 +837,10 @@ export class SupplierPage {
     const s = this.supplier()!;
     const saved = await firstValueFrom(
       this.dialog
-        .open<DeactivateDialog, DeactivateDialogData, SupplierResponse>(DeactivateDialog, { ...dialogSize('md'), data: { supplier: s } })
+        .open<DeactivateDialog, DeactivateDialogData, SupplierResponse>(DeactivateDialog, {
+          ...dialogSize('md', { look: 'navy' }),
+          data: { supplier: s }
+        })
         .afterClosed()
     );
     if (!saved) return;

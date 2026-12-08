@@ -56,6 +56,8 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
  */
 @Component({
   selector: 'bba-suppliers-page',
+  // V231's navy workspace (ADR-0024, 1i): the suppliers are one of the screens it restyled (`#bp137`).
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -361,7 +363,7 @@ export class SuppliersPage implements OnInit {
     const saved = await firstValueFrom(
       this.dialog
         .open<SupplierDialog, SupplierDialogData, SupplierResponse>(SupplierDialog, {
-          ...dialogSize('lg'),
+          ...dialogSize('lg', { look: 'navy' }),
           data,
           autoFocus: 'first-tabbable'
         })

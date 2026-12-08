@@ -1,9 +1,7 @@
-import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { SessionStore } from '@bba/core';
-import { ButtonComponent } from '@bba/ui/button';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { filter } from 'rxjs';
 
@@ -17,14 +15,15 @@ interface BoardTab {
 
 /**
  * The boards' frame (ADR-0024, 1d): full screen, no rail, beside the shell as a parent route of its own (`/tableros`). V231's
- * header on the workspace navy: the company under "BBA CORE", the tabs of the boards built so far, "Imprimir / PDF" and "Menú
- * principal", which goes back to the splash. V231's other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de
+ * header on the workspace navy: the company under "BBA CORE" and "Menú principal", which goes back to the splash; then the tabs of
+ * the boards built so far. No "Imprimir / PDF" here: one print path per board, the page's own ("Junta directiva" prints with the
+ * company's legal name and NIT through its report header; "Inicio ejecutivo" does not print, UC-REP-003). V231's other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de
  * negocio") come with round 7 (slice T-DASH): today "Inicio ejecutivo" holds the first two, and the last is a report. Each board
  * keeps its own h1 in its page; the frame's tabs are its navigation, not its title.
  */
 @Component({
   selector: 'bba-board-layout',
-  imports: [RouterOutlet, RouterLink, ButtonComponent, TranslatePipe],
+  imports: [RouterOutlet, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="frame navy-workspace">
@@ -32,14 +31,6 @@ interface BoardTab {
         <div class="top">
           <p class="eyebrow" data-testid="board-company">{{ 'web.boards.eyebrow' | translate: { company: company() } }}</p>
           <div class="actions">
-            <bba-button
-              variant="outlined"
-              size="sm"
-              icon="print"
-              data-testid="board-print"
-              [label]="'web.boards.print' | translate"
-              (clicked)="print()"
-            />
             <a class="home" routerLink="/" data-testid="board-home">{{ 'web.boards.home' | translate }}</a>
           </div>
         </div>
@@ -101,9 +92,6 @@ interface BoardTab {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
-      --mat-button-outlined-label-text-color: var(--on-ws-header);
-      --mat-button-outlined-outline-color: var(--ws-header-control);
-      --mat-button-outlined-state-layer-color: var(--on-ws-header);
     }
     // "Menú principal": V231's orange main action of the frame (ADR-0024, 1e), a link because it navigates.
     .home {
@@ -163,7 +151,6 @@ export class BoardLayout {
   private readonly store = inject(SessionStore);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
-  private readonly document = inject(DOCUMENT);
 
   protected readonly company = computed(() => this.store.me()?.tenant.name ?? '');
   protected readonly tabs = computed<BoardTab[]>(() => {
@@ -190,9 +177,5 @@ export class BoardLayout {
         takeUntilDestroyed(inject(DestroyRef))
       )
       .subscribe((event) => this.path.set(event.urlAfterRedirects));
-  }
-
-  protected print(): void {
-    this.document.defaultView?.print();
   }
 }

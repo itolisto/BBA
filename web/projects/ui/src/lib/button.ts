@@ -64,6 +64,11 @@ export type ButtonVariant = 'filled' | 'accent' | 'outlined' | 'text' | 'icon';
       background-image: linear-gradient(var(--accent-top), var(--accent));
       box-shadow: var(--shadow-button);
     }
+    // The navy workspace's main action is flat: the orange on a page, the navy in a dialog (ADR-0024, 1i; _material.scss).
+    :host-context(.navy-workspace) button.mat-mdc-unelevated-button:not(:disabled, .warn),
+    :host-context(.navy-dialog) button.mat-mdc-unelevated-button:not(:disabled, .warn) {
+      background-image: none;
+    }
     button.warn {
       --mat-button-filled-container-color: var(--danger);
       --mat-button-filled-label-text-color: var(--on-solid);

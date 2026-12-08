@@ -53,6 +53,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     .toggle {
       cursor: pointer;
     }
+    // The navy workspace (ADR-0024, 1i; V231's .ex-metric): flat white with the 4 px navy rule on the left, the same on every tile,
+    // a frame and never a state (foundations.md, "Navy workspace").
+    :host-context(.navy-workspace) .tile {
+      background: var(--bg-surface);
+      border-left: 4px solid var(--ws-header-bg); // design-audit-ignore: the navy workspace tile's frame (foundations.md, ADR-0024)
+    }
     .toggle:hover {
       background: var(--bg-sunken);
     }

@@ -30,6 +30,20 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       flex-direction: column;
       gap: var(--space-2);
     }
+    // The navy workspace (ADR-0024, 1i): V231's title band, the heading in white on the navy across the card's top.
+    :host-context(.navy-workspace) header,
+    :host-context(.navy-dialog) header {
+      margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;
+      padding: var(--space-3) var(--space-4);
+      border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+      background: var(--ws-header-bg);
+      color: var(--on-ws-header);
+      --text-primary: var(--on-ws-header);
+      --text-secondary: var(--on-ws-header);
+      --text-muted: var(--on-ws-header);
+      --accent-text: var(--on-ws-header);
+      --focus-ring: var(--focus-ring-on-dark);
+    }
     footer:empty {
       display: none;
     }

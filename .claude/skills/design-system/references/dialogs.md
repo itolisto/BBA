@@ -19,6 +19,8 @@ this.dialog.open(SupplierDialogComponent, { ...dialogSize('md'), data: { supplie
 
 Journal entry capture, purchase orders, batch billing and anything with an open-ended line grid are **pages**, not dialogs. The prototype's single modal (620, then 780, 1060 and 1500 px for everything) is dropped (`prototype-audit.md`). Widths stay in px on purpose (a dialog is screen geometry); everything inside still uses tokens.
 
+A dialog opened from a navy-workspace screen (ADR-0024, 1i; the suppliers) passes the look: `dialogSize('lg', { look: 'navy' })` adds the pane class `navy-dialog`. Its title sits on a navy band (`ws-header-bg`, `on-ws-header`), its corners are `lg` and its shadow `shadow.ws-dialog` (V231's `.bp137-modal`), and its confirm stays navy (`ws-header-bg`, `on-ws-header`; V231's "Guardar solicitud"), never the page's orange. The anatomy and behaviour below are unchanged. A confirmation through `ConfirmDialogService` has no look yet and opens in Look A.
+
 ## Anatomy
 
 ```html

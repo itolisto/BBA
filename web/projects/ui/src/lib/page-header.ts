@@ -43,6 +43,25 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       display: flex;
       gap: var(--space-2);
     }
+    // The navy workspace (ADR-0024, 1i): V231's flat navy header, white text; outlined actions in white on it, the filled one
+    // orange (3:1 on the navy, its label dark).
+    :host-context(.navy-workspace) {
+      background: var(--ws-header-bg);
+      border-color: var(--ws-header-bg);
+      color: var(--on-ws-header);
+      --text-primary: var(--on-ws-header);
+      --text-secondary: var(--on-ws-header);
+      --text-muted: var(--on-ws-header);
+      --focus-ring: var(--focus-ring-on-dark);
+      --mat-button-outlined-label-text-color: var(--on-ws-header);
+      --mat-button-outlined-outline-color: var(--ws-header-control);
+      --mat-button-outlined-state-layer-color: var(--on-ws-header);
+      --mat-button-text-label-text-color: var(--on-ws-header);
+      --mat-button-text-state-layer-color: var(--on-ws-header);
+    }
+    :host-context(.navy-workspace) h1 {
+      color: var(--on-ws-header);
+    }
   `
 })
 export class PageHeaderComponent {

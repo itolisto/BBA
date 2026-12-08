@@ -42,8 +42,8 @@ The user's choices of 2026-12-08: **1a a, 1b a, 1c b with a "Mi cuenta" page, 1d
   - **Where "Inicio"'s other parts go** (Claude's): the warning for a profile with no permission goes to "Por atender" (UC-REP-003 A1 moves with it); the card "Su sesión" (company, user, email, profile) goes to "Mi cuenta".
   - **The image is the client's artwork**, extracted from V231 (L29284) to `web/projects/web/assets/splash-core.webp` unchanged. **To ask the client:** their permission to ship it in the product, and the source file (a sharper export than the prototype's 830×510 WebP).
 - **The rail's footer (1c).** Navy, with V231's content only: the user's name, the profile and "Cerrar sesión". A new page **"Mi cuenta"** (`/mi-cuenta`, last entry of Configuración, for every signed-in user with no permission, cashiers included) holds "Cambiar contraseña" (BR-AUTH-006: only the person), the light/dark switch, the version and "Su sesión".
-- **No topbar (1f).** The topbar goes. Below `md` a bar with only the menu button (and the product's name) stays, since the rail is then an overlay. The dark theme stays; its switch is on "Mi cuenta". The splash is dark in both themes; the boards follow the chosen theme.
-- **Full screen (1d).** Only the boards: a second parent route `tableros` beside the shell's, with no rail and no topbar, guarded by the session like the shell. Its frame (`BoardLayout`, in the shell) is V231's `#ex214` header: the eyebrow "BBA CORE · {empresa}" (tenant-neutral: the signed-in company, ADR-0020), the board's title, "Imprimir / PDF" and "Menú principal" (orange, back to the splash), the orange 3 px rule, and a tab bar of the boards the user may open. The boards built: "Inicio ejecutivo" and "Junta directiva" (UC-REP-005, moved from `/reportes/junta-directiva`, which redirects). Every other page keeps the rail; every full-screen page stays a route (deep links, back, guards, focus).
+- **No topbar (1f).** The topbar goes. Below `md` only the menu button stays (as built, a floating button: deviation 7), since the rail is then an overlay. The dark theme stays; its switch is on "Mi cuenta". The splash is dark in both themes; the boards follow the chosen theme.
+- **Full screen (1d).** Only the boards: a second parent route `tableros` beside the shell's, with no rail and no topbar, guarded by the session like the shell. Its frame (`BoardLayout`, in the shell) is V231's `#ex214` header: the eyebrow "BBA CORE · {empresa}" (tenant-neutral: the signed-in company, ADR-0020), the board's title, "Imprimir / PDF" and "Menú principal" (orange, back to the splash), the orange 3 px rule, and a tab bar of the boards the user may open (as built, without the title and the print button: deviation 8). The boards built: "Inicio ejecutivo" and "Junta directiva" (UC-REP-005, moved from `/reportes/junta-directiva`, which redirects). Every other page keeps the rail; every full-screen page stays a route (deep links, back, guards, focus).
 - **The menu (1g)**, V231's 15 groups, is the last stage of this track, written after `track/assets-19a-2`, `track/inventory-12f` and `track/ledger-13a` merge (they edit the rail). Until then only `ALWAYS` and the Dashboards line of `rail.ts` change.
 - **Pricing in the menu (1h).** The pricing group's entries need `stock_cost.read` besides their own code (`alsoRequires`); "Modificar precios" needs `sale_price.update`. The menu only: the server's checks are unchanged. V231's "Modificar precios" is a batch price change (N-3, not built), so today it has no entry of ours to gate; the gate is written into the entry when it is built.
 
@@ -76,6 +76,9 @@ The user's choices of 2026-12-08: **1a a, 1b a, 1c b with a "Mi cuenta" page, 1d
 | `ws-page-bg` | `#F1F5F7` | `#0A1628` | `#ex214` root | `text-primary`, `text-secondary` |
 | `ws-border` | `#C5D3DC` | `#2A3D5C` | `.ex-metric`, `.ex-section` | decorative |
 | `ws-table-head-bg` | `#174560` | `#12335C` | `.ex-section thead th` | `table-head-text` 10.2 |
+| `ws-tab-active-bg` | `#103759` | `#7DBBFF` | `.ex-nav button.on` | on `bg-surface` (3:1, the tab's boundary); dark: the navy is 1.35:1 on the dark surface, hence the light blue |
+| `on-ws-tab-active` | `#FFFFFF` | `#0A1628` | its label | on `ws-tab-active-bg` |
+| `border-control` (changed) | `#758EA8` | unchanged | ours (was `#7A93AD`) | 3:1 on `ws-page-bg` too (was 2.90) |
 | `splash-bg-1` … `splash-bg-4` | `#1D4A60`, `#14394F`, `#102D42`, `#0D2539` | same | `#bba-portada` radial stops | `splash-text` ≥ 9 |
 | `splash-text` | `#F6FAFB` | same | `#titulo-portada` | |
 | `splash-text-muted` | `#C2D5DD` | same | `.descriptor` | on `splash-bg-1` 6.3 |
@@ -93,6 +96,14 @@ Scale tokens: `font-family.display` (Open Sans, falling back to Arial), `font-si
 4. The KPI tile's left navy rule (V231's `.ex-metric`) is a frame, the same on every tile, never a state: the rule "never a left colour edge" (foundations) gets this one exception inside the navy workspace.
 5. The focus ring stays `focus-ring` (V231's orange ring `#BC6316` would be a second ring colour).
 6. The splash's title is Arial bold, not system-ui 730 (1b keeps one body face).
+
+**As built (stages 2 to 5, 2026-12-08), where it differs from the text above:**
+
+7. Below `md` there is no bar: one floating menu button at the page's corner (`shell-layout`), the product's name dropped (the rail's brand card carries it).
+8. The boards' frame names no board and has no "Imprimir / PDF": each board keeps its own `h1` in its page (a second `h1` in the header would repeat it), and printing stays one path per board, the page's own ("Junta directiva"'s report header puts the legal name and NIT on paper; "Inicio ejecutivo" does not print, UC-REP-003).
+9. The frame has two tabs, the boards built ("Inicio ejecutivo", "Junta directiva" for `report.read`); V231's "Panel de control", "Gerencia" and "Rentabilidad por línea de negocio" come with round 7.
+10. The welcome line "Le damos la bienvenida, {nombre}" of "Inicio" is dropped: neither the splash nor "Inicio ejecutivo" has it in V231.
+11. The navy workspace re-maps no `accent`: Material's overrides resolve on `<body>`, so they are emitted again inside the class and only the filled button takes the orange (`foundations.md`). `bba-tabs`, status pills, input heights and the table head's sentence case are not varied yet; a select's panel, a date picker and the confirmations (`ConfirmDialogService`) opened from a navy screen keep Look A.
 
 ## Consequences
 
