@@ -117,7 +117,7 @@
 | Source | V231's workspace `#te141` "Terceros autorizados" (prototype inventory of slice T-SUP); the user 2026-12-08 (round 2, N-8/R-22 b: third parties in, with our controls: cheque only, the master approved by another person, the payment keeps its approval and its fingerprint gains the party). **A real case is still to be confirmed with the client** (ASTRA: an agent or a relative collecting a cheque for a supplier); without one, this rule and 14b's payment side are dropped |
 | Status | Draft |
 | Enforced by | UC-SUP-024 and UC-SUP-025 (the statuses read), UC-SUP-026 (E2; E3: `SUP_THIRD_PARTY_DPI_DUPLICATE`), UC-SUP-027 and UC-SUP-028 (the proof, by its requester, while pending), UC-SUP-029 (E3: `APR_SEGREGATION_OF_DUTIES`; E4: `SUP_THIRD_PARTY_PROOF_MISSING`; E5: the supplier not ACTIVO), UC-SUP-030, UC-SUP-031; database `authorised_third_party_guard` and `authorised_third_party_dpi_uq` (TC-SUP-029-06) |
-| Related / Conflicts | BR-APR-001 (the subject `THIRD_PARTY`, one step; ADR-0017 amendment 7, Proposed), BR-APR-002, BR-NUM-002 (`TE`), BR-SUP-020 (the proof's policy), BR-PAY-020 (the payee fingerprint gains the party with slice 14b) |
+| Related / Conflicts | BR-APR-001 (the subject `THIRD_PARTY`, one step; ADR-0017 amendment 9, Proposed), BR-APR-002, BR-NUM-002 (`TE`), BR-SUP-020 (the proof's policy), BR-PAY-020 (the payee fingerprint gains the party with slice 14b) |
 | Last reviewed | 2026-12-08 |
 
 ### BR-SUP-022: A supplier's origin and country

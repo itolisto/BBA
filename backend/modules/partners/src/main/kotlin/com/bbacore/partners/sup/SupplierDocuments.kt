@@ -125,7 +125,7 @@ internal data class SupplierDocumentChange(
  * UC-SUP-020..023: a supplier's documents (BR-SUP-020), kept in the file store (`platform.api.files`, ADR-0019 as amended
  * 2026-12-08). A change locks the supplier `FOR NO KEY UPDATE` first, then the files (the store's own order), counts the live
  * documents under that lock, and bumps the supplier's version so a screen showing them learns of it. A removal releases the file in
- * the transaction that stops naming it (`V20261209040200__sup_supplier_document`).
+ * the transaction that stops naming it (`V20261209000500__sup_supplier_document`).
  */
 @Service
 internal class SupplierDocumentService(

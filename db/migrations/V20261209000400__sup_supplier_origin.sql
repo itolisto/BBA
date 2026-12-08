@@ -22,7 +22,7 @@
 --    change, BR-SUP-001).
 --
 -- No supplier names 211010105 for a reason this migration could see: no company names SUPPLIERS_FOREIGN yet
--- (V20261209040000), so a local supplier that names the account the role will name is refused at its next save or posting
+-- (V20261209000300), so a local supplier that names the account the role will name is refused at its next save or posting
 -- (BR-SUP-010), not here. The demo seeds name none.
 --
 -- The table holds hundreds of rows per tenant at most; each ALTER takes an ACCESS EXCLUSIVE lock until the migration commits, and
