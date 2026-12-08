@@ -608,3 +608,15 @@ export function fieldPath(path: string): { line: number | null; field: string } 
   if (match) return { line: Number(match[1]), field: match[2] ?? '' };
   return { line: null, field: path.split('.')[0] };
 }
+
+/** The customers the counter offers (BR-CLI-013, V231's till): every active one but an `INSTITUCIONAL`, invoiced on "Nueva factura". */
+export function counterCustomers<T extends { readonly segment: string }>(customers: readonly T[]): T[] {
+  return customers.filter((customer) => customer.segment !== 'INSTITUCIONAL');
+}
+
+/** T-AR (BR-SAL-004 as revised): the counter offers "Crédito" to an active associate (`SOCIO`) with credit enabled only. */
+export function counterCreditAllowed(
+  customer: { readonly segment: string; readonly creditEnabled: boolean; readonly status: string } | null
+): boolean {
+  return customer !== null && customer.segment === 'SOCIO' && customer.creditEnabled && customer.status === 'ACTIVO';
+}

@@ -1005,6 +1005,10 @@ export class SaleFormPage implements OnInit {
         this.forgetProofs();
         this.failure.set({ key: errorKey(error.code), params });
         return;
+      case 'SAL_CREDIT_NOT_ALLOWED':
+        // E6 (T-AR): the segment buys on cash only, or the customer has no credit.
+        this.failure.set({ key: params['reason'] === 'SEGMENT' ? 'sales.form.creditSegment' : errorKey(error.code), params });
+        return;
       case 'SAL_CREDIT_LIMIT_EXCEEDED':
         this.failure.set({
           key: errorKey(error.code),

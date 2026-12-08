@@ -258,7 +258,9 @@ internal class SaleService(
             throw ApiException(SalErrorCode.SAL_CUSTOMER_NOT_ACTIVE, mapOf("customer" to customer.code, "status" to customer.status)) // E5
         }
         if (credit && !customer.creditEnabled) {
-            throw ApiException(SalErrorCode.SAL_CREDIT_NOT_ALLOWED, mapOf("customer" to customer.code)) // E6
+            // E6 (T-AR, BR-SAL-004 as revised): a segment that buys on cash only (BR-CLI-013), or a customer without credit.
+            val reason = if (customer.segment in CASH_ONLY_SEGMENTS) CREDIT_REFUSED_SEGMENT else CREDIT_REFUSED_NO_CREDIT
+            throw ApiException(SalErrorCode.SAL_CREDIT_NOT_ALLOWED, mapOf("customer" to customer.code, "reason" to reason)) // E6
         }
         val validUntil = customer.exemptionValidUntil
         if (customer.vatExempt && validUntil != null && validUntil.isBefore(command.saleDate)) {
@@ -929,6 +931,11 @@ internal class SaleService(
         const val PRODUCT = "PRODUCTO"
         const val SERVICE = "SERVICIO"
         const val FINAL_CONSUMER_NIT = "CF"
+
+        /** BR-CLI-013: the segments that buy on cash only, the consumer final's `PUBLICO` among them. */
+        val CASH_ONLY_SEGMENTS = setOf("EMPLEADO", "PUBLICO")
+        const val CREDIT_REFUSED_SEGMENT = "SEGMENT"
+        const val CREDIT_REFUSED_NO_CREDIT = "NO_CREDIT"
 
         /** The receiver's identification kind on a sale to the consumer final (`sale.receiver_id_kind`, T-AR). */
         const val FINAL_CONSUMER_KIND = "CF"

@@ -6,7 +6,8 @@
 -- of 030 (BR-APR-002), so the database's guards accept them; their codes come from the company's CLI series like any other
 -- (BR-NUM-002). Since slice 12d two of them are associates (BR-SAL-024: the associate discount at the till). Since track T-AR
 -- (BR-CLI-013) each customer has its segment, and the two associates are the segment SOCIO: two invented persons (type PERSONA) with
--- invented employee codes, Lucía Morales Ejemplo (active, cash; until T-AR the company "Distribuidora El Quetzal, S.A." on the same NIT)
+-- invented employee codes, Lucía Morales Ejemplo (active, since T-AR stage 2 on credit, Q5,000 at 30 days: an associate's credit at
+-- the counter, BR-SAL-004; until T-AR the company "Distribuidora El Quetzal, S.A." on the same NIT)
 -- and Carlos Ruiz Ejemplo (awaiting approval; until T-AR "Farmacia La Salud"). The roster of the company's real associates is never
 -- seeded: it comes only through the client's own load (T-AR's roster batch). The others: two INSTITUCIONAL (the hotel, the foundation) and
 -- the builder awaiting validation INSTITUCIONAL too; Comercial San Andrés (blocked) and, since T-AR, Panadería La Espiga (active,
@@ -57,7 +58,7 @@ BEGIN
     -- segment, employee code (invented); a NIT, or a CUI of 13 digits for a person (invented, its department code 99 no real CUI has)
     ('56781234', 'Corporación Hotelera del Lago, S.A.', 'Hotel del Lago', 'EMPRESA', 5000000, 30, NULL, 'ACTIVO', 1,
       'INSTITUCIONAL', NULL),
-    ('4455667K', 'Lucía Morales Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'ACTIVO', 2, 'SOCIO', 'DEMO-0001'),
+    ('4455667K', 'Lucía Morales Ejemplo', NULL, 'PERSONA', 500000, 30, NULL, 'ACTIVO', 2, 'SOCIO', 'DEMO-0001'),
     ('77889900', 'Fundación Educativa Maya', NULL, 'FUNDACION', 1500000, 45, 'SAT-EX-2026-0158', 'ACTIVO', 3, 'INSTITUCIONAL', NULL),
     ('31415926', 'Constructora Altiplano, S.A.', 'Altiplano', 'EMPRESA', 10000000, 60, NULL, 'PENDIENTE_VALIDACION', 4,
       'INSTITUCIONAL', NULL),

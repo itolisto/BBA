@@ -143,6 +143,48 @@ test.describe('UC-SAL-003 Issue a sale invoice (slice 12d)', () => {
   });
 });
 
+test.describe('UC-SAL-003 Issue a sale invoice (T-AR)', () => {
+  test('TC-SAL-003-55 the counter: an associate buys on credit', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      // The consumer final, the default customer, is offered no credit.
+      await addProduct(page, BRANCH_PRICED);
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
+      await expect(page.getByRole('option', { name: 'Efectivo' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Crédito' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+
+      // An associate with credit (seed 110): "Crédito", a credit sale outside the session, with no associate discount.
+      await pick(page, page.getByTestId('counter-customer'), 'Cliente', ASSOCIATE);
+      await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
+      await page.getByRole('option', { name: 'Crédito' }).click();
+      await expect(page.getByTestId('counter-credit-note')).toBeVisible();
+      await expect(page.getByTestId('counter-associate')).toHaveCount(0);
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 38.00');
+      const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      const created = await issued;
+      expect(created.status()).toBe(201);
+      const sale = (await created.json()) as { id: string; condition: string; cashSession: unknown; discount: number; balance: number };
+      ids.push(sale.id);
+      expect(sale.condition).toBe('CREDITO');
+      expect(sale.cashSession ?? null).toBeNull();
+      expect(sale.discount).toBe(0);
+      expect(sale.balance).toBe(3_800);
+    } finally {
+      await voidSales(finance, ids);
+      await closeOpenSessions(page);
+    }
+  });
+});
+
 test.describe('UC-SAL-013 List the price changes at sale', () => {
   test('TC-SAL-013-02 "Cambios de precio" on screen', async ({ page, browser }) => {
     await signIn(page, USERS.sales);

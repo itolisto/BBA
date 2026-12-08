@@ -263,8 +263,14 @@ class SaleIssueApiTest : SaleTestBase() {
     fun `TC-SAL-003-09 credit checks`() {
         val c = company()
         val cashCustomer = c.customer(limit = 0)
-        c.issue(c.body(customer = cashCustomer)).expectError(422, "SAL_CREDIT_NOT_ALLOWED")
-        c.issue(c.body(customer = c.finalConsumer)).expectError(422, "SAL_CREDIT_NOT_ALLOWED")
+
+        // T-AR (BR-SAL-004 as revised): the reason, a customer without credit or a segment that buys on cash only.
+        fun refusal(customer: UUID) =
+            c.issue(c.body(customer = customer)).expectError(422, "SAL_CREDIT_NOT_ALLOWED").read<String>("$.params.reason")
+        assertEquals("NO_CREDIT", refusal(cashCustomer))
+        assertEquals("SEGMENT", refusal(c.finalConsumer))
+        assertEquals("SEGMENT", refusal(c.customer(limit = 0, segment = "EMPLEADO")))
+        assertEquals("NO_CREDIT", refusal(c.customer(limit = 0, associate = true)))
         val limited = c.customer(limit = 1_000_000)
         c.issued(c.body(listOf(c.line(c.service, 1_000, 900_000)), customer = limited))
         c.issue(c.body(listOf(c.line(c.service, 1_000, 100_000)), customer = limited)).andExpect(status().isCreated)

@@ -245,7 +245,8 @@
       "quoteNotOpen": "La cotización {{number}} ya no puede convertirse en venta.",
       "fromQuote": "Desde la cotización {{number}}: sus precios valen hasta el {{until}}; después se usa el precio del día.",
       "fromProspect": "Es de un prospecto ({{name}}, NIT {{nit}}): elija un cliente activo o el consumidor final.",
-      "createCustomer": "Solicitar cliente"
+      "createCustomer": "Solicitar cliente",
+      "creditSegment": "El segmento del cliente compra solo de contado: la venta debe ser de contado."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -792,7 +793,8 @@
       "method": {
         "CASH": "Efectivo",
         "CARD": "Tarjeta",
-        "BANK_ACCOUNT": "Transferencia"
+        "BANK_ACCOUNT": "Transferencia",
+        "CREDIT": "Crédito"
       },
       "tendered": "Efectivo recibido (Q)",
       "change": "Vuelto",
@@ -843,7 +845,8 @@
       "listPriceChanged": "El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q {{before}}; nuevo total: Q {{after}}.",
       "repricedTitle": "¿Cobrar el nuevo total?",
       "repricedMessage": "Con los precios de lista de hoy, el total pasó de Q {{before}} a Q {{after}}. Confirme el nuevo total con el cliente.",
-      "repricedConfirm": "Cobrar nuevo total"
+      "repricedConfirm": "Cobrar nuevo total",
+      "creditNote": "Venta al crédito del asociado: queda como cuenta por cobrar, con su vencimiento, y no forma parte del efectivo de la caja."
     },
     "returnStatus": {
       "REGISTRADA": "Registrada",

@@ -223,6 +223,8 @@
                     [control]="bankAccountId"
                     [options]="bankOptions()"
                   />
+                } @else if (methodValue() === 'CREDIT') {
+                  <p class="text-secondary note" data-testid="counter-credit-note">{{ 'sales.counter.creditNote' | translate }}</p>
                 } @else {
                   <p class="text-secondary note">{{ 'sales.counter.cardNote' | translate }}</p>
                 }

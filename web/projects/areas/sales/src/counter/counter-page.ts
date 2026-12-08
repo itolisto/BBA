@@ -55,6 +55,8 @@ import {
   MAX_SALE_LINES,
   type PreviewAccount,
   associateDiscount,
+  counterCreditAllowed,
+  counterCustomers,
   idFilterOf,
   proposedDimensions,
   requiredDimensions,
@@ -65,7 +67,7 @@ import {
 import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
-type Method = 'CASH' | 'CARD' | 'BANK_ACCOUNT';
+type Method = 'CASH' | 'CARD' | 'BANK_ACCOUNT' | 'CREDIT';
 
 interface Choices {
   readonly customers: readonly CustomerResponse[];
@@ -101,7 +103,8 @@ interface TicketProof {
  * "Punto de venta" (`/ventas/punto-de-venta`, menu for `sale.create` with `cash.operate`): the fast counter over UC-SAL-003, with no
  * endpoint of its own (A11). The header shows the cashier's open session at the branch (its number, the branch, "Efectivo esperado")
  * with a link to it; with none, "Abrir caja" and nothing else; with sessions at several branches, "Sucursal" chooses (`?sucursal=`).
- * The customer is the consumer final by default, or one of the active customers; the condition is always Contado. "Buscar producto"
+ * The customer is the consumer final by default, or one of the active customers but an INSTITUCIONAL (T-AR, BR-CLI-013); the condition
+ * is Contado, or Crédito for an associate with credit (T-AR, UC-SAL-003 A4: not counted in the session). "Buscar producto"
  * by code or name adds the product as it is chosen (a barcode reader types the code and Enter); a product added again adds to its
  * line, re-priced at the summed quantity's tier (BR-INV-006). "Cobrar" opens the payment: Efectivo (default) with "Efectivo recibido"
  * and "Vuelto", Tarjeta, or Transferencia for `bank.read`; "Emitir factura" is disabled while the cash received is below the total.
@@ -214,7 +217,8 @@ export class CounterPage implements OnInit {
   protected readonly methodOptions = computed<SelectOption[]>(() => [
     { value: 'CASH', label: this.t('counter.method.CASH') },
     { value: 'CARD', label: this.t('counter.method.CARD') },
-    ...(this.canBanks ? [{ value: 'BANK_ACCOUNT', label: this.t('counter.method.BANK_ACCOUNT') }] : [])
+    ...(this.canBanks ? [{ value: 'BANK_ACCOUNT', label: this.t('counter.method.BANK_ACCOUNT') }] : []),
+    ...(this.creditOffered() ? [{ value: 'CREDIT', label: this.t('counter.method.CREDIT') }] : [])
   ]);
   protected readonly bankOptions = computed<SelectOption[]>(() =>
     (this.choices()?.bankAccounts ?? []).map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
@@ -259,8 +263,15 @@ export class CounterPage implements OnInit {
   });
 
   protected readonly total = computed(() => this.summary().totals.total);
+  /**
+   * T-AR (BR-SAL-004 as revised, BR-CLI-013): "Crédito" at the counter only for an associate (`SOCIO`) with credit enabled, as V231's
+   * till; an ordinary credit sale, not counted in the session (as "Transferencia"), collected by receipt.
+   */
+  protected readonly creditOffered = computed(() => counterCreditAllowed(this.customer()));
   /** BR-SAL-024: the associate discount applies to a sale counted in the session (Caja or card) whose customer is an associate. */
-  protected readonly associateSale = computed(() => (this.customer()?.associate ?? false) && this.methodValue() !== 'BANK_ACCOUNT');
+  protected readonly associateSale = computed(
+    () => (this.customer()?.associate ?? false) && this.methodValue() !== 'BANK_ACCOUNT' && this.methodValue() !== 'CREDIT'
+  );
   protected associateRateText(): string {
     const rate = this.associateRate();
     return rate === null ? '—' : formatQuantity(rate * 10);
@@ -282,6 +293,10 @@ export class CounterPage implements OnInit {
     // Choosing a product (or a reader's code and Enter) adds it to the ticket at once.
     this.productId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
       if (id) void this.add(id);
+    });
+    // A customer who is offered no credit takes the counter back to cash.
+    this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      if (this.method.value === 'CREDIT' && !this.creditOffered()) this.method.setValue('CASH');
     });
     this.method.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (value !== 'BANK_ACCOUNT') this.bankAccountId.setValue(null, { emitEvent: false });
@@ -316,7 +331,11 @@ export class CounterPage implements OnInit {
         sessions,
         choices: {
           customers,
-          customerOptions: customers.map((c) => ({ value: c.id, code: c.code, label: `${c.legalName} · NIT ${c.nit}` })),
+          customerOptions: counterCustomers(customers).map((c) => ({
+            value: c.id,
+            code: c.code,
+            label: `${c.legalName} · ${c.idKind === 'CUI' ? 'CUI' : 'NIT'} ${c.nit}`
+          })),
           products: new Map(products.map((product) => [product.id, product])),
           productOptions: products.map((product) => ({
             value: product.id,
@@ -648,7 +667,7 @@ export class CounterPage implements OnInit {
         saleDate: todayInGuatemala(),
         branchId: session.branch.id,
         ...dims.values,
-        condition: 'CONTADO',
+        condition: method === 'CREDIT' ? 'CREDITO' : 'CONTADO',
         bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
         card: method === 'CARD',
         cashTendered: method === 'CASH' ? this.tendered.value : null,
@@ -698,7 +717,13 @@ export class CounterPage implements OnInit {
     );
     const role = (name: string) => choices.roles.get(name) ?? null;
     const bank = method === 'BANK_ACCOUNT' ? choices.bankAccounts.find((account) => account.id === this.bankAccountId.value) : null;
-    const debit = bank ? bank.ledgerAccount : method === 'CARD' ? role('CARD_RECEIVABLES') : role('CASH');
+    const debit = bank
+      ? bank.ledgerAccount
+      : method === 'CREDIT'
+        ? (customer.receivablesAccount ?? role('RECEIVABLES'))
+        : method === 'CARD'
+          ? role('CARD_RECEIVABLES')
+          : role('CASH');
     const vat = customer.vatDebitAccount ?? role('VAT_DEBIT');
     const goods = this.ticket().some((line) => choices.products.get(line.productId)?.kind === 'PRODUCTO');
     const posted = [
@@ -794,6 +819,19 @@ export class CounterPage implements OnInit {
             available: typeof params['available'] === 'number' ? formatQuantity(params['available']) : params['available']
           }
         });
+        return;
+      case 'SAL_CREDIT_LIMIT_EXCEEDED':
+        this.failure.set({
+          key: errorKey(error.code),
+          params: {
+            limit: typeof params['limit'] === 'number' ? formatMoney(params['limit']) : params['limit'],
+            balance: typeof params['balance'] === 'number' ? formatMoney(params['balance']) : params['balance'],
+            total: typeof params['total'] === 'number' ? formatMoney(params['total']) : params['total']
+          }
+        });
+        return;
+      case 'SAL_CREDIT_NOT_ALLOWED':
+        this.failure.set({ key: params['reason'] === 'SEGMENT' ? 'sales.form.creditSegment' : errorKey(error.code), params });
         return;
       case 'SAL_FINAL_CONSUMER_LIMIT':
         this.failure.set({

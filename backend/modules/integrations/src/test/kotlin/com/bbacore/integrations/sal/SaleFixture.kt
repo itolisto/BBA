@@ -259,6 +259,7 @@ internal class SalesCompany(
         name: String? = null,
         associate: Boolean = false,
         cui: String? = null,
+        segment: String = if (associate) "SOCIO" else "INSTITUCIONAL",
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -282,7 +283,7 @@ internal class SalesCompany(
                 ", true, $credit, $limit, " +
                 "${if (credit) days else 0}, $exemption, ${ref(
                     receivables,
-                )}, ${ref(sales)}, ${ref(vat)}, '${if (associate) "SOCIO" else "INSTITUCIONAL"}', '${UUID.randomUUID()}', " +
+                )}, ${ref(sales)}, ${ref(vat)}, '$segment', '${UUID.randomUUID()}', " +
                 "'${UUID.randomUUID()}')",
         )
         if (status != "PENDIENTE_VALIDACION") {

@@ -1,4 +1,6 @@
 import {
+  counterCreditAllowed,
+  counterCustomers,
   PROOF_REUSE_MS,
   associateDiscount,
   availableCredit,
@@ -410,5 +412,22 @@ describe('the price changes URL (UC-SAL-013)', () => {
     expect(priceChangeKindOf('OTRO')).toBeNull();
     expect(priceChangeSortOf('number')).toBe('number');
     expect(priceChangeSortOf('-total')).toBe('-saleDate');
+  });
+});
+
+describe('T-AR: the counter by segment (BR-CLI-013, BR-SAL-004)', () => {
+  it('offers every active customer but an institutional one', () => {
+    const customers = ['SOCIO', 'EMPLEADO', 'PUBLICO', 'INSTITUCIONAL', 'ANTERIOR'].map((segment) => ({ segment }));
+    expect(counterCustomers(customers).map((c) => c.segment)).toEqual(['SOCIO', 'EMPLEADO', 'PUBLICO', 'ANTERIOR']);
+  });
+
+  it('offers "Crédito" to an active associate with credit only', () => {
+    const associate = { segment: 'SOCIO', creditEnabled: true, status: 'ACTIVO' };
+    expect(counterCreditAllowed(associate)).toBe(true);
+    expect(counterCreditAllowed({ ...associate, creditEnabled: false })).toBe(false);
+    expect(counterCreditAllowed({ ...associate, status: 'BLOQUEADO' })).toBe(false);
+    expect(counterCreditAllowed({ ...associate, segment: 'ANTERIOR' })).toBe(false);
+    expect(counterCreditAllowed({ ...associate, segment: 'INSTITUCIONAL' })).toBe(false);
+    expect(counterCreditAllowed(null)).toBe(false);
   });
 });
