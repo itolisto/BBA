@@ -19,7 +19,11 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Presupuesto original | `original` | The year's first approved version (BR-REP-017) |
 | Presupuesto vigente (modificado) | `inForce` | The year's version `APROBADA` now; shown with the original beside it when they differ (BR-REP-017) |
 | Monto anual / mensual (de una línea de presupuesto) | `annual` / `months` (`m01`..`m12` in the table) | Integer cents in the account's own direction; the months add up to the annual (BR-REP-014). "Repartir en partes iguales": January to November the floor of annual ÷ 12, December the rest |
-| Variación | `variation` | Current less comparative, in Q; and in % of the comparative's absolute value (`variationBp`, basis points), empty when the comparative is zero (BR-FIN-010) |
+| Variación | `variation` | Current less comparative, in Q; and in % of the comparative's absolute value (`variationBp`, basis points), empty when the comparative is zero (BR-FIN-010). Against a budget (slice 18d): actual less budget, in % of the budget's absolute value (BR-REP-020) |
+| Presupuesto y ejecución | `budgetExecution` (`GET /api/v1/reports/budget-execution`) | Slice 18d: per account and month, the original, the budget in force, the actual ("Real") and the variation (BR-REP-020, UC-REP-016). Menu "Presupuesto y ejecución" |
+| Ejecución (del presupuesto) | `executionBp` | The actual as a share of the annual budget, in basis points (BR-REP-021: the board's tile "Presupuesto ingresos") |
+| Variación favorable / desfavorable | `favourable` | Actual at or above the budget on the credit side (income), at or below it on the debit side (costs, expenses, contra accounts) (BR-REP-020) |
+| Sin presupuesto | `account: null` row; `version: null` | The actual of a section's accounts with no budget line; or a year with no approved version (BR-REP-020, BR-REP-021) |
 | Plan de cuentas / nomenclatura | `chartOfAccounts` | Official V41, 9 digits |
 | Origen de la cuenta: oficial / propia | `origin`: `OFFICIAL` / `COMPANY` | An account of the official catalogue, or one the company added below it ("cuenta propia"; the prototype's "extensión local", BR-COA-006) |
 | Subcuenta | `subAccount` | An account below another in the chart; "Nueva subcuenta" creates one (UC-COA-005) |
