@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
 import com.bbacore.testsupport.AbstractApiTest
@@ -145,6 +146,56 @@ class SupplierStatementApiTest : AbstractApiTest() {
         assertEquals(setOf(i1, i2, i4), open.map { it["id"] }.toSet())
         assertEquals(30_000L, open.single { it["id"] == i2 }["balance"].long())
         assertEquals(open.sortedBy { it["dueDate"] as String }, open)
+    }
+
+    /**
+     * Since slice 12c (BR-PAY-007 as revised): an invoice that waits for the authorisation of its differences counts from the day it
+     * posts, and a discarded one never. The statement charges an invoice on the later of its invoice date and its posting's business
+     * date, so every cut still joins the aging's and the movements add up to it (BR-PAY-040).
+     */
+    @Test
+    fun `TC-PAY-030-04 a waiting invoice is charged the day it is authorised, a discarded one never`() {
+        val c = company()
+        val today = c.today()
+        val d0 = today.minusDays(10)
+        at(d0)
+        val order = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000)))
+        val recorder = signedIn(c.tenant, INV_READ, INV_POST)
+
+        fun waiting(): String =
+            c
+                .record(c.body(listOf(c.inventory(c.p1, 3000, 1100, orderLine = 1)), order = order, date = c.today()), by = recorder)
+                .andExpect(status().isCreated)
+                .also { assertEquals("PENDIENTE_AUTORIZACION", it.read<String>("$.status")) }
+                .read("$.id")
+        val authorised = waiting()
+        val discarded = waiting()
+        val plain = invoiced(c, 40_000)
+        at(d0.plusDays(1))
+        signedIn(c.tenant, INV_READ, "supplier_invoice.approve")
+            .post("$INVOICES/$authorised/authorize", null, ifMatch(version(c, "supplier_invoice", authorised)))
+            .andExpect(status().isOk)
+        signedIn(c.tenant, INV_READ, INV_POST)
+            .post(
+                "$INVOICES/$discarded/discard",
+                """{"reason":"Se registrará de nuevo"}""",
+                ifMatch(version(c, "supplier_invoice", discarded)),
+            ).andExpect(status().isOk)
+        clock.reset()
+
+        val whole = statement(c, d0.minusDays(1), today)
+        consistent(whole)
+        assertEquals(aging(c, today), whole["closingBalance"].long())
+        val dated = whole.list("movements").associate { it["documentId"] to it["date"] }
+        assertFalse(discarded in dated, "a discarded invoice never appears")
+        assertEquals(d0.toString(), dated[plain], "an invoice posted when recorded: its invoice date")
+        assertEquals(d0.plusDays(1).toString(), dated[authorised], "a waiting invoice: the day it is authorised")
+        listOf(d0 to d0, d0.plusDays(1) to d0.plusDays(1), d0 to d0.plusDays(1)).forEach { (from, to) ->
+            val part = statement(c, from, to)
+            consistent(part)
+            assertEquals(aging(c, from.minusDays(1)), part["openingBalance"].long(), "$from")
+            assertEquals(aging(c, to), part["closingBalance"].long(), "$to")
+        }
     }
 
     @Test
