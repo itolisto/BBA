@@ -1,0 +1,82 @@
+# BBA CORE demo environment on AWS
+
+One EC2 instance (nginx + the API + Mailpit) and one RDS PostgreSQL 18, in a dedicated AWS account, over **plain HTTP on an
+Elastic IP**. For demos only: passwords cross the network in clear and the demo password is in this repository. About
+**US$30 a month** while it exists (`terraform destroy` stops the bill).
+
+```
+browser ── http://<elastic-ip> ──► nginx ──► /        the Angular build (/opt/bba/current/web)
+                                        └──► /api/    the API on 127.0.0.1:8080 (systemd bba-api, profiles dev,awsdemo)
+API ──► RDS PostgreSQL 18 (private, TLS)      API ──► S3 files bucket (instance role, presigned links)
+API ──► Mailpit 127.0.0.1:1025 (the invitation and password emails land here; nothing leaves the box)
+```
+
+Why `dev` is one of the profiles: the demo records sales, and the simulated FEL certifier only runs under `dev`/`test`
+(BR-INT-006); every local-only value of `application-dev.yml` is overridden by `/etc/bba/application-awsdemo.yml`.
+
+## Prerequisites
+
+1. A **dedicated AWS account** and an IAM user with an access key. This machine's default profile belongs to another project
+   and is never used here.
+2. `aws configure --profile bba` (region `us-east-1`). Check: `aws sts get-caller-identity --profile bba`.
+3. `terraform`, the AWS CLI with `session-manager-plugin`, Docker (for the local rehearsal only), JDK 21 and Node 26.13.1
+   (see `deploy.sh` for the overrides `BBA_JAVA_HOME` and `BBA_NODE_BIN`).
+
+## Create it
+
+```sh
+cd infra/aws-demo
+terraform init
+terraform plan  -var account_id=<12-digit id of the BBA account>
+terraform apply -var account_id=<12-digit id of the BBA account>
+```
+
+`account_id` is also checked by the provider (`allowed_account_ids`), so a wrong profile fails before anything is created.
+To narrow who may reach the web: `-var 'allowed_cidrs=["203.0.113.0/24"]'`.
+
+## Deploy and load
+
+```sh
+infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start
+infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart
+```
+
+The deploy builds the jar and the web on your machine, uploads a bundle to the artifacts bucket and runs
+`scripts/box-install.sh` on the instance through SSM (no SSH port). The full log of each run is printed at the end and kept
+in `s3://<artifacts bucket>/logs/` (do not rely on the script's exit code through a pipe: read the log). The database steps use
+the repository's own files: `db/bootstrap/010-roles.sh` (once, as the RDS master user), Flyway as `bba_owner`, then
+`db/seeds/*.sql` (once, on an empty database).
+
+Two things differ from the local stack, both recorded in ADR-0022: RDS lets no one store the `bba.allow_seeds` setting the
+repository's seed guard reads, so the bundle carries `seeds/000_guard.sql` of this directory **in place of**
+`db/seeds/000_guard.sql`, and the bootstrap's last step marks the database with the comment `bba-demo: seeds allowed`, which
+the owner role that runs the seeds could set itself (accepted for this one demo database). The seeds' `README.md` (it holds the
+demo password) is not sent to the box.
+
+Then the demo story, from your machine (the story goes through the API, as the demo users):
+
+```sh
+read -rs BBA_DEMO_PASSWORD; export BBA_DEMO_PASSWORD     # in your own terminal; the password is in db/seeds/README.md, "Demo users"
+BBA_API=http://<elastic-ip>/api/v1 BBA_WEB_ORIGIN=http://<elastic-ip> python3 -I scripts/demo-data.py
+```
+
+It runs once on a fresh database (a second run adds a second story) and only in July to December 2026.
+
+## Use it
+
+- The web: `terraform output public_url`. Sign in as the demo users of `docs/demo/manual-demo.md`.
+- Mailpit (invitations, password links), through SSM:
+  `aws ssm start-session --profile bba --target <instance_id> --document-name AWS-StartPortForwardingSession --parameters 'portNumber=8025,localPortNumber=18025'`,
+  then <http://localhost:18025>.
+- A shell on the instance: `aws ssm start-session --profile bba --target <instance_id>`; the API's log is `journalctl -u bba-api`.
+
+## Start over / tear down
+
+- Reload the story from scratch: recreate the database (`terraform apply -replace=aws_db_instance.main`, then
+  then `deploy.sh --seed` and `demo-data.py`; the bootstrap and the seeds run again on the empty database).
+- Everything: `terraform destroy -var account_id=...` (the buckets are emptied by Terraform).
+
+## What this deliberately is not
+
+The production topology is in `docs/architecture/arquitectura-tecnica.md` (CloudFront, ALB, Multi-AZ, SES, real FEL). This is not
+that. It has no TLS, no Redis (no code uses it), no high availability and no real email or tax certification.

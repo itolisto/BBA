@@ -6,11 +6,19 @@
 #
 # One definition for every place that needs it: the local stack (docker-compose.yml mounts this file into
 # /docker-entrypoint-initdb.d) and the backend tests (Testcontainers copies it to the same place). PostgreSQL runs
-# it once, as the superuser, when it initialises an empty data directory; it is not meant to be run again or
-# against an existing cluster. Passwords come from the container's environment (read by psql with \getenv, so
+# it once, as the superuser, when it initialises an empty data directory; otherwise it is run by hand, once, as a
+# managed service's master user (below), and never again against the same database. Passwords come from the container's environment (read by psql with \getenv, so
 # they are not on a command line) and are never written in this repository's migrations.
 #
-# BBA_ALLOW_SEEDS=on marks the database itself as one that may receive db/seeds (local and test only).
+# It also runs by hand, once, on a managed PostgreSQL (the AWS demo, infra/aws-demo, ADR-0022), as that service's
+# master user, who is not a superuser. Two statements differ there and are guarded below by the connecting user's
+# own rolsuper: the master is made a member of bba_owner (RDS does not do it when it creates the role), and the
+# bba.allow_seeds setting is not stored (a managed service lets no one set it). That branch needs PostgreSQL 16 or later
+# (GRANT ... WITH INHERIT, SET), and the master keeps its membership of bba_owner: it is not revoked, because an RDS
+# master (rds_superuser) can grant itself that membership at any time anyway.
+#
+# BBA_ALLOW_SEEDS=on marks the database itself as one that may receive db/seeds (local and test only). Where the
+# mark cannot be stored there is no mark, and db/seeds/000_guard.sql refuses seeds: the safe side.
 set -eu
 
 : "${BBA_OWNER_PASSWORD:?BBA_OWNER_PASSWORD is not set}"
@@ -24,6 +32,14 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'S
 
 CREATE ROLE bba_owner LOGIN PASSWORD :'owner_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
 CREATE ROLE bba_app LOGIN PASSWORD :'app_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+
+-- A superuser (the local stack, the tests) needs nothing more. A managed PostgreSQL has none: its master user must
+-- be able to hand the database to bba_owner and to change bba_owner's default privileges, which it can only do as a
+-- member of the role (RDS makes no such grant when the master creates the role).
+SELECT NOT rolsuper AS needs_membership FROM pg_roles WHERE rolname = current_user \gset
+\if :needs_membership
+GRANT bba_owner TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;
+\endif
 
 ALTER DATABASE :"DBNAME" OWNER TO bba_owner;
 ALTER SCHEMA public OWNER TO bba_owner;
@@ -41,6 +57,11 @@ ALTER ROLE bba_app SET statement_timeout = '30s';
 ALTER ROLE bba_app SET lock_timeout = '5s';
 ALTER ROLE bba_app SET idle_in_transaction_session_timeout = '60s';
 
--- db/seeds refuse to run unless the database itself says it may be seeded (db/seeds/000_guard.sql).
+-- db/seeds refuse to run unless the database itself says it may be seeded (db/seeds/000_guard.sql). Setting a custom
+-- parameter on a database takes a superuser: where there is none the setting is not stored, whatever its value.
+\if :needs_membership
+\echo 'not a superuser: bba.allow_seeds is not stored on this database, so db/seeds/000_guard.sql will refuse seeds'
+\else
 ALTER DATABASE :"DBNAME" SET bba.allow_seeds = :'allow_seeds';
+\endif
 SQL

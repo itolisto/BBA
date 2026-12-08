@@ -22,6 +22,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | The gate before a commit request | `scripts/verify.sh` (what it runs: its header; `scripts/contract-check.py` is one of its steps) |
 | Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
 | Which model runs a session, the advisor, agent models | `.claude/settings.json`; rules below under "Models and the advisor"; how it grows in `docs/harness.md` |
+| The AWS demo environment (Terraform, deploy, load the demo story) | `infra/aws-demo/README.md` (decision: ADR-0022) |
 | Why we decided X | `docs/adr/` |
 | Work the user deferred (the backlog) | `docs/backlog.md` |
 | How the prototype file works | `docs/prototype-map.md` |

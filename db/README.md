@@ -4,7 +4,7 @@ PostgreSQL schema, migrations and seeds for BBA CORE. Rules: `CLAUDE.md`.
 
 | Path | What |
 |---|---|
-| `bootstrap/` | Creates the two roles, `bba_owner` (runs migrations) and `bba_app` (the application; RLS always applies to it). Run once by PostgreSQL when a new data directory is initialised |
+| `bootstrap/` | Creates the two roles, `bba_owner` (runs migrations) and `bba_app` (the application; RLS always applies to it). Run once by PostgreSQL when a new data directory is initialised, or by hand once as a managed service's non-superuser master (no seed mark is stored then; the AWS demo, ADR-0022) |
 | `migrations/` | Flyway SQL migrations, forward-only (ADR-0007) |
 | `seeds/` | Demo data for local and test databases. Never production |
 | `COUNTERS.md` | Register of stored counters |

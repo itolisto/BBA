@@ -41,3 +41,11 @@ __pycache__/
 
 # demo files the story script writes for the live imports (docs/demo/manual-demo.md)
 docs/demo/out/
+
+# infra (Terraform): state holds the generated database passwords; the lock file is committed
+infra/**/.terraform/
+infra/**/*.tfstate
+infra/**/*.tfstate.*
+infra/**/*.tfvars
+infra/**/*.tfplan
+infra/aws-demo/build/
