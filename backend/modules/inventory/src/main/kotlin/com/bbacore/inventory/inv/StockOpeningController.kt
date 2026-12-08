@@ -203,6 +203,25 @@ internal class StockOpeningController(
         )
     }
 
+    @RequiresPermission(InvPermissions.STOCK_OPENING_VOID)
+    @PostMapping("/{id}/void")
+    @Operation(operationId = "voidStockOpening", summary = "UC-INV-022: Void an opening load")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = StockOpeningVoidRequest::class))])
+    fun void(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<StockOpeningResponse> {
+        val openingId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true)
+        fields.validate() // E6
+        return answer(openings.void(openingId, version, checkNotNull(reason), session))
+    }
+
     private fun answer(opening: StockOpeningResponse): ResponseEntity<StockOpeningResponse> =
         ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(opening.version)).body(opening)
 
@@ -235,6 +254,8 @@ internal class StockOpeningController(
         const val PRODUCT_ID = "productId"
         const val QUANTITY = "quantity"
         const val VALUE = "value"
+        const val REASON = "reason"
+        const val MAX_REASON = 500
         const val MAX_SOURCE = 10
         const val MAX_LINES = 499
         const val MAX_QUANTITY = 999_999_999_999L

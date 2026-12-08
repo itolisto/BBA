@@ -3094,7 +3094,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 |---|---|---|
 | 1 | User | "Anular", types the reason, confirms |
 | 2 | Web | Sends `POST /api/v1/stock-openings/{id}/void` with `If-Match` the version read |
-| 3 | System | Checks `stock_opening.void`; validates the reason (1 to 500 characters) |
+| 3 | System | Checks `stock_opening.void`; validates the reason (1 to 500 characters, one line) |
 | 4 | System | In one transaction: locks the load `FOR NO KEY UPDATE`; checks the version, the status `CONTABILIZADA` and that the user is not its recorder |
 | 5 | System | Voids the load's entry through `ledger.api.Postings.voidFor` (the reversal on the entry's date, in its open month; every `EntryVoidHolds` asked) |
 | 6 | System | Locks the products `FOR NO KEY UPDATE` in id order; checks each line's `APERTURA` is still the last movement of its product at the branch |
@@ -3137,7 +3137,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `400` `REQUIRED` or `TOO_LONG` on `reason`; `412` with `params.current`; no `If-Match` `428` |
+| 1 | System | `400` `REQUIRED`, `TOO_LONG` or `INVALID_FORMAT` (a line break or another control character: one line, as the database's check) on `reason`; `412` with `params.current`; no `If-Match` `428` |
 
 **E7: The ledger refuses** (at Step 5) `JRN_PERIOD_CLOSED`, `TRE_ENTRY_RECONCILED` (BR-JRN-014)
 
@@ -3147,7 +3147,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 #### API Endpoint
 
-`POST /api/v1/stock-openings/{id}/void`: synchronous. **`If-Match` required.** Body: `reason` (1 to 500 characters).
+`POST /api/v1/stock-openings/{id}/void`: synchronous. **`If-Match` required.** Body: `reason` (1 to 500 characters, one line).
 
 **Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
 
@@ -3168,7 +3168,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-022-01 | Void by another person | A load of two lines by user A | User B voids it | `200` | `ANULADA` with reason and person; the entry `VOIDED`, an `RV` reversal on the cut date; two `ANULACION_APERTURA` dated the cut date at the lines' values; stock back to 0; audit event | api |
 | TC-INV-022-02 | The recorder; twice | A load by A | A voids; B voids twice | `422` `JRN_VOID_BY_AUTHOR` with `document` `STOCK_OPENING`; `200`; `409` `INV_OPENING_STATUS_INVALID` | | api |
 | TC-INV-022-03 | The stock moved | A load, then a transfer out of one of its products | B voids | `409` `INV_OPENING_MOVED` | `product`; nothing written, no RV number used | api |
-| TC-INV-022-04 | Faults; another company | none | No reason; 501 characters; `"7"`; no `If-Match`; another company's id; a user without `stock_opening.void` | `400`; `400`; `412`; `428`; `404`; `403` | | api |
+| TC-INV-022-04 | Faults; another company | none | No reason; a line break; 501 characters; `"7"`; no `If-Match`; another company's id; a user without `stock_opening.void` | `400`; `400` `INVALID_FORMAT`; `400`; `412`; `428`; `404`; `403` | | api |
 | TC-INV-022-05 | The database refuses what the service would | Owner role | A load set `ANULADA` by its recorder; an `ANULACION_APERTURA` of a live load; a voided load without its exits; the load's entry voided alone | Each refused | The trigger's refusal | api |
 | TC-INV-022-06 | Void a load on screen (stage 4) | A load recorded by another demo user | "Anular", a reason, confirm | The load "Anulada" with the reversal's number | | e2e |
 
@@ -3217,10 +3217,10 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-026 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
 | UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
 | UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
-| UC-INV-019 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
-| UC-INV-020 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
-| UC-INV-021 | Designed (slice 12f, 2026-12-08); endpoint built with stage 2 (2026-12-08), its api tests but the ones that need a void (UC-INV-022, stage 3) |
-| UC-INV-022 | Designed (slice 12f, 2026-12-08) |
+| UC-INV-019 | Backend implemented 2026-12-08 (slice 12f stages 2 and 3; `StockOpeningApiTest`, `StockOpeningVoidApiTest`); web pending (stage 4) |
+| UC-INV-020 | Backend implemented 2026-12-08 (slice 12f stages 2 and 3; `StockOpeningApiTest`, `StockOpeningVoidApiTest`); web pending (stage 4) |
+| UC-INV-021 | Backend implemented 2026-12-08 (slice 12f stages 2 and 3; `StockOpeningApiTest`; TC-INV-021-06 in `StockOpeningVoidApiTest`); web pending (stage 4) |
+| UC-INV-022 | Backend implemented 2026-12-08 (slice 12f stage 3, `StockOpeningVoidApiTest`); web pending (stage 4) |
 
 ## Error Codes Used
 

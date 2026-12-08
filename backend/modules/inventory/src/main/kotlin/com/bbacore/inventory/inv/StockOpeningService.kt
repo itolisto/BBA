@@ -13,6 +13,7 @@ import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
@@ -366,6 +367,102 @@ internal class StockOpeningService(
         return response(checkNotNull(find(id, lock = false)))
     }
 
+    /**
+     * UC-INV-022: the whole load, by another person than its recorder (BR-APR-007), while each line's `APERTURA` is still the last
+     * movement of its product at the branch (BR-INV-022). Locks, in the use case's order: the load, then the ledger's in `voidFor`
+     * (each entry's period shared, the entry, the reversal's counter), then the products in id order, as the other voids that move
+     * stock after their reversal. A refusal rolls everything back, the reversal's number included.
+     */
+    @Transactional
+    fun void(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): StockOpeningResponse {
+        // Step 4: the load, locked; its version, its status and its recorder (E2, E6, E4, E3).
+        val row = find(id, lock = true) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        if (row.status != StockOpeningStatus.CONTABILIZADA) {
+            throw ApiException(InvErrorCode.INV_OPENING_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        refuseVoidByAuthor(DocumentType.STOCK_OPENING, row.createdBy, session.userId)
+
+        // Step 5: the entry reversed on its own date (E7: the ledger's or a holder's answer, unchanged).
+        val reversal = postings.voidFor(DocumentRef(DocumentType.STOCK_OPENING, id), reason, session.userId).single()
+
+        // Step 6: the products, locked in id order; each line's APERTURA is still the last movement there (E5).
+        val tenant = TenantContext.require()
+        val lines = lines(id).sortedBy { it.product.id }
+        val ids = SqlArrayValue("uuid", *lines.map { it.product.id }.toTypedArray())
+        jdbc
+            .sql("SELECT id FROM product WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
+            .param("tenant", tenant)
+            .param("ids", ids)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .list()
+        val stillLast =
+            jdbc
+                .sql(
+                    // The last movement of each product at the branch, by the stored balance's last sequence (C-003): one row each.
+                    "SELECT b.product_id, m.kind, m.document_type, m.document_id FROM stock_balance b " +
+                        "JOIN stock_movement m ON m.tenant_id = b.tenant_id AND m.product_id = b.product_id " +
+                        "AND m.branch_id = b.branch_id AND m.sequence = b.last_sequence " +
+                        "WHERE b.tenant_id = :tenant AND b.branch_id = :branch AND b.product_id = ANY(:ids) ORDER BY b.product_id",
+                ).param("tenant", tenant)
+                .param("branch", row.branchId)
+                .param("ids", ids)
+                .query { rs, _ ->
+                    rs.getObject("product_id", UUID::class.java) to
+                        (
+                            rs.getString("kind") == OPENING_IN &&
+                                rs.getString("document_type") == DocumentType.STOCK_OPENING.name &&
+                                rs.getObject("document_id", UUID::class.java) == id
+                        )
+                }.list()
+                .toMap()
+        lines.firstOrNull { stillLast[it.product.id] != true }?.let {
+            throw ApiException(InvErrorCode.INV_OPENING_MOVED, mapOf("product" to it.product.code))
+        }
+
+        // Step 7: one exit per line on the cut date, valued by the trigger at its APERTURA; the load ANULADA; the audit event.
+        val now = clock.instant()
+        lines.forEach { line ->
+            movement(id, row.number, line.product.id, row.branchId, row.cutDate, OPENING_OUT, line.quantity, 0, session, now)
+        }
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE stock_opening SET status = 'ANULADA', void_reason = :reason, voided_at = :now, voided_by = :user, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).param("reason", reason)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .param("tenant", tenant)
+                .param("id", id)
+                .param("version", row.version)
+                .update()
+        check(updated == 1) { "the load was locked, so the conditional update must find it" }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "stock_opening.void",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to StockOpeningStatus.ANULADA.name,
+                        "reason" to reason,
+                        "reversal" to reversal.reversalNumber,
+                    ),
+            ),
+        )
+        return response(checkNotNull(find(id, lock = false)))
+    }
+
     /** A movement of the load [id]: an `APERTURA` in, or an `ANULACION_APERTURA` out (the trigger values it at its APERTURA). */
     private fun movement(
         id: UUID,
@@ -550,6 +647,7 @@ internal class StockOpeningService(
 
         private const val ENTRY_TYPE = "AP"
         private const val OPENING_IN = "APERTURA"
+        private const val OPENING_OUT = "ANULACION_APERTURA"
 
         private const val COLUMNS =
             "o.id, o.number, o.branch_id, o.cost_center_id, o.cut_date, o.counter_account_id, o.total, o.line_count, o.source, " +
