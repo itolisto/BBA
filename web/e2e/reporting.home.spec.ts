@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { type EntryJson, decideReopen, periodsOf, requestReopen, setPeriod, today, voidEntry } from './support/api';
+import { CLOSE_YEAR, type EntryJson, decideReopen, ensureYear, periodsOf, requestReopen, setPeriod, today, voidEntry } from './support/api';
 import { postIncome } from './support/income';
 import { amount, bands, focusCategory, tableView } from './support/charts';
 import { USERS, fillSignIn, signIn } from './support/session';
@@ -346,10 +346,11 @@ test.describe('UC-REP-004 The work waiting for me', () => {
 
 test.describe('UC-REP-004 The period lines (slice 13a)', () => {
   test('TC-REP-004-13 the period lines on the card', async ({ page, browser }) => {
-    // December of the demo year, the month the period specs close and reopen: closed, a reopening asked by the administrator.
+    // December of the past year the period specs close and reopen: closed, a reopening asked by the administrator.
     await signIn(page, USERS.admin);
-    await setPeriod(page, 2026, 12, 'CLOSED');
-    const december = (await periodsOf(page, 2026)).find((item) => item.month === 12)!;
+    await ensureYear(page, CLOSE_YEAR);
+    await setPeriod(page, CLOSE_YEAR, 12, 'CLOSED');
+    const december = (await periodsOf(page, CLOSE_YEAR)).find((item) => item.month === 12)!;
     const request = december.pendingReopen ?? (await requestReopen(page, december, 'Ajuste autorizado por gerencia'));
     const context = await browser.newContext({ baseURL: WEB_URL, locale: 'es-GT' });
     const finance = await context.newPage();
@@ -364,7 +365,7 @@ test.describe('UC-REP-004 The period lines (slice 13a)', () => {
       // Put back: the request rejected by the finance manager, then December reopened as the other specs expect it.
       await context.close();
       await decideReopen(page, request, 'reject');
-      await setPeriod(page, 2026, 12, 'OPEN');
+      await setPeriod(page, CLOSE_YEAR, 12, 'OPEN');
     }
   });
 });

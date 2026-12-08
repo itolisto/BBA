@@ -94,6 +94,23 @@ export async function setPeriod(page: Page, year: number, month: number, status:
   await decideReopen(page, pending, 'approve');
 }
 
+/**
+ * The past year the close and reopen specs use (since slice 13a): no document is dated in it, so no close check counts anything
+ * there (UC-PER-006; the balance check is the company's, and a fresh stack has none). Today's months would hold the close as soon as
+ * an earlier spec posts a bank movement, leaves a session open or waits an invoice today.
+ */
+export const CLOSE_YEAR = 2002;
+
+/** Opens [year] through the API (UC-PER-002) when it is not opened yet; an opened year stays opened for good. */
+export async function ensureYear(page: Page, year: number): Promise<void> {
+  if ((await periodsOf(page, year)).length > 0) return;
+  const answer = await page.request.post('/api/v1/fiscal-years', {
+    data: { year },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (!answer.ok() && answer.status() !== 409) throw new Error(`opening ${year} answered ${answer.status()}: ${await answer.text()}`);
+}
+
 /** UC-PER-004: the page's user asks to reopen [period]; answers the pending request. */
 export async function requestReopen(page: Page, period: PeriodJson, reason: string): Promise<{ id: string; version: number }> {
   const answer = await page.request.post(`/api/v1/periods/${period.id}/reopen-requests`, {

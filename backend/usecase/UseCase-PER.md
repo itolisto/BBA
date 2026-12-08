@@ -588,7 +588,7 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Sees the month's pending request with its reason and requester and clicks "Aprobar reapertura"; the web asks to confirm, saying until when the month will be open |
+| 1 | User | Sees the month's pending request, "Reapertura solicitada" with its reason, and clicks "Aprobar reapertura"; the web asks to confirm, repeating the reason and saying until when the month will be open. The requester is not named on the screen (`pendingReopen` carries the id; the audit log names them) [design] |
 | 2 | Web | Sends `POST /api/v1/period-reopen-requests/{id}/approve` with `If-Match: "<request version>"` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" |
 | 4 | System | In one transaction, locks the request's period `FOR NO KEY UPDATE`, then the request `FOR UPDATE`; checks the version and that it is `PENDIENTE`; approves its round through the engine (which refuses the requester); sets the request `APROBADA` and the period `OPEN` until `reopenUntil`; inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status, the year, the month, the reason, the requester, the request id and `reopenUntil`; `CRITICAL`) |

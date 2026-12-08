@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { headers, periodsOf, setPeriod } from './support/api';
+import { CLOSE_YEAR, ensureYear, headers, periodsOf, setPeriod } from './support/api';
 import { deactivate, newPerson, profileId } from './support/people';
 import { USERS, signIn } from './support/session';
 import { openMenuEntry } from './support/menu';
@@ -10,10 +10,12 @@ test('TC-AUD-001-01 read the log on screen', async ({ page }) => {
   await signIn(page, USERS.admin);
   // A month of the seeded year that no spec posts into: closed and reopened, so three CRITICAL events exist now: the close and the
   // reopening's request by the administrator, then its approval by the finance manager (UC-PER-004, UC-PER-005 since slice 13a).
-  const year = 2026;
+  // Since slice 13a a past year with no documents: today's months may hold a close (support/api.ts, CLOSE_YEAR).
+  const year = CLOSE_YEAR;
+  await ensureYear(page, year);
   const periods = await periodsOf(page, year);
   const month = 2;
-  // February of the seeded year is past, never FUTURE.
+  // A month of a past year, never FUTURE.
   const original = periods.find((period) => period.month === month)!.status as 'OPEN' | 'CLOSED';
   try {
     await setPeriod(page, year, month, 'CLOSED');

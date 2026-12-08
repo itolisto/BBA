@@ -1,18 +1,21 @@
 import { type Browser, type Page, expect, test } from '@playwright/test';
-import { closeBalanced, openSession } from './support/cash';
-import { periodsOf, postEntry, requestReopen, setPeriod, today } from './support/api';
+import { closeBalanced, closeOpenSessions, openSession } from './support/cash';
+import { CLOSE_YEAR, ensureYear, periodsOf, postEntry, requestReopen, setPeriod, today } from './support/api';
 import { USERS, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
 import { menuIds } from './support/menu';
 
-// December of the current demo year is the month these specs close and reopen; no other spec posts into it.
-const YEAR = 2026;
+// The seeded year, whose months TC-PER-001-01 reads.
+const SEEDED = 2026;
+// December of a past year the specs open themselves is the month they close and reopen (support/api.ts, CLOSE_YEAR).
+const YEAR = CLOSE_YEAR;
 const MONTH = 12;
 const december = (page: Page) => page.locator(`tr[data-period="${MONTH}"]`);
 const dialog = (page: Page) => page.locator('mat-dialog-container');
 
 async function openPeriods(page: Page, year = YEAR): Promise<void> {
   await signIn(page, USERS.admin);
+  if (year === YEAR) await ensureYear(page, YEAR);
   await page.goto(`/contabilidad/periodos?anio=${year}`);
 }
 
@@ -26,6 +29,7 @@ async function personIn(browser: Browser, email: string): Promise<Page> {
 
 /** December closed with a reopening the administrator requested, as the API answers it (UC-PER-004). */
 async function decemberRequested(page: Page): Promise<{ id: string; version: number }> {
+  await ensureYear(page, YEAR);
   await setPeriod(page, YEAR, MONTH, 'CLOSED');
   const period = (await periodsOf(page, YEAR)).find((item) => item.month === MONTH)!;
   return period.pendingReopen ?? (await requestReopen(page, period, 'Ajuste autorizado por gerencia'));
@@ -37,6 +41,7 @@ async function decemberRequested(page: Page): Promise<{ id: string; version: num
  */
 async function withOpenSession(browser: Browser, body: () => Promise<void>): Promise<void> {
   const cashier = await personIn(browser, USERS.cashier);
+  await closeOpenSessions(cashier);
   const session = await openSession(cashier);
   try {
     await body();
@@ -53,7 +58,7 @@ const currentMonth = (): { year: number; month: number } => {
 
 test.describe('UC-PER-001 List the periods of a fiscal year', () => {
   test('TC-PER-001-01 periods of an opened year', async ({ page }) => {
-    await openPeriods(page);
+    await openPeriods(page, SEEDED);
     await expect(page.locator('tbody tr')).toHaveCount(12);
     await expect(page.locator('tbody tr').first()).toContainText('Enero');
     await expect(page.locator('tbody tr').last()).toContainText('Diciembre');
@@ -65,9 +70,9 @@ test.describe('UC-PER-001 List the periods of a fiscal year', () => {
 
   test('TC-PER-001-11 entries on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    // Today's month, unless it is the December the close and reopen specs own: then the month before.
-    const [year, month] = today().split('-').map(Number);
-    const date = month === MONTH ? `${year}-11-30` : today();
+    // Today's month (the close and reopen specs use a past year since slice 13a).
+    const [year] = today().split('-').map(Number);
+    const date = today();
     await postEntry(page, `e2e partidas ${Date.now()}`, date);
     const posted = Number(date.slice(5, 7));
     const expected = await periodsOf(page, year);
@@ -105,7 +110,7 @@ test.describe('UC-PER-002 Open a fiscal year', () => {
   test('TC-PER-002-01 open the next year', async ({ page }) => {
     await signIn(page, USERS.admin);
     // A year stays opened for good, so the spec takes the first year in range that is not: on a later run there may be none.
-    const candidates = [YEAR + 1];
+    const candidates = [SEEDED + 1];
     let target: number | undefined;
     for (const year of candidates) if ((await periodsOf(page, year)).length === 0) target = year;
     test.skip(target === undefined, 'every year in range is already opened on this stack (an opened year cannot be undone)');
@@ -121,17 +126,16 @@ test.describe('UC-PER-002 Open a fiscal year', () => {
 test.describe('UC-PER-001 The states of slice 13a', () => {
   test('TC-PER-001-13 the states on screen', async ({ page }) => {
     await signIn(page, USERS.admin);
-    // A month of the next year is FUTURE once that year is opened (TC-PER-002-01 opens it; opened here if it ran on no stack yet).
-    if ((await periodsOf(page, YEAR + 1)).length === 0) {
-      await page.goto(`/contabilidad/periodos?anio=${YEAR + 1}`);
-      await page.getByRole('button', { name: `Abrir ejercicio ${YEAR + 1}` }).click();
-    }
-    await page.goto(`/contabilidad/periodos?anio=${YEAR + 1}`);
+    // A month of the next year is FUTURE once that year is opened (TC-PER-002-01 opens it; opened here if it has not run).
+    const next = Number(today().slice(0, 4)) + 1;
+    await ensureYear(page, next);
+    await page.goto(`/contabilidad/periodos?anio=${next}`);
     const january = page.locator('tr[data-period="1"]');
     await expect(january.getByTestId('period-state')).toContainText('Por abrir');
     await expect(january.getByRole('button')).toHaveCount(0);
 
-    // December closed, then reopened by request and another person's approval: open until the 7th day counting today.
+    // December of the close year closed, then reopened by request and another person's approval: open until the 7th day.
+    await ensureYear(page, YEAR);
     await setPeriod(page, YEAR, MONTH, 'CLOSED');
     await setPeriod(page, YEAR, MONTH, 'OPEN');
     await page.goto(`/contabilidad/periodos?anio=${YEAR}`);
@@ -148,7 +152,7 @@ test.describe('UC-PER-003 Close a period', () => {
     try {
       // Cancelling the question changes nothing.
       await december(page).getByRole('button', { name: 'Cerrar período' }).click();
-      await expect(dialog(page).getByRole('heading', { name: '¿Cerrar el período 2026-12?' })).toBeVisible();
+      await expect(dialog(page).getByRole('heading', { name: `¿Cerrar el período ${YEAR}-12?` })).toBeVisible();
       await dialog(page).getByRole('button', { name: 'Cancelar' }).click();
       await expect(december(page)).toContainText('Abierto');
 
