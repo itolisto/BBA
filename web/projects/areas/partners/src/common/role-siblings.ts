@@ -6,10 +6,10 @@ export type SystemRole = SystemAccountResponse['role'];
 
 /**
  * The roles whose own account may only be the account the role names, never one beside it (BR-CLI-012, BR-SUP-010, narrowed by
- * the user 2026-11-24): a partner's own IVA debit or IVA credit account. The backend's `partners.common.RoleSiblingAccounts`
- * holds the same set.
+ * the user 2026-11-24): a partner's own IVA debit or IVA credit account, and since slice T-SUP an EXTERIOR supplier's payables
+ * (`SUPPLIERS_FOREIGN`, BR-SUP-022). The backend's `partners.common.RoleSiblingAccounts` holds the same set.
  */
-export const ROLE_ONLY: ReadonlySet<string> = new Set(['VAT_DEBIT', 'VAT_CREDIT']);
+export const ROLE_ONLY: ReadonlySet<string> = new Set(['VAT_DEBIT', 'VAT_CREDIT', 'SUPPLIERS_FOREIGN']);
 
 /** Whether a partner's own account for [role] may only be the role's account (an IVA account), so no picker is offered for it. */
 export function roleOnly(role: string): boolean {

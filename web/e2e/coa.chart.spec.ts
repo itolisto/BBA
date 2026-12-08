@@ -32,6 +32,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toContainText('613010108');
     await expect(table.locator('tr[data-role="CARD_RECEIVABLES"]').getByTestId('role-account')).toContainText('112010103');
     await expect(table.locator('tr[data-role="CARD_FEES"]').getByTestId('role-account')).toContainText('613010104');
+    // Slice T-SUP: an EXTERIOR supplier's payables on V41's 211010105 (seed 070, provisional).
+    await expect(table.locator('tr[data-role="SUPPLIERS_FOREIGN"]').getByTestId('role-account')).toContainText('211010105');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {

@@ -29,11 +29,19 @@ import { roleOnly } from '../common/role-siblings';
 import { clearedMarks, withMarksAgain } from '../common/verification-marks';
 import {
   type GuardedRole,
+  LOCAL_COUNTRY,
+  ORIGINS,
   SUPPLIER_MARK_RULES,
+  type SupplierOrigin,
+  normaliseCountry,
+  normaliseForeignTaxId,
   normaliseNit,
+  originPrefill,
+  payablesRole,
   restartsApproval,
   stoppedSensitive,
-  supplierAccountOptions
+  supplierAccountOptions,
+  vatRegimesOf
 } from './supplier-rules';
 
 export interface SupplierDialogData {
@@ -45,6 +53,8 @@ type TextField =
   | 'legalName'
   | 'tradeName'
   | 'nit'
+  | 'country'
+  | 'foreignTaxId'
   | 'description'
   | 'products'
   | 'contactName'
@@ -63,26 +73,31 @@ type RefField =
 
 const CODES: Record<CodeField, readonly string[]> = {
   isrRegime: ['UTILIDADES', 'OPCIONAL_SIMPLIFICADO', 'PEQUENO', 'EXENTO', 'NO_RESIDENTE', 'OTRO'],
-  vatRegime: ['GENERAL_12', 'PEQUENO', 'EXENTO'],
+  vatRegime: ['GENERAL_12', 'PEQUENO', 'EXENTO', 'NO_APLICA'],
   isrWithholdingMode: ['NO_APLICA', 'AUTO', 'MANUAL'],
   usualPurchaseType: ['INVENTARIO', 'ACTIVO', 'GASTO'],
   currency: ['GTQ', 'USD'],
   paymentMethod: ['TRANSFERENCIA', 'ACH', 'CHEQUE', 'ELECTRONICO'],
   bankAccountType: ['MONETARIA', 'AHORRO']
 };
-const DEFAULTS: Record<CodeField, string> = {
-  isrRegime: 'UTILIDADES',
-  vatRegime: 'GENERAL_12',
+/** BR-SUP-008 as revised by slice T-SUP: CHEQUE, 0 days, GTQ; the two regimes have no default ("Por verificar"), both required. */
+const DEFAULTS: Record<CodeField, string | null> = {
+  isrRegime: null,
+  vatRegime: null,
   isrWithholdingMode: 'NO_APLICA',
   usualPurchaseType: 'INVENTARIO',
   currency: 'GTQ',
-  paymentMethod: 'TRANSFERENCIA',
+  paymentMethod: 'CHEQUE',
   bankAccountType: 'MONETARIA'
 };
+/** The codes a supplier must have chosen (BR-SUP-008): `REQUIRED` from the API when left "Por verificar". */
+const REQUIRED_CODES: readonly CodeField[] = ['isrRegime', 'vatRegime'];
 const LIMITS: Record<Exclude<TextField, 'creditDays'>, number> = {
   legalName: 200,
   tradeName: 200,
   nit: 20,
+  country: 2,
+  foreignTaxId: 40,
   description: 500,
   products: 500,
   contactName: 120,
@@ -93,7 +108,10 @@ const LIMITS: Record<Exclude<TextField, 'creditDays'>, number> = {
   bankAccountNumber: 40,
   beneficiary: 200
 };
-/** Each account field and the system role that applies when it is empty (BR-SUP-006, UC-COA-006). */
+/**
+ * Each account field and the system role that applies when it is empty (BR-SUP-006, UC-COA-006). The payables' role depends on the
+ * origin ([payablesRole]: an EXTERIOR supplier's is `SUPPLIERS_FOREIGN`, slice T-SUP).
+ */
 const ACCOUNT_ROLES: readonly { field: Exclude<RefField, 'suggestedCostCenterId'>; label: string; role: string | null }[] = [
   { field: 'debitAccountId', label: 'debitAccount', role: 'INVENTORY' },
   { field: 'vatCreditAccountId', label: 'vatCreditAccount', role: 'VAT_CREDIT' },
@@ -111,6 +129,12 @@ const PAGE_SIZE = 200;
  * the role's (BR-SUP-010, 2026-11-24), so it shows the system account instead of a picker, unless the supplier was saved with its
  * own one (offered alone, to see and clear it). A change of what a verification mark verified switches it off, as the API does
  * (BR-SUP-009, the legal name since 2026-11-24); switched on again it is sent and restarts approval. Closes with the saved supplier.
+ *
+ * Since slice T-SUP (BR-SUP-022, BR-SUP-008 as revised): a new supplier's origin, "Proveedor local" or "Proveedor del exterior",
+ * chosen first and shown fixed on edit. A LOCAL supplier has a NIT and the country Guatemala; an EXTERIOR one a country (ISO code)
+ * and a foreign tax id, and the origin pre-fills dollars, ISR "No residente" and IVA "No aplica" (V231 L27125). The regimes start
+ * "Por verificar" and must be chosen; the defaults are CHEQUE, 0 days and quetzales. An EXTERIOR supplier's payables are the role
+ * `SUPPLIERS_FOREIGN`'s account, shown as the system account, as the IVA credit account is.
  */
 @Component({
   selector: 'bba-supplier-dialog',
@@ -148,6 +172,22 @@ const PAGE_SIZE = 200;
           <section aria-labelledby="sup-general">
             <h3 class="text-section" id="sup-general">{{ 'partners.page.general' | translate }}</h3>
             <div class="grid">
+              @if (baseline(); as current) {
+                <bba-key-value
+                  class="wide"
+                  data-testid="origin-fixed"
+                  [items]="[{ label: 'partners.fields.origin' | translate, value: 'partners.codes.origin.' + current.origin | translate }]"
+                />
+              } @else {
+                <bba-select
+                  class="wide"
+                  data-testid="origin"
+                  [label]="'partners.fields.origin' | translate"
+                  [control]="origin"
+                  [options]="originOptions"
+                  [hint]="'partners.dialog.originHint' | translate"
+                />
+              }
               <bba-field
                 class="wide"
                 [label]="'partners.fields.legalName' | translate"
@@ -161,13 +201,30 @@ const PAGE_SIZE = 200;
                 [maxLength]="limit('tradeName')"
                 name="tradeName"
               />
-              <bba-field
-                [label]="'partners.fields.nit' | translate"
-                [control]="text('nit')"
-                [maxLength]="limit('nit')"
-                name="nit"
-                [hint]="'partners.dialog.nitHint' | translate"
-              />
+              @if (exterior()) {
+                <bba-field
+                  [label]="'partners.fields.country' | translate"
+                  [control]="text('country')"
+                  [maxLength]="limit('country')"
+                  name="country"
+                  [hint]="'partners.dialog.countryHint' | translate"
+                />
+                <bba-field
+                  [label]="'partners.fields.foreignTaxId' | translate"
+                  [control]="text('foreignTaxId')"
+                  [maxLength]="limit('foreignTaxId')"
+                  name="foreignTaxId"
+                  [hint]="'partners.dialog.foreignTaxIdHint' | translate"
+                />
+              } @else {
+                <bba-field
+                  [label]="'partners.fields.nit' | translate"
+                  [control]="text('nit')"
+                  [maxLength]="limit('nit')"
+                  name="nit"
+                  [hint]="'partners.dialog.nitHint' | translate"
+                />
+              }
               <bba-field
                 class="wide"
                 [label]="'partners.fields.products' | translate"
@@ -216,7 +273,14 @@ const PAGE_SIZE = 200;
             <h3 class="text-section" id="sup-fiscal">{{ 'partners.page.fiscal' | translate }}</h3>
             <div class="grid">
               @for (field of fiscalCodes; track field) {
-                <bba-select [label]="'partners.fields.' + field | translate" [control]="code(field)" [options]="options[field]" />
+                <bba-select
+                  [attr.data-field]="field"
+                  [label]="'partners.fields.' + field | translate"
+                  [control]="code(field)"
+                  [options]="field === 'vatRegime' ? vatOptions() : options[field]"
+                  [emptyLabel]="required(field) ? ('partners.dialog.toVerify' | translate) : null"
+                  [hint]="required(field) ? ('partners.dialog.regimeHint' | translate) : null"
+                />
               }
             </div>
             <div class="switches">
@@ -253,8 +317,8 @@ const PAGE_SIZE = 200;
               }
               @if (canAccounts) {
                 @for (account of accountFields; track account.field) {
-                  @if (systemOnly(account.field, account.role)) {
-                    <bba-key-value class="wide" [attr.data-field]="account.field" [items]="systemItems(account.label, account.role)" />
+                  @if (systemOnly(account.field, roleOf(account))) {
+                    <bba-key-value class="wide" [attr.data-field]="account.field" [items]="systemItems(account.label, roleOf(account))" />
                   } @else {
                     <bba-combobox
                       class="wide"
@@ -262,7 +326,7 @@ const PAGE_SIZE = 200;
                       [label]="'partners.fields.' + account.label | translate"
                       [control]="ref(account.field)"
                       [options]="optionsFor(account.field)"
-                      [hint]="hintFor(account.role)"
+                      [hint]="hintFor(roleOf(account))"
                     />
                   }
                 }
@@ -408,6 +472,18 @@ export class SupplierDialog implements OnInit {
       CODES[field].map((value) => ({ value, label: this.translate.instant(`partners.codes.${field}.${value}`) as string }))
     ])
   ) as Record<CodeField, SelectOption[]>;
+  /** The origin: chosen for a new supplier, the stored one on edit (it never changes, BR-SUP-022). */
+  protected readonly origin = new FormControl<string | null>(this.data.supplier?.origin ?? 'LOCAL');
+  protected readonly originOptions: SelectOption[] = ORIGINS.map((value) => ({
+    value,
+    label: this.translate.instant(`partners.codes.origin.${value}`) as string
+  }));
+  private readonly originValue = signal<SupplierOrigin>(this.data.supplier?.origin ?? 'LOCAL');
+  protected readonly exterior = computed(() => this.originValue() === 'EXTERIOR');
+  protected readonly vatOptions = computed<SelectOption[]>(() => {
+    const allowed: readonly string[] = vatRegimesOf(this.originValue());
+    return this.options.vatRegime.filter((option) => allowed.includes(option.value));
+  });
   protected readonly accounts = signal<ComboOption[]>([]);
   /** The payables and IVA credit pickers' own lists (BR-SUP-010); a field without one offers [accounts]. */
   private readonly guarded = signal<Partial<Record<RefField, ComboOption[]>>>({});
@@ -425,11 +501,11 @@ export class SupplierDialog implements OnInit {
         field,
         new FormControl('', {
           nonNullable: true,
-          validators: [Validators.maxLength(LIMITS[field]), ...(field === 'legalName' || field === 'nit' ? [Validators.required] : [])]
+          validators: [Validators.maxLength(LIMITS[field]), ...(field === 'legalName' ? [Validators.required] : [])]
         })
       ])
     ),
-    creditDays: new FormControl('30', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{1,3}$/)] }),
+    creditDays: new FormControl('0', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{1,3}$/)] }),
     ...Object.fromEntries(
       (
         [
@@ -442,7 +518,12 @@ export class SupplierDialog implements OnInit {
         ] as BoolField[]
       ).map((field) => [field, new FormControl(false, { nonNullable: true })])
     ),
-    ...Object.fromEntries((Object.keys(CODES) as CodeField[]).map((field) => [field, new FormControl<string | null>(DEFAULTS[field])])),
+    ...Object.fromEntries(
+      (Object.keys(CODES) as CodeField[]).map((field) => [
+        field,
+        new FormControl<string | null>(DEFAULTS[field], REQUIRED_CODES.includes(field) ? Validators.required : null)
+      ])
+    ),
     ...Object.fromEntries(
       (['suggestedCostCenterId', ...ACCOUNT_ROLES.map((a) => a.field)] as RefField[]).map((field) => [
         field,
@@ -469,6 +550,12 @@ export class SupplierDialog implements OnInit {
 
   ngOnInit(): void {
     if (this.baseline()) this.fill(this.baseline()!);
+    else this.applyOrigin('LOCAL');
+    this.identifiersFor(this.originValue());
+    this.origin.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      if (this.baseline() || (value !== 'LOCAL' && value !== 'EXTERIOR')) return;
+      this.applyOrigin(value);
+    });
     const refresh = (): void => {
       this.syncMarks();
       this.changed.set(this.diff());
@@ -497,6 +584,51 @@ export class SupplierDialog implements OnInit {
 
   protected limit(field: keyof typeof LIMITS): number {
     return LIMITS[field];
+  }
+
+  protected required(field: CodeField): boolean {
+    return REQUIRED_CODES.includes(field);
+  }
+
+  /** The system role an account field means when empty: the payables' by origin (BR-SUP-010 as widened, slice T-SUP). */
+  protected roleOf(account: { field: RefField; role: string | null }): string | null {
+    return account.field === 'payablesAccountId' ? payablesRole(this.originValue()) : account.role;
+  }
+
+  /**
+   * A new supplier's origin chosen (V231 L27125): the identifiers it needs, and its pre-fill of the country, the currency and the
+   * regimes. The payables account chosen for the other origin is cleared, since an EXTERIOR supplier's is the role's (BR-SUP-010).
+   */
+  private applyOrigin(origin: SupplierOrigin): void {
+    this.originValue.set(origin);
+    const prefill = originPrefill(origin);
+    this.text('country').setValue(prefill.country ?? '');
+    this.code('currency').setValue(prefill.currency);
+    this.code('isrRegime').setValue(prefill.isrRegime);
+    this.code('vatRegime').setValue(prefill.vatRegime);
+    this.ref('payablesAccountId').setValue(null);
+    if (origin === 'EXTERIOR') this.text('nit').setValue('');
+    else this.text('foreignTaxId').setValue('');
+    this.identifiersFor(origin);
+  }
+
+  /** BR-SUP-022 in the form: a LOCAL supplier needs its NIT; an EXTERIOR one its country (two letters, not GT) and foreign tax id. */
+  private identifiersFor(origin: SupplierOrigin): void {
+    const nit = this.text('nit');
+    const country = this.text('country');
+    const foreign = this.text('foreignTaxId');
+    nit.setValidators([Validators.maxLength(LIMITS.nit), ...(origin === 'LOCAL' ? [Validators.required] : [])]);
+    country.setValidators(
+      origin === 'EXTERIOR'
+        ? [
+            Validators.required,
+            Validators.pattern(/^\s*[A-Za-z]{2}\s*$/),
+            (control) => (normaliseCountry(String(control.value)) === LOCAL_COUNTRY ? { local: true } : null)
+          ]
+        : []
+    );
+    foreign.setValidators(origin === 'EXTERIOR' ? [Validators.required, Validators.maxLength(LIMITS.foreignTaxId)] : []);
+    for (const control of [nit, country, foreign]) control.updateValueAndValidity({ emitEvent: false });
   }
 
   protected optionsFor(field: RefField): ComboOption[] {
@@ -541,7 +673,12 @@ export class SupplierDialog implements OnInit {
     if (this.saving()) return;
     this.form.markAllAsTouched();
     this.creditLimit.markAsTouched();
-    if (this.form.invalid || this.creditLimit.invalid) return;
+    if (this.form.invalid || this.creditLimit.invalid) {
+      if (REQUIRED_CODES.some((field) => this.code(field).invalid))
+        this.failure.set({ key: 'partners.dialog.regimesRequired', params: {} });
+      else if (this.text('country').hasError('local')) this.failure.set({ key: 'partners.dialog.countryLocal', params: {} });
+      return;
+    }
     const current = this.baseline();
     const body = current ? this.diff() : this.request();
     if (current && Object.keys(body).length === 0) {
@@ -581,8 +718,12 @@ export class SupplierDialog implements OnInit {
     }
   }
 
-  /** A field error's text; a NIT already used reads "Ya existe otro proveedor con ese NIT." (BR-SUP-007). */
+  /**
+   * A field error's text; a NIT already used reads "Ya existe otro proveedor con ese NIT." (BR-SUP-007), a foreign tax id already
+   * used in that country "Ya existe otro proveedor de ese país con esa identificación." (UC-SUP-003 E3, slice T-SUP).
+   */
   private fieldErrorKey(field: string, code: string): string {
+    if (field === 'foreignTaxId' && code === 'NOT_UNIQUE') return 'partners.dialog.foreignTaxIdTaken';
     return partnerFieldErrorKey('partners.dialog.nitTaken', field, code);
   }
 
@@ -634,11 +775,25 @@ export class SupplierDialog implements OnInit {
     const out: Record<string, string | number | boolean | null> = {};
     for (const [field, v] of Object.entries(raw)) {
       if (field === 'creditDays') out[field] = Number(v);
-      else if (typeof v === 'string') out[field] = v.trim() === '' ? null : field === 'nit' ? normaliseNit(v) : v.trim();
+      else if (typeof v === 'string') out[field] = v.trim() === '' ? null : this.normalised(field, v);
       else out[field] = v;
     }
     out['creditLimit'] = this.creditLimit.value;
+    out['origin'] = this.originValue();
+    if (this.originValue() === 'LOCAL') {
+      out['nit'] = out['nit'] ?? null;
+      out['country'] = LOCAL_COUNTRY;
+      out['foreignTaxId'] = null;
+    } else out['nit'] = null;
     return out;
+  }
+
+  /** A text as the API stores it: the NIT, the country and the foreign tax id normalised (BR-SUP-007, BR-SUP-022). */
+  private normalised(field: string, text: string): string {
+    if (field === 'nit') return normaliseNit(text);
+    if (field === 'country') return normaliseCountry(text);
+    if (field === 'foreignTaxId') return normaliseForeignTaxId(text);
+    return text.trim();
   }
 
   /** A stored supplier in the shape of [values]. */
@@ -647,6 +802,9 @@ export class SupplierDialog implements OnInit {
       legalName: s.legalName,
       tradeName: s.tradeName ?? null,
       nit: s.nit ?? null,
+      origin: s.origin,
+      country: s.country,
+      foreignTaxId: s.foreignTaxId ?? null,
       description: s.description ?? null,
       products: s.products ?? null,
       contactName: s.contactName ?? null,
@@ -683,6 +841,7 @@ export class SupplierDialog implements OnInit {
   private fill(s: SupplierResponse): void {
     const values = this.valuesOf(s);
     for (const [field, v] of Object.entries(values)) {
+      if (field === 'origin') continue;
       if (field === 'creditLimit') this.creditLimit.setValue(v as number, { emitEvent: false });
       else
         this.form
@@ -727,7 +886,7 @@ export class SupplierDialog implements OnInit {
     const banks = await this.bankLedgerIds();
     const supplier = this.baseline();
     const guarded: [RefField, GuardedRole, string | null][] = [
-      ['payablesAccountId', 'SUPPLIERS', supplier?.payablesAccount?.id ?? null],
+      ['payablesAccountId', payablesRole(this.originValue()), supplier?.payablesAccount?.id ?? null],
       ['vatCreditAccountId', 'VAT_CREDIT', supplier?.vatCreditAccount?.id ?? null]
     ];
     const lists: Partial<Record<RefField, ComboOption[]>> = {};

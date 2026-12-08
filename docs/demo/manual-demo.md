@@ -256,18 +256,21 @@ As `compras@`: **Proveedores → Nuevo proveedor**. The dialog has four sections
 
 | Section | Field | Type |
 |---|---|---|
+| General | Origen | *PL · Proveedor local* (default; fixed once saved. *PE · Proveedor del exterior* asks a country and a foreign tax id instead of the NIT and pre-fills dollars, ISR *No residente* and IVA *No aplica*; its invoices wait for the imports module) |
 | General | Razón social* | `Comercial Los Pinos, S.A.` |
 | General | Nombre comercial | `Los Pinos` |
 | General | NIT* | `7654321K` (digits and K; stored without hyphens; unique per company) |
 | General | Productos o servicios que suministra | `Abarrotes` |
-| Fiscal | Régimen de ISR / IVA | leave the defaults (*Sobre utilidades*, *General 12 %*) |
+| Fiscal | Régimen de ISR / IVA | *Sobre utilidades*, *General 12 %* (both start *Por verificar* and must be chosen; since slice T-SUP there is no default) |
 | Fiscal | Verificaciones | switch **on** all four: *Perfil fiscal (RTU) verificado*, *Documentación legal revisada*, *Due diligence completada*, *Conflicto de interés revisado* |
 | Contabilidad | Tipo de compra habitual | *Inventario* (default; then no debit account is needed) |
 | Crédito y pagos | Límite de crédito | `25000.00` (quetzales; `0` means no limit) |
-| Crédito y pagos | Días de crédito | `30` |
-| Crédito y pagos | Método de pago | **Cheque** (a transfer would also need verified bank data) |
+| Crédito y pagos | Días de crédito | `30` (the default is 0) |
+| Crédito y pagos | Método de pago | **Cheque** (the default; a transfer would also need verified bank data) |
 
 → **Enviar a revisión**. Toast "Se envió el proveedor a revisión." The supplier gets code `PRV-2026-00000N` and the state **Pendiente de revisión**.
+
+The supplier's page has three tabs (slice T-SUP): **Datos** (the above), **Documentos** («Expediente documental»: **Agregar documento** with a name and a PDF or an image of up to 10 MB; **Abrir** downloads a PDF; **Retirar**, with a reason, only for who also may block suppliers, such as `admin@`) and, for a local supplier and who reads received DTEs (`contador@`, `tesoreria@`, `auditor@`, `admin@`), **DTE SAT recibidos**: the DTEs SAT received from its NIT in every imported batch over the last year, with their state and the invoice each was recorded as.
 
 ### 6.2 Validate and approve
 - As `revisor@`: **Solicitudes y autorizaciones → Por revisar** → open the supplier → **Validar** → confirm. State **Pendiente de aprobación**.

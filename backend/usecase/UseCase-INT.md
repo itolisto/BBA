@@ -1055,7 +1055,7 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 | TC-INT-008-02 | The analysis is UC-INT-003's | A row of NIT A `LISTA`; its supplier then blocked | `GET` before and after the block; `status=LISTA` | `LISTA`, then the blocked state; the filter keeps the matching rows | The state equals UC-INT-003's for the same row (BR-INT-004) | api |
 | TC-INT-008-03 | The range | Rows of NIT A dated a year and a half ago and last month | No dates; `from` two years ago and `to` today; `from` after `to` | Last month's only; `400 QUERY_PARAM_INVALID` (over 366 days); `400` | | api |
 | TC-INT-008-04 | Parameters, permission, isolation, visibility | Rows of NIT A in tenants A and B; a user without `dte_import.read`; a reader without `supplier_invoice.read` | No `nit`; `sort=issuer`; as that user; as a user of B; as that reader | `400 QUERY_PARAM_INVALID`; `400 SORT_FIELD_INVALID`; `403`; only B's rows; `invoice` `null` and `alert` `null` | | api |
-| TC-INT-008-05 | The tab on screen | A seeded local supplier with recorded DTEs; the accountant | Open the supplier, the tab "DTE SAT recibidos" | The rows with their state and the linked invoice | The tab is absent for a user without `dte_import.read` and on an EXTERIOR supplier | e2e |
+| TC-INT-008-05 | The tab on screen | A seeded local supplier (La Económica); a batch the accountant imports | Open the supplier, the tab "DTE SAT recibidos" | `vista=dte-sat`; the note; the batch's rows of the supplier with their state (the linked invoice is TC-INT-008-01's) | The tab is absent for a user without `dte_import.read` (the purchasing assistant) and on an EXTERIOR supplier (the second company's administrator); the batch is cleaned in `finally` | e2e |
 
 ---
 
@@ -1135,7 +1135,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207234500__int_dte_row_waiting_invoice`) |
 | UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
-| UC-INT-008 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `ReceivedDtes.kt`, `V20261209040300__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`); web pending (T-SUP's web stage, TC-INT-008-05); UC-INT-007 stays slice 23c's |
+| UC-INT-008 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `ReceivedDtes.kt`, `V20261209040300__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`), web with its stage 4 (the supplier page's tab "DTE SAT recibidos", `partners`' `supplier-dtes.ts`; TC-INT-008-05); UC-INT-007 stays slice 23c's |
 
 ## Error Codes Used
 

@@ -11,6 +11,8 @@
 -- sub-account 613010109 instead; it is no longer added, and a database seeded before keeps it and its role until someone names
 -- 613010104 on "Cuentas del sistema" (UC-COA-007): the seed only adds. V41's 613010102 "Comisiones Bancarias" stays the bank
 -- debit notes' account, which a role may not name (BR-TRE-005).
+-- Since slice T-SUP (2026-12-08, BR-SUP-010 as widened, BR-SUP-022): SUPPLIERS_FOREIGN, an EXTERIOR supplier's payables, names
+-- V41's 211010105 "Proveedores Importaciones" (V231 L27127), provisional until the accountant confirms it.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -38,7 +40,7 @@ BEGIN
       ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010102'), ('VAT_CREDIT', '112020101'),
       ('INVENTORY', '113010201'), ('SUPPLIERS', '211010101'), ('VAT_DEBIT', '211020201'), ('SALES', '411010101'),
       ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101'), ('CARD_RECEIVABLES', '112010103'),
-      ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104')
+      ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

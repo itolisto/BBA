@@ -5,11 +5,18 @@ import {
   barredReason,
   creditUse,
   supplierAccountOptions,
+  documentSize,
+  documentTypeAllowed,
   missingQualifications,
+  normaliseCountry,
+  normaliseForeignTaxId,
   normaliseNit,
+  originPrefill,
+  payablesRole,
   peopleOf,
   restartsApproval,
-  stoppedSensitive
+  stoppedSensitive,
+  vatRegimesOf
 } from './supplier-rules';
 
 const supplier = (fields: Partial<SupplierResponse>): SupplierResponse =>
@@ -183,6 +190,51 @@ describe('supplier rules', () => {
       ]);
       expect(values(supplierAccountOptions(accounts, 'VAT_CREDIT', roles, new Set(), null))).toEqual([]);
       expect(supplierAccountOptions(accounts, 'SUPPLIERS', null, new Set(), null)).toBeNull();
+    });
+
+    it("offers an EXTERIOR supplier no payables account to choose: the role SUPPLIERS_FOREIGN's (BR-SUP-010 as widened)", () => {
+      const roles = system({ SUPPLIERS: 'suppliers', SUPPLIERS_FOREIGN: 'sibling' });
+      expect(roleOnly('SUPPLIERS_FOREIGN')).toBe(true);
+      expect(values(supplierAccountOptions(accounts, 'SUPPLIERS_FOREIGN', roles, new Set(), null))).toEqual([]);
+      expect(values(supplierAccountOptions(accounts, 'SUPPLIERS_FOREIGN', roles, new Set(), 'sibling'))).toEqual(['sibling']);
+    });
+  });
+
+  describe('the origin (BR-SUP-022, BR-SUP-008; slice T-SUP)', () => {
+    it('normalises a foreign tax id and a country as the API stores them', () => {
+      expect(normaliseForeignTaxId(' ab-12.3/4 ')).toBe('AB1234');
+      expect(normaliseCountry(' us ')).toBe('US');
+    });
+
+    it('pre-fills an EXTERIOR supplier and leaves a LOCAL one its regimes to choose', () => {
+      expect(originPrefill('EXTERIOR')).toEqual({ country: null, currency: 'USD', isrRegime: 'NO_RESIDENTE', vatRegime: 'NO_APLICA' });
+      expect(originPrefill('LOCAL')).toEqual({ country: 'GT', currency: 'GTQ', isrRegime: null, vatRegime: null });
+    });
+
+    it('allows IVA NO_APLICA only from abroad and names the payables role by origin', () => {
+      expect(vatRegimesOf('LOCAL')).not.toContain('NO_APLICA');
+      expect(vatRegimesOf('EXTERIOR')).toContain('NO_APLICA');
+      expect(payablesRole('LOCAL')).toBe('SUPPLIERS');
+      expect(payablesRole('EXTERIOR')).toBe('SUPPLIERS_FOREIGN');
+    });
+
+    it('restarts approval on a change of the country or the foreign tax id (BR-SUP-001)', () => {
+      expect(restartsApproval('ACTIVO', { country: 'MX' })).toBe(true);
+      expect(restartsApproval('ACTIVO', { foreignTaxId: 'X1' })).toBe(true);
+    });
+  });
+
+  describe('the documents (BR-SUP-020)', () => {
+    it('allows a PDF and the three image types only', () => {
+      expect(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].every(documentTypeAllowed)).toBe(true);
+      expect(documentTypeAllowed('application/msword')).toBe(false);
+      expect(documentTypeAllowed('')).toBe(false);
+    });
+
+    it('says a size in decimal units', () => {
+      expect(documentSize(820)).toBe('820 B');
+      expect(documentSize(34_400)).toBe('34 KB');
+      expect(documentSize(2_400_000)).toBe('2.4 MB');
     });
   });
 });

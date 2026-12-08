@@ -11,6 +11,13 @@ import { roleSiblingOptions } from '../common/role-siblings';
 import type { MarkRule } from '../common/verification-marks';
 
 export type SupplierStatus = SupplierResponse['status'];
+export type SupplierOrigin = SupplierResponse['origin'];
+
+/** BR-SUP-022 (slice T-SUP): a supplier is LOCAL or EXTERIOR, chosen when requested and never changed. */
+export const ORIGINS: readonly SupplierOrigin[] = ['LOCAL', 'EXTERIOR'];
+
+/** The country of every LOCAL supplier (BR-SUP-022). */
+export const LOCAL_COUNTRY = 'GT';
 export type RoundStatus = RoundView['status'];
 
 /** The tone of each status (components.md, "Status tone table"). */
@@ -39,9 +46,14 @@ export const STATUSES: readonly SupplierStatus[] = [
   'BLOQUEADO'
 ];
 
-/** BR-SUP-001: a change of any of these starts a new approval round (the tax fields and the two accounts since 2026-11-23). */
+/**
+ * BR-SUP-001: a change of any of these starts a new approval round (the tax fields and the two accounts since 2026-11-23; an
+ * EXTERIOR supplier's country and foreign tax id since slice T-SUP).
+ */
 export const SENSITIVE_FIELDS = [
   'nit',
+  'country',
+  'foreignTaxId',
   'bankName',
   'bankAccountType',
   'bankAccountNumber',
@@ -150,11 +162,71 @@ export function normaliseNit(text: string): string {
 }
 
 /**
+ * A foreign tax id as the API stores it (BR-SUP-007, slice T-SUP): upper case, without spaces, dots, slashes or hyphens. The API
+ * refuses one left empty, over 30 characters or with another character.
+ */
+export function normaliseForeignTaxId(text: string): string {
+  return text.toUpperCase().replace(/[\s./-]/g, '');
+}
+
+/** An ISO 3166 alpha-2 country as the API stores it: trimmed and upper case (BR-SUP-022). */
+export function normaliseCountry(text: string): string {
+  return text.trim().toUpperCase();
+}
+
+/**
+ * What a supplier's origin pre-fills in a new supplier's form (V231 L27125; BR-SUP-022): an EXTERIOR one dollars, ISR NO_RESIDENTE
+ * and IVA NO_APLICA; a LOCAL one the country Guatemala and quetzales, its regimes left to choose ("Por verificar", BR-SUP-008).
+ */
+export function originPrefill(origin: SupplierOrigin): {
+  readonly country: string | null;
+  readonly currency: 'GTQ' | 'USD';
+  readonly isrRegime: SupplierResponse['isrRegime'] | null;
+  readonly vatRegime: SupplierResponse['vatRegime'] | null;
+} {
+  return origin === 'EXTERIOR'
+    ? { country: null, currency: 'USD', isrRegime: 'NO_RESIDENTE', vatRegime: 'NO_APLICA' }
+    : { country: LOCAL_COUNTRY, currency: 'GTQ', isrRegime: null, vatRegime: null };
+}
+
+/** The IVA regimes an origin allows (BR-SUP-008): `NO_APLICA` only for EXTERIOR. */
+export function vatRegimesOf(origin: SupplierOrigin): SupplierResponse['vatRegime'][] {
+  return origin === 'EXTERIOR' ? ['GENERAL_12', 'PEQUENO', 'EXENTO', 'NO_APLICA'] : ['GENERAL_12', 'PEQUENO', 'EXENTO'];
+}
+
+/** The system role a supplier's empty payables account means (BR-SUP-010 as widened by slice T-SUP). */
+export function payablesRole(origin: SupplierOrigin): 'SUPPLIERS' | 'SUPPLIERS_FOREIGN' {
+  return origin === 'EXTERIOR' ? 'SUPPLIERS_FOREIGN' : 'SUPPLIERS';
+}
+
+/** BR-SUP-020 (slice T-SUP): a supplier's documents, PDF or images up to 10 000 000 bytes, at most 30 live. */
+export const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
+export const DOCUMENT_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'] as const;
+export const DOCUMENT_MAX = 10_000_000;
+export const DOCUMENT_NAME_MAX = 100;
+export const DOCUMENTS_LIVE_MAX = 30;
+
+export function documentTypeAllowed(type: string): boolean {
+  return (DOCUMENT_TYPES as readonly string[]).includes(type);
+}
+
+/** A document's size for people: "820 B", "34 KB", "2.4 MB" (decimal units, as BR-SUP-020's limit). */
+export function documentSize(bytes: number): string {
+  if (bytes < 1_000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1_000)} KB`;
+  const tenths = Math.round(bytes / 100_000);
+  return tenths % 10 === 0 ? `${tenths / 10} MB` : `${Math.trunc(tenths / 10)}.${tenths % 10} MB`;
+}
+
+/**
  * BR-SUP-009: what each verification mark verified, so a change of it clears the mark unless the same change marks it again (the
  * legal name since 2026-11-24).
  */
 export const SUPPLIER_MARK_RULES: readonly MarkRule[] = [
-  { mark: 'fiscalVerified', clearedBy: ['nit', 'legalName', 'isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime'] },
+  {
+    mark: 'fiscalVerified',
+    clearedBy: ['nit', 'country', 'foreignTaxId', 'legalName', 'isrRegime', 'isrWithholdingMode', 'isrPaidDirectly', 'vatRegime']
+  },
   { mark: 'bankVerified', clearedBy: ['bankName', 'bankAccountType', 'bankAccountNumber', 'beneficiary', 'paymentMethod'] }
 ];
 
@@ -194,8 +266,8 @@ export function creditUse(balance: number, limit: number, currency: string): Cre
   return { kind: 'used', percent: Math.floor((balance * 100) / limit), over: balance > limit };
 }
 
-/** The two supplier accounts BR-SUP-010 constrains, by the system role each stands beside. */
-export type GuardedRole = 'SUPPLIERS' | 'VAT_CREDIT';
+/** The supplier accounts BR-SUP-010 constrains, by the system role each stands beside (`SUPPLIERS_FOREIGN` since slice T-SUP). */
+export type GuardedRole = 'SUPPLIERS' | 'SUPPLIERS_FOREIGN' | 'VAT_CREDIT';
 
 /**
  * The accounts a supplier's payables or IVA credit picker offers (BR-SUP-010, UC-SUP-003 E4 "Web"): for the payables the role's

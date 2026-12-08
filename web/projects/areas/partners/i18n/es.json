@@ -58,7 +58,13 @@
         "STOPPED": "Inactivos o bloqueados",
         "payables": "Saldo CxP"
       },
-      "payables": "Saldo CxP"
+      "payables": "Saldo CxP",
+      "origin": "Origen",
+      "allOrigins": "Todos los orígenes",
+      "origins": {
+        "LOCAL": "Locales",
+        "EXTERIOR": "Del exterior"
+      }
     },
     "tray": {
       "title": "Aprobación de proveedores",
@@ -145,6 +151,12 @@
         "toReview": "El proveedor quedó pendiente de revisión.",
         "INACTIVO": "Se inactivó el proveedor.",
         "BLOQUEADO": "Se bloqueó el proveedor."
+      },
+      "tabs": {
+        "label": "Secciones del proveedor",
+        "data": "Datos",
+        "documents": "Documentos",
+        "dtes": "DTE SAT recibidos"
       }
     },
     "dialog": {
@@ -168,7 +180,15 @@
       "markCleared": "Este cambio quita «{{mark}}»: vuelva a marcarla solo si verificó los datos nuevos.",
       "marks": "Verificaciones",
       "creditLimitHint": "0 si no tiene límite",
-      "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago, el crédito, los regímenes de ISR e IVA o las cuentas por pagar e IVA crédito de un proveedor inactivo o bloqueado, primero reactívelo."
+      "stoppedWarning": "Para cambiar el NIT, los datos bancarios, el método de pago, el crédito, los regímenes de ISR e IVA o las cuentas por pagar e IVA crédito de un proveedor inactivo o bloqueado, primero reactívelo.",
+      "originHint": "No se puede cambiar después de guardar.",
+      "countryHint": "Código ISO de dos letras: US, MX, SV…",
+      "foreignTaxIdHint": "Tax ID, RFC, RUC…; se guarda sin espacios, puntos ni guiones.",
+      "toVerify": "Por verificar",
+      "regimeHint": "Elija el régimen; no tiene valor por defecto.",
+      "regimesRequired": "Elija los regímenes de ISR e IVA antes de guardar.",
+      "countryLocal": "Un proveedor del exterior no puede tener el país GT; regístrelo como proveedor local.",
+      "foreignTaxIdTaken": "Ya existe otro proveedor de ese país con esa identificación."
     },
     "deactivate": {
       "title": "Inactivar o bloquear a {{name}}",
@@ -214,7 +234,10 @@
       "bankName": "Banco",
       "bankAccountType": "Tipo de cuenta",
       "bankAccountNumber": "Número de cuenta",
-      "beneficiary": "Beneficiario"
+      "beneficiary": "Beneficiario",
+      "origin": "Origen",
+      "country": "País (código ISO)",
+      "foreignTaxId": "Identificación tributaria extranjera"
     },
     "codes": {
       "isrRegime": {
@@ -228,7 +251,8 @@
       "vatRegime": {
         "GENERAL_12": "General 12 %",
         "PEQUENO": "Pequeño contribuyente",
-        "EXENTO": "Exento"
+        "EXENTO": "Exento",
+        "NO_APLICA": "No aplica (exterior)"
       },
       "isrWithholdingMode": {
         "NO_APLICA": "No automática",
@@ -253,6 +277,10 @@
       "bankAccountType": {
         "MONETARIA": "Monetaria",
         "AHORRO": "Ahorro"
+      },
+      "origin": {
+        "LOCAL": "PL · Proveedor local",
+        "EXTERIOR": "PE · Proveedor del exterior"
       }
     },
     "payables": {
@@ -514,6 +542,69 @@
           "ANULADO": "Anulado",
           "DEVUELTO": "Devuelto"
         }
+      }
+    },
+    "documents": {
+      "title": "Expediente documental",
+      "note": "PDF o imágenes (JPG, PNG o WebP) de hasta 10 MB; hasta {{max}} documentos vigentes.",
+      "add": "Agregar documento",
+      "loading": "Cargando documentos…",
+      "none": "Este proveedor aún no tiene documentos.",
+      "name": "Nombre del documento",
+      "file": "Archivo",
+      "hint": "Seleccione un PDF o una imagen (JPG, PNG o WebP) de hasta 10 MB.",
+      "type": "Tipo",
+      "size": "Tamaño",
+      "date": "Fecha",
+      "by": "Adjuntado por",
+      "status": "Estado",
+      "actions": "Acciones",
+      "open": "Abrir",
+      "remove": "Retirar",
+      "removedNote": "Retirado por {{name}} el {{date}}: {{reason}}",
+      "types": {
+        "application/pdf": "PDF",
+        "image/jpeg": "Imagen JPG",
+        "image/png": "Imagen PNG",
+        "image/webp": "Imagen WebP"
+      },
+      "statuses": {
+        "VIGENTE": "Vigente",
+        "RETIRADO": "Retirado"
+      },
+      "save": "Guardar",
+      "wrongType": "Seleccione un PDF o una imagen (JPG, PNG o WebP) de hasta 10 MB.",
+      "sendFailed": "No se pudo enviar el archivo. Intente de nuevo.",
+      "conflict": "El proveedor cambió mientras agregaba el documento. Revise y vuelva a intentarlo.",
+      "saved": "Documento guardado.",
+      "removed": "Documento retirado.",
+      "confirm": {
+        "title": "Retirar documento",
+        "message": "Se retirará «{{name}}». Su registro se conserva con el motivo; el archivo se elimina.",
+        "confirm": "Retirar documento",
+        "reason": "Motivo"
+      }
+    },
+    "dtes": {
+      "title": "DTE SAT recibidos",
+      "note": "Las facturas vinculadas ya tienen un registro; no deben contabilizarse nuevamente. Para pagar saldos, use Tesorería.",
+      "loading": "Cargando DTE recibidos…",
+      "none": "No hay DTE recibidos de este proveedor en el último año.",
+      "date": "Fecha",
+      "number": "Serie / número DTE",
+      "total": "Total",
+      "status": "Estado",
+      "link": "Vínculo contable",
+      "recorded": "Registrada",
+      "statuses": {
+        "LISTA": "Lista",
+        "CON_OC": "Con OC sugerida",
+        "EXCEPCION": "Excepción",
+        "BLOQUEADA": "Proveedor bloqueado",
+        "DUPLICADA": "Ya registrada",
+        "ANULADA_SAT": "Anulada en SAT",
+        "REGISTRADA": "Registrada",
+        "DESCARTADA": "Descartada"
       }
     }
   }

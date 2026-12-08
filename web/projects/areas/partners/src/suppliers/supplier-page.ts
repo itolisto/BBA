@@ -17,7 +17,9 @@ import {
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  type TabLink,
   TableComponent,
+  TabsComponent,
   ToastService,
   dialogSize,
   formatDate,
@@ -28,6 +30,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DeactivateDialog, type DeactivateDialogData } from './deactivate-dialog';
 import { SupplierDialog, type SupplierDialogData } from './supplier-dialog';
+import { SupplierDocuments } from './supplier-documents';
+import { SupplierDtes } from './supplier-dtes';
 import {
   INVOICE_TONE,
   type InvoiceStatus,
@@ -39,6 +43,7 @@ import {
   barredReason,
   creditUse,
   missingQualifications,
+  payablesRole,
   peopleOf
 } from './supplier-rules';
 
@@ -66,6 +71,10 @@ const REASON_LENGTH = 500;
  * other area's code, only routes to it), "Registrar factura" and "Ver cuentas por pagar" (UC-SUP-002 A2, A3). For who holds
  * `payment.read`, the section "Pagos": the latest payments (UC-PAY-006 filtered by the supplier), "Ver todos los pagos", and
  * "Registrar pago" for who holds `payment.prepare` while the supplier is ACTIVO with a balance above 0 (UC-SUP-002 A4).
+ *
+ * Since slice T-SUP the page has tabs in `?vista=`: the supplier's data (all of the above), "Documentos" (UC-SUP-020..023) and,
+ * for a LOCAL supplier and who holds `dte_import.read`, "DTE SAT recibidos" (UC-SUP-002 A5, UC-INT-008). The origin shows in the
+ * general data, and an EXTERIOR supplier's country and foreign tax id in place of the NIT (BR-SUP-022).
  */
 @Component({
   selector: 'bba-supplier-page',
@@ -76,8 +85,11 @@ const REASON_LENGTH = 500;
     PageHeaderComponent,
     ButtonComponent,
     TableComponent,
+    TabsComponent,
     CardComponent,
     KeyValueComponent,
+    SupplierDocuments,
+    SupplierDtes,
     BannerComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -100,7 +112,7 @@ const REASON_LENGTH = 500;
       }
       @default {
         @if (supplier(); as s) {
-          <bba-page-header [title]="s.legalName" [subtitle]="s.code + ' · NIT ' + s.nit">
+          <bba-page-header [title]="s.legalName" [subtitle]="subtitle()">
             <div meta>
               <bba-status-tag data-testid="supplier-status" [tone]="statusTone()" [label]="'partners.status.' + s.status | translate" />
             </div>
@@ -193,264 +205,277 @@ const REASON_LENGTH = 500;
             </bba-banner>
           }
 
-          <div class="sections">
-            <bba-card [heading]="'partners.page.general' | translate">
-              <bba-key-value [items]="general()" />
-            </bba-card>
-            <bba-card [heading]="'partners.page.fiscal' | translate">
-              <bba-key-value [items]="fiscal()" />
-            </bba-card>
-            <bba-card [heading]="'partners.page.accounting' | translate">
-              <bba-key-value data-testid="accounts" [items]="accounting()" />
-            </bba-card>
-            <bba-card [heading]="'partners.page.credit' | translate">
-              <bba-key-value [items]="credit()" />
-            </bba-card>
-          </div>
+          <bba-tabs [label]="'partners.page.tabs.label' | translate" [tabs]="tabs()">
+            @switch (view()) {
+              @case ('documents') {
+                <bba-supplier-documents [supplier]="s" (changed)="reload()" />
+              }
+              @case ('dtes') {
+                <bba-supplier-dtes [nit]="s.nit!" />
+              }
+              @default {
+                <div class="sections">
+                  <bba-card [heading]="'partners.page.general' | translate">
+                    <bba-key-value [items]="general()" />
+                  </bba-card>
+                  <bba-card [heading]="'partners.page.fiscal' | translate">
+                    <bba-key-value [items]="fiscal()" />
+                  </bba-card>
+                  <bba-card [heading]="'partners.page.accounting' | translate">
+                    <bba-key-value data-testid="accounts" [items]="accounting()" />
+                  </bba-card>
+                  <bba-card [heading]="'partners.page.credit' | translate">
+                    <bba-key-value [items]="credit()" />
+                  </bba-card>
+                </div>
 
-          @if (s.payablesBalance != null) {
-            <bba-card data-testid="payables-section" [heading]="'partners.payables.title' | translate">
-              <div class="payables-head">
-                <dl class="facts">
-                  <div class="fact">
-                    <dt class="text-caption">{{ 'partners.payables.balance' | translate }}</dt>
-                    <dd class="figure" data-testid="payables-balance">Q {{ money(s.payablesBalance) }}</dd>
-                  </div>
-                  <div class="fact">
-                    <dt class="text-caption">{{ 'partners.payables.used' | translate }}</dt>
-                    <dd data-testid="credit-used">
-                      @switch (use().kind) {
-                        @case ('unlimited') {
-                          {{ 'partners.payables.unlimited' | translate }}
+                @if (s.payablesBalance != null) {
+                  <bba-card data-testid="payables-section" [heading]="'partners.payables.title' | translate">
+                    <div class="payables-head">
+                      <dl class="facts">
+                        <div class="fact">
+                          <dt class="text-caption">{{ 'partners.payables.balance' | translate }}</dt>
+                          <dd class="figure" data-testid="payables-balance">Q {{ money(s.payablesBalance) }}</dd>
+                        </div>
+                        <div class="fact">
+                          <dt class="text-caption">{{ 'partners.payables.used' | translate }}</dt>
+                          <dd data-testid="credit-used">
+                            @switch (use().kind) {
+                              @case ('unlimited') {
+                                {{ 'partners.payables.unlimited' | translate }}
+                              }
+                              @case ('foreign') {
+                                {{ 'partners.payables.foreign' | translate }}
+                              }
+                              @default {
+                                {{
+                                  'partners.payables.usedValue'
+                                    | translate
+                                      : { balance: money(s.payablesBalance), limit: money(s.creditLimit), percent: $any(use()).percent }
+                                }}
+                                @if ($any(use()).over) {
+                                  <bba-status-tag tone="danger" data-testid="over-limit" [label]="'partners.payables.over' | translate" />
+                                }
+                              }
+                            }
+                          </dd>
+                        </div>
+                      </dl>
+                      <div class="actions">
+                        @if (can('supplier_invoice.post') && s.status === 'ACTIVO') {
+                          <bba-button
+                            variant="outlined"
+                            icon="add"
+                            data-testid="record-invoice"
+                            [label]="'partners.payables.record' | translate"
+                            (clicked)="recordInvoice()"
+                          />
                         }
-                        @case ('foreign') {
-                          {{ 'partners.payables.foreign' | translate }}
+                        @if (can('payment.read')) {
+                          <bba-button
+                            variant="text"
+                            icon="request_quote"
+                            data-testid="open-payables"
+                            [label]="'partners.payables.openPayables' | translate"
+                            (clicked)="openPayables()"
+                          />
                         }
-                        @default {
-                          {{
-                            'partners.payables.usedValue'
-                              | translate: { balance: money(s.payablesBalance), limit: money(s.creditLimit), percent: $any(use()).percent }
-                          }}
-                          @if ($any(use()).over) {
-                            <bba-status-tag tone="danger" data-testid="over-limit" [label]="'partners.payables.over' | translate" />
-                          }
+                        @if (can('supplier_invoice.read') && can('payment.read')) {
+                          <bba-button
+                            variant="text"
+                            icon="list_alt"
+                            data-testid="supplier-statement"
+                            [label]="'partners.payables.statement' | translate"
+                            (clicked)="openStatement()"
+                          />
+                        }
+                      </div>
+                    </div>
+
+                    @switch (can('supplier_invoice.read') ? invoices().state : 'hidden') {
+                      @case ('hidden') {}
+                      @case ('loading') {
+                        <bba-spinner [label]="'partners.payables.loading' | translate" />
+                      }
+                      @case ('error') {
+                        <bba-error-state [compact]="true" [error]="$any(invoices()).error" (retry)="loadInvoices()" />
+                      }
+                      @default {
+                        @if ($any(invoices()).items.length === 0) {
+                          <p class="text-secondary none" data-testid="no-invoices">{{ 'partners.payables.none' | translate }}</p>
+                        } @else {
+                          <bba-table data-testid="supplier-invoices" [label]="'partners.payables.invoices' | translate">
+                            <thead>
+                              <tr>
+                                <th scope="col">{{ 'partners.payables.number' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payables.date' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payables.dte' | translate }}</th>
+                                <th scope="col" class="num">{{ 'partners.payables.total' | translate }}</th>
+                                <th scope="col" class="num">{{ 'partners.payables.invoiceBalance' | translate }}</th>
+                                <th scope="col">{{ 'partners.payables.status' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payables.entry' | translate }}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (invoice of $any(invoices()).items; track invoice.id) {
+                                <tr [attr.data-number]="invoice.number">
+                                  <th scope="row" class="cell-nowrap">
+                                    <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
+                                      invoice.number
+                                    }}</a>
+                                  </th>
+                                  <td class="cell-nowrap hide-xs">{{ day(invoice.invoiceDate) }}</td>
+                                  <td class="mono cell-nowrap hide-xs">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</td>
+                                  <td class="num cell-nowrap">{{ money(invoice.total) }}</td>
+                                  <td class="num cell-nowrap">{{ money(invoice.balance) }}</td>
+                                  <td>
+                                    <bba-status-tag
+                                      [tone]="invoiceTone(invoice.status)"
+                                      [label]="'partners.payables.invoiceStatus.' + invoice.status | translate"
+                                    />
+                                  </td>
+                                  <td class="cell-nowrap hide-xs">
+                                    @if (can('journal.read')) {
+                                      <a class="mono link" [routerLink]="['/contabilidad/partidas', invoice.entry.id]">{{
+                                        invoice.entry.number
+                                      }}</a>
+                                    } @else {
+                                      <span class="mono">{{ invoice.entry.number }}</span>
+                                    }
+                                  </td>
+                                </tr>
+                              }
+                            </tbody>
+                          </bba-table>
+                          <div>
+                            <bba-button
+                              variant="text"
+                              icon="receipt_long"
+                              data-testid="all-invoices"
+                              [label]="'partners.payables.all' | translate"
+                              (clicked)="openInvoices()"
+                            />
+                          </div>
                         }
                       }
-                    </dd>
-                  </div>
-                </dl>
-                <div class="actions">
-                  @if (can('supplier_invoice.post') && s.status === 'ACTIVO') {
-                    <bba-button
-                      variant="outlined"
-                      icon="add"
-                      data-testid="record-invoice"
-                      [label]="'partners.payables.record' | translate"
-                      (clicked)="recordInvoice()"
-                    />
-                  }
-                  @if (can('payment.read')) {
-                    <bba-button
-                      variant="text"
-                      icon="request_quote"
-                      data-testid="open-payables"
-                      [label]="'partners.payables.openPayables' | translate"
-                      (clicked)="openPayables()"
-                    />
-                  }
-                  @if (can('supplier_invoice.read') && can('payment.read')) {
-                    <bba-button
-                      variant="text"
-                      icon="list_alt"
-                      data-testid="supplier-statement"
-                      [label]="'partners.payables.statement' | translate"
-                      (clicked)="openStatement()"
-                    />
-                  }
-                </div>
-              </div>
+                    }
+                  </bba-card>
+                }
 
-              @switch (can('supplier_invoice.read') ? invoices().state : 'hidden') {
-                @case ('hidden') {}
-                @case ('loading') {
-                  <bba-spinner [label]="'partners.payables.loading' | translate" />
-                }
-                @case ('error') {
-                  <bba-error-state [compact]="true" [error]="$any(invoices()).error" (retry)="loadInvoices()" />
-                }
-                @default {
-                  @if ($any(invoices()).items.length === 0) {
-                    <p class="text-secondary none" data-testid="no-invoices">{{ 'partners.payables.none' | translate }}</p>
-                  } @else {
-                    <bba-table data-testid="supplier-invoices" [label]="'partners.payables.invoices' | translate">
-                      <thead>
-                        <tr>
-                          <th scope="col">{{ 'partners.payables.number' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payables.date' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payables.dte' | translate }}</th>
-                          <th scope="col" class="num">{{ 'partners.payables.total' | translate }}</th>
-                          <th scope="col" class="num">{{ 'partners.payables.invoiceBalance' | translate }}</th>
-                          <th scope="col">{{ 'partners.payables.status' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payables.entry' | translate }}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (invoice of $any(invoices()).items; track invoice.id) {
-                          <tr [attr.data-number]="invoice.number">
-                            <th scope="row" class="cell-nowrap">
-                              <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
-                                invoice.number
-                              }}</a>
-                            </th>
-                            <td class="cell-nowrap hide-xs">{{ day(invoice.invoiceDate) }}</td>
-                            <td class="mono cell-nowrap hide-xs">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</td>
-                            <td class="num cell-nowrap">{{ money(invoice.total) }}</td>
-                            <td class="num cell-nowrap">{{ money(invoice.balance) }}</td>
-                            <td>
-                              <bba-status-tag
-                                [tone]="invoiceTone(invoice.status)"
-                                [label]="'partners.payables.invoiceStatus.' + invoice.status | translate"
-                              />
-                            </td>
-                            <td class="cell-nowrap hide-xs">
-                              @if (can('journal.read')) {
-                                <a class="mono link" [routerLink]="['/contabilidad/partidas', invoice.entry.id]">{{
-                                  invoice.entry.number
-                                }}</a>
-                              } @else {
-                                <span class="mono">{{ invoice.entry.number }}</span>
+                @if (can('payment.read')) {
+                  <bba-card data-testid="payments-section" [heading]="'partners.payments.title' | translate">
+                    @if (canPay()) {
+                      <div class="payments-head">
+                        <bba-button
+                          variant="outlined"
+                          icon="paid"
+                          data-testid="record-payment"
+                          [label]="'partners.payments.record' | translate"
+                          (clicked)="recordPayment()"
+                        />
+                      </div>
+                    }
+                    @switch (payments().state) {
+                      @case ('loading') {
+                        <bba-spinner [label]="'partners.payments.loading' | translate" />
+                      }
+                      @case ('error') {
+                        <bba-error-state [compact]="true" [error]="$any(payments()).error" (retry)="loadPayments()" />
+                      }
+                      @default {
+                        @if ($any(payments()).items.length === 0) {
+                          <p class="text-secondary none" data-testid="no-payments">{{ 'partners.payments.none' | translate }}</p>
+                        } @else {
+                          <bba-table data-testid="supplier-payments" [label]="'partners.payments.title' | translate">
+                            <thead>
+                              <tr>
+                                <th scope="col" class="hide-xs">{{ 'partners.payments.date' | translate }}</th>
+                                <th scope="col">{{ 'partners.payments.number' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payments.method' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payments.reference' | translate }}</th>
+                                <th scope="col" class="num">{{ 'partners.payments.total' | translate }}</th>
+                                <th scope="col">{{ 'partners.payments.status' | translate }}</th>
+                                <th scope="col" class="hide-xs">{{ 'partners.payments.entry' | translate }}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (payment of $any(payments()).items; track payment.id) {
+                                <tr [attr.data-number]="payment.number">
+                                  <td class="cell-nowrap hide-xs">{{ day(payment.paymentDate) }}</td>
+                                  <th scope="row" class="cell-nowrap">
+                                    <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
+                                      payment.number
+                                    }}</a>
+                                  </th>
+                                  <td class="hide-xs">{{ 'partners.payments.methods.' + payment.method | translate }}</td>
+                                  <td class="mono hide-xs">{{ payment.reference }}</td>
+                                  <td class="num cell-nowrap">{{ money(payment.total) }}</td>
+                                  <td>
+                                    <bba-status-tag
+                                      data-testid="payment-status"
+                                      [tone]="paymentTone(payment.status)"
+                                      [label]="'partners.payments.statusLabel.' + payment.status | translate"
+                                    />
+                                  </td>
+                                  <td class="cell-nowrap hide-xs">
+                                    @if (payment.entry; as entry) {
+                                      @if (can('journal.read')) {
+                                        <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                                      } @else {
+                                        <span class="mono">{{ entry.number }}</span>
+                                      }
+                                    } @else {
+                                      <span class="text-secondary">—</span>
+                                    }
+                                  </td>
+                                </tr>
                               }
-                            </td>
-                          </tr>
+                            </tbody>
+                          </bba-table>
                         }
-                      </tbody>
-                    </bba-table>
-                    <div>
-                      <bba-button
-                        variant="text"
-                        icon="receipt_long"
-                        data-testid="all-invoices"
-                        [label]="'partners.payables.all' | translate"
-                        (clicked)="openInvoices()"
-                      />
-                    </div>
-                  }
+                        <div>
+                          <bba-button
+                            variant="text"
+                            icon="list_alt"
+                            data-testid="all-payments"
+                            [label]="'partners.payments.all' | translate"
+                            (clicked)="openPayments()"
+                          />
+                        </div>
+                      }
+                    }
+                  </bba-card>
                 }
-              }
-            </bba-card>
-          }
 
-          @if (can('payment.read')) {
-            <bba-card data-testid="payments-section" [heading]="'partners.payments.title' | translate">
-              @if (canPay()) {
-                <div class="payments-head">
-                  <bba-button
-                    variant="outlined"
-                    icon="paid"
-                    data-testid="record-payment"
-                    [label]="'partners.payments.record' | translate"
-                    (clicked)="recordPayment()"
-                  />
-                </div>
-              }
-              @switch (payments().state) {
-                @case ('loading') {
-                  <bba-spinner [label]="'partners.payments.loading' | translate" />
-                }
-                @case ('error') {
-                  <bba-error-state [compact]="true" [error]="$any(payments()).error" (retry)="loadPayments()" />
-                }
-                @default {
-                  @if ($any(payments()).items.length === 0) {
-                    <p class="text-secondary none" data-testid="no-payments">{{ 'partners.payments.none' | translate }}</p>
-                  } @else {
-                    <bba-table data-testid="supplier-payments" [label]="'partners.payments.title' | translate">
-                      <thead>
-                        <tr>
-                          <th scope="col" class="hide-xs">{{ 'partners.payments.date' | translate }}</th>
-                          <th scope="col">{{ 'partners.payments.number' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payments.method' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payments.reference' | translate }}</th>
-                          <th scope="col" class="num">{{ 'partners.payments.total' | translate }}</th>
-                          <th scope="col">{{ 'partners.payments.status' | translate }}</th>
-                          <th scope="col" class="hide-xs">{{ 'partners.payments.entry' | translate }}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (payment of $any(payments()).items; track payment.id) {
-                          <tr [attr.data-number]="payment.number">
-                            <td class="cell-nowrap hide-xs">{{ day(payment.paymentDate) }}</td>
-                            <th scope="row" class="cell-nowrap">
-                              <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', payment.id]">{{
-                                payment.number
-                              }}</a>
-                            </th>
-                            <td class="hide-xs">{{ 'partners.payments.methods.' + payment.method | translate }}</td>
-                            <td class="mono hide-xs">{{ payment.reference }}</td>
-                            <td class="num cell-nowrap">{{ money(payment.total) }}</td>
-                            <td>
-                              <bba-status-tag
-                                data-testid="payment-status"
-                                [tone]="paymentTone(payment.status)"
-                                [label]="'partners.payments.statusLabel.' + payment.status | translate"
-                              />
-                            </td>
-                            <td class="cell-nowrap hide-xs">
-                              @if (payment.entry; as entry) {
-                                @if (can('journal.read')) {
-                                  <a class="mono link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
-                                } @else {
-                                  <span class="mono">{{ entry.number }}</span>
+                <bba-card [heading]="'partners.page.history' | translate">
+                  <ol class="rounds" data-testid="history">
+                    @for (round of s.rounds ?? []; track round.number) {
+                      <li class="round" [attr.data-round]="round.number">
+                        <div class="round-head">
+                          <span class="text-card-heading">{{ 'partners.round.title' | translate: { number: round.number } }}</span>
+                          <bba-status-tag [tone]="roundTone(round.status)" [label]="'partners.round.status.' + round.status | translate" />
+                        </div>
+                        <ol class="steps">
+                          @for (step of round.steps; track $index) {
+                            <li [attr.data-kind]="step.kind">
+                              <span class="when text-caption mono">{{ instant(step.occurredAt) }}</span>
+                              <span>
+                                {{ step.actor.name ?? ('partners.round.unknownUser' | translate) }} ·
+                                {{ 'partners.round.step.' + step.kind | translate }}
+                                @if (step.reason) {
+                                  <span class="text-secondary"> — {{ 'partners.round.reason' | translate: { reason: step.reason } }}</span>
                                 }
-                              } @else {
-                                <span class="text-secondary">—</span>
-                              }
-                            </td>
-                          </tr>
-                        }
-                      </tbody>
-                    </bba-table>
-                  }
-                  <div>
-                    <bba-button
-                      variant="text"
-                      icon="list_alt"
-                      data-testid="all-payments"
-                      [label]="'partners.payments.all' | translate"
-                      (clicked)="openPayments()"
-                    />
-                  </div>
-                }
-              }
-            </bba-card>
-          }
-
-          <bba-card [heading]="'partners.page.history' | translate">
-            <ol class="rounds" data-testid="history">
-              @for (round of s.rounds ?? []; track round.number) {
-                <li class="round" [attr.data-round]="round.number">
-                  <div class="round-head">
-                    <span class="text-card-heading">{{ 'partners.round.title' | translate: { number: round.number } }}</span>
-                    <bba-status-tag [tone]="roundTone(round.status)" [label]="'partners.round.status.' + round.status | translate" />
-                  </div>
-                  <ol class="steps">
-                    @for (step of round.steps; track $index) {
-                      <li [attr.data-kind]="step.kind">
-                        <span class="when text-caption mono">{{ instant(step.occurredAt) }}</span>
-                        <span>
-                          {{ step.actor.name ?? ('partners.round.unknownUser' | translate) }} ·
-                          {{ 'partners.round.step.' + step.kind | translate }}
-                          @if (step.reason) {
-                            <span class="text-secondary"> — {{ 'partners.round.reason' | translate: { reason: step.reason } }}</span>
+                              </span>
+                            </li>
                           }
-                        </span>
+                        </ol>
                       </li>
                     }
                   </ol>
-                </li>
+                </bba-card>
               }
-            </ol>
-          </bba-card>
+            }
+          </bba-tabs>
         }
       }
     }
@@ -544,6 +569,8 @@ const REASON_LENGTH = 500;
 })
 export class SupplierPage {
   readonly id = input.required<string>();
+  /** The tab, in the query string: none (the data), `documentos` or `dte-sat`. */
+  readonly vista = input<string | undefined>();
 
   private readonly api = inject(SupApi);
   private readonly coa = inject(CoaApi);
@@ -597,11 +624,47 @@ export class SupplierPage {
     return null;
   });
 
+  /** "PRV-2026-000001 · NIT 4587123-6", or the country and foreign tax id of an EXTERIOR supplier (BR-SUP-022). */
+  protected readonly subtitle = computed(() => {
+    const s = this.supplier()!;
+    return s.origin === 'EXTERIOR' ? `${s.code} · ${s.country} ${s.foreignTaxId ?? ''}` : `${s.code} · NIT ${s.nit ?? ''}`;
+  });
+  /** UC-SUP-002 A5: the received DTEs only for a LOCAL supplier (it has a NIT) and who holds `dte_import.read`. */
+  private readonly dtesShown = computed(() => {
+    const s = this.supplier();
+    return !!s && s.origin === 'LOCAL' && !!s.nit && this.session.can('dte_import.read');
+  });
+  protected readonly view = computed<'data' | 'documents' | 'dtes'>(() => {
+    const vista = this.vista();
+    if (vista === 'documentos') return 'documents';
+    if (vista === 'dte-sat' && this.dtesShown()) return 'dtes';
+    return 'data';
+  });
+  protected readonly tabs = computed<TabLink[]>(() => {
+    const route = `/socios/proveedores/${this.id()}`;
+    const view = this.view();
+    return [
+      { id: 'data', label: this.t('page.tabs.data'), route, queryParams: { vista: null }, active: view === 'data' },
+      { id: 'documents', label: this.t('page.tabs.documents'), route, queryParams: { vista: 'documentos' }, active: view === 'documents' },
+      ...(this.dtesShown()
+        ? [{ id: 'dtes', label: this.t('page.tabs.dtes'), route, queryParams: { vista: 'dte-sat' }, active: view === 'dtes' }]
+        : [])
+    ];
+  });
+
   protected readonly general = computed<KeyValueItem[]>(() => {
     const s = this.supplier()!;
+    const ids: KeyValueItem[] =
+      s.origin === 'EXTERIOR'
+        ? [
+            { label: this.t('fields.country'), value: s.country, mono: true },
+            { label: this.t('fields.foreignTaxId'), value: s.foreignTaxId ?? null, mono: true }
+          ]
+        : [{ label: this.t('fields.nit'), value: s.nit ?? null, mono: true }];
     return [
+      { label: this.t('fields.origin'), value: this.t(`codes.origin.${s.origin}`) },
       { label: this.t('fields.tradeName'), value: s.tradeName ?? null },
-      { label: this.t('fields.nit'), value: s.nit ?? null, mono: true },
+      ...ids,
       { label: this.t('fields.products'), value: s.products ?? null },
       { label: this.t('fields.description'), value: s.description ?? null },
       { label: this.t('fields.contactName'), value: s.contactName ?? null },
@@ -636,7 +699,7 @@ export class SupplierPage {
         value: this.account(s.debitAccount, s.usualPurchaseType === 'INVENTARIO' ? 'INVENTORY' : null)
       },
       { label: this.t('fields.vatCreditAccount'), value: this.account(s.vatCreditAccount, 'VAT_CREDIT') },
-      { label: this.t('fields.payablesAccount'), value: this.account(s.payablesAccount, 'SUPPLIERS') },
+      { label: this.t('fields.payablesAccount'), value: this.account(s.payablesAccount, payablesRole(s.origin)) },
       { label: this.t('fields.isrWithheldAccount'), value: this.account(s.isrWithheldAccount, 'ISR_WITHHELD') },
       { label: this.t('fields.paymentAccount'), value: this.account(s.paymentAccount, 'BANK') }
     ];

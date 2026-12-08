@@ -28,7 +28,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { SupplierDialog, type SupplierDialogData } from './supplier-dialog';
-import { STATUSES, STATUS_TONE, type SupplierStatus } from './supplier-rules';
+import { ORIGINS, STATUSES, STATUS_TONE, type SupplierOrigin, type SupplierStatus } from './supplier-rules';
 
 type Load =
   | { state: 'loading' }
@@ -49,7 +49,8 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
 
 /**
  * "Proveedores" (UC-SUP-001): the tiles count by status and filter the list when pressed; search by code, names, NIT or products;
- * a status filter; code order by default, sortable by name. All in the URL (`?q=&estado=ACTIVO&orden=legalName&pagina=2`; the
+ * a status filter and, since slice T-SUP, the origin ("Locales", "Del exterior", `?origen=EXTERIOR`; UC-SUP-001 A4); code order by
+ * default, sortable by name. All in the URL (`?q=&estado=ACTIVO&orden=legalName&pagina=2`; the
  * "stopped" tile is `estado=STOPPED`). "Nuevo proveedor" for who may request one (UC-SUP-003); a row opens the supplier. "Saldo CxP"
  * (the company's payables as a tile, each supplier's as a column) shows only when the API answers it: it decides who may see it
  * (UC-SUP-001 A3).
@@ -130,6 +131,14 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
         [options]="statusOptions"
         [emptyLabel]="'partners.list.allStatuses' | translate"
       />
+      <bba-select
+        class="status"
+        data-testid="origin-filter"
+        [label]="'partners.list.origin' | translate"
+        [control]="origin"
+        [options]="originOptions"
+        [emptyLabel]="'partners.list.allOrigins' | translate"
+      />
     </bba-filters-bar>
 
     @switch (load().state) {
@@ -190,7 +199,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
                       <span class="trade text-secondary">{{ supplier.tradeName }}</span>
                     }
                   </th>
-                  <td class="mono">{{ supplier.nit }}</td>
+                  <td class="mono">{{ supplier.nit ?? supplier.country + ' ' + supplier.foreignTaxId }}</td>
                   <td class="products">{{ supplier.products ?? '—' }}</td>
                   @if (showBalances()) {
                     <td class="num cell-nowrap" data-testid="supplier-payables">
@@ -273,6 +282,7 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
 export class SuppliersPage implements OnInit {
   readonly q = input<string | undefined>();
   readonly estado = input<string | undefined>();
+  readonly origen = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
@@ -292,6 +302,11 @@ export class SuppliersPage implements OnInit {
     value,
     label: this.translate.instant(`partners.status.${value}`) as string
   }));
+  protected readonly origin = new FormControl<string | null>(null);
+  protected readonly originOptions: SelectOption[] = ORIGINS.map((value) => ({
+    value,
+    label: this.translate.instant(`partners.list.origins.${value}`) as string
+  }));
   protected readonly formatCount = formatCount;
   protected readonly formatMoney = formatMoney;
   /** The company's payables (UC-SUP-001 A3): null while unknown or when the API does not show them to this user. */
@@ -308,12 +323,17 @@ export class SuppliersPage implements OnInit {
     const value = this.estado() ?? '';
     return (STATUSES as readonly string[]).includes(value) || value === 'STOPPED' ? value : null;
   });
-  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter()));
+  protected readonly originFilter = computed(() => {
+    const value = this.origen() ?? '';
+    return (ORIGINS as readonly string[]).includes(value) ? (value as SupplierOrigin) : null;
+  });
+  protected readonly filtered = computed(() => !!(this.q() || this.statusFilter() || this.originFilter()));
 
   constructor() {
     effect(() => {
       this.q();
       this.statusFilter();
+      this.originFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -323,6 +343,8 @@ export class SuppliersPage implements OnInit {
   ngOnInit(): void {
     this.status.setValue(this.statusFilter() === 'STOPPED' ? null : this.statusFilter(), { emitEvent: false });
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
+    this.origin.setValue(this.originFilter(), { emitEvent: false });
+    this.origin.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ origen: value, pagina: null }));
     void this.loadCounts();
   }
 
@@ -350,7 +372,8 @@ export class SuppliersPage implements OnInit {
 
   protected clearFilters(): void {
     this.status.setValue(null, { emitEvent: false });
-    this.navigate({ q: null, estado: null, pagina: null });
+    this.origin.setValue(null, { emitEvent: false });
+    this.navigate({ q: null, estado: null, origen: null, pagina: null });
   }
 
   protected openApprovals(): void {
@@ -411,6 +434,7 @@ export class SuppliersPage implements OnInit {
           query: {
             ...(this.q() ? { q: this.q() } : {}),
             ...(statuses.length ? { status: statuses } : {}),
+            ...(this.originFilter() ? { origin: this.originFilter()! } : {}),
             sort: this.sort(),
             page: this.page(),
             size: SIZE
