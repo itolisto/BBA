@@ -1,4 +1,41 @@
-import { belowCostRows, formatPercent, isoDay, mayPrice, parsePercent, percentText, scopeOf, sortedTiers } from './pricing-rules';
+import {
+  belowCostRows,
+  formatPercent,
+  isoDay,
+  lightTone,
+  marginPrice,
+  mayPrice,
+  parsePercent,
+  percentText,
+  scopeOf,
+  sortedTiers
+} from './pricing-rules';
+
+describe('marginPrice', () => {
+  it('is ceil(cost × (10 000 + IVA) ÷ (10 000 − margin)), as the server (BR-INV-040)', () => {
+    expect(marginPrice(800, 2500, 1200)).toBe(1195);
+    expect(marginPrice(800, 0, 1200)).toBe(896);
+    expect(marginPrice(800, 2000, 1200)).toBe(1120);
+    expect(marginPrice(1, 9999, 1200)).toBe(11200);
+  });
+
+  it('has no price without a cost, an IVA rate or a margin in range', () => {
+    expect(marginPrice(null, 2000, 1200)).toBeNull();
+    expect(marginPrice(0, 2000, 1200)).toBeNull();
+    expect(marginPrice(800, null, 1200)).toBeNull();
+    expect(marginPrice(800, 2000, null)).toBeNull();
+    expect(marginPrice(800, 10000, 1200)).toBeNull();
+  });
+});
+
+describe('lightTone', () => {
+  it('maps the three lights and nothing else', () => {
+    expect(lightTone('RED')).toBe('danger');
+    expect(lightTone('YELLOW')).toBe('warning');
+    expect(lightTone('GREEN')).toBe('success');
+    expect(lightTone(null)).toBe('neutral');
+  });
+});
 
 describe('mayPrice', () => {
   it('needs stock_cost.read besides sale_price.update for a good, not for a service (user decision 2026-12-07)', () => {

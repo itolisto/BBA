@@ -42,6 +42,12 @@ internal enum class InvErrorCode(
     /** BR-INV-015: an account a node or an item names is not one the rule allows; `params`: field, reason. */
     INV_ITEM_ACCOUNT_NOT_ALLOWED(422),
 
+    /**
+     * BR-INV-040 (T-PRICE): a price asked as a margin on a cost source the product has no cost of (no stock at the branch for
+     * `AVERAGE`, no live purchase for `LAST_PURCHASE`, a service); `params.productId`, `params.costSource`.
+     */
+    INV_MARGIN_COST_MISSING(422),
+
     /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
     INV_MOVEMENT_BEFORE_LAST(409),
 

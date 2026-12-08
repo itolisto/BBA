@@ -1,8 +1,11 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.inventory.api.CostSource
+import com.bbacore.inventory.api.MarginPricing
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.list.ListResponse
@@ -95,14 +98,22 @@ internal class PricingController(
     ): ResponseEntity<BranchPriceResponse> {
         val productId = uuid(id)
         val branch = uuid(branchId)
-        val fields = JsonBody.of(body, UNIT_PRICE, REASON, CONFIRM)
-        // Absent is REQUIRED; `null` removes the branch's price.
-        val price = if (body?.get(UNIT_PRICE)?.isNull == true) null else fields.integer(UNIT_PRICE, 1, MAX_PRICE)
+        val fields = JsonBody.of(body, METHOD, UNIT_PRICE, MARGIN_BP, COST_SOURCE, REASON, CONFIRM)
+        val extra = mutableListOf<FieldError>()
+        val ask = margin(fields, body, extra, UNIT_PRICE)
+        val marginMethod = body?.get(METHOD)?.let { it.isString && it.stringValue() == MARGIN } == true
+        // TYPED: absent is REQUIRED; `null` removes the branch's price.
+        val price =
+            when {
+                marginMethod -> null
+                body?.get(UNIT_PRICE)?.isNull == true -> null
+                else -> fields.integer(UNIT_PRICE, 1, MAX_PRICE)
+            }
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true, minLength = MIN_REASON)
         val confirm = fields.patchBoolean(CONFIRM) ?: false
-        fields.validate()
+        validate(fields, extra)
         val version = IfMatch.parse(ifMatch)
-        val saved = pricing.setBranchPrice(productId, branch, version, price, checkNotNull(reason), confirm, session)
+        val saved = pricing.setBranchPrice(productId, branch, version, price, ask, checkNotNull(reason), confirm, session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
     }
 
@@ -118,19 +129,16 @@ internal class PricingController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<ProductResponse> {
         val productId = uuid(id)
-        val fields = JsonBody.of(body, PRICE_TIERS, REASON, CONFIRM)
+        val fields = JsonBody.of(body, METHOD, PRICE_TIERS, MARGIN_BP, COST_SOURCE, REASON, CONFIRM)
         val extra = mutableListOf<FieldError>()
-        val tiers = fields.priceTiers(PRICE_TIERS, extra)
+        val ask = margin(fields, body, extra, PRICE_TIERS)
+        val marginMethod = body?.get(METHOD)?.let { it.isString && it.stringValue() == MARGIN } == true
+        val tiers = if (marginMethod) null else fields.priceTiers(PRICE_TIERS, extra)
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true, minLength = MIN_REASON)
         val confirm = fields.patchBoolean(CONFIRM) ?: false
-        try {
-            fields.validate()
-        } catch (refused: ApiException) {
-            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
-        }
-        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        validate(fields, extra)
         val version = IfMatch.parse(ifMatch)
-        val saved = pricing.setTiers(productId, version, checkNotNull(tiers), checkNotNull(reason), confirm, session)
+        val saved = pricing.setTiers(productId, version, tiers, ask, checkNotNull(reason), confirm, session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
     }
 
@@ -207,6 +215,40 @@ internal class PricingController(
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
     }
 
+    /**
+     * BR-INV-040: `method` (`TYPED`, the default, or `MARGIN`); with `MARGIN`, `marginBp` (0 to 9 999) and `costSource` are
+     * required and [typedField] is refused (`NOT_ALLOWED_VALUE`); with `TYPED`, the two are refused. Null for a typed price.
+     */
+    private fun margin(
+        fields: JsonBody,
+        body: JsonNode?,
+        extra: MutableList<FieldError>,
+        typedField: String,
+    ): MarginAsk? {
+        val method = fields.string(METHOD, required = false, maxLength = 10, pattern = METHODS)
+        if (method != MARGIN) {
+            if (method == null && fields.has(METHOD) && body?.get(METHOD)?.isNull != true) return null // INVALID_FORMAT already
+            listOf(MARGIN_BP, COST_SOURCE).filter { fields.has(it) }.forEach { extra += FieldError(it, FieldErrorCode.NOT_ALLOWED_VALUE) }
+            return null
+        }
+        if (fields.has(typedField)) extra += FieldError(typedField, FieldErrorCode.NOT_ALLOWED_VALUE)
+        val margin = fields.integer(MARGIN_BP, 0, MarginPricing.MAX_MARGIN_BP.toLong())
+        val source = fields.string(COST_SOURCE, required = true, maxLength = 20, pattern = SOURCES)
+        return if (margin != null && source != null) MarginAsk(margin.toInt(), CostSource.valueOf(source)) else null
+    }
+
+    private fun validate(
+        fields: JsonBody,
+        extra: List<FieldError>,
+    ) {
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+    }
+
     private fun one(
         values: List<String>,
         name: String,
@@ -236,6 +278,12 @@ internal class PricingController(
         const val BASE = "BASE"
         const val CHANGED_AT = "changedAt"
         const val UNIT_PRICE = "unitPrice"
+        const val METHOD = "method"
+        const val MARGIN = "MARGIN"
+        const val MARGIN_BP = "marginBp"
+        const val COST_SOURCE = "costSource"
+        val METHODS = Regex("^(TYPED|MARGIN)$")
+        val SOURCES = Regex("^(AVERAGE|LAST_PURCHASE)$")
         const val PRICE_TIERS = "priceTiers"
         const val REASON = "reason"
         const val CONFIRM = "confirmBelowCost"

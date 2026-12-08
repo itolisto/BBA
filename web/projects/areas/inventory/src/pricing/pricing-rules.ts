@@ -104,6 +104,27 @@ export function belowCostRows(params: Readonly<Record<string, unknown>>): BelowC
     }));
 }
 
+/** The highest margin a price may be asked for, in basis points (BR-INV-040: 0 to 9 999). */
+export const MAX_MARGIN_BP = 9999;
+
+/**
+ * BR-INV-040's price for a margin on a cost, as the server computes it: ceil(cost × (10 000 + IVA) ÷ (10 000 − margin)), in
+ * integer cents (ADR-0005). The screen shows it before saving; the server's answer is the price saved. Null without an IVA rate,
+ * a cost or a margin in range.
+ */
+export function marginPrice(cost: number | null | undefined, marginBp: number | null, vatBp: number | null | undefined): number | null {
+  if (cost === null || cost === undefined || cost < 1 || marginBp === null || vatBp === null || vatBp === undefined) return null;
+  if (marginBp < 0 || marginBp > MAX_MARGIN_BP) return null;
+  const numerator = cost * (10000 + vatBp);
+  const denominator = 10000 - marginBp;
+  return Math.floor((numerator + denominator - 1) / denominator);
+}
+
+/** A margin light's tone (BR-INV-027): red is danger, yellow a warning, green a success. */
+export function lightTone(light: string | null | undefined): 'danger' | 'warning' | 'success' | 'neutral' {
+  return light === 'RED' ? 'danger' : light === 'YELLOW' ? 'warning' : light === 'GREEN' ? 'success' : 'neutral';
+}
+
 /** A history row's prices in ascending quantity, the base (from 0) first. */
 export function sortedTiers(tiers: readonly PriceTier[]): PriceTier[] {
   return [...tiers].sort((a, b) => a.fromQuantity - b.fromQuantity);

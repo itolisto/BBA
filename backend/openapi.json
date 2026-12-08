@@ -1575,6 +1575,21 @@
             "description" : "Save a price whose associate price falls below the average cost (BR-INV-026); default false",
             "type" : [ "boolean", "null" ]
           },
+          "costSource" : {
+            "description" : "`AVERAGE` (the branch's average cost) or `LAST_PURCHASE`; with `MARGIN` only",
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
+          "marginBp" : {
+            "description" : "Basis points, 0 to 9 999; with `MARGIN` only",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "description" : "`TYPED` (default) or `MARGIN`: the server computes the price from `marginBp` on the `costSource` (BR-INV-040)",
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : [ "string", "null" ]
+          },
           "reason" : {
             "description" : "5 to 200 characters",
             "maxLength" : 200,
@@ -1582,7 +1597,7 @@
             "type" : "string"
           },
           "unitPrice" : {
-            "description" : "Cents, IVA included, 1 or more; null removes the branch's price",
+            "description" : "Cents, IVA included, 1 or more; null removes the branch's price. Required with `TYPED`, refused with `MARGIN`",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -4511,6 +4526,31 @@
         },
         "type" : "object"
       },
+      "EffectiveLightRule" : {
+        "description" : "The rule that applies to an item or a node (BR-INV-027)",
+        "properties" : {
+          "endBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "nodeId" : {
+            "description" : "The node whose own rule applies; null for `ROOT` and `DEFAULT`",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "source" : {
+            "description" : "`NODE`, `ROOT` or `DEFAULT` (2 000 / 3 000)",
+            "enum" : [ "NODE", "ROOT", "DEFAULT" ],
+            "type" : "string"
+          },
+          "startBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endBp", "source", "startBp" ],
+        "type" : "object"
+      },
       "EffectiveRef" : {
         "description" : "The account or business line that applies to the items on a node, and where it comes from (BR-INV-015)",
         "properties" : {
@@ -6512,6 +6552,28 @@
         },
         "type" : "object"
       },
+      "LastPurchaseRef" : {
+        "description" : "A product's last net purchase (BR-INV-028)",
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoiceNumber" : {
+            "type" : "string"
+          },
+          "supplierName" : {
+            "type" : "string"
+          },
+          "unitCost" : {
+            "description" : "Cents per base unit: the line's base (without IVA when it is credited) per unit",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "date", "invoiceNumber", "supplierName", "unitCost" ],
+        "type" : "object"
+      },
       "LedgerAccount" : {
         "properties" : {
           "code" : {
@@ -6648,6 +6710,210 @@
           }
         },
         "required" : [ "closing", "credit", "debit" ],
+        "type" : "object"
+      },
+      "LightBands" : {
+        "description" : "The thresholds of a light rule in basis points: red below `startBp`, yellow below `endBp`, green from it",
+        "properties" : {
+          "endBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endBp", "startBp" ],
+        "type" : "object"
+      },
+      "LightRuleChange" : {
+        "description" : "One change of a light rule (BR-INV-027)",
+        "properties" : {
+          "after" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LightBands"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "before" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LightBands"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "changedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "changedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "node" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LightRuleNode"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "changedAt", "changedBy", "id", "reason" ],
+        "type" : "object"
+      },
+      "LightRuleClearRequest" : {
+        "description" : "A reason of 5 to 200 characters, one line",
+        "properties" : {
+          "reason" : {
+            "description" : "5 to 200 characters",
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "LightRuleNode" : {
+        "description" : "A catalogue node as the light rules list it",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "parentId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "level", "name", "path" ],
+        "type" : "object"
+      },
+      "LightRuleNodeItem" : {
+        "description" : "One node of UC-INV-029: its own rule, if any, and the rule that applies to its items",
+        "properties" : {
+          "effective" : {
+            "$ref" : "#/components/schemas/EffectiveLightRule"
+          },
+          "node" : {
+            "$ref" : "#/components/schemas/LightRuleNode"
+          },
+          "rule" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OwnLightRule"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "effective", "node" ],
+        "type" : "object"
+      },
+      "LightRuleRequest" : {
+        "description" : "The body of UC-INV-040's PUT",
+        "properties" : {
+          "endBp" : {
+            "description" : "0 to 9 999, above `startBp`",
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "reason" : {
+            "description" : "5 to 200 characters",
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          },
+          "startBp" : {
+            "description" : "0 to 9 999",
+            "format" : "int32",
+            "maximum" : 9999,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endBp", "reason", "startBp" ],
+        "type" : "object"
+      },
+      "LightRuleResponse" : {
+        "description" : "UC-INV-040's answer: the node's (or the root's) rule after the change",
+        "properties" : {
+          "endBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "nodeId" : {
+            "description" : "Null for the company's rule",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "startBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endBp", "startBp", "version" ],
+        "type" : "object"
+      },
+      "LightRulesResponse" : {
+        "description" : "UC-INV-029: the margin-light rules",
+        "properties" : {
+          "history" : {
+            "description" : "The latest 100 changes, newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/LightRuleChange"
+            },
+            "type" : "array"
+          },
+          "nodes" : {
+            "description" : "Every node of the catalogue, by path",
+            "items" : {
+              "$ref" : "#/components/schemas/LightRuleNodeItem"
+            },
+            "type" : "array"
+          },
+          "root" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OwnLightRule"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "rootEffective" : {
+            "$ref" : "#/components/schemas/EffectiveLightRule",
+            "description" : "The rule the company's items follow without a node rule: the root's, else the default"
+          }
+        },
+        "required" : [ "history", "nodes", "rootEffective" ],
         "type" : "object"
       },
       "LineMatchRef" : {
@@ -8495,6 +8761,32 @@
         "required" : [ "bankCredits", "bankDebits", "bookCredits", "bookDebits" ],
         "type" : "object"
       },
+      "OwnLightRule" : {
+        "description" : "A rule of its own, with its version for UC-INV-040's `If-Match`",
+        "properties" : {
+          "endBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "endBp", "startBp", "updatedAt", "updatedBy", "version" ],
+        "type" : "object"
+      },
       "PageInfo" : {
         "properties" : {
           "hasNext" : {
@@ -9281,8 +9573,28 @@
           "changedBy" : {
             "$ref" : "#/components/schemas/PersonRef"
           },
+          "costBasis" : {
+            "description" : "Cents per unit the margin was taken on, for `MARGIN`; null otherwise or without `stock_cost.read`",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "costSource" : {
+            "description" : "`AVERAGE` or `LAST_PURCHASE`, for `MARGIN`; null otherwise",
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "marginBp" : {
+            "description" : "Basis points, for `MARGIN`; null otherwise or without `stock_cost.read`",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "description" : "`TYPED` or `MARGIN` (a row from before slice T-PRICE reads `TYPED`)",
+            "enum" : [ "TYPED", "MARGIN" ],
             "type" : "string"
           },
           "product" : {
@@ -9293,7 +9605,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "after", "before", "changedAt", "changedBy", "id", "product" ],
+        "required" : [ "after", "before", "changedAt", "changedBy", "id", "method", "product" ],
         "type" : "object"
       },
       "PriceSettingsRequest" : {
@@ -9359,12 +9671,27 @@
             "description" : "Save tiers whose associate price falls below a branch's average cost (BR-INV-026); default false",
             "type" : [ "boolean", "null" ]
           },
+          "costSource" : {
+            "description" : "`AVERAGE` (the average over the branches the base price applies to with stock) or `LAST_PURCHASE`; with `MARGIN` only",
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
+          "marginBp" : {
+            "description" : "Basis points, 0 to 9 999; with `MARGIN` only",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "description" : "`TYPED` (default) or `MARGIN`: the base price (the tier from 0) computed from `marginBp` (BR-INV-040)",
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : [ "string", "null" ]
+          },
           "priceTiers" : {
-            "description" : "The new tiers: one from 0, distinct quantities, at most 10 (BR-INV-006)",
+            "description" : "The new tiers: one from 0, distinct quantities, at most 10 (BR-INV-006). Required with `TYPED`; refused with `MARGIN`, which replaces the tier from 0 and keeps the others",
             "items" : {
               "$ref" : "#/components/schemas/PriceTier"
             },
-            "type" : "array"
+            "type" : [ "array", "null" ]
           },
           "reason" : {
             "description" : "5 to 200 characters",
@@ -9373,7 +9700,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "priceTiers", "reason" ],
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "PricedProduct" : {
@@ -12384,6 +12711,30 @@
             "description" : "The branch price's version for UC-INV-024's `If-Match`; 0 when the branch has none",
             "format" : "int64",
             "type" : "integer"
+          },
+          "lastPurchase" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LastPurchaseRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lastPurchaseMarginBp" : {
+            "description" : "Basis points: the public margin on the last net purchase; null as `publicMarginBp` or without one",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "light" : {
+            "description" : "`RED`, `YELLOW` or `GREEN` for `publicMarginBp` (BR-INV-027); null whenever that margin is",
+            "enum" : [ "RED", "YELLOW", "GREEN" ],
+            "type" : [ "string", "null" ]
+          },
+          "lightRule" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/EffectiveLightRule"
+            }, {
+              "type" : "null"
+            } ]
           },
           "listPrice" : {
             "description" : "Cents, IVA included: the branch's price, else the tier from 0; 0 is \"Sin precio\"",
@@ -20513,6 +20864,108 @@
         },
         "summary" : "UC-JRN-004: Void a journal entry by a reversal",
         "tags" : [ "JRN" ]
+      }
+    },
+    "/api/v1/margin-light-rules" : {
+      "get" : {
+        "operationId" : "listMarginLightRules",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LightRulesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-029: See the margin-light rules",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/margin-light-rules/{id}" : {
+      "delete" : {
+        "operationId" : "clearMarginLightRule",
+        "parameters" : [ {
+          "description" : "A catalogue node's id, or `root` for the company's rule",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The rule's version, quoted",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LightRuleClearRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-043: Clear a node's or the company's margin-light rule (\"Usar regla superior\")",
+        "tags" : [ "INV" ]
+      },
+      "put" : {
+        "operationId" : "setMarginLightRule",
+        "parameters" : [ {
+          "description" : "A catalogue node's id, or `root` for the company's rule",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The rule's version, quoted; `\"0\"` when the node has none",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LightRuleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LightRuleResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-040: Set a node's or the company's margin-light rule",
+        "tags" : [ "INV" ]
       }
     },
     "/api/v1/me" : {

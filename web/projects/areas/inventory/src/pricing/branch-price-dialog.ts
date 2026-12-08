@@ -12,19 +12,49 @@ import {
   type KeyValueItem,
   KeyValueComponent,
   MoneyInputComponent,
+  type SelectOption,
+  SelectComponent,
   SwitchComponent,
+  formatDate,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BelowCostNotice } from './below-cost-notice';
-import { type BelowCostRow, MAX_UNIT_PRICE, REASON_MAX, REASON_MIN, belowCostRows, reasonLength } from './pricing-rules';
+import {
+  type BelowCostRow,
+  MAX_MARGIN_BP,
+  MAX_UNIT_PRICE,
+  REASON_MAX,
+  REASON_MIN,
+  belowCostRows,
+  marginPrice,
+  parsePercent,
+  percentText,
+  reasonLength
+} from './pricing-rules';
 
 export interface BranchPriceDialogData {
   /** The branch of the price list. */
   readonly branch: BranchRef;
   /** The row as the list showed it: its `branchPriceVersion` is the `If-Match` (0 when the branch has no price of its own). */
   readonly item: SalePriceItem;
+  /** The IVA rate of the list (the margin's preview); null before the first rate. */
+  readonly vatRateBp?: number | null;
+  /** Whether the user holds `stock_cost.read`: only then may a price be asked as a margin on a cost (BR-INV-040). */
+  readonly costs?: boolean;
+}
+
+type Method = 'TYPED' | 'MARGIN';
+type CostSource = 'AVERAGE' | 'LAST_PURCHASE';
+
+/** A margin typed as a percentage with at most two decimals, from 0 to 99.99 (BR-INV-040). */
+function marginValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value.trim();
+  if (text === '') return null;
+  const bp = parsePercent(text);
+  if (bp === null) return { server: { key: 'inventory.pricing.margin.invalid', params: {} } };
+  return bp > MAX_MARGIN_BP ? { server: { key: 'inventory.pricing.margin.range', params: { max: percentText(MAX_MARGIN_BP) } } } : null;
 }
 
 /** A price is 1 cent or more and at most 99 999 999 999 (UC-INV-024 E2). */
@@ -55,6 +85,7 @@ function priceRange(control: AbstractControl<number | null>): ValidationErrors |
     KeyValueComponent,
     MoneyInputComponent,
     SwitchComponent,
+    SelectComponent,
     BelowCostNotice,
     TranslatePipe
   ],
@@ -73,7 +104,33 @@ function priceRange(control: AbstractControl<number | null>): ValidationErrors |
               [control]="remove"
             />
           }
-          @if (!removing()) {
+          @if (!removing() && marginAllowed) {
+            <bba-select
+              data-testid="price-method"
+              [label]="'inventory.pricing.margin.method' | translate"
+              [control]="method"
+              [options]="methodOptions"
+            />
+          }
+          @if (!removing() && byMargin()) {
+            <bba-select
+              data-testid="price-cost-source"
+              [label]="'inventory.pricing.margin.costSource' | translate"
+              [control]="costSource"
+              [options]="sourceOptions()"
+            />
+            <bba-field
+              data-testid="price-margin"
+              [label]="'inventory.pricing.margin.margin' | translate"
+              [hint]="'inventory.pricing.margin.marginHint' | translate"
+              [control]="margin"
+              inputMode="decimal"
+              [maxLength]="8"
+              name="marginBp"
+            />
+            <p class="text-secondary note" data-testid="price-margin-preview" aria-live="polite">{{ preview() }}</p>
+          }
+          @if (!removing() && !byMargin()) {
             <bba-money-input
               data-testid="branch-price"
               [label]="'inventory.pricing.dialog.newPrice' | translate"
@@ -122,6 +179,9 @@ function priceRange(control: AbstractControl<number | null>): ValidationErrors |
     .form-error {
       margin-top: var(--space-4);
     }
+    .note {
+      margin: 0;
+    }
   `
 })
 export class BranchPriceDialog implements OnInit {
@@ -143,9 +203,54 @@ export class BranchPriceDialog implements OnInit {
     priceRange
   ]);
   protected readonly reason = new FormControl('', { nonNullable: true, validators: [Validators.required, reasonLength] });
+  /** A margin is offered only with `stock_cost.read` and on a good (a service has no cost, BR-INV-040). */
+  protected readonly marginAllowed = !!this.data.costs && this.data.item.product.kind === 'PRODUCTO';
+  protected readonly method = new FormControl<string | null>('TYPED');
+  protected readonly costSource = new FormControl<string | null>(this.data.item.averageCost ? 'AVERAGE' : 'LAST_PURCHASE');
+  protected readonly margin = new FormControl('', { nonNullable: true, validators: [Validators.required, marginValidator] });
   /** The form's group, so its submit is Angular's (a bare form would submit natively and reload the page). */
-  protected readonly form = new FormGroup({ remove: this.remove, price: this.price, reason: this.reason });
+  protected readonly form = new FormGroup({
+    remove: this.remove,
+    method: this.method,
+    costSource: this.costSource,
+    margin: this.margin,
+    price: this.price,
+    reason: this.reason
+  });
   protected readonly removing = signal(false);
+  private readonly methodValue = signal<Method>('TYPED');
+  private readonly sourceValue = signal<CostSource>(this.costSource.value === 'AVERAGE' ? 'AVERAGE' : 'LAST_PURCHASE');
+  private readonly marginValue = signal('');
+  protected readonly byMargin = computed(() => this.methodValue() === 'MARGIN');
+  protected readonly methodOptions: SelectOption[] = [
+    { value: 'TYPED', label: this.t('inventory.pricing.margin.TYPED') },
+    { value: 'MARGIN', label: this.t('inventory.pricing.margin.MARGIN') }
+  ];
+  /** Each cost source with the cost it holds now, "sin costo" when it has none (the API refuses that source, E7). */
+  protected readonly sourceOptions = computed<SelectOption[]>(() => {
+    const item = this.item();
+    const label = (key: string, cost: number | null | undefined) =>
+      `${this.t(key)}: ${cost ? formatMoney(cost) : this.t('inventory.pricing.margin.noCost')}`;
+    const last = item.lastPurchase;
+    return [
+      { value: 'AVERAGE', label: label('inventory.pricing.margin.AVERAGE', item.averageCost) },
+      {
+        value: 'LAST_PURCHASE',
+        label: label('inventory.pricing.margin.LAST_PURCHASE', last?.unitCost) + (last ? ` (${formatDate(last.date)})` : '')
+      }
+    ];
+  });
+  /** The price the margin gives on the chosen cost, as the server will compute it (BR-INV-040). */
+  protected readonly preview = computed(() => {
+    const item = this.item();
+    const cost = this.sourceValue() === 'AVERAGE' ? item.averageCost : item.lastPurchase?.unitCost;
+    const bp = parsePercent(this.marginValue());
+    const price = marginPrice(cost, bp, this.data.vatRateBp);
+    if (!cost) return this.t('inventory.pricing.margin.noCostPreview');
+    return price === null
+      ? this.t('inventory.pricing.margin.previewEmpty')
+      : (this.translate.instant('inventory.pricing.margin.preview', { price: formatMoney(price) }) as string);
+  });
 
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -176,11 +281,24 @@ export class BranchPriceDialog implements OnInit {
     });
     // A confirmation answers for one price only (BR-INV-026): another price is checked again.
     this.price.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.forgetStaleConfirmation());
+    this.method.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      this.methodValue.set(value === 'MARGIN' ? 'MARGIN' : 'TYPED');
+      this.forgetStaleConfirmation();
+    });
+    this.costSource.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      this.sourceValue.set(value === 'AVERAGE' ? 'AVERAGE' : 'LAST_PURCHASE');
+      this.forgetStaleConfirmation();
+    });
+    this.margin.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
+      this.marginValue.set(value);
+      this.forgetStaleConfirmation();
+    });
   }
 
-  /** The price the form would send, as a key: the removal, or the cents typed. */
+  /** The price the form would send, as a key: the removal, the margin on its source, or the cents typed. */
   private asked(): string {
-    return this.removing() ? 'remove' : String(this.price.value);
+    if (this.removing()) return 'remove';
+    return this.byMargin() ? `margin:${this.sourceValue()}:${this.margin.value.trim()}` : String(this.price.value);
   }
 
   private forgetStaleConfirmation(): void {
@@ -198,8 +316,10 @@ export class BranchPriceDialog implements OnInit {
     if (this.saving()) return;
     this.reason.markAsTouched();
     this.price.markAsTouched();
+    this.margin.markAsTouched();
     const removing = this.removing();
-    if (this.reason.invalid || (!removing && this.price.invalid)) return;
+    const byMargin = !removing && this.byMargin();
+    if (this.reason.invalid || (!removing && !byMargin && this.price.invalid) || (byMargin && this.margin.invalid)) return;
     const asked = this.asked();
     const confirm = this.belowCost() !== null && this.belowCostFor === asked;
     this.saving.set(true);
@@ -214,7 +334,9 @@ export class BranchPriceDialog implements OnInit {
             header: { 'If-Match': `"${item.branchPriceVersion}"` }
           },
           {
-            unitPrice: removing ? null : this.price.value,
+            ...(byMargin
+              ? { method: 'MARGIN' as const, marginBp: parsePercent(this.margin.value), costSource: this.sourceValue() }
+              : { unitPrice: removing ? null : this.price.value }),
             reason: this.reason.value.trim(),
             ...(confirm ? { confirmBelowCost: true } : {})
           }
@@ -234,7 +356,14 @@ export class BranchPriceDialog implements OnInit {
         this.failure.set({ key: 'inventory.pricing.dialog.conflict', params: {} });
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
-          const control = field.field === 'unitPrice' ? this.price : field.field === 'reason' ? this.reason : null;
+          const control =
+            field.field === 'unitPrice'
+              ? this.price
+              : field.field === 'reason'
+                ? this.reason
+                : field.field === 'marginBp'
+                  ? this.margin
+                  : null;
           control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
           control?.markAsTouched();
         }

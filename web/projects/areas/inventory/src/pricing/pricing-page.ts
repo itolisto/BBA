@@ -31,17 +31,19 @@ import {
   TabsComponent,
   ToastService,
   dialogSize,
+  formatDate,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';
+import { MarginLights } from './margin-lights';
 import { PriceHistory } from './price-history';
 import { PriceSettingsDialog } from './price-settings-dialog';
 import { PriceTiersDialog, type PriceTiersDialogData } from './price-tiers-dialog';
-import { formatPercent, isId, mayPrice } from './pricing-rules';
+import { formatPercent, isId, lightTone, mayPrice } from './pricing-rules';
 
-type View = 'listas' | 'margenes' | 'historial';
+type View = 'listas' | 'margenes' | 'historial' | 'semaforo';
 type Branches =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
@@ -62,6 +64,10 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
  * list with the average cost and the public and associate margins, for `stock_cost.read` only) and "Historial de cambios"
  * (UC-INV-026, its own filters). Search, sort and page in the URL (`?q=&orden=name&pagina=2`). "Configuración de precios" shows
  * the associate rate (UC-INV-027) and changes it for `sale_price.update` (UC-INV-028).
+ * T-PRICE stage 1 (V231's workbench): "Márgenes de venta" adds the last net purchase with its margin (BR-INV-028) and the light of
+ * the public margin (BR-INV-027); a fourth tab, "Semáforo de márgenes" (`?vista=semaforo`, `stock_cost.read`), shows and sets the
+ * light rules (UC-INV-029, UC-INV-040, UC-INV-043); "Fijar precio" may ask a price as a margin on a cost (BR-INV-040). The menu
+ * entries stay T-UI's: the tabs are reached from the page.
  */
 @Component({
   selector: 'bba-pricing-page',
@@ -80,6 +86,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     EmptyStateComponent,
     StatusTagComponent,
     PriceHistory,
+    MarginLights,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,7 +112,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     </bba-page-header>
 
     <bba-tabs [label]="'inventory.pricing.title' | translate" [tabs]="tabs()">
-      @if (view() === 'historial') {
+      @if (view() === 'semaforo') {
+        <bba-margin-lights />
+      } @else if (view() === 'historial') {
         <bba-price-history
           [branches]="branchList()"
           [ambito]="ambito()"
@@ -187,6 +196,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                         <th scope="col" class="num">{{ 'inventory.common.averageCost' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.pricing.margins.public' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.pricing.margins.associate' | translate }}</th>
+                        <th scope="col" class="num">{{ 'inventory.pricing.margins.lastPurchase' | translate }}</th>
+                        <th scope="col" class="num">{{ 'inventory.pricing.margins.lastPurchaseMargin' | translate }}</th>
+                        <th scope="col">{{ 'inventory.pricing.margins.light' | translate }}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -199,6 +211,20 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                           <td class="num cell-nowrap" data-testid="average-cost">{{ money(item.averageCost) }}</td>
                           <td class="num cell-nowrap" data-testid="public-margin">{{ percent(item.publicMarginBp) }}</td>
                           <td class="num cell-nowrap" data-testid="associate-margin">{{ percent(item.associateMarginBp) }}</td>
+                          <td class="num cell-nowrap" data-testid="last-purchase">
+                            {{ money(item.lastPurchase?.unitCost) }}
+                            @if (item.lastPurchase; as last) {
+                              <span class="text-caption text-secondary sub">{{ date(last.date) }} · {{ last.invoiceNumber }}</span>
+                            }
+                          </td>
+                          <td class="num cell-nowrap" data-testid="last-purchase-margin">{{ percent(item.lastPurchaseMarginBp) }}</td>
+                          <td data-testid="margin-light">
+                            @if (item.light; as light) {
+                              <bba-status-tag [tone]="tone(light)" [label]="'inventory.pricing.light.' + light | translate" />
+                            } @else {
+                              —
+                            }
+                          </td>
                         </tr>
                       }
                     </tbody>
@@ -310,7 +336,8 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
       color: var(--text-primary);
       font-weight: var(--font-weight-semibold);
     }
-    .tiered {
+    .tiered,
+    .sub {
       display: block;
     }
     .row-actions {
@@ -357,10 +384,11 @@ export class PricingPage implements OnInit {
   protected readonly openingSettings = signal(false);
   private generation = 0;
 
-  /** The margins tab only for who sees costs (the parity table: the margins need `stock_cost.read`). */
+  /** The margins and the lights' tabs only for who sees costs (the margins and the rules need `stock_cost.read`). */
   protected readonly view = computed<View>(() => {
     const view = this.vista();
     if (view === 'historial') return 'historial';
+    if (view === 'semaforo' && this.costs) return 'semaforo';
     return view === 'margenes' && this.costs ? 'margenes' : 'listas';
   });
   protected readonly tabs = computed<TabLink[]>(() => {
@@ -384,7 +412,18 @@ export class PricingPage implements OnInit {
         route: ROUTE,
         queryParams: { vista: 'historial' },
         active: view === 'historial'
-      }
+      },
+      ...(this.costs
+        ? [
+            {
+              id: 'lights',
+              label: this.t('inventory.pricing.tabs.lights'),
+              route: ROUTE,
+              queryParams: { vista: 'semaforo' },
+              active: view === 'semaforo'
+            }
+          ]
+        : [])
     ];
   });
   protected readonly branchList = computed(() => {
@@ -429,7 +468,7 @@ export class PricingPage implements OnInit {
       this.q();
       this.sort();
       this.page();
-      const list = this.view() !== 'historial';
+      const list = this.view() !== 'historial' && this.view() !== 'semaforo';
       untracked(() => {
         if (id && this.branch.value !== id) this.branch.setValue(id, { emitEvent: false });
         if (id && list) void this.reload();
@@ -461,6 +500,14 @@ export class PricingPage implements OnInit {
     return formatPercent(bp);
   }
 
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected tone(light: string): 'danger' | 'warning' | 'success' | 'neutral' {
+    return lightTone(light);
+  }
+
   protected search(text: string): void {
     this.navigate({ q: text === '' ? null : text.slice(0, 50), pagina: null });
   }
@@ -487,7 +534,7 @@ export class PricingPage implements OnInit {
       this.dialog
         .open<BranchPriceDialog, BranchPriceDialogData, BranchPriceResponse>(BranchPriceDialog, {
           ...dialogSize('md'),
-          data: { branch, item },
+          data: { branch, item, vatRateBp: load.answer.vatRateBp ?? null, costs: this.costs },
           autoFocus: 'first-tabbable'
         })
         .afterClosed()
@@ -537,7 +584,7 @@ export class PricingPage implements OnInit {
     );
     if (!saved) return;
     this.toast.success('inventory.pricing.done.settings');
-    if (this.view() !== 'historial') void this.reload();
+    if (this.view() === 'listas' || this.view() === 'margenes') void this.reload();
   }
 
   /** The branches to pick from: the stock answer's (`stock.read`), else the dimension's (`dimension.read`). */

@@ -461,7 +461,8 @@
       "tabs": {
         "lists": "Listas de precios",
         "margins": "Márgenes de venta",
-        "history": "Historial de cambios"
+        "history": "Historial de cambios",
+        "lights": "Semáforo de márgenes"
       },
       "list": {
         "listPrice": "Precio de lista",
@@ -479,7 +480,10 @@
       "margins": {
         "public": "Margen público",
         "associate": "Margen asociado",
-        "noVat": "Aún no hay una tasa de IVA vigente: los márgenes no se pueden calcular."
+        "noVat": "Aún no hay una tasa de IVA vigente: los márgenes no se pueden calcular.",
+        "lastPurchase": "Última compra neta",
+        "lastPurchaseMargin": "Margen s/ última compra",
+        "light": "Semáforo"
       },
       "done": {
         "price": "Precio actualizado.",
@@ -549,6 +553,65 @@
         "created": "Precio inicial del producto",
         "tier": "{{quantity}} o más: {{price}}",
         "noOwnPrice": "Sin precio propio"
+      },
+      "light": {
+        "RED": "Rojo",
+        "YELLOW": "Amarillo",
+        "GREEN": "Verde"
+      },
+      "margin": {
+        "method": "Cómo fijar el precio",
+        "TYPED": "Escribir el precio",
+        "MARGIN": "Calcular con un margen sobre el costo",
+        "costSource": "Costo base",
+        "AVERAGE": "Costo promedio de la sucursal",
+        "LAST_PURCHASE": "Última compra neta",
+        "noCost": "sin costo",
+        "margin": "Margen objetivo (%)",
+        "marginHint": "Margen sobre el precio sin IVA, de 0 a 99.99 %.",
+        "preview": "Precio con IVA que resulta: {{price}}",
+        "previewEmpty": "Escriba el margen para ver el precio que resulta.",
+        "noCostPreview": "Ese costo base no existe para el artículo: elija el otro o escriba el precio.",
+        "invalid": "Escriba un porcentaje, por ejemplo 25 o 27.5.",
+        "range": "El porcentaje admite como máximo {{max}} %."
+      },
+      "lights": {
+        "loading": "Cargando reglas del semáforo…",
+        "note": "Cada artículo con existencia se pinta por su margen público sobre el costo promedio: rojo bajo el inicio, amarillo entre el inicio y el fin, verde desde el fin. Cada clase, familia o subfamilia usa su propia regla, o la del nivel superior, o la de la empresa.",
+        "company": "Toda la empresa",
+        "bands": "Amarillo desde {{start}}, verde desde {{end}}",
+        "source": {
+          "NODE": "Regla propia",
+          "ROOT": "Regla de la empresa",
+          "DEFAULT": "Regla predeterminada (20 % / 30 %)"
+        },
+        "fromNode": "Regla de {{path}}",
+        "nodes": "Reglas por clase y familia",
+        "node": "Clase, familia o subfamilia",
+        "own": "Regla propia",
+        "effective": "Regla que se aplica",
+        "edit": "Editar regla",
+        "useParent": "Usar regla superior",
+        "useDefault": "Usar la regla predeterminada",
+        "noNodesTitle": "Aún no hay clases en el catálogo",
+        "noNodesBody": "Con las clases y familias de «Clases y familias» se puede fijar una regla para cada parte del catálogo.",
+        "history": "Cambios de las reglas",
+        "historyEmpty": "Aún no se ha cambiado ninguna regla.",
+        "cleared": "Usa la regla superior",
+        "editTitle": "Regla del semáforo: {{scope}}",
+        "editNote": "Los márgenes se calculan sobre el precio sin IVA y el costo promedio de cada sucursal.",
+        "start": "Inicio del amarillo (%)",
+        "startHint": "Por debajo de este margen, el artículo está en rojo.",
+        "end": "Inicio del verde (%)",
+        "endHint": "Desde este margen, el artículo está en verde.",
+        "order": "El inicio del verde debe ser mayor que el del amarillo.",
+        "conflict": "Otra persona cambió esta regla. Cierre y vuelva a abrir para ver la regla actual.",
+        "saved": "Se guardó la regla del semáforo.",
+        "clearTitle": "¿Usar la regla superior en {{scope}}?",
+        "clearMessage": "La regla propia se elimina y los artículos de esta parte del catálogo usan la regla del nivel superior.",
+        "clearRootTitle": "¿Usar la regla predeterminada en toda la empresa?",
+        "clearRootMessage": "La regla de la empresa se elimina y se aplica 20 % / 30 % donde no haya otra regla.",
+        "clearedDone": "Se quitó la regla propia."
       }
     },
     "presentation": {

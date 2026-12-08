@@ -4,6 +4,9 @@ import com.bbacore.audit.api.ActorDirectory
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.CostSource
+import com.bbacore.inventory.api.LastPurchases
+import com.bbacore.inventory.api.MarginPricing
 import com.bbacore.inventory.api.PriceSource
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
@@ -33,6 +36,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+/** A price asked as a margin on a cost (BR-INV-040), before the server computes it. */
+internal data class MarginAsk(
+    val marginBp: Int,
+    val costSource: CostSource,
+)
+
 /** UC-INV-026's filters: [branchId] a branch, or [baseOnly] the base and tier changes. */
 internal class PriceChangeFilter(
     val productId: UUID?,
@@ -56,6 +65,9 @@ internal class PricingService(
     private val products: ProductService,
     private val audit: AuditWriter,
     private val actors: ActorDirectory,
+    private val lights: MarginLightService,
+    /** `purchasing`'s, when it is deployed (always in the application; absent in this module's own tests). */
+    private val lastPurchases: List<LastPurchases>,
     private val clock: Clock,
 ) {
     private class Locked(
@@ -110,10 +122,16 @@ internal class PricingService(
                 " AND (${ProductService.folded("p.code")} LIKE :q OR ${ProductService.folded("p.name")} LIKE :q " +
                     "OR ${ProductService.folded("p.barcode")} LIKE :q)"
             } ?: ""
+
+        class Row(
+            val item: SalePriceItem,
+            val chain: List<UUID?>,
+        )
         val rows =
             jdbc
                 .sql(
-                    "SELECT p.id, p.code, p.name, p.kind, p.unit, bp.unit_price AS branch_price, bp.version AS branch_version, " +
+                    "SELECT p.id, p.code, p.name, p.kind, p.unit, p.class_id, c.parent_id AS parent1, c1.parent_id AS parent2, " +
+                        "bp.unit_price AS branch_price, bp.version AS branch_version, " +
                         "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                         "AND t.from_quantity = 0) AS base_price, EXISTS (SELECT 1 FROM product_price_tier t WHERE " +
                         "t.tenant_id = p.tenant_id AND t.product_id = p.id AND t.from_quantity > 0) AS tiered, " +
@@ -121,6 +139,8 @@ internal class PricingService(
                         "LEFT JOIN product_branch_price bp ON bp.tenant_id = p.tenant_id AND bp.product_id = p.id " +
                         "AND bp.branch_id = :branch " +
                         "LEFT JOIN stock_balance b ON b.tenant_id = p.tenant_id AND b.product_id = p.id AND b.branch_id = :branch " +
+                        "LEFT JOIN item_class c ON c.tenant_id = p.tenant_id AND c.id = p.class_id " +
+                        "LEFT JOIN item_class c1 ON c1.tenant_id = c.tenant_id AND c1.id = c.parent_id " +
                         "WHERE p.tenant_id = :tenant AND p.active AND p.sellable$search ORDER BY $order LIMIT :limit OFFSET :offset",
                 ).params(params)
                 .query { rs, _ ->
@@ -134,30 +154,65 @@ internal class PricingService(
                         } else {
                             null
                         }
-                    SalePriceItem(
-                        product =
-                            PricedProduct(
-                                rs.getObject("id", UUID::class.java),
-                                rs.getString("code"),
-                                rs.getString("name"),
-                                kind,
-                                rs.getString("unit"),
-                            ),
-                        listPrice = list,
-                        source = if (branchPrice != null) PriceSource.BRANCH else PriceSource.TIER,
-                        tiered = rs.getBoolean("tiered"),
-                        branchPriceVersion = (rs.getObject("branch_version") as Number?)?.toLong() ?: 0,
-                        associatePrice = associate,
-                        averageCost = cost,
-                        publicMarginBp = vat?.let { margin(netOf(list, it), cost) },
-                        associateMarginBp = vat?.let { margin(netOf(associate, it), cost) },
+                    val item =
+                        SalePriceItem(
+                            product =
+                                PricedProduct(
+                                    rs.getObject("id", UUID::class.java),
+                                    rs.getString("code"),
+                                    rs.getString("name"),
+                                    kind,
+                                    rs.getString("unit"),
+                                ),
+                            listPrice = list,
+                            source = if (branchPrice != null) PriceSource.BRANCH else PriceSource.TIER,
+                            tiered = rs.getBoolean("tiered"),
+                            branchPriceVersion = (rs.getObject("branch_version") as Number?)?.toLong() ?: 0,
+                            associatePrice = associate,
+                            averageCost = cost,
+                            publicMarginBp = vat?.let { margin(netOf(list, it), cost) },
+                            associateMarginBp = vat?.let { margin(netOf(associate, it), cost) },
+                            lastPurchase = null,
+                            lastPurchaseMarginBp = null,
+                            light = null,
+                            lightRule = null,
+                        )
+                    Row(
+                        item,
+                        listOf(
+                            rs.getObject("class_id", UUID::class.java),
+                            rs.getObject("parent1", UUID::class.java),
+                            rs.getObject("parent2", UUID::class.java),
+                        ),
                     )
                 }.list()
+        val page = rows.take(request.size)
+        val items =
+            if (!costs) {
+                page.map { it.item }
+            } else {
+                // BR-INV-027, BR-INV-028: the last net purchase of the page's goods, read once, and each one's light.
+                val goods = page.filter { it.item.product.kind == ProductKind.PRODUCTO }.map { it.item.product.id }
+                val last = lastPurchases.firstOrNull()?.of(goods).orEmpty()
+                val rules = lights.rules()
+                page.map { row ->
+                    val item = row.item
+                    val goodsRow = item.product.kind == ProductKind.PRODUCTO
+                    val bought = if (goodsRow) last[item.product.id] else null
+                    val rule = if (goodsRow) rules.ruleFor(row.chain) else null
+                    item.copy(
+                        lastPurchase = bought?.let { LastPurchaseRef(it.unitCost, it.date, it.invoiceNumber, it.supplierName) },
+                        lastPurchaseMarginBp = bought?.let { b -> vat?.let { margin(netOf(item.listPrice, it), b.unitCost) } },
+                        light = item.publicMarginBp?.let { m -> rule?.let { LightRules.light(m, it) } },
+                        lightRule = rule,
+                    )
+                }
+            }
         return SalePriceListResponse(
             branch = branch.ref(),
             associateDiscountBp = rate,
             vatRateBp = vat,
-            items = rows.take(request.size),
+            items = items,
             page = PageInfo(size = request.size, hasNext = rows.size > request.size),
         )
     }
@@ -169,7 +224,8 @@ internal class PricingService(
         productId: UUID,
         branchId: UUID,
         expectedVersion: Long,
-        unitPrice: Long?,
+        typed: Long?,
+        ask: MarginAsk?,
         reason: String,
         confirmBelowCost: Boolean,
         session: CurrentSession,
@@ -177,10 +233,23 @@ internal class PricingService(
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
         val product = lockProduct(productId) ?: throw notFound()
         mayPrice(product.kind, costs) // E6
+        if (ask != null) mayPrice(ProductKind.PRODUCTO, costs) // a margin is taken on a cost (BR-INV-040), so it needs `stock_cost.read`
         val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId), forShare = true)[branchId] ?: throw notFound() // E1
         val stored = storedPrice(productId, branchId)
         val version = stored?.version ?: 0
         if (version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to version)) // E3
+        // E7 (BR-INV-040): the price a margin gives on the branch's average cost or on the last net purchase.
+        val basis =
+            ask?.let {
+                val cost =
+                    when (it.costSource) {
+                        CostSource.AVERAGE ->
+                            if (product.kind == ProductKind.PRODUCTO) costsAt(productId, listOf(branchId))[branchId] else null
+                        CostSource.LAST_PURCHASE -> lastPurchase(productId)
+                    }
+                marginBasis(productId, it, cost)
+            }
+        val unitPrice = basis?.let { priceOf(it) } ?: typed
         if (stored?.unitPrice == unitPrice) {
             return BranchPriceResponse(productId, branch.ref(), unitPrice, version, false.takeIf { costs }) // A1
         }
@@ -215,6 +284,7 @@ internal class PricingService(
             below,
             averageCost,
             session.userId,
+            basis,
         )
         val tenant = TenantContext.require()
         when {
@@ -267,6 +337,10 @@ internal class PricingService(
                         "unitPrice" to unitPrice,
                         "reason" to reason,
                         "belowCost" to below,
+                        "method" to (if (basis == null) PriceMethod.TYPED else PriceMethod.MARGIN).name,
+                        "marginBp" to basis?.marginBp,
+                        "costSource" to basis?.costSource?.name,
+                        "costBasis" to basis?.costBasis,
                     ),
             ),
         )
@@ -280,18 +354,36 @@ internal class PricingService(
     fun setTiers(
         productId: UUID,
         expectedVersion: Long,
-        tiers: List<PriceTier>,
+        typed: List<PriceTier>?,
+        ask: MarginAsk?,
         reason: String,
         confirmBelowCost: Boolean,
         session: CurrentSession,
     ): ProductResponse {
+        val costs = InvPermissions.STOCK_COST_READ in session.permissions
         val product = lockProduct(productId) ?: throw notFound()
-        mayPrice(product.kind, InvPermissions.STOCK_COST_READ in session.permissions) // E4
+        mayPrice(product.kind, costs) // E4
+        if (ask != null) mayPrice(ProductKind.PRODUCTO, costs) // a margin is taken on a cost (BR-INV-040)
         if (product.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to product.version)) // E3
         }
         val current = tiersOf(productId)
-        val wanted = tiers.sortedBy { it.fromQuantity }
+        // E6 (BR-INV-040): the base price a margin gives; the tiers above the base stay as they are.
+        val basis =
+            ask?.let {
+                val cost =
+                    when (it.costSource) {
+                        CostSource.AVERAGE -> if (product.kind == ProductKind.PRODUCTO) baseAverageCost(productId) else null
+                        CostSource.LAST_PURCHASE -> lastPurchase(productId)
+                    }
+                marginBasis(productId, it, cost)
+            }
+        val wanted =
+            if (basis != null) {
+                (listOf(PriceTier(0, priceOf(basis))) + current.filter { it.fromQuantity > 0 }).sortedBy { it.fromQuantity }
+            } else {
+                checkNotNull(typed).sortedBy { it.fromQuantity }
+            }
         if (wanted == current) return products.get(productId, session) // A1
         // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides.
         val checks =
@@ -312,7 +404,7 @@ internal class PricingService(
 
         val now = clock.instant()
         val tenant = TenantContext.require()
-        insertChange(jdbc, now, productId, null, current, wanted, reason, belowAt.isNotEmpty(), null, session.userId)
+        insertChange(jdbc, now, productId, null, current, wanted, reason, belowAt.isNotEmpty(), null, session.userId, basis)
         jdbc
             .sql(
                 "UPDATE product SET updated_at = :now, updated_by = :user, version = version + 1 WHERE tenant_id = :tenant " +
@@ -344,6 +436,10 @@ internal class PricingService(
                         "reason" to reason,
                         "belowCost" to belowAt.isNotEmpty(),
                         "belowCostAt" to belowAt.map { mapOf("branch" to it.branch.code, "averageCost" to it.averageCost) },
+                        "method" to (if (basis == null) PriceMethod.TYPED else PriceMethod.MARGIN).name,
+                        "marginBp" to basis?.marginBp,
+                        "costSource" to basis?.costSource?.name,
+                        "costBasis" to basis?.costBasis,
                     ),
             ),
         )
@@ -395,7 +491,8 @@ internal class PricingService(
             jdbc
                 .sql(
                     "SELECT c.id, c.product_id, p.code, p.name, p.kind, p.unit, c.branch_id, c.before_prices::text AS before_prices, " +
-                        "c.after_prices::text AS after_prices, c.reason, c.below_cost, c.avg_cost, c.changed_by, c.changed_at " +
+                        "c.after_prices::text AS after_prices, c.reason, c.below_cost, c.avg_cost, c.method, c.margin_bp, c.cost_source, " +
+                        "c.cost_basis, c.changed_by, c.changed_at " +
                         "FROM product_price_change c JOIN product p ON p.tenant_id = c.tenant_id AND p.id = c.product_id " +
                         "WHERE ${conditions.joinToString(" AND ")} ORDER BY c.changed_at $direction, c.id $direction " +
                         "LIMIT :limit OFFSET :offset",
@@ -418,6 +515,10 @@ internal class PricingService(
                             reason = rs.getString("reason"),
                             belowCost = if (costs) rs.getBoolean("below_cost") else null,
                             averageCost = if (costs) (rs.getObject("avg_cost") as Number?)?.toLong() else null,
+                            method = rs.getString("method")?.let { PriceMethod.valueOf(it) } ?: PriceMethod.TYPED,
+                            marginBp = if (costs) (rs.getObject("margin_bp") as Number?)?.toInt() else null,
+                            costSource = rs.getString("cost_source")?.let { CostSource.valueOf(it) },
+                            costBasis = if (costs) (rs.getObject("cost_basis") as Number?)?.toLong() else null,
                             changedBy = PersonRef(rs.getObject("changed_by", UUID::class.java), null),
                             changedAt = checkNotNull(rs.instantOrNull("changed_at")),
                         ),
@@ -500,6 +601,64 @@ internal class PricingService(
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------------------
+
+    /** BR-INV-028: the product's last net purchase per unit, when `purchasing` is deployed and the product has one. */
+    private fun lastPurchase(productId: UUID): Long? =
+        lastPurchases
+            .firstOrNull()
+            ?.of(listOf(productId))
+            ?.get(productId)
+            ?.unitCost
+
+    /**
+     * BR-INV-040 for a base price: the average over the branches the base applies to with stock (those without a price of their
+     * own, BR-INV-026's set): their stock value × 1 000 / their quantity, half away from zero; null when none has stock.
+     */
+    private fun baseAverageCost(productId: UUID): Long? =
+        jdbc
+            .sql(
+                "SELECT coalesce(sum(b.value), 0) AS value, coalesce(sum(b.quantity), 0) AS quantity FROM stock_balance b " +
+                    "WHERE b.tenant_id = :tenant AND b.product_id = :product AND b.quantity > 0 AND NOT EXISTS (SELECT 1 " +
+                    "FROM product_branch_price bp WHERE bp.tenant_id = b.tenant_id AND bp.product_id = b.product_id " +
+                    "AND bp.branch_id = b.branch_id)",
+            ).param("tenant", TenantContext.require())
+            .param("product", productId)
+            .query { rs, _ -> ProductService.averageCost(rs.getLong("value"), rs.getLong("quantity")) }
+            .single()
+
+    /** E7 of UC-INV-024 (E6 of UC-INV-025): no cost of the chosen source, or none above 0, refuses the margin. */
+    private fun marginBasis(
+        productId: UUID,
+        ask: MarginAsk,
+        cost: Long?,
+    ): MarginBasis {
+        if (cost == null || cost < 1) {
+            throw ApiException(InvErrorCode.INV_MARGIN_COST_MISSING, mapOf("productId" to productId, "costSource" to ask.costSource.name))
+        }
+        return MarginBasis(ask.marginBp, ask.costSource, cost)
+    }
+
+    /** BR-INV-040's price at today's IVA rate; above the highest price a list holds, the margin is refused (`OUT_OF_RANGE`). */
+    private fun priceOf(basis: MarginBasis): Long {
+        val price = MarginPricing.priceFor(basis.costBasis, basis.marginBp, vatToday())
+        if (price > MAX_PRICE) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(
+                        FieldError(
+                            MARGIN_BP,
+                            FieldErrorCode.OUT_OF_RANGE,
+                            mapOf(
+                                "min" to 0,
+                                "max" to MarginPricing.MAX_MARGIN_BP,
+                            ),
+                        ),
+                    ),
+            )
+        }
+        return price
+    }
 
     private fun lockProduct(id: UUID): Locked? =
         jdbc
@@ -628,6 +787,10 @@ internal class PricingService(
     companion object {
         const val SETTING_ENTITY = "price_setting"
         const val BRANCH_ID = "branchId"
+        const val MARGIN_BP = "marginBp"
+
+        /** The highest price a branch or a tier may hold, cents (UC-INV-024 E2). */
+        const val MAX_PRICE = 99_999_999_999L
 
         /** BR-SAL-024: 5 % until the company changes it (D5). */
         const val DEFAULT_RATE = 500
@@ -687,13 +850,19 @@ internal class PricingService(
             belowCost: Boolean,
             averageCost: Long?,
             user: UUID,
+            basis: MarginBasis? = null,
         ) {
             jdbc
                 .sql(
                     "INSERT INTO product_price_change (id, tenant_id, product_id, branch_id, before_prices, after_prices, reason, " +
-                        "below_cost, avg_cost, changed_by, changed_at) VALUES (:id, :tenant, :product, :branch, " +
-                        "CAST(:before AS jsonb), CAST(:after AS jsonb), :reason, :below, :cost, :user, :now)",
+                        "below_cost, avg_cost, changed_by, changed_at, method, margin_bp, cost_source, cost_basis) VALUES (:id, " +
+                        ":tenant, :product, :branch, CAST(:before AS jsonb), CAST(:after AS jsonb), :reason, :below, :cost, :user, " +
+                        ":now, :method, :margin, :source, :basis)",
                 ).param("id", UuidV7.generate(now))
+                .param("method", (if (basis == null) PriceMethod.TYPED else PriceMethod.MARGIN).name)
+                .param("margin", basis?.marginBp)
+                .param("source", basis?.costSource?.name)
+                .param("basis", basis?.costBasis)
                 .param("tenant", TenantContext.require())
                 .param("product", productId)
                 .param("branch", branchId)

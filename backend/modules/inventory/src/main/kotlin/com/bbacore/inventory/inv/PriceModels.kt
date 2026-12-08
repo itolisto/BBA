@@ -1,9 +1,11 @@
 package com.bbacore.inventory.inv
 
+import com.bbacore.inventory.api.CostSource
 import com.bbacore.inventory.api.PriceSource
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 @Schema(description = "A product's price at one branch (BR-INV-024, slice 12d)")
@@ -30,10 +32,32 @@ internal data class BranchPriceResponse(
     val belowCost: Boolean?,
 )
 
+/** How a price was set (BR-INV-025 as revised, 4-K c): typed, or computed from a margin on a cost (BR-INV-040). */
+internal enum class PriceMethod {
+    TYPED,
+    MARGIN,
+}
+
+/** A price computed from a margin (BR-INV-040): the margin, the cost's source and the cost it was taken on. */
+internal data class MarginBasis(
+    val marginBp: Int,
+    val costSource: CostSource,
+    val costBasis: Long,
+)
+
 @Schema(description = "The body of UC-INV-024")
 internal data class BranchPriceRequest(
-    @field:Schema(description = "Cents, IVA included, 1 or more; null removes the branch's price", nullable = true)
+    @field:Schema(
+        description = "`TYPED` (default) or `MARGIN`: the server computes the price from `marginBp` on the `costSource` (BR-INV-040)",
+    )
+    val method: PriceMethod?,
+    @field:Schema(
+        description = "Cents, IVA included, 1 or more; null removes the branch's price. Required with `TYPED`, refused with `MARGIN`",
+        nullable = true,
+    )
     val unitPrice: Long?,
+    @field:Schema(description = "Basis points, 0 to 9 999; with `MARGIN` only") val marginBp: Int?,
+    @field:Schema(description = "`AVERAGE` (the branch's average cost) or `LAST_PURCHASE`; with `MARGIN` only") val costSource: CostSource?,
     @field:Schema(description = "5 to 200 characters", minLength = 5, maxLength = 200) val reason: String,
     @field:Schema(description = "Save a price whose associate price falls below the average cost (BR-INV-026); default false")
     val confirmBelowCost: Boolean?,
@@ -41,8 +65,20 @@ internal data class BranchPriceRequest(
 
 @Schema(description = "The body of UC-INV-025")
 internal data class PriceTiersRequest(
-    @field:Schema(description = "The new tiers: one from 0, distinct quantities, at most 10 (BR-INV-006)")
-    val priceTiers: List<PriceTier>,
+    @field:Schema(description = "`TYPED` (default) or `MARGIN`: the base price (the tier from 0) computed from `marginBp` (BR-INV-040)")
+    val method: PriceMethod?,
+    @field:Schema(
+        description =
+            "The new tiers: one from 0, distinct quantities, at most 10 (BR-INV-006). Required with `TYPED`; refused with `MARGIN`, " +
+                "which replaces the tier from 0 and keeps the others",
+    )
+    val priceTiers: List<PriceTier>?,
+    @field:Schema(description = "Basis points, 0 to 9 999; with `MARGIN` only") val marginBp: Int?,
+    @field:Schema(
+        description =
+            "`AVERAGE` (the average over the branches the base price applies to with stock) or `LAST_PURCHASE`; with `MARGIN` only",
+    )
+    val costSource: CostSource?,
     @field:Schema(description = "5 to 200 characters", minLength = 5, maxLength = 200) val reason: String,
     @field:Schema(description = "Save tiers whose associate price falls below a branch's average cost (BR-INV-026); default false")
     val confirmBelowCost: Boolean?,
@@ -75,6 +111,22 @@ internal data class SalePriceItem(
     )
     val publicMarginBp: Long?,
     @field:Schema(description = "Basis points, as `publicMarginBp` for the associate price") val associateMarginBp: Long?,
+    @field:Schema(description = "The last net purchase (BR-INV-028), any branch; null without one or without `stock_cost.read`")
+    val lastPurchase: LastPurchaseRef?,
+    @field:Schema(description = "Basis points: the public margin on the last net purchase; null as `publicMarginBp` or without one")
+    val lastPurchaseMarginBp: Long?,
+    @field:Schema(description = "`RED`, `YELLOW` or `GREEN` for `publicMarginBp` (BR-INV-027); null whenever that margin is")
+    val light: MarginLight?,
+    @field:Schema(description = "The light rule that applies to the product; null without `stock_cost.read`")
+    val lightRule: EffectiveLightRule?,
+)
+
+@Schema(description = "A product's last net purchase (BR-INV-028)")
+internal data class LastPurchaseRef(
+    @field:Schema(description = "Cents per base unit: the line's base (without IVA when it is credited) per unit") val unitCost: Long,
+    val date: LocalDate,
+    val invoiceNumber: String,
+    val supplierName: String,
 )
 
 @Schema(description = "UC-INV-023: a branch's price list")
@@ -98,6 +150,11 @@ internal data class PriceChangeResponse(
     @field:Schema(description = "Saved below the average cost (BR-INV-026); null without `stock_cost.read`") val belowCost: Boolean?,
     @field:Schema(description = "Cents per unit at the branch then; null without stock, on a base change, or without `stock_cost.read`")
     val averageCost: Long?,
+    @field:Schema(description = "`TYPED` or `MARGIN` (a row from before slice T-PRICE reads `TYPED`)") val method: PriceMethod,
+    @field:Schema(description = "Basis points, for `MARGIN`; null otherwise or without `stock_cost.read`") val marginBp: Int?,
+    @field:Schema(description = "`AVERAGE` or `LAST_PURCHASE`, for `MARGIN`; null otherwise") val costSource: CostSource?,
+    @field:Schema(description = "Cents per unit the margin was taken on, for `MARGIN`; null otherwise or without `stock_cost.read`")
+    val costBasis: Long?,
     val changedBy: PersonRef,
     val changedAt: Instant,
 )
