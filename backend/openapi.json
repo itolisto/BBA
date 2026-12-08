@@ -353,7 +353,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -384,7 +384,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT" ],
             "type" : "string"
           }
         },
@@ -1414,8 +1414,8 @@
             "type" : "integer"
           },
           "status" : {
-            "description" : "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it",
-            "enum" : [ "PENDIENTE", "ACTIVO" ],
+            "description" : "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it; an asset written off after the date (slice 19b) was still on it",
+            "enum" : [ "PENDIENTE", "ACTIVO", "BAJA" ],
             "type" : "string"
           }
         },
@@ -5164,7 +5164,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT" ],
             "type" : "string"
           }
         },
@@ -5322,7 +5322,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -5417,7 +5417,7 @@
             "type" : "integer"
           },
           "type" : {
-            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
+            "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -5804,6 +5804,185 @@
         "required" : [ "branchId", "classId", "costCenterId", "startMonth" ],
         "type" : "object"
       },
+      "FixedAssetMovementRejectRequest" : {
+        "description" : "The body of UC-AST-014: the rejection's reason",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "FixedAssetMovementRequest" : {
+        "description" : "The body of UC-AST-011: a movement requested",
+        "properties" : {
+          "assetId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cause" : {
+            "description" : "A write-off's",
+            "enum" : [ "ROBO", "EXTRAVIO", "INSERVIBLE", "OTRO" ],
+            "type" : [ "string", "null" ]
+          },
+          "evidenceReference" : {
+            "description" : "A write-off's; required for ROBO and EXTRAVIO",
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "TRASLADO", "BAJA" ],
+            "type" : "string"
+          },
+          "occurredOn" : {
+            "description" : "A write-off's: the day it occurred, not after today",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "toBranchId" : {
+            "description" : "A transfer's branch",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "toCostCenterId" : {
+            "description" : "A transfer's cost centre",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "toCustodian" : {
+            "description" : "A transfer's, optional: absent, the asset keeps its custodian",
+            "maxLength" : 100,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "assetId", "kind", "reason" ],
+        "type" : "object"
+      },
+      "FixedAssetMovementResponse" : {
+        "description" : "An asset's movement (UC-AST-011..014, BR-AST-014, BR-AST-016)",
+        "properties" : {
+          "asset" : {
+            "$ref" : "#/components/schemas/MovementAsset"
+          },
+          "barredReason" : {
+            "description" : "Why the session may not decide a `PENDIENTE` movement, or void an `APROBADO` write-off: its requester (BR-APR-002, BR-APR-007), or without `fixed_asset.move`",
+            "enum" : [ "REQUESTER", "PERMISSION" ],
+            "type" : [ "string", "null" ]
+          },
+          "code" : {
+            "description" : "`MAF-YYYY-NNNNNN` (BR-NUM-002)",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "decidedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "effectiveDate" : {
+            "description" : "An approval's business date: the day the asset moved or left",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "from" : {
+            "$ref" : "#/components/schemas/MovementLocation",
+            "description" : "The asset's location and custodian when the movement was requested"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRASLADO", "BAJA" ],
+            "type" : "string"
+          },
+          "mayDecide" : {
+            "description" : "Whether the session may approve or reject it now (a `PENDIENTE` movement only)",
+            "type" : "boolean"
+          },
+          "mayVoid" : {
+            "description" : "Whether the session may void it now (an `APROBADO` write-off only, UC-AST-015)",
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "to" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementLocation"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "writeOff" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementWriteOff"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "asset", "code", "from", "id", "kind", "mayDecide", "mayVoid", "reason", "requestedAt", "requestedBy", "status", "version" ],
+        "type" : "object"
+      },
+      "FixedAssetMovementVoidRequest" : {
+        "description" : "The body of UC-AST-015: the void's reason",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "FixedAssetPatchRequest" : {
         "description" : "The body of UC-AST-005: a merge patch; or `status` `ANULADO` with `reason`",
         "properties" : {
@@ -5958,6 +6137,11 @@
           "description" : {
             "type" : "string"
           },
+          "disposedOn" : {
+            "description" : "A `BAJA` asset's write-off date (BR-AST-015, slice 19b)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "expenseAccount" : {
             "$ref" : "#/components/schemas/AstRef"
           },
@@ -5976,6 +6160,13 @@
               "type" : "null"
             } ]
           },
+          "movements" : {
+            "description" : "The asset's movements, newest first (UC-AST-012's rows; slice 19b)",
+            "items" : {
+              "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+            },
+            "type" : "array"
+          },
           "openingAccumulated" : {
             "description" : "Cents: the accumulated depreciation loaded with the asset",
             "format" : "int64",
@@ -5984,6 +6175,13 @@
           "origin" : {
             "enum" : [ "CARGA_INICIAL", "FACTURA" ],
             "type" : "string"
+          },
+          "pendingMovement" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PendingMovementRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "previousCode" : {
             "type" : [ "string", "null" ]
@@ -6005,7 +6203,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
+            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO", "BAJA" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -6035,7 +6233,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "accumulated", "accumulatedAccount", "acquisitionDate", "assetAccount", "bookValue", "class", "code", "cost", "createdAt", "depreciation", "description", "expenseAccount", "id", "openingAccumulated", "origin", "rateBp", "status", "updatedAt", "version" ],
+        "required" : [ "accumulated", "accumulatedAccount", "acquisitionDate", "assetAccount", "bookValue", "class", "code", "cost", "createdAt", "depreciation", "description", "expenseAccount", "id", "movements", "openingAccumulated", "origin", "rateBp", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "FixedAssetSummary" : {
@@ -6094,6 +6292,11 @@
           "description" : {
             "type" : "string"
           },
+          "disposedOn" : {
+            "description" : "A `BAJA` asset's write-off date (BR-AST-015, slice 19b)",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -6102,6 +6305,13 @@
             "enum" : [ "CARGA_INICIAL", "FACTURA" ],
             "type" : "string"
           },
+          "pendingMovement" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PendingMovementRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "previousCode" : {
             "type" : [ "string", "null" ]
           },
@@ -6109,7 +6319,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
+            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO", "BAJA" ],
             "type" : "string"
           },
           "version" : {
@@ -7916,6 +8126,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseFixedAssetMovementResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseFixedAssetSummary" : {
         "properties" : {
           "items" : {
@@ -8520,6 +8745,23 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "MovementAsset" : {
+        "description" : "The asset a movement concerns: its id, code and description",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "description", "id" ],
+        "type" : "object"
+      },
       "MovementBankAccountRef" : {
         "description" : "A bank account as a movement shows it",
         "properties" : {
@@ -8541,7 +8783,7 @@
         "type" : "object"
       },
       "MovementEntryRef" : {
-        "description" : "The movement's journal entry",
+        "description" : "A write-off's entry (ADR-0016): its number and state, and its reversal once voided",
         "properties" : {
           "id" : {
             "format" : "uuid",
@@ -8550,12 +8792,39 @@
           "number" : {
             "type" : "string"
           },
+          "reversalNumber" : {
+            "type" : [ "string", "null" ]
+          },
           "status" : {
             "enum" : [ "POSTED", "VOIDED" ],
             "type" : "string"
           }
         },
         "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "MovementLocation" : {
+        "description" : "Where an asset is, or goes: a branch, a cost centre and a custodian (UC-AST-012)",
+        "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "custodian" : {
+            "description" : "Null: none (origin), or the asset keeps its own (a transfer's destination)",
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "MovementMatchRef" : {
@@ -8645,6 +8914,47 @@
           }
         },
         "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "MovementWriteOff" : {
+        "description" : "A write-off's own fields (BR-AST-015): the amounts and the entry once approved",
+        "properties" : {
+          "accumulated" : {
+            "description" : "Cents: the opening amount plus the live depreciation; null until approved",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "bookValue" : {
+            "description" : "Cents: cost - accumulated; null until approved",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cause" : {
+            "enum" : [ "ROBO", "EXTRAVIO", "INSERVIBLE", "OTRO" ],
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents; null until approved",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/MovementEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "evidenceReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "occurredOn" : {
+            "description" : "The day it occurred, for information",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cause", "occurredOn" ],
         "type" : "object"
       },
       "NamedRef" : {
@@ -9874,6 +10184,24 @@
           }
         },
         "required" : [ "count", "kind" ],
+        "type" : "object"
+      },
+      "PendingMovementRef" : {
+        "description" : "A movement as UC-AST-002 and UC-AST-003 mark a waiting one: its id, code and kind",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TRASLADO", "BAJA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "kind" ],
         "type" : "object"
       },
       "PendingReopen" : {
@@ -16729,7 +17057,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -21526,6 +21854,299 @@
         "tags" : [ "AST" ]
       }
     },
+    "/api/v1/fixed-asset-movements" : {
+      "get" : {
+        "operationId" : "listFixedAssetMovements",
+        "parameters" : [ {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "TRASLADO", "BAJA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "assetId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The origin's or the destination's branch",
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Requested on or after (business date)",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Requested on or before (business date)",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`requestedAt`, `code`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseFixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AST-012: List movements: the tray and the history",
+        "tags" : [ "AST" ]
+      },
+      "post" : {
+        "operationId" : "requestFixedAssetMovement",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, PENDIENTE",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-011: Request an asset's movement",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-asset-movements/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveFixedAssetMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, APROBADO",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-013: Approve an asset's movement",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-asset-movements/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectFixedAssetMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetMovementRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, RECHAZADO",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-014: Reject an asset's movement",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-asset-movements/{id}/void" : {
+      "post" : {
+        "operationId" : "voidFixedAssetMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetMovementVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, ANULADO; its asset ACTIVO again",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-015: Void an approved write-off",
+        "tags" : [ "AST" ]
+      }
+    },
     "/api/v1/fixed-assets" : {
       "get" : {
         "operationId" : "listFixedAssets",
@@ -21543,7 +22164,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
+              "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO", "BAJA" ],
               "type" : "string"
             },
             "type" : "array"
@@ -22097,7 +22718,7 @@
           "name" : "type",
           "schema" : {
             "items" : {
-              "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP" ],
+              "enum" : [ "DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ" ],
               "type" : "string"
             },
             "type" : "array"
@@ -28009,7 +28630,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF" ],
             "type" : "string"
           }
         } ],
