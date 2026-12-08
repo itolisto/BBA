@@ -183,7 +183,7 @@ async function putBranchPrice(page: Page, code: string, unitPrice: number | null
 }
 
 test.describe('UC-SAL-003 Issue a sale at the counter', () => {
-  test('TC-SAL-003-53 the list price moved while the ticket was open', async ({ page, browser }) => {
+  test('TC-SAL-003-56 the list price moved while the ticket was open', async ({ page, browser }) => {
     await signIn(page, USERS.cashier);
     // The finance manager (FIN_GER) sets prices (`sale_price.update`) and voids the sale afterwards.
     const finance = await personPage(browser, USERS.finance);

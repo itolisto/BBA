@@ -126,7 +126,7 @@ class ItemPostingSaleApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-54 a line credits its node's sales account for the sale's branch`() {
+    fun `TC-SAL-003-57 a line credits its node's sales account for the sale's branch`() {
         val c = company()
         // The class names 411010101 and, for the sale's branch, 411010206; its family names nothing.
         val node = c.node("411010101", null, null)

@@ -15,7 +15,7 @@ import java.util.UUID
  * T-PRICE stage 4 (R-21 b, provisional; BR-INV-015 as revised): a catalogue node's sales account per branch, set with the node
  * (UC-INV-013, UC-INV-014), listed with it (UC-INV-012), and a controlled account like the node's own (the database's
  * `item_class_branch_account_guard`, and `system_account_item_guard` replaced). The bank side is tested in `purchasing`, which
- * sees treasury; the sale's credit account in `integrations` (TC-SAL-003-54).
+ * sees treasury; the sale's credit account in `integrations` (TC-SAL-003-57).
  */
 class ItemClassBranchAccountApiTest : AbstractApiTest() {
     private val path = "/api/v1/item-classes"

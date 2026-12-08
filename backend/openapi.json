@@ -1,6 +1,95 @@
 {
   "components" : {
     "schemas" : {
+      "AbcResponse" : {
+        "description" : "UC-REP-021: ABC profitability",
+        "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GroupRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "groupBy" : {
+            "enum" : [ "ITEM", "CLASS", "FAMILY", "BUSINESS_LINE", "SUPPLIER" ],
+            "type" : "string"
+          },
+          "items" : {
+            "description" : "A and B and C by gain (largest first), then SIN_COSTO, SIN_APORTE and PERDIDA; ties by code, then id",
+            "items" : {
+              "$ref" : "#/components/schemas/AbcRow"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/AbcRow"
+          },
+          "withoutNotes" : {
+            "description" : "True until 15d: credit and debit notes are not allocated (BR-REP-026)",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "from", "groupBy", "items", "to", "totals", "withoutNotes" ],
+        "type" : "object"
+      },
+      "AbcRow" : {
+        "description" : "UC-REP-021: one group's profitability (BR-REP-026)",
+        "properties" : {
+          "abc" : {
+            "enum" : [ "A", "B", "C", "PERDIDA", "SIN_APORTE", "SIN_COSTO" ],
+            "type" : "string"
+          },
+          "cost" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cumulativeBp" : {
+            "description" : "Basis points: the positive gain of this group and those before it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gain" : {
+            "description" : "Cents: net sales less cost",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "group" : {
+            "$ref" : "#/components/schemas/GroupRef"
+          },
+          "marginBp" : {
+            "description" : "Basis points; null with no net sales",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "netSales" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shareBp" : {
+            "description" : "Basis points of the positive gain of every group; 0 for a group without a positive gain",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "abc", "cost", "cumulativeBp", "gain", "group", "netSales", "quantity", "shareBp" ],
+        "type" : "object"
+      },
       "AccountCreateRequest" : {
         "properties" : {
           "code" : {
@@ -5073,6 +5162,89 @@
         "required" : [ "active", "address", "code", "createdAt", "id", "name", "updatedAt", "version" ],
         "type" : "object"
       },
+      "FamilyMarginRow" : {
+        "description" : "UC-REP-020: one family's sales of goods over the range (BR-REP-025)",
+        "properties" : {
+          "cost" : {
+            "description" : "Cents: the stock exits' value (BR-SAL-015)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "family" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GroupRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "gain" : {
+            "description" : "Cents: net sales less cost",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "klass" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GroupRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "marginBp" : {
+            "description" : "Basis points: gain ÷ net sales; null with no net sales",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "netSales" : {
+            "description" : "Cents: the bases after discount, net of IVA",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "products" : {
+            "description" : "The products sold",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cost", "gain", "netSales", "products", "quantity" ],
+        "type" : "object"
+      },
+      "FamilyMarginsResponse" : {
+        "description" : "UC-REP-020: margins per family",
+        "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GroupRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "description" : "By class path, then family path; the goods on a class alone after its families, those on no node last",
+            "items" : {
+              "$ref" : "#/components/schemas/FamilyMarginRow"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/FamilyMarginRow"
+          }
+        },
+        "required" : [ "from", "items", "to", "totals" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "properties" : {
           "code" : {
@@ -5580,6 +5752,22 @@
           }
         },
         "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "type" : "object"
+      },
+      "GroupRef" : {
+        "description" : "A branch, a catalogue node, a business line or a supplier, as a group names it",
+        "properties" : {
+          "code" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : [ "string", "null" ]
+          }
+        },
         "type" : "object"
       },
       "ImportCounts" : {
@@ -23996,6 +24184,57 @@
         "tags" : [ "INT" ]
       }
     },
+    "/api/v1/reports/abc-profitability" : {
+      "get" : {
+        "operationId" : "getAbcProfitability",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "groupBy",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "ITEM", "CLASS", "FAMILY", "BUSINESS_LINE", "SUPPLIER" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AbcResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-021: ABC profitability",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/reports/balance-sheet" : {
       "get" : {
         "operationId" : "getBalanceSheet",
@@ -24192,6 +24431,49 @@
         },
         "summary" : "UC-FIN-006: Changes in equity of a range of months",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/family-margins" : {
+      "get" : {
+        "operationId" : "getFamilyMargins",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FamilyMarginsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-020: Margins per family",
+        "tags" : [ "REP" ]
       }
     },
     "/api/v1/reports/general-ledger" : {
