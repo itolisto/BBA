@@ -198,8 +198,9 @@ interface Postings {
      * Voids every live entry of [document] by a reversal (BR-JRN-014) on the entry's date while its month is open, else today in
      * the current month (BR-JRN-019), locking each entry's period shared (and the current month's when it reverses there) and then
      * the entry. The caller locks its document first, so two voids of one document wait for each other. A closed current month
-     * refuses it with `JRN_PERIOD_CLOSED`; with each entry locked, every [EntryVoidHolds] is asked and may refuse it with its own code
-     * (`TRE_ENTRY_RECONCILED`, ADR-0016 amendment 2). Answers the entries voided, none when the document has no live entry.
+     * refuses it with `JRN_PERIOD_CLOSED`; with each entry locked, every [EntryVoidHolds] is asked, with the reversal's date when it
+     * is not the entry's own (conflict #14), and may refuse it with its own code (`TRE_ENTRY_RECONCILED`, ADR-0016 amendment 2).
+     * Answers the entries voided, none when the document has no live entry.
      */
     fun voidFor(
         document: DocumentRef,
@@ -210,9 +211,9 @@ interface Postings {
     /**
      * What [voidFor] would refuse for the period, checked without writing (UC-SAL-004 step 4): the period each live entry of
      * [document] would be reversed in ([voidFor]'s rule) is locked shared until the end of the caller's transaction (a close waits)
-     * and must be open, else `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in id order and every
-     * [EntryVoidHolds] is asked with them (ADR-0016, amendment 2: `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the
-     * document has no live entry.
+     * and must be open, else `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in
+     * id order and every [EntryVoidHolds] is asked with them and each reversal's date as [voidFor] asks it (ADR-0016, amendment 2:
+     * `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the document has no live entry.
      */
     fun checkVoid(document: DocumentRef)
 

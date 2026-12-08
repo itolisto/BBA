@@ -184,7 +184,7 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
         val entry = k.entryOf(recorded)
         val reversal = UUID.randomUUID()
 
-        fun reversalOf(): Array<String> =
+        fun reversalOf(date: String? = null): Array<String> =
             arrayOf(
                 if (c.rows("SELECT 1 FROM number_sequence WHERE type = 'RV' AND year = 2026").isEmpty()) {
                     "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'RV', 2026, 1)"
@@ -201,8 +201,12 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
                                 .singleOrNull()
                                 ?.get("last_value") as Number?
                         )?.toLong()?.plus(1) ?: 1,
-                    )}', 'RV', 'REVERSAL', entry_date, " +
-                    "period_id, 'POSTED', 'GTQ', total, line_count, number, id, now(), '$user', now(), '$user' FROM journal_entry " +
+                    )}', 'RV', 'REVERSAL', ${date?.let { "DATE '$it'" } ?: "entry_date"}, " +
+                    (
+                        date?.let { "(SELECT p.id FROM accounting_period p WHERE p.tenant_id = '$t' AND p.year = 2026 AND p.month = 12)" }
+                            ?: "period_id"
+                    ) +
+                    ", 'POSTED', 'GTQ', total, line_count, number, id, now(), '$user', now(), '$user' FROM journal_entry " +
                     "WHERE id = '$entry'",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, '$reversal', " +
                     "line_no, account_id, credit, debit FROM journal_entry_line WHERE entry_id = '$entry'",
@@ -216,6 +220,16 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
             "UPDATE card_settlement SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$user', " +
                 "updated_at = now(), " +
                 "updated_by = '$user', version = version + 1 WHERE id = '$recorded'",
+            expect = "its void removes the match",
+        )
+        // Slice 13b (conflict #14): a reversal dated after the month keeps the match only in a CERRADO statement of a month before
+        // it. Here November is closed and the reversal dated in December, but the statement is still open: refused as before.
+        refused(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '$user', version = version + 1 " +
+                "WHERE year = 2026 AND month = 11",
+            *reversalOf("2026-12-03"),
+            "UPDATE card_settlement SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = '$user', " +
+                "updated_at = now(), updated_by = '$user', version = version + 1 WHERE id = '$recorded'",
             expect = "its void removes the match",
         )
         assertEquals("REGISTRADA", c.rows("SELECT status FROM card_settlement WHERE id = ?", recorded).single()["status"])

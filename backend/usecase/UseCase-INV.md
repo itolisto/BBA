@@ -3209,6 +3209,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-022-02 | The recorder; twice | A load by A | A voids; B voids twice | `422` `JRN_VOID_BY_AUTHOR` with `document` `STOCK_OPENING`; `200`; `409` `INV_OPENING_STATUS_INVALID` | | api |
 | TC-INV-022-03 | The stock moved | A load, then a transfer out of one of its products | B voids | `409` `INV_OPENING_MOVED` | `product`; nothing written, no RV number used | api |
 | TC-INV-022-04 | Faults; another company | none | No reason; a line break; 501 characters; `"7"`; no `If-Match`; another company's id; a user without `stock_opening.void` | `400`; `400` `INVALID_FORMAT`; `400`; `412`; `428`; `404`; `403` | | api |
+| TC-INV-022-07 | Across a closed month (BR-INV-021, BR-JRN-019; ADR-0023 amendment 1, points 1 and 2) | A load cut on the 10th of last month; that month closed | Record another load cut that day; void the first as another person | `409 JRN_PERIOD_CLOSED` with that month; the void `200`, its reversal dated today, the original entry `VOIDED` on the cut date, the `ANULACION_APERTURA` on the cut date | One load only | api |
 | TC-INV-022-05 | The database refuses what the service would | Owner role | A load set `ANULADA` by its recorder; an `ANULACION_APERTURA` of a live load; a voided load without its exits; the load's entry voided alone | Each refused | The trigger's refusal | api |
 | TC-INV-022-06 | Void a load on screen (stage 4) | A load recorded by another demo user | "Anular", a reason, confirm | The load "Anulada" with the reversal's number | | e2e |
 

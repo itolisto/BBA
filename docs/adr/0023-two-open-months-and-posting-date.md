@@ -137,15 +137,13 @@ parameter is stored but read by nothing.
   drift"; `backend/CLAUDE.md`'s "What a module offers" (`PeriodHolds` replaced by `PeriodCloseChecks`, its implementers);
   ADR-0016, ADR-0017, ADR-0018 and ADR-0021 each gain an amendment line pointing here once this ADR is accepted.
 
-## Amendment 1 (Proposed, slice 13b stage 1, 2026-12-08; for the user's decision)
+## Amendment 1 (Accepted, the user 2026-12-08; written with slice 13b stage 1, decided before its stage 2)
 
-What the posting date needed that the decision above does not say. What stage 1 built for each point:
-- points 1, 2, 4, 5 and 6 keep today's behaviour (a refusal, or the date as before) until the user decides; nothing there widens
-  what a document may do. Point 1 is also enforced by the migration's insert guard for the depreciation run and the opening load
-  (its exception text cites this amendment); rejecting point 1 means editing `V20261209100000__jrn_posting_date` before 13b merges,
-  which is fine while it is unmerged;
-- point 3 is built: the column `journal_entry.document_date`, the ten agreement functions and the `document.date` field of
-  UC-JRN-003's answer (`EntryDocumentResponse`).
+What the posting date needed that the decision above does not say. Written as Proposed with stage 1 (2026-12-08); the user's answers
+of the same day, relayed by the coordinator, accepted it: points 1, 2, 3 and 4 as written and built, point 5 by deciding open
+conflict #14 (a document's void across a closed month frees it from a closed reconciliation, as a manual one's later reversal does;
+built in stage 2), point 6 as built, provisional until the accountant answers card a-77. (The relay numbered the accepted points
+2, 3 and 5: they are this list's 2, 4 and 6.)
 
 1. **Documents that stay in their own month.** Three kinds of document are refused for a closed month, as before 13b, instead of
    posting late: they check their date's period strictly (`Postings.checkPeriod`) before posting.
@@ -156,31 +154,34 @@ What the posting date needed that the decision above does not say. What stage 1 
    - A document recorded from a bank statement line and matched with it in the same transaction (a bank movement from a line, a card
      settlement, a deposit's correction, a cheque's return; BR-TRE-015, BR-TRE-016): the reconciliation refuses a book item dated
      after the statement's month (`bank_match_check`), so a late entry could not be matched with its line.
-   Proposed: keep them so. The alternative for the third is to let the match take a book item dated in a later month, a change to
-   BR-TRE-011 and the reconciliation's checks.
+   **Accepted:** they stay in their month and are refused once it closes. Their voids follow BR-JRN-019 like any other document's.
+   (The alternative for the third, a match taking a book item dated in a later month, was not taken.)
 2. **The voided opening load's stock.** BR-JRN-019 dates the stock's return of a void the same day as its reversal. A supplier
    invoice's and a sale's stock returns were already dated the day of the void. An opening load's `ANULACION_APERTURA` stays on the
    load's cut date (BR-INV-022: it mirrors its `APERTURA`, the last movement there), while its reversal is dated today once the cut
-   date's month is closed. Proposed: keep the stock on the cut date (the load is undone as if it never was) and accept the entry's
-   reversal in the current month.
+   date's month is closed. **Accepted:** the stock stays on the cut date (the load is undone as if it never was) and the entry's
+   reversal is in the current month (TC-INV-022-07).
 3. **The entry carries the document's date.** **[design]** `journal_entry.document_date` (set on a document's entry, written once)
    is proved at the insert under the document's period `FOR SHARE` (a later entry date only while that month is `CLOSED`), and the
    `*_entry_agrees` functions compare the document's date with it rather than with the entry's date, so a later reopening of the
    document's month leaves a late entry valid. The depreciation run's and the opening load's agreements keep comparing the entry's
    date (point 1).
 4. **The payables aging.** It counts a posted invoice from its invoice date (the user, 2026-12-07). Stage 1 leaves it so; a late
-   invoice therefore ages from its own date, not from its entry's. To confirm.
+   invoice therefore ages from its own date, not from its entry's. **Accepted** as built.
 5. **A document's void across a closed month and the bank reconciliation.** A manual entry's later reversal frees its void from a
-   `CERRADO` reconciliation of a month that ends before the reversal (BR-TRE-013 as revised by conflict #13). Stage 1 does not
-   extend that to a document's void dated today by BR-JRN-019: the ledger asks the void holds with no reversal date, so a document
-   whose entry is matched in a closed reconciliation is still refused (`TRE_ENTRY_RECONCILED`) until it is reopened, as before 13b.
-   The database's reconciled guard and `account_book_lines` already treat any later reversal alike (no origin filter): a document's
-   entry voided across a closed month and its reversal are book items of their own dates, which BR-TRE-011's statement does not
-   say. Open conflict #14 (`backend/rules/README.md`): extend conflict #13's answer to documents (pass the reversal's date), or
-   keep the refusal and reword BR-TRE-011.
+   `CERRADO` reconciliation of a month that ends before the reversal (BR-TRE-013 as revised by conflict #13). Stage 1 did not
+   extend that to a document's void dated today by BR-JRN-019: the ledger asked the void holds with no reversal date, so a document
+   whose entry was matched in a closed reconciliation was still refused (`TRE_ENTRY_RECONCILED`). The database's reconciled guard
+   and `account_book_lines` already treated any later reversal alike (no origin filter). **Decided (conflict #14, the user
+   2026-12-08):** conflict #13's answer covers documents. A document matched in a closed reconciliation may be voided; its reversal
+   is dated today and is an unmatched book item of the next reconciliation, and the closed month keeps the match. Stage 2: the
+   ledger passes the reversal's date to the void holds whenever it is not the entry's own (`Postings.voidFor`, `Postings.checkVoid`,
+   the manual void); a card settlement's void keeps a closed statement's match (its agreement relaxed on the guard's own terms,
+   `V20261209100100__tre_card_settlement_later_void`); BR-TRE-011 and BR-TRE-013 revised (TC-TRE-013-18).
 6. **What a late supplier invoice's lines leave on their own dates.** An inventory line's stock already enters on the day the
    invoice posts (BR-INV-011), so a late invoice's stock and entry now share that day. An `ACTIVO_FIJO` line's pending asset keeps
    the invoice date (its acquisition date, checked by `fixed_asset_invoice_check_tg`), while its entry is dated today: the asset
-   book at the end of the closed month lists an asset the ledger shows only in the current month. Stage 1 leaves it so. Proposed:
-   keep the invoice date as the acquisition date (the asset's first depreciation month follows it, BR-AST-008) and accept the
-   difference for that month, or date such an asset its entry's day.
+   book at the end of the closed month lists an asset the ledger shows only in the current month. **Accepted** as built: the
+   invoice date stays the acquisition date (the asset's first depreciation month follows it, BR-AST-008) and the difference for
+   that month is accepted. Provisional until the accountant answers card a-77 (a tax and accounting question: from which date such
+   an asset counts).

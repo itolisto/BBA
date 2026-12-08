@@ -190,6 +190,23 @@ internal class MatchService(
             .optional()
             .orElse(null)
 
+    /**
+     * The live match holding [item] in a statement that is not `CERRADO`, read without a lock. A match of a closed statement stays
+     * when its entry is voided by a reversal dated after that statement's month (BR-TRE-013 as revised by conflicts #13 and #14).
+     */
+    internal fun liveOpenMatchOf(item: BookLineRef): UUID? =
+        jdbc
+            .sql(
+                "SELECT m.id FROM bank_match_item i JOIN bank_match m ON m.tenant_id = i.tenant_id AND m.id = i.match_id " +
+                    "JOIN bank_statement s ON s.tenant_id = m.tenant_id AND s.id = m.statement_id " +
+                    "WHERE i.tenant_id = :tenant AND i.entry_id = :entry AND i.line_no = :line AND i.active AND s.status <> 'CERRADO'",
+            ).param("tenant", TenantContext.require())
+            .param("entry", item.entryId)
+            .param("line", item.lineNo)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .optional()
+            .orElse(null)
+
     /** The match of [row] `FOR UPDATE`: its state and version, or null when it is not the statement's. */
     private fun lockMatch(
         row: StatementRow,

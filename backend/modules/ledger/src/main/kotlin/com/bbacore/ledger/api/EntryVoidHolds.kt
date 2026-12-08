@@ -13,9 +13,10 @@ interface EntryVoidHolds {
     /**
      * Refuses the void of [entryIds] by throwing an `ApiException` with the implementation's own code (`TRE_ENTRY_RECONCILED`), or
      * returns when nothing holds them. The void then changes nothing and keeps no number (the transaction rolls back).
-     * [reversalDate] is the date of the reversal a manual void chose (ADR-0021; BR-TRE-013 as revised, user decision 2026-12-07,
-     * conflict #13: a closed month before that date keeps the entry as it matched it); null when each reversal takes its entry's
-     * own date, as every document's void does.
+     * [reversalDate] is the date of the reversal when it is not the entry's own: a manual void's chosen date (ADR-0021), or since
+     * slice 13b a document's void across a closed month, dated today (BR-JRN-019). A closed month before that date keeps the entry
+     * as it matched it (BR-TRE-013 as revised, user decisions 2026-12-07 and 2026-12-08, conflicts #13 and #14); null when the
+     * reversal takes its entry's own date.
      */
     fun check(
         entryIds: Collection<UUID>,

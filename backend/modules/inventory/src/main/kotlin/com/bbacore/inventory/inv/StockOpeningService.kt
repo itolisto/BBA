@@ -391,7 +391,8 @@ internal class StockOpeningService(
         }
         refuseVoidByAuthor(DocumentType.STOCK_OPENING, row.createdBy, session.userId)
 
-        // Step 5: the entry reversed on its own date (E7: the ledger's or a holder's answer, unchanged).
+        // Step 5: the entry reversed on its own date, or today once its month is closed (BR-JRN-019; E7: the ledger's or a holder's
+        // answer, unchanged). The stock below still leaves on the cut date (ADR-0023 amendment 1, point 2).
         val reversal = postings.voidFor(DocumentRef(DocumentType.STOCK_OPENING, id), reason, session.userId).single()
 
         // Step 6: the products, locked in id order; each line's APERTURA is still the last movement there (E5).

@@ -468,15 +468,18 @@ internal class CardSettlementService(
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E7
         // The caller's decision of 2026-11-26 (departure recorded in UC-TRE-018): the void removes its line's live match in an open
-        // statement; one in a closed statement stays, and the ledger's hold refuses the void below (E8, BR-TRE-013).
+        // statement; one in a closed statement stays, and the ledger's hold refuses the void below (E8, BR-TRE-013) unless the
+        // reversal is dated after that statement's month (a void across a closed month, BR-JRN-019; conflict #14): the closed month
+        // keeps the settlement as it matched it, and the reversal is a new book item of its own month.
         matches.releaseForVoid(BookLineRef(row.entryId, 1), reason, session)
         lockSettlements()
         val voided = postings.voidFor(DocumentRef(DocumentType.CARD_SETTLEMENT, id), reason, session.userId) // E4, E8
         check(voided.size == 1) { "a registered settlement has exactly one live entry (the database checks it at commit)" }
         // A match of its line made while the void waited for the entry (db-reviewer 2026-11-26, W1): the entry is now held, so no
-        // other can start; the void is refused with a code (try again) rather than at commit.
-        matches.liveMatchOf(BookLineRef(row.entryId, 1))?.let {
-            throw ApiException(TreErrorCode.TRE_MATCH_STATUS_INVALID, mapOf("status" to "ACTIVA", "matchId" to it.first.toString()))
+        // other can start; the void is refused with a code (try again) rather than at commit. A match of a closed statement that the
+        // hold let stay (conflict #14) is not one.
+        matches.liveOpenMatchOf(BookLineRef(row.entryId, 1))?.let {
+            throw ApiException(TreErrorCode.TRE_MATCH_STATUS_INVALID, mapOf("status" to "ACTIVA", "matchId" to it.toString()))
         }
         // BR-TRE-016: the payout line is free again (the claim's row locked, never the line).
         check(

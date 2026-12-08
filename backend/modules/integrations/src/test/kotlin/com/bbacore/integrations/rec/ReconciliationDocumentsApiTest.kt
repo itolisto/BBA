@@ -1,13 +1,13 @@
 package com.bbacore.integrations.rec
 
 import com.bbacore.integrations.api.SimulatedMode
-import com.bbacore.integrations.pos.PosDesk
-import com.bbacore.integrations.sal.SaleTestBase
-import com.bbacore.integrations.sal.SalesCompany
+import com.bbacore.integrations.sal.CASH_SESSIONS
+import com.bbacore.integrations.sal.RECEIPTS
 import com.bbacore.integrations.sal.body
 import com.bbacore.integrations.sal.expectError
 import com.bbacore.integrations.sal.ifMatch
 import com.bbacore.integrations.sal.key
+import com.bbacore.integrations.sal.long
 import com.bbacore.integrations.sal.read
 import com.bbacore.testsupport.TestClient
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,221 +23,14 @@ import java.util.UUID
 
 /**
  * The bank reconciliation with the documents of `purchasing` and `sales` (UseCase-TRE.md, "Where these tests live"): TC-TRE-011-02,
- * TC-TRE-011-07, TC-TRE-013-04, TC-TRE-013-09, TC-TRE-013-10, TC-TRE-021-01 and TC-TRE-022-02. They run here, the lowest module above
- * both, as the cash sessions' tests do. The clock is fixed at noon of 2026-11-26 in Guatemala, so the month reconciled is November.
+ * TC-TRE-011-07, TC-TRE-013-04, TC-TRE-013-09, TC-TRE-013-10, TC-TRE-013-18, TC-TRE-021-01 and TC-TRE-022-02. They run here, the
+ * lowest module above both, as the cash sessions' tests do. The clock is fixed at noon of 2026-11-26 in Guatemala, so the month
+ * reconciled is November (TC-TRE-013-18 moves it to December).
  */
-class ReconciliationDocumentsApiTest : SaleTestBase() {
+class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
     @BeforeEach
     fun fixedToday() {
         clock.setTo(Instant.parse("2026-11-26T18:00:00Z"))
-    }
-
-    /** A company of the sales fixture with the people and the documents of the reconciliation. */
-    private inner class Bank(
-        val c: SalesCompany = company(),
-    ) {
-        val till: PosDesk = till(c)
-        val desk = desk(c)
-        val reconciler: TestClient = signedIn(c.tenant, "bank.read", "bank.reconcile", "bank_movement.create")
-        val approver: TestClient = signedIn(c.tenant, "bank.read", "bank.approve", "bank_movement.void")
-        val accountant: TestClient = signedIn(c.tenant, "journal.post", "journal.read")
-        val journalVoider: TestClient = signedIn(c.tenant, "journal.read", "journal.void")
-        val payer: TestClient = signedIn(c.tenant, "payment.read", "payment.prepare", "supplier_invoice.read", "supplier.read", "bank.read")
-        val payApprover: TestClient = signedIn(c.tenant, "payment.read", "payment.approve", "payment.void", "supplier_invoice.read")
-        val buyer: TestClient = signedIn(c.tenant, "supplier_invoice.read", "supplier_invoice.post")
-        val supplier: UUID by lazy { supplier() }
-
-        fun day(n: Int): LocalDate = LocalDate.of(2026, 11, n)
-
-        fun entryOf(
-            type: String,
-            id: Any,
-        ): UUID =
-            c
-                .query(
-                    "SELECT id FROM journal_entry WHERE document_type = ? AND document_id = ?::uuid AND document_purpose = 'MAIN'",
-                    type,
-                    id.toString(),
-                ).single()["id"] as UUID
-
-        // ---- documents ----------------------------------------------------------------------------------------------------------
-
-        fun movement(
-            amount: Long,
-            date: LocalDate,
-            reference: String = "MOV-${UUID.randomUUID().toString().take(6)}",
-        ): UUID {
-            val kind = if (amount > 0) "DEPOSITO" else "NOTA_DEBITO_BANCARIA"
-            val other = if (amount > 0) "111020115" else "613010102"
-            val body =
-                """{"kind":"$kind","bankAccountId":"${c.bank}","date":"$date","amount":${kotlin.math.abs(
-                    amount,
-                )},"bankReference":"$reference",""" +
-                    """"concept":"Movimiento","counterpartAccountId":"${c.account(other)}"}"""
-            return UUID.fromString(reconciler.post("/api/v1/bank-movements", body, key()).andExpect(status().isCreated).read("$.id"))
-        }
-
-        fun manual(
-            amount: Long,
-            date: LocalDate,
-        ): UUID {
-            val bank = """{"accountId":"${c.account("111020101")}","debit":${maxOf(amount, 0)},"credit":${maxOf(-amount, 0)}}"""
-            val other = """{"accountId":"${c.account("311010101")}","debit":${maxOf(-amount, 0)},"credit":${maxOf(amount, 0)}}"""
-            return UUID.fromString(
-                accountant
-                    .post("/api/v1/journal-entries", """{"date":"$date","concept":"Manual","lines":[$bank,$other]}""", key())
-                    .andExpect(status().isCreated)
-                    .read("$.id"),
-            )
-        }
-
-        /** A posted supplier payment of [amount] cents by cheque [cheque], dated [date]; answers its id. */
-        fun payment(
-            amount: Long,
-            cheque: String,
-            date: LocalDate = c.today(),
-        ): String {
-            c.role("SUPPLIERS", "211010101")
-            val invoice =
-                buyer
-                    .post(
-                        "/api/v1/supplier-invoices",
-                        """{"supplierId":"$supplier","dteType":"FACT","dteSeries":"A1","dteNumber":"D${UUID.randomUUID().toString().take(
-                            8,
-                        )}",""" +
-                            """"invoiceDate":"${day(1)}","branchId":"${c.b1}","vatCredit":false,""" +
-                            """"lines":[{"kind":"GASTO","description":"Servicio","accountId":"${c.account("612010109")}",""" +
-                            """"quantity":1000,"unitPrice":$amount}]}""",
-                        key(),
-                    ).andExpect(status().isCreated)
-                    .read<String>("$.id")
-            val id =
-                payer
-                    .post(
-                        "/api/v1/supplier-payments",
-                        """{"supplierId":"$supplier","bankAccountId":"${c.bank}","method":"CHEQUE","reference":"$cheque",""" +
-                            """"paymentDate":"$date","lines":[{"invoiceId":"$invoice","amount":$amount}]}""",
-                        key(),
-                    ).andExpect(status().isCreated)
-                    .read<String>("$.id")
-            payApprover.post("/api/v1/supplier-payments/$id/approve", null, ifMatch(paymentVersion(id))).andExpect(status().isOk)
-            return id
-        }
-
-        fun paymentVersion(id: String): Long = payApprover.get("/api/v1/supplier-payments/$id").read<Number>("$.version").toLong()
-
-        /** A cash sale of [amount] received on the bank account; answers its id. */
-        fun bankSale(amount: Long): String =
-            c.issued(
-                c.body(
-                    listOf(c.line(c.service, 1000, amount)),
-                    customer = c.finalConsumer,
-                    condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
-                ),
-            )
-
-        /** A receipt by transfer into the bank account collecting a credit sale of [amount]; answers its id. */
-        fun receipt(amount: Long): String {
-            val sale = desk.sale(amount)
-            return desk.recorded(
-                desk.body(listOf(sale to amount), form = "TRANSFERENCIA", bank = c.bank, reference = "TRF-${(100_000..999_999).random()}"),
-            )
-        }
-
-        // ---- the reconciliation -------------------------------------------------------------------------------------------------
-
-        fun import(
-            lines: List<Pair<LocalDate, Long>>,
-            opening: Long? = 0,
-            references: List<String?> = lines.map { null },
-        ): UUID {
-            val body =
-                """{"year":2026,"month":11,"source":"MANUAL",""" + (opening?.let { """"openingBalance":$it,""" } ?: "") +
-                    """"lines":[${lines.mapIndexed { i, (d, a) ->
-                        """{"date":"$d","amount":$a""" + (references[i]?.let { ""","reference":"$it"""" } ?: "") + "}"
-                    }.joinToString(",")}]}"""
-            val result = reconciler.post("/api/v1/bank-accounts/${c.bank}/statements", body, key())
-            check(result.andReturn().response.status in setOf(200, 201)) { result.body() }
-            return UUID.fromString(result.read("$.id"))
-        }
-
-        fun lineId(
-            statement: UUID,
-            amount: Long,
-        ): UUID =
-            c
-                .query(
-                    "SELECT id FROM bank_statement_line WHERE statement_id = ? AND amount = ? AND status = 'PENDIENTE' ORDER BY id LIMIT 1",
-                    statement,
-                    amount,
-                ).single()["id"] as UUID
-
-        fun match(
-            statement: UUID,
-            line: UUID,
-            entry: UUID,
-        ): ResultActions =
-            reconciler.post(
-                "/api/v1/bank-statements/$statement/matches",
-                """{"lineIds":["$line"],"items":[{"entryId":"$entry","lineNo":${bankLineNo(entry)}}]}""",
-                key(),
-            )
-
-        fun matched(
-            statement: UUID,
-            amount: Long,
-            entry: UUID,
-        ): UUID = UUID.fromString(match(statement, lineId(statement, amount), entry).andExpect(status().isCreated).read("$.id"))
-
-        /** The line of [entry] on the bank's ledger account. */
-        fun bankLineNo(entry: UUID): Int =
-            c
-                .query("SELECT line_no FROM journal_entry_line WHERE entry_id = ? AND account_id = ?", entry, c.account("111020101"))
-                .single()["line_no"] as Int
-
-        fun statementVersion(statement: UUID): Long =
-            (c.query("SELECT version FROM bank_statement WHERE id = ?", statement).single()["version"] as Number).toLong()
-
-        fun close(
-            statement: UUID,
-            closing: Long,
-        ): ResultActions =
-            reconciler.post(
-                "/api/v1/bank-statements/$statement/close",
-                """{"closingBalance":$closing}""",
-                ifMatch(statementVersion(statement)),
-            )
-
-        fun reopen(statement: UUID): ResultActions =
-            approver.post("/api/v1/bank-statements/$statement/reopen", """{"reason":"Corregir"}""", ifMatch(statementVersion(statement)))
-
-        /** An active supplier taken through its round, as the owner role (`SalePurchaseVoidApiTest`'s fixture). */
-        private fun supplier(): UUID {
-            val id = UUID.randomUUID()
-            val round = UUID.randomUUID()
-
-            fun step(kind: String) =
-                "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) VALUES ('${c.tenant}', '$round', '$kind', " +
-                    "'${UUID.randomUUID()}', now())"
-            c.owner(
-                "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
-                    "VALUES ('$round', '${c.tenant}', 'SUPPLIER', '$id', 1, now())",
-                step("SUBMIT"),
-                "INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, " +
-                    "vat_regime, isr_withholding_mode, isr_paid_directly, usual_purchase_type, currency, payment_method, " +
-                    "bank_account_type, credit_limit, credit_days, fiscal_verified, legal_docs_reviewed, due_diligence_done, " +
-                    "conflict_of_interest_reviewed, created_by, updated_by) VALUES ('$id', '${c.tenant}', 'PRV-2026-000901', " +
-                    "'PENDIENTE_VALIDACION', '$round', 'Distribuidora La Fe, S.A.', '7300001', 'UTILIDADES', 'GENERAL_12', 'NO_APLICA', " +
-                    "false, 'INVENTARIO', 'GTQ', 'CHEQUE', 'MONETARIA', 0, 30, true, true, true, true, " +
-                    "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
-                step("VALIDATE"),
-                "UPDATE supplier SET status = 'PENDIENTE_APROBACION', version = version + 1 WHERE id = '$id'",
-                step("APPROVE"),
-                "UPDATE supplier SET status = 'ACTIVO', version = version + 1 WHERE id = '$id'",
-            )
-            return id
-        }
     }
 
     @Test
@@ -548,6 +341,124 @@ class ReconciliationDocumentsApiTest : SaleTestBase() {
         b.close(s, 70_000).andExpect(status().isOk)
         assertEquals(mapOf("year" to 2026, "month" to 11, "statementStatus" to "CERRADO"), reconciliation(b.till.cashier)[30_000])
         assertEquals(null, reconciliation(b.till.cashier)[40_000])
+    }
+
+    @Test
+    fun `TC-TRE-013-18 a reconciled document of every module is voided across its closed month, its reversal today's book item`() {
+        // Slice 13b (BR-JRN-019; BR-TRE-013 as revised by conflict #14, the user 2026-12-08): the closed month keeps each document
+        // as it matched it; the reversal is dated today and is an unmatched book item of the next reconciliation.
+        val b = Bank()
+        val c = b.c
+        val payment = b.payment(10_000, "990101")
+        val receipt = b.receipt(20_000)
+        val closing = b.till.opened(by = b.till.cashier2)
+        b.till.sold(40_000, by = b.till.cashier2)
+        b.till.close(closing, counted = 40_000, by = b.till.cashier2).andExpect(status().isOk)
+        val deposit = b.till.deposited(closing, 40_000, by = b.till.cashier2)
+        val movement = b.movement(50_000, b.day(20))
+        val sale = b.bankSale(60_000)
+        b.till.opened()
+        val card = b.till.sold(77_000, kind = "CARD")
+        val cardTotal = c.query("SELECT total FROM sale WHERE id = ?::uuid", card).single()["total"].long()
+        val amounts = listOf(-10_000L, 20_000L, 40_000L, 50_000L, 60_000L, cardTotal)
+        val november = b.import(amounts.map { b.day(26) to it })
+        val entries =
+            linkedMapOf(
+                "SUPPLIER_PAYMENT" to b.entryOf("SUPPLIER_PAYMENT", payment),
+                "RECEIPT" to b.entryOf("RECEIPT", receipt),
+                "CASH_DEPOSIT" to b.entryOf("CASH_DEPOSIT", deposit),
+                "BANK_MOVEMENT" to b.entryOf("BANK_MOVEMENT", movement),
+                "SALE" to b.entryOf("SALE", sale),
+            )
+        entries.values.zip(amounts).forEach { (entry, amount) -> b.matched(november, amount, entry) }
+        val settlement =
+            b.reconciler
+                .post(
+                    "/api/v1/card-settlements",
+                    """{"statementLineId":"${b.lineId(november, cardTotal)}","bankAccountId":"${c.bank}","date":"${b.day(26)}",""" +
+                        """"processor":"VisaNet","processorReference":"LIQ-18","gross":$cardTotal,"fee":0,"concept":"Liquidación"}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        entries["CARD_SETTLEMENT"] = b.entryOf("CARD_SETTLEMENT", settlement)
+        b.close(november, amounts.sum()).andExpect(status().isOk)
+
+        // December: November is closed, and the people sign in again (the clock moved past their sessions).
+        clock.setTo(Instant.parse("2026-12-03T18:00:00Z"))
+        c.closePeriod(2026, 11)
+        val voider =
+            signedIn(
+                c.tenant,
+                "payment.read",
+                "payment.void",
+                "receipt.read",
+                "receipt.void",
+                "cash.read",
+                "cash.operate",
+                "bank.read",
+                "bank_movement.void",
+                "sale.read",
+                "sale.void",
+            )
+
+        fun version(
+            table: String,
+            id: Any,
+        ): Long = c.query("SELECT version FROM $table WHERE id = ?::uuid", id.toString()).single()["version"].long()
+        val reason = """{"reason":"Error"}"""
+        val voids =
+            mapOf(
+                "SUPPLIER_PAYMENT" to {
+                    voider.post("/api/v1/supplier-payments/$payment/void", reason, ifMatch(version("supplier_payment", payment)))
+                },
+                "RECEIPT" to { voider.post("$RECEIPTS/$receipt/void", reason, ifMatch(version("receipt", receipt))) },
+                "CASH_DEPOSIT" to {
+                    voider.post("$CASH_SESSIONS/$closing/deposits/$deposit/void", reason, ifMatch(version("cash_deposit", deposit)))
+                },
+                "BANK_MOVEMENT" to {
+                    voider.post("/api/v1/bank-movements/$movement/void", reason, ifMatch(version("bank_movement", movement)))
+                },
+                "SALE" to { voider.post("/api/v1/sales/$sale/void", reason, ifMatch(version("sale", sale)) + key()) },
+                "CARD_SETTLEMENT" to {
+                    voider.post("/api/v1/card-settlements/$settlement/void", reason, ifMatch(version("card_settlement", settlement)))
+                },
+            )
+        // Every path is tried before any assertion, so a hold that still refuses shows each path it stops.
+        val answers = voids.mapValues { (_, void) -> void().let { it.andReturn().response.status to it.body() } }
+        assertEquals(voids.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
+        runWorkerFor(c) // the sale's cancellation at the certifier, then its reversal
+
+        // Each entry voided by a reversal of today; November's matches and its close stay as they were.
+        val reversals =
+            entries.mapValues { (type, entry) ->
+                val row =
+                    c
+                        .query(
+                            "SELECT e.status, r.id, r.entry_date FROM journal_entry e JOIN journal_entry r ON r.id = e.reversed_by " +
+                                "WHERE e.id = ?",
+                            entry,
+                        ).single()
+                assertEquals("VOIDED", row["status"], type)
+                assertEquals(LocalDate.of(2026, 12, 3).toString(), row["entry_date"].toString(), type)
+                row["id"] as UUID
+            }
+        assertEquals("CERRADO", c.query("SELECT status FROM bank_statement WHERE id = ?", november).single()["status"])
+        assertEquals(
+            6,
+            c.query("SELECT 1 FROM bank_match WHERE statement_id = ? AND status = 'ACTIVA'", november).size,
+            "the closed month keeps its matches",
+        )
+
+        // December's statement: each reversal is an unmatched book item, naming its original.
+        val d = Bank(c, b.supplier)
+        val december = d.import(listOf(LocalDate.of(2026, 12, 3) to 1L), opening = null, month = 12)
+        val items = d.reconciler.get("/api/v1/bank-statements/$december/book-items", "matched" to "false", "size" to "50")
+        val listed = items.read<List<Map<String, Any?>>>("$.items")
+        assertEquals(reversals.values.map { it.toString() }.toSet(), listed.map { it["entryId"] }.toSet())
+        assertEquals(
+            reversals.entries.associate { (type, reversal) -> reversal.toString() to entries.getValue(type).toString() },
+            listed.associate { it["entryId"] to it["counterpartEntryId"] },
+        )
     }
 
     private companion object {

@@ -373,11 +373,11 @@ internal class JournalService(
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to original.version))
         }
         // ADR-0016, amendment 2 (UC-JRN-004 E12 and every document's void, BR-TRE-013): with the entry locked, each holder may refuse
-        // it with its own code; nothing is written yet and no number is taken. The reversal's date is passed only for a manual void's
-        // chosen date (ADR-0021, BR-TRE-013 as revised by conflict #13). A document's void across a closed month (BR-JRN-019) is
-        // asked with none, so a closed reconciliation still holds it as before 13b: whether its later reversal frees it as a manual
-        // one's does is ADR-0023 amendment 1, point 5, for the user.
-        voidHolds.forEach { it.check(listOf(id), reversalDate) }
+        // it with its own code; nothing is written yet and no number is taken. The reversal's date is passed when it is not the
+        // entry's own: a manual void's chosen date (ADR-0021), or a document's void across a closed month (BR-JRN-019). A closed
+        // reconciliation of a month that ends before it then keeps the entry as it matched it (BR-TRE-013 as revised by conflicts #13
+        // and #14, the user 2026-12-08).
+        voidHolds.forEach { it.check(listOf(id), reversalDate ?: date.takeIf { it != first.date }) }
 
         val number = numbers.next(TYPE_REVERSAL, date.year)
         val reversalId =
@@ -694,15 +694,15 @@ internal class JournalService(
      * `Postings.checkVoid`: the period each live entry of [document] would be reversed in, locked shared and open, by [voidPeriod]'s
      * rule (UC-JRN-004 E3's refusal, without writing; BR-JRN-019 since slice 13b): the entry's own while it is open, else the
      * current month's. Entries in date order, so two checks of one document lock in one order. Then (ADR-0016, amendment 2) the
-     * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them, with no reversal
-     * date as [reverse] asks a document's (ADR-0023 amendment 1, point 5): a reconciliation's close, which locks its matched entries
-     * `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
+     * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them, each with its
+     * reversal's date when it is not the entry's own (conflict #14, the user 2026-12-08): a reconciliation's close, which locks its
+     * matched entries `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun checkVoid(document: DocumentRef) {
         val live = liveEntriesOf(document)
         if (live.isEmpty()) return
-        live.sortedWith(compareBy({ it.date }, { it.id })).forEach { voidPeriod(it) }
+        val dates = live.sortedWith(compareBy({ it.date }, { it.id })).associate { it.id to voidPeriod(it).first }
         val locked =
             jdbc
                 .sql("SELECT id FROM journal_entry WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")
@@ -710,7 +710,10 @@ internal class JournalService(
                 .param("ids", SqlArrayValue("uuid", *live.map { it.id }.toTypedArray()))
                 .query { rs, _ -> rs.getObject("id", UUID::class.java) }
                 .list()
-        voidHolds.forEach { it.check(locked, null) }
+        val own = live.associate { it.id to it.date }
+        locked
+            .groupBy { id -> dates.getValue(id).takeIf { it != own.getValue(id) } }
+            .forEach { (reversalDate, ids) -> voidHolds.forEach { it.check(ids, reversalDate) } }
     }
 
     /**

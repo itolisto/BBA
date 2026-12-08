@@ -232,6 +232,40 @@ class StockOpeningVoidApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-INV-022-07 across a closed month a load is refused and its void is reversed today`() {
+        // Slice 13b (ADR-0023 amendment 1, points 1 and 2, the user 2026-12-08): a load stays in its month and is refused once it
+        // closes (BR-INV-021); a load's void whose month is closed is reversed today (BR-JRN-019), its stock leaving on its cut date.
+        val c = company()
+        val p1 = c.product()
+        val cut = c.today.minusMonths(1).withDayOfMonth(10)
+        val id = c.load(listOf(Triple(p1, 1_000L, 100L)), cutDate = cut)
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = ${cut.year} AND month = ${cut.monthValue}",
+        )
+        c
+            .record(c.body(listOf(Triple(c.product(), 1_000L, 100L)), cutDate = cut))
+            .expectError(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(cut.monthValue))
+        assertEquals(1, c.count("SELECT count(*) FROM stock_opening"))
+
+        val reversal = c.void(id).andExpect(status().isOk).read<String>("$.entry.reversalNumber")
+        assertEquals(
+            c.today.toString(),
+            c.rows("SELECT entry_date FROM journal_entry WHERE number = ?", reversal).single()["entry_date"].toString(),
+        )
+        val original =
+            c.rows(
+                "SELECT entry_date, status FROM journal_entry WHERE document_id = ? AND origin = 'INVENTORY'",
+                UUID.fromString(id),
+            )
+        assertEquals(listOf(cut.toString(), "VOIDED"), original.single().let { listOf(it["entry_date"].toString(), it["status"]) })
+        val exit =
+            c.rows("SELECT movement_date FROM stock_movement WHERE kind = 'ANULACION_APERTURA' AND document_id = ?", UUID.fromString(id))
+        assertEquals(cut.toString(), exit.single()["movement_date"].toString())
+    }
+
+    @Test
     fun `TC-INV-021-06 a reload after a void is dated on or after the voided load`() {
         val c = company()
         val p = c.product()
