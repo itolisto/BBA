@@ -2,7 +2,7 @@
 
 **Destinatario:** Dirección de Tecnología (CTO) y equipos de Arquitectura, Seguridad e Infraestructura
 **Objeto:** Descripción de la tecnología, arquitectura, hospedaje, seguridad, escalabilidad y tolerancia a fallos de la plataforma BBA CORE
-**Versión:** 1.32 · **Fecha:** 8 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
+**Versión:** 1.33 · **Fecha:** 8 de diciembre de 2026 · **Clasificación:** Confidencial — uso interno y de cliente
 
 ---
 
@@ -154,13 +154,14 @@ La contingencia de SAT (emitir con número de acceso mientras el certificador no
 
 ### 3.4.3 Archivos
 
-La plataforma guarda archivos en Amazon S3, desde el incremento 12a-3 la fotografía de un artículo y su miniatura (ADR-0019):
+La plataforma guarda archivos en Amazon S3, desde el incremento 12a-3 la fotografía de un artículo y su miniatura, y desde el incremento T-SUP el expediente documental de un proveedor: documentos PDF, JPEG, PNG o WebP de hasta 10 MB (ADR-0019 y su enmienda):
 
 - **Carga directa y prefirmada:** el navegador declara el tipo y el tamaño de cada archivo; la API los valida y entrega una URL prefirmada de 15 minutos que solo acepta esa clave, ese tipo y ese tamaño. El navegador envía el archivo directamente a S3 y después confirma. El archivo nunca transita por los servidores de aplicación.
-- **La confirmación no confía en el cliente:** la API lee de S3 el tamaño de cada archivo y sus primeros bytes, y verifica que el contenido sea del tipo declarado (por ejemplo, que una imagen JPEG empiece como JPEG). Si una parte falla, no se adjunta ninguna y los objetos se eliminan.
+- **La confirmación no confía en el cliente:** la API lee de S3 el tamaño de cada archivo y sus primeros bytes, y verifica que el contenido sea del tipo declarado (por ejemplo, que una imagen JPEG empiece como JPEG y un PDF con `%PDF-`). Cada módulo dueño declara qué tipos y tamaños admite cada uso. Si una parte falla, no se adjunta ninguna y los objetos se eliminan.
 - **Claves con inquilino:** cada clave la genera el servidor bajo el prefijo de la empresa; la API nunca firma, lee ni borra un objeto fuera del prefijo de la empresa de la sesión.
 - **Registro y limpieza:** cada objeto tiene su registro en la base de datos (pendiente, en uso o liberado). Como S3 no participa en la transacción de la base de datos, un proceso nocturno elimina los objetos liberados (una foto reemplazada o quitada) y las cargas nunca confirmadas, primero el objeto y después su registro.
-- **Descarga:** una URL prefirmada de 15 minutos, emitida después de verificar el permiso; el depósito es privado.
+- **Descarga:** una URL prefirmada de 15 minutos, emitida después de verificar el permiso; el depósito es privado. El archivo se sirve con su tipo verificado (una imagen o un PDF, nunca HTML), y un PDF se entrega como descarga (`attachment`), no se muestra desde el origen del depósito, porque puede contener secuencias de comandos y enlaces; la plataforma lo decide por el tipo registrado, no quien pide el enlace.
+- **Un documento retirado conserva su registro, no su archivo:** el registro del dueño guarda quién lo retiró, cuándo y por qué; el archivo queda liberado en la misma transacción y el proceso nocturno lo elimina.
 - **Fuera de producción** se usa un sustituto local compatible con S3 (MinIO); en producción, la aplicación no arranca sin un depósito configurado.
 
 ### 3.5 Modelo multi-inquilino

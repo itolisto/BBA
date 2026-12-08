@@ -164,7 +164,11 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
     await expect(dialog.locator('.mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     await expect(dialog.getByTestId('save-supplier').locator('button')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    await expect(dialog.locator('.mat-mdc-text-field-wrapper').first()).toHaveCSS('height', '36px');
+    // A text field 36 px high. Since slice T-SUP the dialog's first field is the origin, a select, which is 37.5 px today
+    // (reported to the V231 look's owners), so the check names the first text field, "Razón social".
+    await expect(
+      dialog.locator('mat-form-field').filter({ has: page.getByLabel('Razón social') }).locator('.mat-mdc-text-field-wrapper')
+    ).toHaveCSS('height', '36px');
     const name = `Proveedor e2e ${Date.now()}`;
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
