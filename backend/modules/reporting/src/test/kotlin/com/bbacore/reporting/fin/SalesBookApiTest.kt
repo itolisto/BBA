@@ -361,7 +361,7 @@ class SalesBookApiTest : AbstractApiTest() {
         assertTrue(lines.any { it.contains("\"'=Cliente fórmula, S.A.\"") }, "a formula is prefixed")
         assertTrue(lines.last().contains("120 vigentes · 0 anuladas") && lines.last().contains("13440.00"), lines.last())
         assertTrue(lines[1].contains("112.00"), lines[1])
-        assertTrue(lines[0].contains("\"Interno\",\"Documento\",\"NIT o CUI\",\"Cliente\""), lines[0])
+        assertTrue(lines[0].contains("\"Interno\",\"Registrada\",\"Reversión\",\"Documento\",\"NIT o CUI\",\"Cliente\""), lines[0])
         assertTrue(lines[1].contains("\"NIT\""), lines[1])
         assertEquals(1, auditEvents(shop.tenant, "report.export").size)
         listOf(

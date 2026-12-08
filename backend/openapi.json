@@ -1222,6 +1222,42 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchDecisionResponse" : {
+        "properties" : {
+          "acted" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "batch" : {
+            "$ref" : "#/components/schemas/CustomerBatchResponse"
+          },
+          "leftOut" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BatchLeftOut"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "acted", "batch", "leftOut" ],
+        "type" : "object"
+      },
+      "BatchLeftOut" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "STATUS", "CHANGED" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "reason", "status" ],
+        "type" : "object"
+      },
       "BatchPrice" : {
         "description" : "A typed price of a preview's line (UC-INV-041)",
         "properties" : {
@@ -1236,6 +1272,20 @@
           }
         },
         "required" : [ "productId", "unitPrice" ],
+        "type" : "object"
+      },
+      "BatchRejectRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "step" : {
+            "enum" : [ "VALIDATION", "APPROVAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason", "step" ],
         "type" : "object"
       },
       "BoardKpis" : {
@@ -2764,6 +2814,104 @@
         "required" : [ "blocking", "warnings" ],
         "type" : "object"
       },
+      "CleanupCandidate" : {
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: what the customer owes; null when the session may not read the sales (`sale.read`)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "creditEnabled" : {
+            "type" : "boolean"
+          },
+          "creditLimit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "holdReason" : {
+            "description" : "Why the customer cannot be stopped now, whatever the session may read; null when it can",
+            "enum" : [ "HAS_BALANCE" ],
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idKind" : {
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "creditEnabled", "creditLimit", "id", "idKind", "legalName", "nit" ],
+        "type" : "object"
+      },
+      "CleanupRequest" : {
+        "properties" : {
+          "customerIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 500,
+            "minItems" : 1,
+            "type" : "array"
+          },
+          "reason" : {
+            "description" : "One line",
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "customerIds", "reason" ],
+        "type" : "object"
+      },
+      "CleanupResponse" : {
+        "properties" : {
+          "customers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CleanupStopped"
+            },
+            "type" : "array"
+          },
+          "stopped" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "customers", "stopped" ],
+        "type" : "object"
+      },
+      "CleanupStopped" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "id", "status", "version" ],
+        "type" : "object"
+      },
       "CloseCashSessionRequest" : {
         "properties" : {
           "businessLineId" : {
@@ -3158,6 +3306,250 @@
         "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
+      "CustomerBatchCounts" : {
+        "properties" : {
+          "active" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "other" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingApproval" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingValidation" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rejected" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "active", "other", "pendingApproval", "pendingValidation", "rejected" ],
+        "type" : "object"
+      },
+      "CustomerBatchMember" : {
+        "properties" : {
+          "batchStep" : {
+            "enum" : [ "VALIDATION", "APPROVAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idKind" : {
+            "enum" : [ "NIT", "CUI" ],
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_VALIDACION", "PENDIENTE_APROBACION", "ACTIVO", "RECHAZADO", "INACTIVO", "BLOQUEADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "id", "idKind", "legalName", "nit", "status", "version" ],
+        "type" : "object"
+      },
+      "CustomerBatchRequest" : {
+        "properties" : {
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerBatchRowRequest"
+            },
+            "minLength" : 1,
+            "type" : "array"
+          },
+          "sourceLabel" : {
+            "maxLength" : 120,
+            "type" : "string"
+          }
+        },
+        "required" : [ "rows", "sourceLabel" ],
+        "type" : "object"
+      },
+      "CustomerBatchResponse" : {
+        "properties" : {
+          "atApproval" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "atValidation" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "counts" : {
+            "$ref" : "#/components/schemas/CustomerBatchCounts"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "members" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerBatchMember"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "rowCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sourceLabel" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "atApproval", "atValidation", "counts", "createdAt", "id", "rowCount", "sourceLabel" ],
+        "type" : "object"
+      },
+      "CustomerBatchRowRequest" : {
+        "properties" : {
+          "creditDays" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "creditLimit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "fiscalVerified" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "idKind" : {
+            "default" : "NIT",
+            "enum" : [ "NIT", "CUI" ],
+            "type" : [ "string", "null" ]
+          },
+          "legalName" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "nit" : {
+            "maxLength" : 20,
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "employeeCode", "legalName", "nit" ],
+        "type" : "object"
+      },
+      "CustomerContractRequest" : {
+        "properties" : {
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "Unique in the customer's set, ignoring case",
+            "maxLength" : 40,
+            "type" : "string"
+          },
+          "unit" : {
+            "maxLength" : 60,
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "description" : "Not before `validFrom`",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "reference", "unit" ],
+        "type" : "object"
+      },
+      "CustomerContractView" : {
+        "properties" : {
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "description" : "\"Unidad / placa\"",
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "reference", "unit", "version" ],
+        "type" : "object"
+      },
+      "CustomerContractsRequest" : {
+        "properties" : {
+          "contracts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerContractRequest"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          }
+        },
+        "required" : [ "contracts" ],
+        "type" : "object"
+      },
       "CustomerDimensionRef" : {
         "properties" : {
           "active" : {
@@ -3305,6 +3697,11 @@
             "description" : "Read only, derived: `segment` is SOCIO (BR-SAL-024's associate discount at the till); kept until the segment discount replaces its readers",
             "type" : "boolean"
           },
+          "batchId" : {
+            "description" : "BR-CLI-014: the roster batch that loaded the customer, or null",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "businessLine" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/CustomerDimensionRef"
@@ -3317,6 +3714,13 @@
           },
           "contactName" : {
             "type" : [ "string", "null" ]
+          },
+          "contracts" : {
+            "description" : "UC-CLI-002 and UC-CLI-015 only: the customer's contracts by reference (BR-CLI-016)",
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerContractView"
+            },
+            "type" : [ "array", "null" ]
           },
           "costCenter" : {
             "oneOf" : [ {
@@ -7397,6 +7801,36 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/CardSettlementResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCleanupCandidate" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CleanupCandidate"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCustomerBatchResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CustomerBatchResponse"
             },
             "type" : "array"
           },
@@ -13492,8 +13926,12 @@
         "type" : "object"
       },
       "SaleReceiver" : {
-        "description" : "The DTE's receiver as issued: the customer's NIT and legal name, or `CF` and \"Consumidor Final\"",
+        "description" : "The DTE's receiver as issued: the customer's NIT or CUI and legal name, or `CF` and \"Consumidor Final\"; `idKind` says which (T-AR, BR-CLI-002)",
         "properties" : {
+          "idKind" : {
+            "enum" : [ "NIT", "CUI", "CF" ],
+            "type" : "string"
+          },
           "name" : {
             "type" : "string"
           },
@@ -13501,7 +13939,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "name", "nit" ],
+        "required" : [ "idKind", "name", "nit" ],
         "type" : "object"
       },
       "SaleRequest" : {
@@ -13920,10 +14358,16 @@
             "description" : "The internal VTA number",
             "type" : "string"
           },
+          "receiverIdKind" : {
+            "description" : "What receiverNit holds: a NIT, a person's CUI (T-AR, BR-CLI-002) or the consumer final's CF",
+            "enum" : [ "NIT", "CUI", "CF" ],
+            "type" : "string"
+          },
           "receiverName" : {
             "type" : "string"
           },
           "receiverNit" : {
+            "description" : "The receiver's NIT, CUI or `CF`, as the DTE names it",
             "type" : "string"
           },
           "reversal" : {
@@ -13955,7 +14399,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "bookedOn", "cancelled", "dteNumber", "dteSeries", "dteType", "exempt", "exports", "goodsBase", "number", "receiverName", "receiverNit", "reversal", "saleDate", "saleId", "servicesBase", "total", "vat" ],
+        "required" : [ "bookedOn", "cancelled", "dteNumber", "dteSeries", "dteType", "exempt", "exports", "goodsBase", "number", "receiverIdKind", "receiverName", "receiverNit", "reversal", "saleDate", "saleId", "servicesBase", "total", "vat" ],
         "type" : "object"
       },
       "SalesBookSummary" : {
@@ -19432,6 +19876,248 @@
         "tags" : [ "ORG" ]
       }
     },
+    "/api/v1/customer-batches" : {
+      "get" : {
+        "operationId" : "listCustomerBatches",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, with `-` for descending (the default)",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCustomerBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-011: List the roster batches",
+        "tags" : [ "CLI" ]
+      },
+      "post" : {
+        "operationId" : "createCustomerBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch, its members waiting for review",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-010: Load a roster batch",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customer-batches/{id}" : {
+      "get" : {
+        "operationId" : "getCustomerBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch with its members; the ETag is its read token",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-016: See a roster batch and its members",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customer-batches/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveCustomerBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The batch's read token (UC-CLI-016's ETag), quoted",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-017: Approve a roster batch",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customer-batches/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectCustomerBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The batch's read token (UC-CLI-016's ETag), quoted",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BatchRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-018: Reject a roster batch at a step",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customer-batches/{id}/validate" : {
+      "post" : {
+        "operationId" : "validateCustomerBatch",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The batch's read token (UC-CLI-016's ETag), quoted",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-012: Validate a roster batch",
+        "tags" : [ "CLI" ]
+      }
+    },
     "/api/v1/customers" : {
       "get" : {
         "operationId" : "listCustomers",
@@ -19554,6 +20240,88 @@
           }
         },
         "summary" : "UC-CLI-003: Request a new customer",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/cleanup" : {
+      "post" : {
+        "operationId" : "confirmCustomerCleanup",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CleanupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CleanupResponse"
+                }
+              }
+            },
+            "description" : "The customers stopped"
+          }
+        },
+        "summary" : "UC-CLI-014: Confirm a clean-up",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/cleanup-proposal" : {
+      "get" : {
+        "operationId" : "getCustomerCleanupProposal",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code` (the default), `legalName`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCleanupCandidate"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-013: See the clean-up proposal",
         "tags" : [ "CLI" ]
       }
     },
@@ -19706,6 +20474,52 @@
           }
         },
         "summary" : "UC-CLI-006: Approve a customer",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/contracts" : {
+      "put" : {
+        "operationId" : "replaceCustomerContracts",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomerContractsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-015: Replace an institutional customer's contracts",
         "tags" : [ "CLI" ]
       }
     },

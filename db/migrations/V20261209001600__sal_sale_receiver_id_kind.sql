@@ -7,7 +7,7 @@
 -- 13 digits (a leading 0 allowed, as the customer's own check; the accountant confirms it, N-22), and 'CF' only with the kind CF.
 --
 -- The backfill: every sale before this migration names a NIT or CF (a customer could not carry a CUI until
--- V20261209020000__cli_customer_segment, applied with no sale on a CUI in between, since that sale's receiver check refused a CUI
+-- V20261209001500__cli_customer_segment, applied with no sale on a CUI in between, since that sale's receiver check refused a CUI
 -- starting with 0 and a CUI starting otherwise reads as a NIT, which stays its kind here; the two migrations reach main together,
 -- T-AR stage 1 with this one, so no database holds a sale to a CUI customer before this runs). The column is added with the constant
 -- default NIT (no rewrite), the consumer final's sales are set to CF, and the default dropped, so the application names the kind.
