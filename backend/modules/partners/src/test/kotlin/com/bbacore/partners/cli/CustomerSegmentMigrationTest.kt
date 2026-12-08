@@ -9,7 +9,7 @@ import java.sql.SQLException
 import java.util.UUID
 
 /**
- * TC-CLI-003-16: T-AR's migration (`V20261208210100__cli_customer_segment`) types the customers that exist before it in one UPDATE:
+ * TC-CLI-003-16: T-AR's migration (`V20261209020000__cli_customer_segment`) types the customers that exist before it in one UPDATE:
  * the consumer final PUBLICO, an associate SOCIO, every other customer ANTERIOR, whatever its status (one under review included),
  * the version up by one on the rows it changes; then the associate flag is gone and a new row must name its segment. On a scratch
  * database migrated to the version before.
@@ -110,6 +110,6 @@ class CustomerSegmentMigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261208160000"
+        const val BEFORE = "20261209000100"
     }
 }

@@ -10,7 +10,6 @@ import {
   saleOf,
   voidSales
 } from './support/sales';
-import { actOnCustomer, requestCustomer } from './support/customers';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -28,16 +27,9 @@ test.describe('UC-SAL-005 Sales book of a month', () => {
     let voided: string | null = null;
     let person: string | null = null;
     try {
-      // T-AR (BR-CLI-002 as revised): a person identified by a CUI, invoiced with it; the book says so ("CUI" before it).
-      const cui = '0' + String(Date.now()).slice(-12);
-      const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Persona CUI ${Date.now()}`, {
-        nit: cui,
-        idKind: 'CUI',
-        customerType: 'PERSONA',
-        segment: 'PUBLICO'
-      });
-      await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
-      await actOnCustomer(await personPage(browser, USERS.commercial2), customer.id, 'approve');
+      // T-AR (BR-CLI-002 as revised): the seeded employee is a person identified by an invented CUI, invoiced with it; the book says so.
+      const cui = '0123456789999';
+      const customer = await customerByName(seller, 'Jorge Castillo Ejemplo');
       const toPerson = await issueSale(seller, {
         customerId: customer.id,
         condition: 'CONTADO',

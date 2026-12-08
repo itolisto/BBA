@@ -150,6 +150,8 @@ test.describe('UC-CLI-003..009 Request, change and approve customers', () => {
     // An employee who is not an associate buys on cash only: the credit select is held on "De contado".
     await dialog.getByRole('combobox', { name: 'Segmento' }).click();
     await page.getByRole('option', { name: 'Empleado no asociado' }).click();
+    // The panel closes before the select opens again, so the next option is not the closing panel's.
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(dialog.locator('[data-field="creditEnabled"]')).toContainText('De contado');
     await expect(dialog.getByText('Un empleado no asociado o el público general compra solo de contado.')).toBeVisible();
     // An associate needs its employee code.

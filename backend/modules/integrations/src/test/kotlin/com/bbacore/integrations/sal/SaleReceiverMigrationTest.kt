@@ -8,7 +8,7 @@ import java.sql.SQLException
 import java.util.UUID
 
 /**
- * TC-SAL-003-54: T-AR's migration `V20261208220000__sal_sale_receiver_id_kind` gives the sales issued before it their receiver's
+ * TC-SAL-003-54: T-AR's migration `V20261209020100__sal_sale_receiver_id_kind` gives the sales issued before it their receiver's
  * kind: `CF` for the consumer final's, `NIT` for every other; it restores FORCE and the two triggers it disables; and the restated
  * `sale_receiver_nit_ck` pairs each kind with its shape. On a scratch database migrated to the version before.
  */
@@ -112,6 +112,6 @@ class SaleReceiverMigrationTest {
 
     private companion object {
         /** The migration before T-AR's receiver kind: T-AR's customer segments. */
-        const val BEFORE = "20261208210100"
+        const val BEFORE = "20261209020000"
     }
 }
