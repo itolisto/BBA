@@ -8,6 +8,7 @@ PostgreSQL schema, migrations and seeds for BBA CORE. Rules: `CLAUDE.md`.
 | `migrations/` | Flyway SQL migrations, forward-only (ADR-0007) |
 | `seeds/` | Demo data for local and test databases. Never production |
 | `COUNTERS.md` | Register of stored counters |
+| `VERSION` | The database's release number, the same as the web's (`web/package.json`) and the backend's (`backend/build.gradle.kts`); raised with them. The schema itself is identified by the latest applied migration in Flyway's history (at 0.200.0: `V20261209002800`) |
 
 ## Local database
 
