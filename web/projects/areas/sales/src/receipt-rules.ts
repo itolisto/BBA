@@ -270,13 +270,21 @@ export function applicationPath(path: string): { line: number | null; field: str
 
 // ---- UC-SAL-006: the receivables aged by customer -----------------------------------------------------------------------------
 
-/** The buckets of BR-SAL-021, in the order of the tiles and the columns. */
-export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
+/** The buckets of BR-SAL-021 (six since T-AR), in the order of the tiles and the columns. */
+export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'due91To120', 'dueOver120'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 export type ReceivablesTotals = ReceivablesResponse['totals'];
 
 /** The chart "Antigüedad": the ordinal steps from the newest bucket to the oldest (foundations.md, "Chart colours"). */
-export const AGING_COLORS: readonly ChartColor[] = ['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5'];
+/** Six buckets on the five steps the design system has (T-AR): the two past 90 days share the darkest. */
+export const AGING_COLORS: readonly ChartColor[] = [
+  'chart-seq-1',
+  'chart-seq-2',
+  'chart-seq-3',
+  'chart-seq-4',
+  'chart-seq-5',
+  'chart-seq-5'
+];
 
 /**
  * UC-SAL-006 "Antigüedad" (slice 11b): one column per bucket in the tiles' order from the answer's `totals` (every row, not the page's),
@@ -286,8 +294,12 @@ export function agingSeries(totals: ReceivablesTotals, label: string): ColumnCha
   return [{ key: 'balance', label, kind: 'column', color: AGING_COLORS, values: BUCKETS.map((bucket) => totals[bucket]) }];
 }
 
-/** UC-SAL-006 step 5: 61–90 in the warning tone and +90 in the error tone; the others plain. */
-export const BUCKET_TONE: Readonly<Partial<Record<Bucket, 'warning' | 'danger'>>> = { due61To90: 'warning', dueOver90: 'danger' };
+/** UC-SAL-006 step 5: 61–90 in the warning tone and past 90 days (91–120, +120) in the error tone; the others plain. */
+export const BUCKET_TONE: Readonly<Partial<Record<Bucket, 'warning' | 'danger'>>> = {
+  due61To90: 'warning',
+  due91To120: 'danger',
+  dueOver120: 'danger'
+};
 
 /** UC-SAL-006: the sortable fields; balance descending by default. */
 export const RECEIVABLE_SORTS = ['-total', 'total', 'name', '-name'] as const;

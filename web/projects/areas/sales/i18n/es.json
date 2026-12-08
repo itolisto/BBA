@@ -435,7 +435,8 @@
         "due1To30": "1–30 días",
         "due31To60": "31–60 días",
         "due61To90": "61–90 días",
-        "dueOver90": "Más de 90 días"
+        "due91To120": "91–120 días",
+        "dueOver120": "Más de 120 días"
       },
       "chart": "Antigüedad",
       "chartOf": "Antigüedad de {{customer}}",
@@ -446,7 +447,8 @@
         "due1To30": "1–30",
         "due31To60": "31–60",
         "due61To90": "61–90",
-        "dueOver90": "+90"
+        "due91To120": "91–120",
+        "dueOver120": "+120"
       },
       "nit": "NIT",
       "invoices": "Facturas",

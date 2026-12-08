@@ -787,9 +787,9 @@ def summary(admin, made, today):
     payables = admin.get("/payables")
     print("payables totals:", json.dumps(payables["totals"]))
     for row in payables["items"]:
-        print("  %-45s %s current %s, 1-30 %s, 31-60 %s, 61-90 %s, over 90 %s" % (
+        print("  %-45s %s current %s, 1-30 %s, 31-60 %s, 61-90 %s, 91-120 %s, over 120 %s" % (
             row["supplier"]["legalName"], q(row["total"]), q(row["current"]), q(row["due1To30"]), q(row["due31To60"]),
-            q(row["due61To90"]), q(row["dueOver90"])))
+            q(row["due61To90"]), q(row["due91To120"]), q(row["dueOver120"])))
     # Slice 19a: the asset book at today, its ledger side and difference per class (UC-AST-010).
     book = admin.get("/fixed-assets/book?date=%s" % today.isoformat())
     print("asset book:", json.dumps(book)[:900])

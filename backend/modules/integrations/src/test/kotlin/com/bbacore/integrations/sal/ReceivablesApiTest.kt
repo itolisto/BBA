@@ -49,25 +49,28 @@ class ReceivablesApiTest : SaleTestBase() {
 
     @Test
     fun `TC-SAL-006-02 buckets at their limits`() {
-        val c = company(years = (today(clock).minusDays(125).year..today(clock).year).toList())
+        val c = company(years = (today(clock).minusDays(155).year..today(clock).year).toList())
         val customer = c.customer(days = 30)
         val today = c.today()
-        // Due on asOf and 1, 30, 31, 60, 61, 90, 91 days before it (each sold 30 days before its due date); one due after asOf.
-        val days = listOf(0, 1, 30, 31, 60, 61, 90, 91)
+        // Due on asOf and 1, 30, 31, 60, 61, 90, 91, 120, 121 days before it (each sold 30 days before its due date); one due after
+        // asOf. T-AR (BR-SAL-021 as revised): six buckets, 91-120 and over 120.
+        val days = listOf(0, 1, 30, 31, 60, 61, 90, 91, 120, 121)
         days.forEachIndexed { index, k ->
             at(today.minusDays(k + 30L))
             sold(c, 1_000L * (index + 1), customer)
         }
         clock.reset()
-        sold(c, 9_000, customer)
+        sold(c, 11_000, customer)
         val row = desk(c).treasurer.get(RECEIVABLES, "asOf" to today.toString()).read<Map<String, Any?>>("$.items[0]")
-        assertEquals(1_000L + 9_000, row["current"].long(), "due on asOf, and the one due after it")
+        assertEquals(1_000L + 11_000, row["current"].long(), "due on asOf, and the one due after it")
         assertEquals(2_000L + 3_000, row["due1To30"].long())
         assertEquals(4_000L + 5_000, row["due31To60"].long())
         assertEquals(6_000L + 7_000, row["due61To90"].long())
-        assertEquals(8_000L, row["dueOver90"].long())
-        assertEquals((1..9).sumOf { it * 1_000L }, row["total"].long())
-        assertEquals(9L, row["saleCount"].long())
+        assertEquals(8_000L + 9_000, row["due91To120"].long())
+        assertEquals(10_000L, row["dueOver120"].long())
+        assertEquals(null, row["dueOver90"], "the bucket of five is gone")
+        assertEquals((1..11).sumOf { it * 1_000L }, row["total"].long())
+        assertEquals(11L, row["saleCount"].long())
     }
 
     @Test

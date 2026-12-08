@@ -49,7 +49,7 @@ internal class PayablesService(
             jdbc
                 .sql(
                     "$aggregate SELECT s.id, s.code, s.legal_name, s.nit, s.status, a.invoice_count, a.total, a.current_, a.d30, a.d60, " +
-                        "a.d90, a.over90 FROM agg a JOIN supplier s ON s.tenant_id = :tenant AND s.id = a.supplier_id " +
+                        "a.d90, a.d120, a.over120 FROM agg a JOIN supplier s ON s.tenant_id = :tenant AND s.id = a.supplier_id " +
                         "ORDER BY $order LIMIT :limit OFFSET :offset",
                 ).params(params)
                 .query { rs, _ -> item(rs) }
@@ -75,7 +75,8 @@ internal class PayablesService(
             .sql(
                 "${aggregate(supplierId)} SELECT count(*) AS suppliers, coalesce(sum(a.invoice_count), 0) AS invoice_count, " +
                     "coalesce(sum(a.total), 0) AS total, coalesce(sum(a.current_), 0) AS current_, coalesce(sum(a.d30), 0) AS d30, " +
-                    "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, coalesce(sum(a.over90), 0) AS over90 FROM agg a",
+                    "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, " +
+                    "coalesce(sum(a.d120), 0) AS d120, coalesce(sum(a.over120), 0) AS over120 FROM agg a",
             ).params(mapOf("tenant" to TenantContext.require(), "asOf" to asOf, "supplier" to supplierId))
             .query { rs, _ ->
                 rs.getLong("suppliers") to
@@ -86,7 +87,8 @@ internal class PayablesService(
                         due1To30 = rs.getLong("d30"),
                         due31To60 = rs.getLong("d60"),
                         due61To90 = rs.getLong("d90"),
-                        dueOver90 = rs.getLong("over90"),
+                        due91To120 = rs.getLong("d120"),
+                        dueOver120 = rs.getLong("over120"),
                     )
             }.single()
 
@@ -145,7 +147,8 @@ internal class PayablesService(
             due1To30 = rs.getLong("d30"),
             due31To60 = rs.getLong("d60"),
             due61To90 = rs.getLong("d90"),
-            dueOver90 = rs.getLong("over90"),
+            due91To120 = rs.getLong("d120"),
+            dueOver120 = rs.getLong("over120"),
         )
 
     private companion object {
@@ -182,7 +185,8 @@ internal class PayablesService(
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 1 AND 30), 0) AS d30, " +
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 31 AND 60), 0) AS d60, " +
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
-                "coalesce(sum(balance) FILTER (WHERE days > 90), 0) AS over90 " +
+                "coalesce(sum(balance) FILTER (WHERE days BETWEEN 91 AND 120), 0) AS d120, " +
+                "coalesce(sum(balance) FILTER (WHERE days > 120), 0) AS over120 " +
                 "FROM open GROUP BY supplier_id HAVING sum(balance) > 0" +
                 ") "
     }

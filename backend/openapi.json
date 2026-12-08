@@ -9139,7 +9139,11 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "dueOver90" : {
+          "due91To120" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver120" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -9152,7 +9156,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "current", "due1To30", "due31To60", "due61To90", "dueOver90", "invoiceCount", "total" ],
+        "required" : [ "current", "due1To30", "due31To60", "due61To90", "due91To120", "dueOver120", "invoiceCount", "total" ],
         "type" : "object"
       },
       "PayablesItem" : {
@@ -9174,7 +9178,11 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "dueOver90" : {
+          "due91To120" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver120" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -9190,7 +9198,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "current", "due1To30", "due31To60", "due61To90", "dueOver90", "invoiceCount", "supplier", "total" ],
+        "required" : [ "current", "due1To30", "due31To60", "due61To90", "due91To120", "dueOver120", "invoiceCount", "supplier", "total" ],
         "type" : "object"
       },
       "PayablesResponse" : {
@@ -12386,7 +12394,11 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "dueOver90" : {
+          "due91To120" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver120" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -12399,7 +12411,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "current", "due1To30", "due31To60", "due61To90", "dueOver90", "saleCount", "total" ],
+        "required" : [ "current", "due1To30", "due31To60", "due61To90", "due91To120", "dueOver120", "saleCount", "total" ],
         "type" : "object"
       },
       "ReceivablesCustomerRef" : {
@@ -12447,7 +12459,11 @@
             "format" : "int64",
             "type" : "integer"
           },
-          "dueOver90" : {
+          "due91To120" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueOver120" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -12461,7 +12477,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "current", "customer", "due1To30", "due31To60", "due61To90", "dueOver90", "saleCount", "total" ],
+        "required" : [ "current", "customer", "due1To30", "due31To60", "due61To90", "due91To120", "dueOver120", "saleCount", "total" ],
         "type" : "object"
       },
       "ReceivablesResponse" : {

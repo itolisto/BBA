@@ -54,7 +54,7 @@ const PRINT_MAX_ROWS = 5000;
 /**
  * "Cuentas por cobrar" (UC-SAL-006): what each customer owes at a date (today by default, never after it) and how overdue it is from
  * each sale's due date (BR-SAL-021): the tiles of the totals by bucket, then one row per customer with an open balance (Cliente with
- * its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90 in the warning tone, +90 in the error tone) and the totals row over
+ * its code, NIT, Facturas, Saldo, Corriente, 1–30, 31–60, 61–90 in the warning tone, 91–120 and +120 in the error tone) and the totals row over
  * every row; balance descending by default and sortable by balance or name; the date, the customer, the sort and the page in the URL
  * (`?fecha=&cliente=&orden=&pagina=`). The customer's name opens its open sales (UC-SAL-001 with the customer and "Con saldo"), and
  * "Ficha" its page for who holds `customer.read`; "Cobrar" for who holds `receipt.create` opens "Registrar cobro" with the customer
@@ -465,7 +465,7 @@ export class ReceivablesPage implements OnInit {
     return formatDate(iso);
   }
 
-  /** 61–90 in the warning tone and +90 in the error tone (UC-SAL-006 step 5), only when there is something in them. */
+  /** 61–90 in the warning tone and 91–120 and +120 in the error tone (UC-SAL-006 step 5), only when there is something in them. */
   protected tone(bucket: Bucket, cents: number): 'warning' | 'danger' | null {
     return cents > 0 ? (BUCKET_TONE[bucket] ?? null) : null;
   }

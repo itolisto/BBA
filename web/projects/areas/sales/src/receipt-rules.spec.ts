@@ -255,16 +255,25 @@ describe("a cheque's return and its void (UC-SAL-011, UC-SAL-012)", () => {
 });
 
 describe('agingSeries (UC-SAL-006, the chart "Antigüedad")', () => {
-  it('draws the five buckets of the totals in order, one ordinal step each', () => {
+  it('draws the six buckets of the totals in order, one ordinal step each (the two past 90 days share the last)', () => {
     const [series, ...others] = agingSeries(
-      { total: 1060000, saleCount: 4, current: 500000, due1To30: 0, due31To60: 250000, due61To90: 10000, dueOver90: 300000 },
+      {
+        total: 1060000,
+        saleCount: 4,
+        current: 500000,
+        due1To30: 0,
+        due31To60: 250000,
+        due61To90: 10000,
+        due91To120: 100000,
+        dueOver120: 200000
+      },
       'Saldo'
     );
     expect(others).toEqual([]);
     expect(series.label).toBe('Saldo');
     expect(series.kind).toBe('column');
-    expect(series.values).toEqual([500000, 0, 250000, 10000, 300000]);
-    expect(series.color).toEqual(['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5']);
+    expect(series.values).toEqual([500000, 0, 250000, 10000, 100000, 200000]);
+    expect(series.color).toEqual(['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5', 'chart-seq-5']);
     expect(series.color).toBe(AGING_COLORS);
   });
 });

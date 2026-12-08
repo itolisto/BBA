@@ -54,7 +54,21 @@ internal class ReceivablesService(
         customerId: UUID?,
         session: CurrentSession,
     ): Csv {
-        val csv = Csv().row("Código", "Cliente", "NIT", "Estado", "Facturas", "Saldo", "Corriente", "1–30", "31–60", "61–90", "Más de 90")
+        val csv =
+            Csv().row(
+                "Código",
+                "Cliente",
+                "NIT",
+                "Estado",
+                "Facturas",
+                "Saldo",
+                "Corriente",
+                "1–30",
+                "31–60",
+                "61–90",
+                "91–120",
+                "Más de 120",
+            )
         items(asOf, customerId, sort, limit = null, offset = 0).forEach {
             csv.row(
                 it.customer.code,
@@ -67,7 +81,8 @@ internal class ReceivablesService(
                 Csv.money(it.due1To30),
                 Csv.money(it.due31To60),
                 Csv.money(it.due61To90),
-                Csv.money(it.dueOver90),
+                Csv.money(it.due91To120),
+                Csv.money(it.dueOver120),
             )
         }
         totals(asOf, customerId).second.let {
@@ -82,7 +97,8 @@ internal class ReceivablesService(
                 Csv.money(it.due1To30),
                 Csv.money(it.due31To60),
                 Csv.money(it.due61To90),
-                Csv.money(it.dueOver90),
+                Csv.money(it.due91To120),
+                Csv.money(it.dueOver120),
             )
         }
         audit.write(
@@ -122,7 +138,7 @@ internal class ReceivablesService(
         return jdbc
             .sql(
                 "${aggregate(customerId)} SELECT c.id, c.code, c.legal_name, c.nit, c.status, a.sale_count, a.total, a.current_, " +
-                    "a.d30, a.d60, a.d90, a.over90 FROM agg a JOIN customer c ON c.tenant_id = :tenant AND c.id = a.customer_id " +
+                    "a.d30, a.d60, a.d90, a.d120, a.over120 FROM agg a JOIN customer c ON c.tenant_id = :tenant AND c.id = a.customer_id " +
                     "ORDER BY $order" + if (limit != null) " LIMIT :limit OFFSET :offset" else "",
             ).params(params(asOf, customerId) + mapOf("limit" to limit, "offset" to offset))
             .query { rs, _ -> item(rs) }
@@ -141,7 +157,8 @@ internal class ReceivablesService(
             .sql(
                 "${aggregate(customerId)} SELECT count(*) AS customers, coalesce(sum(a.sale_count), 0) AS sale_count, " +
                     "coalesce(sum(a.total), 0) AS total, coalesce(sum(a.current_), 0) AS current_, coalesce(sum(a.d30), 0) AS d30, " +
-                    "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, coalesce(sum(a.over90), 0) AS over90 FROM agg a",
+                    "coalesce(sum(a.d60), 0) AS d60, coalesce(sum(a.d90), 0) AS d90, " +
+                    "coalesce(sum(a.d120), 0) AS d120, coalesce(sum(a.over120), 0) AS over120 FROM agg a",
             ).params(params(asOf, customerId))
             .query { rs, _ ->
                 rs.getLong("customers") to
@@ -152,7 +169,8 @@ internal class ReceivablesService(
                         due1To30 = rs.getLong("d30"),
                         due31To60 = rs.getLong("d60"),
                         due61To90 = rs.getLong("d90"),
-                        dueOver90 = rs.getLong("over90"),
+                        due91To120 = rs.getLong("d120"),
+                        dueOver120 = rs.getLong("over120"),
                     )
             }.single()
 
@@ -209,7 +227,8 @@ internal class ReceivablesService(
             due1To30 = rs.getLong("d30"),
             due31To60 = rs.getLong("d60"),
             due61To90 = rs.getLong("d90"),
-            dueOver90 = rs.getLong("over90"),
+            due91To120 = rs.getLong("d120"),
+            dueOver120 = rs.getLong("over120"),
         )
 
     companion object {
@@ -252,7 +271,8 @@ internal class ReceivablesService(
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 1 AND 30), 0) AS d30, " +
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 31 AND 60), 0) AS d60, " +
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
-                "coalesce(sum(balance) FILTER (WHERE days > 90), 0) AS over90 " +
+                "coalesce(sum(balance) FILTER (WHERE days BETWEEN 91 AND 120), 0) AS d120, " +
+                "coalesce(sum(balance) FILTER (WHERE days > 120), 0) AS over120 " +
                 "FROM open GROUP BY customer_id HAVING sum(balance) > 0" +
                 ") "
     }

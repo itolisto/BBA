@@ -233,7 +233,8 @@ class SupplierInvoiceReadApiTest : AbstractApiTest() {
         val c = company()
         val s = c.supplier(creditDays = 0)
         val asOf = c.today()
-        val days = listOf(0L, 1, 30, 31, 60, 61, 90, 91)
+        // T-AR (BR-PAY-007 as revised): six buckets, 91-120 and over 120.
+        val days = listOf(0L, 1, 30, 31, 60, 61, 90, 91, 120, 121)
         days.forEach { c.recorded(c.body(listOf(c.expense(1000 + it)), supplier = s, date = asOf.minusDays(it))) }
         val zero = c.supplier(creditDays = 0)
         c.recorded(c.body(listOf(c.expense(5000)), supplier = zero))
@@ -244,9 +245,11 @@ class SupplierInvoiceReadApiTest : AbstractApiTest() {
         assertEquals(1001L + 1030, row["due1To30"].long())
         assertEquals(1031L + 1060, row["due31To60"].long())
         assertEquals(1061L + 1090, row["due61To90"].long())
-        assertEquals(1091L, row["dueOver90"].long())
+        assertEquals(1091L + 1120, row["due91To120"].long())
+        assertEquals(1121L, row["dueOver120"].long())
+        assertEquals(null, row["dueOver90"], "the bucket of five is gone")
         assertEquals(days.sumOf { 1000 + it }, row["total"].long())
-        assertEquals(8L, row["invoiceCount"].long())
+        assertEquals(10L, row["invoiceCount"].long())
         val other = answer.read<List<Map<String, Any?>>>("$.items").single { it["supplier"].toString().contains(zero.toString()) }
         assertEquals(5000L, other["current"].long())
     }

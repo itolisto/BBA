@@ -315,7 +315,8 @@ internal data class ReceivablesItem(
     val due1To30: Long,
     val due31To60: Long,
     val due61To90: Long,
-    val dueOver90: Long,
+    val due91To120: Long,
+    val dueOver120: Long,
 )
 
 @Schema(description = "The same sums over every row, not only the page")
@@ -326,7 +327,8 @@ internal data class ReceivablesAmounts(
     val due1To30: Long,
     val due31To60: Long,
     val due61To90: Long,
-    val dueOver90: Long,
+    val due91To120: Long,
+    val dueOver120: Long,
 )
 
 internal data class ReceivablesResponse(

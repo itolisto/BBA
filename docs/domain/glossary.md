@@ -174,7 +174,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Fecha del pago | `paymentDate` | The payment's date: its entry's date and the year of its number (BR-PAY-006) |
 | Beneficiario (del pago) / datos bancarios del beneficiario | `payee` | The supplier's beneficiary (or legal name) and bank details as they are now, shown to the approver of a pending payment; not stored with it, only its fingerprint (`payee_fingerprint`, BR-PAY-020), which the approval compares |
 | Cuentas por pagar / por cobrar | `accountsPayable` (the API resource `payables`, UC-PAY-005) / `accountsReceivable` (the API resource `receivables`, UC-SAL-006) | Cartera = receivables portfolio |
-| Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `dueOver90` | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005); from increment 7b-2 also the receivables of each customer, from each sale's due date (the API resource `receivables`, BR-SAL-021, UC-SAL-006) |
+| Antigüedad de saldos | `aging`; buckets `current`, `due1To30`, `due31To60`, `due61To90`, `due91To120`, `dueOver120` (six since T-AR; `dueOver90` until then) | The payables of each supplier split by days past due at a date `asOf` (BR-PAY-007, UC-PAY-005); from increment 7b-2 also the receivables of each customer, from each sale's due date (the API resource `receivables`, BR-SAL-021, UC-SAL-006) |
 | Retención ISR | `isrWithholding` | |
 | Nota de crédito / débito | `creditNote` / `debitNote` | |
 | Facturación masiva | `batchBilling` | |

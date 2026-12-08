@@ -64,12 +64,12 @@ export async function tableView(chart: Locator): Promise<{ rows: string[][]; tot
 }
 
 /** The aging buckets of BR-SAL-021 and BR-PAY-007 in the tiles' order, with the tiles' labels. */
-export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
-const BUCKET_LABELS = ['Corriente', '1–30 días', '31–60 días', '61–90 días', 'Más de 90 días'];
+export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'due91To120', 'dueOver120'] as const;
+const BUCKET_LABELS = ['Corriente', '1–30 días', '31–60 días', '61–90 días', '91–120 días', 'Más de 120 días'];
 export type AgingTotals = Record<(typeof BUCKETS)[number] | 'total', number>;
 
 /**
- * The chart "Antigüedad" of an aging (TC-SAL-006-10, TC-PAY-005-08) against the answer's `totals`: five columns in the buckets'
+ * The chart "Antigüedad" of an aging (TC-SAL-006-10, TC-PAY-005-08) against the answer's `totals`: six columns in the buckets'
  * order, each focused column's tooltip with its bucket and amount, the table view's amounts equal to the tiles and its "Total" to
  * the total tile.
  */

@@ -338,7 +338,8 @@ internal data class PayablesAmounts(
     val due1To30: Long,
     val due31To60: Long,
     val due61To90: Long,
-    val dueOver90: Long,
+    val due91To120: Long,
+    val dueOver120: Long,
 )
 
 @Schema(description = "One supplier's payables at `asOf`")
@@ -350,7 +351,8 @@ internal data class PayablesItem(
     val due1To30: Long,
     val due31To60: Long,
     val due61To90: Long,
-    val dueOver90: Long,
+    val due91To120: Long,
+    val dueOver120: Long,
 )
 
 @Schema(description = "The payables aged by supplier (UC-PAY-005)")

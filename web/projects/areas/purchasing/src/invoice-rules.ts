@@ -145,13 +145,21 @@ export function payablesQuery(url: PayablesUrl, today: string, size: number): Pa
   };
 }
 
-/** The buckets of BR-PAY-007, in the order of the tiles and the columns. */
-export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'dueOver90'] as const;
+/** The buckets of BR-PAY-007 (six since T-AR), in the order of the tiles and the columns. */
+export const BUCKETS = ['current', 'due1To30', 'due31To60', 'due61To90', 'due91To120', 'dueOver120'] as const;
 export type Bucket = (typeof BUCKETS)[number];
 export type PayablesTotals = PayablesResponse['totals'];
 
 /** The chart "Antigüedad": the ordinal steps from the newest bucket to the oldest (foundations.md, "Chart colours"). */
-export const AGING_COLORS: readonly ChartColor[] = ['chart-seq-1', 'chart-seq-2', 'chart-seq-3', 'chart-seq-4', 'chart-seq-5'];
+/** Six buckets on the five steps the design system has (T-AR): the two past 90 days share the darkest. */
+export const AGING_COLORS: readonly ChartColor[] = [
+  'chart-seq-1',
+  'chart-seq-2',
+  'chart-seq-3',
+  'chart-seq-4',
+  'chart-seq-5',
+  'chart-seq-5'
+];
 
 /**
  * UC-PAY-005 "Antigüedad" (slice 11b): one column per bucket in the tiles' order from the answer's `totals` (every row, not the page's),
