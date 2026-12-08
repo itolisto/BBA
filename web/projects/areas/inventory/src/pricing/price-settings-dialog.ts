@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { InvApi, type PriceSettingsResponse } from '@bba/api';
+import type { PriceSettingsResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, FieldComponent, type KeyValueItem, KeyValueComponent, formatInstant } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';

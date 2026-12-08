@@ -3,16 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import {
-  type BranchPriceResponse,
-  type BranchRef,
-  DimApi,
-  InvApi,
-  type PriceSettingsResponse,
-  type ProductResponse,
-  type SalePriceItem,
-  type SalePriceListResponse
+import type {
+  BranchPriceResponse,
+  BranchRef,
+  PriceSettingsResponse,
+  ProductResponse,
+  SalePriceItem,
+  SalePriceListResponse
 } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
+import { InvApi } from '@bba/api/inv';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

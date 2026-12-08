@@ -11,7 +11,8 @@ import {
 } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { InvApi, type PricedProduct, type ProductResponse } from '@bba/api';
+import type { PricedProduct, ProductResponse } from '@bba/api';
+import { InvApi } from '@bba/api/inv';
 import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import { ButtonComponent, ErrorStateComponent, FieldComponent, MoneyInputComponent, SpinnerComponent } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

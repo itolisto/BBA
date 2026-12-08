@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { DimApi, SalApi, type SalePriceChangeView } from '@bba/api';
+import type { SalePriceChangeView } from '@bba/api';
+import { DimApi } from '@bba/api/dim';
+import { SalApi } from '@bba/api/sal';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
 import {
   type ComboOption,
