@@ -472,7 +472,13 @@ internal class BudgetService(
         row.basedOnId?.let { basedOn -> checkClosedMonths(row.year, basedOn, lines(id).map { it.account.id to it.amounts }) } // E4
         approvals.approve(checkNotNull(row.currentRoundId), session.userId) // E1
         lockYear(row.year)
+        // BR-REP-018 again with the year's periods held FOR SHARE (db-reviewer, stage 4 W1): a close committed since the check above
+        // is seen here, and one not yet started waits for this approval, so no month closes between the check and the commit.
+        row.basedOnId?.let { basedOn ->
+            checkClosedMonths(row.year, basedOn, lines(id).map { it.account.id to it.amounts }, lockPeriods = true)
+        } // E4
         val tenant = TenantContext.require()
+        // At most one row: budget_version_in_force_uq (tenant_id, fiscal_year) WHERE status = 'APROBADA'.
         val replaced =
             jdbc
                 .sql(
@@ -483,6 +489,8 @@ internal class BudgetService(
                 .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getInt("number"), rs.getLong("version")) }
                 .optional()
                 .orElse(null)
+        // The version in force is always the one this version copied, and a first version of a year finds none (BR-REP-015).
+        check(replaced?.first == row.basedOnId) { "the version in force is not the one this version copied" }
         val now = clock.instant().toSqlTimestamp()
         replaced?.let { (oldId, _, oldVersion) ->
             val superseded =
@@ -613,8 +621,9 @@ internal class BudgetService(
         year: Int,
         basedOn: UUID,
         sent: List<Pair<UUID, BudgetAmounts>>,
+        lockPeriods: Boolean = false,
     ) {
-        val closed = closedMonths(year)
+        val closed = closedMonths(year, lockPeriods)
         if (closed.isEmpty()) return
         val inForce = lines(basedOn)
         val byAccount = inForce.associate { it.account.id to it.amounts }
@@ -765,14 +774,24 @@ internal class BudgetService(
             .optional()
             .orElse(null)
 
-    /** The months of [year] whose period is closed (`accounting_period_tenant_month_uq`). */
-    private fun closedMonths(year: Int): List<Int> =
+    /**
+     * The months of [year] whose period is closed (`accounting_period_tenant_month_uq`). With [lock], every period of the year is read
+     * `FOR SHARE`, the open ones too, so a close of any of them waits for the caller's commit (UC-REP-015, BR-REP-018).
+     */
+    private fun closedMonths(
+        year: Int,
+        lock: Boolean = false,
+    ): List<Int> =
         jdbc
-            .sql("SELECT month FROM accounting_period WHERE tenant_id = :tenant AND year = :year AND status = 'CLOSED' ORDER BY month")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT month, status FROM accounting_period WHERE tenant_id = :tenant AND year = :year ORDER BY month" +
+                    if (lock) " FOR SHARE" else "",
+            ).param("tenant", TenantContext.require())
             .param("year", year)
-            .query { rs, _ -> rs.getInt("month") }
+            .query { rs, _ -> rs.getInt("month") to rs.getString("status") }
             .list()
+            .filter { it.second == "CLOSED" }
+            .map { it.first }
 
     /** One account's line in a version, by the primary key; null when the version does not carry it. */
     private fun lineOf(
