@@ -1,6 +1,7 @@
 package com.bbacore.integrations.sal
 
 import com.bbacore.integrations.api.SimulatedMode
+import com.bbacore.platform.api.time.BusinessDate
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -209,6 +210,9 @@ class SaleReadApiTest : SaleTestBase() {
 
     @Test
     fun `TC-SAL-002-03 a rejected and a voided sale`() {
+        // Midday: the worker runs 61 minutes ahead and dates the rejected sale's stock return then, so near midnight it would fall on
+        // tomorrow and today's second sale of the product would be refused (INV_MOVEMENT_BEFORE_LAST).
+        clock.setTo(today(clock).atTime(12, 0).atZone(BusinessDate.ZONE).toInstant())
         val c = company()
         // Rejected by the worker, so no person voided it (`voidedBy` null).
         mode(SimulatedMode.UNREACHABLE)
