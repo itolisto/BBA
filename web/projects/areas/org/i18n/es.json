@@ -27,6 +27,7 @@
         "EG": "Partida de egresos",
         "GAS": "Gasto",
         "IN": "Partida de ingresos",
+        "INI": "Carga inicial de inventario",
         "NCV": "Nota de crédito de venta",
         "NDV": "Nota de débito de venta",
         "OC": "Orden de compra",
