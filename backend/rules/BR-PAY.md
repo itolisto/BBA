@@ -217,8 +217,8 @@
 | Source | User decisions D4, c-34 b and c-62 b; the 12c list approved by the user 2026-12-07 (one decision, the recorder barred, the fingerprint after BR-PAY-020's precedent) |
 | Status | Draft |
 | Enforced by | UC-REP-004 (`SUPPLIER_INVOICE_AUTHORIZATION` never counts an invoice for its recorder; TC-REP-004-09), UC-PAY-012 (E3..E8; TC-PAY-012-01..06), UC-PAY-013 (E3, E4, E6; TC-PAY-013-01..03); the engine's bar of the round's submitter (BR-APR-002); database: the invoice's guard (to CONTABILIZADA from PENDIENTE_AUTORIZACION only with its round APPROVED by the person who posts it, never its recorder; to DIFERENCIA_RECHAZADA only with its round REJECTED by another than its recorder) and the line guard (the excess written once while the invoice waits) (`V20261207234400__pay_waiting_invoice`; TC-PAY-003-43); slice 12c stage 3; slice 12c stage 4, backend: UC-PAY-014 (the comparison again of a rejected invoice: it posts as a recorded one, or waits in a new round) |
-| Related / Conflicts | BR-PAY-021, BR-PUR-009, BR-APR-002, BR-PAY-020 (the fingerprint's precedent), BR-PAY-003, BR-PAY-012, BR-INV-011, BR-PUR-004 (the excess) |
-| Last reviewed | 2026-12-07 |
+| Related / Conflicts | BR-PAY-021, BR-PUR-009, BR-APR-002, BR-PAY-020 (the fingerprint's precedent), BR-PAY-003, BR-PAY-012, BR-INV-011, BR-PUR-004 (the excess), BR-SUP-002 (a rejected invoice keeps its supplier from stopping until it is compared again or discarded, user decision 2026-12-08) |
+| Last reviewed | 2026-12-08 (BR-SUP-002 linked) |
 
 ### BR-PAY-023: Comparing again and discarding a waiting invoice
 | Field | Value |

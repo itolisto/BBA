@@ -183,7 +183,7 @@
       "SUP_DOCUMENT_LIMIT": "El proveedor ya tiene {{max}} documentos vigentes. Retire uno antes de agregar otro.",
       "SUP_DOCUMENT_STATUS_INVALID": "El documento ya fue retirado.",
       "SUP_HAS_BALANCE": "El proveedor tiene un saldo de Q {{balance}} en cuentas por pagar: no se puede inactivar ni bloquear mientras lo tenga.",
-      "SUP_HAS_OPEN_ORDERS": "El proveedor tiene {{orders}} órdenes de compra abiertas y {{waitingInvoices}} facturas por autorizar: no se puede inactivar ni bloquear mientras las tenga.",
+      "SUP_HAS_OPEN_ORDERS": "El proveedor tiene {{orders}} órdenes de compra abiertas y {{waitingInvoices}} facturas por autorizar o con diferencia rechazada: no se puede inactivar ni bloquear mientras las tenga.",
       "SUP_NOT_QUALIFIED": "El proveedor no cumple los requisitos para validarse o aprobarse: faltan requisitos de documentación, perfil fiscal, verificación bancaria o cuenta contable.",
       "SUP_STATUS_INVALID": "La acción no está permitida en el estado actual del proveedor.",
       "SUP_THIRD_PARTY_DPI_DUPLICATE": "Ya existe un tercero con ese DPI ({{number}}). Revise el maestro antes de solicitar otro.",

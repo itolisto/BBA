@@ -36,8 +36,9 @@ interface SupplierHolds {
 
 /**
  * UC-SUP-008 E6: [orders], how many of the supplier's purchase orders are open (in a draft, at review or authorisation, approved
- * with an amount still to invoice, or with a revision pending); [waitingInvoices], how many invoices of its orders wait for the
- * authorisation of their differences (BR-PAY-021).
+ * with an amount still to invoice, or with a revision pending); [waitingInvoices], how many invoices of its orders are neither
+ * posted nor discarded: waiting for the authorisation of their differences (BR-PAY-021) or with their differences rejected
+ * (BR-PAY-022; user decision 2026-12-08).
  */
 data class SupplierOpenWork(
     val orders: Int,

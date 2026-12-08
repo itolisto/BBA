@@ -72,8 +72,9 @@ internal class SupplierInvoiceHolds(
      * UC-SUP-008 E6 (BR-SUP-002, slice T-SUP), read under the supplier's lock: its orders in a draft, at review or at authorisation;
      * approved or partly invoiced with a line still pending (BR-PUR-004 as revised: posted invoices bill less their authorised
      * excess, waiting ones hold; the sums of UC-INT-003's open orders); or with a revision pending (BR-PUR-010); and its invoices
-     * waiting for the authorisation of their differences (BR-PAY-021). Through `purchase_order_supplier_idx` and
-     * `supplier_invoice_supplier_idx`: a supplier's own rows.
+     * neither posted nor discarded: waiting for the authorisation of their differences (BR-PAY-021) or with their differences
+     * rejected (BR-PAY-022), until compared again or discarded (BR-PAY-023; user decision 2026-12-08). Through
+     * `purchase_order_supplier_idx` and `supplier_invoice_supplier_idx`: a supplier's own rows.
      */
     override fun openOrders(supplierId: UUID): SupplierOpenWork =
         jdbc
@@ -88,7 +89,7 @@ internal class SupplierInvoiceHolds(
                     "OR EXISTS (SELECT 1 FROM purchase_order_revision r WHERE r.tenant_id = o.tenant_id AND r.order_id = o.id " +
                     "AND r.status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION')))) AS orders, " +
                     "(SELECT count(*) FROM supplier_invoice i WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier " +
-                    "AND i.status = 'PENDIENTE_AUTORIZACION') AS waiting",
+                    "AND i.status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')) AS waiting",
             ).param("tenant", TenantContext.require())
             .param("supplier", supplierId)
             .query { rs, _ -> SupplierOpenWork(rs.getInt("orders"), rs.getInt("waiting")) }

@@ -75,6 +75,31 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
     private fun PayCompany.invoiceVersion(id: String): Long =
         (query("SELECT version FROM supplier_invoice WHERE id = ?::uuid", id).single()["version"] as Number).toLong()
 
+    /** UC-SUP-008: [supplier] made [status] by the logistics manager, at the version a reader sees. */
+    private fun PayCompany.stop(
+        supplier: UUID,
+        status: String = "INACTIVO",
+    ): ResultActions {
+        val version = signedIn(tenant, "supplier.read").get("/api/v1/suppliers/$supplier").read<Int>("$.version")
+        return logistics.post(
+            "/api/v1/suppliers/$supplier/deactivate",
+            """{"status":"$status","reason":"Revisión"}""",
+            ifMatch(version),
+        )
+    }
+
+    /** UC-SUP-008 E6: both stops of [supplier] refused with these counts. */
+    private fun PayCompany.refusedStop(
+        supplier: UUID,
+        orders: Int,
+        waitingInvoices: Int,
+    ) = listOf("INACTIVO", "BLOQUEADO").forEach {
+        val answer = stop(supplier, it).andExpect(status().isConflict)
+        assertEquals("SUP_HAS_OPEN_ORDERS", answer.read<String>("$.code"), "$supplier $it")
+        assertEquals(orders, answer.read<Int>("$.params.orders"), "$supplier $it")
+        assertEquals(waitingInvoices, answer.read<Int>("$.params.waitingInvoices"), "$supplier $it")
+    }
+
     /**
      * UC-SUP-008 E6 (BR-SUP-002, slice T-SUP), here because `purchasing` answers `partners.api.SupplierHolds.openOrders`: each
      * supplier has no balance, so only its orders and waiting invoices keep it from stopping.
@@ -82,30 +107,14 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
     @Test
     fun `TC-SUP-008-05 open orders keep a supplier from stopping`() {
         val c = company()
-        val reader = signedIn(c.tenant, "supplier.read")
 
-        fun stop(
-            supplier: UUID,
-            status: String = "INACTIVO",
-        ): ResultActions {
-            val version = reader.get("/api/v1/suppliers/$supplier").read<Int>("$.version")
-            return c.logistics.post(
-                "/api/v1/suppliers/$supplier/deactivate",
-                """{"status":"$status","reason":"Revisión"}""",
-                ifMatch(version),
-            )
-        }
+        fun stop(supplier: UUID) = c.stop(supplier)
 
         fun refused(
             supplier: UUID,
             orders: Int,
             waitingInvoices: Int,
-        ) = listOf("INACTIVO", "BLOQUEADO").forEach {
-            val answer = stop(supplier, it).andExpect(status().isConflict)
-            assertEquals("SUP_HAS_OPEN_ORDERS", answer.read<String>("$.code"), "$supplier $it")
-            assertEquals(orders, answer.read<Int>("$.params.orders"), "$supplier $it")
-            assertEquals(waitingInvoices, answer.read<Int>("$.params.waitingInvoices"), "$supplier $it")
-        }
+        ) = c.refusedStop(supplier, orders, waitingInvoices)
 
         // A draft.
         val drafted = c.supplier()
@@ -123,12 +132,13 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.status").value("PENDIENTE_AUTORIZACION"))
         refused(waiting, 0, 1)
-        // The whole order billed by an invoice whose difference was rejected, and its revision pending.
+        // The whole order billed by an invoice whose difference was rejected, and its revision pending: both hold (the rejected
+        // invoice since the user's decision of 2026-12-08, TC-SUP-008-06).
         val revised = c.supplier()
         val full = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000)), supplier = revised)
         val invoice = c.rejected(full, quantity = 12_000, supplier = revised)
         propose(c.po.buyer2, full, c.orderVersion(full), price(invoice)).andExpect(status().isCreated)
-        refused(revised, 1, 0)
+        refused(revised, 1, 1)
         assertTrue(auditEvents(c.tenant, "supplier.deactivate").isEmpty(), "no event for the refusals")
         // An order rejected at its review holds nothing.
         val closed = c.supplier()
@@ -140,6 +150,33 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         c.po.submit(rejectedOrder).andExpect(status().isOk)
         c.po.reject(rejectedOrder).andExpect(status().isOk)
         assertEquals("INACTIVO", stop(closed).andExpect(status().isOk).read<String>("$.status"))
+    }
+
+    /**
+     * UC-SUP-008 E6 (BR-SUP-002 as revised by the user, 2026-12-08): an invoice whose differences were rejected, with no revision of
+     * its order, posts nothing and owes nothing, yet keeps its supplier from stopping until it is compared again or discarded.
+     */
+    @Test
+    fun `TC-SUP-008-06 a rejected invoice keeps its supplier from stopping until it is discarded`() {
+        val c = company()
+        val held = c.supplier()
+        val order = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000)), supplier = held)
+        // The whole order billed at another price, its difference rejected: the order has nothing left to invoice, no balance.
+        val invoice = c.rejected(order, quantity = 12_000, supplier = held)
+        assertEquals("DIFERENCIA_RECHAZADA", c.query("SELECT status FROM supplier_invoice WHERE id = ?::uuid", invoice).single()["status"])
+        c.refusedStop(held, orders = 0, waitingInvoices = 1)
+        assertTrue(auditEvents(c.tenant, "supplier.deactivate").isEmpty(), "no event for the refusals")
+        // Discarded, it holds nothing; the order it billed is open again, so it holds until it is cancelled.
+        c.accountant
+            .post(
+                "/api/v1/supplier-invoices/$invoice/discard",
+                """{"reason":"Se rechaza la factura"}""",
+                ifMatch(c.invoiceVersion(invoice)),
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("DESCARTADA"))
+        c.refusedStop(held, orders = 1, waitingInvoices = 0)
+        c.po.cancel(order).andExpect(status().isOk)
+        assertEquals("INACTIVO", c.stop(held).andExpect(status().isOk).read<String>("$.status"))
     }
 
     @Test

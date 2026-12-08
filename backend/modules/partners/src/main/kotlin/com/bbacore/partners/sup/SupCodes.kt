@@ -18,7 +18,7 @@ internal enum class SupErrorCode(
     /** BR-SUP-002: the supplier has a payables balance, so it is not deactivated or blocked; `params.balance` (cents). */
     SUP_HAS_BALANCE(409),
 
-    /** BR-SUP-002: the supplier has open orders or invoices of its orders waiting for authorisation; `params.orders`, `params.waitingInvoices`. */
+    /** BR-SUP-002: the supplier has open orders or unposted invoices of its orders (waiting or rejected); `params.orders`, `params.waitingInvoices`. */
     SUP_HAS_OPEN_ORDERS(409),
 
     /** BR-SUP-006: the supplier lacks what validation needs; `params.missing` lists it. */
