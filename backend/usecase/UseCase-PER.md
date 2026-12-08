@@ -893,6 +893,18 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 The close's refusal keeps the code `PER_DOCUMENTS_PENDING` (released with 7b-1) for every blocking check, with `params.holder`, `params.count` and, since 13a, `params.check`: the first failing check in the order of UC-PER-006 (ADR-0023, [design]). A warning not confirmed answers `PER_CLOSE_WARNINGS`.
 
+### Plugging a check in (the hand-off of slice 13a, stage 4)
+
+For the tracks that add a check after 13a (19's depreciation, check 6; 14e's deposits in transit, a warning):
+
+1. **Implement** `ledger.api.PeriodCloseChecks` as a Spring `@Component` in the owning module (for `assets`, say `DepreciationPeriodChecks`), beside `sales`'s `SalePeriodChecks` and `CashSessionPeriodChecks`, `treasury`'s `ReconciliationPeriodChecks`, `purchasing`'s `WaitingInvoices` and the ledger's `BalanceCheckPeriodChecks`. `PeriodChecks` collects every bean; nothing in the ledger is edited.
+2. **Answer every one of its checks** each time, `count` 0 when it passes: a period's checks always list the same lines. The `code` is stable and prefixed by the owner's use-case prefix (`AST_DEPRECIATION_MISSING`); the `holder` is the module's holder code (`ASSET`), which `PER_DOCUMENTS_PENDING` names in `params.holder`; `readCode` is the permission that reads the list the line links to (a count the session may not read is answered `null`, BR-REP-008).
+3. **Order.** The checks are sorted by severity, then holder, then code (`PeriodChecks.of`): the close's refusal names the first failing blocking check of that order (`params.check`). A new holder sorts by its code; nothing else depends on the order.
+4. **Locks.** With `lock` true the close holds the period's row `FOR NO KEY UPDATE` and calls the check in its transaction: count what a concurrent document could change under the lock that document takes (a posting holds the period row `FOR SHARE`, so whatever posts is counted or waits). With `lock` false (UC-PER-006, UC-PER-001's summary, UC-REP-006) it is a plain read. Count through an index (`db/CLAUDE.md`, "Counters").
+5. **A period's state.** A check reads the period it is given; a module that looks for open months itself (19a-2's depreciation queue reads `accounting_period`) must treat `FUTURE` as not open: since 13a the states are `FUTURE`, `OPEN` and `CLOSED` (BR-PER-006), and a `FUTURE` month refuses postings (`JRN_PERIOD_FUTURE`).
+6. **Tests.** The owner module adds its line to TC-PER-006-03 (`GET /api/v1/periods/{id}/checks` with its failing document: the line `passed` false with its count) and a close refused with `PER_DOCUMENTS_PENDING` whose `params.check` is its code (as `SupplierInvoiceWaitingApiTest`, TC-PAY-003-42).
+7. **Rows and texts.** Its row in the table above (code, severity, holder, owner, counts, read code), BR-PER-008's Enforced-by line, and on the web the code's name (`ledger.periods.checks.code.<CODE>`), its link (`checkLink` in `web/projects/areas/ledger/src/periods/period-checks.ts`) and its entry in `KNOWN_CHECKS`; until then an unknown code shows as itself.
+
 ## The nightly opening (BR-PER-006, slice 13a)
 
 `ledger.per.PeriodOpening`, a scheduled job at 00:30 America/Guatemala (the 13 list's Decision 4), one pass at a time across instances (a PostgreSQL advisory lock, as `BalanceCheck`): for every company with users, in its own transaction (`TenantTransaction`), the `FUTURE` periods whose first day is on or before today become `OPEN` by a conditional update, each with the audit event `period.open` (`CRITICAL`, the system actor). Idempotent: a second run, or a posting that opened the month first (UC-JRN-001 A-open), finds nothing to open. Slice 13b adds the forced close to the same pass.
