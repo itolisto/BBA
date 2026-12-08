@@ -1,6 +1,7 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.partners.api.SupplierHolds
+import com.bbacore.partners.api.SupplierOpenWork
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.pur.PurPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -66,6 +67,32 @@ internal class SupplierInvoiceHolds(
                 .query(Long::class.java)
                 .single()
         }
+
+    /**
+     * UC-SUP-008 E6 (BR-SUP-002, slice T-SUP), read under the supplier's lock: its orders in a draft, at review or at authorisation;
+     * approved or partly invoiced with a line still pending (BR-PUR-004 as revised: posted invoices bill less their authorised
+     * excess, waiting ones hold; the sums of UC-INT-003's open orders); or with a revision pending (BR-PUR-010); and its invoices
+     * waiting for the authorisation of their differences (BR-PAY-021). Through `purchase_order_supplier_idx` and
+     * `supplier_invoice_supplier_idx`: a supplier's own rows.
+     */
+    override fun openOrders(supplierId: UUID): SupplierOpenWork =
+        jdbc
+            .sql(
+                "SELECT (SELECT count(*) FROM purchase_order o WHERE o.tenant_id = :tenant AND o.supplier_id = :supplier AND (" +
+                    "o.status IN ('BORRADOR', 'PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION') " +
+                    "OR (o.status IN ('APROBADA', 'FACTURADA_PARCIAL') AND EXISTS (SELECT 1 FROM purchase_order_line l " +
+                    "WHERE l.tenant_id = o.tenant_id AND l.order_id = o.id AND l.quantity > coalesce((SELECT sum(il.quantity - " +
+                    "il.authorized_excess) FROM supplier_invoice_line il JOIN supplier_invoice i ON i.tenant_id = il.tenant_id " +
+                    "AND i.id = il.invoice_id AND i.status IN ('CONTABILIZADA', 'PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') " +
+                    "WHERE il.tenant_id = l.tenant_id AND il.purchase_order_id = l.order_id AND il.order_line_no = l.line_no), 0))) " +
+                    "OR EXISTS (SELECT 1 FROM purchase_order_revision r WHERE r.tenant_id = o.tenant_id AND r.order_id = o.id " +
+                    "AND r.status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION')))) AS orders, " +
+                    "(SELECT count(*) FROM supplier_invoice i WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier " +
+                    "AND i.status = 'PENDIENTE_AUTORIZACION') AS waiting",
+            ).param("tenant", TenantContext.require())
+            .param("supplier", supplierId)
+            .query { rs, _ -> SupplierOpenWork(rs.getInt("orders"), rs.getInt("waiting")) }
+            .single()
 
     private fun visible(permissions: Set<String>) = PurPermissions.SUPPLIER_INVOICE_READ in permissions
 }

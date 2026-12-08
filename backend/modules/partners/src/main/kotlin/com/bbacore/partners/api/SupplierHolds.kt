@@ -26,4 +26,20 @@ interface SupplierHolds {
 
     /** What the company owes all its suppliers (cents), or null when [permissions] do not show it. */
     fun total(permissions: Set<String>): Long?
+
+    /**
+     * UC-SUP-008 E6 (BR-SUP-002, slice T-SUP): what else of [supplierId]'s is still open, which keeps it from being stopped, read
+     * under the supplier's lock whatever the session may read. None by default, for an implementation that holds no orders.
+     */
+    fun openOrders(supplierId: UUID): SupplierOpenWork = SupplierOpenWork(0, 0)
 }
+
+/**
+ * UC-SUP-008 E6: [orders], how many of the supplier's purchase orders are open (in a draft, at review or authorisation, approved
+ * with an amount still to invoice, or with a revision pending); [waitingInvoices], how many invoices of its orders wait for the
+ * authorisation of their differences (BR-PAY-021).
+ */
+data class SupplierOpenWork(
+    val orders: Int,
+    val waitingInvoices: Int,
+)

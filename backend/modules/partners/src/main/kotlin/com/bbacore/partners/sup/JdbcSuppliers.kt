@@ -52,7 +52,7 @@ internal class JdbcSuppliers(
             .param("nits", SqlArrayValue("text", *nits.toSet().toTypedArray()))
             .query { rs, _ -> termsOf(rs) }
             .list()
-            .associateBy { it.nit }
+            .associateBy { checkNotNull(it.nit) { "found by its NIT" } }
     }
 
     private fun terms(
@@ -91,12 +91,13 @@ internal class JdbcSuppliers(
             bankAccountNumber = rs.getString("bank_account_number"),
             beneficiary = rs.getString("beneficiary"),
             bankVerified = rs.getBoolean("bank_verified"),
+            origin = rs.getString("origin"),
         )
 
     private companion object {
         const val TERMS =
             "id, code, legal_name, nit, status, vat_regime, isr_regime, isr_withholding_mode, isr_paid_directly, credit_limit, " +
                 "credit_days, suggested_cost_center_id, debit_account_id, vat_credit_account_id, payables_account_id, payment_method, " +
-                "payment_account_id, bank_name, bank_account_type, bank_account_number, beneficiary, bank_verified"
+                "payment_account_id, bank_name, bank_account_type, bank_account_number, beneficiary, bank_verified, origin"
     }
 }

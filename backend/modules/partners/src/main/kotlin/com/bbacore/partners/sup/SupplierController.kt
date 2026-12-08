@@ -46,9 +46,10 @@ internal class SupplierController(
     private val suppliers: SupplierService,
     private val idempotency: Idempotency,
 ) {
-    // UC-SUP-001: offset paging, filters `q` and `status` (repeatable), sortable by `code` and `legalName`.
+    // UC-SUP-001: offset paging, filters `q`, `status` (repeatable) and, since slice T-SUP, `origin`, sortable by `code` and
+    // `legalName`.
     private val listSpec =
-        ListSpec(sortable = setOf("code", "legalName"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, STATUS))
+        ListSpec(sortable = setOf("code", "legalName"), defaultSort = listOf(SortKey("code")), filters = setOf(Q, STATUS, ORIGIN))
 
     @RequiresPermission(SupPermissions.SUPPLIER_READ)
     @GetMapping
@@ -56,7 +57,7 @@ internal class SupplierController(
     @Parameter(
         name = Q,
         `in` = ParameterIn.QUERY,
-        description = "Code, names, NIT or products",
+        description = "Code, names, NIT, foreign tax id or products",
         schema = Schema(type = "string", maxLength = 50),
     )
     @Parameter(
@@ -64,6 +65,12 @@ internal class SupplierController(
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
         array = ArraySchema(schema = Schema(implementation = SupplierStatus::class)),
+    )
+    @Parameter(
+        name = ORIGIN,
+        `in` = ParameterIn.QUERY,
+        description = "Since slice T-SUP: `LOCAL` or `EXTERIOR`",
+        schema = Schema(type = "string", allowableValues = ["LOCAL", "EXTERIOR"]),
     )
     @Parameter(
         name = "page",
@@ -99,7 +106,9 @@ internal class SupplierController(
                 .map { value ->
                     SupplierStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS)
                 }.toSet()
-        return suppliers.list(list, SupplierFilter(text, statuses), session.permissions)
+        val origins = list.filter(ORIGIN)
+        if (origins.size > 1 || origins.any { it !in SupplierField.ORIGIN.allowed }) throw invalid(ORIGIN)
+        return suppliers.list(list, SupplierFilter(text, statuses, origins.singleOrNull()), session.permissions)
     }
 
     @RequiresPermission(SupPermissions.SUPPLIER_READ)
@@ -266,16 +275,19 @@ internal class SupplierController(
 
     /**
      * The supplier's fields from [body] (UC-SUP-003 E2, UC-SUP-004 E3). On a create every field is read, an absent one taking its
-     * default (BR-SUP-008) and `legalName` and `nit` required; on a change only the fields sent, `null` clearing an optional one.
+     * default (BR-SUP-008) and `legalName` and the regimes required, and the identifiers and the country checked against the origin
+     * (BR-SUP-022); on a change only the fields sent, `null` clearing an optional one, the origin an unknown field, and the origin's
+     * checks the service's, on the stored supplier.
      */
     private fun read(
         body: JsonNode?,
         create: Boolean,
     ): SupplierValues {
-        val fields = JsonBody.of(body, *SupplierField.entries.map { it.json }.toTypedArray())
+        val accepted = SupplierField.entries.filter { create || !it.createOnly }
+        val fields = JsonBody.of(body, *accepted.map { it.json }.toTypedArray())
         val extra = mutableListOf<FieldError>()
         val values = mutableMapOf<SupplierField, Any?>()
-        for (field in SupplierField.entries) {
+        for (field in accepted) {
             if (!fields.has(field.json)) {
                 if (create) {
                     if (field.required) extra += FieldError(field.json, FieldErrorCode.REQUIRED) else values[field] = field.default
@@ -307,13 +319,34 @@ internal class SupplierController(
                                 Present(it.value)
                             }
                     FieldKind.NIT ->
-                        fields.patchString(field.json, nullable = false, maxLength = field.max, trim = true, singleLine = true)?.let {
-                            // Punctuation and leading zeros go; any letter but K, or a K that is not last, is not a NIT.
-                            val nit = PartnerText.parseNit(checkNotNull(it.value))
-                            if (nit != null) {
+                        fields.patchString(field.json, nullable = true, maxLength = field.max, trim = true, singleLine = true)?.let {
+                            // Punctuation and leading zeros go; any letter but K, or a K that is not last, is not a NIT. Null is an
+                            // EXTERIOR supplier's (BR-SUP-022), checked against the origin.
+                            val nit = it.value?.let(PartnerText::parseNit)
+                            if (it.value == null || nit != null) {
                                 Present(nit)
                             } else {
                                 null.also { extra += FieldError(field.json, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "nit")) }
+                            }
+                        }
+                    FieldKind.COUNTRY ->
+                        fields.patchString(field.json, nullable = true, maxLength = field.max, trim = true, singleLine = true)?.let {
+                            val country = it.value?.let(SupplierField::parseCountry)
+                            if (it.value == null || country != null) {
+                                Present(country)
+                            } else {
+                                null.also { extra += FieldError(field.json, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "country")) }
+                            }
+                        }
+                    FieldKind.FOREIGN_TAX_ID ->
+                        fields.patchString(field.json, nullable = true, maxLength = field.max, trim = true, singleLine = true)?.let {
+                            val id = it.value?.let(SupplierField::parseForeignTaxId)
+                            if (it.value == null || id != null) {
+                                Present(id)
+                            } else {
+                                null.also {
+                                    extra += FieldError(field.json, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "foreignTaxId"))
+                                }
                             }
                         }
                     FieldKind.CODE ->
@@ -334,21 +367,34 @@ internal class SupplierController(
                 }
             if (value is Present) values[field] = value.value
         }
-        refuse(fields, extra)
+        // BR-SUP-022: a LOCAL supplier is in GT unless the body says otherwise; the origin's checks, only on a valid origin.
+        val origin = SupplierField.ORIGIN
+        if (create && values[origin] == SupplierField.LOCAL && !fields.has(SupplierField.COUNTRY.json)) {
+            values[SupplierField.COUNTRY] = SupplierField.GUATEMALA
+        }
+        val cross = if (create && origin in values) SupplierField.originErrors(values) else emptyList()
+        refuse(fields, extra, cross)
         return values
     }
 
-    /** One answer with JsonBody's errors and [extra], or nothing when there is none. */
+    /**
+     * One answer with JsonBody's errors and [extra], or nothing when there is none; [cross] (the origin's checks, BR-SUP-022) adds
+     * an error only on a field that has none yet, so a NIT refused for its format is not also missing.
+     */
     private fun refuse(
         fields: JsonBody,
         extra: List<FieldError>,
+        cross: List<FieldError> = emptyList(),
     ) {
-        try {
-            fields.validate()
-        } catch (refused: ApiException) {
-            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
-        }
-        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        val errors =
+            try {
+                fields.validate()
+                extra
+            } catch (refused: ApiException) {
+                refused.fieldErrors + extra
+            }
+        val all = errors + cross.filter { added -> errors.none { it.field == added.field } }
+        if (all.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = all)
     }
 
     /** A path id that is not a UUID is a supplier that does not exist (UC-SUP-002 E2). */
@@ -364,6 +410,7 @@ internal class SupplierController(
     private companion object {
         const val Q = "q"
         const val STATUS = "status"
+        const val ORIGIN = "origin"
         const val REASON = "reason"
         const val MAX_Q = 50
         const val MAX_REASON = 500

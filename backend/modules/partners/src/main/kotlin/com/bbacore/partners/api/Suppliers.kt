@@ -5,12 +5,13 @@ import java.util.UUID
 /**
  * One supplier as other modules see it (UC-SUP). [status] is the code of BR-SUP-003 (`PENDIENTE_VALIDACION`,
  * `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO`); only an `ACTIVO` supplier can be used by purchases.
+ * [nit] is null for an `EXTERIOR` supplier (BR-SUP-022, slice T-SUP).
  */
 data class SupplierRef(
     val id: UUID,
     val code: String,
     val legalName: String,
-    val nit: String,
+    val nit: String?,
     val status: String,
 )
 
@@ -24,7 +25,8 @@ data class SupplierTerms(
     val id: UUID,
     val code: String,
     val legalName: String,
-    val nit: String,
+    /** Null for an `EXTERIOR` supplier (BR-SUP-022). */
+    val nit: String?,
     val status: String,
     val vatRegime: String,
     val isrRegime: String,
@@ -47,6 +49,8 @@ data class SupplierTerms(
     val beneficiary: String? = null,
     /** "Datos bancarios verificados": an electronic payment needs it (BR-PAY-015). */
     val bankVerified: Boolean = false,
+    /** `LOCAL` or `EXTERIOR` (BR-SUP-022, slice T-SUP): an `EXTERIOR` supplier's invoices wait for slice 16 (UC-PAY-003 E21). */
+    val origin: String = "LOCAL",
 )
 
 /**

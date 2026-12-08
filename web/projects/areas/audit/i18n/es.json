@@ -287,6 +287,7 @@
         "VAT_CREDIT": "Cuenta del sistema: IVA crédito fiscal",
         "INVENTORY": "Cuenta del sistema: Inventario",
         "SUPPLIERS": "Cuenta del sistema: Proveedores",
+        "SUPPLIERS_FOREIGN": "Cuenta del sistema: Proveedores del exterior",
         "VAT_DEBIT": "Cuenta del sistema: IVA débito fiscal",
         "SALES": "Cuenta del sistema: Ventas",
         "SALES_RETURNS": "Cuenta del sistema: Devoluciones y descuentos sobre ventas",

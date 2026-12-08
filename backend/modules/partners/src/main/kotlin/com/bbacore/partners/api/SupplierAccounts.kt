@@ -13,6 +13,9 @@ enum class SupplierAccount(
 ) {
     PAYABLES("payablesAccountId", "SUPPLIERS"),
     VAT_CREDIT("vatCreditAccountId", "VAT_CREDIT"),
+
+    /** Since slice T-SUP: an `EXTERIOR` supplier's payables account, the role's account itself (BR-SUP-010, BR-SUP-022). */
+    PAYABLES_FOREIGN("payablesAccountId", "SUPPLIERS_FOREIGN"),
 }
 
 /**
@@ -22,7 +25,8 @@ enum class SupplierAccount(
 interface SupplierAccounts {
     /**
      * Whether [accountId] may be a supplier's own [account]: a posting account that is the account [SupplierAccount.role] names or,
-     * for the payables account only, has the same parent (the own IVA credit account is the role's account itself, since 2026-11-24);
+     * for a LOCAL supplier's payables account only, has the same parent (the own IVA credit account is the role's account itself,
+     * since 2026-11-24, and so is an EXTERIOR supplier's payables account, since slice T-SUP);
      * that no other system role names; and that is not a bank account's ledger account, active or not. False when the role names
      * no account or the account is not the tenant's. Whether it is active is the caller's to check.
      */

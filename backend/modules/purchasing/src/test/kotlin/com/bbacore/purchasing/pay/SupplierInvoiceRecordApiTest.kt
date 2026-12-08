@@ -90,6 +90,15 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-003-46 a supplier from abroad`() {
+        val c = company()
+        val foreign = c.supplier(origin = "EXTERIOR")
+        c.record(c.body(supplier = foreign)).refused(422, "PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE")
+        assertTrue(c.query("SELECT 1 FROM supplier_invoice WHERE supplier_id = ?", foreign).isEmpty(), "nothing recorded")
+        assertTrue(c.query("SELECT 1 FROM number_sequence WHERE type = 'CMP'").isEmpty(), "no number taken")
+    }
+
+    @Test
     fun `TC-PAY-003-04 IVA split per line and rounding`() {
         val c = company()
 
@@ -738,7 +747,7 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
                     .post(
                         "/api/v1/suppliers",
                         """{"legalName":"Banco al lado","nit":"7710${index}0$index","paymentMethod":"CHEQUE",""" +
-                            """"vatCreditAccountId":"${c.account(code)}"}""",
+                            """"vatCreditAccountId":"${c.account(code)}","isrRegime":"UTILIDADES","vatRegime":"GENERAL_12"}""",
                         key(),
                     ).invalid()
             assertEquals(listOf("vatCreditAccountId" to "REFERENCE_NOT_ALLOWED"), refused.fieldErrors(), code)

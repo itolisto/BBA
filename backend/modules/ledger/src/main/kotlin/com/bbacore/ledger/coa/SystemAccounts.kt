@@ -50,6 +50,9 @@ internal enum class SystemRole {
     VAT_CREDIT,
     INVENTORY,
     SUPPLIERS,
+
+    /** The payables of a supplier from abroad (BR-SUP-022, BR-SUP-010; slice T-SUP; the demo names 211010105, provisional). */
+    SUPPLIERS_FOREIGN,
     VAT_DEBIT,
     SALES,
     SALES_RETURNS,

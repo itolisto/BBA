@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
@@ -30,9 +31,10 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         order: String,
         quantity: Long = 6000,
         price: Long = 1100,
+        supplier: UUID = this.supplier,
     ): String {
         val id =
-            record(body(listOf(inventory(p1, quantity, price, orderLine = 1)), order = order, number = dte()))
+            record(body(listOf(inventory(p1, quantity, price, orderLine = 1)), supplier = supplier, order = order, number = dte()))
                 .andExpect(status().isCreated)
                 .read<String>("$.id")
         approver()
@@ -72,6 +74,73 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
 
     private fun PayCompany.invoiceVersion(id: String): Long =
         (query("SELECT version FROM supplier_invoice WHERE id = ?::uuid", id).single()["version"] as Number).toLong()
+
+    /**
+     * UC-SUP-008 E6 (BR-SUP-002, slice T-SUP), here because `purchasing` answers `partners.api.SupplierHolds.openOrders`: each
+     * supplier has no balance, so only its orders and waiting invoices keep it from stopping.
+     */
+    @Test
+    fun `TC-SUP-008-05 open orders keep a supplier from stopping`() {
+        val c = company()
+        val reader = signedIn(c.tenant, "supplier.read")
+
+        fun stop(
+            supplier: UUID,
+            status: String = "INACTIVO",
+        ): ResultActions {
+            val version = reader.get("/api/v1/suppliers/$supplier").read<Int>("$.version")
+            return c.logistics.post(
+                "/api/v1/suppliers/$supplier/deactivate",
+                """{"status":"$status","reason":"Revisión"}""",
+                ifMatch(version),
+            )
+        }
+
+        fun refused(
+            supplier: UUID,
+            orders: Int,
+            waitingInvoices: Int,
+        ) = listOf("INACTIVO", "BLOQUEADO").forEach {
+            val answer = stop(supplier, it).andExpect(status().isConflict)
+            assertEquals("SUP_HAS_OPEN_ORDERS", answer.read<String>("$.code"), "$supplier $it")
+            assertEquals(orders, answer.read<Int>("$.params.orders"), "$supplier $it")
+            assertEquals(waitingInvoices, answer.read<Int>("$.params.waitingInvoices"), "$supplier $it")
+        }
+
+        // A draft.
+        val drafted = c.supplier()
+        c.po.create(c.po.body(listOf(c.po.expense(1000)), supplier = drafted)).andExpect(status().isCreated)
+        refused(drafted, 1, 0)
+        // An approved order with nothing invoiced.
+        val approved = c.supplier()
+        c.approvedOrder(listOf(c.po.expense(1000)), supplier = approved)
+        refused(approved, 1, 0)
+        // An invoice of the whole order at another price, waiting for its authorisation: the order has nothing left to invoice.
+        val waiting = c.supplier()
+        val billed = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000)), supplier = waiting)
+        c
+            .record(c.body(listOf(c.inventory(c.p1, 12_000, 1100, orderLine = 1)), supplier = waiting, order = billed))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.status").value("PENDIENTE_AUTORIZACION"))
+        refused(waiting, 0, 1)
+        // The whole order billed by an invoice whose difference was rejected, and its revision pending.
+        val revised = c.supplier()
+        val full = c.approvedOrder(listOf(c.po.inventory(c.p1, 12_000, 1000)), supplier = revised)
+        val invoice = c.rejected(full, quantity = 12_000, supplier = revised)
+        propose(c.po.buyer2, full, c.orderVersion(full), price(invoice)).andExpect(status().isCreated)
+        refused(revised, 1, 0)
+        assertTrue(auditEvents(c.tenant, "supplier.deactivate").isEmpty(), "no event for the refusals")
+        // An order rejected at its review holds nothing.
+        val closed = c.supplier()
+        val rejectedOrder =
+            c.po
+                .create(c.po.body(listOf(c.po.expense(1000)), supplier = closed))
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        c.po.submit(rejectedOrder).andExpect(status().isOk)
+        c.po.reject(rejectedOrder).andExpect(status().isOk)
+        assertEquals("INACTIVO", stop(closed).andExpect(status().isOk).read<String>("$.status"))
+    }
 
     @Test
     fun `TC-PUR-011-02 TC-PUR-012-01 TC-PAY-014-01 TC-PAY-003-44 TC-PUR-001-08 proposed, approved, applied, compared and posted`() {

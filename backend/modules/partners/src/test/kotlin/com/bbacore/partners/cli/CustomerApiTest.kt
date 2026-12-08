@@ -335,7 +335,7 @@ class CustomerApiTest : CustomerTestBase() {
         signedIn(c.tenant, "supplier.read", "supplier.create")
             .post(
                 "/api/v1/suppliers",
-                """{"legalName":"Proveedor","nit":"11112222"}""",
+                """{"legalName":"Proveedor","nit":"11112222","isrRegime":"UTILIDADES","vatRegime":"GENERAL_12"}""",
                 mapOf(
                     "Idempotency-Key" to UUID.randomUUID().toString(),
                 ),

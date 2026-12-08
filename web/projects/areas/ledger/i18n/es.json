@@ -351,6 +351,10 @@
           "name": "Proveedores",
           "use": "Compras al crédito por pagar"
         },
+        "SUPPLIERS_FOREIGN": {
+          "name": "Proveedores del exterior",
+          "use": "Compras por pagar a proveedores del exterior"
+        },
         "VAT_DEBIT": {
           "name": "IVA débito fiscal",
           "use": "IVA de las ventas"

@@ -13,6 +13,7 @@ import com.bbacore.audit.api.AuditWriter
 import com.bbacore.inventory.api.Products
 import com.bbacore.inventory.api.productNotForPurchase
 import com.bbacore.kernel.UuidV7
+import com.bbacore.partners.api.Suppliers
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -41,6 +42,7 @@ internal class PurchaseOrderRevisionService(
     private val products: Products,
     private val approvals: Approvals,
     private val orders: PurchaseOrderService,
+    private val suppliers: Suppliers,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -93,6 +95,9 @@ internal class PurchaseOrderRevisionService(
         session: CurrentSession,
     ): PurchaseOrderResponse {
         val order = lockOrder(orderId) ?: throw notFound()
+        // The supplier shared after its order (an invoice's order): a pending revision keeps the supplier from stopping (UC-SUP-008
+        // E6, slice T-SUP), so a stop and a proposal take turns.
+        suppliers.find(listOf(order.supplierId), forShare = true)
         if (order.version != expectedVersion) throw versionConflict(order.version) // E8
         if (order.status !in REVISABLE) {
             throw ApiException(PurErrorCode.PUR_ORDER_STATUS_INVALID, mapOf("status" to order.status.name)) // E3
@@ -551,12 +556,13 @@ internal class PurchaseOrderRevisionService(
         val quoteReference: String?,
         val revisionNo: Int,
         val version: Long,
+        val supplierId: UUID,
     )
 
     private fun lockOrder(id: UUID): OrderHead? =
         jdbc
             .sql(
-                "SELECT id, number, status, total, quote_reference, revision_no, version FROM purchase_order " +
+                "SELECT id, number, status, total, quote_reference, revision_no, version, supplier_id FROM purchase_order " +
                     "WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -569,6 +575,7 @@ internal class PurchaseOrderRevisionService(
                     rs.getString("quote_reference"),
                     rs.getInt("revision_no"),
                     rs.getLong("version"),
+                    rs.getObject("supplier_id", UUID::class.java),
                 )
             }.optional()
             .orElse(null)

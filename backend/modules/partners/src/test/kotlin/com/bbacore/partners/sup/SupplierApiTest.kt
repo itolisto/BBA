@@ -82,14 +82,33 @@ class SupplierApiTest : AbstractApiTest() {
 
     private fun nextNit(): String = "${nits++}1"
 
-    /** A body that passes BR-SUP-006: every mark, payment by cheque (no bank check), inventory purchases (no debit account). */
+    /**
+     * A body that passes BR-SUP-006: every mark, payment by cheque (no bank check), inventory purchases (no debit account); the two
+     * regimes, required since slice T-SUP, unless [fields] sends them.
+     */
     private fun body(
         nit: String,
         fields: String = "",
         name: String = "Proveedor $nit, S.A.",
     ): String =
         """{"legalName":"$name","nit":"$nit","fiscalVerified":true,"legalDocsReviewed":true,"dueDiligenceDone":true,""" +
-            """"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE"""" + (if (fields.isEmpty()) "" else ",$fields") + "}"
+            """"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE"""" + regimes(fields) +
+            (if (fields.isEmpty()) "" else ",$fields") + "}"
+
+    /** The regimes a request needs since slice T-SUP (BR-SUP-008 as revised), unless [fields] sends one. */
+    private fun regimes(fields: String): String =
+        if ("\"isrRegime\"" in fields || "\"vatRegime\"" in fields) "" else ""","isrRegime":"UTILIDADES","vatRegime":"GENERAL_12""""
+
+    /** A supplier from abroad that passes BR-SUP-006 (slice T-SUP, BR-SUP-022). */
+    private fun foreignBody(
+        foreignTaxId: String,
+        fields: String = "",
+        country: String = "US",
+    ): String =
+        """{"origin":"EXTERIOR","country":"$country","foreignTaxId":"$foreignTaxId","legalName":"Supplier $foreignTaxId Inc.",""" +
+            """"isrRegime":"NO_RESIDENTE","vatRegime":"NO_APLICA","fiscalVerified":true,"legalDocsReviewed":true,""" +
+            """"dueDiligenceDone":true,"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE"""" +
+            (if (fields.isEmpty()) "" else ",$fields") + "}"
 
     private fun create(
         client: TestClient,
@@ -111,6 +130,8 @@ class SupplierApiTest : AbstractApiTest() {
     private fun ResultActions.fieldCodes(): List<String> = JsonPath.read<List<String>>(body(), "$.fieldErrors[*].code")
 
     private fun ResultActions.fieldNames(): List<String> = JsonPath.read<List<String>>(body(), "$.fieldErrors[*].field")
+
+    private fun ResultActions.errors(): Set<Pair<String, String>> = fieldNames().zip(fieldCodes()).toSet()
 
     /** The SQLState of a statement run as the owner with [tenant] bound, or null when it succeeds. */
     private fun owner(
@@ -238,6 +259,23 @@ class SupplierApiTest : AbstractApiTest() {
         b.assistant.get("$path/abc").expectError(404, "RESOURCE_NOT_FOUND")
     }
 
+    @Test
+    fun `TC-SUP-001-12 the origin filter and a foreign tax id searched`() {
+        val c = Company()
+        val local = c.request()
+        val foreign = create(c.assistant, foreignBody("AB123")).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(listOf(foreign), c.assistant.get(path, "origin" to "EXTERIOR").read<List<String>>("$.items[*].id"))
+        val locals = c.assistant.get(path, "origin" to "LOCAL")
+        assertEquals(listOf(local), locals.read<List<String>>("$.items[*].id"))
+        assertEquals(1, locals.read<Int>("$.page.total"))
+        assertEquals(listOf(foreign), c.assistant.get(path, "q" to "ab-123").read<List<String>>("$.items[*].id"))
+        c.assistant
+            .get(path, "origin" to "X")
+            .expectError(400, "QUERY_PARAM_INVALID")
+            .andExpect(jsonPath("$.params.param").value("origin"))
+        c.assistant.get(path, "origin" to "LOCAL", "origin" to "EXTERIOR").expectError(400, "QUERY_PARAM_INVALID")
+    }
+
     // UC-SUP-002
 
     @Test
@@ -266,16 +304,22 @@ class SupplierApiTest : AbstractApiTest() {
         val c = Company()
         val caller = c.idOf(c.assistant)
         val answer =
-            create(c.assistant, """{"legalName":"Distribuidora La Económica, S.A.","nit":"4587123-6","bankAccountNumber":"000-1"}""")
-                .andExpect(status().isCreated)
+            create(
+                c.assistant,
+                """{"legalName":"Distribuidora La Económica, S.A.","nit":"4587123-6","bankAccountNumber":"000-1",""" +
+                    """"isrRegime":"UTILIDADES","vatRegime":"GENERAL_12"}""",
+            ).andExpect(status().isCreated)
                 .andExpect(header().exists("Location"))
                 .andExpect(header().string("ETag", "\"1\""))
                 .andExpect(jsonPath("$.code").value("PRV-$year-000001"))
                 .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
                 .andExpect(jsonPath("$.nit").value("45871236"))
-                .andExpect(jsonPath("$.creditDays").value(30))
+                .andExpect(jsonPath("$.origin").value("LOCAL"))
+                .andExpect(jsonPath("$.country").value("GT"))
+                .andExpect(jsonPath("$.foreignTaxId").value(null as Any?))
+                .andExpect(jsonPath("$.creditDays").value(0))
                 .andExpect(jsonPath("$.currency").value("GTQ"))
-                .andExpect(jsonPath("$.paymentMethod").value("TRANSFERENCIA"))
+                .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
                 .andExpect(jsonPath("$.bankAccountType").value("MONETARIA"))
                 .andExpect(jsonPath("$.isrRegime").value("UTILIDADES"))
                 .andExpect(jsonPath("$.vatRegime").value("GENERAL_12"))
@@ -313,7 +357,10 @@ class SupplierApiTest : AbstractApiTest() {
             "creditDays" to "OUT_OF_RANGE",
             "currency" to "NOT_ALLOWED_VALUE",
             "status" to "UNKNOWN_FIELD",
+            "isrRegime" to "REQUIRED",
+            "vatRegime" to "REQUIRED",
         ).forEach { assertTrue(it in errors, "$it in $errors") }
+        assertTrue("nit" to "REQUIRED" !in errors, "a NIT refused for its format is not also missing")
         assertEquals(0, TestTenants.query(c.tenant, "SELECT 1 FROM number_sequence WHERE type = 'PRV'").size, "no number taken")
         signedIn(c.tenant, READ)
             .post(path, body(nextNit()), mapOf("Idempotency-Key" to UUID.randomUUID().toString()))
@@ -503,6 +550,143 @@ class SupplierApiTest : AbstractApiTest() {
                 .patch("$path/$ok", """{"vatCreditAccountId":"${ref("112020105")}"}""", "\"${c.version(ok)}\"")
                 .expectError(400, "VALIDATION_FAILED")
         assertEquals(listOf("vatCreditAccountId" to "REFERENCE_NOT_ALLOWED"), ivaBeside.fieldNames().zip(ivaBeside.fieldCodes()))
+    }
+
+    @Test
+    fun `TC-SUP-003-11 a supplier from abroad, the regimes and the new defaults`() {
+        val c = Company()
+        create(c.assistant, foreignBody(" ab-12.3/4 ", country = "us"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.origin").value("EXTERIOR"))
+            .andExpect(jsonPath("$.country").value("US"))
+            .andExpect(jsonPath("$.foreignTaxId").value("AB1234"))
+            .andExpect(jsonPath("$.nit").value(null as Any?))
+            .andExpect(jsonPath("$.vatRegime").value("NO_APLICA"))
+            .andExpect(jsonPath("$.isrRegime").value("NO_RESIDENTE"))
+            .andExpect(jsonPath("$.creditDays").value(0))
+            .andExpect(jsonPath("$.paymentMethod").value("CHEQUE"))
+        val event = auditEvents(c.tenant, "supplier.create").single()
+        assertTrue(event.after!!.contains("EXTERIOR") && event.after!!.contains("AB1234") && event.after!!.contains("US"), event.after)
+        val local = c.request()
+        c.assistant
+            .get("$path/$local")
+            .andExpect(jsonPath("$.origin").value("LOCAL"))
+            .andExpect(jsonPath("$.country").value("GT"))
+        val missing =
+            create(c.assistant, """{"legalName":"Sin regímenes, S.A.","nit":"${nextNit()}"}""").expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("isrRegime" to "REQUIRED", "vatRegime" to "REQUIRED"), missing.errors())
+        val notApplicable =
+            create(
+                c.assistant,
+                body(nextNit(), """"isrRegime":"UTILIDADES","vatRegime":"NO_APLICA""""),
+            ).expectError(400, "VALIDATION_FAILED")
+        assertEquals(setOf("vatRegime" to "NOT_ALLOWED_VALUE"), notApplicable.errors())
+        notApplicable.andExpect(jsonPath("$.fieldErrors[0].params.allowed.length()").value(3))
+    }
+
+    @Test
+    fun `TC-SUP-003-12 the identifiers by origin`() {
+        val c = Company()
+
+        fun errors(json: String) = create(c.assistant, json).expectError(400, "VALIDATION_FAILED").errors()
+
+        assertEquals(setOf("foreignTaxId" to "NOT_ALLOWED_VALUE"), errors(body(nextNit(), """"foreignTaxId":"AB1"""")))
+        assertEquals(setOf("country" to "NOT_ALLOWED_VALUE"), errors(body(nextNit(), """"country":"SV"""")))
+        assertEquals(
+            setOf("nit" to "REQUIRED"),
+            errors("""{"legalName":"Sin NIT, S.A.","isrRegime":"UTILIDADES","vatRegime":"GENERAL_12"}"""),
+        )
+        assertEquals(setOf("nit" to "INVALID_FORMAT"), errors(body("12-AB")))
+        assertEquals(setOf("nit" to "NOT_ALLOWED_VALUE"), errors(foreignBody("AB1", """"nit":"12345678"""")))
+        assertEquals(setOf("country" to "NOT_ALLOWED_VALUE"), errors(foreignBody("AB2", country = "GT")))
+        assertEquals(
+            setOf("foreignTaxId" to "REQUIRED", "country" to "REQUIRED"),
+            errors("""{"origin":"EXTERIOR","legalName":"Sin datos Inc.","isrRegime":"OTRO","vatRegime":"NO_APLICA"}"""),
+        )
+        assertEquals(setOf("country" to "INVALID_FORMAT"), errors(foreignBody("AB3", country = "USA")))
+        assertEquals(setOf("foreignTaxId" to "INVALID_FORMAT"), errors(foreignBody("AB_1")))
+        assertEquals(setOf("foreignTaxId" to "INVALID_FORMAT"), errors(foreignBody("A".repeat(31))))
+        assertEquals(setOf("origin" to "NOT_ALLOWED_VALUE"), errors(body(nextNit(), """"origin":"MARTE"""")))
+        assertEquals(0, TestTenants.query(c.tenant, "SELECT 1 FROM number_sequence WHERE type = 'PRV'").size, "no number taken")
+
+        create(c.assistant, foreignBody("AB1234")).andExpect(status().isCreated)
+        assertEquals(setOf("foreignTaxId" to "NOT_UNIQUE"), errors(foreignBody("AB-1234")))
+        create(c.assistant, foreignBody("AB1234", country = "MX")).andExpect(status().isCreated)
+
+        val pool = Executors.newFixedThreadPool(2)
+        val start = CountDownLatch(1)
+        val answers =
+            try {
+                listOf(c.assistant, signedIn(c.tenant, READ, CREATE))
+                    .map { client ->
+                        pool.submit<Pair<Int, String>> {
+                            start.await()
+                            create(client, foreignBody("ZZ9", country = "CA")).andReturn().response.let { it.status to it.contentAsString }
+                        }
+                    }.also { start.countDown() }
+                    .map { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                pool.shutdownNow()
+            }
+        assertEquals(listOf(201, 400), answers.map { it.first }.sorted())
+        val refused = answers.single { it.first == 400 }.second
+        assertEquals(listOf("foreignTaxId"), JsonPath.read<List<String>>(refused, "$.fieldErrors[*].field"))
+        assertEquals(listOf("NOT_UNIQUE"), JsonPath.read<List<String>>(refused, "$.fieldErrors[*].code"))
+    }
+
+    @Test
+    fun `TC-SUP-003-13 the database keeps the origin`() {
+        val c = Company()
+        val local = c.request()
+        val foreign = create(c.assistant, foreignBody("AB1234")).andExpect(status().isCreated).read<String>("$.id")
+        val second = create(c.assistant, foreignBody("CD5678")).andExpect(status().isCreated).read<String>("$.id")
+        val check = "23514"
+
+        fun update(
+            id: String,
+            set: String,
+        ) = owner(c.tenant, "UPDATE supplier SET $set, version = version + 1 WHERE id = '$id'")
+
+        assertEquals(check, update(local, "foreign_tax_id = 'AB1'"))
+        assertEquals(check, update(local, "nit = NULL"))
+        assertEquals(check, update(local, "country = 'SV'"))
+        assertEquals(check, update(local, "vat_regime = 'NO_APLICA'"))
+        assertEquals(check, update(foreign, "nit = '12345678'"))
+        assertEquals(check, update(foreign, "country = 'GT'"))
+        assertEquals(check, update(foreign, "country = 'usa'"))
+        assertEquals(check, update(foreign, "foreign_tax_id = 'ab-1'"))
+        assertEquals(
+            check,
+            update(local, "origin = 'EXTERIOR', nit = NULL, foreign_tax_id = 'XY1', country = 'SV'"),
+            "the origin never changes",
+        )
+        assertEquals("23505", update(second, "foreign_tax_id = 'AB1234'"))
+        assertEquals(null, update(second, "country = 'MX', foreign_tax_id = 'AB1234'"), "another country")
+    }
+
+    @Test
+    fun `TC-SUP-003-14 the payables account by origin`() {
+        val c = Company()
+        val chart = chartWithRoles(c.tenant, "SUPPLIERS" to "211010101")
+
+        fun payables(code: String) = """"payablesAccountId":"${chart.getValue(code)}""""
+
+        fun refused(json: String) =
+            create(c.assistant, json).expectError(400, "VALIDATION_FAILED").also {
+                assertEquals(setOf("payablesAccountId" to "REFERENCE_NOT_ALLOWED"), it.errors(), json)
+            }
+
+        // The role names no account yet: nothing is allowed.
+        refused(foreignBody("AB1", payables("211010105")))
+        role(c.tenant, chart, "SUPPLIERS_FOREIGN", "211010105")
+        // The local role's account, and one beside the foreign role's: the foreign role's account itself only.
+        refused(foreignBody("AB2", payables("211010101")))
+        refused(foreignBody("AB3", payables("211010102")))
+        create(c.assistant, foreignBody("AB4", payables("211010105")))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.payablesAccount.code").value("211010105"))
+        // A local supplier may not name it: another role names it.
+        refused(body(nextNit(), payables("211010105")))
     }
 
     // UC-SUP-004
@@ -819,6 +1003,45 @@ class SupplierApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.fiscalVerified").value(true))
     }
 
+    @Test
+    fun `TC-SUP-004-16 the origin never changes, the country and the foreign tax id restart`() {
+        val c = Company()
+        val local = c.active()
+        val foreign = create(c.assistant, foreignBody("AB1234")).andExpect(status().isCreated).read<String>("$.id")
+        c.validate(foreign).andExpect(status().isOk)
+        c.approve(foreign).andExpect(status().isOk)
+        create(c.assistant, foreignBody("CD5678", country = "MX")).andExpect(status().isCreated)
+
+        fun patch(
+            id: String,
+            json: String,
+        ) = c.assistant.patch("$path/$id", json, "\"${c.version(id)}\"")
+
+        fun errors(
+            id: String,
+            json: String,
+        ) = patch(id, json).expectError(400, "VALIDATION_FAILED").errors()
+
+        assertEquals(setOf("origin" to "UNKNOWN_FIELD"), errors(local, """{"origin":"EXTERIOR"}"""))
+        assertEquals(setOf("origin" to "UNKNOWN_FIELD"), errors(foreign, """{"origin":"EXTERIOR"}"""))
+        assertEquals(setOf("nit" to "NOT_ALLOWED_VALUE"), errors(foreign, """{"nit":"12345678"}"""))
+        assertEquals(setOf("foreignTaxId" to "REQUIRED"), errors(foreign, """{"foreignTaxId":null}"""))
+        assertEquals(setOf("country" to "NOT_ALLOWED_VALUE"), errors(foreign, """{"country":"GT"}"""))
+        assertEquals(setOf("nit" to "REQUIRED"), errors(local, """{"nit":null}"""))
+        assertEquals(setOf("foreignTaxId" to "NOT_ALLOWED_VALUE"), errors(local, """{"foreignTaxId":"AB9"}"""))
+        assertEquals(setOf("vatRegime" to "NOT_ALLOWED_VALUE"), errors(local, """{"vatRegime":"NO_APLICA"}"""))
+        assertEquals("ACTIVO", c.assistant.get("$path/$foreign").read<String>("$.status"), "nothing changed")
+
+        patch(foreign, """{"country":"mx"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.country").value("MX"))
+            .andExpect(jsonPath("$.status").value("PENDIENTE_VALIDACION"))
+            .andExpect(jsonPath("$.round.number").value(2))
+            .andExpect(jsonPath("$.fiscalVerified").value(false))
+        assertTrue(auditEvents(c.tenant, "supplier.update").any { it.after!!.contains("\"restartsApproval\": true") })
+        assertEquals(setOf("foreignTaxId" to "NOT_UNIQUE"), errors(foreign, """{"foreignTaxId":"CD-5678"}"""))
+    }
+
     // UC-SUP-005
 
     @Test
@@ -841,8 +1064,11 @@ class SupplierApiTest : AbstractApiTest() {
     fun `TC-SUP-005-03 not qualified`() {
         val c = Company()
         val id =
-            create(c.assistant, """{"legalName":"Sin requisitos","nit":"${nextNit()}","usualPurchaseType":"GASTO"}""")
-                .andExpect(status().isCreated)
+            create(
+                c.assistant,
+                """{"legalName":"Sin requisitos","nit":"${nextNit()}","usualPurchaseType":"GASTO",""" +
+                    """"isrRegime":"UTILIDADES","vatRegime":"GENERAL_12","paymentMethod":"TRANSFERENCIA"}""",
+            ).andExpect(status().isCreated)
                 .read<String>("$.id")
         c.validate(id).expectError(422, "SUP_NOT_QUALIFIED").andExpect(
             jsonPath("$.params.missing").value(

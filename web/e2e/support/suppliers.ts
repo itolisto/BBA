@@ -32,6 +32,9 @@ export async function requestSupplier(page: Page, name: string, fields: Record<s
       dueDiligenceDone: true,
       conflictOfInterestReviewed: true,
       paymentMethod: 'CHEQUE',
+      // Required since slice T-SUP (BR-SUP-008 as revised: no default).
+      isrRegime: 'UTILIDADES',
+      vatRegime: 'GENERAL_12',
       ...fields
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })

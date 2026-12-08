@@ -601,7 +601,7 @@ export class SupplierPage {
     const s = this.supplier()!;
     return [
       { label: this.t('fields.tradeName'), value: s.tradeName ?? null },
-      { label: this.t('fields.nit'), value: s.nit, mono: true },
+      { label: this.t('fields.nit'), value: s.nit ?? null, mono: true },
       { label: this.t('fields.products'), value: s.products ?? null },
       { label: this.t('fields.description'), value: s.description ?? null },
       { label: this.t('fields.contactName'), value: s.contactName ?? null },

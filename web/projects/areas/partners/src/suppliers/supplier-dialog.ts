@@ -646,7 +646,7 @@ export class SupplierDialog implements OnInit {
     return {
       legalName: s.legalName,
       tradeName: s.tradeName ?? null,
-      nit: s.nit,
+      nit: s.nit ?? null,
       description: s.description ?? null,
       products: s.products ?? null,
       contactName: s.contactName ?? null,

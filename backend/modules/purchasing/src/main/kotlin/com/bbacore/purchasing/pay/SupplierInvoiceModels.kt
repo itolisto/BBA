@@ -65,7 +65,7 @@ internal data class InvoiceSupplierRef(
     val id: UUID,
     val code: String,
     val legalName: String,
-    val nit: String,
+    @field:Schema(description = "Null for a supplier from abroad (BR-SUP-022)") val nit: String?,
     @field:Schema(description = "BR-SUP-003") val status: String,
 )
 

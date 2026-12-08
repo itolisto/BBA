@@ -32,7 +32,7 @@ class JournalPartnerApiTest : CustomerTestBase() {
                 .post(
                     "/api/v1/suppliers",
                     """{"legalName":"Proveedor del diario, S.A.","nit":"${nextNit()}","fiscalVerified":true,"legalDocsReviewed":true,""" +
-                        """"dueDiligenceDone":true,"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE"}""",
+                        """"dueDiligenceDone":true,"conflictOfInterestReviewed":true,"paymentMethod":"CHEQUE","isrRegime":"UTILIDADES","vatRegime":"GENERAL_12"}""",
                     mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
                 ).andExpect(status().isCreated)
                 .read("$.id")

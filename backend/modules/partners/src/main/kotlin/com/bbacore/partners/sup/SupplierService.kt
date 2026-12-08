@@ -46,10 +46,11 @@ import java.util.UUID
 /** The values a body gives, by field: every field on a create (defaults filled in), only the sent ones on a change. */
 internal typealias SupplierValues = Map<SupplierField, Any?>
 
-/** UC-SUP-001 filters. */
+/** UC-SUP-001 filters; [origin] since slice T-SUP. */
 internal class SupplierFilter(
     val text: String?,
     val statuses: Set<SupplierStatus>,
+    val origin: String? = null,
 )
 
 /**
@@ -98,6 +99,10 @@ internal class SupplierService(
             conditions += "s.status IN (:statuses)"
             params["statuses"] = filter.statuses.map { it.name }
         }
+        filter.origin?.let {
+            conditions += "s.origin = :origin"
+            params["origin"] = it
+        }
         filter.text?.let { text ->
             val searched =
                 listOf(
@@ -105,13 +110,24 @@ internal class SupplierService(
                     "s.legal_name",
                     "s.trade_name",
                     "s.nit",
+                    "s.foreign_tax_id",
                     "s.products",
                 ).map { "${folded(it)} LIKE :q ESCAPE '\\'" }
             val nit = normaliseNit(text)
+            // Since slice T-SUP the foreign tax id as stored, so "AB-123" finds "AB123".
+            val foreignTaxId = SupplierField.normaliseForeignTaxId(text)
             conditions +=
-                "(" + (searched + listOfNotNull("s.nit LIKE :nit ESCAPE '\\'".takeIf { nit.isNotEmpty() })).joinToString(" OR ") + ")"
+                "(" +
+                (
+                    searched +
+                        listOfNotNull(
+                            "s.nit LIKE :nit ESCAPE '\\'".takeIf { nit.isNotEmpty() },
+                            "s.foreign_tax_id LIKE :foreignTaxId ESCAPE '\\'".takeIf { foreignTaxId.isNotEmpty() },
+                        )
+                ).joinToString(" OR ") + ")"
             params["q"] = like(fold(text))
             if (nit.isNotEmpty()) params["nit"] = like(nit)
+            if (foreignTaxId.isNotEmpty()) params["foreignTaxId"] = like(foreignTaxId)
         }
         val where = conditions.joinToString(" AND ")
         val order =
@@ -163,10 +179,10 @@ internal class SupplierService(
         values: SupplierValues,
         session: CurrentSession,
     ): SupplierResponse {
-        val refErrors = checkReferences(values) // E4
-        val nit = values.getValue(SupplierField.NIT) as String
-        val nitTaken = nitTaken(nit, except = null)
-        val errors = refErrors + listOfNotNull(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken }) // E3
+        val origin = values.getValue(SupplierField.ORIGIN)
+        val refErrors = checkReferences(values, origin) // E4
+        val nit = values[SupplierField.NIT] as String?
+        val errors = refErrors + identifierTaken(values, except = null) // E3
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
 
         val now = clock.instant()
@@ -195,12 +211,10 @@ internal class SupplierService(
                 .sql("INSERT INTO supplier (${columns.joinToString()}) VALUES (${columns.joinToString { ":$it" }})")
                 .params(params)
                 .update()
-        } catch (_: DuplicateKeyException) {
-            // Two requests at once with one NIT: the unique index decides (E3); the number goes back with the rollback.
-            throw ApiException(
-                GenericErrorCode.VALIDATION_FAILED,
-                fieldErrors = listOf(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE)),
-            )
+        } catch (duplicate: DuplicateKeyException) {
+            // Two requests at once with one NIT, or one country and foreign tax id: the unique index decides (E3); the number goes
+            // back with the rollback.
+            throw duplicateOf(duplicate)
         }
         audit.write(
             AuditEvent(
@@ -208,7 +222,15 @@ internal class SupplierService(
                 action = "supplier.create",
                 entityType = ENTITY,
                 entityId = id,
-                after = mapOf("code" to code, "legalName" to values[SupplierField.LEGAL_NAME], "nit" to nit),
+                after =
+                    mapOf(
+                        "code" to code,
+                        "legalName" to values[SupplierField.LEGAL_NAME],
+                        "nit" to nit,
+                        "origin" to origin,
+                        "country" to values[SupplierField.COUNTRY],
+                        "foreignTaxId" to values[SupplierField.FOREIGN_TAX_ID],
+                    ),
             ),
         )
         return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
@@ -223,6 +245,9 @@ internal class SupplierService(
         session: CurrentSession,
     ): SupplierResponse {
         val row = locked(id, expectedVersion)
+        // E3 (BR-SUP-022): the identifiers and the country the stored origin needs, with the sent values over the stored ones.
+        val originErrors = SupplierField.originErrors(row.values + values)
+        if (originErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = originErrors)
         val changed = values.filter { (field, value) -> row.values[field] != value }.toMutableMap()
         // BR-SUP-009: a verification clears when what it verified changes (the bank details and the payment method; the NIT and,
         // since 2026-11-24, the tax fields and the legal name), unless the same change marks it again. Marking it again is switching
@@ -237,9 +262,10 @@ internal class SupplierService(
                 (fiscalTouched && values[SupplierField.FISCAL_VERIFIED] == true)
         if (changed.isEmpty()) return responses(listOf(row), session.permissions).single() // A1
 
-        val refErrors = checkReferences(changed)
-        val nitTaken = (changed[SupplierField.NIT] as String?)?.let { nitTaken(it, except = id) } == true
-        val errors = refErrors + listOfNotNull(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf { nitTaken })
+        val refErrors = checkReferences(changed, row.values[SupplierField.ORIGIN])
+        val identifiers = setOf(SupplierField.NIT, SupplierField.COUNTRY, SupplierField.FOREIGN_TAX_ID)
+        val taken = if (changed.keys.any { it in identifiers }) identifierTaken(row.values + changed, except = id) else emptyList()
+        val errors = refErrors + taken
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
 
         // BR-SUP-001: a sensitive field changed, or a verification mark switched on (false to true, or marked again as it is
@@ -262,11 +288,8 @@ internal class SupplierService(
         params += mapOf("status" to status.name, "round" to roundId)
         try {
             write(row, sets, params, session)
-        } catch (_: DuplicateKeyException) {
-            throw ApiException(
-                GenericErrorCode.VALIDATION_FAILED,
-                fieldErrors = listOf(FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE)),
-            )
+        } catch (duplicate: DuplicateKeyException) {
+            throw duplicateOf(duplicate)
         }
         val names = referenceCodes(row.values + changed)
         audit.write(
@@ -366,6 +389,14 @@ internal class SupplierService(
         // E5 (BR-SUP-002): the payables an upper module holds, read while the supplier's row is locked (an invoice locks it too).
         val balance = holds.sumOf { it.balance(id) }
         if (balance > 0) throw ApiException(SupErrorCode.SUP_HAS_BALANCE, mapOf("balance" to balance))
+        // E6 (BR-SUP-002, slice T-SUP): the open orders and the invoices of its orders waiting for authorisation, read under the same
+        // lock: an order's draft, change and actions and a revision's proposal share the supplier's row, an invoice locks it.
+        val open = holds.map { it.openOrders(id) }
+        val orders = open.sumOf { it.orders }
+        val waitingInvoices = open.sumOf { it.waitingInvoices }
+        if (orders > 0 || waitingInvoices > 0) {
+            throw ApiException(SupErrorCode.SUP_HAS_OPEN_ORDERS, mapOf("orders" to orders, "waitingInvoices" to waitingInvoices))
+        }
         write(
             row,
             listOf("status = :status", "stop_reason = :reason", "stopped_at = :now", "stopped_by = :user"),
@@ -511,9 +542,13 @@ internal class SupplierService(
     /**
      * The accounts and the cost centre among [values] that are set: each must exist in the company and be usable, read shared so a
      * change of its status waits for this transaction (BR-SUP-006); the payables account must also be its role's or stand beside
-     * it, and the IVA credit account be its role's account (BR-SUP-010).
+     * it, and the IVA credit account be its role's account (BR-SUP-010); since slice T-SUP an [origin] `EXTERIOR` supplier's
+     * payables account is the role `SUPPLIERS_FOREIGN`'s account itself.
      */
-    private fun checkReferences(values: SupplierValues): List<FieldError> {
+    private fun checkReferences(
+        values: SupplierValues,
+        origin: Any?,
+    ): List<FieldError> {
         val accountFields = values.filter { it.key.kind == FieldKind.ACCOUNT && it.value != null }
         val found = accounts.find(accountFields.values.map { it as UUID }, forShare = true)
         val errors =
@@ -523,7 +558,7 @@ internal class SupplierService(
                     account == null -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_FOUND)
                     account.role != "POSTING" -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
                     account.status != "ACTIVE" -> FieldError(field.json, FieldErrorCode.REFERENCE_INACTIVE)
-                    field.supplierAccount?.let { !supplierAccounts.allowed(it, value) } == true ->
+                    field.supplierAccountFor(origin)?.let { !supplierAccounts.allowed(it, value) } == true ->
                         FieldError(field.json, FieldErrorCode.REFERENCE_NOT_ALLOWED)
                     else -> null
                 }
@@ -540,17 +575,55 @@ internal class SupplierService(
             )
     }
 
-    private fun nitTaken(
-        nit: String,
+    /**
+     * E3 (BR-SUP-007): `NOT_UNIQUE` on the NIT another supplier of the company has, and since slice T-SUP on the foreign tax id
+     * another has in the same country; [values] are the supplier's as they would be stored.
+     */
+    private fun identifierTaken(
+        values: SupplierValues,
+        except: UUID?,
+    ): List<FieldError> {
+        val nit = values[SupplierField.NIT] as String?
+        val foreignTaxId = values[SupplierField.FOREIGN_TAX_ID] as String?
+        return listOfNotNull(
+            FieldError(SupplierField.NIT.json, FieldErrorCode.NOT_UNIQUE).takeIf {
+                nit != null && taken("nit = :nit", mapOf("nit" to nit), except)
+            },
+            FieldError(SupplierField.FOREIGN_TAX_ID.json, FieldErrorCode.NOT_UNIQUE).takeIf {
+                foreignTaxId != null &&
+                    taken(
+                        "country = :country AND foreign_tax_id = :foreignTaxId",
+                        mapOf("country" to values[SupplierField.COUNTRY], "foreignTaxId" to foreignTaxId),
+                        except,
+                    )
+            },
+        )
+    }
+
+    /** Whether another supplier of the company matches [condition] (a constant text; the values are bound). */
+    private fun taken(
+        condition: String,
+        values: Map<String, Any?>,
         except: UUID?,
     ): Boolean =
         jdbc
-            .sql("SELECT count(*) FROM supplier WHERE tenant_id = :tenant AND nit = :nit AND id IS DISTINCT FROM :except")
+            .sql("SELECT EXISTS (SELECT 1 FROM supplier WHERE tenant_id = :tenant AND $condition AND id IS DISTINCT FROM :except)")
             .param("tenant", TenantContext.require())
-            .param("nit", nit)
+            .params(values)
             .param("except", except)
-            .query(Long::class.java)
-            .single() > 0
+            .query(Boolean::class.java)
+            .single()
+
+    /** E3 at the insert or the update: which unique index refused, told by its name (the NIT's unless the foreign tax id's). */
+    private fun duplicateOf(duplicate: DuplicateKeyException): ApiException {
+        val field =
+            if (duplicate.mostSpecificCause.message?.contains(FOREIGN_TAX_ID_UNIQUE) == true) {
+                SupplierField.FOREIGN_TAX_ID
+            } else {
+                SupplierField.NIT
+            }
+        return ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(field.json, FieldErrorCode.NOT_UNIQUE)))
+    }
 
     private fun find(
         id: UUID,
@@ -627,7 +700,10 @@ internal class SupplierService(
                 status = row.status,
                 legalName = v[SupplierField.LEGAL_NAME] as String,
                 tradeName = v[SupplierField.TRADE_NAME] as String?,
-                nit = v[SupplierField.NIT] as String,
+                origin = v[SupplierField.ORIGIN] as String,
+                country = v[SupplierField.COUNTRY] as String,
+                nit = v[SupplierField.NIT] as String?,
+                foreignTaxId = v[SupplierField.FOREIGN_TAX_ID] as String?,
                 description = v[SupplierField.DESCRIPTION] as String?,
                 products = v[SupplierField.PRODUCTS] as String?,
                 contactName = v[SupplierField.CONTACT_NAME] as String?,
@@ -724,6 +800,7 @@ internal class SupplierService(
     companion object {
         const val SERIES = "PRV"
         const val ENTITY = "supplier"
+        private const val FOREIGN_TAX_ID_UNIQUE = "supplier_foreign_tax_id_uq"
         private val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
         private val UNDER_REVIEW = setOf(SupplierStatus.PENDIENTE_VALIDACION, SupplierStatus.PENDIENTE_APROBACION)
         private val STOPPED = setOf(SupplierStatus.INACTIVO, SupplierStatus.BLOQUEADO)

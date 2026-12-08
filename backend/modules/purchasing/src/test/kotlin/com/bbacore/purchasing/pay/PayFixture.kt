@@ -161,6 +161,7 @@ internal class PayCompany(
         method: String = "CHEQUE",
         bankVerified: Boolean = false,
         beneficiary: String? = null,
+        origin: String = "LOCAL",
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -171,14 +172,18 @@ internal class PayCompany(
             "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
                 "VALUES ('$round', '$tenant', 'SUPPLIER', '$id', 1, now())",
             step(round, "SUBMIT"),
-            "INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, nit, isr_regime, vat_regime, " +
+            "INSERT INTO supplier (id, tenant_id, code, status, current_round_id, legal_name, nit, origin, country, foreign_tax_id, " +
+                "isr_regime, vat_regime, " +
                 "isr_withholding_mode, isr_paid_directly, usual_purchase_type, currency, payment_method, bank_account_type, " +
                 "credit_limit, " +
                 "credit_days, payables_account_id, vat_credit_account_id, debit_account_id, bank_name, bank_account_number, " +
                 "beneficiary, bank_verified, fiscal_verified, legal_docs_reviewed, due_diligence_done, conflict_of_interest_reviewed, " +
                 "created_by, updated_by) " +
                 "VALUES ('$id', '$tenant', 'PRV-2026-${"%06d".format(n)}', 'PENDIENTE_VALIDACION', '$round', 'Proveedor $n, S.A.', " +
-                "'${2000 + n}', '$isrRegime', '$vatRegime', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', '$method', 'MONETARIA', " +
+                // Slice T-SUP: a supplier from abroad has a foreign tax id and a country instead of a NIT (BR-SUP-022).
+                (if (origin == "LOCAL") "'${2000 + n}', 'LOCAL', 'GT', NULL, " else "NULL, 'EXTERIOR', 'US', 'EXT$n', ") +
+                "'$isrRegime', '${if (origin == "LOCAL") vatRegime else "NO_APLICA"}', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', " +
+                "'$method', 'MONETARIA', " +
                 "$creditLimit, $creditDays, ${ref(payables)}, ${ref(vat)}, ${ref(debit)}, 'Banco Industrial', '000-654321-$n', " +
                 "${beneficiary?.let { "'$it'" } ?: "NULL"}, $bankVerified, true, true, true, true, " +
                 "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",

@@ -379,12 +379,16 @@ internal class SupplierInvoiceService(
         return recorded.map { checkNotNull(it) }
     }
 
-    /** UC-PAY-003 step 4's checks of the locked supplier: E4, E5, E6 (since slice 11a-1 also an FPEQ's credit). */
+    /**
+     * UC-PAY-003 step 4's checks of the locked supplier: E21 (since slice T-SUP: a supplier from abroad, whose invoices wait for
+     * slice 16, BR-SUP-022), E4, E5, E6 (since slice 11a-1 also an FPEQ's credit).
+     */
     private fun acceptSupplier(
         supplier: SupplierTerms,
         vatCredit: Boolean,
         dteType: InvoiceDteType,
     ) {
+        if (supplier.origin != ORIGIN_LOCAL) throw ApiException(PayErrorCode.PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE) // E21
         if (supplier.status != SUPPLIER_ACTIVE) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_NOT_ACTIVE, mapOf("supplier" to supplier.code, "status" to supplier.status)) // E4
         }
@@ -402,6 +406,9 @@ internal class SupplierInvoiceService(
             throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("dteType" to dteType.name)) // E6
         }
     }
+
+    /** A LOCAL supplier's NIT: E21 refused any other before this point (BR-SUP-022). */
+    private fun localNit(supplier: SupplierTerms): String = checkNotNull(supplier.nit) { "E21: only a LOCAL supplier records an invoice" }
 
     /** UC-PAY-003 E1, checked by the service too, so a caller in another module cannot record without the permission. */
     private fun requirePost(session: CurrentSession) {
@@ -602,7 +609,7 @@ internal class SupplierInvoiceService(
                             "number" to number,
                             "supplier" to supplier.id,
                             // Step 4 (slice 11a-1, D3): the supplier's NIT and legal name as read under its lock, copied.
-                            "supplierNit" to supplier.nit,
+                            "supplierNit" to localNit(supplier),
                             "supplierName" to supplier.legalName,
                             "dteType" to command.dteType.name,
                             "series" to command.dteSeries,
@@ -716,7 +723,7 @@ internal class SupplierInvoiceService(
             val round = approvals.submit(Subject(SubjectType.SUPPLIER_INVOICE, id), session.userId)
             insertInvoice(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, round.id, fingerprintOf(differences))
             auditRecord(number, InvoiceStatus.PENDIENTE_AUTORIZACION, null, null)
-            return Recorded(id, number, null, null, total, vatTotal, supplier.id, supplier.nit, InvoiceStatus.PENDIENTE_AUTORIZACION)
+            return Recorded(id, number, null, null, total, vatTotal, supplier.id, localNit(supplier), InvoiceStatus.PENDIENTE_AUTORIZACION)
         }
 
         val prepared = preparePosting(postLines, total, vatTotal, supplier) // E10, E11, E16
@@ -736,7 +743,7 @@ internal class SupplierInvoiceService(
 
         // Step 12.
         auditRecord(number, InvoiceStatus.CONTABILIZADA, entry.number, newOrderStatus)
-        return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, supplier.nit, InvoiceStatus.CONTABILIZADA)
+        return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, localNit(supplier), InvoiceStatus.CONTABILIZADA)
     }
 
     /** What the posting of an invoice reads from it, whether it posts at its recording or at its authorisation. */
@@ -795,12 +802,14 @@ internal class SupplierInvoiceService(
             throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_INVENTORY)) // E11
         }
         val vatAccount = if (vatTotal > 0) supplier.vatCreditAccountId ?: roleAccount(ROLE_VAT_CREDIT) else null
-        val payablesAccount = supplier.payablesAccountId ?: roleAccount(ROLE_SUPPLIERS)
+        // BR-PAY-012 as revised by slice T-SUP: the payables role by the supplier's origin (an EXTERIOR one never reaches here, E21).
+        val payables = if (supplier.origin == ORIGIN_LOCAL) SupplierAccount.PAYABLES else SupplierAccount.PAYABLES_FOREIGN
+        val payablesAccount = supplier.payablesAccountId ?: roleAccount(payables.role)
         // E16 (BR-SUP-010): the supplier's own accounts the posting uses, tested again here, since a supplier saved before the rule
         // may name one that is not beside its role's account.
         listOfNotNull(
             supplier.vatCreditAccountId?.takeIf { vatTotal > 0 }?.let { SupplierAccount.VAT_CREDIT to it },
-            supplier.payablesAccountId?.let { SupplierAccount.PAYABLES to it },
+            supplier.payablesAccountId?.let { payables to it },
         ).firstOrNull { (kind, account) -> !supplierAccounts.allowed(kind, account) }
             ?.let { (kind, account) ->
                 throw ApiException(
@@ -1927,7 +1936,7 @@ internal class SupplierInvoiceService(
         private const val VAT_GENERAL = "GENERAL_12"
         private const val ROLE_INVENTORY = "INVENTORY"
         private const val ROLE_VAT_CREDIT = "VAT_CREDIT"
-        private const val ROLE_SUPPLIERS = "SUPPLIERS"
+        private const val ORIGIN_LOCAL = "LOCAL"
 
         private const val MAX_CONCEPT = 200
         private const val MAX_BULK = 50

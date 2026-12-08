@@ -50,7 +50,7 @@ internal data class OrderSupplierRef(
     val id: UUID,
     val code: String,
     val legalName: String,
-    val nit: String,
+    @field:Schema(description = "Null for a supplier from abroad (BR-SUP-022)") val nit: String?,
     @field:Schema(description = "BR-SUP-003; only `ACTIVO` can be used (BR-PUR-007)") val status: String,
 )
 

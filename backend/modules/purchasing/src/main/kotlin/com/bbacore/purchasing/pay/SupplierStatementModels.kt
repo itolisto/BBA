@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.util.UUID
 
@@ -25,7 +26,8 @@ internal data class StatementSupplierRef(
     val id: UUID,
     val code: String,
     val legalName: String,
-    val nit: String,
+    @field:Schema(description = "Null for a supplier from abroad (BR-SUP-022)")
+    val nit: String?,
     val status: String,
 )
 

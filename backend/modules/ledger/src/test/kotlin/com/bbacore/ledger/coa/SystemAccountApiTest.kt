@@ -22,6 +22,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "VAT_CREDIT",
             "INVENTORY",
             "SUPPLIERS",
+            "SUPPLIERS_FOREIGN",
             "VAT_DEBIT",
             "SALES",
             "SALES_RETURNS",
@@ -325,5 +326,35 @@ class SystemAccountApiTest : CoaApiTest() {
                 }
             }.exceptionOrNull()?.let { (it as SQLException).sqlState }
         assertEquals("23505", state)
+    }
+
+    @Test
+    fun `TC-COA-007-16 the suppliers from abroad`() {
+        val tenant = TestTenants.create()
+        val chart = ChartFixture.load(tenant)
+        val client = signedIn(tenant, read, update)
+        val foreign = chart.getValue("211010105")
+        client
+            .put("$path/SUPPLIERS_FOREIGN", body(foreign), "\"0\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.account.code").value("211010105"))
+        val listed = JsonPath.read<List<String>>(client.get(path).body(), "$.items[*].role")
+        assertEquals(listed.indexOf("SUPPLIERS") + 1, listed.indexOf("SUPPLIERS_FOREIGN"), "listed after SUPPLIERS")
+        client
+            .put("$path/SUPPLIERS", body(foreign), "\"0\"")
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("COA_ACCOUNT_ROLE_TAKEN"))
+            .andExpect(jsonPath("$.params.role").value("SUPPLIERS_FOREIGN"))
+        // The role check names the fifteen roles, no other.
+        val state =
+            runCatching {
+                TestTenants.asOwner(tenant) {
+                    it.createStatement().executeUpdate(
+                        "INSERT INTO system_account (tenant_id, role, account_id) " +
+                            "VALUES ('$tenant', 'SUPPLIERS_FOREIGNX', '${chart.getValue("211010104")}')",
+                    )
+                }
+            }.exceptionOrNull()?.let { (it as SQLException).sqlState }
+        assertEquals("23514", state)
     }
 }

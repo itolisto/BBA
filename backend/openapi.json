@@ -6218,14 +6218,15 @@
             "type" : "string"
           },
           "nit" : {
-            "type" : "string"
+            "description" : "Null for a supplier from abroad (BR-SUP-022)",
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "description" : "BR-SUP-003",
             "type" : "string"
           }
         },
-        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
       "ItemClassRef" : {
@@ -8413,14 +8414,15 @@
             "type" : "string"
           },
           "nit" : {
-            "type" : "string"
+            "description" : "Null for a supplier from abroad (BR-SUP-022)",
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "description" : "BR-SUP-003; only `ACTIVO` can be used (BR-PUR-007)",
             "type" : "string"
           }
         },
-        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
       "OutstandingTotals" : {
@@ -13482,13 +13484,14 @@
             "type" : "string"
           },
           "nit" : {
-            "type" : "string"
+            "description" : "Null for a supplier from abroad (BR-SUP-022)",
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "type" : "string"
           }
         },
-        "required" : [ "code", "id", "legalName", "nit", "status" ],
+        "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
       "StatementTotals" : {
@@ -14297,7 +14300,7 @@
             "$ref" : "#/components/schemas/PageInfo"
           },
           "payablesTotal" : {
-            "description" : "Cents: what the company owes all its suppliers today, whatever `q` and `status` say; null when the session may not read the supplier invoices (`supplier_invoice.read`)",
+            "description" : "Cents: what the company owes all its suppliers today, whatever `q`, `status` and `origin` say; null when the session may not read the supplier invoices (`supplier_invoice.read`)",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -14548,6 +14551,10 @@
           "contactName" : {
             "type" : [ "string", "null" ]
           },
+          "country" : {
+            "description" : "ISO 3166 alpha-2; `GT` by default for a LOCAL supplier, required and not `GT` for an EXTERIOR one",
+            "type" : [ "string", "null" ]
+          },
           "creditDays" : {
             "format" : "int32",
             "type" : [ "integer", "null" ]
@@ -14577,10 +14584,15 @@
           "fiscalVerified" : {
             "type" : [ "boolean", "null" ]
           },
+          "foreignTaxId" : {
+            "description" : "An EXTERIOR supplier's: letters and digits; spaces, dots, dashes and slashes are removed",
+            "type" : [ "string", "null" ]
+          },
           "isrPaidDirectly" : {
             "type" : [ "boolean", "null" ]
           },
           "isrRegime" : {
+            "description" : "Required on a create",
             "enum" : [ "UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO" ],
             "type" : [ "string", "null" ]
           },
@@ -14599,7 +14611,12 @@
             "type" : [ "string", "null" ]
           },
           "nit" : {
-            "description" : "Digits, the last may be K; punctuation and leading zeros are removed",
+            "description" : "A LOCAL supplier's: digits, the last may be K; punctuation and leading zeros are removed",
+            "type" : [ "string", "null" ]
+          },
+          "origin" : {
+            "description" : "On a create only (default `LOCAL`); never changed",
+            "enum" : [ "LOCAL", "EXTERIOR" ],
             "type" : [ "string", "null" ]
           },
           "payablesAccountId" : {
@@ -14636,7 +14653,8 @@
             "type" : [ "string", "null" ]
           },
           "vatRegime" : {
-            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
+            "description" : "Required on a create",
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO", "NO_APLICA" ],
             "type" : [ "string", "null" ]
           }
         },
@@ -14671,6 +14689,10 @@
           },
           "contactName" : {
             "type" : [ "string", "null" ]
+          },
+          "country" : {
+            "description" : "ISO 3166 alpha-2; `GT` for a LOCAL supplier",
+            "type" : "string"
           },
           "createdAt" : {
             "format" : "date-time",
@@ -14712,6 +14734,10 @@
           "fiscalVerified" : {
             "type" : "boolean"
           },
+          "foreignTaxId" : {
+            "description" : "An EXTERIOR supplier's tax id, normalised; null for a LOCAL one",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -14741,6 +14767,11 @@
             "type" : "string"
           },
           "nit" : {
+            "description" : "Null for an EXTERIOR supplier",
+            "type" : [ "string", "null" ]
+          },
+          "origin" : {
+            "enum" : [ "LOCAL", "EXTERIOR" ],
             "type" : "string"
           },
           "payablesAccount" : {
@@ -14827,7 +14858,7 @@
             } ]
           },
           "vatRegime" : {
-            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO" ],
+            "enum" : [ "GENERAL_12", "PEQUENO", "EXENTO", "NO_APLICA" ],
             "type" : "string"
           },
           "version" : {
@@ -14835,7 +14866,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "bankAccountType", "bankVerified", "code", "conflictOfInterestReviewed", "createdAt", "creditDays", "creditLimit", "currency", "dueDiligenceDone", "fiscalVerified", "id", "isrPaidDirectly", "isrRegime", "isrWithholdingMode", "legalDocsReviewed", "legalName", "nit", "paymentMethod", "round", "status", "updatedAt", "usualPurchaseType", "vatRegime", "version" ],
+        "required" : [ "bankAccountType", "bankVerified", "code", "conflictOfInterestReviewed", "country", "createdAt", "creditDays", "creditLimit", "currency", "dueDiligenceDone", "fiscalVerified", "id", "isrPaidDirectly", "isrRegime", "isrWithholdingMode", "legalDocsReviewed", "legalName", "origin", "paymentMethod", "round", "status", "updatedAt", "usualPurchaseType", "vatRegime", "version" ],
         "type" : "object"
       },
       "SupplierRound" : {
@@ -15034,7 +15065,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -24934,7 +24965,7 @@
       "get" : {
         "operationId" : "listSuppliers",
         "parameters" : [ {
-          "description" : "Code, names, NIT or products",
+          "description" : "Code, names, NIT, foreign tax id or products",
           "in" : "query",
           "name" : "q",
           "schema" : {
@@ -24951,6 +24982,14 @@
               "type" : "string"
             },
             "type" : "array"
+          }
+        }, {
+          "description" : "Since slice T-SUP: `LOCAL` or `EXTERIOR`",
+          "in" : "query",
+          "name" : "origin",
+          "schema" : {
+            "enum" : [ "LOCAL", "EXTERIOR" ],
+            "type" : "string"
           }
         }, {
           "description" : "1-based",
@@ -25395,7 +25434,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD" ],
             "type" : "string"
           }
         } ],

@@ -2,6 +2,8 @@ package com.bbacore.partners.sup
 
 import com.bbacore.partners.api.SupplierAccount
 import com.bbacore.partners.common.RoundView
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -11,7 +13,7 @@ import java.util.UUID
 internal enum class SupplierStatus { PENDIENTE_VALIDACION, PENDIENTE_APROBACION, ACTIVO, RECHAZADO, INACTIVO, BLOQUEADO }
 
 /** How a field is read from a body and from a row. */
-internal enum class FieldKind { TEXT, MULTILINE, EMAIL, NIT, CODE, BOOLEAN, MONEY, DAYS, ACCOUNT, COST_CENTER }
+internal enum class FieldKind { TEXT, MULTILINE, EMAIL, NIT, CODE, BOOLEAN, MONEY, DAYS, ACCOUNT, COST_CENTER, COUNTRY, FOREIGN_TAX_ID }
 
 /**
  * The fields a person sets on a supplier (UC-SUP-003, UC-SUP-004), with their column, limits, default (BR-SUP-008) and whether
@@ -35,10 +37,23 @@ internal enum class SupplierField(
     val verificationMark: Boolean = false,
     /** The account stands in for this system role's account at posting, so BR-SUP-010 applies to it. */
     val supplierAccount: SupplierAccount? = null,
+    /** Set at the request only (UC-SUP-003); a change names it as an unknown field (UC-SUP-004 E3, BR-SUP-022). */
+    val createOnly: Boolean = false,
 ) {
     LEGAL_NAME("legalName", "legal_name", FieldKind.TEXT, max = 200, required = true, fiscalDetail = true),
     TRADE_NAME("tradeName", "trade_name", FieldKind.TEXT, max = 200),
-    NIT("nit", "nit", FieldKind.NIT, max = 20, required = true, sensitive = true, fiscalDetail = true),
+
+    /** BR-SUP-022 (slice T-SUP): `LOCAL` or `EXTERIOR`, chosen at the request and never changed. */
+    ORIGIN("origin", "origin", FieldKind.CODE, allowed = listOf("LOCAL", "EXTERIOR"), default = "LOCAL", createOnly = true),
+
+    /** BR-SUP-022: ISO 3166 alpha-2, `GT` for a LOCAL supplier (its default), another for an EXTERIOR one; read upper case. */
+    COUNTRY("country", "country", FieldKind.COUNTRY, max = 10, sensitive = true, fiscalDetail = true),
+
+    /** BR-SUP-007, BR-SUP-022: a LOCAL supplier's, required by its origin rather than here, and null for an EXTERIOR one. */
+    NIT("nit", "nit", FieldKind.NIT, max = 20, sensitive = true, fiscalDetail = true),
+
+    /** BR-SUP-007, BR-SUP-022: an EXTERIOR supplier's tax id, upper case without spaces, dots, dashes or slashes. */
+    FOREIGN_TAX_ID("foreignTaxId", "foreign_tax_id", FieldKind.FOREIGN_TAX_ID, max = 60, sensitive = true, fiscalDetail = true),
     DESCRIPTION("description", "description", FieldKind.MULTILINE, max = 500),
     PRODUCTS("products", "products", FieldKind.TEXT, max = 500),
     CONTACT_NAME("contactName", "contact_name", FieldKind.TEXT, max = 120),
@@ -55,7 +70,7 @@ internal enum class SupplierField(
         "isr_regime",
         FieldKind.CODE,
         allowed = listOf("UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"),
-        default = "UTILIDADES",
+        required = true,
         sensitive = true,
         fiscalDetail = true,
     ),
@@ -63,8 +78,8 @@ internal enum class SupplierField(
         "vatRegime",
         "vat_regime",
         FieldKind.CODE,
-        allowed = listOf("GENERAL_12", "PEQUENO", "EXENTO"),
-        default = "GENERAL_12",
+        allowed = listOf("GENERAL_12", "PEQUENO", "EXENTO", "NO_APLICA"),
+        required = true,
         sensitive = true,
         fiscalDetail = true,
     ),
@@ -111,14 +126,14 @@ internal enum class SupplierField(
     ISR_WITHHELD_ACCOUNT("isrWithheldAccountId", "isr_withheld_account_id", FieldKind.ACCOUNT),
     PAYMENT_ACCOUNT("paymentAccountId", "payment_account_id", FieldKind.ACCOUNT),
     CREDIT_LIMIT("creditLimit", "credit_limit", FieldKind.MONEY, default = 0L, sensitive = true),
-    CREDIT_DAYS("creditDays", "credit_days", FieldKind.DAYS, default = 30L, sensitive = true),
+    CREDIT_DAYS("creditDays", "credit_days", FieldKind.DAYS, default = 0L, sensitive = true),
     CURRENCY("currency", "currency", FieldKind.CODE, allowed = listOf("GTQ", "USD"), default = "GTQ"),
     PAYMENT_METHOD(
         "paymentMethod",
         "payment_method",
         FieldKind.CODE,
         allowed = listOf("TRANSFERENCIA", "ACH", "CHEQUE", "ELECTRONICO"),
-        default = "TRANSFERENCIA",
+        default = "CHEQUE",
         sensitive = true,
         bankDetail = true,
     ),
@@ -142,8 +157,65 @@ internal enum class SupplierField(
      */
     fun sensitiveChange(value: Any?): Boolean = sensitive || (verificationMark && value == true)
 
+    /** BR-SUP-010 as widened by slice T-SUP: an EXTERIOR supplier's payables account is the role `SUPPLIERS_FOREIGN`'s. */
+    fun supplierAccountFor(origin: Any?): SupplierAccount? =
+        if (supplierAccount == SupplierAccount.PAYABLES && origin == EXTERIOR) SupplierAccount.PAYABLES_FOREIGN else supplierAccount
+
     companion object {
+        const val LOCAL = "LOCAL"
+        const val EXTERIOR = "EXTERIOR"
+        const val GUATEMALA = "GT"
+        const val NO_APLICA = "NO_APLICA"
+
         val byJson: Map<String, SupplierField> = entries.associateBy { it.json }
+
+        private val COUNTRY_CODE = Regex("^[A-Z]{2}$")
+        private val FOREIGN_TAX_ID_TEXT = Regex("^[A-Z0-9]{1,30}$")
+        private val FOREIGN_TAX_ID_PUNCTUATION = Regex("[\\s./-]")
+
+        /** A country as stored (upper case), or null when it is not two letters (UC-SUP-003 E2). */
+        fun parseCountry(text: String): String? = text.trim().uppercase().takeIf { COUNTRY_CODE.matches(it) }
+
+        /** BR-SUP-007: a foreign tax id upper case without spaces, dots, dashes or slashes; what remains is letters and digits. */
+        fun normaliseForeignTaxId(text: String): String = text.uppercase().replace(FOREIGN_TAX_ID_PUNCTUATION, "")
+
+        /** A foreign tax id as stored, or null when what remains is empty, over 30 or holds another character (UC-SUP-003 E2). */
+        fun parseForeignTaxId(text: String): String? = normaliseForeignTaxId(text).takeIf { FOREIGN_TAX_ID_TEXT.matches(it) }
+
+        /**
+         * UC-SUP-003 E2 and UC-SUP-004 E3 (BR-SUP-022): the identifiers and the country a supplier of [values]'s origin needs. On a
+         * create [values] holds every field (defaults filled in); on a change, the stored values with the sent ones over them.
+         */
+        fun originErrors(values: Map<SupplierField, Any?>): List<FieldError> {
+            val country = values[COUNTRY] as String?
+            return when (values[ORIGIN]) {
+                LOCAL ->
+                    listOfNotNull(
+                        FieldError(NIT.json, FieldErrorCode.REQUIRED).takeIf { values[NIT] == null },
+                        FieldError(FOREIGN_TAX_ID.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to emptyList<String>()))
+                            .takeIf { values[FOREIGN_TAX_ID] != null },
+                        when (country) {
+                            null -> FieldError(COUNTRY.json, FieldErrorCode.REQUIRED)
+                            GUATEMALA -> null
+                            else -> FieldError(COUNTRY.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(GUATEMALA)))
+                        },
+                        FieldError(VAT_REGIME.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to VAT_REGIME.allowed - NO_APLICA))
+                            .takeIf { values[VAT_REGIME] == NO_APLICA },
+                    )
+                EXTERIOR ->
+                    listOfNotNull(
+                        FieldError(FOREIGN_TAX_ID.json, FieldErrorCode.REQUIRED).takeIf { values[FOREIGN_TAX_ID] == null },
+                        FieldError(NIT.json, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to emptyList<String>()))
+                            .takeIf { values[NIT] != null },
+                        when (country) {
+                            null -> FieldError(COUNTRY.json, FieldErrorCode.REQUIRED)
+                            GUATEMALA -> FieldError(COUNTRY.json, FieldErrorCode.NOT_ALLOWED_VALUE)
+                            else -> null
+                        },
+                    )
+                else -> emptyList()
+            }
+        }
 
         /** BR-SUP-006: a payment by these needs verified bank details. */
         val BANK_PAYMENTS = setOf("TRANSFERENCIA", "ACH", "ELECTRONICO")
@@ -175,7 +247,14 @@ internal data class SupplierResponse(
     val status: SupplierStatus,
     val legalName: String,
     val tradeName: String?,
-    val nit: String,
+    @field:Schema(allowableValues = ["LOCAL", "EXTERIOR"])
+    val origin: String,
+    @field:Schema(description = "ISO 3166 alpha-2; `GT` for a LOCAL supplier")
+    val country: String,
+    @field:Schema(description = "Null for an EXTERIOR supplier")
+    val nit: String?,
+    @field:Schema(description = "An EXTERIOR supplier's tax id, normalised; null for a LOCAL one")
+    val foreignTaxId: String?,
     val description: String?,
     val products: String?,
     val contactName: String?,
@@ -189,7 +268,7 @@ internal data class SupplierResponse(
     val bankVerified: Boolean,
     @field:Schema(allowableValues = ["UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"])
     val isrRegime: String,
-    @field:Schema(allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO"])
+    @field:Schema(allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO", "NO_APLICA"])
     val vatRegime: String,
     @field:Schema(allowableValues = ["NO_APLICA", "AUTO", "MANUAL"])
     val isrWithholdingMode: String,
@@ -242,7 +321,8 @@ internal data class SupplierListResponse(
     val page: com.bbacore.platform.api.list.PageInfo,
     @field:Schema(
         description =
-            "Cents: what the company owes all its suppliers today, whatever `q` and `status` say; null when the session may not " +
+            "Cents: what the company owes all its suppliers today, whatever `q`, `status` and `origin` say; null when the session " +
+                "may not " +
                 "read the supplier invoices (`supplier_invoice.read`)",
     )
     val payablesTotal: Long?,
@@ -252,8 +332,14 @@ internal data class SupplierListResponse(
 internal data class SupplierRequest(
     val legalName: String?,
     val tradeName: String?,
-    @field:Schema(description = "Digits, the last may be K; punctuation and leading zeros are removed")
+    @field:Schema(allowableValues = ["LOCAL", "EXTERIOR"], description = "On a create only (default `LOCAL`); never changed")
+    val origin: String?,
+    @field:Schema(description = "ISO 3166 alpha-2; `GT` by default for a LOCAL supplier, required and not `GT` for an EXTERIOR one")
+    val country: String?,
+    @field:Schema(description = "A LOCAL supplier's: digits, the last may be K; punctuation and leading zeros are removed")
     val nit: String?,
+    @field:Schema(description = "An EXTERIOR supplier's: letters and digits; spaces, dots, dashes and slashes are removed")
+    val foreignTaxId: String?,
     val description: String?,
     val products: String?,
     val contactName: String?,
@@ -265,9 +351,12 @@ internal data class SupplierRequest(
     val conflictOfInterestReviewed: Boolean?,
     val fiscalVerified: Boolean?,
     val bankVerified: Boolean?,
-    @field:Schema(allowableValues = ["UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"])
+    @field:Schema(
+        allowableValues = ["UTILIDADES", "OPCIONAL_SIMPLIFICADO", "PEQUENO", "EXENTO", "NO_RESIDENTE", "OTRO"],
+        description = "Required on a create",
+    )
     val isrRegime: String?,
-    @field:Schema(allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO"])
+    @field:Schema(allowableValues = ["GENERAL_12", "PEQUENO", "EXENTO", "NO_APLICA"], description = "Required on a create")
     val vatRegime: String?,
     @field:Schema(allowableValues = ["NO_APLICA", "AUTO", "MANUAL"])
     val isrWithholdingMode: String?,
