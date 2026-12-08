@@ -176,17 +176,23 @@ class DashboardGatesApiTest : AbstractApiTest() {
         assertFalse(todayOnly("sale.read"), "the receivables at any date")
         assertFalse(todayOnly(), "no tile at all")
 
-        // "Caja y bancos": only with bank.read and report.read, the CASH account and the bank accounts' ledger accounts.
+        // "Caja y bancos": only with bank.read and report.read; since slice 18b every posting account under 111 (F-1 b).
         c.bankAccount("111020102")
         c.post("2026-03-01", Dash.CASH, Dash.CAPITAL, 100_000)
         c.post("2026-03-02", "111020102", Dash.CAPITAL, 30_000)
+        val posting =
+            (
+                c
+                    .query("SELECT count(*) AS n FROM account WHERE code LIKE '111%' AND role = 'POSTING'")
+                    .single()["n"] as Number
+            ).toInt()
 
         fun cash(vararg codes: String): Pair<Long, Int> {
             val body = c.client(*codes).get("/api/v1/reports/dashboard").json()
             return (JsonPath.read<Number>(body, "$.cashAndBanks.amount")).toLong() to JsonPath.read(body, "$.cashAndBanks.accounts")
         }
         assertEquals(emptyList<String>(), c.client("bank.read").tiles(), "bank.read alone: no cash tile")
-        assertEquals(130_000L to 2, cash("bank.read", "report.read"), "the CASH account and the bank account")
+        assertEquals(130_000L to posting, cash("bank.read", "report.read"), "every posting account under 111")
         assertEquals(listOf("results", "liquidity"), c.client("report.read").tiles(), "report.read alone: no cash tile")
 
         // The holds: on the control centre only, under report.read; period.read alone is refused there, and the periods list (its
@@ -231,7 +237,75 @@ class DashboardGatesApiTest : AbstractApiTest() {
         }
     }
 
+    /**
+     * Slice 18b: the boards (UC-REP-008, UC-REP-009), each behind `report.read`, as the same matrix: `report.read` with one more code
+     * shows exactly that code's parts (BR-REP-008, BR-REP-012), and a part the pair does not name is `null`, never 0.
+     */
+    @Test
+    fun `the boards - report-read and one code show exactly that code's parts`() {
+        val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
+        val panelParts =
+            listOf(
+                "receivables",
+                "inventory",
+                "cashAndBanks",
+                "byLine",
+                "control.entries",
+                "control.invoices",
+                "control.stockAlerts",
+                "control.criticalEvents",
+            )
+        val managementParts = listOf("liquidity", "cashAndBanks", "results", "byLine", "position", "receivables", "payables")
+        val panelOf =
+            mapOf(
+                "sale.read" to listOf("receivables", "control.invoices"),
+                "bank.read" to listOf("cashAndBanks"),
+                "stock.read" to listOf("control.stockAlerts"),
+                "journal.read" to listOf("control.entries"),
+                "audit.read" to listOf("control.criticalEvents"),
+            )
+        val managementOf =
+            mapOf(
+                "sale.read" to listOf("receivables"),
+                "bank.read" to listOf("cashAndBanks"),
+                "supplier_invoice.read" to listOf("payables"),
+            )
+
+        fun shown(
+            path: String,
+            parts: List<String>,
+            codes: Set<String>,
+        ): List<String> {
+            val body = c.client(*codes.toTypedArray()).get(path).json()
+            return parts.filter { JsonPath.read<Any?>(body, "$.$it") != null }
+        }
+        for (code in CODES + BOARD_CODES) {
+            val codes = setOf("report.read", code)
+            assertEquals(
+                panelParts.filter { it == "byLine" || it in panelOf[code].orEmpty() },
+                shown("/api/v1/reports/panel", panelParts, codes),
+                "panel, report.read + $code",
+            )
+            assertEquals(
+                managementParts.filter { it in listOf("liquidity", "results", "byLine", "position") || it in managementOf[code].orEmpty() },
+                shown("/api/v1/reports/management", managementParts, codes),
+                "management, report.read + $code",
+            )
+        }
+        assertEquals(
+            listOf("inventory", "byLine", "control.stockAlerts"),
+            shown("/api/v1/reports/panel", panelParts, setOf("report.read", "stock.read", "stock_cost.read")),
+            "the stock's value needs both stock codes",
+        )
+        for (code in BOARD_CODES) {
+            assertEquals(emptyList<String>(), c.client(code).tiles(), "$code: no tile of Inicio")
+        }
+    }
+
     private companion object {
+        /** The codes only the boards of slice 18b name: the Panel's entries and critical events (BR-REP-012). */
+        val BOARD_CODES = listOf("journal.read", "audit.read")
+
         /** Every code a tile, line or section of UC-REP-003, UC-REP-004 or UC-REP-006 names. */
         val CODES =
             listOf(

@@ -354,7 +354,7 @@ internal class AuditLogService(
 
     private fun parseUuid(text: String): UUID = runCatching { UUID.fromString(text) }.getOrElse { throw Cursor.invalid() }
 
-    private companion object {
+    internal companion object {
         val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
         val SUMMARY_KEYS = listOf("code", "number", "name", "year", "month", "email", "role")
         const val COLUMNS =

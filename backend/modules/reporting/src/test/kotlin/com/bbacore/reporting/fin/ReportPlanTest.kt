@@ -2,16 +2,20 @@ package com.bbacore.reporting.fin
 
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.reporting.rep.BoardRange
 import com.bbacore.reporting.rep.BoardService
 import com.bbacore.reporting.rep.BudgetExecutionService
 import com.bbacore.reporting.rep.BudgetReads
 import com.bbacore.reporting.rep.BudgetSeed
+import com.bbacore.reporting.rep.BusinessLineMatrixService
 import com.bbacore.reporting.rep.ControlsService
 import com.bbacore.reporting.rep.DashVolume
 import com.bbacore.reporting.rep.DashboardService
 import com.bbacore.reporting.rep.DimensionKind
 import com.bbacore.reporting.rep.KeyFigures
+import com.bbacore.reporting.rep.ManagementService
 import com.bbacore.reporting.rep.MonthlyResultsService
+import com.bbacore.reporting.rep.PanelService
 import com.bbacore.reporting.rep.PendingService
 import com.bbacore.reporting.rep.PurchasesBookService
 import com.bbacore.reporting.rep.RepVolume
@@ -627,6 +631,109 @@ class ReportPlanTest : AbstractApiTest() {
         requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }
 
+    @Autowired private lateinit var matrices: BusinessLineMatrixService
+
+    @Autowired private lateinit var panels: PanelService
+
+    @Autowired private lateinit var managements: ManagementService
+
+    /**
+     * Slice 18b (UseCase-REP.md, "Slice 18b: what the boards read"): the boards on the busy tenant of the dashboards' test ([RepVolume]
+     * and [DashVolume]), the clock at 2026-11-17. The statements 18b adds are planned (the matrix's lines for a year and a month, the
+     * cash accounts, the Panel's counts) and the three requests timed whole, warm, over the year to date and over the current month.
+     * The month's statements are asserted within the budget; the year's lines and the whole requests are recorded, as UC-REP-002's year
+     * read (accepted by the user 2026-11-30), which the matrix's year read repeats. Written to `build/boards-plans.txt`.
+     */
+    @Test
+    fun `the boards at three years of a busy tenant`() {
+        clock.setTo(java.time.Instant.parse("2026-11-17T18:00:00Z"))
+        val today = LocalDate.parse("2026-11-17")
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        DashVolume.load(busy, today)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder("-- ${dims.lines} lines, ${dims.invoices} invoices; DashVolume as the dashboards' test\n\n")
+        val year = BoardRange.of(2026, null, today)
+        val month = BoardRange.of(2026, 11, today)
+
+        fun range(r: BoardRange) = arrayOf<Pair<String, Any?>>("first" to r.from, "last" to r.to)
+        val yearLines =
+            plan(busy, "UC-REP-018, the matrix's lines, the year to date", BusinessLineMatrixService.LINES_SQL, report, *range(year))
+        val monthLines = plan(busy, "UC-REP-018, the matrix's lines, a month", BusinessLineMatrixService.LINES_SQL, report, *range(month))
+        val statements =
+            listOf(
+                "UC-REP-018, the business lines" to plan(busy, "Business lines", BusinessLineMatrixService.BUSINESS_LINES_SQL, report),
+                "UC-REP-008/009, the cash accounts (all of 111)" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
+                "UC-REP-008, the entries of a month" to
+                    plan(busy, "Entries", PanelService.ENTRIES_SQL, report, "from" to month.from, "to" to month.to),
+                "UC-REP-008, the entries of the year" to
+                    plan(busy, "Entries, year", PanelService.ENTRIES_SQL, report, "from" to year.from, "to" to year.to),
+                "UC-REP-008, the invoices of a month" to
+                    plan(busy, "Invoices", PanelService.INVOICES_SQL, report, "from" to month.from, "to" to month.to),
+                "UC-REP-008, the stock alerts" to plan(busy, "Stock alerts", PanelService.STOCK_ALERTS_SQL, report),
+            )
+        // Recorded, not asserted: the year's sales EMITIDA, every row of the year read for its status (69-76 ms on a machine at a load
+        // average of about 30, 2026-12-08; db-reviewer: a partial index `sale (tenant_id, sale_date) WHERE status = 'EMITIDA'` would
+        // make it index-only, left to the user since slice 18b adds no schema).
+        val invoicesOfTheYear =
+            plan(busy, "Invoices, year (recorded)", PanelService.INVOICES_SQL, report, "from" to year.from, "to" to year.to)
+
+        // The audit log at volume: 360 000 events over the three years, one in ten a WARNING and one in two hundred CRITICAL (the
+        // critical events' count reads `audit_event_tenant_notable_idx`, every event not INFO; db-reviewer 2026-12-08).
+        TestTenants.asOwner(busy) { connection ->
+            connection.createStatement().use {
+                it.execute(
+                    "INSERT INTO audit_event (tenant_id, occurred_at, actor_type, action, entity_type, severity) " +
+                        "SELECT '$busy', timestamptz '2024-01-01 06:00+00' + (g * interval '263 seconds'), 'SYSTEM', 'test.volume', " +
+                        "'test', CASE WHEN g % 200 = 0 THEN 'CRITICAL' WHEN g % 10 = 0 THEN 'WARNING' ELSE 'INFO' END " +
+                        "FROM generate_series(1, $AUDIT_EVENTS) g",
+                )
+                it.execute("ANALYZE audit_event")
+            }
+        }
+        val criticalBounds =
+            { r: BoardRange ->
+                arrayOf<Pair<String, Any?>>(
+                    "from" to r.from.atStartOfDay(GUATEMALA).toOffsetDateTime(),
+                    "to" to
+                        r.to
+                            .plusDays(1)
+                            .atStartOfDay(GUATEMALA)
+                            .toOffsetDateTime(),
+                )
+            }
+        val critical =
+            listOf(
+                "UC-REP-008, the critical events of a month (audit's statement)" to
+                    plan(busy, "Critical events", AUDIT_CRITICAL_SQL, report, *criticalBounds(month)),
+                "UC-REP-008, the critical events of the year (audit's statement)" to
+                    plan(busy, "Critical events, year", AUDIT_CRITICAL_SQL, report, *criticalBounds(year)),
+            )
+
+        val all = PERMISSION_CODES + setOf("journal.read", "audit.read")
+
+        fun session() = CurrentSession(busy, UUID.randomUUID(), UUID.randomUUID(), all)
+        val requests =
+            listOf(
+                "UC-REP-008 the year to date" to timed(busy) { panels.panel(year, today, session()) },
+                "UC-REP-008 the current month" to timed(busy) { panels.panel(month, today, session()) },
+                "UC-REP-008 last month" to timed(busy) { panels.panel(BoardRange.of(2026, 10, today), today, session()) },
+                "UC-REP-009 the year to date" to timed(busy) { managements.management(year, today, session()) },
+                "UC-REP-009 the current month" to timed(busy) { managements.management(month, today, session()) },
+                "UC-REP-018 the year to date" to timed(busy) { matrices.matrix(year, false) },
+                "UC-REP-018 the year to date with the accounts" to timed(busy) { matrices.matrix(year, true) },
+                "UC-REP-018 the current month" to timed(busy) { matrices.matrix(month, false) },
+            )
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/boards-plans.txt").writeText(report.toString())
+
+        assertTrue(ms(monthLines) < BUDGET_MS, monthLines)
+        assertTrue(ms(yearLines) > 0 && ms(invoicesOfTheYear) > 0)
+        (statements + critical).forEach { (title, text) -> assertTrue(ms(text) < BUDGET_MS, "$title\n$text") }
+    }
+
     @Autowired private lateinit var statements: StatementService
 
     @Autowired private lateinit var ledgerBook: GeneralLedgerBookService
@@ -839,6 +946,16 @@ class ReportPlanTest : AbstractApiTest() {
     }
 
     private companion object {
+        /** Slice 18b: the busy tenant's audit events, three years of about 330 a day. */
+        const val AUDIT_EVENTS = 360_000
+
+        val GUATEMALA: java.time.ZoneId = java.time.ZoneId.of("America/Guatemala")
+
+        /** `audit`'s `JdbcAuditCounts.CRITICAL_SQL`, copied: it is internal to `audit`. Keep the two in step. */
+        const val AUDIT_CRITICAL_SQL =
+            "SELECT count(*) FROM audit_event WHERE tenant_id = :tenant AND severity <> 'INFO' AND severity = 'CRITICAL' " +
+                "AND occurred_at >= :from AND occurred_at < :to"
+
         /**
          * Supplier invoices of the result-by-dimension tenant: three years of 5 000 ("a few thousand a year", UseCase-REP.md,
          * "Entities"), all dated in 2026 since the table refuses an earlier date: 1 250 a month, three times a month of the use case.

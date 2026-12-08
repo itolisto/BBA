@@ -71,6 +71,8 @@ internal object RepCodes {
     const val FIXED_ASSET_MOVE = "fixed_asset.move"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
+    const val JOURNAL_READ = "journal.read"
+    const val AUDIT_READ = "audit.read"
 }
 
 /**
@@ -87,7 +89,7 @@ internal enum class Part(
     LIQUIDITY(setOf(RepPermissions.REPORT_READ)),
 
     /**
-     * "Caja y bancos" is ledger balances (the `CASH` account and the bank accounts' ledger accounts), which the bank accounts screen
+     * "Caja y bancos" is ledger balances (since slice 18b every posting account under 111, F-1 b), which the bank accounts screen
      * shows only with `report.read`: so `bank.read` and `report.read` (user, 2026-11-30, L1: nothing widened; the coordinator's
      * reading).
      */
@@ -166,6 +168,20 @@ internal enum class Part(
 
     /** Slice 17-adj: the stock adjustments in approval. */
     ROUNDS_STOCK_ADJUSTMENT(setOf(RepCodes.STOCK_ADJUSTMENT_READ)),
+
+    // Slice 18b, the boards (BR-REP-008 as revised 2026-12-08).
+
+    /** The table by business line of the four boards (BR-REP-023). */
+    BY_LINE(setOf(RepPermissions.REPORT_READ)),
+
+    /** Gerencia's "Situación financiera al corte": the balance sheet's totals (BR-REP-013). */
+    POSITION(setOf(RepPermissions.REPORT_READ)),
+
+    // UC-REP-008 "Control operativo" (BR-REP-012, R-18 c): each count by the read code of what it counts.
+    PANEL_ENTRIES(setOf(RepCodes.JOURNAL_READ)),
+    PANEL_INVOICES(setOf(RepCodes.SALE_READ)),
+    PANEL_STOCK_ALERTS(setOf(RepCodes.STOCK_READ)),
+    PANEL_CRITICAL_EVENTS(setOf(RepCodes.AUDIT_READ)),
 }
 
 /** The one gate of BR-REP-008: whether [permissions] show [part]. */
@@ -313,8 +329,15 @@ internal class KeyFigures(
         )
     }
 
-    fun liquidity(at: At): LiquidityTile {
-        val sheet = statements.sheet(at.balances, at.accounts, at.asOf.toString(), GROUP_LEVEL)
+    fun liquidity(at: At): LiquidityTile = liquidity(at.balances, at.accounts, at.asOf)
+
+    /** UC-FIN-005's groups 11, 113 and 21 at the end of [balances]' range, dated [asOf] (also the boards', slice 18b). */
+    fun liquidity(
+        balances: List<PostingBalance>,
+        accounts: Map<String, AccountInfo>,
+        asOf: LocalDate,
+    ): LiquidityTile {
+        val sheet = statements.sheet(balances, accounts, asOf.toString(), GROUP_LEVEL)
         val group = sheet.groups.associateBy { it.key }
         val current = group.getValue("CURRENT_ASSETS")
         val assets = current.amount
@@ -329,11 +352,15 @@ internal class KeyFigures(
         )
     }
 
+    fun cashAndBanks(at: At): CashAndBanksTile = cashAndBanks(at.balances)
+
     /**
-     * "Caja y bancos": the account the role `CASH` names (BR-COA-007) and every bank account's ledger account, active or not, each
-     * account once ([CASH_ACCOUNTS_SQL]), at [at]'s date, debit less credit.
+     * "Caja y bancos" (F-1 b, the 18b list's decision 1, 2026-12-08; provisional for the accountant, 11a-2-A(4)): every posting
+     * account under group 111, active or not, petty cash included ([CASH_ACCOUNTS_SQL]), at the end of [balances]' range, debit less
+     * credit; `accounts` is how many such accounts the chart has. Until slice 18b the account the role `CASH` names and every bank
+     * account's ledger account.
      */
-    fun cashAndBanks(at: At): CashAndBanksTile {
+    fun cashAndBanks(balances: List<PostingBalance>): CashAndBanksTile {
         val ids =
             jdbc
                 .sql(CASH_ACCOUNTS_SQL)
@@ -341,7 +368,7 @@ internal class KeyFigures(
                 .query { rs, _ -> rs.getObject(1, UUID::class.java) }
                 .set()
         val amount =
-            at.balances
+            balances
                 .filter { it.account.id in ids }
                 .sumOf { (it.priorYears + it.yearBefore + it.range).net }
         return CashAndBanksTile(amount, ids.size)
@@ -352,10 +379,9 @@ internal class KeyFigures(
         private const val GROUP_LEVEL = 3
         private const val INVENTORIES = "113"
 
-        /** `system_account_tenant_role_uq (tenant_id, role)`; `bank_account_ledger_account_idx (tenant_id, ledger_account_id)`. */
+        /** `account_tenant_code_uq (tenant_id, code)`: the tenant's chart, a few hundred rows, of which the posting accounts under 111. */
         const val CASH_ACCOUNTS_SQL =
-            "SELECT account_id FROM system_account WHERE tenant_id = :tenant AND role = 'CASH' AND account_id IS NOT NULL " +
-                "UNION SELECT ledger_account_id FROM bank_account WHERE tenant_id = :tenant ORDER BY 1"
+            "SELECT id FROM account WHERE tenant_id = :tenant AND code LIKE '111%' AND role = 'POSTING' ORDER BY id"
     }
 }
 

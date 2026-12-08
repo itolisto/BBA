@@ -64,6 +64,7 @@ internal data class DimensionValueRef(
 @Schema(description = "One value's columns (UC-REP-002, BR-REP-005); `value` null is \"Sin asignar\"")
 internal data class ResultByDimensionRow(
     val value: DimensionValueRef?,
+    @field:Schema(description = "Cents: NET_SALES, family 41 less the discounts, credit less debit (since slice 18b)") val netSales: Long,
     @field:Schema(description = "Cents: NET_SALES + OTHER_INCOME, credit less debit") val income: Long,
     @field:Schema(description = "Cents: COST_OF_SALES, debit less credit") val cost: Long,
     @field:Schema(description = "Cents: OPERATING_EXPENSES, debit less credit") val expenses: Long,
@@ -75,6 +76,7 @@ internal data class ResultByDimensionRow(
 
 @Schema(description = "The sums of the rows: UC-FIN-004's for the same range")
 internal data class ResultByDimensionTotals(
+    @field:Schema(description = "Cents: UC-FIN-004's NET_SALES for the range") val netSales: Long,
     val income: Long,
     val cost: Long,
     val expenses: Long,
@@ -135,7 +137,7 @@ internal class ResultsByDimensionService(
         val totalIncome = chosen.sumOf { it.second.income }
         val rows =
             chosen.map { (value, s) ->
-                ResultByDimensionRow(value, s.income, s.cost, s.expenses, s.financial, s.result, share(s.income, totalIncome))
+                ResultByDimensionRow(value, s.netSales, s.income, s.cost, s.expenses, s.financial, s.result, share(s.income, totalIncome))
             }
         return ResultsByDimensionResponse(
             kind = kind.token,
@@ -145,6 +147,7 @@ internal class ResultsByDimensionService(
             rows = rows,
             totals =
                 ResultByDimensionTotals(
+                    netSales = rows.sumOf { it.netSales },
                     income = rows.sumOf { it.income },
                     cost = rows.sumOf { it.cost },
                     expenses = rows.sumOf { it.expenses },
@@ -193,6 +196,7 @@ internal class ResultsByDimensionService(
 
     /** The columns of BR-REP-005, in cents. */
     internal data class Sections(
+        val netSales: Long = 0,
         val income: Long = 0,
         val cost: Long = 0,
         val expenses: Long = 0,
@@ -201,7 +205,13 @@ internal class ResultsByDimensionService(
         val result: Long get() = income - cost - expenses + financial
 
         operator fun plus(other: Sections) =
-            Sections(income + other.income, cost + other.cost, expenses + other.expenses, financial + other.financial)
+            Sections(
+                netSales + other.netSales,
+                income + other.income,
+                cost + other.cost,
+                expenses + other.expenses,
+                financial + other.financial,
+            )
 
         companion object {
             /**
@@ -215,6 +225,7 @@ internal class ResultsByDimensionService(
                 credit: Long,
             ): Sections =
                 when {
+                    code.startsWith(NET_SALES_FAMILY) -> Sections(netSales = credit - debit, income = credit - debit)
                     code.startsWith("4") -> Sections(income = credit - debit)
                     code.startsWith("5") -> Sections(cost = debit - credit)
                     code.startsWith(StatementService.FINANCIAL_EXPENSES) || code.startsWith(StatementService.FINANCIAL_INCOME) ->
@@ -226,6 +237,9 @@ internal class ResultsByDimensionService(
     }
 
     internal companion object {
+        /** BR-FIN-004's NET_SALES: family 41, its discounts included (credit less debit nets them out). */
+        private const val NET_SALES_FAMILY = "41"
+
         /** BR-FIN-004 is Draft: preliminary, as the income statement. */
         const val PRELIMINARY = true
         private const val BASIS_POINTS = 10_000L

@@ -207,7 +207,7 @@ class DashboardApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-REP-003-06 cash and banks, each ledger account once, only with bank-read and report-read`() {
+    fun `TC-REP-003-06 cash and banks, every posting account under 111, only with bank-read and report-read`() {
         val c = company()
         c.bankAccount("111020101")
         c.bankAccount("111020102")
@@ -217,11 +217,13 @@ class DashboardApiTest : AbstractApiTest() {
         c.post("2026-03-03", "111020102", CAPITAL, 300_000)
         c.post("2026-11-10", "111020102", CAPITAL, 40_000)
         c.post("2026-03-04", "111010205", CAPITAL, 9_000)
+        val posting = (c.query("SELECT count(*) AS n FROM account WHERE code LIKE '111%' AND role = 'POSTING'").single()["n"] as Number)
         val reader = c.client("bank.read", "report.read")
         val now = reader.dashboard()
-        assertEquals(640_000L, cents(now, "$.cashAndBanks.amount"), "the petty-cash account is not in it")
-        assertEquals(3, JsonPath.read<Int>(now, "$.cashAndBanks.accounts"))
-        assertEquals(600_000L, cents(reader.dashboard("asOf" to "2026-11-09"), "$.cashAndBanks.amount"))
+        // Since slice 18b (F-1 b): every posting account under 111, the petty-cash account included, each once.
+        assertEquals(649_000L, cents(now, "$.cashAndBanks.amount"), "the petty-cash account is in it")
+        assertEquals(posting.toInt(), JsonPath.read<Int>(now, "$.cashAndBanks.accounts"))
+        assertEquals(609_000L, cents(reader.dashboard("asOf" to "2026-11-09"), "$.cashAndBanks.amount"))
 
         // bank.read alone (user, 2026-11-30, L1: nothing widened): no tile, as the bank accounts screen shows it no balance.
         assertNull(JsonPath.read<Any?>(c.client("bank.read").dashboard(), "$.cashAndBanks"))
@@ -373,7 +375,8 @@ class DashboardApiTest : AbstractApiTest() {
         val body = reader.dashboard()
         assertEquals(220_000L, cents(body, "$.results.netSales"), "B's entry and B's credit sale (base 200.00)")
         assertEquals(220_000L, cents(body, "$.cashAndBanks.amount"), "B's CASH account and bank account")
-        assertEquals(2, JsonPath.read<Int>(body, "$.cashAndBanks.accounts"))
+        val posting = (b.query("SELECT count(*) AS n FROM account WHERE code LIKE '111%' AND role = 'POSTING'").single()["n"] as Number)
+        assertEquals(posting.toInt(), JsonPath.read<Int>(body, "$.cashAndBanks.accounts"), "B's chart's accounts under 111")
         assertEquals(10_000L, cents(body, "$.inventory.amount"))
         assertEquals(22_400L, cents(body, "$.payables.amount"))
         assertEquals(22_400L, cents(body, "$.receivables.amount"))
