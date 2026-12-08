@@ -1,6 +1,6 @@
 # ADR-0021: A manual entry's reversal on a date the person chooses
 
-- **Status:** Accepted (the user, 2026-12-07: text A of the 12e drafts, accepted as written). Every sentence marked **[beyond A]** was added by Claude while building slice 12e and is not part of the accepted text A; it waits for the user's review.
+- **Status:** Accepted (the user, 2026-12-07: text A of the 12e drafts, accepted as written). Every sentence marked **[beyond A]** was added by Claude while building slice 12e, beyond the accepted text A; the user accepted them all on 2026-12-07, before the merge.
 - **Date:** 2026-12-07
 - **Deciders:** Mauricio Flores
 - **[beyond A] Refines:** ADR-0016 (posting): a document's void is unchanged; this widens the void of a manual entry only.

@@ -17,8 +17,8 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // A type no document has used yet reads "—".
     await expect(page.locator('tr[data-type="VTA"]')).toContainText('—');
     // Every type of the catalogue (BR-NUM-001), the treasury's IN, EG and TB since increment 6a, purchasing's CO since 6c,
-    // the customers' CLI since 7a, the sales' entry type VE since 7b-1.
-    await expect(page.locator('tbody tr')).toHaveCount(21);
+    // the customers' CLI since 7a, the sales' entry type VE since 7b-1, the journal's AP and RV since slice 12e.
+    await expect(page.locator('tbody tr')).toHaveCount(23);
     await expect(page.locator('tr[data-type="TB"]')).toContainText('Partida de traslado bancario');
     await expect(page.locator('tr[data-type="VE"]')).toContainText('Partida de ventas');
   });
