@@ -32,6 +32,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "CARD_FEES",
             "ISR_WITHHELD",
             "ASSET_WRITE_OFF",
+            "INVENTORY_ADJUSTMENT",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""
@@ -346,7 +347,7 @@ class SystemAccountApiTest : CoaApiTest() {
             .andExpect(status().isUnprocessableEntity)
             .andExpect(jsonPath("$.code").value("COA_ACCOUNT_ROLE_TAKEN"))
             .andExpect(jsonPath("$.params.role").value("SUPPLIERS_FOREIGN"))
-        // The role check names the sixteen roles, no other.
+        // The role check names the seventeen roles, no other.
         val state =
             runCatching {
                 TestTenants.asOwner(tenant) {

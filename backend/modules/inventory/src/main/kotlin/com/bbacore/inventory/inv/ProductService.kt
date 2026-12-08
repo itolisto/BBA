@@ -1107,13 +1107,15 @@ internal class ProductService(
             jdbc
                 .sql(
                     "SELECT EXISTS (SELECT 1 FROM stock_movement WHERE tenant_id = :tenant AND product_id = :id) AS moved, " +
-                        "EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = :tenant AND product_id = :id) AS transferred",
+                        "EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = :tenant AND product_id = :id) AS transferred, " +
+                        "EXISTS (SELECT 1 FROM stock_adjustment_line WHERE tenant_id = :tenant AND product_id = :id) AS adjusted",
                 ).param("tenant", TenantContext.require())
                 .param("id", id)
                 .query { rs, _ ->
                     listOfNotNull(
                         ProductHistorySource.STOCK_MOVEMENT.takeIf { rs.getBoolean("moved") },
                         ProductHistorySource.STOCK_TRANSFER.takeIf { rs.getBoolean("transferred") },
+                        ProductHistorySource.STOCK_ADJUSTMENT.takeIf { rs.getBoolean("adjusted") },
                     )
                 }.single()
         return (own + histories.flatMap { it.sources(id) }).toSortedSet().toList()

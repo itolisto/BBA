@@ -124,7 +124,8 @@
         "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
-        "BUDGET": "Versión del presupuesto anual"
+        "BUDGET": "Versión del presupuesto anual",
+        "STOCK_ADJUSTMENT": "Ajuste de inventario"
       },
       "tier": {
         "any": "Cualquier monto",

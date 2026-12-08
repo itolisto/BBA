@@ -54,6 +54,12 @@ enum class SubjectType(
      * (BR-REP-015, BR-REP-016; ADR-0017, amendment 7; slice 18c).
      */
     BUDGET(setOf(1)),
+
+    /**
+     * A stock adjustment: approved or rejected in one step by another holder of `stock_adjustment.approve` (BR-INV-030, ADR-0017
+     * amendment 8, slice 17-adj).
+     */
+    STOCK_ADJUSTMENT(setOf(1)),
 }
 
 /** One object under approval. */

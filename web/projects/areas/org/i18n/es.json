@@ -16,7 +16,8 @@
       "count": "Emitidos",
       "types": {
         "AF": "Activo fijo",
-        "AJ": "Partida de ajuste (reversión)",
+        "AJ": "Partida de ajuste",
+        "AJI": "Ajuste de inventario",
         "CAJ": "Caja",
         "CLI": "Cliente",
         "COT": "Cotización",

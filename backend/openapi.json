@@ -297,6 +297,103 @@
         "required" : [ "type" ],
         "type" : "object"
       },
+      "AdjustmentEntryRef" : {
+        "description" : "An entry by its number",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "AdjustmentProduct" : {
+        "description" : "A product as an adjustment's line names it",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "consumable" : {
+            "description" : "Available for internal consumption (BR-INV-017)",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "consumable", "id", "name", "unit" ],
+        "type" : "object"
+      },
+      "AdjustmentRef" : {
+        "description" : "A reference by code and name (a cost centre, a supplier, an account)",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "AdjustmentRound" : {
+        "description" : "The adjustment's approval round (ADR-0017 amendment 8)",
+        "properties" : {
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "OPEN", "APPROVED", "REJECTED" ],
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdjustmentRoundStep"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "number", "status", "steps" ],
+        "type" : "object"
+      },
+      "AdjustmentRoundStep" : {
+        "description" : "One step of the adjustment's approval round",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "by" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "kind" : {
+            "enum" : [ "SUBMIT", "APPROVE", "REJECT" ],
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "at", "by", "kind" ],
+        "type" : "object"
+      },
       "ApiErrorBody" : {
         "properties" : {
           "code" : {
@@ -9131,6 +9228,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseStockAdjustmentSummary" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockAdjustmentSummary"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseStockOpeningSummary" : {
         "properties" : {
           "items" : {
@@ -9647,7 +9759,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA", "COMPRA", "ANULACION_COMPRA", "VENTA", "ANULACION_VENTA", "ANULACION_APERTURA" ],
+            "enum" : [ "APERTURA", "TRASPASO_SALIDA", "TRASPASO_ENTRADA", "COMPRA", "ANULACION_COMPRA", "VENTA", "ANULACION_VENTA", "ANULACION_APERTURA", "AJUSTE_ENTRADA", "AJUSTE_SALIDA" ],
             "type" : "string"
           },
           "quantityIn" : {
@@ -12240,9 +12352,9 @@
             } ]
           },
           "history" : {
-            "description" : "Only in the product's own answer (UC-INV-002) and only for `product.update`: the sources of its history in this order (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while its kind may change (BR-INV-010, UC-INV-005 A3); null otherwise",
+            "description" : "Only in the product's own answer (UC-INV-002) and only for `product.update`: the sources of its history in this order (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `STOCK_ADJUSTMENT`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while its kind may change (BR-INV-010, UC-INV-005 A3); null otherwise",
             "items" : {
-              "enum" : [ "STOCK_MOVEMENT", "STOCK_TRANSFER", "PURCHASE_ORDER", "SUPPLIER_INVOICE", "SALE" ],
+              "enum" : [ "STOCK_MOVEMENT", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "PURCHASE_ORDER", "SUPPLIER_INVOICE", "SALE" ],
               "type" : "string"
             },
             "type" : [ "array", "null" ]
@@ -16092,6 +16204,383 @@
           }
         },
         "required" : [ "charges", "credits" ],
+        "type" : "object"
+      },
+      "StockAdjustmentApproveRequest" : {
+        "description" : "The optional body of UC-INV-033",
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockAdjustmentValueRequest"
+            },
+            "type" : [ "array", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "StockAdjustmentLineRequest" : {
+        "description" : "One line of the body of UC-INV-032",
+        "properties" : {
+          "direction" : {
+            "description" : "Only for `CAMBIO_PROVEEDOR`; otherwise the reason's",
+            "enum" : [ "ENTRADA", "SALIDA" ],
+            "type" : [ "string", "null" ]
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths, at least 1",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents, at least 1; an entry only, optional (the approver sets a missing one)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "productId", "quantity" ],
+        "type" : "object"
+      },
+      "StockAdjustmentLineResponse" : {
+        "description" : "One line of a stock adjustment",
+        "properties" : {
+          "available" : {
+            "description" : "Thousandths at the branch now; null once decided",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "averageCost" : {
+            "description" : "Cents per unit at the branch now, round half up; null once decided or not visible",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "direction" : {
+            "enum" : [ "ENTRADA", "SALIDA" ],
+            "type" : "string"
+          },
+          "estimatedValue" : {
+            "description" : "An exit's value at the average now, in cents; null for an entry, above the stock, once decided or not visible",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/AdjustmentProduct"
+          },
+          "quantity" : {
+            "description" : "Thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents: an entry's as requested or set at the approval, an exit's set at the approval; null when not set or not visible",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "direction", "lineNo", "product", "quantity" ],
+        "type" : "object"
+      },
+      "StockAdjustmentRejectRequest" : {
+        "description" : "The body of UC-INV-034",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "StockAdjustmentRequest" : {
+        "description" : "The body of UC-INV-032",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "consumptionAccountId" : {
+            "description" : "For `CONSUMO_INTERNO` only (BR-INV-032)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "countReference" : {
+            "description" : "For `SOBRANTE_CONTEO` and `FALTANTE_CONTEO` only",
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockAdjustmentLineRequest"
+            },
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "array"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "enum" : [ "REGALIA_PROVEEDOR", "SOBRANTE_CONTEO", "PRODUCTO_VENCIDO", "PRODUCTO_DANADO", "FALTANTE_CONTEO", "CAMBIO_PROVEEDOR", "CONSUMO_INTERNO" ],
+            "type" : "string"
+          },
+          "supplierId" : {
+            "description" : "For `REGALIA_PROVEEDOR` and `CAMBIO_PROVEEDOR` only",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "branchId", "lines", "reason" ],
+        "type" : "object"
+      },
+      "StockAdjustmentResponse" : {
+        "description" : "A stock adjustment (UC-INV-031..034)",
+        "properties" : {
+          "appliedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "canSeeValues" : {
+            "description" : "Whether the caller sees the values, so a hidden value is told from one not set",
+            "type" : "boolean"
+          },
+          "consumptionAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "countReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/StockAdjustmentLineResponse"
+            },
+            "type" : "array"
+          },
+          "notes" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "REGALIA_PROVEEDOR", "SOBRANTE_CONTEO", "PRODUCTO_VENCIDO", "PRODUCTO_DANADO", "FALTANTE_CONTEO", "CAMBIO_PROVEEDOR", "CONSUMO_INTERNO" ],
+            "type" : "string"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "requestedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/AdjustmentRound"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "APLICADO", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "valueIn" : {
+            "description" : "Cents; null while pending and for a caller who may not see values",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "valueOut" : {
+            "description" : "Cents; null while pending and for a caller who may not see values",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branch", "canSeeValues", "createdAt", "id", "lineCount", "lines", "number", "reason", "requestedBy", "requestedOn", "round", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "StockAdjustmentSummary" : {
+        "description" : "A stock adjustment as the list shows it (UC-INV-030)",
+        "properties" : {
+          "appliedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/BranchRef"
+          },
+          "costCenter" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "countReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PersonRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "entry" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentEntryRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "REGALIA_PROVEEDOR", "SOBRANTE_CONTEO", "PRODUCTO_VENCIDO", "PRODUCTO_DANADO", "FALTANTE_CONTEO", "CAMBIO_PROVEEDOR", "CONSUMO_INTERNO" ],
+            "type" : "string"
+          },
+          "rejectionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "requestedOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "APLICADO", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdjustmentRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "valueIn" : {
+            "description" : "Cents; null while pending and for a caller who may not see values",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "valueOut" : {
+            "description" : "Cents; null while pending and for a caller who may not see values",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branch", "createdAt", "id", "lineCount", "number", "reason", "requestedBy", "requestedOn", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "StockAdjustmentValueRequest" : {
+        "description" : "A value the approver sets for an entry line that has none",
+        "properties" : {
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "value" : {
+            "description" : "Cents, at least 1",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "lineNo", "value" ],
         "type" : "object"
       },
       "StockCell" : {
@@ -28052,6 +28541,280 @@
           }
         },
         "summary" : "UC-INV-006: See the stock of every branch",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-adjustments" : {
+      "get" : {
+        "operationId" : "listStockAdjustments",
+        "parameters" : [ {
+          "description" : "Number, count reference, or a line's product code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "APLICADO", "RECHAZADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Repeatable",
+          "in" : "query",
+          "name" : "reason",
+          "schema" : {
+            "items" : {
+              "enum" : [ "REGALIA_PROVEEDOR", "SOBRANTE_CONTEO", "PRODUCTO_VENCIDO", "PRODUCTO_DANADO", "FALTANTE_CONTEO", "CAMBIO_PROVEEDOR", "CONSUMO_INTERNO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "The reasons with entry lines, or with exit lines (an exchange either way)",
+          "in" : "query",
+          "name" : "direction",
+          "schema" : {
+            "enum" : [ "ENTRADA", "SALIDA" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Requested from",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Requested to",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number`, `requestedOn`, with `-` for descending; default `-number`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseStockAdjustmentSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-030: List stock adjustments",
+        "tags" : [ "INV" ]
+      },
+      "post" : {
+        "operationId" : "createStockAdjustment",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockAdjustmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentResponse"
+                }
+              }
+            },
+            "description" : "The adjustment, pending its approval",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INV-032: Request a stock adjustment",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-adjustments/{id}" : {
+      "get" : {
+        "operationId" : "getStockAdjustment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-031: See a stock adjustment",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-adjustments/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveStockAdjustment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockAdjustmentApproveRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-033: Approve a stock adjustment",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/stock-adjustments/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectStockAdjustment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StockAdjustmentRejectRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockAdjustmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-034: Reject a stock adjustment",
         "tags" : [ "INV" ]
       }
     },

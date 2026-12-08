@@ -28,6 +28,7 @@ internal val SERIES_TYPES: List<String> =
     listOf(
         "AF",
         "AJ",
+        "AJI",
         "AP",
         "BAJ",
         "CAJ",

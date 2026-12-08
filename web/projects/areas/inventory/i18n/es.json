@@ -29,7 +29,9 @@
       "ANULACION_COMPRA": "Anulación de compra",
       "VENTA": "Venta",
       "ANULACION_VENTA": "Anulación de venta",
-      "ANULACION_APERTURA": "Anulación de carga inicial"
+      "ANULACION_APERTURA": "Anulación de carga inicial",
+      "AJUSTE_ENTRADA": "Ajuste (entrada)",
+      "AJUSTE_SALIDA": "Ajuste (salida)"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",

@@ -122,11 +122,12 @@ internal class JdbcItemAccounts(
     }
 
     /**
-     * UC-INV-021 (slice 12f): the fix of [fixInventory] for an opening load's products, which its caller has already locked
-     * `FOR NO KEY UPDATE` in id order and checked (each the company's, active and a `PRODUCTO`). An opening is not a purchase, so
-     * `purchasable` (BR-INV-017) is not asked (UC-INV-021 A2); not in the `api`: no other module records an opening.
+     * The fix of [fixInventory] for products its caller has already locked `FOR NO KEY UPDATE` in id order and checked (each the
+     * company's, active and a `PRODUCTO`): an opening load's (UC-INV-021, slice 12f) and an approved adjustment's (UC-INV-033, slice
+     * 17-adj). Neither is a purchase, so `purchasable` (BR-INV-017) is not asked (UC-INV-021 A2); not in the `api`: no other module
+     * records either.
      */
-    fun fixOpening(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts> {
+    fun fixLocked(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts> {
         if (ids.isEmpty()) return emptyMap()
         fix(TenantContext.require(), SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
         return posting(ids, null)

@@ -25,8 +25,9 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     const table = page.getByTestId('system-accounts');
     // 7d (UC-COA-006): CASH_DIFFERENCE (since the 7d fix round on the seeded provisional 613010108, pending a-32) and
     // CARD_RECEIVABLES (112010103); 10a stage 2: fourteen roles; since the fix round of 10a CARD_FEES on V41's 613010104 (a-33);
-    // slice T-SUP: fifteen, SUPPLIERS_FOREIGN; slice 19b stage 2: sixteen, ASSET_WRITE_OFF on V41's 613010106 (a-70 a).
-    await expect(table.locator('tbody tr')).toHaveCount(16);
+    // slice T-SUP: fifteen, SUPPLIERS_FOREIGN; slice 19b stage 2: sixteen, ASSET_WRITE_OFF on V41's 613010106 (a-70 a);
+    // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a).
+    await expect(table.locator('tbody tr')).toHaveCount(17);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');

@@ -6,6 +6,9 @@ import java.util.UUID
 enum class ProductHistorySource {
     STOCK_MOVEMENT,
     STOCK_TRANSFER,
+
+    /** A stock adjustment's line, whatever its state (slice 17-adj). */
+    STOCK_ADJUSTMENT,
     PURCHASE_ORDER,
     SUPPLIER_INVOICE,
     SALE,

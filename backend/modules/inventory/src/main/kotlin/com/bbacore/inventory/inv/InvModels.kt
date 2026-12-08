@@ -30,6 +30,10 @@ internal enum class MovementKind {
     VENTA,
     ANULACION_VENTA,
     ANULACION_APERTURA,
+
+    /** An approved stock adjustment's entry line and exit line (BR-INV-031, slice 17-adj); never undone (BR-INV-030). */
+    AJUSTE_ENTRADA,
+    AJUSTE_SALIDA,
 }
 
 @Schema(description = "A branch as inventory shows it")
@@ -109,8 +113,8 @@ internal data class ProductResponse(
     @field:Schema(
         description =
             "Only in the product's own answer (UC-INV-002) and only for `product.update`: the sources of its history in this order " +
-                "(`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while its kind may change " +
-                "(BR-INV-010, UC-INV-005 A3); null otherwise",
+                "(`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `STOCK_ADJUSTMENT`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while " +
+                "its kind may change (BR-INV-010, UC-INV-005 A3); null otherwise",
     )
     val history: List<ProductHistorySource>?,
     @field:Schema(

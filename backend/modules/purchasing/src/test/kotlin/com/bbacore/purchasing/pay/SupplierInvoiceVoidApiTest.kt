@@ -127,6 +127,28 @@ class SupplierInvoiceVoidApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-004-04 a stock adjustment since blocks it too`() {
+        // Slice 17-adj: an adjustment's movement is not among the undone kinds of BR-INV-012.
+        val c = company()
+        c.role("INVENTORY_ADJUSTMENT", "612010158")
+        val id = c.recorded(c.body(listOf(c.inventory(c.p1, 2000, 1120))))
+        val adjustments = "/api/v1/stock-adjustments"
+        val adjustment =
+            signedIn(c.tenant, "stock_adjustment.create")
+                .post(
+                    adjustments,
+                    """{"branchId":"${c.b1}","reason":"PRODUCTO_DANADO","lines":[{"productId":"${c.p1}","quantity":500}]}""",
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        signedIn(c.tenant, "stock_adjustment.approve")
+            .post("$adjustments/$adjustment/approve", null, ifMatch(1))
+            .andExpect(status().isOk)
+        c.void(id).refused(409, "PAY_STOCK_MOVED")
+        assertEquals(listOf("COMPRA"), c.movements(id).map { it["kind"] }, "no exit")
+    }
+
+    @Test
     fun `TC-PAY-004-11 a later purchase undone first no longer blocks`() {
         // BR-INV-012 as revised by the user on 2026-11-23.
         val c = company()

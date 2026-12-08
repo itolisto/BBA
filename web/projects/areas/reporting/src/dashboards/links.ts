@@ -116,6 +116,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
     case 'BUDGET':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
+    case 'STOCK_ADJUSTMENT':
+      // Not among the control centre's subjects yet; the screen comes with slice 17-adj stage 3.
+      return link('/inventario/ajustes', { estado: 'PENDIENTE' });
   }
 }
 

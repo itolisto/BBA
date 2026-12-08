@@ -296,7 +296,8 @@
         "CARD_RECEIVABLES": "Cuenta del sistema: Clientes tarjetas de crédito",
         "CARD_FEES": "Cuenta del sistema: Comisiones por tarjetas",
         "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar",
-        "ASSET_WRITE_OFF": "Cuenta del sistema: Pérdida por baja de activos"
+        "ASSET_WRITE_OFF": "Cuenta del sistema: Pérdida por baja de activos",
+        "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

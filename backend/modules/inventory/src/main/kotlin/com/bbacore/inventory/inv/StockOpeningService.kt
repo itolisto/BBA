@@ -240,7 +240,7 @@ internal class StockOpeningService(
             }
         if (productErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = productErrors)
         // A2: an opening is not a purchase, so `purchasable` (BR-INV-017) is not asked.
-        val postingAccounts = itemAccounts.fixOpening(productIds)
+        val postingAccounts = itemAccounts.fixLocked(productIds)
         command.lines.firstOrNull { postingAccounts[it.productId]?.inventoryAccountId == null }?.let {
             throw ApiException(
                 InvErrorCode.INV_INVENTORY_ACCOUNT_MISSING,

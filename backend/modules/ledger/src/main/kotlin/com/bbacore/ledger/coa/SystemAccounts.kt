@@ -70,6 +70,12 @@ internal enum class SystemRole {
 
     /** What an asset's write-off debits with its book value (BR-AST-015, slice 19b; provisional, a-70 a: 613010106). */
     ASSET_WRITE_OFF,
+
+    /**
+     * What an approved stock adjustment posts its net difference to, unless it is an internal consumption (BR-INV-031, slice 17-adj;
+     * R-11 a: 612010160, provisional until the accountant answers).
+     */
+    INVENTORY_ADJUSTMENT,
 }
 
 /** The account a role names, as the list shows it. */
@@ -98,7 +104,7 @@ internal data class SystemAccountRequest(
     val accountId: UUID?,
 )
 
-/** UC-COA-006..007. Plain SQL: thirteen rows per tenant at most, and a first change that creates its row. */
+/** UC-COA-006..007. Plain SQL: one row per role at most (seventeen), and a first change that creates its row. */
 @Service
 internal class SystemAccountService(
     private val jdbc: JdbcClient,

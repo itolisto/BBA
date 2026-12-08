@@ -401,6 +401,10 @@
         "ASSET_WRITE_OFF": {
           "name": "Pérdida por baja de activos",
           "use": "Valor en libros de un activo fijo dado de baja por robo, extravío u otra causa"
+        },
+        "INVENTORY_ADJUSTMENT": {
+          "name": "Ajuste de inventario",
+          "use": "Contrapartida de los ajustes de inventario aprobados, salvo el consumo interno"
         }
       }
     },
@@ -427,7 +431,8 @@
       "RECEIPT_RETURN": "Cheque devuelto",
       "DEPRECIATION_RUN": "Depreciación mensual",
       "STOCK_OPENING": "Carga inicial de inventario",
-      "FIXED_ASSET_MOVEMENT": "Baja de activo fijo"
+      "FIXED_ASSET_MOVEMENT": "Baja de activo fijo",
+      "STOCK_ADJUSTMENT": "Ajuste de inventario"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",
