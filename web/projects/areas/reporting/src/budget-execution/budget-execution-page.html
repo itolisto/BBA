@@ -1,0 +1,137 @@
+<bba-report-header
+  [title]="'reporting.budgetExecution.title' | translate: { year: range().year }"
+  [subtitle]="'reporting.budgetExecution.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="report() ? csv() : null"
+  [preliminary]="report()?.preliminary ?? true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+</div>
+
+<ng-template #figures let-f>
+  @if (withOriginal()) {
+    <td class="num cell-nowrap" data-testid="original">
+      {{ f.original === null || f.original === undefined ? '—' : formatMoney(f.original) }}
+    </td>
+  }
+  <td class="num cell-nowrap" data-testid="budget">{{ formatMoney(f.budget) }}</td>
+  <td class="num cell-nowrap" data-testid="actual">{{ formatMoney(f.actual) }}</td>
+  <td class="num cell-nowrap" data-testid="variation">{{ formatMoney(f.variation) }}</td>
+  <td class="num cell-nowrap" data-testid="variation-percent">{{ variationText(f.variationBp) }}</td>
+  <td class="judgement" data-testid="judgement">
+    @if (judgement(f); as j) {
+      <bba-status-tag [tone]="j.tone" [label]="j.key | translate" />
+    }
+  </td>
+</ng-template>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.budgetExecution.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      @if (report.version; as version) {
+        <p class="note" data-testid="version">
+          {{ 'reporting.budgetExecution.version' | translate: { number: version.number, date: approvedOn(version.approvedAt) } }}
+          @if (report.original; as original) {
+            · {{ 'reporting.budgetExecution.original' | translate: { number: original.number } }}
+          }
+        </p>
+      } @else {
+        <p class="note" data-testid="no-version">
+          {{ 'reporting.budgetExecution.noVersion' | translate: { year: report.year } }}
+          <a class="no-print" [routerLink]="['/reportes/presupuestos']" [queryParams]="{ anio: report.year }">{{
+            'reporting.budgetExecution.seeBudgets' | translate
+          }}</a>
+        </p>
+      }
+      <bba-table
+        data-testid="budget-execution"
+        [label]="('reporting.budgetExecution.title' | translate: { year: report.year }) + ', ' + rangeText()"
+      >
+        <thead>
+          <tr>
+            <th scope="col" class="account">{{ 'reporting.budgetExecution.account' | translate }}</th>
+            @if (withOriginal()) {
+              <th scope="col" class="num">{{ 'reporting.budgetExecution.originalColumn' | translate }}</th>
+            }
+            <th scope="col" class="num">{{ 'reporting.budgetExecution.budget' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.budgetExecution.actual' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.budgetExecution.variation' | translate }}</th>
+            <th scope="col" class="num">{{ 'reporting.budgetExecution.variationPercent' | translate }}</th>
+            <th scope="col">{{ 'reporting.budgetExecution.judgement' | translate }}</th>
+          </tr>
+        </thead>
+        @for (section of report.sections; track section.key) {
+          <tbody [attr.data-section]="section.key">
+            <tr class="section">
+              <th scope="colgroup" [attr.colspan]="columns()">{{ 'reporting.budgetSection.' + section.key | translate }}</th>
+            </tr>
+            @for (row of section.rows; track row.account?.id ?? 'unbudgeted') {
+              @let key = rowKey(section.key, row.account);
+              <tr data-testid="row" [attr.data-account]="row.account?.code ?? 'unbudgeted'" [class.unbudgeted]="!row.account">
+                <th scope="row" class="account">
+                  <div class="cell">
+                    <span class="name">
+                      @if (row.account; as account) {
+                        <span class="mono code">{{ account.code }}</span
+                        >{{ account.name }}
+                      } @else {
+                        {{ 'reporting.budgetExecution.unbudgeted' | translate }}
+                      }
+                    </span>
+                    <bba-button
+                      class="no-print"
+                      variant="text"
+                      size="sm"
+                      data-testid="toggle-months"
+                      [label]="
+                        (open().has(key) ? 'reporting.budgetExecution.hideMonths' : 'reporting.budgetExecution.showMonths') | translate
+                      "
+                      [ariaLabel]="
+                        (open().has(key) ? 'reporting.budgetExecution.hideMonthsOf' : 'reporting.budgetExecution.showMonthsOf')
+                          | translate: { name: rowName(row) }
+                      "
+                      (clicked)="toggle(key)"
+                    />
+                  </div>
+                </th>
+                <ng-container *ngTemplateOutlet="figures; context: { $implicit: row.range }" />
+              </tr>
+              @if (open().has(key)) {
+                @for (month of row.months; track month.month) {
+                  <tr class="month" data-testid="month-row" [attr.data-month]="month.month" [class.unbudgeted]="!row.account">
+                    <th scope="row" class="account">{{ monthName(month.month) }}</th>
+                    <ng-container *ngTemplateOutlet="figures; context: { $implicit: month }" />
+                  </tr>
+                }
+              }
+            }
+            <tr class="total" data-testid="section-total">
+              <th scope="row">
+                {{
+                  'reporting.budgetExecution.sectionTotal' | translate: { section: ('reporting.budgetSection.' + section.key | translate) }
+                }}
+              </th>
+              <ng-container *ngTemplateOutlet="figures; context: { $implicit: section.range }" />
+            </tr>
+          </tbody>
+        }
+        @if (report.result; as result) {
+          <tfoot>
+            <tr class="footer" data-testid="result">
+              <th scope="row">{{ 'reporting.budgetExecution.result' | translate }}</th>
+              <ng-container *ngTemplateOutlet="figures; context: { $implicit: result.range }" />
+            </tr>
+          </tfoot>
+        }
+      </bba-table>
+    }
+  }
+}

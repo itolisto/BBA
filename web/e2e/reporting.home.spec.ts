@@ -24,7 +24,7 @@ interface DashboardJson {
 interface MonthlyJson {
   asOf: string;
   preliminary: boolean;
-  months: { month: string; to: string; netSales: number; result: number }[];
+  months: { month: string; to: string; netSales: number; result: number; budget?: { netSales: number; result: number } | null }[];
   totals: { from: string; to: string; netSales: number; result: number };
 }
 interface PendingJson {
@@ -52,6 +52,33 @@ async function dashboardOf(page: Page, asOf?: string): Promise<DashboardJson> {
 async function monthlyOf(page: Page, asOf?: string): Promise<MonthlyJson> {
   return (await (await page.request.get(`/api/v1/reports/monthly-results${asOf ? `?asOf=${asOf}` : ''}`)).json()) as MonthlyJson;
 }
+
+/**
+ * A month's series as the card draws them, in the legend's order: net sales and the result, and since slice 18d the budget of each
+ * beside it when the answer carries one (a holder of `budget.read` with a version in force; TC-REP-003-13 leaves one approved).
+ */
+const seriesOf = (month: MonthlyJson['months'][number]): [string, number][] =>
+  month.budget
+    ? [
+        ['Ventas netas', month.netSales],
+        ['Presupuesto ventas', month.budget.netSales],
+        ['Resultado', month.result],
+        ['Presupuesto resultado', month.budget.result]
+      ]
+    : [
+        ['Ventas netas', month.netSales],
+        ['Resultado', month.result]
+      ];
+const bandText = (month: MonthlyJson['months'][number]): string =>
+  `${monthText(month)}: ${seriesOf(month)
+    .map(([label, cents]) => `${label} ${amount(cents)}`)
+    .join(', ')}`;
+const rowOf = (month: MonthlyJson['months'][number]): string[] => [monthText(month), ...seriesOf(month).map(([, cents]) => amount(cents))];
+/** The table's total row: each series' sum, net sales and the result equal to the tiles. */
+const totalOf = (months: MonthlyJson['months']): string[] => [
+  'Total',
+  ...seriesOf(months[0]).map((_, index) => amount(months.reduce((sum, month) => sum + seriesOf(month)[index][1], 0)))
+];
 
 const SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -233,14 +260,17 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
         'aria-label',
         `Ventas y resultado por mes, del ${display(answer.totals.from)} al ${display(answer.asOf)}`
       );
-      await expect(card.locator('.legend')).toHaveText(/Ventas netas\s+Resultado/);
+      await expect(card.locator('.legend')).toHaveText(
+        new RegExp(
+          seriesOf(answer.months[0])
+            .map(([label]) => label)
+            .join('\\s+')
+        )
+      );
       await expect(bands(card)).toHaveCount(month);
       const current = answer.months[month - 1];
       expect(current.netSales).toBeGreaterThanOrEqual(64_000);
-      await expect(bands(card).nth(month - 1)).toHaveAttribute(
-        'aria-label',
-        `${monthText(current)}: Ventas netas ${amount(current.netSales)}, Resultado ${amount(current.result)}`
-      );
+      await expect(bands(card).nth(month - 1)).toHaveAttribute('aria-label', bandText(current));
 
       // The keyboard: one tab stop, the arrows move along the months, the focused month's tooltip gives its figures.
       const tip = await focusCategory(card, month - 1);
@@ -250,8 +280,9 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
 
       // "Ver tabla": every month's figures, and the total equal to the tiles "Ventas netas" and "Resultado".
       const table = await tableView(card);
-      expect(table.rows).toEqual(answer.months.map((item) => [monthText(item), amount(item.netSales), amount(item.result)]));
-      expect(table.total).toEqual(['Total', amount(dashboard.results!.netSales), amount(dashboard.results!.result)]);
+      expect(table.rows).toEqual(answer.months.map(rowOf));
+      expect(table.total).toEqual(totalOf(answer.months));
+      expect(answer.totals.netSales).toBe(dashboard.results!.netSales);
       await expect(page.locator('[data-tile="netSales"]')).toContainText(quetzales(dashboard.results!.netSales));
       await expect(page.locator('[data-tile="result"]')).toContainText(quetzales(dashboard.results!.result));
       await card.getByRole('button', { name: 'Ver gráfica' }).click();
@@ -268,10 +299,7 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
         expect(before.months.at(-1)!.to).toBe(earlier);
         expect(before.months.at(-1)!.netSales).toBeGreaterThanOrEqual(21_000);
         await expect(bands(card)).toHaveCount(before.months.length);
-        await expect(bands(card).last()).toHaveAttribute(
-          'aria-label',
-          `${monthText(before.months.at(-1)!)}: Ventas netas ${amount(before.months.at(-1)!.netSales)}, Resultado ${amount(before.months.at(-1)!.result)}`
-        );
+        await expect(bands(card).last()).toHaveAttribute('aria-label', bandText(before.months.at(-1)!));
         // The earlier date is the 1st or the 15th, never a month's last day, so its month is always cut: "dic*" under its column
         // and "*dic: hasta el 1" in the caption (stage 3; the band, the tooltip and the table keep "dic (al 1)").
         const cutMonth = SHORT[Number(earlier.slice(5, 7)) - 1];
@@ -281,8 +309,10 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
           `Del ${display(before.totals.from)} al ${display(earlier)} · *${cutMonth}: hasta el ${cutDay}`
         );
         const tableBefore = await tableView(card);
-        expect(tableBefore.rows).toEqual(before.months.map((item) => [monthText(item), amount(item.netSales), amount(item.result)]));
-        expect(tableBefore.total).toEqual(['Total', amount(dashboardBefore.results!.netSales), amount(dashboardBefore.results!.result)]);
+        expect(tableBefore.rows).toEqual(before.months.map(rowOf));
+        expect(tableBefore.total).toEqual(totalOf(before.months));
+        expect(before.totals.netSales).toBe(dashboardBefore.results!.netSales);
+        expect(before.totals.result).toBe(dashboardBefore.results!.result);
       }
 
       // The chart's failure leaves the tiles shown. The seeds never make the read fail, so the browser gets a 500 for it here.

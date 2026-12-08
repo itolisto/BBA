@@ -16,6 +16,11 @@ export interface ColumnChartSeries {
   readonly kind: 'column' | 'line';
   /** One chart token for the series, or one per category (the `single` variant's ordinal steps, `chart-seq-1` … `chart-seq-5`). */
   readonly color: ChartColor | readonly ChartColor[];
+  /**
+   * How it is drawn (components.md, "Charts", series styles): `solid` by default; `outlined`, a column as its outline only, and
+   * `dashed`, a line dashed with hollow points: a plan beside the actual figure of the same colour.
+   */
+  readonly style?: 'solid' | 'outlined' | 'dashed';
 }
 
 // Pixel geometry of the drawing (SVG user units, drawn 1:1 with the measured width): the plot, the axis band under it, the marks.
@@ -32,7 +37,7 @@ const DEFAULT_WIDTH = 640;
 const PRINT_WIDTH = 680;
 
 /**
- * Columns for ordered categories, with at most one line on the same axis (components.md, "Charts"; the `dataviz` method). One SVG
+ * Columns for ordered categories, with at most two lines on the same axis (components.md, "Charts"; the `dataviz` method). One SVG
  * (`role="img"`) drawn at the container's width; its categories are one tab stop (Left, Right, Home, End) whose bands carry the
  * figures as their names and show the tooltip on hover and focus; "Ver tabla" swaps the drawing for a table of the same figures.
  * Every value 0, or no category: an empty state. Loading and errors are the card's.
@@ -113,12 +118,26 @@ const PRINT_WIDTH = 680;
               <text class="tick" text-anchor="end" dy="0.32em" [attr.x]="v.left - 8" [attr.y]="tick.y">{{ tick.label }}</text>
             }
             @for (column of v.columns; track $index) {
-              <path [attr.d]="column.d" [style.fill]="column.color" />
+              @if (column.outlined) {
+                <path class="outlined" stroke-width="2" [attr.d]="column.d" [style.stroke]="column.color" />
+              } @else {
+                <path [attr.d]="column.d" [style.fill]="column.color" />
+              }
             }
-            @if (v.line; as line) {
-              <path class="line" stroke-width="2" [attr.d]="line.d" [style.stroke]="line.color" />
+            @for (line of v.lines; track line.key) {
+              <path
+                class="line"
+                stroke-width="2"
+                [attr.stroke-dasharray]="line.dashed ? '6 4' : null"
+                [attr.d]="line.d"
+                [style.stroke]="line.color"
+              />
               @for (dot of line.dots; track $index) {
-                <circle class="dot" r="4" stroke-width="2" [attr.cx]="dot.x" [attr.cy]="dot.y" [style.fill]="line.color" />
+                @if (line.dashed) {
+                  <circle class="dot hollow" r="4" stroke-width="2" [attr.cx]="dot.x" [attr.cy]="dot.y" [style.stroke]="line.color" />
+                } @else {
+                  <circle class="dot" r="4" stroke-width="2" [attr.cx]="dot.x" [attr.cy]="dot.y" [style.fill]="line.color" />
+                }
               }
             }
             @for (label of v.labels; track $index) {
@@ -173,7 +192,17 @@ const PRINT_WIDTH = 680;
     <ng-template #key let-s let-index="index">
       <svg class="key" viewBox="0 0 16 12" aria-hidden="true">
         @if (s.kind === 'line') {
-          <line x1="0" x2="16" y1="6" y2="6" stroke-width="2" [style.stroke]="colorOf(s, index ?? 0)" />
+          <line
+            x1="0"
+            x2="16"
+            y1="6"
+            y2="6"
+            stroke-width="2"
+            [attr.stroke-dasharray]="s.style === 'dashed' ? '4 2' : null"
+            [style.stroke]="colorOf(s, index ?? 0)"
+          />
+        } @else if (s.style === 'outlined') {
+          <rect class="outlined" x="4" y="2" width="8" height="8" rx="2" stroke-width="2" [style.stroke]="colorOf(s, index ?? 0)" />
         } @else {
           <rect x="3" y="1" width="10" height="10" rx="2" [style.fill]="colorOf(s, index ?? 0)" />
         }
@@ -260,6 +289,11 @@ const PRINT_WIDTH = 680;
     .dot {
       stroke: var(--bg-surface);
     }
+    /* A plan (components.md, "Charts", series styles): an outlined column and a dashed line's hollow points, filled with the surface. */
+    .outlined,
+    .dot.hollow {
+      fill: var(--bg-surface);
+    }
     .band {
       position: absolute;
       inset-block: 0;
@@ -302,7 +336,7 @@ const PRINT_WIDTH = 680;
 export class ColumnChartComponent {
   /** The ordered categories' labels (months, years, buckets). */
   readonly categories = input.required<readonly string[]>();
-  /** One or two column series, grouped, and at most one line, all on the same axis. */
+  /** One or two column series, grouped, and at most two lines, all on the same axis. */
   readonly series = input.required<readonly ColumnChartSeries[]>();
   /** The SVG's and the table's name: the card's heading and the cut. */
   readonly accessibleName = input.required<string>();
@@ -368,16 +402,18 @@ export class ColumnChartComponent {
           const x = left + i * band + (band - groupWidth) / 2 + k * (columnWidth + GAP);
           const top = Math.min(y(value), zero);
           const d = barPath(x, top, columnWidth, Math.abs(y(value) - zero), value < 0 ? 'bottom' : 'top');
-          return { d, color: this.colorOf(s, i) };
+          return { d, color: this.colorOf(s, i), outlined: s.style === 'outlined' };
         })
       )
       .filter((column) => column.d);
 
-    const lineSeries = series.find((s) => s.kind === 'line');
-    const dots = lineSeries ? categories.map((_, i) => ({ x: px(left + (i + 0.5) * band), y: px(y(this.value(lineSeries, i))) })) : [];
-    const line = lineSeries
-      ? { color: this.colorOf(lineSeries, 0), dots, d: dots.map((dot, i) => `${i ? 'L' : 'M'}${dot.x},${dot.y}`).join('') }
-      : null;
+    const lines = series
+      .filter((s) => s.kind === 'line')
+      .map((s) => {
+        const dots = categories.map((_, i) => ({ x: px(left + (i + 0.5) * band), y: px(y(this.value(s, i))) }));
+        const d = dots.map((dot, i) => `${i ? 'L' : 'M'}${dot.x},${dot.y}`).join('');
+        return { key: s.key, color: this.colorOf(s, 0), dashed: s.style === 'dashed', dots, d };
+      });
 
     // Under the columns, the shorter axis label where the caller gives one ("dic*" for "dic (al 1)").
     const texts = categories.map((category, i) => this.axisLabels()[i] ?? category);
@@ -400,7 +436,7 @@ export class ColumnChartComponent {
       band: px(band),
       ticks: axis.ticks.map((tick, i) => ({ y: px(y(tick)) + 0.5, label: tickLabels[i], zero: tick === 0 })),
       columns,
-      line,
+      lines,
       labels: written.map((i) => ({ text: texts[i], x: px(centers[i]) })),
       bands: categories.map((_, i) => ({
         x: px(left + i * band),

@@ -106,6 +106,68 @@ export async function prepareVersion(page: Page, year: number, annual: number, s
   return submit ? act(page, version, 'submit') : version;
 }
 
+/** A version's page as the specs read it (UC-REP-011): its lines' months and the year's closed months. */
+interface BudgetVersionPageJson extends BudgetVersionJson {
+  closedMonths: number[];
+  lines: { account: { id: string }; annual: number; months: number[] }[];
+}
+
+/**
+ * Makes a modification of [year]'s budget in force with [lines] (an account of [BUDGET_ACCOUNTS] and its annual amount in cents) as
+ * the accountant, submits it and has the finance manager approve it (UC-REP-012..015), so the version in force differs from the
+ * year's original (BR-REP-017). A year with no version gets a first one of the income account before. A closed month keeps the
+ * amount in force (BR-REP-018): a line's open months share the rest of its annual amount, the last open month the remainder.
+ * Approved versions are never undone (BR-REP-015): the year is left with the modification in force.
+ */
+export async function approvedModification(
+  browser: Browser,
+  year: number,
+  lines: readonly { account: { code: string; family: string }; annual: number }[]
+): Promise<{ inForce: number; original: number }> {
+  await freeYear(browser, year);
+  const accountant = await personPage(browser, USERS.contador);
+  try {
+    if (!(await versionsOf(accountant, year)).inForce) {
+      await approveAsFinance(browser, await prepareVersion(accountant, year, 600_000, true));
+    }
+    const created = await accountant.request.post('/api/v1/budget-versions', {
+      data: { year, reason: 'e2e: presupuesto y ejecución' },
+      headers: await headers(accountant, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    if (!created.ok()) throw new Error(`modifying ${year} answered ${created.status()}: ${await created.text()}`);
+    const draft = (await created.json()) as BudgetVersionJson;
+    const page = (await (await accountant.request.get(`/api/v1/budget-versions/${draft.id}`)).json()) as BudgetVersionPageJson;
+    const closed = new Set(page.closedMonths);
+    const open = Array.from({ length: 12 }, (_, index) => index + 1).filter((month) => !closed.has(month));
+    const body = [];
+    for (const line of lines) {
+      const { id } = await accountByCode(accountant, line.account.code, line.account.family);
+      if (closed.size === 0) {
+        body.push({ accountId: id, annual: line.annual, months: null });
+        continue;
+      }
+      const inForce = page.lines.find((item) => item.account.id === id)?.months ?? Array<number>(12).fill(0);
+      const rest = line.annual - [...closed].reduce((sum, month) => sum + inForce[month - 1], 0);
+      const part = Math.floor(rest / open.length);
+      const months = Array.from({ length: 12 }, (_, index) =>
+        closed.has(index + 1) ? inForce[index] : index + 1 === open.at(-1) ? rest - part * (open.length - 1) : part
+      );
+      body.push({ accountId: id, annual: line.annual, months });
+    }
+    const saved = await accountant.request.put(`/api/v1/budget-versions/${draft.id}/lines`, {
+      data: { lines: body },
+      headers: await headers(accountant, { 'If-Match': `"${page.version}"` })
+    });
+    if (!saved.ok()) throw new Error(`saving the modification answered ${saved.status()}: ${await saved.text()}`);
+    await approveAsFinance(browser, await act(accountant, (await saved.json()) as BudgetVersionJson, 'submit'));
+    const list = await versionsOf(accountant, year);
+    const approved = list.items.filter((item) => item.status === 'APROBADA' || item.status === 'REEMPLAZADA');
+    return { inForce: list.inForce!.number, original: Math.min(...approved.map((item) => item.number)) };
+  } finally {
+    await accountant.context().close();
+  }
+}
+
 /** UC-REP-015 by the finance manager, in a context of its own. */
 export async function approveAsFinance(browser: Browser, version: BudgetVersionJson): Promise<void> {
   const finance = await personPage(browser, USERS.finance);

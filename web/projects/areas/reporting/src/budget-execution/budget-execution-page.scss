@@ -1,0 +1,59 @@
+@use 'breakpoints' as bp;
+@use '../shared/report';
+
+@include report.page;
+
+.account {
+  min-width: 16rem;
+  // On a phone the name wraps narrower, so the first amount shows beside it before the table scrolls.
+  @include bp.down(xs) {
+    min-width: 10rem;
+  }
+}
+tbody th.account {
+  font-weight: var(--font-weight-regular);
+}
+.cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+.code {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+}
+// "Sin presupuesto": the section's accounts with no line, in italics (UseCase-REP.md, "Web of slice 18d").
+.unbudgeted th {
+  font-style: italic;
+}
+.section th {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+}
+// A row's months, under it and set in.
+.month th.account {
+  padding-left: var(--space-6);
+  color: var(--text-secondary);
+}
+.total th,
+.total td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+.judgement {
+  white-space: nowrap;
+}
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}

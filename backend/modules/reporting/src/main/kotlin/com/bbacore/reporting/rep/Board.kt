@@ -40,7 +40,7 @@ internal data class BoardKpis(
     val liquidity: LiquidityTile,
 )
 
-@Schema(description = "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto ingresos\", net sales against net sales")
+@Schema(description = "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto de ventas netas\", net sales against net sales")
 internal data class BoardBudget(
     @field:Schema(description = "The version in force's number; null without an approved version (A3)") val versionNumber: Int?,
     @field:Schema(description = "Cents, the year's budgeted net sales") val annual: Long?,

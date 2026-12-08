@@ -6,6 +6,8 @@ export interface MonthFigures {
   readonly to: string;
   readonly netSales: number;
   readonly result: number;
+  /** The month's figures in the year's budget in force (UC-REP-007, slice 18d); null or absent without `budget.read` or a version. */
+  readonly budget?: { readonly netSales: number; readonly result: number } | null;
 }
 
 /** The labels the chart needs, translated by the page: the short month names (index 0 is January) and the cut month's form. */
@@ -53,14 +55,45 @@ function monthParts(month: MonthFigures, labels: MonthLabels): { short: string; 
   return { short, day: day === lastDayOf(year, number) ? null : day };
 }
 
+/** The series' names, translated by the card: the actual's two and, when the answer carries the budget, the plan's two. */
+export interface MonthlyNames {
+  readonly netSales: string;
+  readonly result: string;
+  readonly budgetNetSales: string;
+  readonly budgetResult: string;
+}
+
 /**
  * "Ventas y resultado por mes": a column of net sales per month (`chart-series-1`) and a line of the result (`chart-series-2`) on one
- * axis, in the answer's calendar order.
+ * axis, in the answer's calendar order. When the answer carries the budget (UC-REP-007, slice 18d, BR-REP-021: every month or none),
+ * the budgeted net sales as an outlined column beside each month's and the budgeted result as a dashed line, each in its measure's
+ * colour (components.md, "Charts", series styles), in the order net sales, its budget, result, its budget.
  */
-export function monthlySeries(months: readonly MonthFigures[], names: { netSales: string; result: string }): ColumnChartSeries[] {
+export function monthlySeries(months: readonly MonthFigures[], names: MonthlyNames): ColumnChartSeries[] {
+  const actual = (key: 'netSales' | 'result') => months.map((month) => month[key]);
+  const planned = (key: 'netSales' | 'result') => months.map((month) => month.budget?.[key] ?? 0);
+  const withBudget = months.length > 0 && months.every((month) => month.budget);
+  const sales: ColumnChartSeries = {
+    key: 'netSales',
+    label: names.netSales,
+    kind: 'column',
+    color: 'chart-series-1',
+    values: actual('netSales')
+  };
+  const result: ColumnChartSeries = { key: 'result', label: names.result, kind: 'line', color: 'chart-series-2', values: actual('result') };
+  if (!withBudget) return [sales, result];
   return [
-    { key: 'netSales', label: names.netSales, kind: 'column', color: 'chart-series-1', values: months.map((month) => month.netSales) },
-    { key: 'result', label: names.result, kind: 'line', color: 'chart-series-2', values: months.map((month) => month.result) }
+    sales,
+    {
+      key: 'budgetNetSales',
+      label: names.budgetNetSales,
+      kind: 'column',
+      color: 'chart-series-1',
+      style: 'outlined',
+      values: planned('netSales')
+    },
+    result,
+    { key: 'budgetResult', label: names.budgetResult, kind: 'line', color: 'chart-series-2', style: 'dashed', values: planned('result') }
   ];
 }
 

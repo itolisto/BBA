@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router } from '@angular/router';
-import type { BoardKpis, BoardResponse, BoardYear, Figure } from '@bba/api';
+import type { BoardBudget, BoardKpis, BoardResponse, BoardYear, Figure } from '@bba/api';
 import { RepApi } from '@bba/api/rep';
 import {
   BarChartComponent,
@@ -193,6 +193,39 @@ export class BoardPage implements OnInit {
       this.fact('inventories', moneyText(liquidity.inventories)),
       this.fact('currentLiabilities', moneyText(liquidity.currentLiabilities))
     ];
+  }
+
+  /**
+   * The tile "Presupuesto de ventas netas" (UC-REP-005 `budget`, BR-REP-021): the year's budgeted net sales, the execution (the actual
+   * over the annual amount), the variation to `asOf`'s month (the budget through that month whole against the actual to the date)
+   * with its judgement in words and tone (at or above the budget favourable), and the original when the version in force is another.
+   */
+  protected budgetFacts(budget: BoardBudget, asOf: string): KeyValueItem[] {
+    const t = (key: string, params?: object) => this.translate.instant(`reporting.board.budget.${key}`, params) as string;
+    const month = (this.translate.instant(`reporting.month.${Number(asOf.slice(5, 7))}`) as string).toLocaleLowerCase('es-GT');
+    const variation = budget.variation ?? 0;
+    const favourable = variation >= 0;
+    return [
+      { label: t('annual'), value: moneyText(budget.annual ?? 0) },
+      { label: t('execution'), value: marginText(budget.executionBp) },
+      this.actualFact(budget),
+      { label: t('toDate', { month }), value: moneyText(budget.toDate ?? 0) },
+      {
+        label: t('variation', { month }),
+        value: moneyText(variation),
+        tag: {
+          tone: favourable ? 'success' : 'danger',
+          label: t(favourable ? 'favourable' : 'unfavourable'),
+          testId: 'budget-judgement'
+        }
+      },
+      ...(budget.original !== null && budget.original !== undefined ? [{ label: t('original'), value: moneyText(budget.original) }] : [])
+    ];
+  }
+
+  /** The year's actual net sales, the year card's (net sales on both sides, decision 2 of the 18d list). */
+  protected actualFact(budget: BoardBudget): KeyValueItem {
+    return { label: this.translate.instant('reporting.board.budget.actual') as string, value: moneyText(budget.actual) };
   }
 
   private fact(key: string, value: string): KeyValueItem {

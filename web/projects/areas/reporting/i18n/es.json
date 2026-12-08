@@ -13,7 +13,8 @@
       "resultByBusinessLine": "Resultado por línea de negocio",
       "board": "Junta directiva",
       "controls": "Centro de control",
-      "budgets": "Presupuestos"
+      "budgets": "Presupuestos",
+      "budgetExecution": "Presupuesto y ejecución"
     },
     "month": {
       "1": "Enero",
@@ -337,7 +338,9 @@
       "empty": "Sin ventas ni resultados registrados en {{year}}.",
       "month": "Mes",
       "cutMonth": "{{month}} (al {{day}})",
-      "cutNote": "*{{month}}: hasta el {{day}}"
+      "cutNote": "*{{month}}: hasta el {{day}}",
+      "budgetNetSales": "Presupuesto ventas",
+      "budgetResult": "Presupuesto resultado"
     },
     "pending": {
       "heading": "Por atender",
@@ -398,7 +401,20 @@
       "grandTotal": "GRAN TOTAL",
       "kpis": "Indicadores al {{date}}",
       "resultsCard": "Resultados del {{from}} al {{to}}",
-      "liquidityCard": "Liquidez al {{date}}"
+      "liquidityCard": "Liquidez al {{date}}",
+      "budget": {
+        "heading": "Presupuesto de ventas netas",
+        "version": "Versión {{number}} en vigor",
+        "none": "Sin presupuesto",
+        "annual": "Presupuesto anual",
+        "execution": "Ejecución",
+        "actual": "Ventas netas reales",
+        "toDate": "Presupuesto a {{month}}",
+        "variation": "Variación a {{month}}",
+        "favourable": "A favor",
+        "unfavourable": "En contra",
+        "original": "Original"
+      }
     },
     "controls": {
       "title": "Centro de control",
@@ -499,6 +515,31 @@
       "APROBADA": "Aprobada",
       "REEMPLAZADA": "Reemplazada",
       "DESCARTADA": "Descartada"
+    },
+    "budgetExecution": {
+      "title": "Presupuesto y ejecución {{year}}",
+      "subtitle": "El presupuesto en vigor frente a los libros, por cuenta y mes",
+      "loading": "Cargando el presupuesto y la ejecución…",
+      "version": "Versión {{number}} en vigor, aprobada el {{date}}",
+      "original": "Original: versión {{number}}",
+      "noVersion": "Sin presupuesto aprobado para {{year}}.",
+      "seeBudgets": "Ver presupuestos",
+      "account": "Cuenta",
+      "originalColumn": "Original",
+      "budget": "Presupuesto",
+      "actual": "Real",
+      "variation": "Variación",
+      "variationPercent": "Var. %",
+      "judgement": "Evaluación",
+      "favourable": "A favor",
+      "unfavourable": "En contra",
+      "unbudgeted": "Sin presupuesto",
+      "showMonths": "Ver meses",
+      "hideMonths": "Ocultar meses",
+      "showMonthsOf": "Ver los meses de {{name}}",
+      "hideMonthsOf": "Ocultar los meses de {{name}}",
+      "sectionTotal": "Total {{section}}",
+      "result": "Resultado"
     },
     "budgetSection": {
       "NET_SALES": "Ventas netas",

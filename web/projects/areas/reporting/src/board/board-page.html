@@ -126,6 +126,22 @@
       <bba-card data-testid="kpi-liquidity" [heading]="'reporting.board.liquidityCard' | translate: { date: date(report.asOf) }">
         <bba-key-value [items]="liquidityFacts(report.kpis)" />
       </bba-card>
+      <!-- BR-REP-021 (slice 18d): the year's budgeted net sales against the actual, only for budget.read (null otherwise: no card). -->
+      @if (report.budget; as budget) {
+        <bba-card data-testid="budget-tile" [heading]="'reporting.board.budget.heading' | translate">
+          @if (budget.versionNumber !== null && budget.versionNumber !== undefined) {
+            <p meta class="text-caption" data-testid="budget-version">
+              {{ 'reporting.board.budget.version' | translate: { number: budget.versionNumber } }}
+            </p>
+          }
+          @if (budget.versionNumber !== null && budget.versionNumber !== undefined) {
+            <bba-key-value [items]="budgetFacts(budget, report.asOf)" />
+          } @else {
+            <p class="note" data-testid="budget-none">{{ 'reporting.board.budget.none' | translate }}</p>
+            <bba-key-value [items]="[actualFact(budget)]" />
+          }
+        </bba-card>
+      }
     </div>
   </section>
 }

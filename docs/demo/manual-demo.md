@@ -795,7 +795,7 @@ On any journal entry's page (§5), **Agrupar por cuenta** sums the lines of the 
 
 **Say:** "Everything is read from the posted entries, so the reports always agree with the journal. Voided entries and their reversals both appear, so the books still net to zero. Statements are marked *Preliminar* until the accountant reviews them."
 
-**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists ten entries (*Libro diario, Mayor general, Libro de compras, Libro de ventas, Balance general, Estado de resultados, Balance de comprobación, Resultado por región, Resultado por línea de negocio*, and since slice 18c *Presupuestos*, §17b, for `budget.read`); the equity statement (*Cambios en el patrimonio*) is only under Finanzas y Contabilidad, **Junta directiva** under Dashboards and **Centro de control** under Auditoría y Control. Two entries open pages with another title: *Balance de comprobación* opens «Balanza de comprobación» and *Mayor general* opens «Libro mayor». The printed books and statements carry the company's legal name and NIT in their header (§19b). Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
+**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists eleven entries (*Libro diario, Mayor general, Libro de compras, Libro de ventas, Balance general, Estado de resultados, Balance de comprobación, Resultado por región, Resultado por línea de negocio*, since slice 18c *Presupuestos*, §17b, for `budget.read`, and since slice 18d *Presupuesto y ejecución*, §17b, for `budget.read` with `report.read`); the equity statement (*Cambios en el patrimonio*) is only under Finanzas y Contabilidad, **Junta directiva** under Dashboards and **Centro de control** under Auditoría y Control. Two entries open pages with another title: *Balance de comprobación* opens «Balanza de comprobación» and *Mayor general* opens «Libro mayor». The printed books and statements carry the company's legal name and NIT in their header (§19b). Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
 
 | Entry | Use in the demo |
 |---|---|
@@ -829,6 +829,19 @@ Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial 
 6. The account card: **Finanzas y Contabilidad → Plan de cuentas**, account `411020105`: *Presupuesto anual 2026: Q… (versión n)* and **Ver en Presupuestos**. Read only: the amount changes only through a version.
 
 **CSV and print:** the version's page has **Descargar CSV** and **Imprimir** like any report.
+
+### Budget against actual (slice 18d; written from the code, not rehearsed)
+
+**Say:** "The approved budget is compared with the books account by account and month by month, in the income statement's own sections, so the totals match the statement to the cent."
+
+**Where:** **Side menu → Reportería → Presupuesto y ejecución** (`budget.read` and `report.read`: `contador@`, `finanzas@`, `auditor@`, `admin@`; `tesoreria@` reads the books but not the budget, so the entry is not there).
+
+1. The page opens on 2026, January to the current month, with the tag *Preliminar*: *Versión n en vigor, aprobada el …* and, once step 3 of §17b approved version 2, *Original: versión 1* with the **Original** column beside **Presupuesto**. Before that approval only version 1 is in force and the column is not shown.
+2. The table by section (*Ventas netas*, *Costo de ventas*, *Gastos de operación*, *Otros ingresos*, *Partidas financieras*): each budgeted account, then *Sin presupuesto* in italics (the actual of the section's accounts with no line), the section's total, and **Resultado** at the foot. **Variación** is the actual less the budget, **Var. %** its share of the budget, and **Evaluación** says *A favor* or *En contra* (an income at or above its budget, a cost or expense at or below it).
+3. **Ver meses** on `411020105` opens its months from the same answer; December carries the Q10,000.00 of version 2 against version 1's twelfth.
+4. Change the months (for instance *Desde* Diciembre, *Hasta* Diciembre): the URL keeps them (`?anio=2026&de=12&a=12`). **Descargar CSV** and **Imprimir** (the heading names the company, the year and *PRELIMINAR*).
+5. **Junta directiva** (as `finanzas@`): the card **Presupuesto de ventas netas** in *Indicadores*: *Presupuesto anual*, *Ejecución* (the year's net sales over the annual amount), *Ventas netas reales*, *Presupuesto a {mes}* and *Variación a {mes}* with *A favor* or *En contra*, and *Original* while a modification is in force. Net sales on both sides: other income counts on neither. As `tesoreria@` the card is not there.
+6. **Inicio ejecutivo** and **Junta directiva**, the card *Ventas y resultado por mes*: beside each month's net sales an outlined column of the budgeted net sales, and a dashed line of the budgeted result beside the result's line; **Ver tabla** adds *Presupuesto ventas* and *Presupuesto resultado*. A month cut by the date still shows its whole month's budget. As `tesoreria@` the card draws the actual alone.
 
 ---
 
@@ -924,7 +937,6 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 - **Stock adjustments, physical counts, opening stock from the screen.**
 - The catalogue's **accounts are provisional**: which accounts and business line each class takes is the accountant's pending question (a-42); the demo uses the prototype's values.
 - **A real FEL certifier**: every sale uses the simulator; a rejection or a pending sale cannot be shown.
-- **The budget against actuals** (*Presupuesto y ejecución*, the board's budget tile): the budget is kept and approved (§17b), but nothing compares it with the books yet (slice 18d).
 - **Editing profiles** or **the approval plans** (both read only), **creating a company** (the third demo company is seeded), a company switch inside the app, **ISR calculation** in the income statement (it is marked *Preliminar*).
 - A sale's **approval** by amount: the permissions exist, but a sale needs no approval (decision of 2026-11-24); a credit sale above the limit is refused, not escalated.
 
@@ -942,9 +954,9 @@ The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V2
 | See / void entries (also with a later reversal date) | Finanzas y Contabilidad → Partidas | read: `contador@`, `finanzas@`, `auditor@`; void: `finanzas@`, `admin@` |
 | Chart, system accounts | Finanzas y Contabilidad → Plan de cuentas (button *Cuentas del sistema*) | read: most; edit: `admin@` |
 | Close / reopen months | Finanzas y Contabilidad → Períodos contables | `finanzas@`, `admin@` |
-| Statements, books and reports | Reportería (ten entries, *Presupuestos* among them) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
+| Statements, books and reports | Reportería (eleven entries, *Presupuestos* and *Presupuesto y ejecución* among them) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
 | Board, control centre | Dashboards → Junta directiva · Auditoría y Control → Centro de control | the same |
-| Budgets (slice 18c) | Reportería → Presupuestos | read: `contador@`, `finanzas@`, `auditor@`, `admin@`; prepare: `contador@`, `admin@`; approve: `finanzas@`, `admin@` (never who submitted it) |
+| Budgets (slice 18c) and their execution (slice 18d) | Reportería → Presupuestos, Presupuesto y ejecución; the board's card and the monthly card's budget | read: `contador@`, `finanzas@`, `auditor@`, `admin@`; prepare: `contador@`, `admin@`; approve: `finanzas@`, `admin@` (never who submitted it) |
 | Suppliers | Cuentas por pagar → Maestro de proveedores / Solicitudes y autorizaciones | request `compras@`; validate `revisor@`; approve `logistica@` |
 | Customers | Cuentas por cobrar → Maestro de clientes / Solicitudes y autorizaciones | request `ventas@`; validate `revisorventas@`; approve `comercial@` |
 | Purchase orders | Compras → Operaciones de compra | prepare `compras@`; up to Q5,000 `revisor@` (one step); up to Q25,000 `logistica@` (one step); above, `revisor@` then `admin@`; cancel `revisor@`, `logistica@`; revision: propose `compras@`, approve as an order of its total |

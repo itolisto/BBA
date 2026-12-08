@@ -11,7 +11,9 @@ const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /**
  * The card "Ventas y resultado por mes" (UC-REP-007 drawn on "Inicio", UC-REP-003, and on "Junta directiva", UC-REP-005): a column of
- * net sales per month and a line of the result on one axis, with "Ver tabla" (UseCase-REP.md, "Web of slice 11b"). Its own request,
+ * net sales per month and a line of the result on one axis, with "Ver tabla" (UseCase-REP.md, "Web of slice 11b"); since slice 18d, for
+ * a holder of `budget.read` with a version in force, the budgeted net sales as an outlined column and the budgeted result as a dashed
+ * line ("Web of slice 18d"). Its own request,
  * loading and error states, so it never holds up the rest of the page; a refetch keeps the previous drawing until the answer comes.
  * The tag "Preliminar" in its head while the answer is preliminary (BR-FIN-004 Draft), as "Resultado del año" carries it; it prints.
  * The page shows it only to a holder of `report.read`, so nobody else asks for it.
@@ -34,7 +36,7 @@ const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
           [series]="series()"
           [accessibleName]="name()"
           [caption]="caption()"
-          [tableHeadings]="tableHeadings"
+          [tableHeadings]="tableHeadings()"
           [totalRow]="true"
           [emptyTitle]="'reporting.monthly.empty' | translate: { year: a.year }"
         />
@@ -73,11 +75,12 @@ export class MonthlyCardComponent {
   protected readonly loading = signal(true);
 
   protected readonly heading = this.t('reporting.monthly.heading');
-  protected readonly tableHeadings = [
-    this.t('reporting.monthly.month'),
-    this.t('reporting.figures.netSales'),
-    this.t('reporting.figures.result')
-  ];
+  private readonly names = {
+    netSales: this.t('reporting.figures.netSales'),
+    result: this.t('reporting.figures.result'),
+    budgetNetSales: this.t('reporting.monthly.budgetNetSales'),
+    budgetResult: this.t('reporting.monthly.budgetResult')
+  };
   private readonly labels = {
     short: MONTHS.map((month) => this.t(`reporting.monthShort.${month}`)),
     cut: (month: string, day: number) => this.translate.instant('reporting.monthly.cutMonth', { month, day }) as string
@@ -85,9 +88,10 @@ export class MonthlyCardComponent {
 
   protected readonly categories = computed(() => (this.answer()?.months ?? []).map((month) => monthLabel(month, this.labels)));
   protected readonly axisLabels = computed(() => (this.answer()?.months ?? []).map((month) => monthAxisLabel(month, this.labels)));
-  protected readonly series = computed(() =>
-    monthlySeries(this.answer()?.months ?? [], { netSales: this.tableHeadings[1], result: this.tableHeadings[2] })
-  );
+  /** The actual's two series and, when the answer carries the budget (`budget.read` and a version in force, slice 18d), the plan's two. */
+  protected readonly series = computed(() => monthlySeries(this.answer()?.months ?? [], this.names));
+  /** "Ver tabla": Mes, then one column per series in the legend's order (the budget's beside the figure it plans). */
+  protected readonly tableHeadings = computed(() => [this.t('reporting.monthly.month'), ...this.series().map((s) => s.label)]);
   /** The cut, and when the last month is cut, what its asterisk means ("Del 01/01/2026 al 01/12/2026 · *dic: hasta el 1"). */
   protected readonly caption = computed(() => {
     const answer = this.answer();

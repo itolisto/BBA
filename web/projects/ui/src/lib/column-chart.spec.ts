@@ -38,6 +38,27 @@ describe('bba-column-chart', () => {
     expect([...host.querySelectorAll('.legend li')].map((li) => li.textContent!.trim())).toEqual(['Ventas netas', 'Resultado']);
   });
 
+  it('draws a plan in its style: an outlined column and a dashed line with hollow points (slice 18d)', () => {
+    const plannedSales: ColumnChartSeries = { ...SALES, key: 'plannedSales', label: 'Presupuesto ventas', style: 'outlined' };
+    const plannedResult: ColumnChartSeries = { ...RESULT, key: 'plannedResult', label: 'Presupuesto resultado', style: 'dashed' };
+    const { host } = create(['ene', 'feb', 'mar'], [SALES, plannedSales, RESULT, plannedResult]);
+    const svg = host.querySelector('.plot > svg')!;
+    // Two of the three categories have sales: a solid and an outlined column each, in the same colour.
+    expect(svg.querySelectorAll(':scope > path.outlined')).toHaveLength(2);
+    expect(svg.querySelector<SVGPathElement>(':scope > path.outlined')!.style.stroke).toBe('var(--chart-series-1)');
+    const lines = [...svg.querySelectorAll('path.line')];
+    expect(lines.map((line) => line.getAttribute('stroke-dasharray'))).toEqual([null, '6 4']);
+    expect(svg.querySelectorAll('circle.dot.hollow')).toHaveLength(3);
+    expect([...host.querySelectorAll('.legend li')].map((li) => li.textContent!.trim())).toEqual([
+      'Ventas netas',
+      'Presupuesto ventas',
+      'Resultado',
+      'Presupuesto resultado'
+    ]);
+    expect(host.querySelectorAll('.legend rect.outlined')).toHaveLength(1);
+    expect(host.querySelector('.legend line[stroke-dasharray]')).not.toBeNull();
+  });
+
   it('has no legend for one series, and one colour step per category when given', () => {
     const aging: ColumnChartSeries = {
       key: 'balance',

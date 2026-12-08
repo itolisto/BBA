@@ -87,6 +87,16 @@ export const REPORTING_MENU: MenuGroup = {
       route: '/reportes/presupuestos',
       permission: 'budget.read',
       group: 'reports'
+    },
+    // UC-REP-016 (slice 18d): after "Presupuestos"; the actual is the books', so it also needs report.read (decision 3).
+    {
+      id: 'budget-execution',
+      label: 'reporting.menu.budgetExecution',
+      icon: 'trending_up',
+      route: '/reportes/presupuesto-y-ejecucion',
+      permission: 'budget.read',
+      alsoRequires: ['report.read'],
+      group: 'reports'
     }
   ]
 };

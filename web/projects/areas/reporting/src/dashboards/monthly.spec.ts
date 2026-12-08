@@ -5,6 +5,13 @@ const LABELS = {
   cut: (month: string, day: number) => `${month} (al ${day})`
 };
 
+const NAMES = {
+  netSales: 'Ventas netas',
+  result: 'Resultado',
+  budgetNetSales: 'Presupuesto ventas',
+  budgetResult: 'Presupuesto resultado'
+};
+
 const month = (yearMonth: string, to: string, netSales = 0, result = 0) => ({ month: yearMonth, to, netSales, result });
 
 describe('lastDayOf', () => {
@@ -50,14 +57,35 @@ describe('monthAxisLabel and cutOf (stage 3: the cut month under its column)', (
 
 describe('monthlySeries', () => {
   it('draws net sales as columns and the result as a line, in the answer order', () => {
-    const series = monthlySeries([month('2026-01', '2026-01-31', 1800000, 245000), month('2026-02', '2026-02-28', 1200000, -40000)], {
-      netSales: 'Ventas netas',
-      result: 'Resultado'
-    });
+    const series = monthlySeries([month('2026-01', '2026-01-31', 1800000, 245000), month('2026-02', '2026-02-28', 1200000, -40000)], NAMES);
     expect(series).toEqual([
       { key: 'netSales', label: 'Ventas netas', kind: 'column', color: 'chart-series-1', values: [1800000, 1200000] },
       { key: 'result', label: 'Resultado', kind: 'line', color: 'chart-series-2', values: [245000, -40000] }
     ]);
+  });
+
+  it('adds the budget as an outlined column and a dashed line when the answer carries it (slice 18d)', () => {
+    const series = monthlySeries(
+      [
+        { ...month('2026-01', '2026-01-31', 1800000, 245000), budget: { netSales: 2000000, result: 300000 } },
+        { ...month('2026-02', '2026-02-28', 1200000, -40000), budget: { netSales: 1500000, result: -10000 } }
+      ],
+      NAMES
+    );
+    expect(series.map((s) => [s.key, s.kind, s.color, s.style ?? 'solid'])).toEqual([
+      ['netSales', 'column', 'chart-series-1', 'solid'],
+      ['budgetNetSales', 'column', 'chart-series-1', 'outlined'],
+      ['result', 'line', 'chart-series-2', 'solid'],
+      ['budgetResult', 'line', 'chart-series-2', 'dashed']
+    ]);
+    expect(series[1].values).toEqual([2000000, 1500000]);
+    expect(series[3].values).toEqual([300000, -10000]);
+    expect(series[1].label).toBe('Presupuesto ventas');
+  });
+
+  it('draws no budget when the answer has none (no budget.read, no version)', () => {
+    const series = monthlySeries([{ ...month('2026-01', '2026-01-31', 1800000, 245000), budget: null }], NAMES);
+    expect(series.map((s) => s.key)).toEqual(['netSales', 'result']);
   });
 });
 

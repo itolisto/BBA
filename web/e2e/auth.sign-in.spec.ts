@@ -41,6 +41,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'control-centre',
       // 18c (UC-REP-010): "Presupuestos", in Reportería.
       'budgets',
+      // 18d (UC-REP-016): "Presupuesto y ejecución", after it.
+      'budget-execution',
       'suppliers',
       'supplier-approvals',
       'customers',
