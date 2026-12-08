@@ -628,6 +628,7 @@ export class SaleFormPage implements OnInit {
    */
   private async productChanged(row: Line, id: string | null): Promise<void> {
     if (!id) return;
+    const before = row.controls.unitPrice.value;
     if (!this.details().has(id)) {
       try {
         const detail = await firstValueFrom(this.inventory.getProduct({ path: { id } }));
@@ -638,7 +639,8 @@ export class SaleFormPage implements OnInit {
     }
     await this.readBranchPrice(this.branchId.value, id);
     if (row.controls.productId.value !== id) return;
-    this.propose(row, true);
+    // A price typed while the product's prices were read stays (it is off the list, so it still asks for the supervisor).
+    this.propose(row, row.controls.unitPrice.value === before);
     const quoted = this.quotedPrices.get(row);
     if (quoted !== undefined) {
       // 15a (A13, BR-SAL-031): the quoted price over the list price just proposed, which the line keeps beside it, so a quoted price

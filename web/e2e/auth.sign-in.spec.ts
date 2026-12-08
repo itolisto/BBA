@@ -45,6 +45,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'payables',
       'supplier-payments',
       'sale-invoices',
+      // 15a (UC-SAL-020): "Cotizaciones".
+      'quotes',
       'receivables',
       'receipts',
       // 7d (UC-POS): the counter, the cashier's "Caja" and the sessions' list.

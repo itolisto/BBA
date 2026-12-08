@@ -391,9 +391,13 @@ export class QuoteFormPage implements OnInit {
 
   private async productChanged(row: Line, id: string | null): Promise<void> {
     if (!id) return;
+    const before = row.controls.unitPrice.value;
     await this.readDetail(id);
     await this.readBranchPrice(this.branchId.value, id);
-    if (row.controls.productId.value === id) this.propose(row, true);
+    if (row.controls.productId.value !== id) return;
+    // A price typed while the product's prices were read stays: the list price only replaces the one the line had at the pick.
+    if (row.controls.unitPrice.value === before) this.propose(row, true);
+    else this.proposeListOnly(row);
   }
 
   /**
@@ -431,15 +435,25 @@ export class QuoteFormPage implements OnInit {
    * quantity (BR-INV-006), as the sale proposes it; a new quantity or branch changes the price only while the user has not typed one.
    */
   private propose(row: Line, force = false): void {
-    const id = row.controls.productId.value;
-    if (!id) return;
-    const detail = this.details().get(id);
-    const branch = this.branchPrices().get(`${this.branchId.value}|${id}`);
-    const price = listPriceOf(branch, detail?.priceTiers, parseQuantity(row.controls.quantity.value), this.product(id)?.basePrice);
+    const price = this.listPrice(row);
     const current = row.controls.unitPrice.value;
     if (price !== null && (force || current === null || current === row.controls.proposed.value)) {
       row.patchValue({ unitPrice: price, proposed: price });
     }
+  }
+
+  /** The line's list price as [propose] computes it, set as the proposal while the price the user typed stays. */
+  private proposeListOnly(row: Line): void {
+    const price = this.listPrice(row);
+    if (price !== null) row.controls.proposed.setValue(price);
+  }
+
+  private listPrice(row: Line): number | null {
+    const id = row.controls.productId.value;
+    if (!id) return null;
+    const detail = this.details().get(id);
+    const branch = this.branchPrices().get(`${this.branchId.value}|${id}`);
+    return listPriceOf(branch, detail?.priceTiers, parseQuantity(row.controls.quantity.value), this.product(id)?.basePrice);
   }
 
   private product(id: string | null): ProductResponse | null {
