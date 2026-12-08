@@ -29,4 +29,19 @@ interface PurchaseOrderApprovals {
         actor: UUID,
         mayApproveUnlimited: Boolean,
     ): PurchaseOrderPending
+
+    /**
+     * The pending revisions of approved orders (UC-PUR-012, UC-PUR-013, BR-PUR-010; slice 12c) for UC-REP-004's
+     * `PURCHASE_ORDER_REVISION`: `waiting` holds every pending revision (the order list's "Revisiones por aprobar", UC-PUR-001's
+     * `revision=PENDIENTE`); `count` those whose next step [actor] may take now: the step by R3's table as the revision's own review and
+     * authorisation apply it, [mayReview] (`purchase_order.review`) for the review, [mayApprove] (`purchase_order.approve`) for the
+     * authorisation and [mayApproveUnlimited] too at level 3 (BR-PUR-001), and the engine's bar (BR-APR-002: the proposer, and the
+     * reviewer at the authorisation, BR-PUR-002).
+     */
+    fun revisions(
+        actor: UUID,
+        mayReview: Boolean,
+        mayApprove: Boolean,
+        mayApproveUnlimited: Boolean,
+    ): PendingCount
 }

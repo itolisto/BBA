@@ -256,11 +256,19 @@ class PendingApiTest : AbstractApiTest() {
                 "VENTAS_AUX" to (Profiles.VENTAS_AUX to listOf("SALE_FEL_PENDING", "SALE_FEL_REJECTED")),
                 "CAJERO" to (Profiles.CAJERO to listOf("SALE_FEL_PENDING", "SALE_FEL_REJECTED")),
                 "COMPRAS_AUX" to (Profiles.COMPRAS_AUX to listOf("LOW_STOCK")),
-                "COMPRAS_REV" to (Profiles.COMPRAS_REV to listOf("SUPPLIER_VALIDATION", "PURCHASE_ORDER_REVIEW")),
+                "COMPRAS_REV" to
+                    (Profiles.COMPRAS_REV to listOf("SUPPLIER_VALIDATION", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_REVISION")),
                 "LOG_GER" to
                     (
                         Profiles.LOG_GER to
-                            listOf("SUPPLIER_APPROVAL", "PURCHASE_ORDER_AUTHORIZATION", "STOCK_TRANSFER_APPROVAL", "LOW_STOCK")
+                            listOf(
+                                "SUPPLIER_APPROVAL",
+                                "PURCHASE_ORDER_AUTHORIZATION",
+                                "PURCHASE_ORDER_REVISION",
+                                "SUPPLIER_INVOICE_AUTHORIZATION",
+                                "STOCK_TRANSFER_APPROVAL",
+                                "LOW_STOCK",
+                            )
                     ),
                 "CONTADOR" to
                     (Profiles.CONTADOR to listOf("CASH_CLOSE_REVIEW", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "DTE_ALERTS")),

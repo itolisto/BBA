@@ -11,6 +11,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.PurchaseOrderApprovals
+import com.bbacore.purchasing.api.WaitingSupplierInvoices
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
@@ -36,6 +37,8 @@ internal enum class PendingKind {
     CUSTOMER_APPROVAL,
     PURCHASE_ORDER_REVIEW,
     PURCHASE_ORDER_AUTHORIZATION,
+    PURCHASE_ORDER_REVISION,
+    SUPPLIER_INVOICE_AUTHORIZATION,
     PAYMENT_APPROVAL,
     STOCK_TRANSFER_APPROVAL,
     CASH_CLOSE_REVIEW,
@@ -80,6 +83,7 @@ internal data class PendingResponse(
 internal class PendingService(
     private val approvals: Approvals,
     private val orders: PurchaseOrderApprovals,
+    private val invoices: WaitingSupplierInvoices,
     private val dteAlerts: ReceivedDteAlerts,
     private val jdbc: JdbcClient,
     private val clock: Clock,
@@ -115,6 +119,23 @@ internal class PendingService(
                     }
                     PendingKind.PURCHASE_ORDER_AUTHORIZATION -> {
                         val (count, waiting) = round(checkNotNull(purchaseOrders).authorization)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.PURCHASE_ORDER_REVISION -> {
+                        val p = session.permissions
+                        val (count, waiting) =
+                            round(
+                                orders.revisions(
+                                    session.userId,
+                                    mayReview = RepCodes.PURCHASE_ORDER_REVIEW in p,
+                                    mayApprove = RepCodes.PURCHASE_ORDER_APPROVE in p,
+                                    mayApproveUnlimited = RepCodes.PURCHASE_ORDER_APPROVE_UNLIMITED in p,
+                                ),
+                            )
+                        PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.SUPPLIER_INVOICE_AUTHORIZATION -> {
+                        val (count, waiting) = round(invoices.toAuthorize(session.userId))
                         PendingLine(kind, count, waiting, null, null)
                     }
                     PendingKind.CASH_CLOSE_REVIEW -> {

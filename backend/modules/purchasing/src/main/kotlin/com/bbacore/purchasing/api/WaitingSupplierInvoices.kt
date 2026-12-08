@@ -26,10 +26,10 @@ interface WaitingSupplierInvoices {
     ): WaitingInvoicesOfMonth
 
     /**
-     * The invoices `PENDIENTE_AUTORIZACION` whose differences [actor] may authorise or reject (UC-PAY-012, UC-PAY-013): those [actor]
-     * did not record (BR-PAY-022) counted, `waiting` holds them all. Read from the invoices' own status, not from the open rounds: a
-     * discarded invoice leaves its round open (UC-PAY-015), so `approval.api.Approvals.open` alone would still count it. For
-     * UC-REP-004's line of invoices to authorise (T6).
+     * The invoices `PENDIENTE_AUTORIZACION` whose differences [actor] may authorise now (UC-PAY-012): `waiting` holds them all,
+     * `count` those [actor] did not record (BR-PAY-022, E4), whose open round does not bar them (BR-APR-002: whoever compared it again
+     * submitted that round, UC-PAY-015) and whose order has no pending revision (E9, BR-PUR-010). Read from the invoices' own status
+     * and current round, so a discarded invoice is never counted. For UC-REP-004's `SUPPLIER_INVOICE_AUTHORIZATION`.
      */
     fun toAuthorize(actor: UUID): PendingCount
 }

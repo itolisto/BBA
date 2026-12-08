@@ -83,16 +83,16 @@ If you lose them, rerun the script on a fresh database (§1.4).
 
 | Person | Lines |
 |---|---|
-| `admin@` | Supplier validation 1, supplier approval 1, customer validation 1, customer approval 1, purchase order review 1, purchase order authorisation 1, payment approval 1, transfer authorisation 1, cash close review 1, low stock 2 |
-| `revisor@` | Supplier 1, purchase order review 1 |
-| `logistica@` | Supplier approval 1, transfer 1, low stock 2 (the order line is hidden: OC 3 needs the administrator) |
+| `admin@` | Supplier validation 1, supplier approval 1, customer validation 1, customer approval 1, purchase order review 1, purchase order authorisation 1, order revisions 1, supplier invoices to authorise 1, payment approval 1, transfer authorisation 1, cash close review 1, low stock 2 |
+| `revisor@` | Supplier 1, purchase order review 1, order revisions 1 (`OC-2026-000008`'s revision 1) |
+| `logistica@` | Supplier approval 1, supplier invoices to authorise 1 (`CMP-2026-000014`), transfer 1, low stock 2 (the order line is hidden: OC 3 needs the administrator; so is the revision line: OC 8's revision is level 1, the reviewer's step) |
 | `finanzas@` | Payment approval 1 |
 | `tesoreria@`, `contador@` | Cash close review 1 |
 | `revisorventas@` / `comercial@` | Customer validation 1 / customer approval 1 |
 | `compras@` | Low stock 2 |
 | `auditor@`, `ventas@`, `cajero@` | Nothing ("Nada por atender.") |
 
-"Por atender" has **no line** for a supplier invoice waiting for the authorisation of its differences nor for an order's revision waiting for its review: `logistica@` finds `CMP-2026-000014` in **Compras → Facturas de proveedor** (chip *Por autorizar*), and `revisor@` finds `OC-2026-000008`'s revision in **Compras → Operaciones de compra** (tray **Revisiones por aprobar**, then the order's page, section **Revisiones**). **Centro de control** lists both under «Documentos en espera» (§18).
+Since 2026-12-07 "Por atender" also has **"Facturas de proveedor por autorizar"** (opens **Compras → Facturas de proveedor** with the chip *Por autorizar*) and **"Revisiones de órdenes por aprobar"** (opens **Compras → Operaciones de compra** on the tray **Revisiones por aprobar**; then the order's page, section **Revisiones**). A rejected difference (`CMP-2026-000015`) is on neither: it waits for the revision, not for an authoriser. **Centro de control** lists both invoices under «Documentos en espera» (§18).
 
 ### 1.4 Repeating the demo
 
@@ -766,7 +766,7 @@ Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial 
 **Say:** "The first screen answers 'what is waiting for me' and 'how is the company doing'. Each number is read from the same books, only the people who may see a number see it, and a yellow *Preliminar* tag reminds that the accountant has not closed the period."
 
 **Do** (as `admin@`; the profile table below says who sees what)
-1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you; no line for a supplier invoice waiting for its differences or an order's revision, §1.3); **Resultado del año** (on the load date: Ventas netas Q521,038.22, Resultado Q58,594.55, Margen bruto 42.65 %, Margen neto 11.25 %, both tagged as healthy); the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Liquidez** (Liquidez corriente and Prueba ácida with levels); **Saldos** (Caja y bancos, Cuentas por cobrar, Cuentas por pagar, Inventario valorizado, each with its own permission). Change **Fecha** to show an earlier cut.
+1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you; since 2026-12-07 also the supplier invoices to authorise and the orders' revisions, §1.3); **Resultado del año** (on the load date: Ventas netas Q521,038.22, Resultado Q58,594.55, Margen bruto 42.65 %, Margen neto 11.25 %, both tagged as healthy); the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Liquidez** (Liquidez corriente and Prueba ácida with levels); **Saldos** (Caja y bancos, Cuentas por cobrar, Cuentas por pagar, Inventario valorizado, each with its own permission). Change **Fecha** to show an earlier cut.
 2. **Dashboards → Junta directiva**: «Comparación de años», the monthly chart, **«Ingresos por región»** (table and ranked bars) and «Indicadores al {fecha}». **Imprimir** for the board's print layout.
 3. **Auditoría y Control → Centro de control**: «Períodos 2026» (every month *Abierto*; December says "3 documentos impiden el cierre": the cash close waiting for review, `CAJ-2026-000002` (§12.2), and the two supplier invoices that wait on their order, `CMP-2026-000014` and `CMP-2026-000015` (§8.1b)), «Verificación semanal de saldos», and «Documentos en espera» (sales by FEL state, cash closes, open bank statements, DTE alerts, and approvals per subject, among them «Facturas de proveedor por autorizar» and «Revisiones de órdenes de compra por aprobar»).
 4. **Show a person's view:** sign in as `compras@`: only the **Cuentas por pagar** tile and low stock; as `cajero@`: only **Cuentas por cobrar**; as `tesoreria@`: the same as `contador@` minus Inventario valorizado.

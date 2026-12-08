@@ -70,4 +70,54 @@ internal class PurchaseOrderPendingReader(
                 ),
         )
     }
+
+    /**
+     * The open `PURCHASE_ORDER_REVISION` rounds with [actor]'s bar, kept where the revision still names the round and is pending;
+     * through the primary key. A company holds a handful of pending revisions (one per order at most, BR-PUR-010).
+     */
+    override fun revisions(
+        actor: UUID,
+        mayReview: Boolean,
+        mayApprove: Boolean,
+        mayApproveUnlimited: Boolean,
+    ): PendingCount {
+        val rounds = approvals.open(setOf(SubjectType.PURCHASE_ORDER_REVISION), actor)
+        if (rounds.isEmpty()) return PendingCount(0, 0)
+
+        class Revision(
+            val status: OrderStatus,
+            val level: Int,
+            val roundId: UUID?,
+        )
+        val revisions =
+            jdbc
+                .sql(
+                    "SELECT id, status, approval_level, current_round_id FROM purchase_order_revision " +
+                        "WHERE tenant_id = :tenant AND id = ANY(:ids) AND status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION') " +
+                        "ORDER BY id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *rounds.map { it.subject.id }.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("id", UUID::class.java) to
+                        Revision(
+                            OrderStatus.valueOf(rs.getString("status")),
+                            rs.getInt("approval_level"),
+                            rs.getObject("current_round_id", UUID::class.java),
+                        )
+                }.list()
+                .toMap()
+        val current =
+            rounds.mapNotNull { round -> revisions[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
+        // A revision's step follows R3's table as its order's does (PurchaseOrderRevisionService.review and approve).
+        val mayTake =
+            current.count { (round, revision) ->
+                round.barredAs == null &&
+                    when (awaitingOf(revision.status, round.stepCount, revision.level)) {
+                        OrderAwaiting.REVIEW -> mayReview
+                        OrderAwaiting.AUTHORIZATION -> mayApprove && (revision.level != UNLIMITED_LEVEL || mayApproveUnlimited)
+                        else -> false
+                    }
+            }
+        return PendingCount(count = mayTake, waiting = current.size)
+    }
 }

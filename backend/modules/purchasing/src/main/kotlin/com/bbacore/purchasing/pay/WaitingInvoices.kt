@@ -1,11 +1,14 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.PendingCount
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.ledger.api.PeriodHolds
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.api.WaitingInvoicesOfMonth
 import com.bbacore.purchasing.api.WaitingSupplierInvoices
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -23,6 +26,7 @@ import java.util.UUID
 @Transactional(propagation = Propagation.MANDATORY)
 internal class WaitingInvoices(
     private val jdbc: JdbcClient,
+    private val approvals: Approvals,
 ) : WaitingSupplierInvoices,
     PeriodHolds {
     override val holder: String = "SUPPLIER_INVOICE"
@@ -52,15 +56,46 @@ internal class WaitingInvoices(
         return WaitingInvoicesOfMonth(numbers.size.toLong(), numbers.take(limit))
     }
 
-    /** Through `supplier_invoice_waiting_idx`: the waiting invoices are few, each to be decided soon. */
-    override fun toAuthorize(actor: UUID): PendingCount =
-        jdbc
-            .sql(
-                "SELECT count(*) FILTER (WHERE created_by <> :actor) AS count, count(*) AS waiting FROM supplier_invoice " +
-                    "WHERE tenant_id = :tenant AND status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') " +
-                    "AND status = 'PENDIENTE_AUTORIZACION'",
-            ).param("tenant", TenantContext.require())
-            .param("actor", actor)
-            .query { rs, _ -> PendingCount(rs.getInt("count"), rs.getInt("waiting")) }
-            .single()
+    /**
+     * The open `SUPPLIER_INVOICE` rounds from the engine with [actor]'s bar, kept where the invoice still names the round and waits
+     * for its authorisation; through the primary key, the order's pending revision through `purchase_order_revision_pending_uq`.
+     * A company holds a handful of waiting invoices.
+     */
+    override fun toAuthorize(actor: UUID): PendingCount {
+        val rounds = approvals.open(setOf(SubjectType.SUPPLIER_INVOICE), actor)
+        if (rounds.isEmpty()) return PendingCount(0, 0)
+
+        class Waiting(
+            val roundId: UUID,
+            val recorder: UUID,
+            val orderUnderRevision: Boolean,
+        )
+        val invoices =
+            jdbc
+                .sql(
+                    "SELECT i.id, i.current_round_id, i.created_by, EXISTS (SELECT 1 FROM purchase_order_revision r " +
+                        "WHERE r.tenant_id = i.tenant_id AND r.order_id = i.purchase_order_id " +
+                        "AND r.status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION')) AS under_revision " +
+                        "FROM supplier_invoice i WHERE i.tenant_id = :tenant AND i.id = ANY(:ids) " +
+                        "AND i.status = 'PENDIENTE_AUTORIZACION' ORDER BY i.id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *rounds.map { it.subject.id }.toTypedArray()))
+                .query { rs, _ ->
+                    rs.getObject("id", UUID::class.java) to
+                        Waiting(
+                            rs.getObject("current_round_id", UUID::class.java),
+                            rs.getObject("created_by", UUID::class.java),
+                            rs.getBoolean("under_revision"),
+                        )
+                }.list()
+                .toMap()
+        val current = rounds.mapNotNull { round -> invoices[round.subject.id]?.takeIf { it.roundId == round.roundId }?.let { round to it } }
+        return PendingCount(
+            count =
+                current.count { (round, invoice) ->
+                    round.barredAs == null && invoice.recorder != actor && !invoice.orderUnderRevision
+                },
+            waiting = current.size,
+        )
+    }
 }

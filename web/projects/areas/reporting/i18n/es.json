@@ -351,6 +351,8 @@
         "CUSTOMER_APPROVAL": "Clientes por aprobar",
         "PURCHASE_ORDER_REVIEW": "Órdenes de compra por revisar",
         "PURCHASE_ORDER_AUTHORIZATION": "Órdenes de compra por autorizar",
+        "PURCHASE_ORDER_REVISION": "Revisiones de órdenes por aprobar",
+        "SUPPLIER_INVOICE_AUTHORIZATION": "Facturas de proveedor por autorizar",
         "PAYMENT_APPROVAL": "Pagos por aprobar",
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",

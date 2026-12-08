@@ -41,6 +41,7 @@ internal object Profiles {
             "stock_transfer.read",
             "supplier.approve",
             "supplier.read",
+            "supplier_invoice.approve",
             "supplier_invoice.read",
         )
     val CONTADOR =
@@ -137,6 +138,7 @@ internal object Profiles {
             "supplier.approve",
             "supplier.read",
             "supplier.review",
+            "supplier_invoice.approve",
             "supplier_invoice.read",
         )
 }

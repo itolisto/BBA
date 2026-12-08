@@ -25,6 +25,8 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['CUSTOMER_APPROVAL', '/socios/clientes/aprobaciones/por-aprobar', {}],
     ['PURCHASE_ORDER_REVIEW', '/compras/ordenes', { bandeja: 'revisar' }],
     ['PURCHASE_ORDER_AUTHORIZATION', '/compras/ordenes', { bandeja: 'autorizar' }],
+    ['PURCHASE_ORDER_REVISION', '/compras/ordenes', { bandeja: 'revisiones' }],
+    ['SUPPLIER_INVOICE_AUTHORIZATION', '/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' }],
     ['PAYMENT_APPROVAL', '/compras/pagos', { estado: 'PENDIENTE_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],

@@ -243,3 +243,63 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
     }
   });
 });
+
+test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"', () => {
+  test('TC-REP-004-11 the logistics manager is sent to both from the home page', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const people = await team(browser, page);
+    let orderId: string | null = null;
+    let invoiceId: string | null = null;
+    const logistics = people.logistics;
+    const pending = async (kind: string): Promise<{ count: number; waiting: number | null } | undefined> => {
+      const answer = (await (await logistics.request.get('/api/v1/reports/pending')).json()) as {
+        lines: { kind: string; count: number; waiting: number | null }[];
+      };
+      return answer.lines.find((line) => line.kind === kind);
+    };
+    try {
+      const waiting = await waitingInvoice(people);
+      orderId = waiting.orderId;
+      invoiceId = waiting.invoiceId;
+
+      // The invoice waits for the authorisation of its difference: the card counts it and opens the list of invoices waiting.
+      const invoices = await pending('SUPPLIER_INVOICE_AUTHORIZATION');
+      expect(invoices?.count ?? 0).toBeGreaterThanOrEqual(1);
+      await logistics.goto('/');
+      const card = logistics.getByTestId('pending');
+      const invoiceLine = card.locator('li[data-kind="SUPPLIER_INVOICE_AUTHORIZATION"]');
+      await expect(invoiceLine.getByTestId('pending-link')).toHaveText('Facturas de proveedor por autorizar');
+      await expect(invoiceLine.getByTestId('pending-count')).toHaveText(String(invoices!.count));
+      await invoiceLine.getByTestId('pending-link').click();
+      await expect(logistics).toHaveURL(/\/compras\/facturas\?estado=PENDIENTE_AUTORIZACION/);
+      await expect(logistics.getByText(waiting.number)).toBeVisible();
+
+      // Rejected, the purchasing assistant proposes a revision (level 2: the logistics manager's single step, R3).
+      await invoiceAct(logistics, waiting.invoiceId, 'reject-difference', { reason: 'El proveedor subió el precio' });
+      const order = (await (await people.purchasing.request.get(`/api/v1/purchase-orders/${waiting.orderId}`)).json()) as {
+        version: number;
+        lines: { quantity: number }[];
+      };
+      const proposed = await people.purchasing.request.post(`/api/v1/purchase-orders/${waiting.orderId}/revisions`, {
+        data: {
+          invoiceId: waiting.invoiceId,
+          reason: 'El proveedor subió el precio',
+          lines: [{ lineNo: 1, quantity: order.lines[0].quantity, unitPrice: INVOICED_PRICE }]
+        },
+        headers: await headers(people.purchasing, { 'If-Match': `"${order.version}"` })
+      });
+      expect(proposed.status()).toBe(201);
+      const revisions = await pending('PURCHASE_ORDER_REVISION');
+      expect(revisions?.count ?? 0).toBeGreaterThanOrEqual(1);
+      await logistics.goto('/');
+      const revisionLine = card.locator('li[data-kind="PURCHASE_ORDER_REVISION"]');
+      await expect(revisionLine.getByTestId('pending-link')).toHaveText('Revisiones de órdenes por aprobar');
+      await expect(revisionLine.getByTestId('pending-count')).toHaveText(String(revisions!.count));
+      await revisionLine.getByTestId('pending-link').click();
+      await expect(logistics).toHaveURL(/\/compras\/ordenes\?bandeja=revisiones/);
+      await expect(logistics.getByText(waiting.orderNumber)).toBeVisible();
+    } finally {
+      await cleanUp(people, orderId, invoiceId);
+    }
+  });
+});

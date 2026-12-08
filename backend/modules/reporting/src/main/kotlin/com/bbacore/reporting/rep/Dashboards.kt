@@ -41,6 +41,7 @@ internal object RepCodes {
     const val SALE_CREATE = "sale.create"
     const val SALE_VOID = "sale.void"
     const val SUPPLIER_INVOICE_READ = "supplier_invoice.read"
+    const val SUPPLIER_INVOICE_APPROVE = "supplier_invoice.approve"
     const val PAYMENT_READ = "payment.read"
     const val PAYMENT_APPROVE = "payment.approve"
     const val STOCK_READ = "stock.read"
@@ -102,6 +103,13 @@ internal enum class Part(
     CUSTOMER_APPROVAL(setOf(RepCodes.CUSTOMER_APPROVE, RepCodes.CUSTOMER_READ)),
     PURCHASE_ORDER_REVIEW(setOf(RepCodes.PURCHASE_ORDER_REVIEW, RepCodes.PURCHASE_ORDER_READ)),
     PURCHASE_ORDER_AUTHORIZATION(setOf(RepCodes.PURCHASE_ORDER_APPROVE, RepCodes.PURCHASE_ORDER_READ)),
+
+    /** Slice 12c: one line for a revision at either step, as its one list shows them (user, 2026-12-07). */
+    PURCHASE_ORDER_REVISION(
+        setOf(RepCodes.PURCHASE_ORDER_READ),
+        anyOf = setOf(RepCodes.PURCHASE_ORDER_REVIEW, RepCodes.PURCHASE_ORDER_APPROVE),
+    ),
+    SUPPLIER_INVOICE_AUTHORIZATION(setOf(RepCodes.SUPPLIER_INVOICE_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
     PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
