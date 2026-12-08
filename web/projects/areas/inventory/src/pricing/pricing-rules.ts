@@ -14,6 +14,14 @@ export function reasonLength(control: AbstractControl<string>): ValidationErrors
     : null;
 }
 
+/**
+ * Whether the user may change a product's prices (UC-INV-024, UC-INV-025): `sale_price.update`, and for a good also
+ * `stock_cost.read`, since its price is checked against the cost (BR-INV-026, user decision 2026-12-07). A service has no cost.
+ */
+export function mayPrice(kind: string, canSet: boolean, costs: boolean): boolean {
+  return canSet && (costs || kind === 'SERVICIO');
+}
+
 /** The highest price a branch may get, in cents (UC-INV-024 E2). */
 export const MAX_UNIT_PRICE = 99_999_999_999;
 

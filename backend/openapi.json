@@ -1329,7 +1329,7 @@
         "description" : "UC-INV-024's answer: the price at the branch after the change",
         "properties" : {
           "belowCost" : {
-            "description" : "Saved below the average cost (BR-INV-026); false when nothing was saved; null without `stock_cost.read` (a user without it is never asked)",
+            "description" : "Saved below the average cost (BR-INV-026); false when nothing was saved; null without `stock_cost.read` (a service's price, the one a user without it may set)",
             "type" : [ "boolean", "null" ]
           },
           "branch" : {

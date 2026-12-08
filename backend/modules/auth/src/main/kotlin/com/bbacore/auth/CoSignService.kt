@@ -126,7 +126,7 @@ internal class CoSignService(
         if (email == own.email || identity?.id == own.identityId) throw ApiException(AuthErrorCode.AUTH_COSIGN_SELF)
 
         val now = clock.instant()
-        // Every key names the requester's person, never the company nor the session's user: one person in several companies has
+        // Both limits' keys name the requester's person, never the company nor the session's user: one person in several companies has
         // one budget (BR-AUTH-010 as revised 2026-12-07). The email counts on the person it names, so no spelling of their email
         // gets guesses of its own; an email nobody has counts as typed (BR-AUTH-004: both stop after the same 3).
         val counted = identity?.let { "person:${it.id}" } ?: "email:$email"
@@ -243,10 +243,12 @@ internal class CoSignService(
     }
 
     /**
-     * A3 (BR-AUTH-010): one failure more naming the email, from any requester in any company; the one that reaches 10 within the
-     * window writes `auth.cosign_alert` (WARNING) here, in the company where it is crossed. Counted only on a checked failure and
-     * never given back, so a later success cannot bring the count under the threshold and fire it twice; the limit's "lock" only
-     * keeps it quiet for the window. Nothing is ever stopped by it.
+     * A3 (BR-AUTH-010): one failure more naming the email at this company's tills, from any of its requesters; the one that reaches
+     * 10 within the window writes `auth.cosign_alert` (WARNING) for this company's administrator. Keyed by the company and the
+     * email (user decision 2026-12-07): each company counts only its own failures, unlike the two limits, which follow the
+     * requester's person everywhere. Counted only on a checked failure and never given back, so a later success cannot bring the
+     * count under the threshold and fire it twice; the limit's "lock" only keeps it quiet for the window. Nothing is ever stopped
+     * by it.
      */
     private fun alertIfCrossed(
         session: CurrentSession,
@@ -256,7 +258,7 @@ internal class CoSignService(
         now: Instant,
     ) {
         val limit = AuthPolicy.COSIGN_ALERT
-        val claim = directory.reserveAttempt(sha256("${limit.purpose}\n$counted"), now, limit)
+        val claim = directory.reserveAttempt(sha256("${limit.purpose}\n${session.tenantId}\n$counted"), now, limit)
         if (!claim.granted || claim.attempts != limit.attempts) return
         audit.write(
             AuditEvent(

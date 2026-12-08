@@ -25,7 +25,7 @@ internal data class BranchPriceResponse(
     @field:Schema(
         description =
             "Saved below the average cost (BR-INV-026); false when nothing was saved; null without `stock_cost.read` " +
-                "(a user without it is never asked)",
+                "(a service's price, the one a user without it may set)",
     )
     val belowCost: Boolean?,
 )

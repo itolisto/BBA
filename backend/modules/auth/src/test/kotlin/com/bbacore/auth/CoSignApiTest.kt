@@ -467,4 +467,25 @@ class CoSignApiTest : UserApiTest() {
         client().signIn(person.email, tenantId = b.tenant).andExpect(status().isOk)
         client().signIn(boss.email, tenantId = a.tenant).andExpect(status().isOk)
     }
+
+    @Test
+    fun `TC-AUTH-015-13 the alert counts per company`() {
+        val a = Company()
+        val b = Company()
+        val (boss, _) = supervisor(a)
+        TestUsers.addUser(boss, b.tenant, b.adminProfile)
+        // Nine failures naming the supervisor at each company's tills: eighteen in all, below 10 in each (user decision 2026-12-07).
+        listOf(a, b).forEach { c ->
+            repeat(3) {
+                val seller = Requester(c)
+                repeat(3) { cosign(seller.browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED") }
+            }
+        }
+        assertTrue(auditEvents(a.tenant, "auth.cosign_alert").isEmpty())
+        assertTrue(auditEvents(b.tenant, "auth.cosign_alert").isEmpty())
+        // The tenth at one company alerts that company only.
+        cosign(Requester(a).browser, boss.email, wrongPassword).expectError(422, "AUTH_COSIGN_REFUSED")
+        assertEquals(1, auditEvents(a.tenant, "auth.cosign_alert").size)
+        assertTrue(auditEvents(b.tenant, "auth.cosign_alert").isEmpty())
+    }
 }

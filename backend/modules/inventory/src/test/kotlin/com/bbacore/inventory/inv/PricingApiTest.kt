@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.ZoneId
 import java.util.UUID
@@ -167,7 +168,7 @@ class PricingApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-INV-024-02 below the average cost, refused until confirmed, asked only with stock_cost read`() {
+    fun `TC-INV-024-02 below the average cost, refused until confirmed, a good's price only with stock_cost read`() {
         val c = company()
         val p = c.product(base(2000))
         c.opening(p, c.b1, 10, 1000)
@@ -187,22 +188,20 @@ class PricingApiTest : AbstractApiTest() {
         val row = c.admin.get(history, "productId" to p, "branchId" to c.b1.toString())
         assertEquals(true, row.read<Boolean>("$.items[0].belowCost"))
         assertEquals(1000, row.read<Int>("$.items[0].averageCost"))
-        // Without `stock_cost.read` the question is never put, since the refusal itself would tell how the price compares with the
-        // cost: 1 110 (associate 1 055, 942 net) is saved at once, the flag hidden from that user, and the row still marked.
+        // A good's price needs `stock_cost.read` as well (E6, user decision 2026-12-07): it is checked against the cost.
         val pricer = signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
-        val quiet =
-            pricer
-                .put(branchPrice(p, c.b1), """{"unitPrice":1110,"reason":"Liquidación"}""", "\"1\"")
-                .andExpect(status().isOk)
-        assertNull(quiet.read<Any?>("$.belowCost"))
-        assertEquals(1110, quiet.read<Int>("$.unitPrice"))
-        assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to c.b1.toString()).read<Boolean>("$.items[0].belowCost"))
+        pricer
+            .put(branchPrice(p, c.b1), """{"unitPrice":1110,"reason":"Liquidación"}""", "\"1\"")
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value("stock_cost.read"))
+        // The mark stays hidden from a reader without it.
         val reader = signedIn(c.tenant, PRODUCT_READ).get(history, "productId" to p)
         assertNull(reader.read<Any?>("$.items[0].averageCost"))
         assertNull(reader.read<Any?>("$.items[0].belowCost"))
-        // A service is never checked (BR-INV-026), nor a branch without stock.
+        // A service's price takes `sale_price.update` alone; a service is never checked (BR-INV-026), nor a branch without stock.
         val s = c.product(""""kind":"SERVICIO",${base(100)}""")
-        c.admin.put(branchPrice(s, c.b1), """{"unitPrice":1,"reason":"Promoción"}""", "\"0\"").andExpect(status().isOk)
+        val service = pricer.put(branchPrice(s, c.b1), """{"unitPrice":1,"reason":"Promoción"}""", "\"0\"").andExpect(status().isOk)
+        assertNull(service.read<Any?>("$.belowCost"))
         c.admin.put(branchPrice(p, c.b2), """{"unitPrice":1,"reason":"Promoción"}""", "\"0\"").andExpect(status().isOk)
     }
 
@@ -330,11 +329,16 @@ class PricingApiTest : AbstractApiTest() {
             .andExpect(status().isOk)
         assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to "BASE").read<Boolean>("$.items[0].belowCost"))
         assertTrue(auditEvents(c.tenant, "product.price_tiers_update").single().after!!.contains("0101"))
-        // Without `stock_cost.read`, never asked; the row is marked all the same.
-        signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
-            .put(tiers(p), body.replace("1120", "1110").replace("Mayoreo", "Mayoreo 2"), "\"2\"")
+        // A good's tiers need `stock_cost.read` as well (E4, user decision 2026-12-07); a service's take `sale_price.update` alone.
+        val pricer = signedIn(c.tenant, PRODUCT_READ, SALE_PRICE_UPDATE)
+        pricer
+            .put(tiers(p), body.replace("1120", "1110"), "\"2\"")
+            .expectError(403, "AUTH_FORBIDDEN")
+            .andExpect(jsonPath("$.params.permission").value("stock_cost.read"))
+        val s = c.product(""""kind":"SERVICIO",${base(100)}""")
+        pricer
+            .put(tiers(s), """{"priceTiers":[{"fromQuantity":0,"unitPrice":90}],"reason":"Promoción"}""", "\"1\"")
             .andExpect(status().isOk)
-        assertEquals(true, c.admin.get(history, "productId" to p, "branchId" to "BASE").read<Boolean>("$.items[0].belowCost"))
     }
 
     @Test

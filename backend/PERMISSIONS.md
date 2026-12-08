@@ -107,9 +107,9 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 | `product.create` | Create a product or a service (UC-INV-004) |
 | `product.read` | Read products, their prices and their stock per branch (UC-INV-001, UC-INV-002), a branch's price list, the price history and the pricing settings (UC-INV-023, UC-INV-026, UC-INV-027) |
 | `product.update` | Change a product's data and its active flag (UC-INV-005), and set or remove its photo (UC-INV-016..018); since slice 12d not its prices (`sale_price.update`) |
-| `sale_price.update` | Set or remove a product's price at a branch, change its base and tier prices, name a new product's first prices, and change the associate rate (UC-INV-024, UC-INV-025, UC-INV-004, UC-INV-028; slice 12d, c-64 a) |
+| `sale_price.update` | Set or remove a product's price at a branch, change its base and tier prices, name a new product's first prices, and change the associate rate (UC-INV-024, UC-INV-025, UC-INV-004, UC-INV-028; slice 12d, c-64 a). A good's branch, base and tier prices need `stock_cost.read` as well (BR-INV-026, user decision 2026-12-07); a service's and a new product's first prices do not |
 | `stock.read` | Read the stock of every branch and a product's kardex (UC-INV-003, UC-INV-006) |
-| `stock_cost.read` | See the average cost and the value of stock and of a completed transfer (UC-INV-001..003, UC-INV-006, UC-INV-008), and the costs and margins of the price list and the price history, and the below-cost mark (UC-INV-023..026); the fields are `null` without it, and a price below the cost is asked about only with it (BR-INV-026) |
+| `stock_cost.read` | See the average cost and the value of stock and of a completed transfer (UC-INV-001..003, UC-INV-006, UC-INV-008), and the costs and margins of the price list and the price history, and the below-cost mark (UC-INV-023..026); the fields are `null` without it, and, with `sale_price.update`, it is needed to set a good's prices (UC-INV-024, UC-INV-025; BR-INV-026, user decision 2026-12-07) |
 | `stock_transfer.approve` | Authorise or reject a stock transfer (UC-INV-010, UC-INV-011) |
 | `stock_transfer.create` | Request a stock transfer (UC-INV-009) |
 | `stock_transfer.read` | Read stock transfers (UC-INV-008) |

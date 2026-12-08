@@ -1,4 +1,13 @@
-import { belowCostRows, formatPercent, isoDay, parsePercent, percentText, scopeOf, sortedTiers } from './pricing-rules';
+import { belowCostRows, formatPercent, isoDay, mayPrice, parsePercent, percentText, scopeOf, sortedTiers } from './pricing-rules';
+
+describe('mayPrice', () => {
+  it('needs stock_cost.read besides sale_price.update for a good, not for a service (user decision 2026-12-07)', () => {
+    expect(mayPrice('PRODUCTO', true, true)).toBe(true);
+    expect(mayPrice('PRODUCTO', true, false)).toBe(false);
+    expect(mayPrice('SERVICIO', true, false)).toBe(true);
+    expect(mayPrice('SERVICIO', false, true)).toBe(false);
+  });
+});
 
 describe('parsePercent', () => {
   it('reads a percentage with up to two decimals as basis points', () => {

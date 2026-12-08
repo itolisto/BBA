@@ -71,8 +71,8 @@ internal object AuthPolicy {
     val COSIGN_PAIR = ThrottleLimit("cosign-pair", attempts = 3, window = Duration.ofMinutes(15), lock = Duration.ofMinutes(15))
 
     /**
-     * BR-AUTH-010 (as revised 2026-12-07): 10 failed co-signatures naming one email in an hour, by any requesters, raise one
-     * WARNING event. Nothing is stopped by it: its "lock" only keeps the alert from repeating for an hour.
+     * BR-AUTH-010 (as revised 2026-12-07): 10 failed co-signatures naming one email in an hour, by any requesters of one company,
+     * raise one WARNING event in that company. Nothing is stopped by it: its "lock" only keeps the alert from repeating for an hour.
      */
     val COSIGN_ALERT = ThrottleLimit("cosign-alert", attempts = 10, window = Duration.ofHours(1), lock = Duration.ofHours(1))
 

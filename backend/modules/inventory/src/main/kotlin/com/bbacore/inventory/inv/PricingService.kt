@@ -9,6 +9,7 @@ import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -175,6 +176,7 @@ internal class PricingService(
     ): BranchPriceResponse {
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
         val product = lockProduct(productId) ?: throw notFound()
+        mayPrice(product.kind, costs) // E6
         val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId), forShare = true)[branchId] ?: throw notFound() // E1
         val stored = storedPrice(productId, branchId)
         val version = stored?.version ?: 0
@@ -189,9 +191,8 @@ internal class PricingService(
                 fieldErrors = listOf(FieldError(BRANCH_ID, FieldErrorCode.REFERENCE_INACTIVE)),
             )
         }
-        // E5 (BR-INV-026): a good's price checked against the branch's average cost; the cost of the moment and the flag are recorded
-        // either way, but the question is put only to a user who may see costs: to anyone else the refusal would tell how the price
-        // compares with the cost (security review, 2026-12-07).
+        // E5 (BR-INV-026): a good's price checked against the branch's average cost; the cost of the moment is recorded either way.
+        // Only a holder of `stock_cost.read` gets here with a good (E6), so the refusal shows nothing they may not see.
         val averageCost = if (product.kind == ProductKind.PRODUCTO) costsAt(productId, listOf(branchId))[branchId] else null
         val check =
             if (unitPrice != null && averageCost != null) {
@@ -200,7 +201,7 @@ internal class PricingService(
                 null
             }
         val below = check?.below == true
-        if (below && !confirmBelowCost && costs) throw belowCost(listOfNotNull(check))
+        if (below && !confirmBelowCost) throw belowCost(listOfNotNull(check))
 
         val now = clock.instant()
         insertChange(
@@ -285,14 +286,14 @@ internal class PricingService(
         session: CurrentSession,
     ): ProductResponse {
         val product = lockProduct(productId) ?: throw notFound()
+        mayPrice(product.kind, InvPermissions.STOCK_COST_READ in session.permissions) // E4
         if (product.version != expectedVersion) {
             throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to product.version)) // E3
         }
         val current = tiersOf(productId)
         val wanted = tiers.sortedBy { it.fromQuantity }
         if (wanted == current) return products.get(productId, session) // A1
-        // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides. Asked
-        // only with `stock_cost.read`, as UC-INV-024's; the history row is marked either way.
+        // E5 (BR-INV-026): every tier, at every branch where the good has stock and no price of its own; the lowest tier decides.
         val checks =
             if (product.kind == ProductKind.PRODUCTO) {
                 val costs = costsAt(productId, null)
@@ -307,7 +308,7 @@ internal class PricingService(
                 emptyList()
             }
         val belowAt = checks.filter { it.below }
-        if (belowAt.isNotEmpty() && !confirmBelowCost && InvPermissions.STOCK_COST_READ in session.permissions) throw belowCost(belowAt)
+        if (belowAt.isNotEmpty() && !confirmBelowCost) throw belowCost(belowAt)
 
         val now = clock.instant()
         val tenant = TenantContext.require()
@@ -569,7 +570,21 @@ internal class PricingService(
             }.list()
             .toMap()
 
-    /** E5's refusal, raised only for a user with `stock_cost.read`, so it shows the costs. */
+    /**
+     * UC-INV-024 E6 and UC-INV-025 E4 (BR-INV-026, user decision 2026-12-07): a good's prices are checked against its cost, so
+     * whoever sets them needs `stock_cost.read` as well as `sale_price.update`; a service has no cost and needs the first alone.
+     * Asked after the product is found (an unknown id stays `404`) and before anything else is read.
+     */
+    private fun mayPrice(
+        kind: ProductKind,
+        costs: Boolean,
+    ) {
+        if (kind == ProductKind.PRODUCTO && !costs) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to InvPermissions.STOCK_COST_READ))
+        }
+    }
+
+    /** E5's refusal; only a user with `stock_cost.read` reaches it ([mayPrice]), so it shows the costs. */
     private fun belowCost(checks: List<Check>): ApiException =
         ApiException(
             InvErrorCode.INV_PRICE_BELOW_COST,

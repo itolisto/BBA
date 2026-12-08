@@ -39,7 +39,7 @@ import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-di
 import { PriceHistory } from './price-history';
 import { PriceSettingsDialog } from './price-settings-dialog';
 import { PriceTiersDialog, type PriceTiersDialogData } from './price-tiers-dialog';
-import { formatPercent, isId } from './pricing-rules';
+import { formatPercent, isId, mayPrice } from './pricing-rules';
 
 type View = 'listas' | 'margenes' | 'historial';
 type Branches =
@@ -250,24 +250,26 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                           <td class="num cell-nowrap" data-testid="associate-price">{{ associate(item) }}</td>
                           @if (canSet) {
                             <td>
-                              <div class="row-actions">
-                                <bba-button
-                                  variant="outlined"
-                                  size="sm"
-                                  icon="edit"
-                                  data-testid="set-branch-price"
-                                  [label]="'inventory.pricing.list.setPrice' | translate"
-                                  (clicked)="setPrice(item)"
-                                />
-                                <bba-button
-                                  variant="text"
-                                  size="sm"
-                                  icon="list_alt"
-                                  data-testid="set-price-tiers"
-                                  [label]="'inventory.pricing.list.tiers' | translate"
-                                  (clicked)="setTiers(item)"
-                                />
-                              </div>
+                              @if (mayPrice(item)) {
+                                <div class="row-actions">
+                                  <bba-button
+                                    variant="outlined"
+                                    size="sm"
+                                    icon="edit"
+                                    data-testid="set-branch-price"
+                                    [label]="'inventory.pricing.list.setPrice' | translate"
+                                    (clicked)="setPrice(item)"
+                                  />
+                                  <bba-button
+                                    variant="text"
+                                    size="sm"
+                                    icon="list_alt"
+                                    data-testid="set-price-tiers"
+                                    [label]="'inventory.pricing.list.tiers' | translate"
+                                    (clicked)="setTiers(item)"
+                                  />
+                                </div>
+                              }
                             </td>
                           }
                         </tr>
@@ -345,6 +347,10 @@ export class PricingPage implements OnInit {
 
   protected readonly canSet = this.session.can('sale_price.update');
   private readonly costs = this.session.can('stock_cost.read');
+  /** A good's prices only with `stock_cost.read` as well (BR-INV-026, user decision 2026-12-07); a service's with the first alone. */
+  protected mayPrice(item: { product: { kind: string } }): boolean {
+    return mayPrice(item.product.kind, this.canSet, this.costs);
+  }
   protected readonly branches = signal<Branches>({ state: 'loading' });
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly branch = new FormControl<string | null>(null);
