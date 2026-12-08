@@ -46,8 +46,13 @@ import { TranslatePipe } from '@ngx-translate/core';
         var(--splash-bg-4) 100%
       );
       color: var(--splash-text);
+      // Below md the shell's floating menu button sits at the top left: the signature starts under it.
+      @include bp.down(sm) {
+        padding-top: calc(var(--space-12) + var(--space-4));
+      }
       @include bp.down(xs) {
-        padding: var(--space-6) var(--space-4) var(--space-8);
+        padding-inline: var(--space-4);
+        padding-bottom: var(--space-8);
       }
     }
     // V231's dotted grid, faded at both ends of the diagonal.

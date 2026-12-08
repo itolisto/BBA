@@ -145,7 +145,7 @@ UC-REP-007 reads one snapshot (`REPEATABLE READ`, read only), so its months and 
 | Actor | Description |
 |---|---|
 | Books reader | A user whose profile grants `report.read`: `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` (`PERMISSIONS.md`), the holders of the sales book (UC-SAL-005) |
-| Signed-in user | Any user of the company (`@AuthenticatedOnly`): the home page (UC-REP-003) and the work waiting for them (UC-REP-004), each part by the permission behind it (BR-REP-008) |
+| Signed-in user | Any user of the company (`@AuthenticatedOnly`): the home page, "Inicio ejecutivo" since ADR-0024 (UC-REP-003), and the work waiting for them, "Por atender" (UC-REP-004), each part by the permission behind it (BR-REP-008) |
 
 ## Prototype parity
 
@@ -234,7 +234,7 @@ The five dashboards below come from the prototype-scout inventory of 2026-11-30 
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| The landing after sign-in | UC-REP-003, the web's `/` | same: "Inicio" is the landing ("Web") |
+| The landing after sign-in | the web's `/` (the shell's splash, no use case) | same since ADR-0024 (2026-12-08): V231's splash is the landing; until then "Inicio" (UC-REP-003) was, now "Inicio ejecutivo" at `/tableros/inicio-ejecutivo` |
 | Tile "Ventas acumuladas": `S.ventas` `EMITIDA` total, all dates | UC-REP-003 `results.netSales` | deliberate: the income statement's net sales from January 1 to `asOf` (BR-REP-006, user 2026-11-30), not the sum of sale documents of every year |
 | Tile "Resultado": `estadoResultados` 2026 with its margin | UC-REP-003 `results.result`, `netMarginBp` | same; deliberate: to `asOf`, the margin in basis points with its level (BR-REP-006, BR-REP-007) |
 | Tile "Partidas contabilizadas": a count of non-draft entries, `ANULADA` included | none | deliberate: not in the approved list (user, 2026-11-30); the periods screen counts each month's entries (UC-PER-001) |
@@ -342,13 +342,13 @@ Designed 2026-12-01 (the user's approval of 2026-12-01). Built 2026-12-01: the c
 - Money is integer cents from the API, formatted with `formatMoney` (es-GT, GTQ) in the ticks, the labels, the tooltip and the table; the ticks are round amounts in cents chosen by the component, compact ("Q 1.2 M") only on the axis. Floating point is used only for pixel geometry. A negative value is written with its sign ("-Q 1,234.00"); the axis spans below zero when a value is negative, with the zero line drawn; the sign is never only a colour.
 - Colours are the chart tokens (`foundations.md`, "Chart colours"): gold, the status colours and debit/credit are never a series. One axis per chart (no second y-scale).
 - The card owns its states: a skeleton while it loads (`bba-spinner` until `bba-skeleton` is built), its own `bba-error-state` with retry, and its empty state when every value is 0; a failure never holds up the rest of the page. A refetch keeps the previous drawing until the answer comes (as built, only where the card or the page keeps its answer: above).
-- Prints with its page, on the light theme, where the page prints (the board, the result by dimension, the two agings); "Ver tabla" and the tooltip are not printed. "Inicio" does not print. As built, a chart whose table view is on prints that table in place of the drawing (the same figures; accepted in the fix round of slice 11b, parity L4).
+- Prints with its page, on the light theme, where the page prints (the board, the result by dimension, the two agings); "Ver tabla" and the tooltip are not printed. "Inicio" ("Inicio ejecutivo" since ADR-0024) does not print. As built, a chart whose table view is on prints that table in place of the drawing (the same figures; accepted in the fix round of slice 11b, parity L4).
 
 **Each page:**
 
 | Page | Chart | Data | Form and colours |
 |---|---|---|---|
-| "Inicio" (UC-REP-003) | Card "Ventas y resultado por mes", after the section "Resultado del año", only for `report.read` (the web neither shows it nor asks UC-REP-007 without it) | UC-REP-007 at the page's date, its own request beside UC-REP-003's and UC-REP-004's (no `asOf` at today, as UC-REP-003 step 2) | `bba-column-chart`: a column per month, January to the date's month ("ene" … "dic"; the last one "nov (al 17)" when cut, written "nov*" under its column as built in stage 3), "Ventas netas" in `chart-series-1`, and "Resultado" as a line with its points in `chart-series-2`, on one axis in GTQ. Caption "Del {01/01} al {fecha}" (with "· *nov: hasta el 17" when the last month is cut, stage 3). Table view: Mes, Ventas netas, Resultado, and "Total" equal to the tiles "Ventas netas" and "Resultado". The tag "Preliminar" (`bba-status-tag` `warning`) in the card's head while the answer's `preliminary` is `true`, as "Resultado del año" carries it; it prints with the card (fix round of slice 11b, the coordinator's decision of 2026-12-01) |
+| "Inicio ejecutivo" (UC-REP-003; "Inicio" until ADR-0024) | Card "Ventas y resultado por mes", after the section "Resultado del año", only for `report.read` (the web neither shows it nor asks UC-REP-007 without it) | UC-REP-007 at the page's date, its own request beside UC-REP-003's and UC-REP-004's (no `asOf` at today, as UC-REP-003 step 2) | `bba-column-chart`: a column per month, January to the date's month ("ene" … "dic"; the last one "nov (al 17)" when cut, written "nov*" under its column as built in stage 3), "Ventas netas" in `chart-series-1`, and "Resultado" as a line with its points in `chart-series-2`, on one axis in GTQ. Caption "Del {01/01} al {fecha}" (with "· *nov: hasta el 17" when the last month is cut, stage 3). Table view: Mes, Ventas netas, Resultado, and "Total" equal to the tiles "Ventas netas" and "Resultado". The tag "Preliminar" (`bba-status-tag` `warning`) in the card's head while the answer's `preliminary` is `true`, as "Resultado del año" carries it; it prints with the card (fix round of slice 11b, the coordinator's decision of 2026-12-01) |
 | "Junta directiva" (UC-REP-005) | The same card for the chosen year | UC-REP-007 with `asOf` December 31 of the year, or none for the current year (today), as the board's own `asOf`; its own request beside the board's | As on "Inicio" |
 | "Junta directiva" | "Comparación de años", beside the year cards | The board's `years` | `bba-column-chart`, grouped: per year "Ventas netas" (`chart-series-1`) and "Resultado" (`chart-series-2`), one axis. Table view: Año, Ventas netas, Resultado |
 | "Junta directiva" | "Ingresos por región", beside the regions table | The board's `regions.rows` | `bba-bar-chart` `ranked`: one bar per row ("Sin asignar" included) by `income`, largest first, one colour (`chart-series-1`, the income's colour on every chart; the regions are not ordered, so no ramp), its share at the bar's end ("80.0 %"; "—" when `incomeShareBp` is null). Empty state when the total income is 0. Table view: Región, Ingresos, % participación |
@@ -1112,13 +1112,13 @@ A month before `asOf`'s is whole: its figures are the stored balances of its per
 | Field | Value |
 |---|---|
 | Primary Actor | Books reader |
-| Trigger | Opens "Inicio" or "Junta directiva" (the card "Ventas y resultado por mes"), changes the date or the year |
+| Trigger | Opens "Inicio ejecutivo" ("Inicio" until ADR-0024) or "Junta directiva" (the card "Ventas y resultado por mes"), changes the date or the year |
 
 **Preconditions:** Permission `report.read`.
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-011, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-008 (the card of "Inicio" only for `report.read`)
+**Rules:** BR-REP-011, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-008 (the card of "Inicio ejecutivo" only for `report.read`)
 
 **Prototype:** `corrPanelDireccion` L4480 (the Panel de Dirección's monthly income and budget columns) and the dead `monthlySeries` L2626-2629. Deliberate differences: the parity table "Charts (slice 11b)".
 
@@ -1126,7 +1126,7 @@ A month before `asOf`'s is whole: its figures are the stored balances of its per
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens "Inicio" (or "Junta directiva") holding `report.read` |
+| 1 | User | Opens "Inicio ejecutivo" (or "Junta directiva") holding `report.read` |
 | 2 | Web | Sends `GET /api/v1/reports/monthly-results`, with no `asOf` when the page's date is today (as UC-REP-003 step 2), else `?asOf=` with the page's date (on the board, December 31 of a past year) |
 | 3 | System | Validates the parameter. In one read-only transaction (one snapshot), for each month of Y from January to `asOf`'s month, reads its stored balances (or, for `asOf`'s month cut before its end, its lines up to `asOf`) and cuts them into the sections of BR-FIN-004 with the income statement's code ("Entities") |
 | 4 | System | Sums the months into `totals`; answers `200` |
@@ -1242,7 +1242,7 @@ No new code: the books' codes serve both; the codes the changes to UC-PAY-003 an
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |
 
 The internal number's link to the invoice (UC-REP-001) is shown only for `supplier_invoice.read`, which every seeded profile holding `report.read` holds (`PERMISSIONS.md`, "Seeded profiles"). `report.read` itself shows suppliers' NITs, legal names and invoice numbers (the purchases book) and dimension values' codes and names (the result by dimension) to whoever holds it, even without `supplier_invoice.read`, `supplier.read` or `dimension.read` (the user, 2026-11-30, L3 of the security review of slice 11a-1; `PERMISSIONS.md`). No new permission. Audit actions written: `report.export` (`UseCase-FIN.md`, "Common to every report").

@@ -57,8 +57,13 @@ interface BoardTab {
 
     :host {
       display: block;
-      min-height: 100vh;
-      background: var(--ws-page-bg);
+    }
+    // The workspace's ground fills the screen; paper gets the page alone.
+    @media screen {
+      :host {
+        min-height: 100vh;
+        background: var(--ws-page-bg);
+      }
     }
     .band {
       display: flex;

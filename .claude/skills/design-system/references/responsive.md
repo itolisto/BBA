@@ -9,7 +9,7 @@ Values live in `tokens.json` `scale.breakpoint`; in SCSS use `@use 'breakpoints'
 | Name | Range | What changes globally |
 |---|---|---|
 | xs | ≤ 599 px | Content padding becomes `space.4`. `bba-page-header` stacks and its actions go full width. `bba-filters-bar` stacks. `.form-row` becomes one column. Dialogs go near full width. |
-| sm | ≤ 959 px | `bba-sidenav` becomes an overlay (menu button in `bba-topbar`). `bba-table` rows become cards. The workspace filter rail becomes a row of toggle buttons above the tree and the record card becomes a `bba-drawer`. |
+| sm | ≤ 959 px | `bba-sidenav` becomes an overlay (opened by the shell's floating menu button; no top bar since ADR-0024). `bba-table` rows become cards. The workspace filter rail becomes a row of toggle buttons above the tree and the record card becomes a `bba-drawer`. |
 | md | ≥ 960 px | Side-by-side navigation, full tables, three-zone workspace. |
 | lg | ≥ 1280 px | Extra grid columns on dashboards. |
 | xl | ≥ 1600 px | Wide accounting grids show every column (trial balance, ledger with dimensions). |
