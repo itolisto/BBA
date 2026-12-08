@@ -26,7 +26,7 @@
 --    The ANULACION_COMPRA branch is unchanged: a STOCK_OPENING movement, live or voided, is not in its "undone" list, so an opening
 --    still blocks a purchase void (BR-INV-012). None can follow a COMPRA at a product and branch anyway: a load is refused there.
 -- 5. `stock_opening_agrees` (one load as it stands at commit), run by the deferred constraint triggers on the load and on its
---    entry (`journal_entry_stock_opening_tg`, the twenty-third trigger on a lower module's table, db/CLAUDE.md); a line and a
+--    entry (`journal_entry_stock_opening_tg`, the twenty-fifth trigger on a lower module's table, db/CLAUDE.md); a line and a
 --    movement are checked on their own by `stock_opening_row_agrees` (why that suffices: its comment). The whole check: the lines
 --    are exactly line_count and sum to total; the entry is the load's own, AP, origin INVENTORY, dated cut_date, its
 --    reference the load's number, line n debiting line n's product's fixed inventory account for its value, its last line crediting
