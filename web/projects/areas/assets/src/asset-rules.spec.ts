@@ -1,15 +1,19 @@
 import type { FixedAssetClassResponse } from '@bba/api';
 import {
   LOAD_TEMPLATE,
+  assetTone,
   cutDate,
   loadTotals,
+  monthAfter,
   monthText,
   pageOf,
   parseMonthText,
   parsePercent,
   percentText,
+  yearMonthText,
   rateText,
   readLoadFile,
+  runVoidState,
   uuidOrNull,
   withApiIssues
 } from './asset-rules';
@@ -157,5 +161,31 @@ describe('asset rules', () => {
     expect(marked[0].issues).toEqual([]);
     expect(marked[1].issues).toEqual([{ column: 'sucursal', code: 'API', apiCode: 'REFERENCE_NOT_FOUND', params: {} }]);
     expect(rest.map((error) => error.field)).toEqual(['fileName']);
+  });
+});
+
+describe('the depreciation helpers (slice 19a stages 2 and 4)', () => {
+  it('gives each asset status its tone', () => {
+    expect(assetTone('ACTIVO')).toBe('success');
+    expect(assetTone('PENDIENTE')).toBe('warning');
+    expect(assetTone('ANULADO')).toBe('neutral');
+  });
+
+  it('takes the month after a date, across a year', () => {
+    expect(monthAfter('2026-06-10')).toBe('2026-07');
+    expect(monthAfter('2026-12-31')).toBe('2027-01');
+  });
+
+  it('shows a run month as MM/YYYY', () => {
+    expect(yearMonthText(2026, 6)).toBe('06/2026');
+    expect(yearMonthText(2026, 11)).toBe('11/2026');
+  });
+
+  it('lets another person void a posted run, never its generator (BR-APR-007)', () => {
+    const run = { status: 'CONTABILIZADA', createdBy: 'u1' };
+    expect(runVoidState(run, true, 'u2')).toBe('allowed');
+    expect(runVoidState(run, true, 'u1')).toBe('author');
+    expect(runVoidState(run, false, 'u2')).toBe('hidden');
+    expect(runVoidState({ status: 'ANULADA', createdBy: 'u1' }, true, 'u2')).toBe('hidden');
   });
 });

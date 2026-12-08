@@ -20,12 +20,14 @@ import {
 } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, monthText, parseMonthText, parsePercent, percentText, rateText } from '../asset-rules';
+import { FROZEN_FIELDS, INVOICE_FIELDS, LIMITS, monthText, parseMonthText, parsePercent, percentText, rateText } from '../asset-rules';
 
 export interface AssetDialogData {
   readonly asset: FixedAssetResponse;
   /** The company's classes (UC-AST-001), for the class picker and its rates. */
   readonly classes: readonly FixedAssetClassResponse[];
+  /** The asset has a live depreciation (UC-AST-003's months): the fields it freezes are shown disabled (UC-AST-005 E12). */
+  readonly frozen?: boolean;
 }
 
 type TextField = 'description' | 'serial' | 'custodian' | 'previousCode' | 'reference';
@@ -45,7 +47,8 @@ function percentValidator(control: AbstractControl<string>): ValidationErrors | 
 /**
  * "Editar" of an asset (UC-AST-005): its texts, its class and own rate (never above the class's, BR-AST-002, provisional a-76), its
  * business line (for who reads the dimensions), its start month and, for an opening asset, its acquisition date and opening amounts
- * (BR-AST-008). The code, the branch and the cost centre are not changed here (a move is slice 19b's transfer). Sends only what
+ * (BR-AST-008). An invoice asset keeps what its invoice line set (E11) and a depreciated asset what its depreciation froze (E12,
+ * slice 19a stage 4): those fields show disabled, with a note saying why. The code, the branch and the cost centre are not changed here (a move is slice 19b's transfer). Sends only what
  * changed with the version shown as `If-Match`; on a `412` it reloads the asset and keeps what the user typed; every field error
  * goes under its field. Closes with the saved asset.
  */
@@ -70,6 +73,9 @@ function percentValidator(control: AbstractControl<string>): ValidationErrors | 
     <h2 mat-dialog-title>{{ 'assets.dialog.title' | translate: { code: baseline().code } }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
+        @for (note of notes; track note) {
+          <p class="text-secondary note" [attr.data-testid]="'dialog-note-' + note">{{ 'assets.dialog.' + note | translate }}</p>
+        }
         <div class="form-stack">
           <bba-field
             [label]="'assets.common.description' | translate"
@@ -185,6 +191,9 @@ function percentValidator(control: AbstractControl<string>): ValidationErrors | 
     form {
       display: contents;
     }
+    .note {
+      margin: 0 0 var(--space-3);
+    }
     .pair {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -228,8 +237,19 @@ export class AssetDialog implements OnInit {
     depreciatedThrough: new FormControl('', { nonNullable: true, validators: [monthValidator] })
   });
 
+  /** Why some fields are disabled: an invoice asset (E11), a depreciated one (E12). */
+  protected readonly notes: string[] = [
+    ...(this.data.asset.origin === 'FACTURA' ? ['invoiceNote'] : []),
+    ...(this.data.frozen ? ['frozenNote'] : [])
+  ];
+
   constructor() {
     this.fill(this.data.asset);
+    const fixed = new Set<string>([
+      ...(this.data.asset.origin === 'FACTURA' ? INVOICE_FIELDS : []),
+      ...(this.data.frozen ? FROZEN_FIELDS : [])
+    ]);
+    for (const field of fixed) this.form.get(field)?.disable({ emitEvent: false });
     // A3: a new class brings its own rate, which the user may then lower (never above it, BR-AST-002).
     this.form.controls.classId.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => {
       const type = this.data.classes.find((c) => c.id === id);

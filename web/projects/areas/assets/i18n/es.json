@@ -3,7 +3,8 @@
     "menu": {
       "register": "Maestro de activos fijos",
       "location": "Existencias por ubicación",
-      "book": "Libro de activos fijos"
+      "book": "Libro de activos fijos",
+      "depreciation": "Depreciación"
     },
     "common": {
       "code": "Código",
@@ -102,7 +103,11 @@
         "warning": "Un activo anulado ya no se puede modificar.",
         "confirm": "Anular",
         "reason": "Motivo de la anulación"
-      }
+      },
+      "invoice": "Factura de origen",
+      "invoiceLine": "línea {{line}}",
+      "dte": "DTE {{series}}-{{number}}",
+      "frozenNote": "El activo tiene depreciación contabilizada: su clase, tasa, línea de negocio, fechas y montos no cambian mientras exista. Para corregirlos, anule antes sus depreciaciones."
     },
     "dialog": {
       "title": "Editar el activo {{code}}",
@@ -119,7 +124,9 @@
       "dimensionRequired": {
         "BUSINESS_LINE": "La cuenta de gasto de la clase exige una línea de negocio: indique una.",
         "PROJECT": "La cuenta de gasto de la clase exige un proyecto, que un activo no lleva: elija otra clase o pida que se revise la cuenta."
-      }
+      },
+      "invoiceNote": "Este activo vino de una factura de proveedor: su clase, tasa, fecha de adquisición, costo y referencias son los de la factura.",
+      "frozenNote": "El activo tiene depreciación contabilizada: los campos que esa depreciación usó no se pueden cambiar."
     },
     "periodRefused": {
       "JRN_PERIOD_CLOSED": "El mes {{month}} está cerrado: la depreciación del activo hasta ese mes debe estar en el monto cargado, o el mes debe reabrirse.",
@@ -200,8 +207,67 @@
       "differs": "Difiere",
       "total": "Total",
       "totalDifference": "Total diferencia",
-      "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación de los meses en el sistema se suma cuando exista.",
+      "note": "Una diferencia se muestra para revisarla; no impide nada. La depreciación acumulada suma la cargada y la de los meses generados en \"Depreciación\".",
       "ledgerHidden": "La comparación con los saldos contables requiere el permiso de consultar reportes."
+    },
+    "complete": {
+      "action": "Completar",
+      "title": "Completar el activo {{code}}",
+      "intro": "Indique dónde está el activo y desde qué mes se deprecia. La clase, la fecha y el costo vienen de la factura.",
+      "monthHint": "Mes y año, como 07/2026. Por omisión, el mes siguiente a la adquisición.",
+      "save": "Completar",
+      "done": "Activo completado.",
+      "conflict": "Otra persona cambió este activo. Vuelva a intentarlo; si ya está completado, cierre el diálogo.",
+      "pendingNote": "Este activo vino de una factura de proveedor y no se deprecia hasta completarlo: indique su sucursal, centro de costo y mes de inicio.",
+      "periodRefused": {
+        "JRN_PERIOD_CLOSED": "El mes {{month}} está cerrado: elija un mes de inicio abierto, o pida que se reabra.",
+        "JRN_PERIOD_MISSING": "No se ha abierto el ejercicio del mes {{month}}: ábralo, o elija otro mes de inicio."
+      }
+    },
+    "pending": {
+      "tabRegister": "Activos",
+      "tab": "Por completar",
+      "tabCount": "Por completar ({{count}})",
+      "actions": "Acciones",
+      "empty": "No hay activos por completar.",
+      "emptyBody": "Al contabilizar una factura de proveedor con una línea de activo fijo, aquí aparece un activo por cada unidad."
+    },
+    "runStatus": {
+      "CONTABILIZADA": "Contabilizada",
+      "ANULADA": "Anulada"
+    },
+    "depreciation": {
+      "title": "Depreciación",
+      "subtitle": "La depreciación mensual de los activos fijos, en línea recta: una partida por mes.",
+      "loading": "Cargando las depreciaciones…",
+      "waiting": "Meses por depreciar",
+      "waitingNote": "Meses abiertos, hasta el actual, con activos que esperan su depreciación. Se generan en orden, empezando por el más antiguo.",
+      "waitingEmpty": "Ningún mes tiene activos por depreciar.",
+      "waitingEmptyBody": "Cuando un activo empiece a depreciarse en un mes abierto, ese mes aparecerá aquí.",
+      "month": "Mes",
+      "assets": "Activos",
+      "actions": "Acciones",
+      "generate": "Generar",
+      "generateTitle": "¿Generar la depreciación de {{month}}?",
+      "generateMessage": "Se contabiliza una partida con la depreciación del mes de {{count}} activos.",
+      "generated": "Depreciación generada: {{count}} activos, {{total}}.",
+      "runs": "Depreciaciones generadas",
+      "year": "Año",
+      "allYears": "Todos los años",
+      "allStatuses": "Todas",
+      "runsEmpty": "Aún no se ha generado ninguna depreciación.",
+      "runsEmptyBody": "Genere la del mes más antiguo que espera.",
+      "runsEmptyFiltered": "No hay depreciaciones con estos filtros.",
+      "entry": "Partida",
+      "total": "Total",
+      "createdBy": "Generada por",
+      "reversal": "Revertida por {{number}}",
+      "void": "Anular",
+      "voidBarred": "Usted la generó: debe anularla otra persona.",
+      "voidTitle": "¿Anular la depreciación de {{month}}?",
+      "voidMessage": "Anular la depreciación de {{month}}. Se revierte su partida y el mes queda pendiente.",
+      "reason": "Motivo",
+      "voided": "Depreciación anulada."
     }
   }
 }

@@ -69,6 +69,59 @@ export function cutDate(value: string | null | undefined, today: string): string
   return real && value <= today ? value : today;
 }
 
+/** An asset's status tone (components.md's tone table): `ACTIVO` success, `PENDIENTE` warning ("Por completar"), else neutral. */
+export function assetTone(status: string): 'success' | 'warning' | 'neutral' {
+  return status === 'ACTIVO' ? 'success' : status === 'PENDIENTE' ? 'warning' : 'neutral';
+}
+
+/** The month after a date's month as `YYYY-MM`: a pending asset's start month by default (UC-AST-004 step 1). */
+export function monthAfter(isoDate: string): string {
+  const [year, month] = isoDate.split('-').map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
+}
+
+/** A run's or a waiting month's `year` and `month` as `MM/YYYY`. */
+export function yearMonthText(year: number, month: number): string {
+  return `${String(month).padStart(2, '0')}/${year}`;
+}
+
+/** The fields of UC-AST-005 a live depreciation freezes (BR-AST-006; E12 refuses them while one exists). */
+export const FROZEN_FIELDS = [
+  'classId',
+  'rate',
+  'businessLineId',
+  'acquisitionDate',
+  'startMonth',
+  'cost',
+  'openingAccumulated',
+  'depreciatedThrough'
+] as const;
+
+/** The fields an invoice asset keeps from its invoice line (UC-AST-005 E11: refused with `NOT_ALLOWED_VALUE`). */
+export const INVOICE_FIELDS = [
+  'previousCode',
+  'reference',
+  'classId',
+  'rate',
+  'acquisitionDate',
+  'cost',
+  'openingAccumulated',
+  'depreciatedThrough'
+] as const;
+
+/**
+ * Whether a depreciation run may be voided by this user (UC-AST-009): `CONTABILIZADA`, `depreciation.void`, and not its generator
+ * (BR-APR-007; the button shows disabled with the reason for the generator).
+ */
+export function runVoidState(
+  run: { readonly status: string; readonly createdBy: string },
+  canVoid: boolean,
+  me: string | null
+): 'hidden' | 'author' | 'allowed' {
+  if (run.status !== 'CONTABILIZADA' || !canVoid) return 'hidden';
+  return me !== null && run.createdBy === me ? 'author' : 'allowed';
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The opening load's file (UC-AST-006)
 

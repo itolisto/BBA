@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { FixedAssetClassResponse, FixedAssetResponse } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
@@ -25,16 +25,20 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, monthText, rateText } from '../asset-rules';
+import { LIMITS, assetTone, monthText, rateText, yearMonthText } from '../asset-rules';
 import { AssetDialog, type AssetDialogData } from './asset-dialog';
+import { CompleteDialog, type CompleteDialogData } from './complete-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; asset: FixedAssetResponse };
 
 /**
  * An asset's page (UC-AST-003): its data, its location, its values (the opening amount, the accumulated depreciation and the book
- * value at today), its class's three accounts, and its monthly depreciation (empty until slice 19a stage 4). For who holds
- * `fixed_asset.update`, "Editar" (UC-AST-005) and, on an `ACTIVO` asset, "Anular" with a reason (A2, decision 9: an opening asset
- * loaded by mistake; it posted nothing, so whoever loaded it may void it). Once voided, the reason, who and when.
+ * value at today), its class's three accounts, and its monthly depreciation with each run's entry (since slice 19a stage 4). An
+ * invoice asset (stage 2) names its supplier invoice, linked for who reads invoices. For who holds `fixed_asset.update`: on a
+ * `PENDIENTE` asset "Completar" (UC-AST-004, which also needs the dimensions to choose from, `dimension.read`); on an `ACTIVO` one
+ * "Editar" (UC-AST-005, the fields a live depreciation freezes shown disabled) and, on an opening asset with no live depreciation,
+ * "Anular" with a reason (A2, decision 9: loaded by mistake, it posted nothing, so whoever loaded it may void it; an invoice asset is
+ * voided only with its invoice, E11, and a depreciated one only after its runs, E12). Once voided, the reason, who and when.
  */
 @Component({
   selector: 'bba-asset-page',
@@ -49,6 +53,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     SpinnerComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,14 +74,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
         @if (asset(); as a) {
           <bba-page-header [title]="a.code" [subtitle]="a.description">
             <div meta>
-              <bba-status-tag
-                data-testid="asset-status"
-                [tone]="a.status === 'ACTIVO' ? 'success' : 'neutral'"
-                [label]="'assets.status.' + a.status | translate"
-              />
+              <bba-status-tag data-testid="asset-status" [tone]="tone(a.status)" [label]="'assets.status.' + a.status | translate" />
             </div>
             <div actions class="actions">
               <bba-button variant="text" icon="arrow_back" [label]="'assets.asset.back' | translate" (clicked)="back()" />
+              @if (session.can('fixed_asset.update') && a.status === 'PENDIENTE' && canReadDimensions) {
+                <bba-button
+                  variant="filled"
+                  icon="task_alt"
+                  data-testid="complete"
+                  [label]="'assets.complete.action' | translate"
+                  (clicked)="complete()"
+                />
+              }
               @if (session.can('fixed_asset.update') && a.status === 'ACTIVO') {
                 <bba-button
                   variant="outlined"
@@ -85,18 +95,26 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   [label]="'assets.asset.edit' | translate"
                   (clicked)="edit()"
                 />
-                <bba-button
-                  variant="outlined"
-                  tone="warn"
-                  icon="block"
-                  data-testid="void"
-                  [label]="'assets.asset.void' | translate"
-                  (clicked)="voidAsset()"
-                />
+                @if (a.origin === 'CARGA_INICIAL' && a.depreciation.length === 0) {
+                  <bba-button
+                    variant="outlined"
+                    tone="warn"
+                    icon="block"
+                    data-testid="void"
+                    [label]="'assets.asset.void' | translate"
+                    (clicked)="voidAsset()"
+                  />
+                }
               }
             </div>
           </bba-page-header>
 
+          @if (a.status === 'PENDIENTE') {
+            <bba-banner tone="warning" data-testid="pending-note">{{ 'assets.complete.pendingNote' | translate }}</bba-banner>
+          }
+          @if (a.status === 'ACTIVO' && a.depreciation.length > 0 && session.can('fixed_asset.update')) {
+            <bba-banner tone="info" data-testid="frozen-note">{{ 'assets.asset.frozenNote' | translate }}</bba-banner>
+          }
           @if (a.status === 'ANULADO') {
             <bba-banner tone="info" data-testid="voided-note">{{
               'assets.asset.voidedNote'
@@ -107,6 +125,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           <div class="sections">
             <bba-card [heading]="'assets.asset.data' | translate">
               <bba-key-value data-testid="asset-data" [items]="dataItems()" />
+              @if (a.invoice; as invoice) {
+                <p class="invoice" data-testid="asset-invoice">
+                  {{ 'assets.asset.invoice' | translate }}:
+                  @if (session.can('supplier_invoice.read')) {
+                    <a [routerLink]="['/compras/facturas', invoice.id]" data-testid="asset-invoice-link">{{ invoice.number }}</a>
+                  } @else {
+                    <span class="mono">{{ invoice.number }}</span>
+                  }
+                  · {{ 'assets.asset.invoiceLine' | translate: { line: invoice.lineNo } }} · {{ invoice.supplierName }} ·
+                  {{ 'assets.asset.dte' | translate: { series: invoice.dteSeries, number: invoice.dteNumber } }}
+                </p>
+              }
             </bba-card>
             <bba-card [heading]="'assets.asset.values' | translate">
               <bba-key-value data-testid="asset-values" [items]="valueItems()" />
@@ -128,10 +158,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   </thead>
                   <tbody>
                     @for (month of a.depreciation; track month.runId) {
-                      <tr>
-                        <td>{{ month.month.toString().padStart(2, '0') }}/{{ month.year }}</td>
-                        <td class="mono">{{ month.entryNumber }}</td>
-                        <td class="num">{{ money(month.amount) }}</td>
+                      <tr data-testid="depreciation-row">
+                        <td>{{ yearMonth(month.year, month.month) }}</td>
+                        <td class="mono">
+                          @if (session.can('journal.read')) {
+                            <a [routerLink]="['/contabilidad/partidas', month.entryId]">{{ month.entryNumber }}</a>
+                          } @else {
+                            {{ month.entryNumber }}
+                          }
+                        </td>
+                        <td class="num cell-nowrap">{{ money(month.amount) }}</td>
                       </tr>
                     }
                   </tbody>
@@ -155,6 +191,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-wrap: wrap;
       gap: var(--space-2);
     }
+    .invoice {
+      margin: var(--space-3) 0 0;
+      color: var(--text-secondary);
+    }
     .sections {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -175,6 +215,7 @@ export class AssetPage {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   protected readonly session = inject(SessionStore);
+  protected readonly canReadDimensions = this.session.can('dimension.read');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly asset = computed(() => {
@@ -240,6 +281,14 @@ export class AssetPage {
     return formatMoney(cents);
   }
 
+  protected tone(status: string): 'success' | 'warning' | 'neutral' {
+    return assetTone(status);
+  }
+
+  protected yearMonth(year: number, month: number): string {
+    return yearMonthText(year, month);
+  }
+
   protected instant(value: string): string {
     return value ? formatInstant(value) : '—';
   }
@@ -275,7 +324,7 @@ export class AssetPage {
       this.dialog
         .open<AssetDialog, AssetDialogData, FixedAssetResponse>(AssetDialog, {
           ...dialogSize('lg'),
-          data: { asset, classes: this.classes },
+          data: { asset, classes: this.classes, frozen: asset.depreciation.length > 0 },
           autoFocus: 'first-tabbable'
         })
         .afterClosed()
@@ -283,6 +332,27 @@ export class AssetPage {
     if (saved) {
       if (saved.version !== asset.version) this.toast.success('assets.asset.saved');
       this.load.set({ state: 'ready', asset: saved });
+    }
+  }
+
+  /** UC-AST-004: the completion dialog; the completed asset replaces the page's. */
+  protected async complete(): Promise<void> {
+    const asset = this.asset();
+    if (!asset || asset.status !== 'PENDIENTE') return;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
+          ...dialogSize('md'),
+          data: { asset },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('assets.complete.done', { code: saved.code });
+      this.load.set({ state: 'ready', asset: saved });
+    } else {
+      void this.refreshQuietly(asset.id);
     }
   }
 

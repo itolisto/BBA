@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { FixedAssetClassResponse, FixedAssetSummary } from '@bba/api';
+import type { FixedAssetClassResponse, FixedAssetResponse, FixedAssetSummary } from '@bba/api';
 import { AstApi } from '@bba/api/ast';
 import { DimApi } from '@bba/api/dim';
 import { type ApiError, SessionStore, toApiError } from '@bba/core';
@@ -19,14 +20,19 @@ import {
   SortHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  type TabLink,
   TableComponent,
+  TabsComponent,
+  ToastService,
+  dialogSize,
   formatCount,
   formatDate,
   formatMoney
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { pageOf, rateText, uuidOrNull } from '../asset-rules';
+import { assetTone, pageOf, rateText, uuidOrNull } from '../asset-rules';
+import { CompleteDialog, type CompleteDialogData } from '../asset/complete-dialog';
 
 type View = 'register' | 'location';
 type Load =
@@ -45,6 +51,9 @@ const DIMENSION_SIZE = 200;
  * book value; the location view lists them by branch and cost centre, a heading per place. The search, the class, the branch and the
  * cost centre (these two for who reads the dimensions), the status, the sort and the page are in the URL
  * (`?q=hilux&clase=<id>&estado=anulados&orden=-code&pagina=2`). Active assets by default; "Anulados" and "Todos" show the voided.
+ * Since slice 19a stage 2 the master has two tabs: "Activos" (the register above) and "Por completar" (`?vista=por-completar`): the
+ * `PENDIENTE` assets a supplier invoice created (UC-AST-002 `status=PENDIENTE`), each with "Completar" (UC-AST-004) for who holds
+ * `fixed_asset.update` and reads the dimensions to choose from. The tab shows how many wait.
  */
 @Component({
   selector: 'bba-assets-page',
@@ -56,6 +65,7 @@ const DIMENSION_SIZE = 200;
     SearchComponent,
     SelectComponent,
     TableComponent,
+    TabsComponent,
     SortHeaderComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -145,139 +155,345 @@ const DIMENSION_SIZE = 200;
       </bba-card>
     }
 
-    <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
-      <bba-search
-        class="search"
-        data-testid="asset-search"
-        [label]="'assets.register.search' | translate"
-        [value]="q() ?? ''"
-        (valueChange)="search($event)"
-      />
-      @if (!location()) {
-        <bba-select
-          class="select"
-          data-testid="class-filter"
-          [label]="'assets.common.class' | translate"
-          [control]="classControl"
-          [options]="classOptions()"
-          [emptyLabel]="'assets.common.allClasses' | translate"
+    @if (location()) {
+      <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+        <bba-search
+          class="search"
+          data-testid="asset-search"
+          [label]="'assets.register.search' | translate"
+          [value]="q() ?? ''"
+          (valueChange)="search($event)"
         />
-      }
-      @if (location() && canReadDimensions) {
-        <bba-select
-          class="select"
-          data-testid="branch-filter"
-          [label]="'assets.common.branch' | translate"
-          [control]="branchControl"
-          [options]="branchOptions()"
-          [emptyLabel]="'assets.common.allBranches' | translate"
-        />
-        <bba-select
-          class="select"
-          data-testid="center-filter"
-          [label]="'assets.common.costCenter' | translate"
-          [control]="centerControl"
-          [options]="centerOptions()"
-          [emptyLabel]="'assets.common.allCostCenters' | translate"
-        />
-      }
-      <bba-select
-        class="select"
-        data-testid="status-filter"
-        [label]="'assets.common.status' | translate"
-        [control]="statusControl"
-        [options]="statusOptions()"
-      />
-    </bba-filters-bar>
+        @if (!location()) {
+          <bba-select
+            class="select"
+            data-testid="class-filter"
+            [label]="'assets.common.class' | translate"
+            [control]="classControl"
+            [options]="classOptions()"
+            [emptyLabel]="'assets.common.allClasses' | translate"
+          />
+        }
+        @if (location() && canReadDimensions) {
+          <bba-select
+            class="select"
+            data-testid="branch-filter"
+            [label]="'assets.common.branch' | translate"
+            [control]="branchControl"
+            [options]="branchOptions()"
+            [emptyLabel]="'assets.common.allBranches' | translate"
+          />
+          <bba-select
+            class="select"
+            data-testid="center-filter"
+            [label]="'assets.common.costCenter' | translate"
+            [control]="centerControl"
+            [options]="centerOptions()"
+            [emptyLabel]="'assets.common.allCostCenters' | translate"
+          />
+        }
+        @if (!pending()) {
+          <bba-select
+            class="select"
+            data-testid="status-filter"
+            [label]="'assets.common.status' | translate"
+            [control]="statusControl"
+            [options]="statusOptions()"
+          />
+        }
+      </bba-filters-bar>
 
-    @switch (load().state) {
-      @case ('loading') {
-        <bba-spinner [label]="'assets.register.loading' | translate" />
-      }
-      @case ('error') {
-        <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
-      }
-      @default {
-        @if (ready(); as data) {
-          @if (data.items.length === 0) {
-            <bba-empty-state
-              data-testid="assets-empty"
-              icon="domain"
-              [variant]="filtered() ? 'filtered' : 'default'"
-              [title]="(filtered() ? 'assets.register.emptyFiltered' : 'assets.register.empty') | translate"
-              [body]="filtered() ? null : ('assets.register.emptyBody' | translate)"
-            />
-          } @else {
-            <p class="text-secondary count" data-testid="asset-count">
-              {{ (data.total === 1 ? 'assets.register.countOne' : 'assets.register.count') | translate: { count: count(data.total) } }}
-            </p>
-            <bba-table
-              data-testid="assets"
-              [label]="(location() ? 'assets.location.title' : 'assets.register.title') | translate"
-              [sort]="sort()"
-              [paged]="true"
-              [page]="page()"
-              [hasNext]="data.hasNext"
-              (sortChange)="sortBy($event)"
-              (pageChange)="goToPage($event)"
-            >
-              <thead>
-                <tr>
-                  <th bba-sort-header="code" [label]="'assets.common.code' | translate"></th>
-                  <th scope="col">{{ 'assets.common.asset' | translate }}</th>
-                  @if (location()) {
-                    <th scope="col">{{ 'assets.common.class' | translate }}</th>
-                    <th scope="col" class="hide-xs">{{ 'assets.common.custodian' | translate }}</th>
-                  } @else {
-                    <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
-                    <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
-                    <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
-                    <th scope="col" class="num hide-xs">{{ 'assets.common.accumulated' | translate }}</th>
-                    <th scope="col" class="num">{{ 'assets.common.bookValue' | translate }}</th>
-                  }
-                  <th scope="col">{{ 'assets.common.status' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (asset of data.items; track asset.id; let i = $index) {
-                  @if (location() && placeOf(asset) !== placeOf(data.items[i - 1])) {
-                    <tr class="place" data-testid="place-row">
-                      <th scope="colgroup" colspan="5">{{ placeOf(asset) }}</th>
+      @switch (load().state) {
+        @case ('loading') {
+          <bba-spinner [label]="'assets.register.loading' | translate" />
+        }
+        @case ('error') {
+          <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+        }
+        @default {
+          @if (ready(); as data) {
+            @if (data.items.length === 0) {
+              <bba-empty-state
+                data-testid="assets-empty"
+                [icon]="pending() ? 'task_alt' : 'domain'"
+                [variant]="filtered() ? 'filtered' : 'default'"
+                [title]="
+                  (filtered() ? 'assets.register.emptyFiltered' : pending() ? 'assets.pending.empty' : 'assets.register.empty') | translate
+                "
+                [body]="filtered() ? null : ((pending() ? 'assets.pending.emptyBody' : 'assets.register.emptyBody') | translate)"
+              />
+            } @else {
+              <p class="text-secondary count" data-testid="asset-count">
+                {{ (data.total === 1 ? 'assets.register.countOne' : 'assets.register.count') | translate: { count: count(data.total) } }}
+              </p>
+              <bba-table
+                data-testid="assets"
+                [label]="(location() ? 'assets.location.title' : 'assets.register.title') | translate"
+                [sort]="sort()"
+                [paged]="true"
+                [page]="page()"
+                [hasNext]="data.hasNext"
+                (sortChange)="sortBy($event)"
+                (pageChange)="goToPage($event)"
+              >
+                <thead>
+                  <tr>
+                    <th bba-sort-header="code" [label]="'assets.common.code' | translate"></th>
+                    <th scope="col">{{ 'assets.common.asset' | translate }}</th>
+                    @if (location()) {
+                      <th scope="col">{{ 'assets.common.class' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'assets.common.custodian' | translate }}</th>
+                    } @else if (pending()) {
+                      <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
+                      <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
+                      <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
+                    } @else {
+                      <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
+                      <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
+                      <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
+                      <th scope="col" class="num hide-xs">{{ 'assets.common.accumulated' | translate }}</th>
+                      <th scope="col" class="num">{{ 'assets.common.bookValue' | translate }}</th>
+                    }
+                    @if (pending()) {
+                      <th scope="col">
+                        <span class="sr-only">{{ 'assets.pending.actions' | translate }}</span>
+                      </th>
+                    } @else {
+                      <th scope="col">{{ 'assets.common.status' | translate }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (asset of data.items; track asset.id; let i = $index) {
+                    @if (location() && placeOf(asset) !== placeOf(data.items[i - 1])) {
+                      <tr class="place" data-testid="place-row">
+                        <th scope="colgroup" colspan="5">{{ placeOf(asset) }}</th>
+                      </tr>
+                    }
+                    <tr data-testid="asset-row" [attr.data-code]="asset.code">
+                      <td class="mono cell-nowrap">
+                        <a [routerLink]="['/activos-fijos/maestro', asset.id]" data-testid="asset-link">{{ asset.code }}</a>
+                        @if (asset.previousCode) {
+                          <div class="sub">{{ asset.previousCode }}</div>
+                        }
+                      </td>
+                      <td>
+                        {{ asset.description }}
+                        @if (!location() && asset.branch) {
+                          <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
+                        }
+                      </td>
+                      @if (location()) {
+                        <td>{{ asset.class.name }}</td>
+                        <td class="hide-xs">{{ asset.custodian ?? '—' }}</td>
+                      } @else if (pending()) {
+                        <td class="hide-xs">{{ asset.class.code }} {{ asset.class.name }}</td>
+                        <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
+                        <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
+                      } @else {
+                        <td class="hide-xs">{{ asset.class.name }}</td>
+                        <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
+                        <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
+                        <td class="num cell-nowrap hide-xs">{{ money(asset.accumulated) }}</td>
+                        <td class="num cell-nowrap" data-testid="asset-book-value">{{ money(asset.bookValue) }}</td>
+                      }
+                      @if (pending()) {
+                        <td class="cell-actions">
+                          @if (canComplete) {
+                            <bba-button
+                              variant="outlined"
+                              size="sm"
+                              icon="task_alt"
+                              data-testid="complete-row"
+                              [label]="'assets.complete.action' | translate"
+                              (clicked)="complete(asset)"
+                            />
+                          }
+                        </td>
+                      } @else {
+                        <td>
+                          <bba-status-tag [tone]="tone(asset.status)" [label]="statusLabel(asset.status)" />
+                        </td>
+                      }
                     </tr>
                   }
-                  <tr data-testid="asset-row" [attr.data-code]="asset.code">
-                    <td class="mono cell-nowrap">
-                      <a [routerLink]="['/activos-fijos/maestro', asset.id]" data-testid="asset-link">{{ asset.code }}</a>
-                      @if (asset.previousCode) {
-                        <div class="sub">{{ asset.previousCode }}</div>
-                      }
-                    </td>
-                    <td>
-                      {{ asset.description }}
-                      @if (!location() && asset.branch) {
-                        <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
-                      }
-                    </td>
-                    @if (location()) {
-                      <td>{{ asset.class.name }}</td>
-                      <td class="hide-xs">{{ asset.custodian ?? '—' }}</td>
-                    } @else {
-                      <td class="hide-xs">{{ asset.class.name }}</td>
-                      <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
-                      <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
-                      <td class="num cell-nowrap hide-xs">{{ money(asset.accumulated) }}</td>
-                      <td class="num cell-nowrap" data-testid="asset-book-value">{{ money(asset.bookValue) }}</td>
-                    }
-                    <td>
-                      <bba-status-tag [tone]="asset.status === 'ACTIVO' ? 'success' : 'neutral'" [label]="statusLabel(asset.status)" />
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </bba-table>
+                </tbody>
+              </bba-table>
+            }
           }
         }
       }
+    } @else {
+      <bba-tabs [label]="'assets.register.title' | translate" [tabs]="tabs()">
+        <bba-filters-bar [active]="filtered()" (clear)="clearFilters()">
+          <bba-search
+            class="search"
+            data-testid="asset-search"
+            [label]="'assets.register.search' | translate"
+            [value]="q() ?? ''"
+            (valueChange)="search($event)"
+          />
+          @if (!location()) {
+            <bba-select
+              class="select"
+              data-testid="class-filter"
+              [label]="'assets.common.class' | translate"
+              [control]="classControl"
+              [options]="classOptions()"
+              [emptyLabel]="'assets.common.allClasses' | translate"
+            />
+          }
+          @if (location() && canReadDimensions) {
+            <bba-select
+              class="select"
+              data-testid="branch-filter"
+              [label]="'assets.common.branch' | translate"
+              [control]="branchControl"
+              [options]="branchOptions()"
+              [emptyLabel]="'assets.common.allBranches' | translate"
+            />
+            <bba-select
+              class="select"
+              data-testid="center-filter"
+              [label]="'assets.common.costCenter' | translate"
+              [control]="centerControl"
+              [options]="centerOptions()"
+              [emptyLabel]="'assets.common.allCostCenters' | translate"
+            />
+          }
+          @if (!pending()) {
+            <bba-select
+              class="select"
+              data-testid="status-filter"
+              [label]="'assets.common.status' | translate"
+              [control]="statusControl"
+              [options]="statusOptions()"
+            />
+          }
+        </bba-filters-bar>
+
+        @switch (load().state) {
+          @case ('loading') {
+            <bba-spinner [label]="'assets.register.loading' | translate" />
+          }
+          @case ('error') {
+            <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+          }
+          @default {
+            @if (ready(); as data) {
+              @if (data.items.length === 0) {
+                <bba-empty-state
+                  data-testid="assets-empty"
+                  [icon]="pending() ? 'task_alt' : 'domain'"
+                  [variant]="filtered() ? 'filtered' : 'default'"
+                  [title]="
+                    (filtered() ? 'assets.register.emptyFiltered' : pending() ? 'assets.pending.empty' : 'assets.register.empty')
+                      | translate
+                  "
+                  [body]="filtered() ? null : ((pending() ? 'assets.pending.emptyBody' : 'assets.register.emptyBody') | translate)"
+                />
+              } @else {
+                <p class="text-secondary count" data-testid="asset-count">
+                  {{ (data.total === 1 ? 'assets.register.countOne' : 'assets.register.count') | translate: { count: count(data.total) } }}
+                </p>
+                <bba-table
+                  data-testid="assets"
+                  [label]="(location() ? 'assets.location.title' : 'assets.register.title') | translate"
+                  [sort]="sort()"
+                  [paged]="true"
+                  [page]="page()"
+                  [hasNext]="data.hasNext"
+                  (sortChange)="sortBy($event)"
+                  (pageChange)="goToPage($event)"
+                >
+                  <thead>
+                    <tr>
+                      <th bba-sort-header="code" [label]="'assets.common.code' | translate"></th>
+                      <th scope="col">{{ 'assets.common.asset' | translate }}</th>
+                      @if (location()) {
+                        <th scope="col">{{ 'assets.common.class' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'assets.common.custodian' | translate }}</th>
+                      } @else if (pending()) {
+                        <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
+                        <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
+                        <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
+                      } @else {
+                        <th scope="col" class="hide-xs">{{ 'assets.common.class' | translate }}</th>
+                        <th bba-sort-header="acquisitionDate" class="hide-xs" [label]="'assets.common.acquisitionDate' | translate"></th>
+                        <th scope="col" class="num">{{ 'assets.common.cost' | translate }}</th>
+                        <th scope="col" class="num hide-xs">{{ 'assets.common.accumulated' | translate }}</th>
+                        <th scope="col" class="num">{{ 'assets.common.bookValue' | translate }}</th>
+                      }
+                      @if (pending()) {
+                        <th scope="col">
+                          <span class="sr-only">{{ 'assets.pending.actions' | translate }}</span>
+                        </th>
+                      } @else {
+                        <th scope="col">{{ 'assets.common.status' | translate }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (asset of data.items; track asset.id; let i = $index) {
+                      @if (location() && placeOf(asset) !== placeOf(data.items[i - 1])) {
+                        <tr class="place" data-testid="place-row">
+                          <th scope="colgroup" colspan="5">{{ placeOf(asset) }}</th>
+                        </tr>
+                      }
+                      <tr data-testid="asset-row" [attr.data-code]="asset.code">
+                        <td class="mono cell-nowrap">
+                          <a [routerLink]="['/activos-fijos/maestro', asset.id]" data-testid="asset-link">{{ asset.code }}</a>
+                          @if (asset.previousCode) {
+                            <div class="sub">{{ asset.previousCode }}</div>
+                          }
+                        </td>
+                        <td>
+                          {{ asset.description }}
+                          @if (!location() && asset.branch) {
+                            <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
+                          }
+                        </td>
+                        @if (location()) {
+                          <td>{{ asset.class.name }}</td>
+                          <td class="hide-xs">{{ asset.custodian ?? '—' }}</td>
+                        } @else if (pending()) {
+                          <td class="hide-xs">{{ asset.class.code }} {{ asset.class.name }}</td>
+                          <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
+                          <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
+                        } @else {
+                          <td class="hide-xs">{{ asset.class.name }}</td>
+                          <td class="cell-nowrap hide-xs">{{ date(asset.acquisitionDate) }}</td>
+                          <td class="num cell-nowrap">{{ money(asset.cost) }}</td>
+                          <td class="num cell-nowrap hide-xs">{{ money(asset.accumulated) }}</td>
+                          <td class="num cell-nowrap" data-testid="asset-book-value">{{ money(asset.bookValue) }}</td>
+                        }
+                        @if (pending()) {
+                          <td class="cell-actions">
+                            @if (canComplete) {
+                              <bba-button
+                                variant="outlined"
+                                size="sm"
+                                icon="task_alt"
+                                data-testid="complete-row"
+                                [label]="'assets.complete.action' | translate"
+                                (clicked)="complete(asset)"
+                              />
+                            }
+                          </td>
+                        } @else {
+                          <td>
+                            <bba-status-tag [tone]="tone(asset.status)" [label]="statusLabel(asset.status)" />
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            }
+          }
+        }
+      </bba-tabs>
     }
   `,
   styles: `
@@ -309,6 +525,9 @@ const DIMENSION_SIZE = 200;
       color: var(--text-secondary);
       font-size: var(--font-size-caption);
     }
+    .cell-actions {
+      text-align: right;
+    }
     .place th {
       background: var(--bg-sunken);
       color: var(--text-primary);
@@ -331,9 +550,15 @@ export class AssetsPage implements OnInit {
   private readonly dim = inject(DimApi);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
+  readonly vista = input<string | undefined>();
+
   private readonly destroy = inject(DestroyRef);
+  private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(ToastService);
   protected readonly session = inject(SessionStore);
   protected readonly canReadDimensions = this.session.can('dimension.read');
+  /** UC-AST-004 from the tab: the permission, and the dimensions to choose from (`dimension.read`). */
+  protected readonly canComplete = this.session.can('fixed_asset.update') && this.canReadDimensions;
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ready = computed(() => {
@@ -362,6 +587,29 @@ export class AssetsPage implements OnInit {
   private generation = 0;
 
   protected readonly location = computed(() => this.view() === 'location');
+  /** The master's tab "Por completar" (slice 19a stage 2). */
+  protected readonly pending = computed(() => !this.location() && this.vista() === 'por-completar');
+  /** How many assets wait to be completed, for the tab's label; null until read. */
+  protected readonly pendingCount = signal<number | null>(null);
+  protected readonly tabs = computed<TabLink[]>(() => {
+    const count = this.pendingCount();
+    return [
+      {
+        id: 'register',
+        label: this.translate.instant('assets.pending.tabRegister') as string,
+        route: '/activos-fijos/maestro',
+        queryParams: { vista: null, estado: null, pagina: null },
+        active: !this.pending()
+      },
+      {
+        id: 'pending',
+        label: this.translate.instant(count ? 'assets.pending.tabCount' : 'assets.pending.tab', { count }) as string,
+        route: '/activos-fijos/maestro',
+        queryParams: { vista: 'por-completar', estado: null, pagina: null },
+        active: this.pending()
+      }
+    ];
+  });
   protected readonly page = computed(() => pageOf(this.pagina()));
   protected readonly status = computed(() => (this.estado() === 'anulados' || this.estado() === 'todos' ? this.estado()! : 'activos'));
   protected readonly sort = computed(() => {
@@ -372,7 +620,8 @@ export class AssetsPage implements OnInit {
   private readonly branchFilter = computed(() => (this.location() ? uuidOrNull(this.sucursal()) : null));
   private readonly centerFilter = computed(() => (this.location() ? uuidOrNull(this.centro()) : null));
   protected readonly filtered = computed(
-    () => !!(this.q() || this.classFilter() || this.branchFilter() || this.centerFilter() || this.status() !== 'activos')
+    () =>
+      !!(this.q() || this.classFilter() || this.branchFilter() || this.centerFilter() || (!this.pending() && this.status() !== 'activos'))
   );
   private readonly query = computed(() => ({
     sort: this.sort(),
@@ -382,7 +631,11 @@ export class AssetsPage implements OnInit {
     ...(this.classFilter() ? { classId: this.classFilter()! } : {}),
     ...(this.branchFilter() ? { branchId: this.branchFilter()! } : {}),
     ...(this.centerFilter() ? { costCenterId: this.centerFilter()! } : {}),
-    ...(this.status() === 'todos' ? {} : { status: [this.status() === 'anulados' ? 'ANULADO' : 'ACTIVO'] as ('ACTIVO' | 'ANULADO')[] })
+    ...(this.pending()
+      ? { status: ['PENDIENTE'] as 'PENDIENTE'[] }
+      : this.status() === 'todos'
+        ? {}
+        : { status: [this.status() === 'anulados' ? 'ANULADO' : 'ACTIVO'] as ('ACTIVO' | 'ANULADO')[] })
   }));
 
   constructor() {
@@ -400,6 +653,7 @@ export class AssetsPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadClasses();
+    if (!this.location()) void this.countPending();
     if (this.location() && this.canReadDimensions) void this.loadPlaces();
     this.classControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
@@ -429,6 +683,10 @@ export class AssetsPage implements OnInit {
 
   protected rate(bp: number): string {
     return rateText(bp);
+  }
+
+  protected tone(status: string): 'success' | 'warning' | 'neutral' {
+    return assetTone(status);
   }
 
   protected statusLabel(status: string): string {
@@ -462,6 +720,32 @@ export class AssetsPage implements OnInit {
 
   protected clearFilters(): void {
     this.navigate({ q: null, clase: null, sucursal: null, centro: null, estado: null, pagina: null });
+  }
+
+  /** UC-AST-004 from the tab: the completed asset leaves the list, and the tab's count goes down. */
+  protected async complete(asset: FixedAssetSummary): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<CompleteDialog, CompleteDialogData, FixedAssetResponse>(CompleteDialog, {
+          ...dialogSize('md'),
+          data: { asset },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) this.toast.success('assets.complete.done', { code: saved.code });
+    void this.reload();
+    void this.countPending();
+  }
+
+  /** The tab's count: one row of the pending assets, and the total UC-AST-002 answers. */
+  private async countPending(): Promise<void> {
+    try {
+      const answer = await firstValueFrom(this.api.listFixedAssets({ query: { status: ['PENDIENTE'], size: 1 } }));
+      this.pendingCount.set(answer.page.total ?? answer.items.length);
+    } catch {
+      // The tab shows its name without the count.
+    }
   }
 
   private navigate(params: Record<string, string | number | null>): void {

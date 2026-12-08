@@ -250,6 +250,9 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Stock transfer | `RECHAZADO` | danger | Rechazado (UC-INV-008) |
 | Fixed asset | `ACTIVO` | success | Activo (UC-AST-002, UC-AST-003) |
 | Fixed asset | `ANULADO` (an opening asset loaded by mistake, voided with a reason, UC-AST-005 A2) | neutral | Anulado (UC-AST-002, UC-AST-003) |
+| Fixed asset | `PENDIENTE` (created by a supplier invoice's asset line, waiting for its location and start month, slice 19a stage 2) | warning | Por completar (UC-AST-002, UC-AST-003, UC-AST-004) |
+| Depreciation run | `CONTABILIZADA` (its entry `DEP` posted, slice 19a stage 4) | success | Contabilizada (UC-AST-008) |
+| Depreciation run | `ANULADA` (its entry reversed, its month waiting again) | neutral | Anulada (UC-AST-008, UC-AST-009) |
 | Fixed asset class | inactive (a kind beside the class in "Parámetros de depreciación") | neutral | Inactiva (UC-AST-001) |
 | Asset book, a class against the ledger | agrees (both differences 0) | success | Cuadra (UC-AST-010) |
 | Asset book, a class against the ledger | a difference (shown, not blocking, BR-AST-012) | warning | Difiere (UC-AST-010) |
@@ -368,6 +371,7 @@ One set: Material Symbols Outlined, weight 400, `FILL=1` only on the active navi
 | Correct a cash deposit (corregir depósito; also from a statement line, 10a-2) | `edit` (on the session's page); `point_of_sale` (on a statement line, beside the other documents recorded from it) | | Record a returned cheque (cheque devuelto, 10a-2) | `undo` |
 | Board view (junta directiva, 11a-2) | `groups` | | Control centre (centro de control, 11a-2) | `monitor_heart` |
 | Fixed assets (activos fijos, 19a) | `domain` | | Assets by location (existencias por ubicación, 19a) | `warehouse` |
+| Depreciation (depreciación, a month's run, 19a stage 4) | `event` | | Complete a pending asset (completar, 19a stage 2) | `task_alt` |
 
 ## Specialised
 
