@@ -1,5 +1,7 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import io.swagger.v3.oas.annotations.media.Schema
 import java.math.BigInteger
 import java.time.Instant
@@ -20,6 +22,28 @@ internal enum class OrderStatus {
 
 /** What a line buys (BR-PUR-006). */
 internal enum class LineKind { INVENTARIO, ACTIVO_FIJO, GASTO }
+
+/** Thousandths in one unit. */
+private const val ASSET_UNIT = 1000L
+
+/** BR-AST-007: an `ACTIVO_FIJO` line holds at most 100 units (one pending asset per unit, BR-AST-005). */
+private const val MAX_ASSET_UNITS = 100L
+
+/**
+ * BR-AST-007 (slice 19a stage 2): the fault of an `ACTIVO_FIJO` line's [quantity] (thousandths) on [path], or null: whole units
+ * (`NOT_ALLOWED_VALUE` with `step` 1000), 1 to 100 of them (`OUT_OF_RANGE` with `min` 1000 and `max` 100000). The supplier invoice's
+ * parser and the purchase order's draft and revision share it, so an approved order never fails at invoicing.
+ */
+internal fun assetUnitsError(
+    path: String,
+    quantity: Long,
+): FieldError? =
+    when {
+        quantity % ASSET_UNIT != 0L -> FieldError(path, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("step" to ASSET_UNIT))
+        quantity > MAX_ASSET_UNITS * ASSET_UNIT ->
+            FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to ASSET_UNIT, "max" to MAX_ASSET_UNITS * ASSET_UNIT))
+        else -> null
+    }
 
 @Schema(description = "The order's supplier")
 internal data class OrderSupplierRef(

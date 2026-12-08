@@ -446,7 +446,36 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         ).forEach { code ->
             c.record(c.body(listOf(c.expense(100, code)))).invalid("lines[0].accountId" to "REFERENCE_NOT_ALLOWED")
         }
-        c.record(c.body(listOf(c.expense(100, Codes.EXPENSE, kind = "ACTIVO_FIJO")))).created()
+        // BR-AST-007 (slice 19a stage 2): an asset line names an active class's asset account.
+        c.record(c.body(listOf(c.expense(100, Codes.EXPENSE, kind = "ACTIVO_FIJO")))).invalid(
+            "lines[0].accountId" to "REFERENCE_NOT_ALLOWED",
+        )
+        c.assetClass()
+        c.record(c.body(listOf(c.expense(100, FIXED_ASSET, kind = "ACTIVO_FIJO")))).created()
+    }
+
+    @Test
+    fun `TC-PAY-003-45 an asset line names a class's asset account in whole units`() {
+        val c = company()
+        c.assetClass()
+        // Not a class's asset account (an expense account; a class inactive since).
+        c.record(c.body(listOf(c.expense(100, Codes.EXPENSE, kind = "ACTIVO_FIJO")))).invalid(
+            "lines[0].accountId" to "REFERENCE_NOT_ALLOWED",
+        )
+        // Whole units, 1 to 100 (BR-AST-007): 1.5 units, 101 units.
+        c
+            .record(c.body(listOf(c.expense(100, FIXED_ASSET, quantity = 1500, kind = "ACTIVO_FIJO"))))
+            .invalid("lines[0].quantity" to "NOT_ALLOWED_VALUE")
+        c
+            .record(c.body(listOf(c.expense(100, FIXED_ASSET, quantity = 101_000, kind = "ACTIVO_FIJO"))))
+            .invalid("lines[0].quantity" to "OUT_OF_RANGE")
+        // A unit costs at least a cent (BR-AST-005): 100 units at a cent each, IVA included, leave a base of 89 cents.
+        c.record(c.body(listOf(c.expense(1, FIXED_ASSET, quantity = 100_000, kind = "ACTIVO_FIJO")))).invalid("lines[0]" to "OUT_OF_RANGE")
+        // A GASTO line may still post to the class's asset account (decision 2 of the 19 list: no, the account is not controlled).
+        c.record(c.body(listOf(c.expense(100, FIXED_ASSET)))).created()
+        c.record(c.body(listOf(c.expense(100, FIXED_ASSET, quantity = 100_000, kind = "ACTIVO_FIJO")))).created()
+        c.owner("UPDATE fixed_asset_class SET active = false, version = version + 1")
+        c.record(c.body(listOf(c.expense(100, FIXED_ASSET, kind = "ACTIVO_FIJO")))).invalid("lines[0].accountId" to "REFERENCE_NOT_ALLOWED")
     }
 
     @Test

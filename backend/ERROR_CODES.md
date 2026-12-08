@@ -54,8 +54,10 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `AST_ASSET_STATUS_INVALID` | 409 | The asset's status does not allow the change: an `ANULADO` asset never changes again | `status` | BR-AST-008 | UC-AST-005 |
-| `AST_DIMENSION_REQUIRED` | 422 | The class's expense account requires a dimension the asset does not carry, so its depreciation could not post | `dimension` (`BUSINESS_LINE`, `PROJECT`), `index` (the row, opening load only) | BR-AST-006, BR-AST-008, BR-JRN-013 | UC-AST-005, UC-AST-006 |
+| `AST_ASSET_NOT_PENDING` | 409 | Only a `PENDIENTE` asset is completed | `status` | BR-AST-006 | UC-AST-004 |
+| `AST_ASSET_STATUS_INVALID` | 409 | The asset's status does not allow the change: an `ANULADO` asset never changes again, a `PENDIENTE` one is completed instead (slice 19a stage 2); also an invoice asset's void, which only its invoice's void does (`origin` `FACTURA`) | `status`, `origin` (an invoice asset's void) | BR-AST-008, BR-AST-013 | UC-AST-005 |
+| `AST_CLASS_ACCOUNT_MISMATCH` | 422 | The class sent is not the one whose asset account is the asset's own (the invoice line's account set it) | `classId` (the asset's class) | BR-AST-007 | UC-AST-004 |
+| `AST_DIMENSION_REQUIRED` | 422 | The class's expense account requires a dimension the asset does not carry, so its depreciation could not post | `dimension` (`BUSINESS_LINE`, `PROJECT`), `index` (the row, opening load only) | BR-AST-006, BR-AST-008, BR-JRN-013 | UC-AST-004, UC-AST-005, UC-AST-006 |
 
 ### AUTH
 

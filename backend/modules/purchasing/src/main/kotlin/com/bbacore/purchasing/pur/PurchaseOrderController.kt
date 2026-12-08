@@ -461,6 +461,8 @@ internal class PurchaseOrderController(
                             singleLine = true,
                         )
                     val inBaseUnit = line.patchBoolean(IN_BASE_UNIT) ?: false
+                    // BR-AST-007 (slice 19a stage 2): a new asset line in whole units, 1 to 100; an existing one is checked by the service.
+                    if (kind == LineKind.ACTIVO_FIJO && quantity != null) assetUnitsError("$path.$QUANTITY", quantity)?.let { extra += it }
                     if (kind != null && quantity != null && unitPrice != null) {
                         RevisionLineInput.Added(kind, product, description, quantity, unitPrice, inBaseUnit && kind == LineKind.INVENTARIO)
                     } else {
@@ -567,6 +569,8 @@ internal class PurchaseOrderController(
                         singleLine = true,
                     )
                 val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                // BR-AST-007 (slice 19a stage 2): an asset line in whole units, 1 to 100.
+                if (kind == LineKind.ACTIVO_FIJO && quantity != null) assetUnitsError("$path.$QUANTITY", quantity)?.let { extra += it }
                 val unitPrice = line.integer(UNIT_PRICE, 1, MAX_UNIT_PRICE)
                 if (quantity != null && unitPrice != null && amountOf(quantity, unitPrice) !in 1..MAX_AMOUNT) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))

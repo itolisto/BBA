@@ -52,8 +52,11 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.purchasing.api.AssetInvoice
+import com.bbacore.purchasing.api.AssetInvoiceLine
 import com.bbacore.purchasing.api.BulkInvoiceRefused
 import com.bbacore.purchasing.api.ExpenseInvoiceCommand
+import com.bbacore.purchasing.api.FixedAssetIntake
 import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineBilling
 import com.bbacore.purchasing.pur.LineKind
@@ -62,6 +65,7 @@ import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.purchasing.pur.orderBilling
 import com.bbacore.purchasing.pur.pendingRevisionOf
 import com.bbacore.tax.api.TaxRates
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -109,6 +113,8 @@ internal class SupplierInvoiceService(
     private val clock: Clock,
     /** Since slice 12c: the rounds of a waiting invoice (ADR-0017, amendment 5; `SUPPLIER_INVOICE`). */
     private val approvals: Approvals,
+    /** Since slice 19a stage 2: the assets of the `ACTIVO_FIJO` lines (BR-AST-005, BR-AST-007, BR-AST-013), implemented by `assets`. */
+    private val assetIntake: ObjectProvider<FixedAssetIntake>,
 ) {
     private class Row(
         val id: UUID,
@@ -455,6 +461,7 @@ internal class SupplierInvoiceService(
         }
         val found = products.find(command.lines.mapNotNull { it.productId }.distinct())
         val lineAccounts = accounts.find(command.lines.mapNotNull { it.accountId }.distinct())
+        val assetAccounts = assetAccountsOf(command.lines.map { it.kind to it.accountId })
         command.lines.forEachIndexed { index, line ->
             line.productId?.let { id ->
                 val product = found[id]
@@ -465,7 +472,9 @@ internal class SupplierInvoiceService(
                     else -> null
                 }?.let { errors += FieldError("lines[$index].productId", it) }
             }
-            line.accountId?.let { id -> accountError(id, lineAccounts)?.let { errors += FieldError("lines[$index].accountId", it) } }
+            line.accountId?.let { id ->
+                assetLineError(line.kind, id, lineAccounts, assetAccounts)?.let { errors += FieldError("lines[$index].accountId", it) }
+            }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         // BR-PUR-008 (slice 12c): an INVENTARIO line copies its item's purchase presentation unless it is in the base unit; its base
@@ -508,6 +517,13 @@ internal class SupplierInvoiceService(
                 val base = if (command.vatCredit) baseOf(amount, rate) else amount
                 Priced(line, amount, base, amount - base)
             }
+        // BR-AST-005: each unit of an asset line costs at least a cent.
+        priced.forEachIndexed { index, it ->
+            if (it.line.kind == LineKind.ACTIVO_FIJO && it.base < it.line.baseQuantity / ONE) {
+                errors += FieldError("lines[$index]", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to it.line.baseQuantity / ONE))
+            }
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         val total = priced.sumOf { it.amount }
         val baseTotal = priced.sumOf { it.base }
         val vatTotal = priced.sumOf { it.vat }
@@ -711,6 +727,7 @@ internal class SupplierInvoiceService(
 
         // Step 10: the invoice and its lines (the balance trigger raises supplier_balance), then the order.
         insertInvoice(number, InvoiceStatus.CONTABILIZADA, entry.id, null, null)
+        createAssets(id, number, command.invoiceDate, postLines, session) // BR-AST-005 (slice 19a stage 2)
         val newOrderStatus = compared?.statusIfPosted
         order?.let { setOrderStatus(it, checkNotNull(newOrderStatus), session) }
 
@@ -889,6 +906,8 @@ internal class SupplierInvoiceService(
         }
         val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // E14 (slice 19a stage 2, BR-AST-013): the invoice's assets locked in id order, none with a live depreciation.
+        assetIntake.ifAvailable?.checkVoid(id)
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_INVOICE, id), reason, session.userId) // E6
         check(voided.size == 1) { "a recorded invoice has exactly one live entry (the database checks it at commit)" }
         // One instant for the exits' date and voided_at: the database compares them (supplier_invoice_stock_agrees).
@@ -917,6 +936,7 @@ internal class SupplierInvoiceService(
                 .param("version", row.version)
                 .update()
         check(updated == 1) { "the invoice was locked, so the conditional update must find it" }
+        assetIntake.ifAvailable?.voided(id, reason, session.userId, instant) // BR-AST-013: its assets ANULADO
         val orderStatus =
             order?.let {
                 // BR-PUR-004 as revised: from what the posted invoices still bill; with an authorised excess, another invoice may
@@ -1049,9 +1069,10 @@ internal class SupplierInvoiceService(
         }
         // E5 (BR-PAY-009): an asset or expense line's account may still be posted (a system role or a controlled account since).
         val lineAccounts = accounts.find(stored.mapNotNull { it.accountId }.distinct())
+        val assetAccounts = assetAccountsOf(stored.map { it.kind to it.accountId }) // BR-AST-007 again (slice 19a stage 2)
         stored.forEach { line ->
             val accountId = line.accountId ?: return@forEach
-            accountError(accountId, lineAccounts)?.let {
+            assetLineError(line.kind, accountId, lineAccounts, assetAccounts)?.let {
                 throw ApiException(
                     GenericErrorCode.VALIDATION_FAILED,
                     fieldErrors = listOf(FieldError("lines[${line.lineNo - 1}].accountId", it)),
@@ -1105,6 +1126,7 @@ internal class SupplierInvoiceService(
         val now = clock.instant()
         val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
         posted(row, entry.id, stockDate, now, session)
+        createAssets(id, row.number, row.invoiceDate, postLines, session) // BR-AST-005 (slice 19a stage 2)
         val orderStatus = order?.let { setOrderStatus(it, checkNotNull(compared).statusIfPosted, session) }
         stockIn(id, row.number, header.branchId, stockDate, postLines, session)
         return PostedWaiting(entry.number, stockDate, orderStatus)
@@ -1452,6 +1474,51 @@ internal class SupplierInvoiceService(
         val account = found[id] ?: return FieldErrorCode.REFERENCE_NOT_FOUND
         val held = holds.any { it.holder(EXPENSE_HOLD_ROLE, id) != null } || controlled.any { id in it.controlledAmong(listOf(id)) }
         return expenseAccountError(account, held = held)
+    }
+
+    /**
+     * BR-AST-007 (slice 19a stage 2): the accounts of the `ACTIVO_FIJO` lines among [lines] that are an active class's asset account,
+     * asked of `assets` in one statement; none asked when there is no asset line.
+     */
+    private fun assetAccountsOf(lines: List<Pair<LineKind, UUID?>>): Set<UUID> {
+        val asked = lines.filter { it.first == LineKind.ACTIVO_FIJO }.mapNotNull { it.second }.distinct()
+        return if (asked.isEmpty()) emptySet() else assetIntake().assetAccountsAmong(asked)
+    }
+
+    /** [accountError], and for an `ACTIVO_FIJO` line an account that is no active class's asset account (BR-AST-007). */
+    private fun assetLineError(
+        kind: LineKind,
+        id: UUID,
+        found: Map<UUID, com.bbacore.ledger.api.AccountRef>,
+        assetAccounts: Set<UUID>,
+    ): FieldErrorCode? =
+        accountError(id, found)
+            ?: FieldErrorCode.REFERENCE_NOT_ALLOWED.takeIf { kind == LineKind.ACTIVO_FIJO && id !in assetAccounts }
+
+    /** The assets module (fail closed: an asset line is never posted without it, `FixedAssetIntake`). */
+    private fun assetIntake(): FixedAssetIntake =
+        checkNotNull(assetIntake.ifAvailable) { "no FixedAssetIntake is wired: an ACTIVO_FIJO line needs the assets module" }
+
+    /** BR-AST-005: the pending assets of the posted invoice's `ACTIVO_FIJO` lines, after its lines are written. */
+    private fun createAssets(
+        id: UUID,
+        number: String,
+        invoiceDate: LocalDate,
+        lines: List<PostLine>,
+        session: CurrentSession,
+    ) {
+        val assetLines =
+            lines.mapIndexedNotNull { index, line ->
+                if (line.kind != LineKind.ACTIVO_FIJO) return@mapIndexedNotNull null
+                AssetInvoiceLine(
+                    lineNo = index + 1,
+                    accountId = checkNotNull(line.accountId),
+                    description = checkNotNull(line.description),
+                    units = (line.baseQuantity / ONE).toInt(),
+                    base = line.base,
+                )
+            }
+        if (assetLines.isNotEmpty()) assetIntake().created(AssetInvoice(id, number, invoiceDate, assetLines), session.userId)
     }
 
     private fun roleAccount(role: String): UUID =

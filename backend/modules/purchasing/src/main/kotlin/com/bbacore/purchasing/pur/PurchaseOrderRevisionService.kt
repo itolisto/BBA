@@ -509,6 +509,10 @@ internal class PurchaseOrderRevisionService(
                 errors +=
                     FieldError(index?.let { "$LINES[$it]" } ?: LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))
             }
+            // BR-AST-007 (slice 19a stage 2): an existing asset line's new quantity in whole units, 1 to 100 (a new one: the parser).
+            if (line.kind == LineKind.ACTIVO_FIJO && index != null && line.quantity != line.quantityBefore) {
+                assetUnitsError("$LINES[$index].quantity", line.quantity)?.let { errors += it }
+            }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         return all

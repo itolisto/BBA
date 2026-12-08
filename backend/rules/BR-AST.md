@@ -28,9 +28,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | An asset created from a supplier invoice is capitalised at the invoice line base, net of IVA when the IVA credit applies and at the gross when it does not. |
 | Source | Prototype `splitTax20` L6005, `postInvoice20` asset branch L6063 |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 2, BR-AST-005) |
+| Enforced by | UC-PAY-003 step 10 and UC-PAY-012/014 through `purchasing.api.FixedAssetIntake.created` (slice 19a stage 2, built 2026-12-08: each asset a share of the stored line base, which BR-PAY-008 computed); database: `fixed_asset_invoice_check` (a line's assets sum to its base) (V20261208140000); TC-AST-004-02 |
 | Related / Conflicts | BR-TAX-016, BR-PAY-008, BR-AST-005 (one asset per unit, each a share of this base) |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-004: Manual asset data
 | Field | Value |
@@ -48,9 +48,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | In the transaction that posts a supplier invoice, each `ACTIVO_FIJO` line, in whole units from 1 to 100, creates one `PENDIENTE` asset per unit, each costing the line's base divided by its units (BR-AST-003), the last taking the remaining cents, dated the invoice date, on the line's account. |
 | Source | The user's answer c-119 b (2026-12-07: one pending asset per unit, completed in Activos fijos), the slice 19 list (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 2, after slice 12c) |
+| Enforced by | UC-PAY-003 (step 10, the revision 19a stage 2; E2: a unit costs at least a cent), UC-PAY-012 and UC-PAY-014 (when a waiting invoice posts) through `purchasing.api.FixedAssetIntake.created`, implemented by `assets` (`InvoiceAssets.kt`), slice 19a stage 2 built 2026-12-08; UC-AST-002, UC-AST-003 (the pending assets and their invoice), UC-AST-005 (E11: an invoice asset is voided only with its invoice); database: `fixed_asset_guard` (an invoice asset starts `PENDIENTE` at its class's rate; its line, cost, date and account frozen), `fixed_asset_invoice_ck`, `fixed_asset_completed_ck` and the deferred `fixed_asset_invoice_check` (an `ACTIVO_FIJO` line of whole units, its account, its invoice's date, live only with a posted invoice, at most its units, costs summing to the base) (V20261208140000); TC-AST-004-02, TC-AST-004-05. That every unit of a posted line has its asset is the application's, not the database's (purchasing's tests run without `assets`) |
 | Related / Conflicts | BR-AST-003, BR-AST-006, BR-AST-007; supersedes BR-AST-004 with BR-AST-008 |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-006: A pending asset's completion and what freezes
 | Field | Value |
@@ -58,9 +58,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A pending asset becomes `ACTIVO` with a class whose asset account is its own, an active branch and cost centre, and the other dimensions the class's expense account requires, and a start month not before its acquisition month and not in a closed period; an `ACTIVO` asset sits on its class's asset account; its class, start month, cost, branch and cost centre freeze from its first live depreciation. |
 | Source | The user's answer c-119 b (2026-12-07), the slice 19 list (approved 2026-12-07); the start month **provisional** on a-68 c; the freeze from BR-TAX-013 (a chosen rate and its base are not varied) |
 | Status | Draft |
-| Enforced by | UC-AST-006 (an opening asset sits on its class's asset account and carries the dimensions its expense account requires, E5), UC-AST-005 (E5, E6: a class change moves the asset account with it; a business line the expense account requires is not cleared); database: `fixed_asset_guard` (V20261207230000). The completion and the freeze come with the depreciation (slice 19a stages 2 and 4) |
+| Enforced by | UC-AST-006 (an opening asset sits on its class's asset account and carries the dimensions its expense account requires, E5), UC-AST-005 (E5, E6: a class change moves the asset account with it; a business line the expense account requires is not cleared); database: `fixed_asset_guard` (V20261207230000). The completion: UC-AST-004 (E4 to E9; slice 19a stage 2, built 2026-12-08, TC-AST-004-01, TC-AST-004-03); database: `fixed_asset_completed_ck` (an `ACTIVO` asset has its branch, cost centre and start month, a `PENDIENTE` one none) and `fixed_asset_guard` as replaced (PENDIENTE becomes ACTIVO or ANULADO only; the branch and cost centre set only by the completion), `fixed_asset_class_guard` as replaced (a class's asset account does not change while a pending asset names it) (V20261208140000). The freeze comes with the depreciation (slice 19a stage 4) |
 | Related / Conflicts | BR-JRN-013 (the dimensions a line on the expense account must carry), BR-AST-008 |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-007: An asset line names a class's asset account
 | Field | Value |
@@ -68,9 +68,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A purchase order's or a supplier invoice's `ACTIVO_FIJO` line names an active class's asset account, in whole units from 1 to 100. |
 | Source | The slice 19 list, decision 1 (user, 2026-12-07: approved); derived from c-119 b. Decision 2 (user, 2026-12-07: no): the classes' accounts are not controlled accounts |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 2, after slice 12c: UC-PAY-003, UC-PUR-003/004 revised) |
-| Related / Conflicts | Narrows BR-PAY-009 (Draft) when stage 2 is written; BR-AST-001 |
-| Last reviewed | 2026-12-07 |
+| Enforced by | UC-PAY-003 (E2: whole units 1 to 100; E3: an active class's asset account, `purchasing.api.FixedAssetIntake.assetAccountsAmong`; TC-PAY-003-45), UC-PAY-012 and UC-PAY-014 (checked again when a waiting invoice posts), UC-PUR-003, UC-PUR-004 and UC-PUR-011 (whole units only: an order line names no account; TC-PUR-003-12), UC-AST-004 (E5: the class is the one the account names, `AST_CLASS_ACCOUNT_MISMATCH`); database: the deferred `fixed_asset_invoice_check` (an invoice asset's line is `ACTIVO_FIJO`, of whole units 1 to 100, on the asset's account) and `fixed_asset_guard` (an asset sits on its class's asset account) (V20261208140000). Slice 19a stage 2, built 2026-12-08 |
+| Related / Conflicts | Narrows BR-PAY-009 (Draft, revised with stage 2); BR-AST-001. An order's asset line names no account, so a class's asset account is checked only at the invoice: an approved order may still be refused at invoicing for its account, not for its units |
+| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |
 
 ### BR-AST-008: The opening load
 | Field | Value |
@@ -128,6 +128,6 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A supplier invoice's void is refused while one of its assets has a live depreciation; otherwise the void sets its assets `ANULADO`. |
 | Source | The slice 19 list (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 2, after slice 12c: UC-PAY-004 revised) |
-| Related / Conflicts | Widens BR-PAY-011 (Draft) when stage 2 is written |
-| Last reviewed | 2026-12-07 |
+| Enforced by | UC-PAY-004 (the revision 19a stage 2: the invoice's assets locked and set `ANULADO` through `purchasing.api.FixedAssetIntake.checkVoid` and `voided`, TC-AST-004-04; the refusal while one has a live depreciation, `AST_ASSET_DEPRECIATED`, comes with stage 4), UC-AST-005 (E11: an invoice asset is not voided on its own); database: the deferred `fixed_asset_invoice_check` (an invoice asset is `ANULADO` exactly when its invoice is `ANULADA`) and the deferred `supplier_invoice_fixed_asset_tg` on purchasing's `supplier_invoice` (a void that leaves one of its assets live is refused at commit, whoever writes it) (V20261208140000, TC-AST-004-05). Slice 19a stage 2, built 2026-12-08 |
+| Related / Conflicts | Widens BR-PAY-011 (Draft, revised with stage 2) |
+| Last reviewed | 2026-12-08 (stage 2 built: Enforced by); 2026-12-07 |

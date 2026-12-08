@@ -254,7 +254,7 @@ const DIMENSION_SIZE = 200;
                     </td>
                     <td>
                       {{ asset.description }}
-                      @if (!location()) {
+                      @if (!location() && asset.branch) {
                         <div class="sub">{{ asset.branch.code }} {{ asset.branch.name }}</div>
                       }
                     </td>
@@ -439,7 +439,9 @@ export class AssetsPage implements OnInit {
 
   /** The place heading of the location view: branch and cost centre. */
   protected placeOf(asset: FixedAssetSummary | undefined): string {
-    return asset ? `${asset.branch.code} ${asset.branch.name} · ${asset.costCenter.code} ${asset.costCenter.name}` : '';
+    // A pending asset (slice 19a stage 2) has no location yet.
+    if (!asset?.branch || !asset.costCenter) return asset ? '—' : '';
+    return `${asset.branch.code} ${asset.branch.name} · ${asset.costCenter.code} ${asset.costCenter.name}`;
   }
 
   protected go(path: string): void {

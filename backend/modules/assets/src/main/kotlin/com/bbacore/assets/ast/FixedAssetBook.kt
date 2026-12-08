@@ -38,6 +38,11 @@ internal data class BookAsset(
     val previousCode: String?,
     val description: String,
     val acquisitionDate: LocalDate,
+    @field:Schema(
+        allowableValues = ["PENDIENTE", "ACTIVO"],
+        description = "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it",
+    )
+    val status: String,
     @field:Schema(description = "Basis points") val rateBp: Int,
     @field:Schema(description = "Cents") val cost: Long,
     @field:Schema(description = "Cents") val accumulated: Long,
@@ -243,9 +248,10 @@ internal class FixedAssetBookService(
         val assets =
             jdbc
                 .sql(
-                    "SELECT a.id, a.class_id, a.code, a.previous_code, a.description, a.acquisition_date, a.rate_bp, a.cost, " +
+                    "SELECT a.id, a.class_id, a.code, a.previous_code, a.description, a.acquisition_date, a.status, a.rate_bp, a.cost, " +
                         "${FixedAssetService.ACCUMULATED} AS accumulated FROM fixed_asset a " +
-                        "WHERE a.tenant_id = :tenant AND a.status = 'ACTIVO' AND a.acquisition_date <= :date ORDER BY a.class_id, a.code, a.id",
+                        "WHERE a.tenant_id = :tenant AND a.status IN ('PENDIENTE', 'ACTIVO') AND a.acquisition_date <= :date " +
+                        "ORDER BY a.class_id, a.code, a.id",
                 ).param("tenant", tenant)
                 .param("date", date)
                 .query { rs, _ ->
@@ -256,6 +262,7 @@ internal class FixedAssetBookService(
                             previousCode = rs.getString("previous_code"),
                             description = rs.getString("description"),
                             acquisitionDate = rs.getObject("acquisition_date", LocalDate::class.java),
+                            status = rs.getString("status"),
                             rateBp = rs.getInt("rate_bp"),
                             cost = rs.getLong("cost"),
                             accumulated = rs.getLong("accumulated"),

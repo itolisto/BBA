@@ -28,6 +28,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
@@ -42,13 +43,13 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 internal class FixedAssetController(
     private val assets: FixedAssetService,
 ) {
-    // UC-AST-002: offset paging with a total; filters q, status (repeatable), classId, branchId, costCenterId; sortable by code,
+    // UC-AST-002: offset paging with a total; filters q, status (repeatable), classId, branchId, costCenterId, invoiceId; sortable by code,
     // acquisitionDate and location (branch code, cost centre code, code), by code by default.
     private val listSpec =
         ListSpec(
             sortable = setOf("code", "acquisitionDate", "location"),
             defaultSort = listOf(SortKey("code")),
-            filters = setOf(Q, STATUS, CLASS_ID, BRANCH_ID, COST_CENTER_ID),
+            filters = setOf(Q, STATUS, CLASS_ID, BRANCH_ID, COST_CENTER_ID, INVOICE_ID),
         )
 
     @RequiresPermission(AstPermissions.FIXED_ASSET_READ)
@@ -64,11 +65,17 @@ internal class FixedAssetController(
         name = STATUS,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["ACTIVO", "ANULADO"])),
+        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO"])),
     )
     @Parameter(name = CLASS_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = COST_CENTER_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(
+        name = INVOICE_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The assets of one supplier invoice (BR-AST-005)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -92,6 +99,7 @@ internal class FixedAssetController(
                 classId = id(list, CLASS_ID),
                 branchId = id(list, BRANCH_ID),
                 costCenterId = id(list, COST_CENTER_ID),
+                invoiceId = id(list, INVOICE_ID),
             ),
         )
     }
@@ -144,6 +152,58 @@ internal class FixedAssetController(
         val version = IfMatch.parse(ifMatch)
         val updated = assets.update(assetId, version, change, session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(updated.version)).body(updated)
+    }
+
+    @RequiresPermission(AstPermissions.FIXED_ASSET_UPDATE)
+    @PostMapping("/api/v1/fixed-assets/{id}/complete")
+    @Operation(
+        operationId = "completeFixedAsset",
+        summary = "UC-AST-004: Complete a pending asset",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The asset, now ACTIVO",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = FixedAssetResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = FixedAssetCompleteRequest::class))])
+    fun complete(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"3\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<FixedAssetResponse> {
+        val assetId = uuid(id)
+        val completion = completion(body)
+        val version = IfMatch.parse(ifMatch)
+        val completed = assets.complete(assetId, version, completion, session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(completed.version)).body(completed)
+    }
+
+    /** UC-AST-004 E2: every fault of the body in one answer. */
+    private fun completion(body: JsonNode?): FixedAssetCompletion {
+        val fields = JsonBody.of(body, CLASS_ID, BRANCH_ID, COST_CENTER_ID, BUSINESS_LINE_ID, START_MONTH, DESCRIPTION)
+        val classId = fields.uuid(CLASS_ID)
+        val branchId = fields.uuid(BRANCH_ID)
+        val costCenterId = fields.uuid(COST_CENTER_ID)
+        val businessLineId = fields.optionalUuid(BUSINESS_LINE_ID)
+        val startMonth =
+            fields
+                .string(START_MONTH, required = true, maxLength = 7, pattern = AssetChecks.MONTH_FORMAT)
+                ?.let(YearMonth::parse)
+        val description = fields.patchString(DESCRIPTION, nullable = false, maxLength = 200, trim = true, singleLine = true)?.value
+        fields.validate()
+        return FixedAssetCompletion(
+            classId = checkNotNull(classId),
+            branchId = checkNotNull(branchId),
+            costCenterId = checkNotNull(costCenterId),
+            businessLineId = businessLineId,
+            startMonth = checkNotNull(startMonth),
+            description = description,
+        )
     }
 
     /** UC-AST-005 E2: the fields of a change, or `status` `ANULADO` with `reason` and nothing else. */
@@ -238,6 +298,7 @@ internal class FixedAssetController(
         const val CLASS_ID = "classId"
         const val BRANCH_ID = "branchId"
         const val COST_CENTER_ID = "costCenterId"
+        const val INVOICE_ID = "invoiceId"
         const val DESCRIPTION = "description"
         const val SERIAL = "serial"
         const val CUSTODIAN = "custodian"
@@ -257,7 +318,7 @@ internal class FixedAssetController(
 
         /** Q 1 000 000 000 000.00: the database's bound on an asset's cost (`fixed_asset_cost_ck`). */
         const val MAX_AMOUNT = 100_000_000_000_000L
-        val STATUSES = setOf("ACTIVO", ANULADO)
+        val STATUSES = setOf("PENDIENTE", "ACTIVO", ANULADO)
         val ACCEPTED =
             arrayOf(
                 DESCRIPTION,

@@ -29,4 +29,7 @@ dependencies {
     // through the sales API, with the simulated certifier of integrations (its controls, integrations.api.SimulatedCertifier).
     testImplementation(project(":modules:sales"))
     testImplementation(project(":modules:integrations"))
+    // The purchases book's ACTIVO_FIJO lines (UC-REP-001) post through purchasing, which creates their pending assets through
+    // assets' purchasing.api.FixedAssetIntake (slice 19a stage 2, BR-AST-005).
+    testImplementation(project(":modules:assets"))
 }

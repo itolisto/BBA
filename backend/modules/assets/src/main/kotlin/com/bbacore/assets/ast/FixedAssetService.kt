@@ -34,6 +34,7 @@ internal class FixedAssetFilter(
     val classId: UUID? = null,
     val branchId: UUID? = null,
     val costCenterId: UUID? = null,
+    val invoiceId: UUID? = null,
 )
 
 /** The fields of a change (only those the body sent; a [Patched] may clear an optional one), or a void (`status` with `reason`). */
@@ -54,8 +55,18 @@ internal class FixedAssetChange(
     val voidReason: String? = null,
 )
 
+/** UC-AST-004's body, parsed. */
+internal class FixedAssetCompletion(
+    val classId: UUID,
+    val branchId: UUID,
+    val costCenterId: UUID,
+    val businessLineId: UUID?,
+    val startMonth: YearMonth,
+    val description: String?,
+)
+
 /**
- * UC-AST-002, UC-AST-003, UC-AST-005: the register of assets. Plain SQL over `fixed_asset` (`V20261207230000__ast_fixed_asset.sql`),
+ * UC-AST-002, UC-AST-003, UC-AST-004, UC-AST-005: the register of assets. Plain SQL over `fixed_asset` (`V20261207230000__ast_fixed_asset.sql`),
  * whose guard refuses what BR-AST-002, BR-AST-006 and BR-AST-008 refuse, so this class answers with codes first. The reads join the
  * class, the ledger's `account` and org's dimension tables for the codes and names a row shows and for the location order (reads of
  * lower modules' tables, never writes). Lock order of a change: the asset `FOR NO KEY UPDATE`, then a new business line `FOR SHARE`
@@ -118,7 +129,133 @@ internal class FixedAssetService(
         val row = lock(id) ?: throw notFound() // E3
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
         if (row.status != ACTIVO) throw ApiException(AstErrorCode.AST_ASSET_STATUS_INVALID, mapOf("status" to row.status)) // E4
+        if (row.origin == FACTURA) {
+            // E11 (slice 19a stage 2): an invoice asset is voided only by its invoice's void (BR-AST-013), and keeps what its invoice
+            // line set: cost, date, class and rate (BR-AST-002, BR-AST-005).
+            if (change.voidReason != null) {
+                throw ApiException(AstErrorCode.AST_ASSET_STATUS_INVALID, mapOf("status" to row.status, "origin" to FACTURA))
+            }
+            val fixed =
+                listOfNotNull(
+                    PREVIOUS_CODE.takeIf { change.previousCode != null },
+                    REFERENCE.takeIf { change.reference != null },
+                    CLASS_ID.takeIf { change.classId != null && change.classId != row.classId },
+                    RATE_BP.takeIf { change.rateBp != null && change.rateBp != row.rateBp },
+                    ACQUISITION_DATE.takeIf { change.acquisitionDate != null && change.acquisitionDate != row.acquisitionDate },
+                    COST.takeIf { change.cost != null && change.cost != row.cost },
+                    OPENING_ACCUMULATED.takeIf { change.openingAccumulated != null && change.openingAccumulated != 0L },
+                    DEPRECIATED_THROUGH.takeIf { change.depreciatedThrough?.value != null },
+                )
+            if (fixed.isNotEmpty()) {
+                throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = fixed.map { FieldError(it, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("origin" to FACTURA)) },
+                )
+            }
+        }
         return if (change.voidReason != null) void(row, change.voidReason, session) else change(row, change, session)
+    }
+
+    /**
+     * UC-AST-004 (BR-AST-006, BR-AST-007): a `PENDIENTE` asset made `ACTIVO` with its class confirmed (the one its invoice line's
+     * account set), an active branch and cost centre, an optional active business line, a start month not before its acquisition
+     * month whose period is open when it is not after the current month, and the dimensions the class's expense account requires.
+     * Lock order: the asset, the dimension values `FOR SHARE`, then the first month's period (`Postings.checkPeriod`).
+     */
+    @Transactional
+    fun complete(
+        id: UUID,
+        expectedVersion: Long,
+        completion: FixedAssetCompletion,
+        session: CurrentSession,
+    ): FixedAssetResponse {
+        val row = lock(id) ?: throw notFound() // E3
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        if (row.status != PENDIENTE) throw ApiException(AstErrorCode.AST_ASSET_NOT_PENDING, mapOf("status" to row.status)) // E4
+        // E5 (BR-AST-007, decision 1 of the 19 list): the class is the one whose asset account is the asset's own.
+        if (completion.classId != row.classId) {
+            throw ApiException(AstErrorCode.AST_CLASS_ACCOUNT_MISMATCH, mapOf("classId" to row.classId.toString()))
+        }
+        val assetClass = checkNotNull(classes.find(listOf(row.classId))[row.classId]) { "a foreign key" }
+        val errors = mutableListOf<FieldError>()
+        if (!assetClass.active) errors += FieldError(CLASS_ID, FieldErrorCode.REFERENCE_INACTIVE)
+        // E6: the dimension values, read shared so none is inactivated under the asset.
+        val found =
+            dimensions.findAll(
+                mapOf(
+                    DimensionKind.BRANCH to listOf(completion.branchId),
+                    DimensionKind.COST_CENTER to listOf(completion.costCenterId),
+                    DimensionKind.BUSINESS_LINE to listOfNotNull(completion.businessLineId),
+                ),
+                forShare = true,
+            )
+
+        fun value(
+            kind: DimensionKind,
+            id: UUID?,
+            field: String,
+        ) {
+            if (id == null) return
+            val value = found[kind]?.get(id)
+            when {
+                value == null -> errors += FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)
+                !value.active -> errors += FieldError(field, FieldErrorCode.REFERENCE_INACTIVE)
+            }
+        }
+        value(DimensionKind.BRANCH, completion.branchId, BRANCH_ID)
+        value(DimensionKind.COST_CENTER, completion.costCenterId, COST_CENTER_ID)
+        value(DimensionKind.BUSINESS_LINE, completion.businessLineId, BUSINESS_LINE_ID)
+        // E7: the start month not before the acquisition month (BR-AST-006).
+        val amounts = AssetAmounts(row.acquisitionDate, row.cost, 0, null, completion.startMonth)
+        errors += checks.problems(amounts).map { FieldError(it.field, it.code, it.params) }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        // E8: the dimensions the class's expense account requires (BR-AST-006).
+        checks.missingDimension(assetClass.expenseAccountId, completion.businessLineId)?.let { throw checks.dimensionRequired(it) }
+        // E9: the first month's period held open when it is not after the current month (BR-AST-006).
+        checks.holdFirstMonth(amounts)
+
+        val description = completion.description ?: row.description
+        write(
+            row,
+            listOf(
+                "status = 'ACTIVO'",
+                "branch_id = :branch",
+                "cost_center_id = :center",
+                "business_line_id = :line",
+                "start_month = :start",
+                "rate_bp = :rate",
+                "description = :description",
+            ),
+            mapOf(
+                "branch" to completion.branchId,
+                "center" to completion.costCenterId,
+                "line" to completion.businessLineId,
+                "start" to completion.startMonth.atDay(1),
+                "rate" to assetClass.rateBp,
+                "description" to description,
+            ),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "fixed_asset.complete",
+                entityType = ENTITY,
+                entityId = row.id,
+                before = mapOf("code" to row.code, "status" to PENDIENTE),
+                after =
+                    buildMap {
+                        put("code", row.code)
+                        put("status", ACTIVO)
+                        put("branchId", completion.branchId.toString())
+                        put("costCenterId", completion.costCenterId.toString())
+                        completion.businessLineId?.let { put("businessLineId", it.toString()) }
+                        put("startMonth", completion.startMonth.toString())
+                        if (description != row.description) put("description", description)
+                    },
+            ),
+        )
+        return checkNotNull(find(row.id))
     }
 
     private fun change(
@@ -158,7 +295,7 @@ internal class FixedAssetService(
                 cost = change.cost ?: row.cost,
                 openingAccumulated = change.openingAccumulated ?: row.openingAccumulated,
                 depreciatedThrough = if (change.depreciatedThrough != null) change.depreciatedThrough.value else row.depreciatedThrough,
-                startMonth = change.startMonth ?: row.startMonth,
+                startMonth = change.startMonth ?: checkNotNull(row.startMonth) { "an ACTIVO asset has its start month" },
             )
         // E7: each problem on the field the request sent, else on the stored one it conflicts with.
         errors += checks.problems(amounts).map { FieldError(it.field, it.code, it.params) }
@@ -290,6 +427,7 @@ internal class FixedAssetService(
     private class Locked(
         val id: UUID,
         val code: String,
+        val origin: String,
         val status: String,
         val description: String,
         val serial: String?,
@@ -304,16 +442,17 @@ internal class FixedAssetService(
         val cost: Long,
         val openingAccumulated: Long,
         val depreciatedThrough: YearMonth?,
-        val startMonth: YearMonth,
+        val startMonth: YearMonth?,
         val version: Long,
     ) {
-        fun amounts() = AssetAmounts(acquisitionDate, cost, openingAccumulated, depreciatedThrough, startMonth)
+        fun amounts() = AssetAmounts(acquisitionDate, cost, openingAccumulated, depreciatedThrough, checkNotNull(startMonth))
     }
 
     private fun lock(id: UUID): Locked? =
         jdbc
             .sql(
-                "SELECT id, code, status, description, serial, custodian, previous_code, reference, class_id, asset_account_id, rate_bp, " +
+                "SELECT id, code, origin, status, description, serial, custodian, previous_code, reference, class_id, asset_account_id, " +
+                    "rate_bp, " +
                     "business_line_id, acquisition_date, cost, opening_accumulated, depreciated_through, start_month, version " +
                     "FROM fixed_asset WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
@@ -322,6 +461,7 @@ internal class FixedAssetService(
                 Locked(
                     id = rs.getObject("id", UUID::class.java),
                     code = rs.getString("code"),
+                    origin = rs.getString("origin"),
                     status = rs.getString("status"),
                     description = rs.getString("description"),
                     serial = rs.getString("serial"),
@@ -336,7 +476,7 @@ internal class FixedAssetService(
                     cost = rs.getLong("cost"),
                     openingAccumulated = rs.getLong("opening_accumulated"),
                     depreciatedThrough = rs.getObject("depreciated_through", LocalDate::class.java)?.let(YearMonth::from),
-                    startMonth = YearMonth.from(rs.getObject("start_month", LocalDate::class.java)),
+                    startMonth = rs.getObject("start_month", LocalDate::class.java)?.let(YearMonth::from),
                     version = rs.getLong("version"),
                 )
             }.optional()
@@ -375,6 +515,10 @@ internal class FixedAssetService(
             conditions += "a.cost_center_id = :costCenterId"
             params["costCenterId"] = it
         }
+        filter.invoiceId?.let {
+            conditions += "a.invoice_id = :invoiceId"
+            params["invoiceId"] = it
+        }
         filter.text?.let {
             conditions +=
                 "(" +
@@ -397,8 +541,8 @@ internal class FixedAssetService(
             origin = rs.getString("origin"),
             status = rs.getString("status"),
             assetClass = rs.classRef(),
-            branch = rs.ref("b"),
-            costCenter = rs.ref("cc"),
+            branch = rs.optionalRef("b"),
+            costCenter = rs.optionalRef("cc"),
             businessLine = rs.optionalRef("bl"),
             acquisitionDate = rs.getObject("acquisition_date", LocalDate::class.java),
             cost = rs.getLong("cost"),
@@ -410,8 +554,8 @@ internal class FixedAssetService(
     private fun ResultSet.detail(): FixedAssetResponse {
         val s = summary(this)
         val through = getObject("depreciated_through", LocalDate::class.java)?.let(YearMonth::from)
-        val start = YearMonth.from(getObject("start_month", LocalDate::class.java))
-        val amounts = AssetAmounts(s.acquisitionDate, s.cost, getLong("opening_accumulated"), through, start)
+        val start = getObject("start_month", LocalDate::class.java)?.let(YearMonth::from)
+        val amounts = start?.let { AssetAmounts(s.acquisitionDate, s.cost, getLong("opening_accumulated"), through, it) }
         return FixedAssetResponse(
             id = s.id,
             code = s.code,
@@ -421,6 +565,17 @@ internal class FixedAssetService(
             custodian = s.custodian,
             origin = s.origin,
             reference = getString("reference"),
+            invoice =
+                getObject("invoice_id", UUID::class.java)?.let {
+                    AssetInvoiceRef(
+                        id = it,
+                        number = getString("si_number"),
+                        lineNo = getInt("invoice_line_no"),
+                        dteSeries = getString("si_dte_series"),
+                        dteNumber = getString("si_dte_number"),
+                        supplierName = getString("si_supplier_name"),
+                    )
+                },
             status = s.status,
             assetClass = s.assetClass,
             rateBp = getInt("rate_bp"),
@@ -431,12 +586,13 @@ internal class FixedAssetService(
             costCenter = s.costCenter,
             businessLine = s.businessLine,
             acquisitionDate = s.acquisitionDate,
-            startMonth = start.toString(),
+            startMonth = start?.toString(),
             cost = s.cost,
-            openingAccumulated = amounts.openingAccumulated,
+            openingAccumulated = getLong("opening_accumulated"),
             depreciatedThrough = through?.toString(),
             // Stage 4 counts the live depreciation too; until then the accumulated is the opening amount.
-            firstMonth = if (s.accumulated >= s.cost) null else amounts.firstMonth.toString(),
+            // Null for a pending asset (no start month yet) and a fully depreciated one.
+            firstMonth = if (amounts == null || s.accumulated >= s.cost) null else amounts.firstMonth.toString(),
             accumulated = s.accumulated,
             bookValue = s.bookValue,
             depreciation = emptyList(),
@@ -459,6 +615,8 @@ internal class FixedAssetService(
         const val ENTITY = "fixed_asset"
         const val ACTIVO = "ACTIVO"
         const val ANULADO = "ANULADO"
+        const val PENDIENTE = "PENDIENTE"
+        const val FACTURA = "FACTURA"
         const val DESCRIPTION = "description"
         const val SERIAL = "serial"
         const val CUSTODIAN = "custodian"
@@ -467,6 +625,8 @@ internal class FixedAssetService(
         const val CLASS_ID = "classId"
         const val RATE_BP = "rateBp"
         const val BUSINESS_LINE_ID = "businessLineId"
+        const val BRANCH_ID = "branchId"
+        const val COST_CENTER_ID = "costCenterId"
         const val START_MONTH = AssetChecks.START_MONTH
         const val ACQUISITION_DATE = AssetChecks.ACQUISITION_DATE
         const val COST = "cost"
@@ -484,16 +644,19 @@ internal class FixedAssetService(
                 "a.acquisition_date, a.cost, $ACCUMULATED AS accumulated, a.version"
         const val JOINS =
             "JOIN fixed_asset_class k ON k.tenant_id = a.tenant_id AND k.id = a.class_id " +
-                "JOIN branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id " +
-                "JOIN cost_center cc ON cc.tenant_id = a.tenant_id AND cc.id = a.cost_center_id " +
+                "LEFT JOIN branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id " +
+                "LEFT JOIN cost_center cc ON cc.tenant_id = a.tenant_id AND cc.id = a.cost_center_id " +
                 "LEFT JOIN business_line bl ON bl.tenant_id = a.tenant_id AND bl.id = a.business_line_id"
         const val DETAIL =
-            "a.reference, a.rate_bp, a.start_month, a.opening_accumulated, a.depreciated_through, a.void_reason, a.voided_at, " +
+            "a.reference, a.invoice_id, a.invoice_line_no, si.number AS si_number, si.dte_series AS si_dte_series, " +
+                "si.dte_number AS si_dte_number, si.supplier_name AS si_supplier_name, a.rate_bp, a.start_month, a.opening_accumulated, " +
+                "a.depreciated_through, a.void_reason, a.voided_at, " +
                 "a.voided_by, a.created_at, a.created_by, a.updated_at, a.updated_by, " +
                 "aa.id AS aa_id, aa.code AS aa_code, aa.name AS aa_name, ac.id AS ac_id, ac.code AS ac_code, ac.name AS ac_name, " +
                 "ae.id AS ae_id, ae.code AS ae_code, ae.name AS ae_name"
         const val ACCOUNT_JOINS =
             "JOIN account aa ON aa.tenant_id = a.tenant_id AND aa.id = a.asset_account_id " +
+                "LEFT JOIN supplier_invoice si ON si.tenant_id = a.tenant_id AND si.id = a.invoice_id " +
                 "JOIN account ac ON ac.tenant_id = k.tenant_id AND ac.id = k.accumulated_account_id " +
                 "JOIN account ae ON ae.tenant_id = k.tenant_id AND ae.id = k.expense_account_id"
 

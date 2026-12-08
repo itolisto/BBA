@@ -197,8 +197,8 @@ export class AssetPage {
       { label: this.t('asset.origin'), value: this.label(`origin.${a.origin}`, a.origin) },
       { label: this.t('common.class'), value: `${a.class.code} ${a.class.name}` },
       { label: this.t('asset.rate'), value: `${rateText(a.rateBp)} (${this.t('asset.classRate', { rate: rateText(a.class.rateBp) })})` },
-      { label: this.t('common.branch'), value: `${a.branch.code} ${a.branch.name}` },
-      { label: this.t('common.costCenter'), value: `${a.costCenter.code} ${a.costCenter.name}` },
+      { label: this.t('common.branch'), value: a.branch ? `${a.branch.code} ${a.branch.name}` : null },
+      { label: this.t('common.costCenter'), value: a.costCenter ? `${a.costCenter.code} ${a.costCenter.name}` : null },
       { label: this.t('common.businessLine'), value: a.businessLine ? `${a.businessLine.code} ${a.businessLine.name}` : null },
       { label: this.t('asset.loadedBy'), value: `${a.createdByName ?? '—'} · ${formatInstant(a.createdAt)}` }
     ];

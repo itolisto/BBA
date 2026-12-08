@@ -46,6 +46,9 @@ internal object Codes {
     const val GROUP = "6120101"
 }
 
+/** Equipo de computación, the asset account of the class [PayCompany.assetClass] writes. */
+internal const val FIXED_ASSET = "121010103"
+
 private val dteCounter = AtomicInteger()
 
 /** A DTE number unique to the run. */
@@ -102,6 +105,20 @@ internal class PayCompany(
     fun today(): LocalDate = today(clock)
 
     fun account(code: String): UUID = accounts.getValue(code)
+
+    /**
+     * A fixed-asset class written as the owner, as the seed does (BR-AST-001): Equipo de computación on 121010103 by default, so an
+     * `ACTIVO_FIJO` line on that account passes BR-AST-007 (the stub `StubFixedAssetIntake` reads the classes).
+     */
+    fun assetClass(
+        code: String = "COMP",
+        asset: String = FIXED_ASSET,
+        accumulated: String = "121010187",
+        expense: String = "612010146",
+    ) = owner(
+        "INSERT INTO fixed_asset_class (tenant_id, code, name, rate_bp, asset_account_id, accumulated_account_id, expense_account_id) " +
+            "VALUES ('$tenant', '$code', 'Clase $code', 3333, '${account(asset)}', '${account(accumulated)}', '${account(expense)}')",
+    )
 
     fun role(
         role: String,

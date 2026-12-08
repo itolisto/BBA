@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pay
 
+import com.bbacore.purchasing.StubFixedAssetIntake
 import com.bbacore.purchasing.pur.ifMatch
 import com.bbacore.purchasing.pur.long
 import com.bbacore.purchasing.pur.read
@@ -160,6 +161,26 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
         // It is voided as any posted invoice.
         c.void(id, version = 2).andExpect(status().isOk)
         assertEquals("APROBADA", c.orderStatus(order))
+    }
+
+    @Test
+    fun `TC-PAY-012-09 a waiting invoice's assets are created when it posts, never while it waits`() {
+        val c = company()
+        c.assetClass()
+        val order = c.approvedOrder(listOf("""{"kind":"ACTIVO_FIJO","description":"Laptop","quantity":2000,"unitPrice":100000}"""))
+        val id =
+            c
+                .record(
+                    c.body(listOf(c.expense(110_000, FIXED_ASSET, quantity = 2000, kind = "ACTIVO_FIJO", orderLine = 1)), order = order),
+                ).andExpect(status().isCreated)
+                .also { assertEquals("PENDIENTE_AUTORIZACION", it.read<String>("$.status")) }
+                .read<String>("$.id")
+        assertNull(StubFixedAssetIntake.CREATED[UUID.fromString(id)], "a waiting invoice has no assets (BR-AST-005)")
+        authorize(id, c.approver()).andExpect(status().isOk)
+        // UC-PAY-012 (and UC-PAY-014, through the same posting of a waiting invoice): its asset line, once, with its units.
+        val asked = StubFixedAssetIntake.CREATED.getValue(UUID.fromString(id))
+        assertEquals(1, asked.size)
+        assertEquals(listOf(1 to 2), asked.single().lines.map { it.lineNo to it.units })
     }
 
     @Test

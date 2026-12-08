@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":modules:org"))
     implementation(project(":modules:numbering"))
     implementation(project(":modules:ledger"))
+    implementation(project(":modules:purchasing"))
 
     testImplementation(project(":modules:test-support"))
 }

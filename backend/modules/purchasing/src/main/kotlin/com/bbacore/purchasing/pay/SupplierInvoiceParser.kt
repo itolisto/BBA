@@ -8,6 +8,7 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.InvoiceDteType
 import com.bbacore.purchasing.pur.LineKind
+import com.bbacore.purchasing.pur.assetUnitsError
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
 import java.time.Clock
@@ -157,6 +158,8 @@ internal class SupplierInvoiceParser(
                         singleLine = true,
                     )
                 val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                // BR-AST-007 (slice 19a stage 2): an asset line is in whole units, 1 to 100 (one pending asset per unit, BR-AST-005).
+                if (kind == LineKind.ACTIVO_FIJO && quantity != null) assetUnitsError("$path.$QUANTITY", quantity)?.let { extra += it }
                 val unitPrice = line.integer(UNIT_PRICE, 1, MAX_UNIT_PRICE)
                 if (quantity != null && unitPrice != null && invoiceAmountOf(quantity, unitPrice) !in 1..MAX_AMOUNT) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_AMOUNT))

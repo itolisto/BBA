@@ -324,6 +324,34 @@
         "required" : [ "code", "id", "name", "rateBp" ],
         "type" : "object"
       },
+      "AssetInvoiceRef" : {
+        "description" : "The supplier invoice line an invoice asset comes from (UC-AST-003, BR-AST-005)",
+        "properties" : {
+          "dteNumber" : {
+            "type" : "string"
+          },
+          "dteSeries" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "`CMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "supplierName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "dteNumber", "dteSeries", "id", "lineNo", "number", "supplierName" ],
+        "type" : "object"
+      },
       "AstRef" : {
         "description" : "An account or a dimension value an asset or a class names: its id, code and name",
         "properties" : {
@@ -1229,9 +1257,14 @@
             "description" : "Basis points",
             "format" : "int32",
             "type" : "integer"
+          },
+          "status" : {
+            "description" : "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it",
+            "enum" : [ "PENDIENTE", "ACTIVO" ],
+            "type" : "string"
           }
         },
-        "required" : [ "accumulated", "acquisitionDate", "bookValue", "code", "cost", "description", "id", "rateBp" ],
+        "required" : [ "accumulated", "acquisitionDate", "bookValue", "code", "cost", "description", "id", "rateBp", "status" ],
         "type" : "object"
       },
       "BookBranch" : {
@@ -4850,6 +4883,39 @@
         "required" : [ "accumulatedAccount", "active", "assetAccount", "assetCount", "code", "expenseAccount", "id", "name", "rateBp", "version" ],
         "type" : "object"
       },
+      "FixedAssetCompleteRequest" : {
+        "description" : "The body of UC-AST-004: a pending asset completed (BR-AST-006)",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "classId" : {
+            "description" : "The class the invoice line's account set; any other is refused",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "description" : "Absent: the invoice line's description stays",
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "startMonth" : {
+            "description" : "`YYYY-MM`, not before the acquisition month",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "classId", "costCenterId", "startMonth" ],
+        "type" : "object"
+      },
       "FixedAssetPatchRequest" : {
         "description" : "The body of UC-AST-005: a merge patch; or `status` `ANULADO` with `reason`",
         "properties" : {
@@ -4945,7 +5011,11 @@
             "type" : "integer"
           },
           "branch" : {
-            "$ref" : "#/components/schemas/AstRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "businessLine" : {
             "oneOf" : [ {
@@ -4966,7 +5036,11 @@
             "type" : "integer"
           },
           "costCenter" : {
-            "$ref" : "#/components/schemas/AstRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -5007,13 +5081,20 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "invoice" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AssetInvoiceRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "openingAccumulated" : {
             "description" : "Cents: the accumulated depreciation loaded with the asset",
             "format" : "int64",
             "type" : "integer"
           },
           "origin" : {
-            "enum" : [ "CARGA_INICIAL" ],
+            "enum" : [ "CARGA_INICIAL", "FACTURA" ],
             "type" : "string"
           },
           "previousCode" : {
@@ -5032,11 +5113,11 @@
             "type" : [ "string", "null" ]
           },
           "startMonth" : {
-            "description" : "`YYYY-MM`",
-            "type" : "string"
+            "description" : "`YYYY-MM`; null while the asset is `PENDIENTE`",
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "ACTIVO", "ANULADO" ],
+            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -5066,7 +5147,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "accumulated", "accumulatedAccount", "acquisitionDate", "assetAccount", "bookValue", "branch", "class", "code", "cost", "costCenter", "createdAt", "depreciation", "description", "expenseAccount", "id", "openingAccumulated", "origin", "rateBp", "startMonth", "status", "updatedAt", "version" ],
+        "required" : [ "accumulated", "accumulatedAccount", "acquisitionDate", "assetAccount", "bookValue", "class", "code", "cost", "createdAt", "depreciation", "description", "expenseAccount", "id", "openingAccumulated", "origin", "rateBp", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "FixedAssetSummary" : {
@@ -5087,7 +5168,11 @@
             "type" : "integer"
           },
           "branch" : {
-            "$ref" : "#/components/schemas/AstRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "businessLine" : {
             "oneOf" : [ {
@@ -5109,7 +5194,11 @@
             "type" : "integer"
           },
           "costCenter" : {
-            "$ref" : "#/components/schemas/AstRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AstRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "custodian" : {
             "type" : [ "string", "null" ]
@@ -5122,8 +5211,7 @@
             "type" : "string"
           },
           "origin" : {
-            "description" : "Slice 19a stage 2 adds `FACTURA`",
-            "enum" : [ "CARGA_INICIAL" ],
+            "enum" : [ "CARGA_INICIAL", "FACTURA" ],
             "type" : "string"
           },
           "previousCode" : {
@@ -5133,8 +5221,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "description" : "Slice 19a stage 2 adds `PENDIENTE`",
-            "enum" : [ "ACTIVO", "ANULADO" ],
+            "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
             "type" : "string"
           },
           "version" : {
@@ -5142,7 +5229,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "accumulated", "acquisitionDate", "bookValue", "branch", "class", "code", "cost", "costCenter", "description", "id", "origin", "status", "version" ],
+        "required" : [ "accumulated", "acquisitionDate", "bookValue", "class", "code", "cost", "description", "id", "origin", "status", "version" ],
         "type" : "object"
       },
       "GeneralLedgerBookResponse" : {
@@ -18290,7 +18377,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "ACTIVO", "ANULADO" ],
+              "enum" : [ "PENDIENTE", "ACTIVO", "ANULADO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -18312,6 +18399,14 @@
         }, {
           "in" : "query",
           "name" : "costCenterId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The assets of one supplier invoice (BR-AST-005)",
+          "in" : "query",
+          "name" : "invoiceId",
           "schema" : {
             "format" : "uuid",
             "type" : "string"
@@ -18508,6 +18603,60 @@
           }
         },
         "summary" : "UC-AST-005: Change an asset, or void a mistaken opening asset",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-assets/{id}/complete" : {
+      "post" : {
+        "operationId" : "completeFixedAsset",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetCompleteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetResponse"
+                }
+              }
+            },
+            "description" : "The asset, now ACTIVO",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-004: Complete a pending asset",
         "tags" : [ "AST" ]
       }
     },

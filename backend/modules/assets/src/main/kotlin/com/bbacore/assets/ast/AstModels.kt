@@ -43,17 +43,37 @@ internal data class FixedAssetSummary(
     val description: String,
     val serial: String?,
     val custodian: String?,
-    @field:Schema(allowableValues = ["CARGA_INICIAL"], description = "Slice 19a stage 2 adds `FACTURA`") val origin: String,
-    @field:Schema(allowableValues = ["ACTIVO", "ANULADO"], description = "Slice 19a stage 2 adds `PENDIENTE`") val status: String,
+    @field:Schema(allowableValues = ["CARGA_INICIAL", "FACTURA"]) val origin: String,
+    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO"]) val status: String,
     @field:JsonProperty("class") val assetClass: AssetClassRef,
-    val branch: AstRef,
-    val costCenter: AstRef,
+    @field:Schema(description = "Null while the asset is `PENDIENTE` (BR-AST-006)") val branch: AstRef?,
+    @field:Schema(description = "Null while the asset is `PENDIENTE` (BR-AST-006)") val costCenter: AstRef?,
     val businessLine: AstRef?,
     val acquisitionDate: LocalDate,
     @field:Schema(description = "Cents") val cost: Long,
     @field:Schema(description = "Cents: the opening amount and the live depreciation (BR-AST-012)") val accumulated: Long,
     @field:Schema(description = "Cents: cost less accumulated") val bookValue: Long,
     val version: Long,
+)
+
+@Schema(description = "The supplier invoice line an invoice asset comes from (UC-AST-003, BR-AST-005)")
+internal data class AssetInvoiceRef(
+    val id: UUID,
+    @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
+    val lineNo: Int,
+    val dteSeries: String,
+    val dteNumber: String,
+    val supplierName: String,
+)
+
+@Schema(description = "The body of UC-AST-004: a pending asset completed (BR-AST-006)")
+internal data class FixedAssetCompleteRequest(
+    @field:Schema(format = "uuid", description = "The class the invoice line's account set; any other is refused") val classId: UUID,
+    @field:Schema(format = "uuid") val branchId: UUID,
+    @field:Schema(format = "uuid") val costCenterId: UUID,
+    @field:Schema(format = "uuid", nullable = true) val businessLineId: UUID?,
+    @field:Schema(description = "`YYYY-MM`, not before the acquisition month") val startMonth: String,
+    @field:Schema(maxLength = 200, description = "Absent: the invoice line's description stays") val description: String?,
 )
 
 @Schema(description = "One month of an asset's live depreciation with its run's entry (filled from slice 19a stage 4)")
@@ -74,19 +94,21 @@ internal data class FixedAssetResponse(
     val description: String,
     val serial: String?,
     val custodian: String?,
-    @field:Schema(allowableValues = ["CARGA_INICIAL"]) val origin: String,
+    @field:Schema(allowableValues = ["CARGA_INICIAL", "FACTURA"]) val origin: String,
     @field:Schema(description = "An opening asset's document of reference") val reference: String?,
-    @field:Schema(allowableValues = ["ACTIVO", "ANULADO"]) val status: String,
+    @field:Schema(description = "An invoice asset's supplier invoice and line (BR-AST-005); null for an opening asset")
+    val invoice: AssetInvoiceRef?,
+    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO"]) val status: String,
     @field:JsonProperty("class") val assetClass: AssetClassRef,
     @field:Schema(description = "The asset's own annual rate in basis points, at most its class's (BR-AST-002)") val rateBp: Int,
     val assetAccount: AstRef,
     val accumulatedAccount: AstRef,
     val expenseAccount: AstRef,
-    val branch: AstRef,
-    val costCenter: AstRef,
+    @field:Schema(description = "Null while the asset is `PENDIENTE`") val branch: AstRef?,
+    @field:Schema(description = "Null while the asset is `PENDIENTE`") val costCenter: AstRef?,
     val businessLine: AstRef?,
     val acquisitionDate: LocalDate,
-    @field:Schema(description = "`YYYY-MM`") val startMonth: String,
+    @field:Schema(description = "`YYYY-MM`; null while the asset is `PENDIENTE`") val startMonth: String?,
     @field:Schema(description = "Cents") val cost: Long,
     @field:Schema(description = "Cents: the accumulated depreciation loaded with the asset") val openingAccumulated: Long,
     @field:Schema(description = "`YYYY-MM`: the last month the opening amount covers; null when it is 0") val depreciatedThrough: String?,

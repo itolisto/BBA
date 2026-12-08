@@ -285,6 +285,19 @@ class PurchaseOrderApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PUR-003-12 an asset line in whole units`() {
+        val c = company()
+
+        fun asset(quantity: Long) = """{"kind":"ACTIVO_FIJO","description":"Laptop","quantity":$quantity,"unitPrice":100}"""
+
+        fun refused(body: String) = c.create(body).expectError(400, "VALIDATION_FAILED").fieldErrors()
+        // BR-AST-007 (slice 19a stage 2): whole units, 1 to 100, so an approved order never fails at invoicing.
+        assertEquals(listOf("lines[0].quantity" to "NOT_ALLOWED_VALUE"), refused(c.body(listOf(asset(2500)))))
+        assertEquals(listOf("lines[0].quantity" to "OUT_OF_RANGE"), refused(c.body(listOf(asset(101_000)))))
+        c.create(c.body(listOf(asset(3000)))).andExpect(status().isCreated)
+    }
+
+    @Test
     fun `TC-PUR-003-05 invalid body`() {
         val c = company()
         val t = c.today()

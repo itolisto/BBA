@@ -30,11 +30,13 @@
       "depreciatedThrough": "Depreciado hasta"
     },
     "status": {
+      "PENDIENTE": "Por completar",
       "ACTIVO": "Activo",
       "ANULADO": "Anulado"
     },
     "origin": {
-      "CARGA_INICIAL": "Carga inicial"
+      "CARGA_INICIAL": "Carga inicial",
+      "FACTURA": "Factura de proveedor"
     },
     "state": {
       "inactiveClass": "Inactiva"

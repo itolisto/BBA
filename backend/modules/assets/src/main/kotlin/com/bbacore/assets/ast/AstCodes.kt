@@ -14,6 +14,12 @@ internal enum class AstErrorCode(
 
     /** BR-AST-006: the class's expense account requires a dimension the asset lacks; `params.dimension`, `params.index` (a load). */
     AST_DIMENSION_REQUIRED(422),
+
+    /** BR-AST-006: only a `PENDIENTE` asset is completed (UC-AST-004); `params.status`. */
+    AST_ASSET_NOT_PENDING(409),
+
+    /** BR-AST-007: the class sent is not the one whose asset account is the asset's own (UC-AST-004); `params.classId`. */
+    AST_CLASS_ACCOUNT_MISMATCH(422),
     ;
 
     override val code: String get() = name

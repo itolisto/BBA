@@ -32,6 +32,12 @@ internal class Purchases(
         listOf("INVENTORY" to "113010201", "VAT_CREDIT" to "112020101", "SUPPLIERS" to "211010101").forEach { (role, code) ->
             owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${accounts.getValue(code)}')")
         }
+        // An ACTIVO_FIJO line names a class's asset account (BR-AST-007, slice 19a stage 2): Equipo de computación on FIXED_ASSET.
+        owner(
+            "INSERT INTO fixed_asset_class (tenant_id, code, name, rate_bp, asset_account_id, accumulated_account_id, " +
+                "expense_account_id) VALUES ('$tenant', 'COMP', 'Equipo de computación', 3333, '${accounts.getValue(FIXED_ASSET)}', " +
+                "'${accounts.getValue("121010187")}', '${accounts.getValue("612010146")}')",
+        )
     }
 
     val product: UUID =
