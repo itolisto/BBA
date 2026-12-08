@@ -18,7 +18,7 @@ Not written yet, with where each belongs:
 
 None. The plans are declarations in code (`approval.api.ApprovalPlan`), read on each request; no table, no company setting. The steps of a round stay the database's (`approval_round_step_count_ck`, `approval_subject_steps()`; ADR-0017, amendment 2): the declarations describe them and two tests keep them equal (UC-APR-001, "Drift").
 
-**Counts:** none; five plans.
+**Counts:** none; seven plans (five until slice 12c added the waiting supplier invoice and an order's revision).
 
 ## Actors
 
@@ -69,7 +69,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 |---|---|---|
 | 1 | Auditor | Opens "Usuarios y perfiles", tab "Planes de autorización" (or the menu entry of the same name) |
 | 2 | Web | Sends `GET /api/v1/approval-plans` |
-| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `partners` CUSTOMER and SUPPLIER, `purchasing` PAYMENT and PURCHASE_ORDER |
+| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `partners` CUSTOMER and SUPPLIER, `purchasing` PAYMENT, PURCHASE_ORDER, PURCHASE_ORDER_REVISION and SUPPLIER_INVOICE (the last two since slice 12c) |
 | 4 | Web | One card per plan: what it approves, who submits, and for each tier ("Hasta Q5,000.00", "De Q5,000.01 a Q25,000.00", "Más de Q25,000.00", or "Cualquier monto") its steps in order with their permissions' names |
 
 #### Error Flows
@@ -98,7 +98,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 #### API Endpoint
 
-`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (five plans), a fixed order (module, then subject type).
+`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (seven plans), a fixed order (module, then subject type).
 
 **Sample Response** `200` (the purchase order's plan; the other four have one unbounded tier)
 
@@ -136,7 +136,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-APR-001-01 | Plans on screen | The seeded auditor | Opens "Planes de autorización", then "Segregación de funciones" | Five plans; the purchase order's three tiers with Q5,000.00 and Q25,000.00; the bars and BR-APR-007's line | No "Usuarios" tab for the auditor | e2e |
-| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, five plans in the fixed order | The purchase order's tiers, steps and permissions; a supplier's two steps and seven bars; a payment's one step; `page.hasNext` false | api |
+| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, seven plans in the fixed order | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
 | TC-APR-001-03 | A parameter, no permission | none | `?sort=module`; a user without `approval_plan.read` | `400 QUERY_PARAM_INVALID` (`params.param` `sort`); `403 AUTH_FORBIDDEN` (`params.permission`) | | api |
 | TC-APR-001-04 | Every subject type declared | The whole application | The registry of declarations | Each `SubjectType` once; each tier's step count among its `stepCounts`; every permission declared | | api |
 | TC-APR-001-05 | A purchase order's tiers | A supplier, orders of Q5,000.00, Q5,000.01, Q25,000.00 and Q25,000.01 submitted | The orders' `approval_level` and their rounds' step counts | Each order falls in the tier the declaration names for its total, with that tier's number of steps | | api |
@@ -145,7 +145,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | V136 | Ours | Kind |
 |---|---|---|
-| Eight three-level text plans (`PLANS27` L7225-7234) that no code reads | UC-APR-001 | deliberate: the five plans the engine runs, with their real steps, permissions and amounts |
+| Eight three-level text plans (`PLANS27` L7225-7234) that no code reads | UC-APR-001 | deliberate: the seven plans the engine runs, with their real steps, permissions and amounts |
 | "Tesorería ejecuta" as a step of the payment plan | UC-APR-001 | deliberate: not a step; a payment is approved or rejected in one step after its preparation (BR-PAY-017) |
 | "Segregación de funciones" (`sod27` L7253), including "Contabilidad: captura ≠ aprobación sensible" and "SAT/FEL: importación ≠ posteo de excepciones" | UC-APR-001 A1 | deliberate: only what is enforced; a manual entry posts on save (BR-JRN-006) and an import records invoices (BR-INT-005), so those two are not shown |
 | The profile matrix (L7251) | none | deferred: with the company's own profiles, slice 23b |
@@ -154,7 +154,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | UC | Status |
 |---|---|
-| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07) |
+| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07); the plans of slice 12c (a waiting supplier invoice, an order's revision) and the purchase order's R3 tiers added at 12c's merge, 2026-12-07 |
 
 ## Error Codes Used
 

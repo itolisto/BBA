@@ -7,8 +7,16 @@ export interface Text {
   readonly params: Record<string, unknown>;
 }
 
-/** The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Slices 12c and 13 add theirs. */
-export const SUBJECT_TYPES = ['SUPPLIER', 'CUSTOMER', 'STOCK_TRANSFER', 'PURCHASE_ORDER', 'PAYMENT'] as const;
+/** The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Slice 13 adds its own. */
+export const SUBJECT_TYPES = [
+  'SUPPLIER',
+  'CUSTOMER',
+  'STOCK_TRANSFER',
+  'PURCHASE_ORDER',
+  'PURCHASE_ORDER_REVISION',
+  'PAYMENT',
+  'SUPPLIER_INVOICE'
+] as const;
 
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */
 export const BARS = [

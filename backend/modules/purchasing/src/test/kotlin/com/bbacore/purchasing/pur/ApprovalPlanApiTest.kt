@@ -1,5 +1,6 @@
 package com.bbacore.purchasing.pur
 
+import com.bbacore.approval.api.SubjectType
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
@@ -27,18 +28,23 @@ class ApprovalPlanApiTest : AbstractApiTest() {
                 .response.contentAsString
         val json = JsonPath.parse(body)
         assertEquals(
-            listOf("STOCK_TRANSFER", "CUSTOMER", "SUPPLIER", "PAYMENT", "PURCHASE_ORDER"),
+            listOf("STOCK_TRANSFER", "CUSTOMER", "SUPPLIER", "PAYMENT", "PURCHASE_ORDER", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE"),
             json.read<List<String>>("$.items[*].subjectType"),
         )
-        assertEquals(listOf("inventory", "partners", "partners", "purchasing", "purchasing"), json.read<List<String>>("$.items[*].module"))
+        assertEquals(
+            listOf("inventory", "partners", "partners", "purchasing", "purchasing", "purchasing", "purchasing"),
+            json.read<List<String>>("$.items[*].module"),
+        )
 
-        // The purchase order: three tiers of its total (BR-PUR-001), the review alone approving the first.
+        // The purchase order: three tiers of its total (BR-PUR-001); since R3 one step up to Q25,000 (the review approves the first,
+        // the authorisation the second), two above.
         val order = "$.items[4]"
         assertEquals(listOf(500_000, 2_500_000, null), json.read<List<Int?>>("$order.tiers[*].upTo"))
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$order.tiers[0].steps[*].kind"))
         assertEquals(listOf("purchase_order.review"), json.read<List<String>>("$order.tiers[0].steps[0].permissions"))
-        assertEquals(listOf("VALIDATE", "APPROVE"), json.read<List<String>>("$order.tiers[1].steps[*].kind"))
-        assertEquals(listOf("purchase_order.approve"), json.read<List<String>>("$order.tiers[1].steps[1].permissions"))
+        assertEquals(listOf("APPROVE"), json.read<List<String>>("$order.tiers[1].steps[*].kind"))
+        assertEquals(listOf("purchase_order.approve"), json.read<List<String>>("$order.tiers[1].steps[0].permissions"))
+        assertEquals(listOf("VALIDATE", "APPROVE"), json.read<List<String>>("$order.tiers[2].steps[*].kind"))
         assertEquals(
             listOf("purchase_order.approve", "purchase_order.approve_unlimited"),
             json.read<List<String>>("$order.tiers[2].steps[1].permissions"),
@@ -67,6 +73,15 @@ class ApprovalPlanApiTest : AbstractApiTest() {
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$.items[3].tiers[0].steps[*].kind"))
         assertEquals(listOf("payment.approve"), json.read<List<String>>("$.items[3].tiers[0].steps[0].permissions"))
         assertEquals(listOf("payment.prepare"), json.read<List<String>>("$.items[3].submitPermissions"))
+
+        // Slice 12c: an approved order's revision, the order's tiers by its revised total (BR-PUR-010); a waiting supplier invoice,
+        // one step for any amount, its recorder barred (BR-PAY-022).
+        assertEquals(json.read<Any>("$order.tiers"), json.read<Any>("$.items[5].tiers"))
+        assertEquals(listOf("purchase_order.create"), json.read<List<String>>("$.items[5].submitPermissions"))
+        assertEquals(listOf(null), json.read<List<Int?>>("$.items[6].tiers[*].upTo"))
+        assertEquals(listOf("supplier_invoice.approve"), json.read<List<String>>("$.items[6].tiers[0].steps[0].permissions"))
+        assertEquals(listOf("supplier_invoice.post"), json.read<List<String>>("$.items[6].submitPermissions"))
+        assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$.items[6].segregation"))
     }
 
     @Test
@@ -89,7 +104,7 @@ class ApprovalPlanApiTest : AbstractApiTest() {
      */
     @Test
     fun `TC-APR-001-05 a purchase order's tiers are the database's`() {
-        val plan = PurchaseOrderApprovalPlans().plans().single()
+        val plan = PurchaseOrderApprovalPlans().plans().single { it.subjectType == SubjectType.PURCHASE_ORDER }
         val bounds = plan.tiers.mapNotNull { it.upTo }
         assertEquals(listOf(LEVEL_1_LIMIT, LEVEL_2_LIMIT), bounds)
         val c = PurchasingCompany(clock) { tenant, permissions -> signedIn(tenant, *permissions) }
