@@ -164,10 +164,10 @@ Owner: **`reporting`**, package `reporting.rep` (decision 1 of the 18c list, use
 - `budget_line` primary key: a version's lines, and one account's line in a version (UC-REP-010's `accountId`, 18d's reads); `budget_line_account_idx (tenant_id, account_id)`: its foreign key to `account`.
 
 **Guards** (database; each broken as the owner role: TC-REP-013-07 the line guard, the unique indexes, the reason check and the discard; TC-REP-015-06 the status tied to the round):
-- `budget_version_guard`, the transitions (BR-REP-015, BR-REP-016): inserted only `BORRADOR`; `BORRADOR → EN_APROBACION` names an `OPEN` `BUDGET` round of the version submitted by its creator; `EN_APROBACION → APROBADA` needs that round `APPROVED`, and `EN_APROBACION → BORRADOR` needs it `REJECTED`; `BORRADOR → DESCARTADA` by the creator or a holder of `budget.approve` (`discarded_by`); `APROBADA → REEMPLAZADA` only when a newer version of the year is `APROBADA` at commit (a deferred check); every other change of status, year, number, `based_on_id`, reason or creator refused.
+- `budget_version_guard`, the transitions (BR-REP-015, BR-REP-016): inserted only `BORRADOR`, with the next number of its year, copying the year's version in force whenever there is one (`based_on_id`, read `FOR SHARE`; db-reviewer 2026-12-08); `BORRADOR → EN_APROBACION` names an `OPEN` `BUDGET` round of the version submitted by its creator, and needs a line at least (UC-REP-014 E5, db-reviewer 2026-12-08); `EN_APROBACION → APROBADA` needs that round `APPROVED`, and `EN_APROBACION → BORRADOR` needs it `REJECTED`; `BORRADOR → DESCARTADA` by the creator or a holder of `budget.approve` (`discarded_by`); `APROBADA → REEMPLAZADA` only when a newer version of the year is `APROBADA` at commit (a deferred check); every other change of status, year, number, `based_on_id`, reason or creator refused.
 - `budget_line_guard`: no insert, update or delete unless the version is `BORRADOR`; the account a `POSTING` account of families 4, 5 and 6. Whether the account is active and budgetable is the application's check, on new lines only (a copy keeps its lines, BR-REP-014).
 
-**Lock order:** the version (`FOR NO KEY UPDATE`, `If-Match`), then its round (ADR-0017, "Lock order"); on an approval, then the year's version in force. The approval sets the version in force `REEMPLAZADA` before the new one `APROBADA`, since `budget_version_in_force_uq` is a partial unique index and cannot be deferred.
+**Lock order:** a creation takes the year's transaction-level advisory lock (`BudgetService.lockYear`), then the year's version in force `FOR SHARE`; a change, the version (`FOR NO KEY UPDATE`, `If-Match`), then its round (ADR-0017, "Lock order"); on an approval, then the year's advisory lock and the year's version in force, so a creation never reads the year between the old version replaced and the new one approved (db-reviewer 2026-12-08). The approval sets the version in force `REEMPLAZADA` before the new one `APROBADA`, since `budget_version_in_force_uq` is a partial unique index and cannot be deferred.
 
 **Audit:** `budget_version.create`, `.update`, `.discard`, `.submit`, `.approve`, `.reject`, each with the version's year and number; a CSV of a version writes `report.export`.
 
@@ -438,7 +438,7 @@ Two questions for ASTRA's accountant. They are written here and are not yet on t
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-REP-010 | A year's budget versions, and the amount in force of one account | `GET /api/v1/budget-versions?year=&accountId=` | `budget.read` | BR-REP-015, BR-REP-017, BR-APR-005 |
+| UC-REP-010 | A year's budget versions, and the amount in force of one account | `GET /api/v1/budget-versions` | `budget.read` | BR-REP-015, BR-REP-017, BR-APR-005 |
 | UC-REP-011 | See a budget version (lines, months, original, rounds; CSV, print) | `GET /api/v1/budget-versions/{id}` | `budget.read` | BR-REP-014, BR-REP-017, BR-REP-018, BR-APR-002, BR-APR-005 |
 | UC-REP-012 | Create a budget version | `POST /api/v1/budget-versions` | `budget.prepare` (`Idempotency-Key`) | BR-REP-015, BR-REP-016, BR-REP-014, BR-APR-005 |
 | UC-REP-013 | Change a draft's lines | `PUT /api/v1/budget-versions/{id}/lines` | `budget.prepare` (the draft's creator) | BR-REP-014, BR-REP-015, BR-REP-016, BR-REP-018, BR-COA-004, BR-APR-005 |
@@ -1635,7 +1635,7 @@ A line's `original` is `null` on the original itself, and `{ "annual": 0, "month
 | 1 | User | Clicks "Nuevo presupuesto" (or "Modificar presupuesto", types the reason) and confirms |
 | 2 | Web | Sends `POST /api/v1/budget-versions` with `Idempotency-Key` and `{ year, reason }` |
 | 3 | System | Validates the body; checks the year is the current fiscal year or the next (`America/Guatemala`) |
-| 4 | System | Locks the year's version in force `FOR SHARE` if there is one; checks the year has no version `BORRADOR` or `EN_APROBACION` |
+| 4 | System | Takes the year's transaction-level advisory lock, then locks the year's version in force `FOR SHARE` if there is one; checks the year has no version `BORRADOR` or `EN_APROBACION` |
 | 5 | System | In one transaction: inserts the version with the next number of the year, `based_on_id` the version in force (or `null`), the reason; copies its lines; inserts the `audit_event` |
 | 6 | System | Answers `201` with the version as UC-REP-011 shows it, `Location` and `ETag` |
 | 7 | Web | Opens the version's page |
@@ -1644,7 +1644,7 @@ A line's `original` is `null` on the original itself, and `{ "annual": 0, "month
 
 **E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `budget.prepare`.
 
-**E2: A version in the works** (at Step 4) `REP_BUDGET_VERSION_OPEN` (BR-REP-015): `409` with `params.versionId`, the draft or the version in approval; nothing is written. Two creations at once: the second meets `budget_version_open_uq` (or the number's unique index) and answers the same code.
+**E2: A version in the works** (at Step 4) `REP_BUDGET_VERSION_OPEN` (BR-REP-015): `409` with `params.versionId`, the draft or the version in approval; nothing is written. Two creations at once: the year's advisory lock (Step 4, "Lock order" under "Slice 18c") makes the second wait for the first, then it sees the first's draft and answers the same code with its id; `budget_version_open_uq` and the number's unique index stay as the database's line behind it.
 
 **E3: Not the current or the next year** (at Step 3) `REP_BUDGET_YEAR_INVALID` (BR-REP-015): `422` with `params.year`.
 
@@ -1844,7 +1844,7 @@ A line's `original` is `null` on the original itself, and `{ "annual": 0, "month
 |---|---|---|
 | 1 | User | Clicks "Aprobar" and confirms (the confirmation names the version it replaces) |
 | 2 | Web | Sends `POST /api/v1/budget-versions/{id}/approve` with `If-Match` |
-| 3 | System | Locks the version `FOR NO KEY UPDATE` where the id and the version match, then its round (ADR-0017, "Lock order"), then the year's version in force; checks it is `EN_APROBACION` and its year the current or the next one |
+| 3 | System | Locks the version `FOR NO KEY UPDATE` where the id and the version match, then its round (ADR-0017, "Lock order"), then the year's advisory lock (the one a creation takes, UC-REP-012) and the year's version in force; checks it is `EN_APROBACION` and its year the current or the next one |
 | 4 | System | For a modification, checks the closed months again (BR-REP-018) |
 | 5 | System | In one transaction: `Approvals.approve` (the engine refuses the submitter, BR-APR-002); sets the version in force `REEMPLAZADA`, then this one `APROBADA`; inserts the `audit_event` |
 | 6 | System | Answers `200` with the version and its new `ETag` |
@@ -2014,13 +2014,13 @@ A line's `original` is `null` on the original itself, and `{ "annual": 0, "month
 | UC-REP-007 | Implemented (backend and web). Fix round of slice 11b (2026-12-01): step 5's tag "Preliminar" from `preliminary` (parity C5, the coordinator's decision; TC-REP-003-12, TC-REP-005-07); TC-REP-007-05 reads February at its last day, so both months come from their stored balances (parity C1); the service's own guard on a date after today answers `400 QUERY_PARAM_INVALID` like `RepQuery.asOf` (security I3). Web 2026-12-01 (slice 11b stage 2): step 5 is the card of UC-REP-003 and UC-REP-005, `bba-monthly-card` (`web/projects/areas/reporting/src/dashboards/monthly-card.ts`) through `DashboardsApi.monthly`, tested through their pages (TC-REP-003-12, TC-REP-005-07); A1's empty text through the chart's `emptyTitle`; the month cut by `asOf` is "dic*" on the axis with "*dic: hasta el 1" in the caption (stage 3, `axisLabels` of `bba-column-chart`). Backend 2026-12-01 (slice 11b: `reporting.rep.MonthlyResultsService`, `GET /api/v1/reports/monthly-results`; api tests TC-REP-007-01..09 in `rep.MonthlyResultsApiTest`; at volume 31.1 ms at a mid-December date and 33.6 ms at December 31, medians, "Entities", "Slice 11b"; "As built" under the use case). Designed 2026-12-01 (slice 11b, the user's approval of 2026-12-01; the parameter `asOf` the coordinator's call): the income statement's own computation month by month (BR-REP-011); its charts are UC-REP-003's and UC-REP-005's |
 | UC-REP-020 | Implemented: backend 2026-12-08 (T-PRICE stage 3: `sales.api.SaleLineFacts`, `JdbcSaleLineFacts`, `reporting.rep.ProductProfitService`, `ProductProfitApiTest`); web 2026-12-08 (the tab "Márgenes por familia" of "Fijación de precios", `?vista=familias`, `family-margins.ts`; the target margin and "Revisar artículos" to UC-INV-041) |
 | UC-REP-021 | Implemented: backend 2026-12-08 (T-PRICE stage 3, with UC-REP-020); web 2026-12-08 (the tab "Rentabilidad ABC", `?vista=abc`, `abc-profitability.ts`, labelled "Sin notas de crédito"); the grouping by the customer's segment waits for T-AR |
-| UC-REP-010 | Designed (2026-12-08, slice 18c) |
-| UC-REP-011 | Designed (2026-12-08, slice 18c) |
-| UC-REP-012 | Designed (2026-12-08, slice 18c) |
-| UC-REP-013 | Designed (2026-12-08, slice 18c) |
+| UC-REP-010 | Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`); web pending. TC-REP-010-01 and TC-REP-010-02 (an approved version) are in `BudgetRoundApiTest`, disabled until stage 3 admits the `BUDGET` subject (run green once with its draft migration). Designed 2026-12-08, slice 18c |
+| UC-REP-011 | Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`); web pending. `rounds` is empty until stage 3 (`Approvals.history` needs the `BUDGET` subject); TC-REP-011-01 is in `BudgetRoundApiTest`, disabled until stage 3 admits the `BUDGET` subject (run green once with its draft migration); TC-REP-011-02 is in the same class, written for stage 3's `rounds` and not yet run. Designed 2026-12-08, slice 18c |
+| UC-REP-012 | Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`); web pending. TC-REP-012-03 and the part of TC-REP-012-04 with a version in approval are in `BudgetRoundApiTest`, disabled until stage 3 admits the `BUDGET` subject (run green once with its draft migration). Designed 2026-12-08, slice 18c |
+| UC-REP-013 | Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`); web pending. TC-REP-013-06 and the round's parts of TC-REP-013-05 and TC-REP-013-07 are in `BudgetRoundApiTest`, disabled until stage 3 admits the `BUDGET` subject (run green once with its draft migration). Designed 2026-12-08, slice 18c |
 | UC-REP-014 | Designed (2026-12-08, slice 18c) |
 | UC-REP-015 | Designed (2026-12-08, slice 18c) |
-| UC-REP-023 | Designed (2026-12-08, slice 18c; split from the list's UC-REP-013, one operation per use case) |
+| UC-REP-023 | Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`); web pending. The part of TC-REP-023-02 with a version in approval or approved is in `BudgetRoundApiTest`, disabled until stage 3 admits the `BUDGET` subject (run green once with its draft migration). Designed 2026-12-08, slice 18c; split from the list's UC-REP-013, one operation per use case |
 | UC-REP-024 | Designed (2026-12-08, slice 18c; split from the list's UC-REP-015, one operation per use case) |
 
 Revisions designed 2026-12-08 (slice 18c), to build with it; their test cases join the use cases' tables when they are built (the two use cases are implemented, so a row now would name a test not yet written):

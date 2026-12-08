@@ -1,0 +1,282 @@
+package com.bbacore.reporting.rep
+
+import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.export.Csv
+import com.bbacore.platform.api.http.IfMatch
+import com.bbacore.platform.api.idempotency.Created
+import com.bbacore.platform.api.idempotency.Idempotency
+import com.bbacore.platform.api.list.ListSpec
+import com.bbacore.platform.api.request.JsonBody
+import com.bbacore.platform.api.security.AuthenticatedOnly
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.security.RequiresPermission
+import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.reporting.fin.RepPermissions
+import io.swagger.v3.oas.annotations.Hidden
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.headers.Header
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.time.Clock
+import java.util.UUID
+import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
+
+/** UC-REP-010..013 and UC-REP-023: the budget's versions (BR-REP-014..018). Read under `budget.read`, prepared under `budget.prepare`. */
+@RestController
+@Tag(name = "REP")
+internal class BudgetController(
+    private val budgets: BudgetService,
+    private val idempotency: Idempotency,
+    private val clock: Clock,
+) {
+    // UC-REP-010: not paged (a year's versions are few); default `-number`, the number unique in the year.
+    private val listSpec =
+        ListSpec(
+            sortable = setOf(NUMBER),
+            defaultSort = listOf(SortKey(NUMBER, descending = true)),
+            filters = setOf(YEAR, ACCOUNT_ID),
+            paged = false,
+        )
+
+    @RequiresPermission(RepPermissions.BUDGET_READ)
+    @GetMapping(PATH)
+    @Operation(operationId = "listBudgetVersions", summary = "UC-REP-010: A year's budget versions, and the amount in force of one account")
+    @Parameter(
+        name = YEAR,
+        `in` = ParameterIn.QUERY,
+        description = "The fiscal year; the current one when absent",
+        schema = Schema(type = "integer"),
+    )
+    @Parameter(
+        name = ACCOUNT_ID,
+        `in` = ParameterIn.QUERY,
+        description = "One account's amount in force",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(name = "sort", `in` = ParameterIn.QUERY, description = "`number`, with `-` for descending", schema = Schema(type = "string"))
+    fun list(request: HttpServletRequest): BudgetVersionListResponse {
+        val list = listSpec.parse(request.parameterMap)
+        val year =
+            single(list.filter(YEAR), YEAR)?.let { text -> text.takeIf { YEAR_FORMAT.matches(it) }?.toInt() ?: throw invalid(YEAR) }
+                ?: BusinessDate.today(clock).year
+        val account = single(list.filter(ACCOUNT_ID), ACCOUNT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(ACCOUNT_ID) }
+        return budgets.list(year, account, list.sort)
+    }
+
+    @RequiresPermission(RepPermissions.BUDGET_READ)
+    @GetMapping("$PATH/{id}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    @Operation(operationId = "getBudgetVersion", summary = "UC-REP-011: See a budget version")
+    fun get(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+    ): ResponseEntity<BudgetVersionResponse> = answer(budgets.get(uuid(id)))
+
+    @Hidden
+    @RequiresPermission(RepPermissions.BUDGET_READ)
+    @GetMapping("$PATH/{id}", produces = [Csv.MEDIA_TYPE_VALUE])
+    fun getCsv(
+        @PathVariable id: String,
+        session: CurrentSession,
+    ): ResponseEntity<ByteArray> {
+        val (version, csv) = budgets.csv(uuid(id), session)
+        return csv.toResponse("presupuesto-${version.year}-v${version.number}.csv")
+    }
+
+    @RequiresPermission(RepPermissions.BUDGET_PREPARE)
+    @PostMapping(PATH)
+    @Operation(
+        operationId = "createBudgetVersion",
+        summary = "UC-REP-012: Create a budget version",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The version created",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = BudgetVersionResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = CreateBudgetVersionRequest::class))])
+    fun create(
+        @Parameter(description = "A UUID chosen by the client for this attempt", required = true)
+        @RequestHeader(name = Idempotency.HEADER, required = false) key: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<JsonNode> {
+        val fields = JsonBody.of(body, YEAR, REASON)
+        val year = fields.integer(YEAR, MIN_YEAR, MAX_YEAR)
+        val reason = fields.string(REASON, required = false, maxLength = MAX_REASON, trim = true, singleLine = true, minLength = MIN_REASON)
+        fields.validate()
+        return idempotency
+            .run(key, "POST", PATH, body, session.userId) {
+                val created = budgets.create(checkNotNull(year).toInt(), reason, session)
+                Created(
+                    201,
+                    mapOf(HttpHeaders.LOCATION to "$PATH/${created.id}", HttpHeaders.ETAG to IfMatch.etag(created.version)),
+                    created,
+                )
+            }.toResponseEntity()
+    }
+
+    @RequiresPermission(RepPermissions.BUDGET_PREPARE)
+    @PutMapping("$PATH/{id}/lines")
+    @Operation(operationId = "replaceBudgetLines", summary = "UC-REP-013: Change a draft's lines")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = BudgetLinesRequest::class))])
+    fun replaceLines(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BudgetVersionResponse> {
+        val versionId = uuid(id)
+        val lines = parseLines(body)
+        val version = IfMatch.parse(ifMatch)
+        return answer(budgets.replaceLines(versionId, version, lines, session))
+    }
+
+    @AuthenticatedOnly
+    @PostMapping("$PATH/{id}/discard")
+    @Operation(
+        operationId = "discardBudgetVersion",
+        summary = "UC-REP-023: Discard a budget draft (its creator with budget.prepare, or a holder of budget.approve)",
+    )
+    fun discard(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<BudgetVersionResponse> {
+        val versionId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(budgets.discard(versionId, version, session))
+    }
+
+    // ---- parsing ------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * UC-REP-013 E6: at most 1 000 lines (`lines` `OUT_OF_RANGE`), each with an account once (`NOT_UNIQUE`), an annual amount above 0
+     * (`OUT_OF_RANGE`) and, when sent, twelve months (`INVALID_FORMAT` otherwise) of 0 or more (`lines[n].months[m]` `OUT_OF_RANGE`).
+     */
+    private fun parseLines(body: JsonNode?): List<BudgetLineCommand> {
+        val fields = JsonBody.of(body, LINES)
+        val extra = mutableListOf<FieldError>()
+        val raw = body?.get(LINES)
+        val items =
+            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+                extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_LINES))
+                null
+            } else {
+                fields.objects(LINES, MAX_LINES, ACCOUNT_ID, ANNUAL, MONTHS)
+            }
+        val seen = mutableSetOf<UUID>()
+        val parsed =
+            items?.mapIndexed { index, line ->
+                val path = "$LINES[$index]"
+                val account = line.uuid(ACCOUNT_ID)
+                if (account != null && !seen.add(account)) extra += FieldError("$path.$ACCOUNT_ID", FieldErrorCode.NOT_UNIQUE)
+                val annual = line.integer(ANNUAL, 1, MAX_AMOUNT)
+                val months = months(raw?.get(index)?.get(MONTHS), "$path.$MONTHS", extra)
+                if (account != null && annual != null && months != INVALID) BudgetLineCommand(account, annual, months) else null
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return checkNotNull(parsed).map { checkNotNull(it) }
+    }
+
+    /** Absent or `null`: null (equal parts). Not an array of twelve: [INVALID] with `INVALID_FORMAT`; a month not an integer ≥ 0. */
+    private fun months(
+        value: JsonNode?,
+        path: String,
+        extra: MutableList<FieldError>,
+    ): List<Long>? {
+        if (value == null || value.isNull) return null
+        if (!value.isArray || value.size() != BudgetAmounts.MONTHS) {
+            extra += FieldError(path, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "array", "size" to BudgetAmounts.MONTHS))
+            return INVALID
+        }
+        var valid = true
+        val months =
+            value.mapIndexed { m, month ->
+                when {
+                    !month.isIntegralNumber || !month.canConvertToLong() -> {
+                        extra += FieldError("$path[$m]", FieldErrorCode.INVALID_FORMAT, mapOf("format" to "integer"))
+                        valid = false
+                        0L
+                    }
+                    month.longValue() !in 0..MAX_AMOUNT -> {
+                        extra += FieldError("$path[$m]", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_AMOUNT))
+                        valid = false
+                        0L
+                    }
+                    else -> month.longValue()
+                }
+            }
+        return if (valid) months else INVALID
+    }
+
+    private fun single(
+        values: List<String>,
+        name: String,
+    ): String? {
+        if (values.size > 1) throw invalid(name)
+        return values.firstOrNull()?.also { if (JsonBody.hasControlCharacter(it)) throw invalid(name) }
+    }
+
+    private fun answer(version: BudgetVersionResponse): ResponseEntity<BudgetVersionResponse> =
+        ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(version.version)).body(version)
+
+    private fun uuid(text: String): UUID = JsonBody.parseUuid(text) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun invalid(param: String) = ApiException(GenericErrorCode.QUERY_PARAM_INVALID, mapOf("param" to param))
+
+    private companion object {
+        const val PATH = "/api/v1/budget-versions"
+        const val IF_MATCH_TEXT = "The version the client read, quoted: `\"1\"`"
+        const val NUMBER = "number"
+        const val YEAR = "year"
+        const val ACCOUNT_ID = "accountId"
+        const val REASON = "reason"
+        const val LINES = "lines"
+        const val ANNUAL = "annual"
+        const val MONTHS = "months"
+        const val MIN_YEAR = 1L
+        const val MAX_YEAR = 9999L
+        const val MIN_REASON = 5
+        const val MAX_REASON = 200
+        const val MAX_LINES = 1000
+
+        /** The database's bound on a line's annual amount (`budget_line_annual_ck`). */
+        const val MAX_AMOUNT = 100_000_000_000_000L
+        val YEAR_FORMAT = Regex("^[0-9]{4}$")
+
+        /** A months array refused (its errors already collected). */
+        val INVALID: List<Long> = emptyList()
+    }
+}
