@@ -137,6 +137,10 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Purchase order | `CANCELADA` (its number kept, BR-NUM-002) | neutral | Cancelada (UC-PUR-009) |
 | Purchase order | `FACTURADA_PARCIAL` | info | Facturada parcialmente (UC-PAY-003) |
 | Purchase order | `FACTURADA` (fully billed, closed) | neutral | Facturada (UC-PAY-003) |
+| Purchase order revision | `PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION` (holds its order, BR-PUR-010) | warning | Pendiente de revisión / autorización (UC-PUR-011) |
+| Purchase order revision | `APROBADA` (applied to its order) | success | Aprobada (UC-PUR-013) |
+| Purchase order revision | `RECHAZADA` | danger | Rechazada (UC-PUR-014) |
+| Purchase order revision | `RETIRADA` (withdrawn by its proposer) | neutral | Retirada (UC-PUR-015) |
 | Supplier invoice | `CONTABILIZADA` (posted with its entry, UC-PAY-003) | success | Contabilizada (UC-PAY-001) |
 | Supplier invoice | `ANULADA` (its entry reversed and its stock taken out, BR-PAY-011) | neutral | Anulada (UC-PAY-004) |
 | Supplier invoice | `PENDIENTE_AUTORIZACION` (differs from its order, waits for an authorisation; nothing posted, BR-PAY-021, slice 12c) | warning | Por autorizar (UC-PAY-001) |

@@ -113,8 +113,8 @@ test.describe('UC-PAY-012..015 A waiting supplier invoice on screen', () => {
       const section = people.logistics.getByTestId('invoice-differences');
       await expect(section.getByRole('heading', { name: 'Diferencias con la orden' })).toBeVisible();
       const row = section.getByTestId('difference-lines').locator('tr[data-kind="PRICE"]');
-      await expect(row.getByTestId('ordered-price')).toHaveText('450.00');
-      await expect(row.getByTestId('invoiced-price')).toHaveText('454.50');
+      await expect(row.getByTestId('ordered-price')).toContainText('450.00');
+      await expect(row.getByTestId('invoiced-price')).toContainText('454.50');
       await section.getByTestId('reject-difference').click();
       await confirmDialog(people.logistics, 'Rechazar diferencia', 'El proveedor cotizó Q450.00');
       await expect(people.logistics.getByText('Se rechazó la diferencia. Compras debe revisar la orden.')).toBeVisible();
@@ -198,7 +198,7 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
       // While it is pending, the invoice is held: "Comparar con la orden" is disabled (user decision 2026-12-07 (a)).
       await page.goto(`/compras/facturas/${waiting.invoiceId}`);
       await expect(page.getByTestId('waiting-revision')).toBeVisible();
-      await expect(page.getByTestId('compare-invoice')).toBeDisabled();
+      await expect(page.getByTestId('compare-invoice').getByRole('button')).toBeDisabled();
 
       // TC-PUR-013-01: the logistics manager authorises it; the order's line 1 shows the revised price.
       await people.logistics.goto(`/compras/ordenes/${waiting.orderId}`);

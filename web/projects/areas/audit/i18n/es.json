@@ -161,11 +161,22 @@
         "reject": "Orden de compra rechazada",
         "review": "Orden de compra revisada",
         "submit": "Orden de compra enviada a revisión",
-        "update": "Borrador de orden de compra modificado"
+        "update": "Borrador de orden de compra modificado",
+        "revision": {
+          "propose": "Revisión de orden de compra propuesta",
+          "review": "Revisión de orden de compra revisada",
+          "approve": "Revisión de orden de compra autorizada; la orden quedó corregida",
+          "reject": "Revisión de orden de compra rechazada",
+          "withdraw": "Revisión de orden de compra retirada"
+        }
       },
       "supplier_invoice": {
-        "record": "Factura de proveedor contabilizada",
-        "void": "Factura de proveedor anulada"
+        "record": "Factura de proveedor registrada",
+        "void": "Factura de proveedor anulada",
+        "authorize": "Diferencias de factura de proveedor autorizadas; factura contabilizada",
+        "reject_difference": "Diferencia de factura de proveedor rechazada",
+        "compare": "Factura de proveedor comparada de nuevo con su orden",
+        "discard": "Factura de proveedor descartada"
       },
       "supplier_payment": {
         "approve": "Pago a proveedor aprobado y contabilizado",

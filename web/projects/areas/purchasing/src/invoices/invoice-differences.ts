@@ -227,10 +227,16 @@ export class InvoiceDifferences {
     return line.product ? `${line.product.code} ${line.product.name}` : (line.description ?? '');
   }
 
-  /** BR-PUR-009: the price per base unit, IVA included (the price per presentation over its units), to the cent for the eye. */
+  /**
+   * BR-PUR-009: the price per presentation, IVA included, with its units and the price per unit rounded to the cent for the eye.
+   * The comparison is exact (price × the other's factor), so the rounded figures alone may read alike; the presentation's price
+   * is shown first.
+   */
   protected price(cents: number | null | undefined, factor: number | null | undefined): string {
     const perUnit = unitPrice(cents, factor);
-    return perUnit === null ? '—' : formatMoney(perUnit);
+    if (perUnit === null || cents == null || factor == null) return '—';
+    if (factor === 1) return formatMoney(cents);
+    return this.t('differences.perPresentation', { price: formatMoney(cents), factor, unit: formatMoney(perUnit) });
   }
 
   protected units(thousandths: number | null | undefined): string {

@@ -403,7 +403,8 @@ export class OrderPage {
   /** UC-PUR-002, UC-PAY-003 A1: "Registrar factura" on an order an invoice may bill, for who records invoices. */
   protected readonly canInvoice = computed(() => {
     const o = this.order();
-    return !!o && INVOICEABLE.includes(o.status) && this.session.can('supplier_invoice.post');
+    // Not while a revision is pending: the order is held (UC-PAY-003 E20, BR-PUR-010); "Revisiones" says why.
+    return !!o && INVOICEABLE.includes(o.status) && o.pendingRevision == null && this.session.can('supplier_invoice.post');
   });
   /** "Facturado" per line once the order is past its approval (BR-PUR-004). */
   protected readonly invoiced = computed(() => {
