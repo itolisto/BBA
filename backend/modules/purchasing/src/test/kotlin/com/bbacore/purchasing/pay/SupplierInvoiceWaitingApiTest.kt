@@ -164,6 +164,25 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-012-11 a waiting invoice whose month closed since posts today and keeps its date`() {
+        // Slice 13b: a person's close waits for it (BR-PAY-021), so its month closes only by force (UC-PER-003 A3), written here as the
+        // owner; the authorisation then posts it in the current month (BR-JRN-018), its entry dated today, its document its date.
+        val c = company()
+        val date = c.today().withDayOfMonth(1).minusDays(1)
+        val id =
+            c
+                .record(c.body(listOf(c.inventory(c.p1, 6000, 1100, orderLine = 1)), order = c.order(), date = date))
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        c.closePeriod(date.year, date.monthValue)
+        authorize(id, c.approver()).andExpect(status().isOk).also { assertEquals("CONTABILIZADA", it.read<String>("$.status")) }
+        val entry = c.entryOf(id)
+        assertEquals(c.today(), (entry["entry_date"] as Date).toLocalDate())
+        assertEquals(date, (entry["document_date"] as Date).toLocalDate())
+        assertEquals(date.toString(), c.row(id)["invoice_date"].toString())
+    }
+
+    @Test
     fun `TC-PAY-012-09 a waiting invoice's assets are created when it posts, never while it waits`() {
         val c = company()
         c.assetClass()

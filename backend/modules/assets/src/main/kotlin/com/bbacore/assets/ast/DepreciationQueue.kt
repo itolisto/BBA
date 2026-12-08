@@ -3,6 +3,7 @@ package com.bbacore.assets.ast
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** An open month with the assets still waiting for its depreciation (UC-AST-008). */
@@ -36,16 +37,23 @@ internal class DepreciationQueue(
     /**
      * The open months at or before [through] where assets wait, oldest first (BR-AST-009: earlier waiting months first). A month whose
      * period is closed never waits (the 19 list's decision 7: its quota is lost) and one with no period is not open. The periods are
-     * the ledger's `accounting_period`, read (a lower module's table, as the book reads `account`).
+     * the ledger's `accounting_period`, read (a lower module's table, as the book reads `account`). A `FUTURE` month the calendar has
+     * reached ([today], America/Guatemala) counts as open (slice 13b): it opens at its first posting or period check, or at night
+     * (BR-PER-006), so its row may still say `FUTURE`.
      */
-    fun waitingMonths(through: YearMonth): List<WaitingMonth> =
+    fun waitingMonths(
+        through: YearMonth,
+        today: LocalDate,
+    ): List<WaitingMonth> =
         jdbc
             .sql(
                 "SELECT p.year, p.month, (SELECT count(*) FROM fixed_asset a WHERE ${waiting("p.starts_on")}) AS assets " +
-                    "FROM accounting_period p WHERE p.tenant_id = :tenant AND p.status = 'OPEN' AND p.starts_on <= :through " +
+                    "FROM accounting_period p WHERE p.tenant_id = :tenant AND p.starts_on <= :through " +
+                    "AND (p.status = 'OPEN' OR (p.status = 'FUTURE' AND p.starts_on <= :today)) " +
                     "ORDER BY p.year, p.month",
             ).param("tenant", TenantContext.require())
             .param("through", through.atDay(1))
+            .param("today", today)
             .query { rs, _ -> WaitingMonth(rs.getInt("year"), rs.getInt("month"), rs.getInt("assets")) }
             .list()
             .filter { it.assets > 0 }

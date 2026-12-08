@@ -51,6 +51,50 @@ class CloseApiTest : ReconciliationTestBase() {
     }
 
     @Test
+    fun `TC-TRE-009-14 a month the bank shows no movement in`() {
+        val c = Company()
+        val reader = signedIn(c.tenant, "period.read", "bank.read")
+
+        fun december(): Long =
+            JsonPath
+                .read<List<Any>>(
+                    reader.get("/api/v1/periods/${c.periods.getValue(12)}/checks").andExpect(status().isOk).body(),
+                    "$.items[?(@.code == 'TRE_RECONCILIATIONS_OPEN')].count",
+                ).single()
+                .let { (it as Number).toLong() }
+        c.closed(c.reconciled(), 1_295_500)
+        // December: a cheque the bank has not cleared, and nothing in the bank. The month blocks until its statement is closed.
+        c.movement(-150_000, "2026-12-05")
+        assertEquals(1, december())
+        // Typed with no lines (A5): created, opening at November's close, no batch.
+        val created = c.import(c.importBody(12, emptyList())).andExpect(status().isCreated)
+        assertEquals(listOf(null, 0), listOf(created.read<Int?>("$.import.batch"), created.read<Int>("$.import.imported")))
+        val s = UUID.fromString(created.read("$.id"))
+        assertEquals(0, c.lines(s).size)
+        assertEquals(1, auditEvents(c.tenant, "bank_statement.import").count { it.entityId == s })
+        // Typed again: appended to, nothing written.
+        c.import(c.importBody(12, emptyList())).andExpect(status().isOk).andExpect(jsonPath("$.import.imported").value(0))
+        assertEquals(1L, c.version(s))
+        // Closed at the previous balance, the cheque outstanding; the month's check passes.
+        c
+            .close(s, 1_295_500)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("CERRADO"))
+            .andExpect(jsonPath("$.linesTotal").value(0))
+            .andExpect(jsonPath("$.bookBalance").value(1_150_000))
+            .andExpect(jsonPath("$.outstanding.bankDebits").value(4_500)) // November's fee, still not in the books
+            .andExpect(jsonPath("$.outstanding.bookCredits").value(150_000))
+            .andExpect(jsonPath("$.difference").value(0))
+            .andExpect(jsonPath("$.lastBalance").value(1_295_500))
+        assertEquals(0, december())
+        // At another balance it does not close, its lines missing (UC-TRE-013 E5), and a mistaken empty statement is discarded whole (UC-TRE-025).
+        c.reopen(s).andExpect(status().isOk)
+        c.close(s, 1_000_000).expectError(422, "TRE_RECONCILIATION_LINES_INCOMPLETE")
+        c.discard(s, """"all":true""").andExpect(status().isOk).andExpect(jsonPath("$.status").value("DESCARTADO"))
+        assertEquals(1, december())
+    }
+
+    @Test
     fun `TC-TRE-013-02 close with items outstanding`() {
         val c = Company()
         val s = c.reconciled()

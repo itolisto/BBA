@@ -265,6 +265,36 @@ class DepreciationRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-008-05 a month the calendar has reached waits while its period still says FUTURE`() {
+        // Slice 13b: a started month opens at its first posting or check, or at night (BR-PER-006), so its row may still say FUTURE.
+        val k = Company()
+        TestTenants.asOwner(k.tenant) { connection ->
+            connection.createStatement().use { s ->
+                s.execute("ALTER TABLE accounting_period DISABLE TRIGGER accounting_period_guard_tg")
+                try {
+                    s.execute("UPDATE accounting_period SET status = 'FUTURE', version = version + 1 WHERE year = 2026 AND month >= 5")
+                } finally {
+                    s.execute("ALTER TABLE accounting_period ENABLE TRIGGER accounting_period_guard_tg")
+                }
+            }
+        }
+        k.c.asset("COMP", acquired = LocalDate.of(2026, 5, 4), cost = 1_200_000, start = "2026-05")
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.waiting.length()").value(2))
+            .andExpect(jsonPath("$.waiting[0].month").value(5))
+            .andExpect(jsonPath("$.waiting[1].month").value(6))
+        // E4 sees May waiting; May's run opens it.
+        k.generate(6).andExpect(status().isConflict).andExpect(jsonPath("$.params.month").value(5))
+        k.generate(5).andExpect(status().isCreated)
+        assertEquals("OPEN", k.query("SELECT status FROM accounting_period WHERE year = 2026 AND month = 5").single()["status"])
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.waiting.length()").value(1))
+            .andExpect(jsonPath("$.waiting[0].month").value(6))
+    }
+
+    @Test
     fun `TC-AST-008-02 a month's runs in a tie and tenant isolation`() {
         val k = Company()
         k.c.asset("COMP", acquired = june1, cost = 1_200_000, start = "2026-06")

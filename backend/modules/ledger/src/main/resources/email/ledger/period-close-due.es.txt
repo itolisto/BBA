@@ -1,0 +1,9 @@
+Asunto: {{company}}: el período de {{month}} sigue abierto
+
+Hola, {{name}}:
+
+En la empresa {{company}}, el período contable de {{month}} sigue abierto. Revise sus verificaciones y ciérrelo en BBA CORE (Contabilidad, Períodos contables).
+
+Si sigue abierto, el sistema lo cerrará el {{closeOn}} con lo que tenga pendiente, y lo que se resuelva después se registrará en el mes en curso.
+
+Recibe este aviso porque su perfil puede cerrar períodos en {{company}}.

@@ -130,7 +130,7 @@ parameter is stored but read by nothing.
 - Rules: BR-PER-006..010 new; BR-PER-003, BR-PER-004, BR-PER-005 revised; BR-PER-002 (Confirmed) unchanged, its Related notes the
   forced close; BR-APR-001 revised by Decision 1; in 13b BR-JRN-018, BR-JRN-019 new and BR-JRN-005, BR-JRN-008, BR-SAL-013,
   BR-POS-007 revised, BR-INV-011 cited as R1.
-- Use cases: `UseCase-PER.md` (UC-PER-001..004 revised, UC-PER-005, UC-PER-006 and UC-PER-009 new (the rejection split from UC-PER-005 in stage 2: one endpoint per use case); 13b UC-PER-007, UC-PER-008),
+- Use cases: `UseCase-PER.md` (UC-PER-001..004 revised, UC-PER-005, UC-PER-006 and UC-PER-009 new (the rejection split from UC-PER-005 in stage 2: one endpoint per use case); 13b UC-PER-003 A3 and A4, the forced close and the emails, planned as UC-PER-007 and UC-PER-008: amendment 2, point 2),
   `UseCase-REP.md` (UC-REP-004, UC-REP-006), `UseCase-APR.md` (the plan of `PERIOD_REOPEN`), and in 13b every posting module's.
 - Stale until revised at the merge (the orchestrator's, not this slice's): `docs/architecture/arquitectura-tecnica.md` §3.6 (period
   states, the checks, the reopening; in 13b the posting date and the void date); the root `CLAUDE.md` built list and "Docs that
@@ -185,3 +185,30 @@ built in stage 2), point 6 as built, provisional until the accountant answers ca
    invoice date stays the acquisition date (the asset's first depreciation month follows it, BR-AST-008) and the difference for
    that month is accepted. Provisional until the accountant answers card a-77 (a tax and accounting question: from which date such
    an asset counts). Tested by TC-AST-004-09 (the asset) and TC-PAY-003-15 (the stock).
+
+## Amendment 2 (Proposed, slice 13b stage 3, 2026-12-08)
+
+What the forced close needed that the decision and amendment 1 do not say.
+
+1. **A cancellation already asked when a forced close shuts the month.** "What resolves after a forced close" names a sale rejected
+   by the certifier after the close; it does not name a sale whose cancellation was asked while its month was open and is still
+   `ANULACION_PENDIENTE` when the forced close shuts the month (BR-PER-005 holds a person's close, not the forced one). BR-JRN-019
+   refuses a sale's void once its month is closed (a-12: a credit note), but that refusal is the request's (`Postings.checkVoid`
+   with `keepDate`, UC-SAL-004 E7), made while the month was open. **Proposed:** when the certifier confirms such a cancellation,
+   the sale's entries are reversed today in the current month, as any document's void across a closed month (BR-JRN-019); its stock
+   returns the same day. Built with no production change: the certifier's completion already voids through `Postings.voidFor`
+   (`SaleFel`), whose date rule is BR-JRN-019's. Tested by TC-PER-003-26 (with a sale rejected after the close and a cash review
+   confirmed after it, both already decided above). Marked proposed in BR-JRN-019 and UC-SAL-004 E7.
+2. **The use case ids.** **[design]** The forced close and the emails were planned as UC-PER-007 and UC-PER-008. A use case has an
+   endpoint (root `CLAUDE.md`, "Contract rules"; `scripts/contract-check.py`), and neither has one: they are written as UC-PER-003's
+   alternative flows A3 (the system's close of a period, on the same row, with the same event) and A4 (the warnings), with
+   `UseCase-PER.md`'s section "The nightly pass". UC-PER-007 and UC-PER-008 were never written and are not reused.
+3. **The guards of the forced close.** **[design]** For every role but the owner: a reopening's limit is set only by the approval and
+   cleared only by a close; the forced close's marks change only with a close or a reopening, `pending_snapshot` only with
+   `forced`, and a forced close names no person and always keeps its snapshot (`[]` when nothing failed); a `CLOSED` month is not
+   written while it stays `CLOSED` (so a pending reopening request is never outlived by a change of its version); a new period is
+   `OPEN` or `FUTURE` with nothing of a close or a reopening (`V20261209100200__per_forced_close`; TC-PER-003-23).
+4. **The catch-up and the warnings' once.** **[design]** The nightly pass also runs once when the application is ready, so a night the
+   application was down is caught up at its next start; a failure there is logged and never stops the start. Each warning email is
+   sent once per company, month and day, kept by a row of `period_close_warning` inserted in the transaction that queues them; a day
+   missed is not sent later. The emails go to the active holders of `period.close` who accepted their invitation.

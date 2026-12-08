@@ -137,7 +137,7 @@ internal class DepreciationRunService(
         }
         lock()
         postings.checkPeriod(month.atEndOfMonth()) // E3: JRN_PERIOD_MISSING, JRN_PERIOD_CLOSED
-        queue.waitingMonths(month.minusMonths(1)).firstOrNull()?.let {
+        queue.waitingMonths(month.minusMonths(1), BusinessDate.today(clock)).firstOrNull()?.let {
             // E4
             throw ApiException(AstErrorCode.AST_EARLIER_MONTH_WAITING, mapOf("year" to it.year, "month" to it.month))
         }
@@ -352,7 +352,7 @@ internal class DepreciationRunService(
         return DepreciationRunList(
             items = responses(page),
             page = PageInfo(size = request.size, hasNext = rows.size > request.size),
-            waiting = queue.waitingMonths(YearMonth.from(BusinessDate.today(clock))),
+            waiting = BusinessDate.today(clock).let { queue.waitingMonths(YearMonth.from(it), it) },
         )
     }
 

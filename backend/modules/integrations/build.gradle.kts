@@ -20,4 +20,7 @@ dependencies {
     testImplementation(project(":modules:test-support"))
     // The sale invoices' api tests run here, where the simulated certifier is (a sales test cannot reach integrations). They read
     // the ledger's and the stock's answers through those modules' endpoints, which run in the test application through sales.
+    // The nightly pass over the periods for one company (ledger.api.PeriodJob, slice 13b): a forced close with a sale's cancellation
+    // or a cash review still pending, finished afterwards (UC-PER-003 A3).
+    testImplementation(project(":modules:ledger"))
 }

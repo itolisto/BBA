@@ -4,13 +4,12 @@
 
 The accounting periods of a tenant: the twelve calendar months of a fiscal year, each future, open or closed (BR-PER-001, BR-TAX-014, BR-PER-006 since slice 13a). A period gates the journal: an entry can only be posted into an open period (BR-JRN-004). Backend module `ledger`, package `ledger.per`; web area `ledger`.
 
-Slice 13a (list approved by the user 2026-12-07; ADR-0023, accepted 2026-12-08): the states `FUTURE`, `OPEN`, `CLOSED` with at most two open months (R1), the automatic opening, the close checks (BR-PER-008), the reopening as a request another person approves (UC-PER-004 revised, UC-PER-005) and the checks of a period (UC-PER-006); the forced close and the warning emails are slice 13b (UC-PER-007, UC-PER-008, not written yet). Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+Slice 13a (list approved by the user 2026-12-07; ADR-0023, accepted 2026-12-08): the states `FUTURE`, `OPEN`, `CLOSED` with at most two open months (R1), the automatic opening, the close checks (BR-PER-008), the reopening as a request another person approves (UC-PER-004 revised, UC-PER-005) and the checks of a period (UC-PER-006); the forced close and the warning emails are slice 13b's stage 3 (2026-12-08): the system's close is UC-PER-003 A3 and the emails UC-PER-003 A4, with "The nightly pass" below. The ids UC-PER-007 and UC-PER-008, named for them in the 13 list and ADR-0023, were never written and are not reused: a use case has an endpoint (root `CLAUDE.md`, "Contract rules"), and the system's close is a close of a period by another actor, on the same row and with the same event. Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
 Not written yet, with where each belongs:
 
 - The PERIOD approval plan (capture, review, approval before a close): not designed. Until then a close is one action (BR-PER-002, conflict #8). The reopening has its own one-step plan since slice 13a (`PERIOD_REOPEN`, BR-APR-001 revised by the user's Decision 1 on the 13 list).
 - Checks before a close: since slice 13a, BR-PER-008 ("The close checks" below).
-- The forced close (UC-PER-007) and the warning emails (UC-PER-008): slice 13b.
 - A year-end closing entry: not in the prototype (no separate fiscal-year close) and not needed by the reports, which open each year by computation (BR-FIN-007). If the accountant wants one in the books, it is a new use case in UseCase-FIN.
 
 ## Open points
@@ -20,7 +19,7 @@ Not written yet, with where each belongs:
 - **Severity of the audit events.** Decided 2026-11-18: `audit_event` has a `severity` column (ADR-0010 as amended); closing and reopening write `CRITICAL` (BR-AUD-002).
 - **Permissions.** `period.read`, `period.open` and `period.reopen` are new; the prototype's single `cerrar` closed and reopened. Assignment confirmed 2026-11-18 (`PERMISSIONS.md`).
 - **Year range.** 2000 to the year after the current one is a proposal (BR-PER-004).
-- **A request outlived by its close (for 13b).** A reopening request answers the close it was asked about: it keeps the period's version (`period_version`), and the database opens the month only at that version (`accounting_period_guard`). In 13a nothing changes a `CLOSED` month's version while a request waits, so the case cannot arise. Slice 13b writes `CLOSED` months (the forced close's snapshot): if such a write raises the version of a month with a pending request, the approval would be refused by the database (an `INTERNAL_ERROR`) and the request could only be rejected. 13b decides it: reject such requests with the write, or answer the approval with a code [design].
+- **A request outlived by its close.** Closed by slice 13b (stage 3): the forced close writes only `OPEN` months, keeping what was pending with the close itself, and since `V20261209100200__per_forced_close` the database refuses any write of a `CLOSED` month that stays `CLOSED` (for every role but the owner), so a pending request is never outlived by a change of the version it was asked at.
 
 ## Entities
 
@@ -29,6 +28,7 @@ Not written yet, with where each belongs:
 | `accounting_period` | tenant, RLS | `year`, `month` (1 to 12), `starts_on` and `ends_on` (the first and last day, computed by the database from year and month), `status` (`FUTURE` / `OPEN` / `CLOSED`, since 13a), `closed_at` and `closed_by` (null unless closed; `closed_by` null with `forced` for the system's close), since 13a `closed_with_pending`, `forced` (false unless closed), `reopen_until` and `reopen_request_id` (set only while open by an approved reopening), `pending_snapshot` (jsonb, 13b's forced close), standard columns |
 | `period_reopen_request` (slice 13a) | tenant, RLS | `period_id`, `status` (`PENDIENTE`, `APROBADA`, `RECHAZADA`), `reason` (1 to 500 characters), `requested_by`, `requested_at`, `round_id` (its `PERIOD_REOPEN` round), `period_version` (the period's version when asked: its approval reopens only the close it was asked about, which the period's guard checks, `accounting_period_guard`), `decided_by`, `decided_at`, `reject_reason`, `reopen_until` (an approval's), standard columns. One `PENDIENTE` request per period (`period_reopen_request_pending_uq`, which also serves the period's lookup); a request is never deleted |
 | `period_setting` (slice 13a) | tenant, RLS | `december_until_month`, `december_until_day` (default 3 and 31: the next year's date until which December stays open, provisional a-60), standard columns; no row means the default; read by 13b's forced close, no endpoint yet |
+| `period_close_warning` (slice 13b) | tenant, RLS | `period_id`, `kind` (`DAY_20`, `LAST_DAY`), `sent_on`, `recipients` (how many holders of `period.close` were written to), `created_at`; one row per period and kind (its key), inserted once by the warnings' job in the transaction that queues their emails (UC-PER-003 A4); never updated or deleted |
 
 Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month) and the lookup of the period of an entry date. EXPLAIN evidence goes at the end of the migration (`db/CLAUDE.md`, "Indexes"). A period row is never deleted. The number of entries of each period (UC-PER-001) is read through the journal's `journal_entry_period_idx` `(tenant_id, period_id)`, which already exists for the foreign key; its plan and time are asserted by `JournalIndexPlanTest`.
 
@@ -309,7 +309,7 @@ Since slice 13a each item also carries `"closedWithPending": false, "forced": fa
 
 **Postconditions (Success):** The period is `CLOSED` with `closedAt` and `closedBy`, its `version` is one higher, and a critical `audit_event` `period.close` exists.
 
-**Rules:** BR-PER-002, BR-PER-005, BR-POS-007, BR-AUD-002, BR-APR-005
+**Rules:** BR-PER-002, BR-PER-005, BR-POS-007, BR-AUD-002, BR-APR-005, BR-PER-006, BR-PER-007, BR-PER-009, BR-PER-010
 
 **Prototype:** `cerrarPeriodo` L2337-2342 (no confirmation, no checks, logs `PERIODO_CERRADO` as CRITICO), button in `ledgerPeriods` L2913. Deliberate differences: the web asks first (a destructive action, `destructive-actions.md`); the action needs the permission in the API and is guarded by the version; the approval plan of BR-APR-001 is not enforced yet (conflict #8).
 
@@ -406,6 +406,23 @@ Since slice 13a each item also carries `"closedWithPending": false, "forced": fa
 |---|---|---|
 | 1 | User | Chooses "Cancelar" in the question. Nothing is sent |
 
+**A3: The system closes a month by force** (slice 13b; BR-PER-007, BR-PER-009, BR-PER-006) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The nightly pass ("The nightly pass" below), for each company, after opening the started months, reads its `OPEN` months that may be due, oldest first: a month whose `reopen_until` has passed (wherever it is: the reopening's limit wins), else a December two or more back once today is after the company's December date of the next year (`period_setting`, default 31 March, a-60; 29 February read as the 28th in a common year), else any month two or more back. The previous and the current month are never closed by it unless reopened and past their limit |
+| 2 | System | Each month in its own transaction: locks the row `FOR NO KEY UPDATE` as Step 4 does (a posting in flight commits first; a person's close of the same month waits, and the second to come finds it `CLOSED`), reads its state and due-ness again under the lock, and asks every `ledger.api.PeriodCloseChecks` with `lock = true`. It waits for no check: the month is `CLOSED` with `closed_by` null, `forced` true, `closed_with_pending` true when a blocking check fails, and `pending_snapshot` the failing checks as they counted (each `code`, `severity`, `holder`, `count`, `readCode`; `[]` when none failed); `reopen_until` and `reopen_request_id` are cleared and the version rises. The times are the application's clock |
+| 3 | System | Inserts the `audit_event` `period.close` as the system actor, `CRITICAL`, with `after` the status, the year, the month, `forced` true, `reason` (`TWO_BACK`, `REOPEN_EXPIRED` or `DECEMBER_LIMIT`), `closedWithPending` and `pending` (the snapshot) |
+| 4 | System | A month that fails (a deadlock with a document's lock, a database error) is logged and its transaction rolls back; the other months and the opening stay done, and the next pass tries it again. What the month left waiting is finished later in the current month: a sale's certification or cancellation (BR-JRN-019; a cancellation already asked, ADR-0023 amendment 2, Proposed), a cash close's review and a supplier invoice's authorisation (BR-JRN-018) |
+
+**A4: The warnings to close the previous month** (slice 13b; BR-PER-010) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | At 08:00 America/Guatemala, for each company: on the 20th (`DAY_20`) and on the month's last day (`LAST_DAY`), while the previous month is `OPEN` (UC-REP-004's `PERIOD_CLOSE_DUE` condition) |
+| 2 | System | Inserts the row of `period_close_warning` for the month and the kind with `ON CONFLICT DO NOTHING`; only when it inserted, queues one email (ADR-0014, templates `ledger/period-close-due` and `ledger/period-close-last-day`) to every active user who accepted their invitation and whose profile grants `period.close` (`auth.api.UserGrants.holders`), naming the company (`tenant.name`), the month and the day the system will close it (A3: the 1st two months on, December after its date, or a reopened month's limit) |
+| 3 | System | Any other day nothing is sent, and a day missed (the application down from 08:00 to the day's end) is not sent later; started on the day at 08:00 or later, the start-up run sends it |
+
 #### API Endpoint
 
 `POST /api/v1/periods/{id}/close`: synchronous; since 13a an optional body `{ "confirmWarnings": true }`. **`If-Match` required.** `Idempotency-Key` not used (the version makes a repeat harmless: the second attempt gets `412` or `409`).
@@ -439,6 +456,15 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 | TC-PER-003-16 | The checks run under the row's lock (slice 13a) | A test implementation that records how it was called | `POST` close | `200` | It was called with `lock = true` and the period's year and month | api |
 | TC-PER-003-17 | The close dialog shows the checks (slice 13a) | An open month with a failing check | Click "Cerrar período" | The dialog lists the failing check and the close is refused with its message | | e2e |
 | TC-PER-003-12 | Tenant isolation | Period of tenant A | `POST` as a user of B with `period.close` | `404 RESOURCE_NOT_FOUND` | A's period unchanged | api |
+| TC-PER-003-18 | The months two back close by force, once (A3, slice 13b) | 2026 open; the pass of 01/12/2026 for the company | `PeriodJob.runFor` twice, and the next night | January to October `CLOSED`, November and December `OPEN`; then nothing | `forced` true, `closed_with_pending` false, `pending_snapshot` `[]`, `closed_by` null; ten `period.close` events of the system, `CRITICAL`, reason `TWO_BACK` | api |
+| TC-PER-003-19 | A failing check closes it with what was pending (A3) | A weekly balance check with 3 differences | The pass of 01/12 | October `CLOSED` | `closed_with_pending` true; the snapshot holds `JRN_BALANCE_DIFFERENCES`, `BLOCKING`, count 3, `report.read`; the event names it; the list (UC-PER-001) shows `forced` and `closedWithPending` | api |
+| TC-PER-003-20 | A reopened month stays open until its limit (A3, BR-PER-009) | March closed by the pass, reopened on 08/12 at 10:00 | Passes on 09/12, at 15/12 00:00 less a second, at 15/12 00:00 | Open, open, then `CLOSED` | `forced` true, `reopen_until` null; reason `REOPEN_EXPIRED` | api |
+| TC-PER-003-21 | December waits for its date (A3, a-60) | 2026 and 2027 open; another company whose date is 29 February | Passes on 01/03/2027, 31/03/2027, 01/04/2027; the other's on 28/02 and 01/03/2027 | January 2027 closes on 01/03, December 2026 on 01/04; the other's December on 01/03 | Reason `DECEMBER_LIMIT` | api |
+| TC-PER-003-22 | A person's close, a posting and the pass at once (A3, A1) | 01/12; October open | The close (`If-Match: "1"`), a posting dated 15/10 and the pass, together, four times | The close `200`, `409` or `412`; the posting `201` or `409`; never a `500` | October `CLOSED` with one `period.close` event; `forced` exactly when the person's close did not win | api |
+| TC-PER-003-23 | The database keeps the reopening's limit and the forced marks (A3) | Months closed by the pass; March reopened | As the application role: write a closed month; set `forced` on an open one; a person's close with a snapshot; a forced close naming a person or without a snapshot; insert a closed or a reopened period; move `reopen_until` | Each refused | The guards' messages | api |
+| TC-PER-003-24 | The pass at start-up catches a missed night up (A3) | No pass on 01/12; the application ready on 03/12 | The ready event's listener, enabled, over the company | January to October `CLOSED` | The listener is wired to `ApplicationReadyEvent`; it runs under the pass's advisory lock | api |
+| TC-PER-003-25 | The warnings on the 20th and the last day, once each (A4) | November open; two holders of `period.close`, a reader | The job on 19, 20 (twice), 21 and 31/12; a company whose November is closed; one whose November was reopened on 18/12 | Emails on 20/12 and 31/12 only, to the two holders, once each; none for the closed one | The subject names the company and "noviembre de 2026", the text the day 01/01/2027 (the reopened one's 25/12/2026, its limit); two rows of `period_close_warning` with 2 recipients | api |
+| TC-PER-003-26 | What a forced close left waiting finishes in the current month (A3) | On 20/10: a sale whose cancellation the certifier has not confirmed, a sale waiting for its certification, a cash close in review | The pass of 01/12; the certifier cancels one and rejects the other; the review confirmed | October `CLOSED` with `SAL_SALES_FEL_WAITING` and `POS_CLOSES_IN_REVIEW` pending | Both sales' entries keep 20/10 and are reversed on 01/12; the close's entry posts on 01/12 with its document date 20/10 | api |
 
 ### UC-PER-004: Request the reopening of a period
 
@@ -652,7 +678,7 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Slice 13b's forced close (UC-PER-007) closes the month on the 8th day. Until 13b merges the month stays open past `reopenUntil` (ADR-0023, [design]) |
+| 1 | System | The first nightly pass from `reopenUntil` on closes the month by force (UC-PER-003 A3, slice 13b; TC-PER-003-20) |
 
 #### API Endpoint
 
@@ -886,7 +912,7 @@ A `FUTURE` or `CLOSED` month answers its checks as they stand now, whatever its 
 |---|---|---|---|---|---|---|
 | 1 | `SAL_SALES_FEL_WAITING` | BLOCKING | `SALE` | `sales` (`SalePeriodChecks`) | the sales dated in the month `PENDIENTE` or `ANULACION_PENDIENTE` (BR-PER-005) | `sale.read` |
 | 1 | `POS_CLOSES_IN_REVIEW` | BLOCKING | `CASH_SESSION` | `sales` (`CashSessionPeriodChecks`) | the cash sessions `EN_REVISION` closed in the month (BR-POS-007) | `cash.read` |
-| 2 | `TRE_RECONCILIATIONS_OPEN` | BLOCKING | `BANK_ACCOUNT` | `treasury` (`ReconciliationPeriodChecks`) | the bank accounts with book items of the month on their ledger account (`account_book_lines`) or a statement of the month not `DESCARTADO`, and no `CERRADO` statement of the month (Decision 5) | `bank.read` |
+| 2 | `TRE_RECONCILIATIONS_OPEN` | BLOCKING | `BANK_ACCOUNT` | `treasury` (`ReconciliationPeriodChecks`) | the bank accounts with book items of the month on their ledger account (`account_book_lines`) or a statement of the month not `DESCARTADO`, and no `CERRADO` statement of the month (Decision 5); a month the bank shows nothing in passes with an empty statement closed at the previous balance (UC-TRE-009 A5, slice 13b) | `bank.read` |
 | 3 | `POS_SESSIONS_OPEN` | BLOCKING | `CASH_SESSION` | `sales` (`CashSessionPeriodChecks`) | the cash sessions opened in the month still `ABIERTA` | `cash.read` |
 | 4 | `JRN_BALANCE_DIFFERENCES` | BLOCKING | `BALANCE_CHECK` | `ledger` (`BalanceCheckPeriodChecks`) | the differences of the last completed run (`OK` or `DIFFERENCES`) of the weekly check; 0 when none ever completed. A `FAILED` run leaves the last completed one in force. A difference blocks every month until a later run finds none (Claude's choice, recorded) | `report.read` |
 | 5 | `PUR_INVOICES_WAITING` | BLOCKING | `SUPPLIER_INVOICE` | `purchasing` (`WaitingInvoices`) | the supplier invoices dated in the month `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA` (BR-PAY-021) | `supplier_invoice.read` |
@@ -907,9 +933,16 @@ For the tracks that add a check after 13a (19's depreciation, check 6; 14e's dep
 6. **Tests.** The owner module adds its line to TC-PER-006-03 (`GET /api/v1/periods/{id}/checks` with its failing document: the line `passed` false with its count) and a close refused with `PER_DOCUMENTS_PENDING` whose `params.check` is its code (as `SupplierInvoiceWaitingApiTest`, TC-PAY-003-42).
 7. **Rows and texts.** Its row in the table above (code, severity, holder, owner, counts, read code), BR-PER-008's Enforced-by line, and on the web the code's name (`ledger.periods.checks.code.<CODE>`), its link (`checkLink` in `web/projects/areas/ledger/src/periods/period-checks.ts`) and its entry in `KNOWN_CHECKS`; until then an unknown code shows as itself.
 
-## The nightly opening (BR-PER-006, slice 13a)
+## The nightly pass (BR-PER-006, slice 13a; BR-PER-007, slice 13b)
 
-`ledger.per.PeriodOpening`, a scheduled job at 00:30 America/Guatemala (the 13 list's Decision 4), one pass at a time across instances (a PostgreSQL advisory lock, as `BalanceCheck`): for every company with users, in its own transaction (`TenantTransaction`), the `FUTURE` periods whose first day is on or before today become `OPEN` by a conditional update, each with the audit event `period.open` (`CRITICAL`, the system actor). Idempotent: a second run, or a posting that opened the month first (UC-JRN-001 A-open), finds nothing to open. Slice 13b adds the forced close to the same pass.
+`ledger.per.PeriodOpening`, a scheduled job at 00:30 America/Guatemala (the 13 list's Decision 4), one pass at a time across instances (a PostgreSQL advisory lock, as `BalanceCheck`), for every company with users (`ledger.api.PeriodJob.runFor`, one company's pass):
+
+1. **The opening** (13a), in one transaction (`TenantTransaction`): the `FUTURE` periods whose first day is on or before today become `OPEN` by a conditional update, each with the audit event `period.open` (`CRITICAL`, the system actor). Idempotent: a second run, or a posting that opened the month first (UC-JRN-001 A-open), finds nothing to open.
+2. **The forced close** (13b, UC-PER-003 A3): each due month in its own transaction, oldest first. A company or a month that fails is logged and the others go on.
+
+**The catch-up** (13b): the same pass runs once when the application is ready (`ApplicationReadyEvent`), so a night the application was down is done at its next start; between starts, the first posting or period check into a started month opens it (13a). The warnings (UC-PER-003 A4, `PeriodWarnings`) run at 08:00, and once at start-up when it is 08:00 or later. Both schedules and both start-up runs are off with `bba.periods.jobs.enabled: false`, which the tests set (`application-test.yml`): they run one company's pass by hand, since a pass over the shared database would close the other tests' months. A failure at start-up is logged and never stops the application. On a local, e2e or demo stack (profile `dev`) the first start after 13b closes the seeded months two or more back, as production would.
+
+**The depreciation and the forced close** (noted, not locked; the advisor's call, 13b stage 3): a depreciation run holds its month's row shared while it posts, so the forced close waits for it and counts it, as a person's close does. An asset whose first month is an earlier open month may start waiting for the closing month while the pass runs, uncounted in the snapshot; its quota for that month is then lost as for any closed month (the 19 list's decision 7). Since 13b the depreciation's waiting months (`DepreciationQueue.waitingMonths`) also count a `FUTURE` month the calendar has reached (TC-AST-008-05).
 
 ---
 
@@ -919,7 +952,7 @@ For the tracks that add a check after 13a (19's depreciation, check 6; 14e's dep
 |---|---|
 | UC-PER-001 | Implemented (backend and web); slice 13a's states: backend (stage 2) and web (stage 3) implemented |
 | UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend (stage 2) and web (stage 3) implemented |
-| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented |
+| UC-PER-003 | Implemented (backend and web); A3 and A4 (the system's forced close and the warnings, slice 13b stage 3): backend implemented 2026-12-08 (`PeriodForcedClose`, `PeriodOpening` as `ledger.api.PeriodJob`, `PeriodWarnings`; `V20261209100200__per_forced_close`), the web's marks with stage 4; E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented |
 | UC-PER-004 | Revised with slice 13a (a request): backend (stage 2) and web (stage 3) implemented |
 | UC-PER-005 | Implemented (backend and web, slice 13a stages 2 and 3) |
 | UC-PER-006 | Implemented (backend and web, slice 13a stages 2 and 3) |
@@ -964,4 +997,4 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `period.close` | UC-PER-003 | `ADMIN`, `FIN_GER` |
 | `period.reopen` | UC-PER-004, UC-PER-005, UC-PER-009 (another holder than the requester) | `ADMIN`, `FIN_GER` |
 
-Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close`, `period.reopen` (since 13a written by the approval, UC-PER-005), and since slice 13a `period.open` (the system's opening of a `FUTURE` month, CRITICAL), `period.reopen_request` (CRITICAL) and `period.reopen_reject` (WARNING).
+Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close` (since slice 13b also the system's forced close, A3), `period.reopen` (since 13a written by the approval, UC-PER-005), and since slice 13a `period.open` (the system's opening of a `FUTURE` month, CRITICAL), `period.reopen_request` (CRITICAL) and `period.reopen_reject` (WARNING).

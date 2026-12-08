@@ -55,7 +55,7 @@
 | Statement | A month is `FUTURE` ("Por abrir") until the calendar reaches it, by the business date of America/Guatemala (a company setting later); nothing posts into a `FUTURE` month. It opens on its own once the month starts: by the nightly job, or by the first posting or period check that needs it, under the period's row. At most the previous and the current month are open; the exceptions are a reopening (BR-PER-009) and December, which stays open until a company parameter's date (provisional a-60: default 31 March of the next year). |
 | Source | The user's R1 (2026-12-02, review 4i); the 13 list approved 2026-12-07 with its Decision 2 (no posting into a future month); ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
-| Enforced by | UC-PER-001 (the state `FUTURE`), UC-PER-002 (the months after the current one created `FUTURE`), UC-JRN-001 E22 (`JRN_PERIOD_FUTURE`) and A-open (every posting through `ledger.api.Postings` opens a month that has started), the nightly opening (`UseCase-PER.md`, "The nightly opening"), slice 13a; at most two open months: the forced close, slice 13b |
+| Enforced by | UC-PER-001 (the state `FUTURE`), UC-PER-002 (the months after the current one created `FUTURE`), UC-JRN-001 E22 (`JRN_PERIOD_FUTURE`) and A-open (every posting through `ledger.api.Postings` opens a month that has started), the nightly opening (`UseCase-PER.md`, "The nightly pass"), slice 13a; at most two open months and December's date: the forced close, UC-PER-003 A3, slice 13b stage 3 (TC-PER-003-18, TC-PER-003-21; the pass at start-up, TC-PER-003-24) |
 | Related / Conflicts | BR-PER-004, BR-PER-007, BR-PER-009, BR-JRN-004 |
 | Last reviewed | 2026-12-08 |
 
@@ -65,7 +65,7 @@
 | Statement | When a new month starts, the system closes any month two back that is still open, a reopened month past its limit (BR-PER-009) and December past its parameter's date (BR-PER-006). It never waits for a check or a holder: it marks the month `closed_with_pending` when any blocking check of BR-PER-008 fails and keeps what each counted; what resolves later posts in the current month (BR-JRN-018, BR-JRN-019). It is done by the system actor and logged as CRITICAL. |
 | Source | The user's R1 (2026-12-02) and c-71 a (2026-12-07); the 13 list; ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
-| Enforced by | none yet (the forced close, slice 13b) |
+| Enforced by | UC-PER-003 A3, slice 13b stage 3 (2026-12-08): `ledger.per.PeriodForcedClose` in the nightly pass (`PeriodOpening`, `ledger.api.PeriodJob`), TC-PER-003-18..24; the database: `accounting_period_guard` and `accounting_period_insert_guard` (`V20261209100200__per_forced_close`: a forced close names no person and keeps its snapshot, its marks change only with a close or a reopening, a closed month is not rewritten; TC-PER-003-23); what resolves later in the current month, TC-PER-003-26 (a cancellation already asked: ADR-0023 amendment 2, Proposed) |
 | Related / Conflicts | BR-PER-002 (Confirmed: a person's close, unchanged; the forced close is a separate system path R1 decided, recorded as the 13 list's conflict 2), BR-PER-005, BR-PER-008, BR-SAL-013, BR-POS-007 |
 | Last reviewed | 2026-12-08 |
 
@@ -85,7 +85,7 @@
 | Statement | A holder of `period.reopen` requests the reopening of any closed month with a reason (1 to 500 characters); another holder approves or rejects it, never the requester (one step). A month has at most one pending request. Approved, the month is open until the end of the 7th day counting the day of the approval (America/Guatemala), unless a person closes it before; past that it is closed by force (BR-PER-007). |
 | Source | The user's c-21 b and c-74 b (2026-12-07); the 13 list's Decision 1 (one step by another holder, approved 2026-12-07, BR-APR-001 revised); ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
-| Enforced by | UC-PER-004, UC-PER-005, UC-PER-009, slice 13a; the forced close past the limit, slice 13b |
+| Enforced by | UC-PER-004, UC-PER-005, UC-PER-009, slice 13a; the forced close past the limit, UC-PER-003 A3, slice 13b stage 3 (TC-PER-003-20); the database since 13b: the limit set only by the approval and cleared only by a close (`accounting_period_guard`, TC-PER-003-23) |
 | Related / Conflicts | BR-PER-003, BR-APR-001, BR-APR-002, BR-AUD-002 |
 | Last reviewed | 2026-12-08 |
 
@@ -95,6 +95,6 @@
 | Statement | From the 20th of a month while the previous month is still open, "Por atender" shows a line to every holder of `period.close`; an email reaches them on the 20th and on the last day of the month. |
 | Source | The user's c-73 b (2026-12-07); the 13 list; ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
-| Enforced by | UC-REP-004 (the line `PERIOD_CLOSE_DUE`), slice 13a; the emails, slice 13b |
+| Enforced by | UC-REP-004 (the line `PERIOD_CLOSE_DUE`), slice 13a; the emails, UC-PER-003 A4, slice 13b stage 3 (`ledger.per.PeriodWarnings`, once per company, month and day through `period_close_warning`; TC-PER-003-25) |
 | Related / Conflicts | BR-PER-006, BR-REP-009 |
 | Last reviewed | 2026-12-08 |

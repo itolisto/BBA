@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional
  * BR-PER-008 check 2, `TRE_RECONCILIATIONS_OPEN` (slice 13a, the 13 list's Decision 5): the bank accounts that had book items in the
  * month on their ledger account (`account_book_lines`, the ledger's one way to read them) or have a live statement of the month,
  * and whose statement of the month is not `CERRADO`. An account with no statement loaded blocks while it had book items: the
- * treasurer loads the statement, or closes one with no lines. A reconciliation's close takes no period lock, so with `lock` too it is
+ * treasurer loads the statement, or, for a month the bank shows no movement in, types one with no lines and closes it at the previous
+ * balance (UC-TRE-009 A5, slice 13b). A reconciliation's close takes no period lock, so with `lock` too it is
  * read as committed (UseCase-PER.md, "The close checks"). A company has a handful of bank accounts: one statement, through
  * `bank_statement_month_uq` and the journal lines' account index.
  */

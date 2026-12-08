@@ -5,7 +5,7 @@ import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
 import java.util.UUID
 
-/** Periods and accounts for the ledger tests, written as the owner role (the application cannot insert either). */
+/** Periods and accounts for the ledger tests, written as the owner role (the guards exempt it; the application inserts only open or future periods, UC-PER-002). */
 object LedgerFixtures {
     /** The V41 chart in [tenantId]; the id of each account by its code. */
     fun chart(tenantId: UUID): Map<String, UUID> = ChartFixture.load(tenantId)

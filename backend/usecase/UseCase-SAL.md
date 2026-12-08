@@ -1343,7 +1343,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The period of the sale's date is closed (`Postings.checkVoid`). Answers `409` with `year` and `month`; nothing changes, the certifier is not asked. Since slice 13b the month checked is that of the sale's entries (a sale posted late is in the month it posted, BR-JRN-018), and it stays strict for a sale (`Postings.checkVoid` with `keepDate`): a sale after its closed month is undone only by a credit note (BR-JRN-019, a-12; TC-JRN-004-38, TC-TRE-013-18). Only a cancellation already pending when a forced close shuts its month is reversed today (BR-SAL-013, ADR-0023). |
+| 1 | System | The period of the sale's date is closed (`Postings.checkVoid`). Answers `409` with `year` and `month`; nothing changes, the certifier is not asked. Since slice 13b the month checked is that of the sale's entries (a sale posted late is in the month it posted, BR-JRN-018), and it stays strict for a sale (`Postings.checkVoid` with `keepDate`): a sale after its closed month is undone only by a credit note (BR-JRN-019, a-12; TC-JRN-004-38, TC-TRE-013-18). Only a cancellation already pending when a forced close shuts its month is reversed today, when the certifier confirms it (BR-SAL-013; ADR-0023 amendment 2, Proposed; TC-PER-003-26). |
 | 2 | Web | Says the period is closed |
 
 **E8: No reason** (at Step 3) [api] `VALIDATION_FAILED`

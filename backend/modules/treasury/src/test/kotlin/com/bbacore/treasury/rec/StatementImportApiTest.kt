@@ -172,7 +172,8 @@ class StatementImportApiTest : ReconciliationTestBase() {
             errors("""{"year":2026,"month":11,"source":"MANUAL","lines":[{"date":"2026-11-01","amount":12.5}]}"""),
         )
         assertEquals(listOf("lines" to "OUT_OF_RANGE"), errors(c.importBody(11, List(3001) { L("2026-11-01", 1) })))
-        assertEquals(listOf("lines" to "OUT_OF_RANGE"), errors(c.importBody(11, emptyList())))
+        // A file has lines; a month typed with none is a statement with no movement (A5, TC-TRE-009-14).
+        assertEquals(listOf("lines" to "OUT_OF_RANGE"), errors(c.importBody(11, emptyList(), csv = true)))
         assertEquals(
             listOf("lines[0].description" to "TOO_LONG"),
             errors(c.importBody(11, listOf(L("2026-11-01", 1, description = "x".repeat(201))))),

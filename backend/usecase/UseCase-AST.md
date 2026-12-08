@@ -979,7 +979,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 **Goal:** The accountant sees what has been generated and which months still wait.
 
-**Description:** The company's runs, newest month first (then the newest run), offset-paged without a total, each as UC-AST-007 answers it; filters `year` and `status` (repeatable). With them, `waiting`: each open month up to the current one that has assets waiting, oldest first, with how many (`DepreciationQueue.waitingMonths`, the same query the close check of stage 5 will ask, BR-AST-010). A closed month is never listed: its quota is lost (UC-AST-007).
+**Description:** The company's runs, newest month first (then the newest run), offset-paged without a total, each as UC-AST-007 answers it; filters `year` and `status` (repeatable). With them, `waiting`: each open month up to the current one that has assets waiting, oldest first, with how many (`DepreciationQueue.waitingMonths`, the same query the close check of stage 5 will ask, BR-AST-010). A closed month is never listed: its quota is lost (UC-AST-007). Since slice 13b a month the calendar has reached counts as open while its period still says `FUTURE` (it opens at its first posting or check, or at night, BR-PER-006), here and in UC-AST-007 E4 (TC-AST-008-05).
 
 | Field | Value |
 |---|---|
@@ -1046,6 +1046,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | TC-AST-008-01 | Runs and the months waiting | An asset starting April and one starting June; today 2026-06-15 | List; generate April, May and June; list; `sort=month`; `year=2025`; `status=ANULADA`; `sort=total`; `status=X`; `year=x` | `waiting` April (1), May (1), June (2), no items; then the runs June, May, April and no month waiting; April first; none; none; `400` each | | api |
 | TC-AST-008-02 | Default order in a tie, and tenant isolation | Two runs of June (a complement) | List; `sort=month`; list as another company | The newer run first; the older first; no items | Also TC-AST-009-03 | api |
 | TC-AST-008-03 | The screen | The seeded assets waiting | Open "Depreciación"; "Estado" Anulada | "Meses por depreciar" as the API's `waiting`, the oldest first with its count and "Generar"; `?estado=ANULADA` in the URL | | e2e |
+| TC-AST-008-05 | A started month whose period still says `FUTURE` (slice 13b) | Today 2026-06-15; May and June `FUTURE`; an asset starting May | `GET` the runs; generate June; generate May; `GET` | `waiting` May and June; `409 AST_EARLIER_MONTH_WAITING` with May; `201`; `waiting` June | May `OPEN` after its run | api |
 | TC-AST-008-04 | The month's close waits for its depreciation (BR-AST-010, stage 5) | An asset starting April, one fully depreciated; today 2026-06-15 | Close March; close April; UC-PER-006 for April with and without `fixed_asset.read`; generate April; close April | `200`; `409 PER_DOCUMENTS_PENDING`; the line; `201`; `200` | `params.check` `AST_DEPRECIATION_MISSING`, `params.holder` `ASSET`, `params.count` 1; the line `passed` false, `count` 1 with `fixed_asset.read`, null without; April `CLOSED` at last | api |
 
 ### UC-AST-009: Void a depreciation run

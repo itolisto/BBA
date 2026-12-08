@@ -68,6 +68,11 @@ bba:
     web-base-url: ${BBA_WEB_BASE_URL:}
     sender:
       enabled: true
+  periods:
+    # The ledger's nightly pass over the periods (00:30 America/Guatemala: the opening and the forced close, UC-PER-003 A3), run also
+    # once at start-up, and the warnings to close the previous month (08:00, UC-PER-003 A4).
+    jobs:
+      enabled: true
   storage:
     # The file store (ADR-0019). No default bucket: the application does not start without one. Production: the bucket of the
     # deployment, in its region, reached with the default AWS credentials chain (no endpoint, no keys).

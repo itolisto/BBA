@@ -4,7 +4,6 @@ import com.bbacore.ledger.LedgerFixtures
 import com.bbacore.ledger.per.PeriodOpening
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -92,14 +91,15 @@ class PeriodOpeningApiTest : JournalApiTest() {
         val w = World("journal.read")
         w.december()
 
-        opening.run()
+        // The pass of this company only: since slice 13b it also closes months by force, so a pass over every company would close
+        // the other tests' (the pass over all of them, with its lock, is TC-PER-003-24's, on a directory of one company).
+        assertEquals(0, opening.runFor(w.tenant).opened)
         assertEquals("FUTURE", w.period(12)["status"], "not before its first day")
 
         clock.setTo(Instant.parse("2026-12-01T06:30:00Z"))
-        val opened = checkNotNull(opening.run())
-        assertEquals(1, opened[w.tenant])
+        assertEquals(1, opening.runFor(w.tenant).opened)
         assertEquals("OPEN", w.period(12)["status"])
-        assertTrue(checkNotNull(opening.run())[w.tenant] == null, "a second run finds nothing")
+        assertEquals(0, opening.runFor(w.tenant).opened, "a second run finds nothing")
         assertEquals(1, auditEvents(w.tenant, "period.open").size)
     }
 }

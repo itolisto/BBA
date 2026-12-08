@@ -464,8 +464,10 @@ internal class StatementController(
         val skip = optionalBoolean(body?.get(SKIP_DUPLICATES), SKIP_DUPLICATES, extra) ?: false
         val raw = body?.get(LINES)
         val lines = mutableListOf<ImportLine>()
-        if (raw != null && raw.isArray && (raw.size() == 0 || raw.size() > MAX_LINES)) {
-            extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+        // A5 (slice 13b, BR-TRE-009 as revised): a month the bank shows no movement in is typed with no lines; a file has some.
+        val minLines = if (source == StatementSource.MANUAL) 0 else 1
+        if (raw != null && raw.isArray && (raw.size() < minLines || raw.size() > MAX_LINES)) {
+            extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to minLines, "max" to MAX_LINES))
         } else {
             val items = fields.objects(LINES, MAX_LINES, DATE, DESCRIPTION, REFERENCE, AMOUNT, BALANCE)
             items?.forEachIndexed { index, item ->

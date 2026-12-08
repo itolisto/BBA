@@ -1,5 +1,6 @@
 package com.bbacore.auth
 
+import com.bbacore.auth.api.GrantHolder
 import com.bbacore.auth.api.UserGrants
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -29,4 +30,16 @@ internal class AuthUserGrants(
             .param("user", userId)
             .query(Boolean::class.java)
             .single()
+
+    /** The company's users (a handful), each probed in `profile_permission`'s primary key. */
+    override fun holders(permission: String): List<GrantHolder> =
+        jdbc
+            .sql(
+                "SELECT u.id, u.name, u.email FROM app_user u JOIN profile_permission p ON p.tenant_id = u.tenant_id " +
+                    "AND p.profile_id = u.profile_id AND p.permission = :permission " +
+                    "WHERE u.tenant_id = :tenant AND u.active AND u.accepted_at IS NOT NULL ORDER BY u.name, u.id",
+            ).param("permission", permission)
+            .param("tenant", TenantContext.require())
+            .query { rs, _ -> GrantHolder(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getString("email")) }
+            .list()
 }
