@@ -5470,6 +5470,24 @@
         "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
         "type" : "object"
       },
+      "ImportCounts" : {
+        "properties" : {
+          "exists" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "new" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "refused" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "exists", "new", "refused" ],
+        "type" : "object"
+      },
       "ImportDteBatchRequest" : {
         "properties" : {
           "fileName" : {
@@ -5530,6 +5548,73 @@
         "required" : [ "amount", "date" ],
         "type" : "object"
       },
+      "ImportNode" : {
+        "description" : "A family or subfamily the chunk creates",
+        "properties" : {
+          "id" : {
+            "description" : "Null in a check (UC-INV-035): nothing is written",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "level" : {
+            "description" : "2 family, 3 subfamily",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "level", "name", "path" ],
+        "type" : "object"
+      },
+      "ImportProblem" : {
+        "description" : "Why a row would be refused (UC-INV-035)",
+        "properties" : {
+          "code" : {
+            "description" : "`INV_IMPORT_CLASS_UNKNOWN`, `INV_IMPORT_NODE_NAME_MISMATCH`, `INV_IMPORT_BARCODE_TAKEN` or `REFERENCE_INACTIVE`",
+            "type" : "string"
+          },
+          "field" : {
+            "description" : "The row's field: `classCode`, `familyCode`, `familyName`, `subfamilyCode`, `subfamilyName`, `barcode`",
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "description" : "`path` for a node named otherwise, `product` for a taken barcode",
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "field", "params" ],
+        "type" : "object"
+      },
+      "ImportRowResult" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "outcome" : {
+            "enum" : [ "NEW", "EXISTS", "REFUSED" ],
+            "type" : "string"
+          },
+          "problems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportProblem"
+            },
+            "type" : "array"
+          },
+          "row" : {
+            "description" : "1-based in the chunk",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "outcome", "problems", "row" ],
+        "type" : "object"
+      },
       "ImportStatementRequest" : {
         "description" : "The body of UC-TRE-009",
         "properties" : {
@@ -5580,6 +5665,23 @@
           }
         },
         "required" : [ "lines", "month", "source", "year" ],
+        "type" : "object"
+      },
+      "ImportedProduct" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "row" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "id", "row" ],
         "type" : "object"
       },
       "IncomeComparative" : {
@@ -9253,6 +9355,126 @@
         "required" : [ "code", "id", "kind", "name", "unit" ],
         "type" : "object"
       },
+      "ProductImportCheckResponse" : {
+        "description" : "UC-INV-035: what the chunk would do; nothing is written",
+        "properties" : {
+          "counts" : {
+            "$ref" : "#/components/schemas/ImportCounts"
+          },
+          "newNodes" : {
+            "description" : "Each node once, families first, by path",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportNode"
+            },
+            "type" : "array"
+          },
+          "rows" : {
+            "description" : "In request order",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportRowResult"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "counts", "newNodes", "rows" ],
+        "type" : "object"
+      },
+      "ProductImportRequest" : {
+        "description" : "The body of UC-INV-035 and UC-INV-036: 1 to 499 rows of the item master",
+        "properties" : {
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProductImportRowRequest"
+            },
+            "maxLength" : 499,
+            "minLength" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "rows" ],
+        "type" : "object"
+      },
+      "ProductImportResponse" : {
+        "description" : "UC-INV-036: what the chunk did",
+        "properties" : {
+          "created" : {
+            "description" : "In row order",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportedProduct"
+            },
+            "type" : "array"
+          },
+          "newNodes" : {
+            "description" : "Families first, by path",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportNode"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "description" : "The rows whose code already existed, never changed",
+            "items" : {
+              "$ref" : "#/components/schemas/SkippedRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "created", "newNodes", "skipped" ],
+        "type" : "object"
+      },
+      "ProductImportRowRequest" : {
+        "description" : "A good of the item master; the price, the cost, the stock, the kind and the load status are never sent",
+        "properties" : {
+          "barcode" : {
+            "maxLength" : 50,
+            "pattern" : "^[0-9A-Za-z-]+$",
+            "type" : [ "string", "null" ]
+          },
+          "classCode" : {
+            "description" : "An existing class",
+            "pattern" : "^[A-Z0-9]{1,6}$",
+            "type" : "string"
+          },
+          "code" : {
+            "description" : "The product's code, kept (BR-INV-018 generates none)",
+            "maxLength" : 30,
+            "pattern" : "^[A-Z0-9][A-Z0-9._-]*$",
+            "type" : "string"
+          },
+          "familyCode" : {
+            "pattern" : "^[A-Z0-9]{1,6}$",
+            "type" : "string"
+          },
+          "familyName" : {
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "reviewNote" : {
+            "description" : "The file's reason to look at the row (\"REVISAR\")",
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
+          },
+          "subfamilyCode" : {
+            "pattern" : "^[A-Z0-9]{1,6}$",
+            "type" : "string"
+          },
+          "subfamilyName" : {
+            "maxLength" : 100,
+            "type" : "string"
+          },
+          "unit" : {
+            "description" : "Required",
+            "maxLength" : 20,
+            "type" : "string"
+          }
+        },
+        "required" : [ "classCode", "code", "familyCode", "familyName", "name", "subfamilyCode", "subfamilyName", "unit" ],
+        "type" : "object"
+      },
       "ProductPhoto" : {
         "description" : "A product's photo (BR-INV-019, slice 12a-3): presigned links that stop working at `expiresAt` (ADR-0019)",
         "properties" : {
@@ -9402,6 +9624,11 @@
           "purchasePresentation" : {
             "description" : "Default `UNIDAD` on a create; only `UNIDAD` for a service (BR-INV-016)",
             "enum" : [ "UNIDAD", "DOCENA", "CAJA", "PAQUETE" ],
+            "type" : [ "string", "null" ]
+          },
+          "reviewNote" : {
+            "description" : "Change only (UC-INV-005 A6, slice 12g): the import's review note rewritten, or cleared with `null` (BR-INV-033)",
+            "maxLength" : 500,
             "type" : [ "string", "null" ]
           },
           "salesAccountId" : {
@@ -9583,6 +9810,10 @@
             "description" : "Thousandths, every branch; null for a service",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "reviewNote" : {
+            "description" : "Why the item import asks to look at it (BR-INV-033, slice 12g); null when none",
+            "type" : [ "string", "null" ]
           },
           "salesAccount" : {
             "oneOf" : [ {
@@ -12909,6 +13140,19 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "SkippedRow" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "row" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "row" ],
         "type" : "object"
       },
       "StatementBankAccountRef" : {
@@ -20468,6 +20712,73 @@
           }
         },
         "summary" : "UC-INV-028: Change the associate rate",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/product-imports" : {
+      "post" : {
+        "operationId" : "importProducts",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductImportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductImportResponse"
+                }
+              }
+            },
+            "description" : "What the chunk created and skipped"
+          }
+        },
+        "summary" : "UC-INV-036: Import a chunk of the item master",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/product-imports/check" : {
+      "post" : {
+        "operationId" : "checkProductImport",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductImportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProductImportCheckResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-035: Check a chunk of the item import",
         "tags" : [ "INV" ]
       }
     },

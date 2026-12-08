@@ -118,6 +118,7 @@
       },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
+      "product_import.chunk": "Artículos importados",
       "receipt": {
         "record": "Cobro registrado y contabilizado",
         "void": "Cobro anulado",
@@ -238,6 +239,7 @@
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
       "product": "Artículo",
+      "product_import": "Importación de artículos",
       "project": "Proyecto",
       "purchase_order": "Orden de compra",
       "receipt": "Cobro",

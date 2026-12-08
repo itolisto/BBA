@@ -81,6 +81,8 @@ internal class ProductValues(
     val purchasable: Boolean? = null,
     val sellable: Boolean? = null,
     val consumable: Boolean? = null,
+    /** BR-INV-033 (slice 12g): a change may rewrite or clear the import's review note (UC-INV-005 A6); null leaves it. */
+    val reviewNote: Patch<String>? = null,
 ) {
     /** True when the body names (a create) or sends (a change) an account or the business line: `item_account.update`. */
     val namesAccounts: Boolean get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null }
@@ -137,6 +139,7 @@ internal class ProductService(
         val consumable: Boolean,
         val photoFileId: UUID?,
         val photoThumbnailId: UUID?,
+        val reviewNote: String?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID?,
@@ -420,6 +423,7 @@ internal class ProductService(
         values.origin?.let { change(ORIGIN, "origin", row.origin?.name, it.name) }
         values.mainSupplierId?.let { change(MAIN_SUPPLIER, "main_supplier_id", row.mainSupplierId, it.value) }
         values.coverageDays?.let { change(COVERAGE_DAYS, "coverage_days", row.coverageDays, it.value) }
+        values.reviewNote?.let { change(REVIEW_NOTE, "review_note", row.reviewNote, it.value) } // A6 (slice 12g)
         // A5 (BR-INV-017): the flags follow a change of kind; a service is never for purchase or consumption.
         val nextKind = values.kind ?: row.kind
         val kindChanged = nextKind != row.kind
@@ -971,6 +975,7 @@ internal class ProductService(
             purchasable = row.purchasable,
             sellable = row.sellable,
             consumable = row.consumable,
+            reviewNote = row.reviewNote,
             version = row.version,
             createdAt = row.createdAt,
             createdBy = row.createdBy,
@@ -1173,6 +1178,7 @@ internal class ProductService(
             consumable = rs.getBoolean("consumable"),
             photoFileId = rs.getObject("photo_file_id", UUID::class.java),
             photoThumbnailId = rs.getObject("photo_thumbnail_id", UUID::class.java),
+            reviewNote = rs.getString("review_note"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1224,6 +1230,7 @@ internal class ProductService(
         const val COVERAGE_DAYS = "coverageDays"
         const val PURCHASE_PRESENTATION = "purchasePresentation"
         const val UNITS_PER_PRESENTATION = "unitsPerPresentation"
+        const val REVIEW_NOTE = "reviewNote"
         const val PURCHASABLE = "purchasable"
         const val SELLABLE = "sellable"
         const val CONSUMABLE = "consumable"
@@ -1238,7 +1245,7 @@ internal class ProductService(
                 "ic.path AS class_path, p.inventory_account_id, p.sales_account_id, p.cost_account_id, p.business_line_id, " +
                 "p.origin, p.main_supplier_id, p.coverage_days, p.purchase_presentation, p.units_per_presentation, p.purchasable, " +
                 "p.sellable, p.consumable, p.photo_file_id, " +
-                "p.photo_thumbnail_id, " +
+                "p.photo_thumbnail_id, p.review_note, " +
                 "(SELECT t.unit_price FROM product_price_tier t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id " +
                 "AND t.from_quantity = 0) AS base_price, s.stock_quantity, s.stock_value, s.low_branches"
 

@@ -267,7 +267,7 @@ internal class ProductController(
                 arrayOf(CODE, NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, PRICE_TIERS, *CLASS_AND_ACCOUNTS, *CARD)
             } else {
                 // Slice 12d (UC-INV-005 as revised): the tiers change only through UC-INV-025, so they are an unknown field here.
-                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, ACTIVE, *CLASS_AND_ACCOUNTS, *CARD)
+                arrayOf(NAME, BARCODE, CATEGORY, KIND, UNIT, MINIMUM, ACTIVE, REVIEW_NOTE, *CLASS_AND_ACCOUNTS, *CARD)
             }
         val fields = JsonBody.of(body, *accepted)
         val extra = mutableListOf<FieldError>()
@@ -317,6 +317,9 @@ internal class ProductController(
                 listOf(PriceTier(0, 0))
             }
         val active = if (create) null else fields.patchBoolean(ACTIVE)
+        // Slice 12g (UC-INV-005 A6): the import's review note, rewritten or cleared (`null` or empty); a create takes none.
+        val reviewNote =
+            if (create) null else fields.patchString(REVIEW_NOTE, nullable = true, maxLength = 500, trim = true, singleLine = true)
 
         fun id(field: String): Patch<UUID>? =
             if (create) {
@@ -405,6 +408,7 @@ internal class ProductController(
             origin = origin,
             mainSupplierId = mainSupplierId,
             coverageDays = coverageDays,
+            reviewNote = reviewNote?.let { Patch(it.value) },
             purchasable = purchasable,
             sellable = sellable,
             consumable = consumable,
@@ -500,6 +504,7 @@ internal class ProductController(
         const val UNITS_PER_PRESENTATION = "unitsPerPresentation"
         const val MAX_UNITS_PER_PRESENTATION = 100_000L
         const val DEFAULT_UNIT = "unidad"
+        const val REVIEW_NOTE = "reviewNote"
         const val MAX_Q = 50
         const val MAX_QUANTITY = 999_999_999_999L
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"

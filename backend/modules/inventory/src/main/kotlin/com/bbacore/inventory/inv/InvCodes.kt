@@ -15,6 +15,15 @@ internal enum class InvErrorCode(
     /** BR-INV-014: a node whose parent is inactive is not reactivated. */
     INV_CLASS_PARENT_INACTIVE(409),
 
+    /** BR-INV-033 (slice 12g): a new import row's barcode is another product's; `params.row` (1-based), `params.product`. */
+    INV_IMPORT_BARCODE_TAKEN(409),
+
+    /** BR-INV-033 (slice 12g): a new import row names a class the company does not have; `params.row`, `params.classCode`. */
+    INV_IMPORT_CLASS_UNKNOWN(422),
+
+    /** BR-INV-033 (slice 12g): a family or subfamily code exists under its parent with another name; `params.row`, `params.path`. */
+    INV_IMPORT_NODE_NAME_MISMATCH(409),
+
     /** BR-INV-002: the origin holds less than the transfer moves; `params`: product, branch, available, requested. */
     INV_INSUFFICIENT_STOCK(422),
 
@@ -75,6 +84,7 @@ internal enum class InvPermission(
     ITEM_CLASS_CREATE(InvPermissions.ITEM_CLASS_CREATE),
     ITEM_CLASS_UPDATE(InvPermissions.ITEM_CLASS_UPDATE),
     PRODUCT_CREATE(InvPermissions.PRODUCT_CREATE),
+    PRODUCT_IMPORT(InvPermissions.PRODUCT_IMPORT),
     PRODUCT_READ(InvPermissions.PRODUCT_READ),
     PRODUCT_UPDATE(InvPermissions.PRODUCT_UPDATE),
     SALE_PRICE_UPDATE(InvPermissions.SALE_PRICE_UPDATE),
@@ -92,6 +102,7 @@ internal object InvPermissions {
     const val ITEM_CLASS_CREATE = "item_class.create"
     const val ITEM_CLASS_UPDATE = "item_class.update"
     const val PRODUCT_CREATE = "product.create"
+    const val PRODUCT_IMPORT = "product.import"
     const val PRODUCT_READ = "product.read"
     const val PRODUCT_UPDATE = "product.update"
     const val SALE_PRICE_UPDATE = "sale_price.update"

@@ -131,6 +131,8 @@ internal data class ProductResponse(
     @field:Schema(description = "Base units in one presentation, 1 to 100 000; 1 for `UNIDAD` (BR-INV-016)")
     val unitsPerPresentation: Int,
     @field:Schema(description = "Null when it has none (BR-INV-019)") val photo: ProductPhoto?,
+    @field:Schema(description = "Why the item import asks to look at it (BR-INV-033, slice 12g); null when none")
+    val reviewNote: String? = null,
     @field:Schema(
         description =
             "Only in the product's own answer (UC-INV-002, revision 12d): its prices per branch, in branch code order, each replacing " +
@@ -186,6 +188,11 @@ internal data class ProductRequest(
         maximum = "100000",
     )
     val unitsPerPresentation: Int?,
+    @field:Schema(
+        description = "Change only (UC-INV-005 A6, slice 12g): the import's review note rewritten, or cleared with `null` (BR-INV-033)",
+        maxLength = 500,
+    )
+    val reviewNote: String? = null,
 )
 
 /** BR-INV-016: how an item is bought (V136 L13403). */

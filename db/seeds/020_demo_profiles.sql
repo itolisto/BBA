@@ -45,6 +45,7 @@
 -- since stage 4 depreciation.post for ADMIN and CONTADOR, depreciation.void for ADMIN and FIN_GER (UC-AST-007, UC-AST-009).
 -- The opening-load codes (the user's approved 12f list, 2026-12-07; slice 12f): stock_opening.create and stock_opening.void for
 -- ADMIN and LOG_GER, and account.read for LOG_GER (decision 3, the counter account's picker; UC-INV-021, UC-INV-022).
+-- The item import's code (the approved T-INV list, 2026-12-08; slice 12g): product.import for ADMIN and LOG_GER (UC-INV-035, 036).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -380,7 +381,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'stock_opening.void'),
   ('LOG_GER', 'stock_opening.create'),
   ('LOG_GER', 'stock_opening.void'),
-  ('LOG_GER', 'account.read');
+  ('LOG_GER', 'account.read'),
+  -- The item import's code (the approved T-INV list, 2026-12-08; slice 12g).
+  ('ADMIN', 'product.import'),
+  ('LOG_GER', 'product.import');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
