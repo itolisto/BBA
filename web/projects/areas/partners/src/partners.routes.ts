@@ -3,6 +3,7 @@ import { requirePermission } from '@bba/core';
 import { CustomerApprovalsPage } from './customers/approvals-page';
 import { CustomerBatchPage } from './customers/batch-page';
 import { CustomerBatchesPage } from './customers/batches-page';
+import { CustomerCleanupPage } from './customers/cleanup-page';
 import { CustomerPage } from './customers/customer-page';
 import { CustomersPage } from './customers/customers-page';
 import { RosterLoadPage } from './customers/roster-load-page';
@@ -45,5 +46,7 @@ export const PARTNERS_ROUTES: Routes = [
   { path: 'clientes/aprobaciones/lotes', component: CustomerBatchesPage, canActivate: [requirePermission('customer.read')] },
   { path: 'clientes/lotes/nuevo', component: RosterLoadPage, canActivate: [requirePermission('customer.create')] },
   { path: 'clientes/lotes/:id', component: CustomerBatchPage, canActivate: [requirePermission('customer.read')] },
+  // T-AR stage 4 (UC-CLI-013, UC-CLI-014): "Depuración de clientes".
+  { path: 'clientes/depuracion', component: CustomerCleanupPage, canActivate: [requirePermission('customer.block')] },
   { path: 'clientes/:id', component: CustomerPage, canActivate: [requirePermission('customer.read')] }
 ];

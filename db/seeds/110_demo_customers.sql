@@ -13,7 +13,9 @@
 -- the builder awaiting validation INSTITUCIONAL too; Comercial San Andrés (blocked) and, since T-AR, Panadería La Espiga (active,
 -- cash) are ANTERIOR, as the migration leaves the customers from before (the owner alone may write it, customer_segment_guard), so
 -- the "Pendiente de clasificar" tile and T-AR's clean-up have rows; and since T-AR one EMPLEADO, Jorge Castillo Ejemplo
--- (active, cash), identified by an invented CUI (BR-CLI-002 as revised), so a sale's DTE receiver can be a CUI. Idempotent: a
+-- (active, cash), identified by an invented CUI (BR-CLI-002 as revised), so a sale's DTE receiver can be a CUI. Since T-AR stage 4
+-- the hotel has two institutional contracts (BR-CLI-016), and Ferretería El Clavo Ejemplo (active, cash, ANTERIOR) is kept for the
+-- clean-up's e2e test alone (TC-CLI-014-01, which puts it back): no other spec and no demo script uses it. Idempotent: a
 -- customer whose NIT exists is left as it is, and no number is taken for it.
 
 BEGIN;
@@ -65,7 +67,8 @@ BEGIN
     ('27182818', 'Carlos Ruiz Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'PENDIENTE_APROBACION', 5, 'SOCIO', 'DEMO-0002'),
     ('16180339', 'Comercial San Andrés', NULL, 'OTRO', 2500000, 30, NULL, 'BLOQUEADO', 6, 'ANTERIOR', NULL),
     ('14142135', 'Panadería La Espiga', 'La Espiga', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 7, 'ANTERIOR', NULL),
-    ('0123456789999', 'Jorge Castillo Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'ACTIVO', 8, 'EMPLEADO', NULL)
+    ('0123456789999', 'Jorge Castillo Ejemplo', NULL, 'PERSONA', 0, 0, NULL, 'ACTIVO', 8, 'EMPLEADO', NULL),
+    ('11235813', 'Ferretería El Clavo Ejemplo', 'El Clavo', 'EMPRESA', 0, 0, NULL, 'ACTIVO', 9, 'ANTERIOR', NULL)
   ) AS v (nit, legal_name, trade_name, customer_type, credit_limit, credit_days, exemption_document, final_status, ord, segment,
     employee_code)
   ORDER BY ord
@@ -109,6 +112,18 @@ BEGIN
       stopped_at = now() - interval '2 days', stopped_by = manager, updated_by = manager, version = version + 1
     WHERE tenant_id = t AND id = cid;
   END LOOP;
+
+  -- T-AR stage 4 (BR-CLI-016): the hotel's two institutional contracts (invented), on the demo's business lines 07 and 06. Only
+  -- while the hotel is INSTITUCIONAL: on a database seeded before T-AR it kept the segment ANTERIOR the migration gave it, and the
+  -- contract's guard would refuse the insert (and with it this whole seed).
+  INSERT INTO customer_contract (id, tenant_id, customer_id, reference, business_line_id, unit, valid_from, valid_to, created_by,
+    updated_by)
+  SELECT uuidv7(), t, c.id, v.reference, bl.id, v.unit, make_date(yr, 1, 1), make_date(yr, 12, 31), assistant, assistant
+  FROM (VALUES ('CT-HOTEL-01', '07', 'Vehículo P-123ABC'), ('CT-HOTEL-02', '06', 'Generador eléctrico G-02')) AS v (reference, line, unit)
+  JOIN customer c ON c.tenant_id = t AND c.nit = '56781234' AND c.segment = 'INSTITUCIONAL'
+  JOIN business_line bl ON bl.tenant_id = t AND bl.code = v.line
+  ORDER BY v.reference
+  ON CONFLICT (tenant_id, customer_id, lower(reference)) DO NOTHING;
 END
 $$;
 

@@ -111,6 +111,47 @@ class SaleCustomerApiTest : SaleTestBase() {
     }
 
     @Test
+    fun `TC-CLI-013-02 a balance holds a customer in the clean-up's proposal (BR-CLI-015)`() {
+        val c = company()
+        val owing = c.customer(segment = "ANTERIOR")
+        val free = c.customer(segment = "ANTERIOR")
+        c.issued(c.body(listOf(c.line(c.service, 1_000, 250_000)), customer = owing))
+        val blind = signedIn(c.tenant, "customer.read", "customer.block")
+        val hidden = blind.get("/api/v1/customers/cleanup-proposal").andExpect(status().isOk)
+        assertEquals("HAS_BALANCE", hidden.read<List<String?>>("$.items[?(@.id == '$owing')].holdReason").single())
+        assertNull(hidden.read<List<String?>>("$.items[?(@.id == '$free')].holdReason").single())
+        assertTrue(hidden.read<List<Any?>>("$.items[*].balance").all { it == null })
+        val reader = signedIn(c.tenant, "customer.read", "customer.block", SALE_READ)
+        val shown = reader.get("/api/v1/customers/cleanup-proposal").andExpect(status().isOk)
+        assertEquals(250_000, shown.read<List<Number>>("$.items[?(@.id == '$owing')].balance").single().toInt())
+        assertEquals(0, shown.read<List<Number>>("$.items[?(@.id == '$free')].balance").single().toInt())
+    }
+
+    @Test
+    fun `TC-CLI-014-06 a customer that owes refuses the clean-up, all or none (BR-CLI-015, BR-CLI-009)`() {
+        val c = company()
+        val owing = c.customer(segment = "ANTERIOR")
+        val free = c.customer(segment = "ANTERIOR")
+        val sale = c.issued(c.body(listOf(c.line(c.service, 1_000, 250_000)), customer = owing))
+        val manager = signedIn(c.tenant, "customer.read", "customer.block")
+
+        fun confirm() =
+            manager.post(
+                "/api/v1/customers/cleanup",
+                """{"customerIds":["$owing","$free"],"reason":"Clientes sin movimiento"}""",
+                mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            )
+        val refused = confirm().andExpect(status().isConflict).andExpect(jsonPath("$.code").value("CLI_CLEANUP_REFUSED"))
+        val customers = refused.read<List<Map<String, String>>>("$.params.customers")
+        assertEquals(listOf("HAS_BALANCE"), customers.map { it["reason"] })
+        assertEquals(listOf(free, owing).map { manager.get("/api/v1/customers/$it").read<String>("$.status") }, listOf("ACTIVO", "ACTIVO"))
+        assertTrue(auditEvents(c.tenant, "customer.stop").isEmpty())
+        // Once the sale is voided nothing is owed, and both are stopped.
+        c.void(sale).andExpect(status().isOk)
+        confirm().andExpect(status().isOk).andExpect(jsonPath("$.stopped").value(2))
+    }
+
+    @Test
     fun `TC-SAL-003-27 the customer's counter matches its sales (C-005)`() {
         val c = company()
         val customers = List(3) { c.customer() }

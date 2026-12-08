@@ -749,6 +749,67 @@
         "segment": "Segmento",
         "customerType": "Tipo"
       }
+    },
+    "cleanup": {
+      "open": "Depuración",
+      "title": "Depuración de clientes",
+      "subtitle": "Clientes activos pendientes de clasificar: dé de baja los que ya no se usan.",
+      "back": "Volver a clientes",
+      "loading": "Cargando la propuesta…",
+      "empty": "No hay clientes activos pendientes de clasificar.",
+      "heading": "Propuesta: {{count}} clientes",
+      "pickAll": "Elegir todos los que pueden darse de baja",
+      "pick": "Elegir a {{name}}",
+      "credit": "Crédito",
+      "cash": "Contado",
+      "balance": "Saldo CxC",
+      "state": "Situación",
+      "free": "Puede darse de baja",
+      "reason": {
+        "HAS_BALANCE": "Tiene saldo",
+        "STATUS": "Ya no está activo"
+      },
+      "reasonLabel": "Motivo de la baja",
+      "reasonHint": "Se guarda en cada cliente dado de baja; al menos {{min}} caracteres, una línea.",
+      "confirmButton": "Dar de baja ({{count}})",
+      "refused": "No se dio de baja a ningún cliente: {{count}} ya no pueden darse de baja. Quítelos y vuelva a confirmar.",
+      "confirm": {
+        "title": "¿Dar de baja a {{count}} clientes?",
+        "message": "Los clientes elegidos quedarán inactivos y no podrán usarse en nuevas ventas.",
+        "warning": "Se dan de baja todos o ninguno. Para volver a usar uno, hay que reactivarlo y aprobarlo de nuevo.",
+        "confirm": "Dar de baja"
+      },
+      "done": "Se dio de baja a {{count}} clientes."
+    },
+    "contracts": {
+      "title": "Contratos de facturación administrativa",
+      "edit": "Editar contratos",
+      "dialogTitle": "Contratos de {{name}}",
+      "note": "Los contratos se guardan al instante, sin una nueva aprobación del cliente. Un contrato quitado aquí se elimina.",
+      "none": "El cliente no tiene contratos.",
+      "kept": "El cliente ya no es institucional: sus contratos se conservan, pero no pueden editarse.",
+      "rowTitle": "Contrato {{number}}",
+      "reference": "Contrato",
+      "unit": "Unidad / placa",
+      "businessLine": "Línea de negocio",
+      "noLine": "Sin línea",
+      "validFrom": "Vigente desde",
+      "validTo": "Vigente hasta",
+      "add": "Agregar contrato",
+      "remove": "Quitar",
+      "cancel": "Cancelar",
+      "save": "Guardar contratos",
+      "saved": "Se guardaron los contratos.",
+      "issue": {
+        "referenceRequired": "Falta el contrato",
+        "referenceRepeated": "El contrato se repite",
+        "unitRequired": "Falta la unidad o placa",
+        "datesOrder": "La vigencia termina antes de empezar"
+      },
+      "refused": "{{field}}: {{problem}}",
+      "refusedRows": "No se guardaron los contratos: revise los marcados.",
+      "refusedBody": "No se guardaron los contratos: {{problem}}",
+      "businessLineId": "Línea de negocio"
     }
   }
 }

@@ -8,7 +8,7 @@ Designed 2026-11-24 (roadmap increment 7a, the use case list approved by the use
 
 **Slice 12d** (the user's approved list of 2026-12-07, built 2026-12-07 with its stage 3): a customer may be an associate (`associate`, "Asociado"), which gives it the associate discount at the till (BR-SAL-024, UC-SAL-003 A12). It is never set on the consumer final (`customer_associate_ck`, and the consumer final's fixed fields, UC-CLI-004 E7), and setting or clearing it is a sensitive change that restarts approval (BR-CLI-004 as revised).
 
-**Track T-AR, stage 1** (the user's approved list of 2026-12-08, `T-AR.md`; answers N-5 a, N-22 b, N-7 b): every customer has a **segment** (BR-CLI-013): `SOCIO` ("Empleado asociado"), `EMPLEADO` ("Empleado no asociado"), `PUBLICO` ("Público general"), `INSTITUCIONAL` or, for a customer that existed before the segments, `ANTERIOR` ("Pendiente de clasificar"), which is never chosen. The segment replaces slice 12d's `associate`: an associate is a `SOCIO`, and the response keeps `associate` as a read-only field derived from it until the segment discount (track T-PRICE) reads the segment itself. Credit only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`; a `SOCIO` carries the company's **employee code**, unique per company; a **person** (`customerType` `PERSONA`, new) may be identified by a **CUI** of 13 digits instead of a NIT (`idKind`, BR-CLI-002 as revised, provisional for the accountant). The segment, the employee code and the id kind are sensitive (BR-CLI-004 as revised). The consumer final is `PUBLICO` (BR-CLI-007 as revised). Since then the demo's `RECEIVABLES` role names the provisional company account 112010107 "Clientes locales (provisional)" (N-7 b, seed `070_demo_system_accounts.sql`; no entry is moved). The roster batch is built since stage 3 (UC-CLI-010..012 and UC-CLI-016..018, "Implementation Status"). Not yet built: the clean-up (UC-CLI-013, UC-CLI-014) and the institutional contracts (UC-CLI-015), later stages of T-AR; a sale to a CUI customer before stage 2 issues its receiver as a NIT (the simulated certifier only, stage 2 adds `receiver_id_kind`).
+**Track T-AR, stage 1** (the user's approved list of 2026-12-08, `T-AR.md`; answers N-5 a, N-22 b, N-7 b): every customer has a **segment** (BR-CLI-013): `SOCIO` ("Empleado asociado"), `EMPLEADO` ("Empleado no asociado"), `PUBLICO` ("Público general"), `INSTITUCIONAL` or, for a customer that existed before the segments, `ANTERIOR` ("Pendiente de clasificar"), which is never chosen. The segment replaces slice 12d's `associate`: an associate is a `SOCIO`, and the response keeps `associate` as a read-only field derived from it until the segment discount (track T-PRICE) reads the segment itself. Credit only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`; a `SOCIO` carries the company's **employee code**, unique per company; a **person** (`customerType` `PERSONA`, new) may be identified by a **CUI** of 13 digits instead of a NIT (`idKind`, BR-CLI-002 as revised, provisional for the accountant). The segment, the employee code and the id kind are sensitive (BR-CLI-004 as revised). The consumer final is `PUBLICO` (BR-CLI-007 as revised). Since then the demo's `RECEIVABLES` role names the provisional company account 112010107 "Clientes locales (provisional)" (N-7 b, seed `070_demo_system_accounts.sql`; no entry is moved). The roster batch is built since stage 3 (UC-CLI-010..012 and UC-CLI-016..018, "Implementation Status"), and the clean-up (UC-CLI-013, UC-CLI-014, BR-CLI-015) and the institutional contracts (UC-CLI-015, BR-CLI-016) since stage 4; a sale to a CUI customer before stage 2 issues its receiver as a NIT (the simulated certifier only, stage 2 adds `receiver_id_kind`).
 
 Not written yet, with where each belongs:
 
@@ -29,6 +29,8 @@ Not written yet, with where each belongs:
 | `customer` | tenant, RLS (owner `partners`) | `code` (`CLI-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`; `null` only for the consumer final), `final_consumer` (true for the company's one "Consumidor Final"), `segment` (T-AR, BR-CLI-013: `SOCIO`, `EMPLEADO`, `PUBLICO`, `INSTITUCIONAL`, `ANTERIOR`; `PUBLICO` on the consumer final; credit only for `SOCIO`, `INSTITUCIONAL`, `ANTERIOR`, by checks; `ANTERIOR` written only by the owner role, `customer_segment_guard`; replaces slice 12d's `associate`, dropped), `employee_code` (T-AR: 1 to 20 characters, no surrounding spaces, unique per company where set, never on the consumer final), `id_kind` (T-AR: `NIT` or, only for `customer_type` `PERSONA`, `CUI`), `legal_name`, `trade_name`, `nit` (normalised: a NIT is digits and `K` without leading zeros, `CF` only for the consumer final; a CUI 13 digits, a leading zero kept; unique per `id_kind`), `customer_type`, `contact_name`, `email`, `phone`, `address`, `fiscal_verified`; `credit_enabled`, `credit_limit` (cents), `credit_days`; `vat_exempt`, `exemption_document`, `exemption_valid_until` (date); the accounts `receivables_account_id`, `sales_account_id`, `vat_debit_account_id` (each nullable, composite foreign keys to `account`); the dimensions `default_branch_id`, `cost_center_id`, `business_line_id`, `project_id` (each nullable, composite foreign keys to their tables); `stop_reason`, `stopped_at`, `stopped_by`; standard columns |
 | `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`CUSTOMER`), `subject_id`, `number`, `status`, `step_count` (2 for `CUSTOMER`, set by the database), `opened_at`, `closed_at`; one open round per subject |
 | `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`; append-only |
+| `customer_batch` | tenant, RLS (owner `partners`) | T-AR stage 3, BR-CLI-014: one roster load, `source_label`, `row_count`, `created_at`, `created_by`; written once, never changed (UC-CLI-010) |
+| `customer_contract` | tenant, RLS (owner `partners`) | T-AR stage 4, BR-CLI-016: an `INSTITUCIONAL` customer's contracts: `customer_id`, `reference` (unique per customer ignoring case), `unit`, `business_line_id`, `valid_from`, `valid_to`, the standard columns; written only while its customer is `INSTITUCIONAL` (a trigger), replaced whole by UC-CLI-015 |
 
 A trigger on `customer` keeps the transitions of BR-CLI-001 (ACTIVO only from PENDIENTE_APROBACION with its round `APPROVED`, or from INACTIVO; a status that starts a round names a round that is `OPEN`; a change of the customer's data during a round only by a person the round records) and keeps `code` and `nit` well formed, and the shape of the consumer final (BR-CLI-007): the one row per tenant with `final_consumer` true is inserted ACTIVO with no round, NIT `CF`, type `CONSUMIDOR_FINAL`, credit off, not exempt, no account or dimension of its own, and never changes those columns, its status, `legal_name` or `final_consumer`; no other row has NIT `CF` or type `CONSUMIDOR_FINAL`, and `final_consumer` is never set on an update. The customer's code comes from `numbering` (`NumberSequences.next("CLI", year)`, BR-NUM-002; the series type `CLI` is in numbering's `SERIES_TYPES`), gap-free. Indexes: `(tenant_id, code)` unique serves the default sort; `(tenant_id, nit)` unique refuses a second customer with the NIT; `(tenant_id, status, code)` serves the status filter and its counts; `(tenant_id) WHERE final_consumer` unique keeps one consumer final per company; the foreign keys to accounts and dimensions have partial indexes. A company has hundreds of customers (the prototype seeds 50); the search reads them through the tenant's index. EXPLAIN evidence: in the migration `cli_customer`. Since 2026-11-24 the NIT's check refuses a leading zero (`cli_nit_leading_zeros`, which normalised the stored NITs and stops on two customers of a company that would share one).
 
@@ -39,7 +41,7 @@ Other modules read a customer through `partners.api`, designed with 7b-1 (`UseCa
 ### Open questions
 
 - How a company created outside the seeds gets its consumer final (BR-CLI-007): the seeds and the `partners` test fixtures call the owner-only function `customer_final_consumer_create(tenant)`; the company's creation (UC-ORG, not written) will call it too. Until then a company made by hand has none.
-- "Contrato / servicio principal" (L6990) is taken as the customer's default project (UC-DIM) rather than free text: to be confirmed by the user.
+- "Contrato / servicio principal" (L6990) is taken as the customer's default project (UC-DIM) rather than free text: to be confirmed by the user. Since T-AR stage 4 an `INSTITUCIONAL` customer also has its contracts (V231's `ar-contracts`, BR-CLI-016, UC-CLI-015); the default project stays as it is (a dimension the customer's sales carry), and a contract is not a project. Whether the default project is still wanted once slice 21 bills contracts is for slice 21.
 
 ## Actors
 
@@ -53,6 +55,38 @@ Other modules read a customer through `partners.api`, designed with 7b-1 (`UseCa
 The administrator holds every permission and is bound by segregation of duties like anyone (BR-APR-002).
 
 ## Prototype parity
+
+### V231 (`ClientesAR`, track T-AR)
+
+Re-cited by track T-AR (stage 4, 2026-12-08) to the reference prototype V231 (`docs/prototype3/ASTRA_V231.html`): the winning `const ClientesAR` is at L28042, the workspace "Cuentas por cobrar" (header L28512, modes L28507: "Maestro de clientes", "Saldos y vencimientos", "Cuotas de nómina", "Solicitudes y autorizaciones", "Descuentos") and its `VISTAS` aliases `clientes`, `configClientes`, `cartera`, `descuentosAR`, `aprobacionClientes` (L28570-28573). Line numbers and labels only: V231 embeds the client's real associates, never copied here (root `CLAUDE.md`). The decisions cited are the user's of 2026-12-08 (`answers-2026-12-08.md`, round 5). The table after this one keeps the earlier cites (V52 and V136) for history.
+
+| V231 (element and line) | Here | Status |
+|---|---|---|
+| "Maestro de clientes": a count, no KPI tiles (L28318); search (L28049, L28320), segment and status filters (L28320), sort (L28316) | UC-CLI-001 | deliberate: the tiles by status and by segment (T-AR stage 1), the server's search, filters and sort |
+| Segments `SOCIO`, `EMPLEADO`, `PUBLICO`, `INSTITUCIONAL`, `ANTERIOR` and their labels (L28044-28051); the consumer final `PUBLICO` (L28045, L28093-28097, L28393) | `customer.segment`, BR-CLI-013, BR-CLI-007 | same (N-5 a); the type of customer derived from the segment (L28377) is kept as its own field |
+| Form "Nuevo cliente" / "Editar ficha" with fieldsets Identificación, "Crédito y datos fiscales", "Cuentas del cliente al crédito", "Contratos de facturación administrativa"; no draft button (L28356) | UC-CLI-003, UC-CLI-004, UC-CLI-015 | same groups, plus the dimensions; deliberate: the contracts are saved by their own action, "Editar contratos", not with the form (BR-CLI-016), so a contract never starts an approval round |
+| NIT message (L28378); duplicates (L28184, L28186) | UC-CLI-003 E2, E3, BR-CLI-002 | same check; deliberate: a `PERSONA` may be identified by a CUI (N-22 b, provisional), not a `SOCIO` with no NIT shown "Pendiente" |
+| Credit "Contado" / "Crédito", limit, days default 30, days 1-3,650 (L28375, L28379); segments forced to cash (L28360-28361); no days for `SOCIO` (L28365) | UC-CLI-003, BR-CLI-003, BR-CLI-013 | same cash segments (`EMPLEADO`, `PUBLICO`); deliberate: days 1-365 for every credit customer, a `SOCIO` included (5-J a) |
+| No fiscal verification (L28401) | UC-CLI-005, BR-CLI-010 | deliberate: the mark "Perfil fiscal verificado (RTU)", as before V231 |
+| Receivables always 112010107 (L28210, L28223, L28381); IVA (L28224); store sales (L28225, L28239); "Contabilidad" tab (L28230-28242); `cuentaValida` (L28211-28216) | BR-CLI-012, the `RECEIVABLES` role | same account (N-7 b); deliberate: a customer's own sibling account is kept (BR-CLI-012) |
+| No dimensions on the customer | UC-CLI-003 | deliberate: branch, cost centre, business line and project kept (UC-DIM) |
+| Contracts: reference, line, unit / plate, validity, `INSTITUCIONAL` only (L28312, L28350, L28367, L28384-28385); the counter's contract hook (L28550-28566); administrative billing (L28311, L28525) | UC-CLI-015, BR-CLI-016 | same fields and segment; deferred: their link to a sale and the administrative billing, slice 21 |
+| Codes `CL-` + random (L28372), the roster's codes (L28099) | BR-NUM-002, `employeeCode` | deliberate: `CLI-YYYY-NNNNNN`, and the employee code its own field |
+| Detail page (L28267, L28312, L28313); "Cuenta corriente" (L28281-28287); "Ventas y documentos" (L28294-28300) | UC-CLI-002, UC-SAL-025 | same sections where built: the balance, the latest sales and receipts, the statement of account (slice 15a) |
+| A change opens a request `solicitudAR`; an ACTIVO customer stays ACTIVO while it waits (L28387-28388, L28401); edit blocked while a request is open (L28353) | UC-CLI-004, BR-CLI-004 | deliberate (R-2 a): the customer leaves `ACTIVO` until the change is approved; an edit during a round restarts it |
+| Tray "Solicitudes y autorizaciones" (L28339-28342), detail (L28344-28348); Validar (L28347, L28401), Autorizar (L28402), return with a reason (L28400); "tres usuarios distintos" (L28403) | UC-CLI-005..007, BR-APR-002 | same steps and segregation (by user id) |
+| Inactivate, no reason (L28522); no reactivation | UC-CLI-008, UC-CLI-009 | deliberate: a reason required (5-K a); "Reactivar" kept |
+| Permissions `client.*` checked in the browser (L28052, L28347, L28352, L28398, L28511) | `customer.*`, BR-APR-005 | deliberate: every endpoint checks its permission |
+| Log `CLIENTES_CXC` (L28394) | audit `customer.*` | deliberate: every write is audited (ADR-0010) |
+| The roster of associates embedded and created `ACTIVO` with credit and a pending limit, no round (L28056-28158, L28070, L28098-28103) | UC-CLI-010..012, UC-CLI-016..018, BR-CLI-014 | deliberate (N-5 b, 5-L a): the client's own file loaded at run time, approved in bulk by two people, credit off until a limit; never real data in our files |
+| `depurar` at sign-in: silent, no balance check, no reason (L28077-28086) | UC-CLI-013, UC-CLI-014, BR-CLI-015 | deliberate (N-5 c): a proposal of the `ANTERIOR` customers, confirmed with a reason, refused for one that owes |
+| `revisionAR` (L28159-28172) | UC-CLI-001 (segment `ANTERIOR`) | deliberate: the tile "Pendiente de clasificar" and the clean-up |
+| "Saldos y vencimientos": tiles (L28324), aging with six buckets and "Sin fecha" (L28258-28263) | UC-SAL-006 | deliberate (N-19 b): six buckets; every credit sale has a due date |
+| "Descuentos" (L28328-28338) | slice 12d / T-PRICE (the segment discount) | same where built: `UseCase-SAL.md` |
+| "Cuotas de nómina" (L28406-28505); "Créditos de prueba" (L28253-28255) | none | deferred: payroll, slice 20 (N-6 b); the test credits are not ported |
+| The income account in the form (L28356, L28383); notes (L28366, L28225, L28241) | UC-CLI-003 (sales account) | same where built: the customer's own sales account (BR-CLI-012) |
+
+### Before V231 (history)
 
 From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer layer `bba-v29-clientes-script` L6943-7017: directory `VISTAS.clientes` L6982 (overrides L1885), configuration `VISTAS.configClientes` L6983, form `bba29ClientForm` L6989 with `newClient29` L6985, `bba29RenderClientForm29` L6990-6991 and `bba29SaveClient` L6993, detail `bba29ClientDetail` L6995, deactivation `bba29DeactivateClient` L6994, tray `VISTAS.aprobacionClientes` L6996, `bba29ReviewClient` L6997, `bba29ApproveClient` L6998, `bba29RejectClient` L6999, `qualify29` L6974, `sensitive29` L6975, defaults `ensureClientDefaults29` L6964-6965, profiles L6958-6960, plan `CLIENT` L6961; mass billing `ensureClients49` L8528). Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>` (format: `README.md`, "Prototype parity").
 
@@ -103,6 +137,7 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 |---|---|---|---|---|
 | UC-CLI-003 | Request a new customer | `POST /api/v1/customers` | `customer.create` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-SAL-007, BR-NUM-002, BR-APR-005 |
 | UC-CLI-010 | Load a roster batch | `POST /api/v1/customer-batches` | `customer.create` | BR-CLI-014, BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-013, BR-APR-005 |
+| UC-CLI-015 | Replace an institutional customer's contracts | `PUT /api/v1/customers/{id}/contracts` | `customer.update` | BR-CLI-016, BR-CLI-013, BR-APR-005 |
 | UC-CLI-004 | Change a customer | `PATCH /api/v1/customers/{id}` | `customer.update` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-SAL-007, BR-APR-002, BR-APR-005 |
 
 ### Sales reviewer Use Cases
@@ -122,6 +157,8 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 | UC-CLI-017 | Approve a roster batch | `POST /api/v1/customer-batches/{id}/approve` | `customer.approve` | BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
 | UC-CLI-008 | Deactivate or block a customer | `POST /api/v1/customers/{id}/stop` | `customer.block` | BR-CLI-001, BR-CLI-007, BR-CLI-009, BR-APR-005 |
 | UC-CLI-009 | Reactivate a customer | `POST /api/v1/customers/{id}/reactivate` | `customer.block` | BR-CLI-001, BR-CLI-008, BR-APR-005 |
+| UC-CLI-013 | See the clean-up proposal | `GET /api/v1/customers/cleanup-proposal` | `customer.block` | BR-CLI-015, BR-CLI-009, BR-APR-005 |
+| UC-CLI-014 | Confirm a clean-up | `POST /api/v1/customers/cleanup` | `customer.block` | BR-CLI-015, BR-CLI-001, BR-CLI-009, BR-APR-005 |
 
 ### Reader Use Cases
 
@@ -158,6 +195,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `receivablesAccount`, `salesAccount`, `vatDebitAccount` | `{ id, code, name, status }` or `null` (the system account of the role applies, BR-COA-007) |
 | `defaultBranch`, `costCenter`, `businessLine`, `project` | `{ id, code, name, active }` or `null` |
 | `stopReason`, `stoppedAt`, `stoppedBy` | Why, when and by whom it became INACTIVO or BLOQUEADO; `null` otherwise |
+| `contracts` | T-AR stage 4, UC-CLI-002 and UC-CLI-015 only (absent from the list): the customer's contracts by reference, each `{ id, reference, businessLine { id, code, name, active } or null, unit, validFrom, validTo, version }` (BR-CLI-016); `[]` when none |
 | `round` | The current round: `{ number, status, submittedBy, validatedBy }` (user ids, `null` while not done); `null` for the consumer final, which has none |
 | `receivablesBalance` | 7b-1: cents, what the customer owes on its live credit sales, the stored C-005 figure of `sales` (`customer_balance`), `0` when nothing; `null` when the session does not hold `sale.read`. Every endpoint of this file answers it on the same terms, the pattern of `payablesBalance` (UC-SUP) |
 
@@ -1565,6 +1603,244 @@ none.
 ---
 
 
+### UC-CLI-013: See the clean-up proposal
+
+**Goal:** The commercial manager sees which customers from before the segments are still active, and which of them can be stopped.
+
+**Description:** The company's ACTIVO customers in segment `ANTERIOR`, never the consumer final (BR-CLI-015), each with what it owes (shown with `sale.read`, as UC-CLI-001) and whether it can be stopped now (`holdReason` `HAS_BALANCE` when it owes, whatever the session may read, as UC-CLI-008 E5).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Depuración de clientes" on the customer list |
+
+**Preconditions:** Permission `customer.block`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-CLI-015, BR-CLI-009, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` `depurar`. Deliberate differences: a proposal a person confirms (UC-CLI-014), never an automatic move at sign-in.
+
+**Counts:** `total` is a COUNT of the proposal (one company's customers from before the segments, hundreds at most, read when a person opens the page; `db/CLAUDE.md`, "Counters", rule 5), through `customer_status_idx` `(tenant_id, status, code)`. The balances: C-005 by primary key for the page's customers, two reads (the one shown for `sale.read`, and `CustomerHolds.owed` for `holdReason`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Depuración de clientes" |
+| 2 | Web | Sends `GET /api/v1/customers/cleanup-proposal?page=1&size=200`, every page |
+| 3 | System | Answers `200` with the page, default sort `code` (then the id) |
+| 4 | Web | Lists Código, Cliente, NIT, Crédito, Saldo (with `sale.read`) and a mark on the customers that cannot be stopped ("Tiene saldo"); each other row can be chosen |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.block` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` |
+
+#### Alternative Flows
+
+**A1: Nothing to clean** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "No hay clientes por depurar": every customer from before the segments was classified or stopped |
+
+#### API Endpoint
+
+`GET /api/v1/customers/cleanup-proposal`: synchronous, **offset pagination** (`page`, `size`; default 50, at most 200). Sortable: `code` (default), `legalName` (then the id). No filter.
+
+**Item:** `id`, `code`, `legalName`, `nit`, `idKind`, `creditEnabled`, `creditLimit`, `balance` (cents; `null` without `sale.read`), `holdReason` (`HAS_BALANCE` or `null`). No `version`: UC-CLI-014 sends ids only and checks each customer again under its lock (E3), which is the control.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-013-01 | The proposal | A company of the test's own: two ACTIVO `ANTERIOR` customers, one `ANTERIOR` INACTIVO, one ACTIVO `INSTITUCIONAL`, the consumer final | `GET /customers/cleanup-proposal` | The two ACTIVO `ANTERIOR` only, by code | `total` 2; `holdReason` and `balance` `null` (no module holds receivables in `partners`' tests) | api |
+| TC-CLI-013-02 | A balance holds a customer | Two ACTIVO `ANTERIOR` customers, one owing on a credit sale (C-005) | As the manager without `sale.read`; with it | `holdReason` `HAS_BALANCE` on the one that owes both times; `balance` `null`, then the amounts | `integrations`' `SaleCustomerApiTest` (a sale needs `sales`) | api |
+| TC-CLI-013-03 | Sort and permission | Two `ANTERIOR` customers named "B…" and "A…" | `sort=legalName`, `-legalName`; `sort=nit`; `size=201`; as the reviewer | By name, both ways; `400 SORT_FIELD_INVALID`; `400 PAGE_SIZE_INVALID`; `403` | | api |
+
+### UC-CLI-014: Confirm a clean-up
+
+**Goal:** The commercial manager stops, in one action and with one reason, the customers from before the segments that are no longer used.
+
+**Description:** The chosen customers of the proposal (UC-CLI-013) become INACTIVO with the reason, each as by UC-CLI-008 (BR-CLI-015). All or none: one that owes, or is no longer in the proposal, refuses the whole confirmation and the refusal names each.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Dar de baja" on "Depuración de clientes", with the chosen customers and a reason, then confirms |
+
+**Preconditions:** Permission `customer.block`.
+
+**Postconditions (Success):** Each chosen customer INACTIVO, `stopReason` the reason, `stoppedAt` and `stoppedBy` set, `version` one higher, its `audit_event` `customer.stop` (WARNING, with `cleanup: true`); one `audit_event` `customer.cleanup` (WARNING) with the count and the reason.
+
+**Rules:** BR-CLI-015, BR-CLI-001, BR-CLI-009, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` `depurar`. Deliberate differences: as UC-CLI-013; a reason, and a customer that owes is kept.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses customers, types the reason, clicks "Dar de baja (N)"; the confirmation names the count; confirms |
+| 2 | Web | Sends `POST /api/v1/customers/cleanup` with `{ customerIds, reason }` and an `Idempotency-Key` |
+| 3 | System | Locks the chosen customers `FOR UPDATE` in id order (the stop's lock, UC-CLI-008); checks each is ACTIVO, `ANTERIOR` and not the consumer final; reads their balances under the locks (`CustomerHolds`, one read) |
+| 4 | System | In one transaction: each INACTIVO with the reason, its `audit_event`; then the `customer.cleanup` event |
+| 5 | System | Answers `200` with `{ stopped, customers: [{ id, code, status, version }] }` |
+| 6 | Web | "N clientes dados de baja"; the proposal is read again |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.block` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-CLI-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `customerIds` `REQUIRED`, `INVALID_FORMAT` (not an array), `TOO_SHORT` (none), `TOO_LONG` (over 500); `customerIds[n]` `INVALID_FORMAT` (not a UUID), `NOT_UNIQUE` (chosen twice), `REFERENCE_NOT_FOUND` (not a customer of the company, read under the lock of Step 3); `reason` `REQUIRED`, `TOO_SHORT` (under 5), `TOO_LONG` (over 200), `INVALID_FORMAT` (a line break or another control character) |
+
+**E3: A customer cannot be stopped** (at Step 3) `CLI_CLEANUP_REFUSED` (BR-CLI-015, BR-CLI-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.customers` `[{ code, reason }]` by code, every chosen customer refused: `HAS_BALANCE` (it owes, whatever the session may read) or `STATUS` (not ACTIVO, no longer `ANTERIOR`, or the consumer final); nothing changes. The list's third reason, `PENDING_ROUND`, cannot happen: an ACTIVO customer has no open round (a change waiting for approval takes it out of ACTIVO, BR-CLI-004), so it is `STATUS` |
+| 2 | Web | Marks them on the page; the user leaves them out and confirms again |
+
+**E4: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-003 E4: the same key answers the stored answer |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customers/cleanup` with `{ "customerIds": ["…"], "reason": "…" }`: synchronous. **`Idempotency-Key` required.**
+
+**Headers Required:** `Idempotency-Key`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Error codes:** `CLI_CLEANUP_REFUSED` (409), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-014-01 | Clean up on screen | The first demo company's seeded ACTIVO `ANTERIOR` customer kept for this test alone ("Ferretería El Clavo Ejemplo"; no other spec and no demo script uses it) | The manager chooses it, types a reason, "Dar de baja", confirms | "1 cliente dado de baja"; it leaves the proposal | Put back with "Reactivar" (UC-CLI-009) in `finally` | e2e |
+| TC-CLI-014-02 | Stopped | Two ACTIVO `ANTERIOR` customers | The manager confirms both with a reason | `200`, `stopped` 2; each INACTIVO with the reason, version one higher | 2 `customer.stop` (`cleanup`), 1 `customer.cleanup` with 2; UC-CLI-009 brings one back ACTIVO | api |
+| TC-CLI-014-03 | Refused by status, all or none | Chosen: one free `ANTERIOR`, one ACTIVO `INSTITUCIONAL`, one `ANTERIOR` BLOQUEADO, the consumer final | Confirm | `409 CLI_CLEANUP_REFUSED`, `params.customers` the last three `STATUS`, by code | The free one still ACTIVO; no event | api |
+| TC-CLI-014-06 | Refused for a balance, all or none | Two ACTIVO `ANTERIOR` customers, one owing on a credit sale | Confirm both; void the sale; confirm again | `409`, the one that owes `HAS_BALANCE`; then `200`, `stopped` 2 | Both ACTIVO after the refusal; `integrations`' `SaleCustomerApiTest` | api |
+| TC-CLI-014-04 | Body | | No ids; 501 ids; one id twice; `"x"`; a random id and another company's customer; a reason of 4, of 201 characters, of two lines; `{}` | `400` with `customerIds` `TOO_SHORT`, `TOO_LONG`, `customerIds[1]` `NOT_UNIQUE`, `customerIds[0]` `INVALID_FORMAT`, `REFERENCE_NOT_FOUND`, `reason` `TOO_SHORT`, `TOO_LONG`, `INVALID_FORMAT`, both `REQUIRED` | Nothing changed | api |
+| TC-CLI-014-05 | Key and permission | A confirmed clean-up | Its key again; no key; as the reviewer | The same `200`, no second event; `400`; `403` | | api |
+
+### UC-CLI-015: Replace an institutional customer's contracts
+
+**Goal:** The sales assistant keeps an institutional customer's contracts as the client signs them.
+
+**Description:** The whole set of the customer's contracts is replaced (BR-CLI-016): a contract whose reference is already the customer's keeps its row and takes the new values, a new reference is added, a reference left out is deleted. In place, outside the approval round; the customer's version rises.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales assistant |
+| Trigger | "Editar contratos" on an institutional customer's page, then saves |
+
+**Preconditions:** Permission `customer.update`; the customer is `INSTITUCIONAL` and PENDIENTE_VALIDACION, PENDIENTE_APROBACION or ACTIVO.
+
+**Postconditions (Success):** The customer's contracts are the set sent; `version` one higher, `updatedAt` and `updatedBy` set; an `audit_event` `customer.contracts` with the set before and after.
+
+**Rules:** BR-CLI-016, BR-CLI-013, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` `ar-contracts` (L28350, L28367, L28384-28385). Deliberate differences: the reference unique per customer; the set saved in place by its own action on the customer's page, not inside the customer's form, so a contract never sends the customer back to approval (the approved list: "Contracts are saved in place (BR-CLI-016)"); a sale names no contract until slice 21.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the customer's page opens "Editar contratos", adds, changes or removes rows (Contrato, Línea de negocio, Unidad / placa, Desde, Hasta), saves |
+| 2 | Web | Sends `PUT /api/v1/customers/{id}/contracts` with `{ contracts: [...] }` and `If-Match` the customer's version |
+| 3 | System | Locks the customer `FOR UPDATE` (UC-CLI-004's lock), compares the version, checks it is `INSTITUCIONAL` and in a status that allows it, reads the business lines of the new or changed contracts `FOR SHARE` (active) |
+| 4 | System | In one transaction: the contracts by reference (update, insert, delete), the customer's version, the `audit_event` |
+| 5 | System | Answers `200` with the customer (UC-CLI-002's shape, with its contracts) and the new `ETag` |
+| 6 | Web | "Se guardaron los contratos." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.update` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-CLI-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `contracts` `REQUIRED` or `TOO_LONG` (over 100); `contracts[n].reference` `REQUIRED`, `TOO_LONG` (40), `INVALID_FORMAT` (a line break), `NOT_UNIQUE` (twice in the set, ignoring case); `contracts[n].unit` `REQUIRED`, `TOO_LONG` (60); `contracts[n].businessLineId` `INVALID_FORMAT`, `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE` (checked only on a new contract or one that names another line: a kept contract whose line was deactivated since is not refused); `contracts[n].validFrom`, `validTo` `INVALID_FORMAT`; `contracts[n].validTo` `OUT_OF_RANGE` with `params.min` (before `validFrom`) |
+
+**E3: Not an institutional customer** (at Step 3) `VALIDATION_FAILED` (BR-CLI-016)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `contracts` `NOT_ALLOWED_VALUE` with `params.segment` the customer's: a customer of another segment has no contracts to change (one that left `INSTITUCIONAL` keeps its own, read only) |
+
+**E4: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+**E5: Stopped or rejected** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-016, BR-CLI-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status`: an INACTIVO, BLOQUEADO or RECHAZADO customer's contracts do not change (reactivate it first, UC-CLI-009) |
+
+#### Alternative Flows
+
+**A1: No contract** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Removes every row and saves: `contracts` `[]` deletes them all |
+
+#### API Endpoint
+
+`PUT /api/v1/customers/{id}/contracts` with `{ "contracts": [ { "reference": "…", "businessLineId": "…" | null, "unit": "…", "validFrom": "YYYY-MM-DD" | null, "validTo": "YYYY-MM-DD" | null } ] }`: synchronous. **`If-Match` required:** the customer's version.
+
+**Contract (in the answer, by reference):** `id`, `reference`, `businessLine` `{ id, code, name }` or `null`, `unit`, `validFrom`, `validTo`, `version`.
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `CLI_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-015-01 | Contracts on screen | The first demo company's institutional customer with its two seeded contracts | The assistant "Editar contratos", adds one, saves | Three contracts on the page | The seeded two put back in `finally` | e2e |
+| TC-CLI-015-02 | Replaced by reference | An institutional customer with contracts CT-A and CT-B | `[ct-a (changed unit), CT-C]`; then `[]` | `200`: CT-A's row kept with the new unit and text, its version 2, CT-B deleted, CT-C added; the customer's version one higher; then none | One `customer.contracts` event each, CT-B in the second's `before` only; the customer's status and round unchanged; the list carries no `contracts` | api |
+| TC-CLI-015-03 | Body | | Two references differing only in case; a 41-character reference; no unit; `validTo` before `validFrom`; a date `01/05/2026` and a line `x`; an unknown and an inactive business line; `{}`; 101 contracts; then a kept contract whose line is deactivated, changed again, and a new one naming that line | `400` with each field's code | Nothing changed; the kept contract saves (`businessLine.active` false), the new one `REFERENCE_INACTIVE` | api |
+| TC-CLI-015-04 | Segment, status, version, permission | A `SOCIO` customer; an institutional one, then INACTIVO; one awaiting validation | Replace the first's; the second's with `If-Match: "0"`, without it; as the reviewer; a random id; the pending one's; the stopped one's | `400` `contracts` `NOT_ALLOWED_VALUE` with `params.segment`; `412`; `428`; `403`; `404`; `200`; `409 CLI_STATUS_INVALID` | | api |
+| TC-CLI-015-05 | The database keeps the contracts | As the owner | A contract for a `SOCIO` customer; a reference twice in other case; `valid_to` before `valid_from`; a reference with a leading space; as the application role, and then as the owner, a contract moved to another customer; as the owner, a change that does not raise the version by one (one that does passes); the customer moved out of `INSTITUCIONAL`, then its contract changed or deleted | Each refused | The moved customer's page still shows its contract; another company sees none (RLS) | api |
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the user as is on 2026-11-24). Backend built 2026-11-24, with the user's decisions after the design: `VENTAS_AUX` holds `account.read` and `dimension.read`; the consumer final's exception to the state-change guard is accepted (ADR-0017, amendment 4); BR-NUM-002 and BR-APR-005 name `CLI` and the sales profiles.
@@ -1579,6 +1855,8 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 - Fix round 2026-11-24 (security review and parity check of 7a, the user's decisions of the same day; the supplier side in `UseCase-SUP.md`, "Implementation Status"): the own IVA debit account is only the `VAT_DEBIT` role's account (BR-CLI-012; `partners.common.RoleSiblingAccounts.ROLE_ONLY`, shared with the suppliers' and `purchasing`'s check; TC-CLI-003-10), and the dialog shows the system account instead of a picker (a customer saved before with an own one keeps a picker of that account alone, to clear it); a change of the legal name clears the fiscal mark in place, and marking it again in the same change restarts approval (BR-CLI-011; `CustomerField.fiscalDetail`; TC-CLI-004-14); NITs are compared and stored without leading zeros (BR-CLI-002; `PartnerText.parseNit`; the migration `cli_nit_leading_zeros` normalised the stored ones and stops on two customers of a company that would share a NIT; the check refuses a leading zero; TC-CLI-003-05, TC-CLI-003-09); final approval checks BR-CLI-010 again (UC-CLI-006 E5, TC-CLI-006-07). The web: the duplicate NIT says "Ya existe otro cliente con ese NIT." (the prototype's text), GOBIERNO reads "Entidad pública", the dialog switches the fiscal mark off when the NIT or the legal name changes and says why, and the tray "Aprobación de clientes" reads every page of the list instead of the first 200 (as the suppliers' tray).
 
 - T-AR stage 3 (2026-12-08), the roster batch (BR-CLI-014; UC-CLI-010..012 and UC-CLI-016..018, the list's UC-CLI-011/012 split into one operation per use case by the orchestrator): the migration `cli_customer_batch` (`customer_batch`, written once and frozen; `customer.batch_id`, set only on insert into a batch of the same transaction, as a `SOCIO` `PERSONA`; the deferred member count; db-reviewer PASS, its list-count warning fixed by one grouped statement); `partners.cli` `CustomerBatchController`, `CustomerBatchService`, `CustomerBatchModels` and `CustomerBodyReader` (the body reading moved out of `CustomerController`, so a row is read as UC-CLI-003's body, its errors under `rows[n].`); `CustomerService.create` split into `checkNew` and `insert`. The bulk steps call `approval.api.Approvals` per member, unchanged (decision 1 a). Tests: `CustomerBatchApiTest` (invented names only), web `roster-rules.spec.ts`, e2e `partners.customer-batches.spec.ts` (TC-CLI-010-01, TC-CLI-012-01, TC-CLI-017-01). Web: the tab "Lotes" of the tray, "Cargar padrón" and the batch's page; V231's navy workspace on the customer list, page, tray and their dialogs. Departures from the list: the members are locked `FOR UPDATE` (the single actions' lock), not `FOR NO KEY UPDATE`, and the batch row is never locked (it never changes); the bulk step loops over the members (each through the engine) instead of one statement per kind; a member's step is read from its status and version; a member validated alone joins the batch's approval.
+
+- T-AR stage 4 (2026-12-08), the clean-up and the institutional contracts (BR-CLI-015, BR-CLI-016; UC-CLI-013..015): the migration `cli_customer_contract` (`customer_contract`, written only while its customer is `INSTITUCIONAL`, by its guard; no customer constraint restated); `partners.cli` `CustomerCleanupController`, `CustomerCleanupService` (the chosen customers locked `FOR UPDATE` in id order, checked again under the lock, stopped in one statement), `CustomerContracts` (the set matched by reference ignoring case, in the caller's transaction) and `CustomerService.replaceContracts` (UC-CLI-004's lock); `partners.api.CustomerHolds.owed` (what each customer owes whatever the session may read, one read; `sales` answers it from C-005, the default asks `balance` for each), which `SaleCustomerHolds.balances` now uses too. Tests: `partners` `CustomerCleanupApiTest`, `CustomerContractApiTest`; `integrations` `SaleCustomerApiTest` (TC-CLI-013-02, TC-CLI-014-06: a balance needs `sales`); e2e `partners.customer-cleanup.spec.ts` (TC-CLI-014-01, TC-CLI-015-01). Web: "Depuración de clientes" from the customer list (with `customer.block`) and "Contratos" on an institutional customer's page with "Editar contratos"; the rail is T-UI's and was not touched. Departures from the list: the item of UC-CLI-013 carries no `version` and UC-CLI-014 sends ids only (the re-check under the lock is the control); the refusal `PENDING_ROUND` is not raised (an ACTIVO customer has no open round, so it is `STATUS`); the contracts are saved by their own action on the customer's page, not in the customer's form; a contract's business line is checked active only when new or changed; a contract may change while the customer is under review, never once it is stopped or rejected (E5, a choice of this stage).
 
 | UC | Status |
 |---|---|
@@ -1597,6 +1875,9 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC-CLI-016 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
 | UC-CLI-017 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
 | UC-CLI-018 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-013 | Implemented (backend and web, 2026-12-08, T-AR stage 4) |
+| UC-CLI-014 | Implemented (backend and web, 2026-12-08, T-AR stage 4) |
+| UC-CLI-015 | Implemented (backend and web, 2026-12-08, T-AR stage 4) |
 
 Increment 7b-1 (designed 2026-11-24 with UC-SAL, built 2026-11-25, backend and web) changes three of these, each marked "7b-1" in its text, with their test cases under UC-SAL-003: UC-CLI-001 (A3, `receivablesBalance` and `receivablesTotal`, "Saldo", "Cartera abierta", "Facturar"), UC-CLI-002 (A3, the section "Ventas y cuentas por cobrar" and "Facturar") and UC-CLI-008 (E5 live, `sales` implementing `CustomerHolds`). `partners` gains `partners.api.Customers` and `partners.api.CustomerAccounts` (`UseCase-SAL.md`, "Entities").
 
@@ -1607,23 +1888,24 @@ Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, backend built 2026-11-
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
-| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..009, UC-CLI-010..012, UC-CLI-016..018 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..009, UC-CLI-010..012, UC-CLI-016..018 |
+| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..018 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..018 |
+| `CLI_CLEANUP_REFUSED` | 409 | UC-CLI-014 |
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | UC-CLI-004, UC-CLI-008 |
 | `CLI_HAS_BALANCE` | 409 | UC-CLI-008 |
 | `CLI_NOT_QUALIFIED` | 422 | UC-CLI-005, UC-CLI-006, UC-CLI-012, UC-CLI-017 |
-| `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009, UC-CLI-010, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003, UC-CLI-010 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003, UC-CLI-010 |
-| `PAGE_SIZE_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
-| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009, UC-CLI-012, UC-CLI-016..018 |
+| `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009, UC-CLI-010, UC-CLI-012, UC-CLI-014, UC-CLI-015, UC-CLI-017, UC-CLI-018 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003, UC-CLI-010, UC-CLI-014 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003, UC-CLI-010, UC-CLI-014 |
+| `PAGE_SIZE_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013 |
+| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009, UC-CLI-012, UC-CLI-015..018 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-CLI-003, UC-CLI-010 |
-| `SORT_FIELD_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
-| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008, UC-CLI-010, UC-CLI-018 |
-| `VERSION_CONFLICT` | 412 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
-| `VERSION_REQUIRED` | 428 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
+| `SORT_FIELD_INVALID` | 400 | UC-CLI-001, UC-CLI-011, UC-CLI-013 |
+| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008, UC-CLI-010, UC-CLI-014, UC-CLI-015, UC-CLI-018 |
+| `VERSION_CONFLICT` | 412 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018 |
+| `VERSION_REQUIRED` | 428 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015, UC-CLI-017, UC-CLI-018 |
 
 No field error code is added: the generic list covers every field refusal.
 
@@ -1633,9 +1915,9 @@ No field error code is added: the generic list covers every field refusal.
 |---|---|---|
 | `customer.read` | UC-CLI-001, UC-CLI-002, UC-CLI-011, UC-CLI-016 | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
 | `customer.create` | UC-CLI-003, UC-CLI-010 | `ADMIN`, `VENTAS_AUX` |
-| `customer.update` | UC-CLI-004 | `ADMIN`, `VENTAS_AUX` |
+| `customer.update` | UC-CLI-004, UC-CLI-015 | `ADMIN`, `VENTAS_AUX` |
 | `customer.review` | UC-CLI-005, UC-CLI-007 (under review), UC-CLI-012, UC-CLI-018 (step `VALIDATION`) | `ADMIN`, `VENTAS_REV` |
 | `customer.approve` | UC-CLI-006, UC-CLI-007 (awaiting approval), UC-CLI-017, UC-CLI-018 (step `APPROVAL`) | `ADMIN`, `COM_GER` |
-| `customer.block` | UC-CLI-008, UC-CLI-009 | `ADMIN`, `COM_GER` |
+| `customer.block` | UC-CLI-008, UC-CLI-009, UC-CLI-013, UC-CLI-014 | `ADMIN`, `COM_GER` |
 
-Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`; since T-AR stage 3 `customer_batch.create`, `customer_batch.validate`, `customer_batch.approve` and `customer_batch.reject`, entity type `customer_batch` (each member's own event carries `batchId`).
+Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`; since T-AR stage 3 `customer_batch.create`, `customer_batch.validate`, `customer_batch.approve` and `customer_batch.reject`, entity type `customer_batch` (each member's own event carries `batchId`); since T-AR stage 4 `customer.contracts` (INFO, the set before and after) and `customer.cleanup` (WARNING, the count, the reason and the codes; each customer's own `customer.stop` carries `cleanup: true`), entity type `customer`.

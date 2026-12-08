@@ -9,6 +9,12 @@ import org.springframework.stereotype.Component
 internal enum class CliErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /**
+     * BR-CLI-015: a clean-up names customers that cannot be stopped; `params.customers` `[{code, reason}]`, the reason
+     * `HAS_BALANCE` or `STATUS`. Nothing changes.
+     */
+    CLI_CLEANUP_REFUSED(409),
+
     /** BR-CLI-007: the consumer final's fields named in `params.fields` cannot change, or it cannot be stopped. */
     CLI_FINAL_CONSUMER_FIXED(409),
 

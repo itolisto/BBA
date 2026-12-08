@@ -39,6 +39,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ROUND_TONE, barredReason, peopleOf } from '../suppliers/supplier-rules';
+import { ContractsDialog, type ContractsDialogData } from './contracts-dialog';
 import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
 import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
 import { StopDialog, type StopDialogData } from './stop-dialog';
@@ -414,6 +415,52 @@ const REASON_LENGTH = 500;
             </bba-card>
           </div>
 
+          @if (c.segment === 'INSTITUCIONAL' || (c.contracts ?? []).length > 0) {
+            <bba-card data-testid="contracts" [heading]="'partners.contracts.title' | translate">
+              @if (canEditContracts()) {
+                <div class="card-actions">
+                  <bba-button
+                    data-testid="edit-contracts"
+                    icon="edit"
+                    [label]="'partners.contracts.edit' | translate"
+                    (clicked)="editContracts()"
+                  />
+                </div>
+              }
+              @if ((c.contracts ?? []).length === 0) {
+                <p class="text-secondary none" data-testid="contracts-empty">{{ 'partners.contracts.none' | translate }}</p>
+              } @else {
+                <bba-table [label]="'partners.contracts.title' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'partners.contracts.reference' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.businessLine' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.unit' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.validFrom' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.validTo' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (contract of c.contracts ?? []; track contract.id) {
+                      <tr data-testid="contract" [attr.data-reference]="contract.reference">
+                        <th scope="row" class="mono">{{ contract.reference }}</th>
+                        <td>
+                          {{ contract.businessLine ? contract.businessLine.code + ' · ' + contract.businessLine.name : '—' }}
+                        </td>
+                        <td>{{ contract.unit }}</td>
+                        <td>{{ contract.validFrom ? date(contract.validFrom) : '—' }}</td>
+                        <td>{{ contract.validTo ? date(contract.validTo) : '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+              @if (c.segment !== 'INSTITUCIONAL') {
+                <p class="text-secondary" data-testid="contracts-kept">{{ 'partners.contracts.kept' | translate }}</p>
+              }
+            </bba-card>
+          }
+
           <bba-card [heading]="'partners.page.history' | translate">
             @if (c.finalConsumer) {
               <p class="text-secondary none" data-testid="history-none">{{ 'partners.customers.page.createdWithCompany' | translate }}</p>
@@ -454,6 +501,11 @@ const REASON_LENGTH = 500;
     .barred,
     .none {
       margin: 0;
+    }
+    .card-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: var(--space-3);
     }
     .sections {
       display: grid;
@@ -536,6 +588,15 @@ export class CustomerPage {
   });
   protected readonly statusTone = computed(() => STATUS_TONE[this.customer()!.status] ?? 'neutral');
   protected readonly actions = computed(() => actionsOf(this.customer()!));
+  /** UC-CLI-015: an institutional customer under review or active, for `customer.update` (E3, E5). */
+  protected readonly canEditContracts = computed(() => {
+    const c = this.customer()!;
+    return (
+      this.session.can('customer.update') &&
+      c.segment === 'INSTITUCIONAL' &&
+      ['PENDIENTE_VALIDACION', 'PENDIENTE_APROBACION', 'ACTIVO'].includes(c.status)
+    );
+  });
   protected readonly missing = computed(() => missingQualifications(this.customer()!, todayInGuatemala()));
   private readonly people = computed(() => peopleOf(currentRound(this.customer()!)));
   private readonly me = computed(() => this.session.me()?.user.id ?? null);
@@ -811,6 +872,26 @@ export class CustomerPage {
       return;
     }
     this.toast.success('partners.customers.done.rejected');
+    await this.reload();
+  }
+
+  /** UC-CLI-015: the contracts saved in place; the customer's status and round stay as they are. */
+  protected async editContracts(): Promise<void> {
+    const customer = this.customer()!;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<ContractsDialog, ContractsDialogData, CustomerResponse>(ContractsDialog, {
+          ...dialogSize('lg', { look: 'navy' }),
+          data: { customer },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (!saved) {
+      await this.reload();
+      return;
+    }
+    this.toast.success('partners.contracts.saved');
     await this.reload();
   }
 

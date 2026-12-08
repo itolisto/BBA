@@ -26,6 +26,8 @@ the result):
     its cashier, the session left open for the presenter. The segment discount waits for T-AR (stage 5).
   * Slice 12f: one opening load of stock per branch (0201, 0301, 0401) on the goods seed 090 gave no stock there, each
     with its AP entry, recorded by the logistics manager so another person may void one live.
+  * Track T-AR: a roster batch of four invented associates waiting for its review, and one contract of the foundation
+    beside the hotel's two seeded ones; the summary counts the customers by segment and the clean-up's proposal.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -615,6 +617,26 @@ def main():
         closed += close_old_months(session, session, session, None)
     made["closed_months"] = closed
     print("months closed by a person: %d (January to %s, three companies)" % (closed, SPANISH_MONTHS[TODAY.month - 3]))
+    # ---- 9c. Track T-AR: segments, a roster batch and a contract (the sales assistant) ---------------------------------
+    # The segments come with seed 110 (BR-CLI-013); the summary counts them. The roster batch is invented: never an associate's
+    # name or SAP code from the prototype (the client loads its own file live, UC-CLI-010). It is left waiting for its review,
+    # so the presenter validates and approves it live as two people (UC-CLI-012, BR-CLI-014). The foundation gets one
+    # institutional contract beside the hotel's two seeded ones (UC-CLI-015, BR-CLI-016).
+    tag = uuid.uuid4().hex[:4].upper()
+    roster = [("DEMO-%s-%d" % (tag, n), name, "9%012d" % (uuid.uuid4().int % 10**12), limit)
+              for n, (name, limit) in enumerate([("Andrea Pérez Ejemplo", money(1500)), ("Mario López Ejemplo", None),
+                                                 ("Sofía Ramírez Ejemplo", money(800)), ("Luis Herrera Ejemplo", None)], 1)]
+    batch = ventas.post("/customer-batches", {"sourceLabel": "Padrón de asociados de ejemplo %s" % tag, "rows": [
+        {"employeeCode": code, "legalName": name, "idKind": "CUI", "nit": cui, "fiscalVerified": True,
+         "creditLimit": limit, "creditDays": 30 if limit else None} for code, name, cui, limit in roster]})
+    _, headers = ventas.call("GET", "/customers/" + fundacion)
+    ventas.call("PUT", "/customers/%s/contracts" % fundacion, {"contracts": [
+        {"reference": "CT-FUND-01", "businessLineId": lines_of_business["06"], "unit": "Sede central zona 1",
+         "validFrom": "%d-01-01" % TODAY.year, "validTo": "%d-12-31" % TODAY.year}]},
+        etag=(headers.get("ETag") or '""').strip('"'))
+    made["tar"] = {"batch": batch["sourceLabel"], "members": len(roster), "contracts": "CT-FUND-01"}
+    print("T-AR: roster batch %s (%d invented members) waiting for review; the foundation's contract CT-FUND-01"
+          % (batch["sourceLabel"], len(roster)))
 
     # ---- 10. Files for the live imports -----------------------------------------------------------------------------
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -769,8 +791,15 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice"):
+                "price_batch", "practice", "tar"):
         print(key, "=", made.get(key))
+    # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
+    by_segment = {}
+    for c in items(admin.get("/customers?size=200")):
+        by_segment[c.get("segment")] = by_segment.get(c.get("segment"), 0) + 1
+    print("customers by segment:", json.dumps(by_segment, sort_keys=True))
+    proposal = admin.get("/customers/cleanup-proposal?size=200")
+    print("clean-up proposal: %d (%s)" % (proposal["page"]["total"], ", ".join(c["legalName"] for c in proposal["items"])))
     # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
     nodes = items(admin.get("/item-classes?size=200"))
     print("catalogue: %d nodes, %d classes, %d inactive" % (len(nodes), sum(1 for n in nodes if "/" not in n["path"]),

@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
@@ -258,6 +259,60 @@ internal class CustomerController(
         return answer(customers.reactivate(customerId, IfMatch.parse(ifMatch), session))
     }
 
+    @RequiresPermission(CliPermissions.CUSTOMER_UPDATE)
+    @PutMapping("/{id}/contracts")
+    @Operation(operationId = "replaceCustomerContracts", summary = "UC-CLI-015: Replace an institutional customer's contracts")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = CustomerContractsRequest::class))])
+    fun replaceContracts(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<CustomerResponse> {
+        val customerId = uuid(id)
+        val version = IfMatch.parse(ifMatch) // E4
+        val items = readContracts(body) // E2
+        return answer(customers.replaceContracts(customerId, version, items, session))
+    }
+
+    /** UC-CLI-015 E2: the set, each contract's fields, its references unique ignoring case and its dates in order. */
+    private fun readContracts(body: JsonNode?): List<ContractInput> {
+        val fields = JsonBody.of(body, CustomerContracts.CONTRACTS)
+        val bodies = fields.objects(CustomerContracts.CONTRACTS, CustomerContracts.MAX_CONTRACTS, *CONTRACT_FIELDS)
+        val nodes =
+            body
+                ?.get(CustomerContracts.CONTRACTS)
+                ?.takeIf { it.isArray }
+                ?.toList()
+                .orEmpty()
+        val extra = mutableListOf<FieldError>()
+        val seen = mutableSetOf<String>()
+        val items =
+            if (bodies == null || bodies.size != nodes.size) {
+                emptyList()
+            } else {
+                bodies.mapIndexedNotNull { index, item ->
+                    val prefix = "${CustomerContracts.CONTRACTS}[$index]."
+                    val reference = item.string(REFERENCE, required = true, maxLength = MAX_REFERENCE, trim = true, singleLine = true)
+                    val unit = item.string(UNIT, required = true, maxLength = MAX_UNIT, trim = true, singleLine = true)
+                    val line = item.optionalUuid(BUSINESS_LINE_ID)
+                    val node = nodes[index]
+                    val from = if (node.get(VALID_FROM).let { it == null || it.isNull }) null else item.date(VALID_FROM)
+                    val to = if (node.get(VALID_TO).let { it == null || it.isNull }) null else item.date(VALID_TO)
+                    if (reference != null && !seen.add(CustomerContracts.key(reference))) {
+                        extra += FieldError(prefix + REFERENCE, FieldErrorCode.NOT_UNIQUE)
+                    }
+                    if (from != null && to != null && to.isBefore(from)) {
+                        extra += FieldError(prefix + VALID_TO, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to from.toString()))
+                    }
+                    if (reference == null || unit == null) null else ContractInput(reference, line, unit, from, to)
+                }
+            }
+        reader.refuse(fields, extra)
+        return items
+    }
+
     private fun answer(customer: CustomerResponse): ResponseEntity<CustomerResponse> =
         ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(customer.version)).body(customer)
 
@@ -274,6 +329,14 @@ internal class CustomerController(
         const val MAX_Q = 50
         const val MAX_REASON = 500
         const val MAX_CODE = 40
+        const val REFERENCE = "reference"
+        const val UNIT = "unit"
+        const val BUSINESS_LINE_ID = "businessLineId"
+        const val VALID_FROM = "validFrom"
+        const val VALID_TO = "validTo"
+        const val MAX_REFERENCE = 40
+        const val MAX_UNIT = 60
+        val CONTRACT_FIELDS = arrayOf(REFERENCE, BUSINESS_LINE_ID, UNIT, VALID_FROM, VALID_TO)
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val STOP_STATUSES = listOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
         val SEGMENTS = CustomerField.SEGMENT.allowed + listOfNotNull(CustomerField.SEGMENT.kept)

@@ -25,6 +25,13 @@ interface CustomerHolds {
         permissions: Set<String>,
     ): Map<UUID, Long>?
 
+    /**
+     * What each of [customerIds] owes the company (cents; 0 when nothing), whatever the session may read: the clean-up's check
+     * (UC-CLI-014, BR-CLI-015), asked with the customers' rows locked. The default asks [balance] for each; an implementation
+     * answers in one read.
+     */
+    fun owed(customerIds: Collection<UUID>): Map<UUID, Long> = customerIds.associateWith { balance(it) }
+
     /** What all the company's customers owe it (cents), or null when [permissions] do not show it. */
     fun total(permissions: Set<String>): Long?
 }

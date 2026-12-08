@@ -89,6 +89,15 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
           [label]="'partners.customers.list.approvals' | translate"
           (clicked)="openApprovals()"
         />
+        @if (session.can('customer.block')) {
+          <bba-button
+            variant="outlined"
+            icon="playlist_remove"
+            data-testid="open-cleanup"
+            [label]="'partners.cleanup.open' | translate"
+            (clicked)="openCleanup()"
+          />
+        }
         @if (session.can('customer.create')) {
           <bba-button
             variant="filled"
@@ -532,6 +541,11 @@ export class CustomersPage implements OnInit {
 
   protected openApprovals(): void {
     void this.router.navigate(['/socios/clientes/aprobaciones']);
+  }
+
+  /** UC-CLI-013: "Depuración de clientes". */
+  protected openCleanup(): void {
+    void this.router.navigate(['/socios/clientes/depuracion']);
   }
 
   /** UC-CLI-003: the new customer opens on its page. */

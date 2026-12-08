@@ -23,17 +23,17 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
     // V231's navy workspace (ADR-0024, 1i): the customer master is a Cuentas por cobrar screen, as the suppliers' list.
     await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // The consumer final and eight customers: six active (the consumer final among them), one under review, one awaiting approval,
+    // The consumer final and nine customers: seven active (the consumer final among them), one under review, one awaiting approval,
     // one blocked.
     const tiles = page.getByTestId('customer-tiles');
-    await expect(tiles.locator('[data-tile="all"]')).toContainText('9');
-    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('6');
+    await expect(tiles.locator('[data-tile="all"]')).toContainText('10');
+    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('7');
     await expect(tiles.locator('[data-tile="PENDIENTE_VALIDACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="PENDIENTE_APROBACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="STOPPED"]')).toContainText('1');
 
     const rows = page.getByTestId('customers').locator('tbody tr');
-    await expect(rows).toHaveCount(9);
+    await expect(rows).toHaveCount(10);
     const final = rows.filter({ has: page.getByTestId('final-consumer') });
     await expect(final).toHaveCount(1);
     await expect(final).toContainText('Consumidor Final');
@@ -43,7 +43,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await expect(rows).toHaveCount(1);
     await expect(page).toHaveURL(/estado=STOPPED/);
     await tiles.locator('[data-tile="all"] button').click();
-    await expect(rows).toHaveCount(9);
+    await expect(rows).toHaveCount(10);
     await page.getByLabel('Buscar cliente').fill('lago');
     await expect(page).toHaveURL(/q=lago/);
     await expect(rows).toHaveCount(1);
@@ -56,23 +56,23 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await signIn(page, USERS.admin);
     await openMenuEntry(page, 'customers');
     // T-AR (BR-CLI-013), the seeds: the hotel, the foundation and the builder INSTITUCIONAL; two SOCIO (one awaiting approval);
-    // one EMPLEADO; the consumer final PUBLICO; Comercial San Andrés and Panadería La Espiga from before the segments.
+    // one EMPLEADO; the consumer final PUBLICO; Comercial San Andrés, Panadería La Espiga and Ferretería El Clavo from before the segments.
     const tiles = page.getByTestId('segment-tiles');
     await expect(tiles.locator('[data-tile="INSTITUCIONAL"] .figure')).toHaveText('3');
     await expect(tiles.locator('[data-tile="SOCIO"] .figure')).toHaveText('2');
     await expect(tiles.locator('[data-tile="EMPLEADO"] .figure')).toHaveText('1');
     await expect(tiles.locator('[data-tile="PUBLICO"] .figure')).toHaveText('1');
-    await expect(tiles.locator('[data-tile="ANTERIOR"] .figure')).toHaveText('2');
+    await expect(tiles.locator('[data-tile="ANTERIOR"] .figure')).toHaveText('3');
     const rows = page.getByTestId('customers').locator('tbody tr');
     await tiles.locator('[data-tile="ANTERIOR"] button').click();
     await expect(page).toHaveURL(/segmento=ANTERIOR/);
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3);
     await expect(rows.getByTestId('customer-segment').first()).toHaveText('Pendiente de clasificar');
     await tiles.locator('[data-tile="ANTERIOR"] button').click();
-    await expect(rows).toHaveCount(9);
+    await expect(rows).toHaveCount(10);
     // The search finds the employee code (its digits also match NITs, as any search does: UC-CLI-001).
     await page.getByLabel('Buscar cliente').fill('demo-0001');
-    await expect(rows).not.toHaveCount(9);
+    await expect(rows).not.toHaveCount(10);
     const associate = rows.filter({ hasText: 'DEMO-0001' });
     await expect(associate).toHaveCount(1);
     await expect(associate.getByTestId('customer-segment')).toContainText('Empleado asociado');
@@ -98,7 +98,7 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
   test('TC-CLI-002-05 read only for a reader', async ({ page }) => {
     await signIn(page, USERS.auditor);
     await page.goto('/socios/clientes');
-    await expect(page.getByTestId('customers').locator('tbody tr')).toHaveCount(9);
+    await expect(page.getByTestId('customers').locator('tbody tr')).toHaveCount(10);
     await expect(page.getByTestId('new-customer')).toHaveCount(0);
     await page.goto('/socios/clientes?q=altiplano');
     await page.getByTestId('customer-link').click();

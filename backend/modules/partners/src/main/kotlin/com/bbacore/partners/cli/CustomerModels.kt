@@ -3,6 +3,7 @@ package com.bbacore.partners.cli
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.partners.common.RoundView
 import com.fasterxml.jackson.annotation.JsonInclude
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -214,6 +215,9 @@ internal data class CustomerResponse(
                 "sales (`sale.read`)",
     )
     val receivablesBalance: Long?,
+    @field:Schema(description = "UC-CLI-002 and UC-CLI-015 only: the customer's contracts by reference (BR-CLI-016)")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val contracts: List<CustomerContractView>? = null,
     @field:Schema(description = "UC-CLI-002 only: every round, newest first")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val rounds: List<RoundView>? = null,
@@ -283,4 +287,82 @@ internal data class CustomerStopRequest(
     @field:Schema(allowableValues = ["INACTIVO", "BLOQUEADO"])
     val status: String,
     val reason: String,
+)
+
+/** BR-CLI-016: one contract of an institutional customer, as UC-CLI-002 and UC-CLI-015 answer it. */
+internal data class CustomerContractView(
+    val id: UUID,
+    val reference: String,
+    val businessLine: CustomerDimensionRef?,
+    @field:Schema(description = "\"Unidad / placa\"")
+    val unit: String,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+    val version: Long,
+)
+
+/** One contract of UC-CLI-015's body, as read. */
+internal data class ContractInput(
+    val reference: String,
+    val businessLineId: UUID?,
+    val unit: String,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+)
+
+/** The body of UC-CLI-015, for the OpenAPI document (the endpoint reads it field by field). */
+internal data class CustomerContractsRequest(
+    @field:ArraySchema(maxItems = 100)
+    val contracts: List<CustomerContractRequest>,
+)
+
+internal data class CustomerContractRequest(
+    @field:Schema(maxLength = 40, description = "Unique in the customer's set, ignoring case")
+    val reference: String,
+    val businessLineId: UUID?,
+    @field:Schema(maxLength = 60)
+    val unit: String,
+    val validFrom: LocalDate?,
+    @field:Schema(description = "Not before `validFrom`")
+    val validTo: LocalDate?,
+)
+
+/** UC-CLI-013: one customer of the clean-up's proposal (BR-CLI-015). */
+internal data class CleanupCandidate(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val nit: String,
+    val idKind: String,
+    val creditEnabled: Boolean,
+    @field:Schema(description = "Cents")
+    val creditLimit: Long,
+    @field:Schema(description = "Cents: what the customer owes; null when the session may not read the sales (`sale.read`)")
+    val balance: Long?,
+    @field:Schema(
+        allowableValues = ["HAS_BALANCE"],
+        description = "Why the customer cannot be stopped now, whatever the session may read; null when it can",
+    )
+    val holdReason: String?,
+)
+
+/** The body of UC-CLI-014, for the OpenAPI document. */
+internal data class CleanupRequest(
+    @field:ArraySchema(minItems = 1, maxItems = 500)
+    val customerIds: List<UUID>,
+    @field:Schema(minLength = 5, maxLength = 200, description = "One line")
+    val reason: String,
+)
+
+/** UC-CLI-014's answer: the customers stopped, by code. */
+internal data class CleanupResponse(
+    val stopped: Int,
+    val customers: List<CleanupStopped>,
+)
+
+internal data class CleanupStopped(
+    val id: UUID,
+    val code: String,
+    val status: CustomerStatus,
+    val version: Long,
 )

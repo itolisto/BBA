@@ -74,6 +74,7 @@ internal class CustomerService(
     private val clock: Clock,
     private val holds: List<CustomerHolds>,
     private val siblings: RoleSiblingAccounts,
+    private val contracts: CustomerContracts,
 ) {
     private class Row(
         val id: UUID,
@@ -159,7 +160,46 @@ internal class CustomerService(
         val row = find(id, lock = false) ?: throw notFound()
         val history = if (row.roundId == null) emptyList() else approvals.history(Subject(SubjectType.CUSTOMER, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
-        return responses(listOf(row), permissions).single().copy(rounds = roundViews(history, names))
+        return responses(listOf(row), permissions).single().copy(rounds = roundViews(history, names), contracts = contracts.of(row.id))
+    }
+
+    /**
+     * UC-CLI-015 (BR-CLI-016): an institutional customer's contracts replaced whole, in place, outside the approval round (not a
+     * sensitive change, BR-CLI-004). The customer is locked `FOR UPDATE` first, as UC-CLI-004 locks it; its version rises.
+     */
+    @Transactional
+    fun replaceContracts(
+        id: UUID,
+        expectedVersion: Long,
+        items: List<ContractInput>,
+        session: CurrentSession,
+    ): CustomerResponse {
+        val row = locked(id, expectedVersion) // E4
+        val segment = row.values[CustomerField.SEGMENT] as String
+        if (segment != INSTITUTIONAL) {
+            // E3: a customer of another segment has no contracts to change; one that left INSTITUCIONAL keeps its own, read only.
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(
+                        FieldError(CustomerContracts.CONTRACTS, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("segment" to segment)),
+                    ),
+            )
+        }
+        if (row.status !in CONTRACT_STATUSES) throw statusInvalid(row) // E5
+        val (before, after) = contracts.replace(id, items, session) // E2 (the business lines)
+        write(row, emptyList(), emptyMap(), session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.contracts",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("code" to row.code, "contracts" to before),
+                after = mapOf("code" to row.code, "contracts" to after),
+            ),
+        )
+        return get(id, session.permissions)
     }
 
     /** UC-CLI-003. [values] holds every field. */
@@ -916,6 +956,10 @@ internal class CustomerService(
         private const val CUI = "CUI"
         private const val PERSON = "PERSONA"
         private const val SOCIO = "SOCIO"
+        private const val INSTITUTIONAL = "INSTITUCIONAL"
+
+        /** UC-CLI-015 E5: contracts change while the customer is under review or active, never once stopped or rejected. */
+        private val CONTRACT_STATUSES = UNDER_REVIEW + CustomerStatus.ACTIVO
 
         /** BR-CLI-013: EMPLEADO and PUBLICO are cash only. */
         private val CREDIT_SEGMENTS = setOf(SOCIO, "INSTITUCIONAL", "ANTERIOR")

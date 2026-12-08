@@ -15,8 +15,8 @@ import java.util.UUID
 
 /**
  * BR-CLI-009, BR-CLI-005: what a customer owes on its live credit sales, from the stored counter C-005 (`customer_balance`, written
- * by its definer trigger). The stop's check reads it while `partners` holds the customer `FOR UPDATE`, which every credit writer's
- * `FOR NO KEY UPDATE` waits for. The list's and the page's balances are shown only to a session holding `sale.read`.
+ * by its definer trigger). The stop's and the clean-up's checks read it while `partners` holds the customers `FOR UPDATE`, which every
+ * credit writer's `FOR NO KEY UPDATE` waits for. The list's and the page's balances are shown only to a session holding `sale.read`.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -37,6 +37,10 @@ internal class SaleCustomerHolds(
         permissions: Set<String>,
     ): Map<UUID, Long>? {
         if (SalPermissions.SALE_READ !in permissions) return null
+        return owed(customerIds)
+    }
+
+    override fun owed(customerIds: Collection<UUID>): Map<UUID, Long> {
         if (customerIds.isEmpty()) return emptyMap()
         val stored =
             jdbc
