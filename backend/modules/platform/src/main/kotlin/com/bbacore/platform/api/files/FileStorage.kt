@@ -40,7 +40,11 @@ interface FileStorage {
     /** Marks attached files `RELEASED`, in the caller's transaction; the nightly housekeeping deletes them. */
     fun release(fileIds: Collection<UUID>)
 
-    /** A presigned `GET` for each of [fileIds] that is attached, by id, signed without a call to the store; one statement. */
+    /**
+     * A presigned `GET` for each of [fileIds] that is attached, by id, signed without a call to the store; one statement. A PDF's
+     * link also signs `response-content-disposition=attachment`, so the browser saves it instead of rendering it from the store's
+     * origin; an image's opens inline (ADR-0019 as amended 2026-12-08).
+     */
     fun downloadLinks(fileIds: Collection<UUID>): Map<UUID, DownloadLink>
 
     /**
@@ -66,6 +70,9 @@ interface FileStorage {
         const val JPEG = "image/jpeg"
         const val PNG = "image/png"
         const val WEBP = "image/webp"
+
+        /** Since slice T-SUP (ADR-0019 as amended 2026-12-08): its first bytes are `%PDF-`. */
+        const val PDF = "application/pdf"
     }
 }
 

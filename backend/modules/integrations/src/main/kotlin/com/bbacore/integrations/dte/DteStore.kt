@@ -102,6 +102,40 @@ internal class DteStore(
             .query { rs, _ -> rowOf(rs) }
             .list()
 
+    /**
+     * UC-INT-008: the rows of the issuer [nit] issued from [from] to [to], from every batch, the discarded ones included, newest first
+     * (`dte_import_row_issuer_idx`; the caller sorts again in memory).
+     */
+    fun rowsOfIssuer(
+        nit: String,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<StoredRow> =
+        jdbc
+            .sql(
+                "SELECT $ROW_COLUMNS FROM dte_import_row WHERE tenant_id = :tenant AND issuer_nit = :nit " +
+                    "AND issue_date BETWEEN :from AND :to ORDER BY issue_date DESC, id DESC",
+            ).param("tenant", TenantContext.require())
+            .param("nit", nit)
+            .param("from", from)
+            .param("to", to)
+            .query { rs, _ -> rowOf(rs) }
+            .list()
+
+    /** The batches of [ids], by id, unlocked (UC-INT-008's rows name them). */
+    fun batches(ids: Collection<UUID>): Map<UUID, StoredBatch> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql("SELECT $BATCH_COLUMNS FROM dte_import_batch WHERE tenant_id = :tenant AND id IN (:ids) ORDER BY id")
+                .param("tenant", TenantContext.require())
+                .param("ids", ids.toSet())
+                .query { rs, _ -> batchOf(rs) }
+                .list()
+                .associateBy { it.id }
+        }
+
     /** The row [id] of the batch [batchId] (null when it is of another batch or none). */
     fun row(
         batchId: UUID,

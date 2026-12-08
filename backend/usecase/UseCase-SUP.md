@@ -25,7 +25,7 @@ Not written yet, with where each belongs:
 
 A trigger on `supplier` keeps the transitions of BR-SUP-003 (ACTIVO only from PENDIENTE_APROBACION with its round `APPROVED`, or from INACTIVO) and keeps `code` and `nit` well formed; a trigger on `approval_step` keeps the order of the steps and BR-APR-002, and closes the round (ADR-0017). The supplier's code comes from `numbering` (`NumberSequences.next("PRV", year)`, BR-NUM-002), gap-free. Indexes: `(tenant_id, code)` unique serves the default sort; `(tenant_id, nit)` unique refuses a second supplier with the NIT; `(tenant_id, status, code)` serves the status filter and its counts; the foreign keys to accounts and the cost centre have partial indexes. A company has hundreds of suppliers at most; the search reads them through the tenant's index. EXPLAIN evidence: the migration `sup_supplier`.
 
-Since slice T-SUP: `supplier_guard` also freezes `origin`; the checks `supplier_origin_value_ck` (`LOCAL` or `EXTERIOR`), `supplier_origin_ck` (a LOCAL supplier has a NIT, the country `GT` and no foreign tax id; an EXTERIOR one a foreign tax id, no NIT and a country other than `GT`), `supplier_country_ck` (two capital letters), `supplier_foreign_tax_id_ck` (1 to 30 capital letters and digits) and `supplier_vat_regime_origin_ck` (`NO_APLICA` only for EXTERIOR); the unique `supplier_foreign_tax_id_uq (tenant_id, country, foreign_tax_id)` refuses a second supplier of a country with the identifier (NULLs never collide, so LOCAL suppliers are outside it, as EXTERIOR ones are outside `(tenant_id, nit)`). The column default of `credit_days` stays 30, for the owner role's seeds and fixtures only: the application always sends the field, 0 when the request has none (BR-SUP-008 as revised). A trigger on `supplier_document` refuses a delete and any change but its removal (once, with the reason, the file cleared); `supplier_document_live_idx (tenant_id, supplier_id) WHERE removed_at IS NULL` serves the count of 30 under the supplier's lock, and `supplier_document_supplier_idx (tenant_id, supplier_id, created_at, id)` the list. A trigger on `authorised_third_party` (`authorised_third_party_guard`) ties its status to its `THIRD_PARTY` round as `supplier_guard` does (ACTIVO only with the round `APPROVED`, RECHAZADO only with it `REJECTED`, INACTIVO only from ACTIVO), keeps its data unchanged after the insert, lets the proof change only while pending and never leaves a terminal status; `authorised_third_party_dpi_uq (tenant_id, dpi) WHERE status <> 'RECHAZADO'` keeps the DPI unique among the parties not rejected; `(tenant_id, number)` unique serves the default sort and `(tenant_id, supplier_id)` the supplier filter. The party's number comes from `NumberSequences.next("TE", year)` (BR-NUM-002).
+Since slice T-SUP: `supplier_guard` also freezes `origin`; the checks `supplier_origin_value_ck` (`LOCAL` or `EXTERIOR`), `supplier_origin_ck` (a LOCAL supplier has a NIT, the country `GT` and no foreign tax id; an EXTERIOR one a foreign tax id, no NIT and a country other than `GT`), `supplier_country_ck` (two capital letters), `supplier_foreign_tax_id_ck` (1 to 30 capital letters and digits) and `supplier_vat_regime_origin_ck` (`NO_APLICA` only for EXTERIOR); the unique `supplier_foreign_tax_id_uq (tenant_id, country, foreign_tax_id)` refuses a second supplier of a country with the identifier (NULLs never collide, so LOCAL suppliers are outside it, as EXTERIOR ones are outside `(tenant_id, nit)`). The column default of `credit_days` stays 30, for the owner role's seeds and fixtures only: the application always sends the field, 0 when the request has none (BR-SUP-008 as revised). A trigger on `supplier_document` refuses a delete and any change but its removal (once, with the reason, the file cleared), and a deferred check proves the file it names is the supplier's attached `supplier-document` of the same type and size; `supplier_document_supplier_idx (tenant_id, supplier_id, created_at, id)` serves the list and the count of 30 under the supplier's lock (one supplier's rows: at most 30 live and the removed ones; a partial index for the live ones alone was not worth its upkeep, stage 3), and the unique `supplier_document_file_idx (tenant_id, file_id) WHERE file_id IS NOT NULL` the foreign key to `stored_file` (a file is one document's) (`V20261209040200__sup_supplier_document`). A trigger on `authorised_third_party` (`authorised_third_party_guard`) ties its status to its `THIRD_PARTY` round as `supplier_guard` does (ACTIVO only with the round `APPROVED`, RECHAZADO only with it `REJECTED`, INACTIVO only from ACTIVO), keeps its data unchanged after the insert, lets the proof change only while pending and never leaves a terminal status; `authorised_third_party_dpi_uq (tenant_id, dpi) WHERE status <> 'RECHAZADO'` keeps the DPI unique among the parties not rejected; `(tenant_id, number)` unique serves the default sort and `(tenant_id, supplier_id)` the supplier filter. The party's number comes from `NumberSequences.next("TE", year)` (BR-NUM-002).
 
 Read by other modules, later, through `partners.api` (purchases, invoices and imports read an ACTIVO supplier's terms, accounts and regimes).
 
@@ -1276,7 +1276,7 @@ none.
 
 **Prototype:** V231 `upload` L27139, its log `PROVEEDOR_DOCUMENTO_ADJUNTADO`. Deliberate differences: rows of "Prototype parity", V231.
 
-**Counts:** the live documents are counted under the supplier's lock (`supplier_document_live_idx`, at most 30 rows): no counter.
+**Counts:** the live documents are counted under the supplier's lock (`supplier_document_supplier_idx`, at most 30 rows): no counter.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1337,7 +1337,7 @@ none.
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-SUP-022-01 | A PDF attached | A supplier; a PDF sent through UC-SUP-021 | `{ uploadId, name }` with the supplier's version | `201` | The document `VIGENTE` with the name, type and size; the file `ATTACHED`; the supplier's version + 1; one `audit_event` `supplier_document.attach` with the code, name, type and size; the supplier's status and marks unchanged | api |
-| TC-SUP-022-02 | The bytes are checked | Uploads whose object is missing, an HTML file declared PDF, a PDF declared PNG | Attach each | `422 FILE_NOT_UPLOADED`; `422 FILE_TYPE_NOT_ALLOWED` twice | No document; the objects deleted | api |
+| TC-SUP-022-02 | The bytes are checked | Uploads whose object is missing, an HTML file declared PDF, a PDF declared PNG | Attach each | `422 FILE_NOT_UPLOADED`; `422 FILE_TYPE_NOT_ALLOWED` twice | No document; the upload not attached (the refused objects' deletion is `FileStorage`'s, proved by UC-INV-017's tests) | api |
 | TC-SUP-022-03 | The limit of 30 | A supplier with 30 live documents and one removed | Attach a 31st | `422 SUP_DOCUMENT_LIMIT` `max` 30 | After a removal, the 31st is attached | api |
 | TC-SUP-022-04 | Another supplier's or person's upload, a replay, stale version | An upload for supplier A asked by user U | Attach it to supplier B; as user V; twice; with `If-Match: "0"` | `422 FILE_UPLOAD_NOT_FOUND` three times; `412` | | api |
 
@@ -1411,7 +1411,7 @@ none.
 | TC-SUP-023-01 | Removed | A live document | `{ reason }` by a holder of both codes | `200` | `RETIRADO`, who, when, why, `file_id` null; the file `RELEASED`; the supplier's version + 1; one `audit_event` `supplier_document.remove` WARNING with the code, name and reason | api |
 | TC-SUP-023-02 | Both permissions | A live document | As a holder of `supplier.update` only; of `supplier.block` only | `403` `supplier.block`; `403` `supplier.update` | Nothing changes | api |
 | TC-SUP-023-03 | Twice, stale, another supplier's, isolation | A removed document; a document of supplier B | Remove it again; `If-Match: "0"`; through supplier A's path; as a user of another tenant | `409 SUP_DOCUMENT_STATUS_INVALID`; `412`; `404`; `404` | | api |
-| TC-SUP-023-04 | The database keeps the record | As the owner role | Delete a document; clear a removed one's `removed_at`; change a live one's name; remove one without a reason | Refused each | BR-SUP-020 holds without the application | api |
+| TC-SUP-023-04 | The database keeps the record | As the owner role | Delete a document; clear a removed one's `removed_at`; change a live one's name; remove one without a reason, or with a reason not trimmed; insert a second document naming a live one's file | Refused each (a file is one document's) | BR-SUP-020 holds without the application | api |
 
 ### UC-SUP-024: List authorised third parties
 
@@ -2031,10 +2031,10 @@ Slice T-SUP (designed 2026-12-08, the user's approved list; stages: 1 the text, 
 
 | UC | Status |
 |---|---|
-| UC-SUP-020 | Designed (slice T-SUP) |
-| UC-SUP-021 | Designed (slice T-SUP) |
-| UC-SUP-022 | Designed (slice T-SUP) |
-| UC-SUP-023 | Designed (slice T-SUP) |
+| UC-SUP-020 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `V20261209040200__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`); web pending (T-SUP's web stage) |
+| UC-SUP-021 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `V20261209040200__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`); web pending (T-SUP's web stage) |
+| UC-SUP-022 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `V20261209040200__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`); web pending (T-SUP's web stage) |
+| UC-SUP-023 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `V20261209040200__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`); web pending (T-SUP's web stage) |
 | UC-SUP-024 | Designed (slice T-SUP); a real case to confirm with the client |
 | UC-SUP-025 | Designed (slice T-SUP); a real case to confirm with the client |
 | UC-SUP-026 | Designed (slice T-SUP); a real case to confirm with the client |

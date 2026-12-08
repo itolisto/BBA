@@ -1135,7 +1135,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207234500__int_dte_row_waiting_invoice`) |
 | UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
-| UC-INT-008 | Designed (slice T-SUP, 2026-12-08; built with its stage 3, the web with its stage 4); UC-INT-007 stays slice 23c's |
+| UC-INT-008 | Backend implemented (slice T-SUP stage 3, 2026-12-08: `ReceivedDtes.kt`, `V20261209040300__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`); web pending (T-SUP's web stage, TC-INT-008-05); UC-INT-007 stays slice 23c's |
 
 ## Error Codes Used
 

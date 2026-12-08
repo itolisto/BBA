@@ -168,12 +168,14 @@ internal class S3FileStorage(
     override fun downloadLinks(fileIds: Collection<UUID>): Map<UUID, DownloadLink> {
         if (fileIds.isEmpty()) return emptyMap()
         return jdbc
-            .sql("SELECT id, object_key FROM stored_file WHERE tenant_id = :tenant AND id IN (:ids) AND status = 'ATTACHED' ORDER BY id")
-            .param("tenant", TenantContext.require())
+            .sql(
+                "SELECT id, object_key, content_type FROM stored_file WHERE tenant_id = :tenant AND id IN (:ids) " +
+                    "AND status = 'ATTACHED' ORDER BY id",
+            ).param("tenant", TenantContext.require())
             .param("ids", fileIds.toSet())
-            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("object_key") }
+            .query { rs, _ -> Triple(rs.getObject("id", UUID::class.java), rs.getString("object_key"), rs.getString("content_type")) }
             .list()
-            .associate { (id, key) -> id to presignGet(key) }
+            .associate { (id, key, type) -> id to presignGet(key, type) }
     }
 
     /**
@@ -280,11 +282,18 @@ internal class S3FileStorage(
         return UploadTarget(signed.url().toString(), mapOf("Content-Type" to contentType))
     }
 
-    private fun presignGet(key: String): DownloadLink {
+    /** A PDF downloads, an image shows: the disposition is decided here from the stored type, never by the caller (ADR-0019). */
+    private fun presignGet(
+        key: String,
+        contentType: String,
+    ): DownloadLink {
         val expiresAt = realClock.instant().plus(FileStorage.DOWNLOAD_TTL)
         val signed =
             presigner.presignGetObject { request ->
-                request.signatureDuration(FileStorage.DOWNLOAD_TTL).getObjectRequest { it.bucket(bucket.name).key(ownKey(key)) }
+                request.signatureDuration(FileStorage.DOWNLOAD_TTL).getObjectRequest {
+                    it.bucket(bucket.name).key(ownKey(key))
+                    if (contentType == FileStorage.PDF) it.responseContentDisposition(ATTACHMENT)
+                }
             }
         return DownloadLink(signed.url().toString(), expiresAt)
     }
@@ -342,14 +351,16 @@ internal class S3FileStorage(
         const val PENDING = "PENDING"
         const val NOT_FOUND = 404
         const val SIGNATURE_BYTES = 16
+        const val ATTACHMENT = "attachment"
 
         /** How long after its expiry an unconfirmed upload waits for the purge (see [purge]). */
         val PENDING_GRACE: Duration = Duration.ofHours(1)
     }
 }
 
-/** The type a file's first bytes say it is, among the ones [FileStorage] reads: JPEG, PNG, WebP; null for anything else. */
+/** The type a file's first bytes say it is, among the ones [FileStorage] reads: JPEG, PNG, WebP, PDF; null for anything else. */
 internal object FileSignatures {
+    private const val PDF = "%PDF-"
     private val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
     fun typeOf(head: ByteArray): String? =
@@ -357,6 +368,7 @@ internal object FileSignatures {
             head.size >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte() -> FileStorage.JPEG
             head.size >= PNG.size && head.copyOfRange(0, PNG.size).contentEquals(PNG) -> FileStorage.PNG
             head.size >= 12 && head.ascii(0, 4) == "RIFF" && head.ascii(8, 12) == "WEBP" -> FileStorage.WEBP
+            head.size >= PDF.length && head.ascii(0, PDF.length) == PDF -> FileStorage.PDF
             else -> null
         }
 

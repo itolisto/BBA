@@ -150,6 +150,8 @@ class ProductPhotoApiTest : AbstractApiTest() {
             assertEquals("photo", it["part"])
             assertEquals(listOf("image/jpeg", "image/png", "image/webp"), it["allowed"])
         }
+        // The store reads PDF since slice T-SUP; a product's photo still refuses it (BR-INV-019).
+        assertEquals("photo", refusal(body(photoType = "application/pdf"), "FILE_TYPE_NOT_ALLOWED")["part"])
         assertEquals("thumbnail", refusal(body(thumbnailType = "image/png"), "FILE_TYPE_NOT_ALLOWED")["part"])
         refusal(body(photoSize = 10_000_001), "FILE_TOO_LARGE").let {
             assertEquals("photo", it["part"])

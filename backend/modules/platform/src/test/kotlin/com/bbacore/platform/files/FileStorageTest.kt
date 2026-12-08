@@ -179,8 +179,52 @@ class FileStorageTest : AbstractApiTest() {
         val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0)
         assertEquals(FileStorage.PNG, FileSignatures.typeOf(png))
         assertEquals(FileStorage.WEBP, FileSignatures.typeOf("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ".toByteArray(Charsets.US_ASCII)))
+        assertEquals(FileStorage.PDF, FileSignatures.typeOf("%PDF-1.7\n%".toByteArray(Charsets.US_ASCII)))
+        assertNull(FileSignatures.typeOf("%PDF".toByteArray(Charsets.US_ASCII)))
         assertNull(FileSignatures.typeOf("<html><body>".toByteArray()))
         assertNull(FileSignatures.typeOf(ByteArray(0)))
+    }
+
+    @Test
+    fun `a PDF's link downloads, an image's shows`() {
+        val tenant = TestTenants.create()
+        val pdf = "%PDF-1.7\n".toByteArray(Charsets.US_ASCII) + ByteArray(40)
+        val both = FilePolicy(setOf(FileStorage.PDF, FileStorage.JPEG), 1_000)
+        val upload =
+            tenantTransaction.execute(tenant) {
+                storage.prepare(
+                    "test-file",
+                    OWNER,
+                    ASKER,
+                    listOf(
+                        DeclaredPart("doc", FileStorage.PDF, pdf.size.toLong(), both),
+                        DeclaredPart("photo", FileStorage.JPEG, jpeg.size.toLong(), both),
+                    ),
+                )
+            }
+        mapOf("doc" to pdf, "photo" to jpeg).forEach { (part, bytes) ->
+            val target = checkNotNull(upload.parts[part])
+            val request =
+                HttpRequest
+                    .newBuilder(URI.create(target.url))
+                    .apply { target.headers.forEach { (name, value) -> header(name, value) } }
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                    .build()
+            assertEquals(200, http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        }
+        val links =
+            tenantTransaction.execute(tenant) {
+                val files = storage.attach(upload.uploadId, "test-file", OWNER, ASKER, mapOf("doc" to both, "photo" to both))
+                val doc = checkNotNull(files["doc"]).id
+                val photo = checkNotNull(files["photo"]).id
+                storage.downloadLinks(listOf(doc, photo)).let { checkNotNull(it[doc]).url to checkNotNull(it[photo]).url }
+            }
+        assertTrue(links.first.contains("response-content-disposition=attachment"), links.first)
+        assertTrue(!links.second.contains("response-content-disposition"), links.second)
+        val fetched = http.send(HttpRequest.newBuilder(URI.create(links.first)).GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+        assertEquals(200, fetched.statusCode())
+        assertEquals("attachment", fetched.headers().firstValue("Content-Disposition").orElse(null))
+        assertEquals(FileStorage.PDF, fetched.headers().firstValue("Content-Type").orElse(null))
     }
 
     private companion object {

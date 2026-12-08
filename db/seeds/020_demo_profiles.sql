@@ -40,6 +40,8 @@
 -- The company profile's code (the user's approved 23a list, 2026-12-07, built with stage 1): company.update for ADMIN only.
 -- The audit export (the same list, stage 3): audit.export for ADMIN only until a company builds its own profiles (23b).
 -- The approval plans (the same list, stage 4): approval_plan.read for ADMIN and AUDITOR.
+-- The suppliers after V231 (the user's answers of 2026-12-08, slice T-SUP stage 3): dte_import.read also for TESORERIA (UC-INT-008,
+-- the supplier's tab "DTE SAT recibidos", and slice 14b's picker; without purchase_order.read its rows show no orders).
 -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a): fixed_asset.read for ADMIN, CONTADOR,
 -- FIN_GER, LOG_GER and AUDITOR; fixed_asset.update and fixed_asset.import for ADMIN and CONTADOR (UC-AST-001..003, 005, 006, 010);
 -- since stage 4 depreciation.post for ADMIN and CONTADOR, depreciation.void for ADMIN and FIN_GER (UC-AST-007, UC-AST-009).
@@ -249,6 +251,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   -- TESORERIA
   ('TESORERIA', 'cash.operate'),
   ('TESORERIA', 'cash.read'),
+  ('TESORERIA', 'dte_import.read'),
   ('TESORERIA', 'account.read'),
   ('TESORERIA', 'bank.read'),
   ('TESORERIA', 'customer.read'),

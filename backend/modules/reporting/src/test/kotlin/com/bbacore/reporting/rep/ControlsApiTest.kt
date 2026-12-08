@@ -234,7 +234,8 @@ class ControlsApiTest : AbstractApiTest() {
         val subjects = listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "STOCK_TRANSFER")
         assertEquals(sections - "bankStatements" to subjects, shown(*Profiles.CONTADOR), "CONTADOR")
         assertEquals(
-            listOf("balanceCheck", "sales", "cashReviews", "bankStatements") to listOf("SUPPLIER", "CUSTOMER", "PAYMENT"),
+            // dteBatches since slice T-SUP (dte_import.read for TESORERIA, the user's answers of 2026-12-08).
+            listOf("balanceCheck", "sales", "cashReviews", "bankStatements", "dteBatches") to listOf("SUPPLIER", "CUSTOMER", "PAYMENT"),
             shown(*Profiles.TESORERIA),
             "TESORERIA",
         )

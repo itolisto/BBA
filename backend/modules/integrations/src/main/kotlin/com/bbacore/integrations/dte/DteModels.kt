@@ -183,6 +183,15 @@ internal data class DteRowResponse(
     val discardReason: String?,
     val discardedAt: Instant?,
     val discardedBy: DtePerson?,
+    @field:Schema(description = "UC-INT-008 only (the rows of one NIT across batches): the row's batch; null in UC-INT-003's batch")
+    val batch: DteRowBatch? = null,
+)
+
+/** UC-INT-008: the batch a row came in. */
+internal data class DteRowBatch(
+    val id: UUID,
+    val fileName: String,
+    val importedAt: Instant,
 )
 
 // ---- request bodies, for the OpenAPI document (the controllers read the JSON with JsonBody) -----------------------------------

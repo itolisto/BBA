@@ -69,6 +69,7 @@ internal object Profiles {
             "cash.operate",
             "cash.read",
             "customer.read",
+            "dte_import.read",
             "payment.read",
             "report.read",
             "sale.read",
