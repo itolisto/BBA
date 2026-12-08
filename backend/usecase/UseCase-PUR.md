@@ -1392,7 +1392,7 @@ The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
 
 **E5: The authorisation's step** `AUTH_FORBIDDEN` (BR-PUR-001): a one-step level-2 revision, `403` naming `purchase_order.approve`.
 
-**E6: Below what is billed** `PUR_REVISION_BELOW_BILLED` (BR-PUR-010): an invoice posted since the proposal bills a changed line above its revised quantity, `422` with `params.line` and `params.posted`; nothing changes (the revision stays pending; it is rejected or withdrawn and proposed again).
+**E6: Below what is billed** `PUR_REVISION_BELOW_BILLED` (BR-PUR-010): an invoice posted since the proposal bills a changed line above its revised quantity, `422` with `params.line` and `params.posted`; nothing changes (the revision stays pending; it is rejected or withdrawn and proposed again). Since the user decision of 2026-12-07 (a) nothing of the order posts while its revision is pending (UC-PAY-003 E20, UC-PAY-012 E9, UC-PAY-014 E4), so the API no longer reaches this flow: the check stays, under the order's lock, as a second line beside the order lines' guard (TC-PUR-013-05).
 
 #### Alternative Flows
 
@@ -1416,7 +1416,7 @@ none.
 
 **Goal:** The authoriser of the revised level approves the revision, which corrects the order in place.
 
-**Description:** Approves a revision's round (a validated two-step round at `PENDIENTE_AUTORIZACION`, or the single step of a one-step round at `PENDIENTE_REVISION`, R3) and applies it in the same transaction: the order takes the revision's lines (an existing line's quantity and price updated, the new lines inserted), its total, line count and quote reference, `revisionNo` the revision's number, and its status again from what its posted invoices bill (BR-PUR-004: `APROBADA` with nothing posted, `FACTURADA` when every line's posted quantity reaches its quantity, else `FACTURADA_PARCIAL`; a raised quantity may reopen a `FACTURADA` order). Level 3 needs `purchase_order.approve_unlimited` too. The proposer and, for two steps, the validator do not authorise (BR-APR-002). The invoice that prompted it stays `DIFERENCIA_RECHAZADA` until it is compared again (UC-PAY-014, decision 5 of the 12c list).
+**Description:** Approves a revision's round (a validated two-step round at `PENDIENTE_AUTORIZACION`, or the single step of a one-step round at `PENDIENTE_REVISION`, R3) and applies it in the same transaction: the order takes the revision's lines (an existing line's quantity and price updated, the new lines inserted), its total, line count and quote reference, `revisionNo` the revision's number, and its status again from what its posted invoices bill (BR-PUR-004: `APROBADA` with nothing posted, `FACTURADA` when every line's posted quantity reaches its quantity, else `FACTURADA_PARCIAL`; a raised quantity may reopen a `FACTURADA` order). Level 3 needs `purchase_order.approve_unlimited` too. The proposer and, for two steps, the validator do not authorise (BR-APR-002). The invoice that prompted it stays `DIFERENCIA_RECHAZADA` until it is compared again (UC-PAY-014, decision 5 of the 12c list); another invoice of the order still waiting whose differences the revision changed is compared again the same way (UC-PAY-014 A2, user decision 2026-12-07 (b)).
 
 | Field | Value |
 |---|---|
@@ -1473,7 +1473,7 @@ none.
 | TC-PUR-013-01 | Authorise on screen | A revision the spec proposes | The manager "Autorizar" | The notice; the order's lines show the revised price | — | e2e |
 | TC-PUR-013-02 | Applied | A level-2 revision (one step) of a `FACTURADA` order that raises line 1 and adds a line | C authorises | `200`; the order `FACTURADA_PARCIAL`, its total and lines the revision's, `revisionNo` 1 | The invoice still `DIFERENCIA_RECHAZADA`; UC-PUR-010 lists the order again | api |
 | TC-PUR-013-03 | Level 3 | Validated by B | C without `approve_unlimited`; B; D | `403`; `422`; `200` | — | api |
-| TC-PUR-013-04 | Posted since | A revision lowering line 2 to 3; an invoice of 4 on line 2 posts after the proposal | authorise | `422 PUR_REVISION_BELOW_BILLED` | The revision still pending | api |
+| TC-PUR-013-04 | Nothing posts while it is pending (rewritten for the user decision 2026-12-07 (a); it read "an invoice of 4 posts after the proposal, the authorisation answers `PUR_REVISION_BELOW_BILLED`") | A revision lowering line 1 to 3; an invoice of 4 on line 1 waits | Authorise the invoice; withdraw the revision; authorise the invoice | `409 PAY_ORDER_UNDER_REVISION`; `200`; `200` | The revision stayed pending until withdrawn (with TC-PAY-012-07) | api |
 | TC-PUR-013-05 | The order's guards | As the owner role | change an approved order's total without a revision; step `revision_no` to a pending revision; update a line's quantity to its applied revision's but its item; delete a line | Each refused | — | api |
 
 ### UC-PUR-014: Reject a revision

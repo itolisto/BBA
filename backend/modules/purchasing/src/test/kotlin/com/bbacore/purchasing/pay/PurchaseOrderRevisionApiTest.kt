@@ -225,6 +225,136 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         assertEquals(listOf("OPEN", "REJECTED"), again.read<List<String>>("$.rounds[*].status"))
     }
 
+    /** A waiting invoice of [quantity] thousandths of line 1 at [price] a unit, recorded by the accountant. */
+    private fun PayCompany.waitingOn(
+        order: String,
+        quantity: Long,
+        price: Long,
+    ): String =
+        record(body(listOf(inventory(p1, quantity, price, orderLine = 1)), order = order, number = dte()))
+            .andExpect(status().isCreated)
+            .also { assertEquals("PENDIENTE_AUTORIZACION", it.read<String>("$.status")) }
+            .read<String>("$.id")
+
+    @Test
+    fun `TC-PAY-014-05 a waiting invoice whose differences an approved revision changed is compared again and posts`() {
+        val c = company()
+        val order = c.order()
+        val invoice = c.rejected(order)
+        // B waits on line 1 at Q11.00 too; its round is open when the revision to Q11.00 is approved.
+        val b = c.waitingOn(order, 4000, 1100)
+        propose(c.po.buyer2, order, c.orderVersion(order), price(invoice)).andExpect(status().isCreated)
+        act(c.po.reviewer, order, 1, "review").andExpect(status().isOk)
+        // User decision 2026-12-07 (b): its differences changed, so it is neither authorised nor rejected, but compared again.
+        c.approver().post("/api/v1/supplier-invoices/$b/authorize", null, ifMatch(1)).refused(409, "PAY_DIFFERENCES_CHANGED")
+        c
+            .approver()
+            .post("/api/v1/supplier-invoices/$b/reject-difference", """{"reason":"x"}""", ifMatch(1))
+            .refused(409, "PAY_DIFFERENCES_CHANGED")
+        val shown = c.accountant.get("/api/v1/supplier-invoices/$b").andExpect(status().isOk)
+        assertEquals(true, shown.read<Boolean>("$.differencesChanged"))
+        assertTrue(shown.read<List<Any>>("$.differences").isEmpty())
+        compare(c, b, 0).andExpect(status().isPreconditionFailed)
+        val posted = compare(c, b).andExpect(status().isOk)
+        assertEquals("CONTABILIZADA", posted.read<String>("$.status"))
+        assertEquals(2, posted.read<Int>("$.version"))
+        assertEquals(listOf("WITHDRAWN"), posted.read<List<String>>("$.rounds[*].status"))
+        assertEquals(listOf("SUBMIT", "WITHDRAW"), posted.read<List<String>>("$.rounds[0].steps[*].kind"))
+        assertEquals(0, posted.read<Int>("$.lines[0].authorizedExcess"))
+        assertNull(posted.read<Any?>("$.differencesChanged"))
+        assertEquals(
+            1,
+            c
+                .query("SELECT count(*) AS n FROM audit_event WHERE action = 'supplier_invoice.compare' AND entity_id = ?::uuid", b)
+                .single()["n"]
+                .let { (it as Number).toInt() },
+        )
+        // The rejected invoice is compared and posts as before; the order billed 10 of 12.
+        compare(c, invoice).andExpect(status().isOk)
+        assertEquals("FACTURADA_PARCIAL", c.orderStatus(order))
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PAY-014-06 a waiting invoice still different after the revision waits in a new round`() {
+        val c = company()
+        val order = c.order()
+        val invoice = c.rejected(order)
+        // B waits at Q12.00; the revision sets the order at Q11.00, so B still differs, by another price.
+        val b = c.waitingOn(order, 4000, 1200)
+        // Before the revision its differences are unchanged: it waits for its authorisation (E2).
+        compare(c, b).refused(409, "PAY_INVOICE_STATUS_INVALID").also {
+            assertEquals("PENDIENTE_AUTORIZACION", it.read<String>("$.params.status"))
+        }
+        propose(c.po.buyer2, order, c.orderVersion(order), price(invoice)).andExpect(status().isCreated)
+        act(c.po.reviewer, order, 1, "review").andExpect(status().isOk)
+        c.approver().post("/api/v1/supplier-invoices/$b/authorize", null, ifMatch(1)).refused(409, "PAY_DIFFERENCES_CHANGED")
+        val again = compare(c, b).andExpect(status().isOk)
+        assertEquals("PENDIENTE_AUTORIZACION", again.read<String>("$.status"))
+        assertEquals(listOf("OPEN", "WITHDRAWN"), again.read<List<String>>("$.rounds[*].status"))
+        assertEquals(false, again.read<Boolean>("$.differencesChanged"))
+        assertEquals(1100, again.read<Int>("$.differences[0].orderedUnitPrice"))
+        // Compared again at once, nothing changed: refused; the new round is authorised by the approver and posts.
+        compare(c, b).refused(409, "PAY_INVOICE_STATUS_INVALID")
+        val authorised = c.approver().post("/api/v1/supplier-invoices/$b/authorize", null, ifMatch(2)).andExpect(status().isOk)
+        assertEquals("CONTABILIZADA", authorised.read<String>("$.status"))
+        assertEquals(listOf("APPROVED", "WITHDRAWN"), authorised.read<List<String>>("$.rounds[*].status"))
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
+    fun `TC-PAY-014-07 the database keeps a waiting invoice's comparison`() {
+        val c = company()
+        val order = c.order()
+        val b = c.waitingOn(order, 4000, 1100)
+        val row =
+            c
+                .query("SELECT current_round_id::text AS round, created_by::text AS recorder FROM supplier_invoice WHERE id = ?::uuid", b)
+                .single()
+        val withdraw =
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) VALUES ('${c.tenant}', '${row["round"]}', " +
+                "'WITHDRAW', '${row["recorder"]}', now())"
+
+        fun refused(
+            expect: String,
+            vararg sql: String,
+        ) {
+            val error = c.ownerError(*sql)
+            assertNotNull(error, sql.joinToString())
+            assertTrue(error!!.contains(expect), "$expect in $error")
+        }
+        // A withdrawn round with the invoice still on it, waiting.
+        refused("withdrawn only by its discard or its comparison", withdraw)
+        // Posted on the withdrawn round by another person than the withdrawer. (Posted by the withdrawer while it still differs is
+        // refused at commit by supplier_invoice_posting_agrees, which proves any posting without an approved round: TC-PAY-003-43.)
+        refused(
+            "closed its round",
+            withdraw,
+            "UPDATE supplier_invoice SET status = 'CONTABILIZADA', posted_by = '${UUID.randomUUID()}', posted_at = now(), " +
+                "updated_by = posted_by, version = version + 1 WHERE id = '$b'",
+        )
+        // Waiting again on the same round.
+        refused(
+            "new open round",
+            withdraw,
+            "UPDATE supplier_invoice SET differences_fingerprint = 'x', updated_by = created_by, version = version + 1 WHERE id = '$b'",
+        )
+        // Waiting again on a new round with the same differences (db-reviewer W4): the old round withdrawn, a new one submitted.
+        refused(
+            "only with other differences",
+            withdraw,
+            "INSERT INTO approval_round (tenant_id, subject_type, subject_id, number, opened_at) VALUES ('${c.tenant}', " +
+                "'SUPPLIER_INVOICE', '$b', 2, now())",
+            "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) SELECT tenant_id, id, 'SUBMIT', " +
+                "'${row["recorder"]}', now() FROM approval_round WHERE subject_id = '$b' AND number = 2",
+            "UPDATE supplier_invoice SET current_round_id = (SELECT id FROM approval_round WHERE subject_id = '$b' AND number = 2), " +
+                "updated_by = created_by, version = version + 1 WHERE id = '$b'",
+        )
+        // The posting's proof on a withdrawn round (db-reviewer W5): the price still differs from the order's, so nobody may post it.
+        refused("price per unit differs", withdraw, "SELECT supplier_invoice_posting_agrees('${c.tenant}', '$b')")
+        assertEquals("PENDIENTE_AUTORIZACION", c.query("SELECT status FROM supplier_invoice WHERE id = ?::uuid", b).single()["status"])
+    }
+
     @Test
     fun `TC-PUR-011-03 TC-PUR-012-02 TC-PUR-013-03 TC-PUR-014-02 a level-3 revision validated then authorised reopens an invoiced order`() {
         val c = company()
@@ -291,7 +421,7 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PUR-012-03 TC-PUR-013-04 the step's permission, the proposer, and the floor at approval`() {
+    fun `TC-PUR-012-03 TC-PUR-013-04 TC-PAY-012-07 the step's permission, the proposer, and no authorisation while pending`() {
         val c = company()
         val order = c.order()
         val invoice = c.rejected(order)
@@ -305,15 +435,28 @@ class PurchaseOrderRevisionApiTest : AbstractApiTest() {
         propose(c.po.admin, order, c.orderVersion(order), lower).andExpect(status().isCreated)
         act(c.po.admin, order, 1, "review").refused(422, "APR_SEGREGATION_OF_DUTIES")
         act(c.po.reviewer, order, 1, "review", version = 1).andExpect(status().isPreconditionFailed)
-        // The waiting invoice is authorised meanwhile: 4 units posted, above the revision's 3.
-        c.approver().post("/api/v1/supplier-invoices/$waiting/authorize", null, ifMatch(1)).andExpect(status().isOk)
-        act(c.po.reviewer, order, 1, "review").refused(422, "PUR_REVISION_BELOW_BILLED")
+        // User decision 2026-12-07 (a): the order under revision is held, so the waiting invoice is not authorised meanwhile and
+        // nothing posts above the revision's 3 units (UC-PAY-012 E9).
+        c.approver().post("/api/v1/supplier-invoices/$waiting/authorize", null, ifMatch(1)).refused(409, "PAY_ORDER_UNDER_REVISION").also {
+            assertEquals(1, it.read<Int>("$.params.revision"))
+        }
+        val shown = c.accountant.get("/api/v1/supplier-invoices/$waiting").andExpect(status().isOk)
+        assertEquals(1, shown.read<Int>("$.orderPendingRevision"))
+        assertEquals(false, shown.read<Boolean>("$.differencesChanged"))
+        assertEquals(
+            "PENDIENTE_AUTORIZACION",
+            c.query("SELECT status FROM supplier_invoice WHERE id = ?::uuid", waiting).single()["status"],
+        )
         assertEquals(
             "PENDIENTE_REVISION",
             c.query("SELECT status FROM purchase_order_revision WHERE order_id = ?::uuid", order).single()["status"],
         )
-        // A level-2 revision is not the reviewer's.
+        // Once the revision is decided (withdrawn: the order as it was), the same invoice is authorised.
         act(c.po.admin, order, 1, "withdraw").andExpect(status().isOk)
+        val authorised = c.approver().post("/api/v1/supplier-invoices/$waiting/authorize", null, ifMatch(1)).andExpect(status().isOk)
+        assertEquals("CONTABILIZADA", authorised.read<String>("$.status"))
+        assertNull(authorised.read<Any?>("$.orderPendingRevision"))
+        // A level-2 revision is not the reviewer's.
         val big =
             """{"invoiceId":"$invoice","reason":"Más","quoteReference":"COT-2",""" +
                 """"lines":[{"lineNo":1,"quantity":600000,"unitPrice":1000}]}"""

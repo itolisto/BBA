@@ -549,14 +549,15 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
             assertNotNull(error, sql.joinToString())
             assertTrue(error!!.contains(expect), "$expect in $error")
         }
-        // Posting without an approved round: the guard.
+        // Posting with its round still open (neither approved nor withdrawn by the poster): the guard.
         refused(
-            "posts with its round approved",
+            "posts by the person who closed its round",
             "UPDATE supplier_invoice SET status = 'CONTABILIZADA', " +
                 "entry_id = (SELECT entry_id FROM supplier_invoice WHERE id = '$posted'), stock_date = current_date, posted_at = now(), posted_by = updated_by, version = version + 1 WHERE id = '$price'",
         )
         // Any other change of a waiting invoice, and one out of a terminal status.
-        refused("is not a change", "UPDATE supplier_invoice SET notes = 'x', version = version + 1 WHERE id = '$price'")
+        // (Since V20261207230000 a waiting invoice may wait again on a new round, so the guard names the columns it may change.)
+        refused("changes only its own columns", "UPDATE supplier_invoice SET notes = 'x', version = version + 1 WHERE id = '$price'")
         refused(
             "is not a change",
             "UPDATE supplier_invoice SET status = 'PENDIENTE_AUTORIZACION', version = version + 1 WHERE id = '$posted'",

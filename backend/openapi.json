@@ -13076,6 +13076,10 @@
             },
             "type" : [ "array", "null" ]
           },
+          "differencesChanged" : {
+            "description" : "BR-PAY-022, BR-PAY-023: true while it is PENDIENTE_AUTORIZACION and its differences as they stand are not those its round was opened on, so it is compared again (UC-PAY-014) rather than authorised or rejected; only in the answers about one invoice, null otherwise",
+            "type" : [ "boolean", "null" ]
+          },
           "discardReason" : {
             "type" : [ "string", "null" ]
           },
@@ -13145,6 +13149,11 @@
           "number" : {
             "description" : "`CMP-YYYY-NNNNNN`",
             "type" : "string"
+          },
+          "orderPendingRevision" : {
+            "description" : "BR-PUR-010: the number of its order's pending revision, while it waits; nothing is authorised or compared until the revision is decided. Only in the answers about one invoice, null otherwise",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "payments" : {
             "description" : "The payments applied to it in any status, newest first (UC-PAY-002); only in the answers about one invoice, and null for a session without `payment.read`",

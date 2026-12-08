@@ -969,6 +969,10 @@ internal class SupplierInvoiceService(
         // E4 (BR-PAY-022): the recorder never authorises, whoever submitted the round; the engine bars the round's submitter.
         if (session.userId == row.createdBy) throw segregationOfDuties(StepKind.APPROVE, RoundRole.SUBMITTER)
         val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
+        // E9 (BR-PUR-010, user decision 2026-12-07): an order under revision is held; no invoice of it is authorised meanwhile.
+        order?.let { pendingRevisionOf(jdbc, it.id) }?.let {
+            throw ApiException(PayErrorCode.PAY_ORDER_UNDER_REVISION, mapOf("revision" to it))
+        }
         val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         acceptSupplier(supplier, row.vatCredit, row.dteType) // E5
         val stored = lines(id)
@@ -1109,7 +1113,10 @@ internal class SupplierInvoiceService(
     /**
      * UC-PAY-014: compares a rejected invoice with its order again (BR-PAY-023), under the order's lock: with no difference it
      * posts as an authorisation does, its round left rejected; with one, a new round opens, submitted by the person comparing, and
-     * the invoice waits again. Lock order: the invoice, the order, the supplier, then as UC-PAY-012.
+     * the invoice waits again. Since the user decision of 2026-12-07 a waiting invoice whose differences changed since its round
+     * opened (an approved revision of its order among the causes) is compared the same way: its open round is withdrawn by the
+     * person comparing (ADR-0017, amendment 5), then it posts or waits in a new round; one whose differences are unchanged still
+     * waits for its authorisation (E2). Lock order: the invoice, the order, the supplier, then as UC-PAY-012.
      */
     @Transactional
     fun compareAgain(
@@ -1117,14 +1124,28 @@ internal class SupplierInvoiceService(
         expectedVersion: Long,
         session: CurrentSession,
     ): SupplierInvoiceResponse {
-        val row = waiting(id, expectedVersion, setOf(InvoiceStatus.DIFERENCIA_RECHAZADA)) // E2, E3
-        val orderId = row.purchaseOrderId ?: throw ApiException(PayErrorCode.PAY_INVOICE_WITHOUT_ORDER) // E5
+        val row = waiting(id, expectedVersion, WAITING_STATUSES) // E2, E3
+        val orderId =
+            row.purchaseOrderId ?: throw when (row.status) {
+                // E2: a waiting direct invoice's differences never change; it waits for their authorisation.
+                InvoiceStatus.PENDIENTE_AUTORIZACION ->
+                    ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("status" to row.status.name))
+                else -> ApiException(PayErrorCode.PAY_INVOICE_WITHOUT_ORDER) // E5
+            }
         val order = checkNotNull(lockOrder(orderId)) { "a foreign key" }
         // E4 (BR-PUR-010): the order's pending revision is decided first.
         pendingRevisionOf(jdbc, orderId)?.let { throw ApiException(PayErrorCode.PAY_ORDER_UNDER_REVISION, mapOf("revision" to it)) }
         val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
         val stored = lines(id)
         val compared = compare(order.id, stored.map { line -> facts(line) }, except = id)
+        if (row.status == InvoiceStatus.PENDIENTE_AUTORIZACION) {
+            // E2 (BR-PAY-023): its differences unchanged since its round opened, it still waits for their authorisation.
+            if (fingerprintOf(compared.differences) == row.differencesFingerprint) {
+                throw ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("status" to row.status.name))
+            }
+            // A2: its open round ends, withdrawn by the person comparing, before it posts or a new round opens.
+            approvals.withdraw(checkNotNull(row.roundId), session.userId)
+        }
         if (compared.differences.isNotEmpty()) {
             // A2: a new round, submitted by the person comparing; the recorder stays barred from authorising it (BR-PAY-022).
             val round = approvals.submit(Subject(SubjectType.SUPPLIER_INVOICE, id), session.userId)
@@ -1712,6 +1733,11 @@ internal class SupplierInvoiceService(
                 },
             payments = if (PayPermissions.PAYMENT_READ in permissions) invoicePayments(jdbc, row.id) else null,
             differences = differences,
+            differencesChanged =
+                differences
+                    ?.takeIf { row.status == InvoiceStatus.PENDIENTE_AUTORIZACION }
+                    ?.let { fingerprintOf(it) != row.differencesFingerprint },
+            orderPendingRevision = row.purchaseOrderId?.takeIf { waits }?.let { pendingRevisionOf(jdbc, it) },
             rounds =
                 history.map { round ->
                     InvoiceRoundView(

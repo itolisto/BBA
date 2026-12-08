@@ -213,6 +213,19 @@ internal data class SupplierInvoiceResponse(
                 "DIFERENCIA_RECHAZADA); only in the answers about one invoice, null otherwise",
     )
     val differences: List<InvoiceDifference>? = null,
+    @field:Schema(
+        description =
+            "BR-PAY-022, BR-PAY-023: true while it is PENDIENTE_AUTORIZACION and its differences as they stand are not those its " +
+                "round was opened on, so it is compared again (UC-PAY-014) rather than authorised or rejected; only in the answers " +
+                "about one invoice, null otherwise",
+    )
+    val differencesChanged: Boolean? = null,
+    @field:Schema(
+        description =
+            "BR-PUR-010: the number of its order's pending revision, while it waits; nothing is authorised or compared until the " +
+                "revision is decided. Only in the answers about one invoice, null otherwise",
+    )
+    val orderPendingRevision: Int? = null,
     @field:Schema(description = "Its authorisation's rounds, newest first; only in the answers about one invoice")
     val rounds: List<InvoiceRoundView>? = null,
 )
