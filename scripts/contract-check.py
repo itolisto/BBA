@@ -84,7 +84,8 @@ def parse_rules():
 
 def source_files():
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = [d for d in dirnames if d not in PRUNE and not (d == "api" and dirpath.endswith(os.path.join("web", "projects")))]
+        dirnames[:] = [d for d in dirnames if d not in PRUNE and not (d == "api" and dirpath.endswith(os.path.join("web", "projects")))
+                       and not (d == "worktrees" and dirpath == os.path.join(ROOT, ".claude"))]  # other sessions' checkouts
         for name in filenames:
             if name.endswith(SCANNED):
                 yield os.path.join(dirpath, name)
