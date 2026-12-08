@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { type CompanyResponse, type EstablishmentResponse, OrgApi } from '@bba/api';
+import type { CompanyResponse, EstablishmentResponse } from '@bba/api';
+import { OrgApi } from '@bba/api/org';
 import { type ApiError, errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   ButtonComponent,

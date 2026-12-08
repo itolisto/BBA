@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { OrgApi } from '@bba/api';
+import { OrgApi } from '@bba/api/org';
 import { FileDownload, SessionStore, errorKey, toApiError } from '@bba/core';
 import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService } from '@bba/ui';
 import { TranslatePipe } from '@ngx-translate/core';

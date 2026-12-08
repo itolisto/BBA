@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
-import { AprApi, type ApprovalPlan } from '@bba/api';
+import type { ApprovalPlan } from '@bba/api';
+import { AprApi } from '@bba/api/apr';
 import { type ApiError, toApiError } from '@bba/core';
 import { CardComponent, ErrorStateComponent, SpinnerComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
