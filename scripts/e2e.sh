@@ -8,37 +8,86 @@
 #   BBA_DEMO_PASSWORD=... scripts/e2e.sh -- e2e/journal.spec.ts                  arguments after -- go to Playwright
 #   scripts/e2e.sh --keep                  leave the stack up afterwards (to look at a failure); the next run needs --replace
 #   scripts/e2e.sh --replace               first remove a bba-e2e stack left by an earlier run (its data is deleted)
+#   scripts/e2e.sh --lane 3                run on lane 3: project bba-e2e-3, every port moved up by 3
+#   scripts/e2e.sh --lane auto             take the first free lane (0 to 9), so several worktrees run their specs at once
+#
+# Lanes (user, 2026-12-08): lane 0 is the historical stack (project bba-e2e, ports 54330, 10260, 18035, 19010, 18080, 14200);
+# lane N (1 to 9) is project bba-e2e-N with each of those ports plus N. `BBA_E2E_LANE` sets the lane when no --lane is given
+# (scripts/verify.sh --e2e passes the environment through). A lane is claimed with an atomic lock directory under the user's
+# temporary directory, holding the claiming script's pid; a lock whose pid is gone is taken over. --replace never crosses lanes.
 #
 # Environment: BBA_DEMO_PASSWORD (required), BBA_GRADLE_ARGS and GRADLE_USER_HOME as in scripts/verify.sh (for example the
 # -Dorg.gradle.java.installations.paths=... a machine needs to find JDK 21).
 #
-# Teardown removes only this project's containers and volumes (`down -v` on bba-e2e; the project name is a constant here and
-# is never read from the environment). It stops the API this script started. Nothing is done to the default `bba` project.
+# Teardown removes only this project's containers and volumes (`down -v` on bba-e2e or bba-e2e-N; the project name is built
+# here from the lane's single digit, never read whole from the environment). It stops the API this script started. Nothing is done to the default `bba` project.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 [[ -f CLAUDE.md && -d backend && -d web && -d db ]] || { echo "e2e: run from the BBA repository" >&2; exit 2; }
 
-readonly PROJECT="bba-e2e"
 readonly COMPOSE_FILE="$ROOT/docker-compose.yml"
-readonly PG_PORT=54330 SMTP_PORT=10260 MAIL_UI_PORT=18035 S3_PORT=19010 API_PORT=18080 WEB_PORT=14200
 
-keep=0 replace=0 playwright_args=()
+keep=0 replace=0 playwright_args=() lane="${BBA_E2E_LANE:-0}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) keep=1 ;;
     --replace) replace=1 ;;
+    --lane) shift; lane="${1:-}" ;;
     --) shift; playwright_args=("$@"); break ;;
     *) echo "e2e: unknown option $1 (arguments for Playwright go after --)" >&2; exit 2 ;;
   esac
   shift
 done
 
+listening() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true; }
+lock_root="${TMPDIR:-/tmp}"
+lock_root="${lock_root%/}"
+lane_lock=""
+# Claims lane $1 (atomic mkdir); a lock left by a process that no longer runs is taken over.
+claim_lane() {
+  local dir="$lock_root/bba-e2e-lane-$1.lock"
+  if mkdir "$dir" 2>/dev/null; then echo $$ >"$dir/pid"; lane_lock="$dir"; return 0; fi
+  local owner; owner="$(cat "$dir/pid" 2>/dev/null || true)"
+  if [[ -n "$owner" ]] && ! kill -0 "$owner" 2>/dev/null; then echo $$ >"$dir/pid"; lane_lock="$dir"; return 0; fi
+  return 1
+}
+lane_ports_free() {
+  local n=$1 p
+  for p in $((54330 + n)) $((10260 + n)) $((18035 + n)) $((19010 + n)) $((18080 + n)) $((14200 + n)); do
+    [[ -z "$(listening "$p")" ]] || return 1
+  done
+}
+lane_project() { if [[ $1 -eq 0 ]]; then echo "bba-e2e"; else echo "bba-e2e-$1"; fi; }
+if [[ "$lane" == auto ]]; then
+  picked=""
+  for n in 0 1 2 3 4 5 6 7 8 9; do
+    claim_lane "$n" || continue
+    if lane_ports_free "$n" && [[ -z "$(docker compose -p "$(lane_project "$n")" -f "$COMPOSE_FILE" ps -aq 2>/dev/null)" ]]; then
+      picked=$n; break
+    fi
+    rm -f "$lane_lock/pid"; rmdir "$lane_lock" 2>/dev/null || true; lane_lock=""
+  done
+  [[ -n "$picked" ]] || { echo "e2e: no free lane (0 to 9)" >&2; exit 2; }
+  lane=$picked
+elif [[ "$lane" =~ ^[0-9]$ ]]; then
+  claim_lane "$lane" || { echo "e2e: lane $lane is in use by another run (lock $lock_root/bba-e2e-lane-$lane.lock); try --lane auto" >&2; exit 2; }
+else
+  echo "e2e: --lane takes a digit 0 to 9 or auto, got '$lane'" >&2; exit 2
+fi
+readonly LANE=$lane
+PROJECT="$(lane_project "$LANE")"
+readonly PROJECT
+readonly PG_PORT=$((54330 + LANE)) SMTP_PORT=$((10260 + LANE)) MAIL_UI_PORT=$((18035 + LANE)) S3_PORT=$((19010 + LANE))
+readonly API_PORT=$((18080 + LANE)) WEB_PORT=$((14200 + LANE))
+release_lane() { [[ -z "$lane_lock" ]] || { rm -f "$lane_lock/pid"; rmdir "$lane_lock" 2>/dev/null || true; }; }
+trap release_lane EXIT
+echo "e2e: lane $LANE (project $PROJECT; web :$WEB_PORT, API :$API_PORT, database :$PG_PORT)"
+
 # Ports for every compose call, exported once: a call without them would see the stack drifted to the default ports.
 export BBA_PG_PORT=$PG_PORT BBA_MAILPIT_SMTP_PORT=$SMTP_PORT BBA_MAILPIT_UI_PORT=$MAIL_UI_PORT BBA_S3_PORT=$S3_PORT
 compose() { docker compose -p "$PROJECT" -f "$COMPOSE_FILE" "$@"; }
-listening() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true; }
 
 # --- preflight: fail before anything starts -------------------------------------------------------------------------
 [[ -n "${BBA_DEMO_PASSWORD:-}" ]] || { echo 'e2e: set BBA_DEMO_PASSWORD (the demo password of db/seeds/README.md, "Demo users")' >&2; exit 2; }
@@ -80,6 +129,7 @@ cleanup() {
     compose down -v --remove-orphans >/dev/null 2>&1 || true
     [[ $status -eq 0 ]] || echo "e2e: failed; the API log is $api_log" >&2
   fi
+  release_lane
   exit $status
 }
 trap cleanup EXIT INT TERM
