@@ -113,7 +113,7 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Menu entry "Partidas Masivas · SAT/FEL" under Finanzas y Contabilidad (`ensureMenu25` L6637) | "DTE recibidos (SAT)" under Integraciones, `/integraciones/dte-recibidos` | deliberate: the user's approved area and route; the screen records invoices, not entries |
+| Menu entry "Partidas Masivas · SAT/FEL" under Finanzas y Contabilidad (`ensureMenu25` L6637) | "DTE recibidos (SAT)" under Integraciones, `/integraciones/dte-recibidos` | deliberate: the user's approved area and route; the screen records invoices, not entries. Since ADR-0024 1g (2026-12-08) its menu entry is V231's "Base única SAT/FEL", first in Finanzas y Contabilidad (`ensureMenu25` V231 L14671), opening the same page; the scope of V231's central base is round 3's |
 | File input `.xls`, `.xlsx`, `.csv` read with SheetJS (absent from the file: the import cannot run), no size limit | UC-INT-002 | deliberate: the CSV is read in the browser and sent as JSON rows (the pattern of UC-TRE-009); no library on the server, no file kept; the import page takes `.csv` or `.txt` (a CSV saved as text) of at most 5 MB, before the request's limits of 2 000 rows and 960 000 bytes |
 | XLSX and XLS files | none | deferred: UC-INT (a later increment, once a real export is seen) |
 | Header detection in the first 30 rows ("nit"/"emisor" with "iva"/"moneda") | UC-INT-002, "How the file travels" | same: the first of the first 30 rows that names a NIT and a total column |
@@ -246,7 +246,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Answers `403` with `params.permission` = `dte_import.read` |
-| 2 | Web | A user without it sees no "DTE recibidos (SAT)" in the menu |
+| 2 | Web | A user without it sees no "Base única SAT/FEL", the page's menu entry (ADR-0024 1g), in the menu |
 
 **E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
 
