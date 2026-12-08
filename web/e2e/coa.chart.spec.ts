@@ -36,6 +36,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tr[data-role="CARD_FEES"]').getByTestId('role-account')).toContainText('613010104');
     // Slice T-SUP: an EXTERIOR supplier's payables on V41's 211010105 (seed 070, provisional).
     await expect(table.locator('tr[data-role="SUPPLIERS_FOREIGN"]').getByTestId('role-account')).toContainText('211010105');
+    // Slice 17-adj: an approved adjustment's counterpart on the provisional 612010160 (seed 070, R-11 a, c-53 a).
+    await expect(table.locator('tr[data-role="INVENTORY_ADJUSTMENT"]').getByTestId('role-account')).toContainText('612010160');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {
@@ -106,8 +108,9 @@ test.describe('UC-COA-001 List account families', () => {
     await expect(catalogue).toContainText('Catálogo');
     // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round);
     // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109. Since T-AR the seeds add
-    // the provisional receivables account 112010107 (an asset) as well.
-    await expect(catalogue).toContainText('366 cuentas · 253 de movimiento');
+    // the provisional receivables account 112010107 (an asset) as well, and since slice 17-adj the provisional "Ajuste de inventario de
+    // mermas y regalías" 612010160 (R-11 a).
+    await expect(catalogue).toContainText('367 cuentas · 254 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('125 cuentas · 87 de movimiento');
   });
 });

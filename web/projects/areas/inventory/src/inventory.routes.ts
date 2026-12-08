@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
+import { AdjustmentFormPage } from './adjustments/adjustment-form-page';
+import { AdjustmentPage } from './adjustments/adjustment-page';
+import { AdjustmentsPage } from './adjustments/adjustments-page';
 import { InventoryBookPage } from './book/inventory-book-page';
 import { OpeningFormPage } from './openings/opening-form-page';
 import { OpeningPage } from './openings/opening-page';
@@ -26,5 +29,9 @@ export const INVENTORY_ROUTES: Routes = [
   // Slice 12f (UC-INV-019..022): the opening loads; the list and a load show values at cost, the new load posts its entry.
   { path: 'carga-inicial', component: OpeningsPage, canActivate: [requirePermission('stock_cost.read')] },
   { path: 'carga-inicial/nueva', component: OpeningFormPage, canActivate: [requirePermission('stock_opening.create')] },
-  { path: 'carga-inicial/:id', component: OpeningPage, canActivate: [requirePermission('stock_cost.read')] }
+  { path: 'carga-inicial/:id', component: OpeningPage, canActivate: [requirePermission('stock_cost.read')] },
+  // Slice 17-adj (UC-INV-030..034): the stock adjustments; `?estado=PENDIENTE` opens "Autorizaciones" (the control centre's link).
+  { path: 'ajustes', component: AdjustmentsPage, canActivate: [requirePermission('stock_adjustment.read')] },
+  { path: 'ajustes/nuevo', component: AdjustmentFormPage, canActivate: [requirePermission('stock_adjustment.create')] },
+  { path: 'ajustes/:id', component: AdjustmentPage, canActivate: [requirePermission('stock_adjustment.read')] }
 ];

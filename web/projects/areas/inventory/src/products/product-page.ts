@@ -412,6 +412,13 @@ const PURCHASES_SIZE = 20;
                                   <a data-testid="kardex-opening-link" [routerLink]="['/inventario/carga-inicial', move.documentId]">{{
                                     move.documentNumber
                                   }}</a>
+                                } @else if (
+                                  canAdjustments && move.documentType === 'STOCK_ADJUSTMENT' && move.documentId && move.documentNumber
+                                ) {
+                                  <!-- Slice 17-adj: an adjustment's movement opens the adjustment (UC-INV-031, stock_adjustment.read). -->
+                                  <a data-testid="kardex-adjustment-link" [routerLink]="['/inventario/ajustes', move.documentId]">{{
+                                    move.documentNumber
+                                  }}</a>
                                 } @else {
                                   {{ move.documentNumber ?? '—' }}
                                 }
@@ -539,6 +546,7 @@ export class ProductPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly costs = this.session.can('stock_cost.read');
+  protected readonly canAdjustments = this.session.can('stock_adjustment.read');
   /** "Marcar como revisado" in flight (slice 12g). */
   protected readonly clearing = signal(false);
 

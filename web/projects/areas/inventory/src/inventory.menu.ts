@@ -68,6 +68,14 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/existencias',
       permission: 'stock.read'
     },
+    // Slice 17-adj (UC-INV-030): replaces the rail's "Próximamente" of the same id (ADR-0024 1g), in V231's place after "Existencias".
+    {
+      id: 'stock-adjustments',
+      label: 'inventory.menu.adjustments',
+      icon: 'inventory',
+      route: '/inventario/ajustes',
+      permission: 'stock_adjustment.read'
+    },
     {
       id: 'inventory-book',
       label: 'inventory.menu.book',

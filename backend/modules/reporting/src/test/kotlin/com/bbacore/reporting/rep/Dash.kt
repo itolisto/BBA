@@ -17,24 +17,46 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 internal object Profiles {
     val VENTAS_AUX = arrayOf("cash.operate", "customer.read", "sale.create", "sale.read", "stock.read")
-    val CAJERO = arrayOf("cash.operate", "customer.read", "sale.create", "sale.read", "stock.read", "receipt.create", "receipt.read")
+    val CAJERO =
+        arrayOf(
+            "cash.operate",
+            "customer.read",
+            "receipt.create",
+            "receipt.read",
+            "sale.create",
+            "sale.read",
+            "stock.read",
+            "stock_adjustment.read",
+        )
     val COMPRAS_AUX =
         arrayOf(
             "purchase_order.create",
             "purchase_order.read",
             "stock.read",
+            "stock_adjustment.read",
             "stock_transfer.create",
             "stock_transfer.read",
             "supplier.read",
             "supplier_invoice.read",
         )
     val COMPRAS_REV =
-        arrayOf("purchase_order.read", "purchase_order.review", "stock.read", "supplier.read", "supplier.review", "supplier_invoice.read")
+        arrayOf(
+            "purchase_order.read",
+            "purchase_order.review",
+            "stock.read",
+            "stock_adjustment.approve",
+            "stock_adjustment.read",
+            "supplier.read",
+            "supplier.review",
+            "supplier_invoice.read",
+        )
     val LOG_GER =
         arrayOf(
             "purchase_order.approve",
             "purchase_order.read",
             "stock.read",
+            "stock_adjustment.approve",
+            "stock_adjustment.read",
             "stock_cost.read",
             "stock_transfer.approve",
             "stock_transfer.create",
@@ -62,6 +84,7 @@ internal object Profiles {
             "sale.create",
             "sale.read",
             "stock.read",
+            "stock_adjustment.read",
             "stock_cost.read",
             "stock_transfer.read",
             "supplier.read",
@@ -98,6 +121,8 @@ internal object Profiles {
             "sale.read",
             "sale.void",
             "stock.read",
+            "stock_adjustment.approve",
+            "stock_adjustment.read",
             "stock_cost.read",
             "stock_transfer.read",
             "supplier_invoice.read",
@@ -115,6 +140,7 @@ internal object Profiles {
             "report.read",
             "sale.read",
             "stock.read",
+            "stock_adjustment.read",
             "stock_cost.read",
             "stock_transfer.read",
             "supplier.read",
@@ -150,6 +176,8 @@ internal object Profiles {
             "sale.read",
             "sale.void",
             "stock.read",
+            "stock_adjustment.approve",
+            "stock_adjustment.read",
             "stock_cost.read",
             "stock_transfer.approve",
             "stock_transfer.create",

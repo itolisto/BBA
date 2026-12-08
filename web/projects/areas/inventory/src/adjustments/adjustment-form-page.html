@@ -1,0 +1,201 @@
+<bba-page-header [title]="'inventory.adjustmentForm.title' | translate" [subtitle]="'inventory.adjustmentForm.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'inventory.adjustmentForm.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (choices().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'inventory.adjustmentForm.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(choices()).error" (retry)="start()" />
+  }
+  @default {
+    <form class="form-stack" [formGroup]="header" (ngSubmit)="save()" novalidate>
+      <section class="header" [attr.aria-label]="'inventory.adjustmentForm.header' | translate">
+        <div class="form-row">
+          <bba-combobox
+            class="branch"
+            data-testid="adjustment-branch"
+            [label]="'inventory.adjustments.branch' | translate"
+            [control]="branchId"
+            [options]="choiceList('branches')"
+          />
+          <bba-select
+            class="reason"
+            data-testid="adjustment-reason"
+            [label]="'inventory.adjustments.reason' | translate"
+            [control]="reason"
+            [options]="reasonOptions"
+          />
+          @switch (extra()) {
+            @case ('supplier') {
+              <bba-combobox
+                class="extra"
+                data-testid="adjustment-supplier"
+                [label]="'inventory.adjustmentForm.supplier' | translate"
+                [control]="supplierId"
+                [options]="choiceList('suppliers')"
+              />
+            }
+            @case ('countReference') {
+              <bba-field
+                class="extra"
+                data-testid="adjustment-count-reference"
+                [label]="'inventory.adjustmentForm.countReference' | translate"
+                [control]="countReference"
+                [maxLength]="countLength"
+                name="countReference"
+              />
+            }
+            @case ('consumptionAccount') {
+              <bba-combobox
+                class="extra"
+                data-testid="adjustment-consumption-account"
+                [label]="'inventory.adjustmentForm.consumptionAccount' | translate"
+                [control]="consumptionAccountId"
+                [options]="choiceList('accounts')"
+                [hint]="'inventory.adjustmentForm.consumptionHint' | translate"
+              />
+            }
+          }
+        </div>
+        <div class="form-row">
+          @if (canCostCenter) {
+            <bba-combobox
+              class="cost-center"
+              data-testid="adjustment-cost-center"
+              [label]="'inventory.adjustmentForm.costCenter' | translate"
+              [control]="costCenterId"
+              [options]="choiceList('costCenters')"
+              [hint]="'inventory.adjustmentForm.optional' | translate"
+            />
+          }
+          <bba-field
+            class="notes"
+            data-testid="adjustment-notes"
+            [label]="'inventory.adjustmentForm.notes' | translate"
+            [control]="notes"
+            [maxLength]="notesLength"
+            [hint]="'inventory.adjustmentForm.optional' | translate"
+            name="notes"
+          />
+        </div>
+      </section>
+
+      <div class="table-wrap">
+        <table class="data-table lines" data-testid="adjustment-form-lines">
+          <caption class="sr-only">
+            {{
+              'inventory.adjustmentPage.lines' | translate
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num col-no">#</th>
+              <th scope="col" class="col-item">{{ 'inventory.common.product' | translate }}</th>
+              @if (exchange()) {
+                <th scope="col" class="col-direction">{{ 'inventory.adjustmentPage.direction' | translate }}</th>
+              }
+              <th scope="col" class="num col-quantity">{{ 'inventory.common.quantity' | translate }}</th>
+              <th scope="col" class="num col-available">{{ 'inventory.adjustmentForm.available' | translate }}</th>
+              <th scope="col" class="num col-value">{{ 'inventory.adjustmentForm.lineValue' | translate }}</th>
+              <th scope="col" class="actions col-actions">
+                <span class="sr-only">{{ 'inventory.adjustmentForm.lineActions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of lines.controls; track row; let index = $index) {
+              <tr data-testid="adjustment-form-line" [attr.data-line]="index + 1" [attr.data-direction]="direction(row)">
+                <td class="num line-no">{{ index + 1 }}</td>
+                <td>
+                  <bba-combobox
+                    data-testid="line-product"
+                    [label]="'inventory.common.product' | translate"
+                    [control]="row.controls.productId"
+                    [options]="productOptions()"
+                  />
+                </td>
+                @if (exchange()) {
+                  <td>
+                    <bba-select
+                      data-testid="line-direction"
+                      [label]="'inventory.adjustmentPage.direction' | translate"
+                      [control]="row.controls.direction"
+                      [options]="directionOptions"
+                    />
+                  </td>
+                }
+                <td>
+                  <bba-field
+                    data-testid="line-quantity"
+                    [label]="'inventory.common.quantity' | translate"
+                    [control]="row.controls.quantity"
+                    inputMode="decimal"
+                  />
+                </td>
+                <td class="num text-cell" data-testid="line-available">{{ availableText(row) }}</td>
+                <td>
+                  @if (takesValue(row)) {
+                    <bba-money-input
+                      data-testid="line-value"
+                      [label]="'inventory.adjustmentForm.lineValue' | translate"
+                      [ariaLabel]="'inventory.adjustmentForm.lineValueOf' | translate: { line: index + 1 }"
+                      [control]="row.controls.value"
+                      [hint]="'inventory.adjustmentForm.optional' | translate"
+                    />
+                  } @else if (direction(row) === 'SALIDA') {
+                    <span class="text-cell at-average text-secondary" data-testid="line-at-average">{{
+                      'inventory.adjustmentForm.atAverage' | translate
+                    }}</span>
+                  }
+                </td>
+                <td class="actions">
+                  <bba-button
+                    variant="icon"
+                    icon="close"
+                    data-testid="remove-line"
+                    [ariaLabel]="'inventory.adjustmentForm.removeLine' | translate: { line: index + 1 }"
+                    [disabled]="lines.length <= 1"
+                    (clicked)="removeLine(index)"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <bba-button
+          variant="text"
+          icon="add"
+          data-testid="add-line"
+          [label]="'inventory.adjustmentForm.addLine' | translate"
+          [disabled]="lines.length >= maxLines"
+          (clicked)="addLine()"
+        />
+      </div>
+
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>{{ failed.key | translate: failed.params }}</span>
+        </div>
+      }
+
+      <div class="submit">
+        <bba-button variant="text" [label]="'inventory.adjustmentForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+        <bba-button
+          variant="filled"
+          type="submit"
+          icon="send"
+          data-testid="adjustment-submit"
+          [label]="'inventory.adjustmentForm.submit' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+}

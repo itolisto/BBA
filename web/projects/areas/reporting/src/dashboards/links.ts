@@ -42,6 +42,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'FIXED_ASSET_MOVEMENT_APPROVAL':
       return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
+    case 'STOCK_ADJUSTMENT_APPROVAL':
+      return link('/inventario/ajustes', { estado: 'PENDIENTE' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
     case 'PERIOD_CLOSE_DUE':
@@ -117,7 +119,6 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     case 'BUDGET':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_ADJUSTMENT':
-      // Not among the control centre's subjects yet; the screen comes with slice 17-adj stage 3.
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
   }
 }

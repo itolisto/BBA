@@ -31,6 +31,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['BUDGET_APPROVAL', '/reportes/presupuestos', { estado: 'EN_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['FIXED_ASSET_MOVEMENT_APPROVAL', '/activos-fijos/movimientos', { estado: 'PENDIENTE' }],
+    ['STOCK_ADJUSTMENT_APPROVAL', '/inventario/ajustes', { estado: 'PENDIENTE' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
     ['PERIOD_CLOSE_DUE', '/contabilidad/periodos', {}],
     ['PERIOD_REOPEN_APPROVAL', '/contabilidad/periodos', {}],

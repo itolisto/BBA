@@ -144,20 +144,25 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-REP-004-04 payments and transfers`() {
+    fun `TC-REP-004-04 payments, transfers and stock adjustments`() {
         val c = company()
         val p = c.client("payment.read", "payment.approve")
         val q = c.client("payment.read", "payment.approve")
         val l = c.client("stock_transfer.read", "stock_transfer.approve")
         val m = c.client("stock_transfer.read", "stock_transfer.approve")
+        val r = c.client("stock_adjustment.read", "stock_adjustment.approve")
+        val s = c.client("stock_adjustment.read", "stock_adjustment.approve")
         // The rounds as their subjects open them, written as the owner: each endpoint's agreement with the count is stage 1's test
-        // (SupplierPaymentApproveApiTest, TransferApiTest).
+        // (SupplierPaymentApproveApiTest, TransferApiTest, StockAdjustmentApprovalApiTest).
         c.openRound("PAYMENT", c.userId(p))
         c.openRound("STOCK_TRANSFER", c.userId(l))
+        c.openRound("STOCK_ADJUSTMENT", c.userId(r))
         assertEquals(0L to 1L, p.count("PAYMENT_APPROVAL"))
         assertEquals(1L to 1L, q.count("PAYMENT_APPROVAL"))
         assertEquals(0L to 1L, l.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(1L to 1L, m.count("STOCK_TRANSFER_APPROVAL"))
+        assertEquals(0L to 1L, r.count("STOCK_ADJUSTMENT_APPROVAL"), "the requester")
+        assertEquals(1L to 1L, s.count("STOCK_ADJUSTMENT_APPROVAL"))
     }
 
     @Test
@@ -271,7 +276,10 @@ class PendingApiTest : AbstractApiTest() {
                 "CAJERO" to (Profiles.CAJERO to listOf("SALE_FEL_PENDING", "SALE_FEL_REJECTED")),
                 "COMPRAS_AUX" to (Profiles.COMPRAS_AUX to listOf("LOW_STOCK")),
                 "COMPRAS_REV" to
-                    (Profiles.COMPRAS_REV to listOf("SUPPLIER_VALIDATION", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_REVISION")),
+                    (
+                        Profiles.COMPRAS_REV to
+                            listOf("SUPPLIER_VALIDATION", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_REVISION", "STOCK_ADJUSTMENT_APPROVAL")
+                    ),
                 "LOG_GER" to
                     (
                         Profiles.LOG_GER to
@@ -281,6 +289,7 @@ class PendingApiTest : AbstractApiTest() {
                                 "PURCHASE_ORDER_REVISION",
                                 "SUPPLIER_INVOICE_AUTHORIZATION",
                                 "STOCK_TRANSFER_APPROVAL",
+                                "STOCK_ADJUSTMENT_APPROVAL",
                                 "LOW_STOCK",
                             )
                     ),
@@ -303,6 +312,7 @@ class PendingApiTest : AbstractApiTest() {
                                 "PAYMENT_APPROVAL",
                                 "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
+                                "STOCK_ADJUSTMENT_APPROVAL",
                                 "PERIOD_CLOSE_DUE",
                                 "PERIOD_REOPEN_APPROVAL",
                                 "SALE_VOID_PENDING",

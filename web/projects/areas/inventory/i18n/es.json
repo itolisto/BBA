@@ -10,7 +10,8 @@
       "priceLists": "Listas de precios",
       "abcProfitability": "Rentabilidad ABC",
       "priceHistory": "Bitácora de precios",
-      "openings": "Carga inicial"
+      "openings": "Carga inicial",
+      "adjustments": "Ajustes de inventario"
     },
     "kind": {
       "PRODUCTO": "Producto",
@@ -30,8 +31,8 @@
       "VENTA": "Venta",
       "ANULACION_VENTA": "Anulación de venta",
       "ANULACION_APERTURA": "Anulación de carga inicial",
-      "AJUSTE_ENTRADA": "Ajuste (entrada)",
-      "AJUSTE_SALIDA": "Ajuste (salida)"
+      "AJUSTE_ENTRADA": "Ajuste de inventario: entrada",
+      "AJUSTE_SALIDA": "Ajuste de inventario: salida"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",
@@ -913,6 +914,170 @@
         "warning": "Un artículo importado no se borra: se corrige o se desactiva.",
         "confirm": "Importar"
       }
+    },
+    "adjustmentStatus": {
+      "PENDIENTE": "Pendiente",
+      "APLICADO": "Aplicado",
+      "RECHAZADO": "Rechazado"
+    },
+    "adjustmentReason": {
+      "REGALIA_PROVEEDOR": "Regalía de proveedor",
+      "SOBRANTE_CONTEO": "Sobrante de conteo",
+      "PRODUCTO_VENCIDO": "Producto vencido",
+      "PRODUCTO_DANADO": "Producto dañado",
+      "FALTANTE_CONTEO": "Faltante de conteo",
+      "CAMBIO_PROVEEDOR": "Cambio con proveedor",
+      "CONSUMO_INTERNO": "Consumo interno"
+    },
+    "adjustmentDirection": {
+      "ENTRADA": "Entrada",
+      "SALIDA": "Salida"
+    },
+    "adjustments": {
+      "title": "Ajustes de inventario",
+      "subtitle": "Entradas y salidas de existencias por motivo; otra persona las aprueba.",
+      "new": "Nuevo ajuste",
+      "tilesLabel": "Vistas de los ajustes",
+      "tile": {
+        "entradas": "Entradas",
+        "salidas": "Salidas",
+        "autorizaciones": "Autorizaciones",
+        "historial": "Historial"
+      },
+      "tileCaption": {
+        "entradas": "Motivos que ingresan existencia",
+        "salidas": "Motivos que retiran existencia",
+        "autorizaciones": "Pendientes de aprobar",
+        "historial": "Todos los ajustes"
+      },
+      "search": "Buscar por folio, referencia o artículo",
+      "branch": "Sucursal",
+      "allBranches": "Todas las sucursales",
+      "reason": "Motivo",
+      "allReasons": "Todos los motivos",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando ajustes…",
+      "empty": {
+        "entradas": {
+          "title": "No hay ajustes de entrada",
+          "body": "Aquí aparecen las regalías, los sobrantes de conteo y los cambios con proveedor."
+        },
+        "salidas": {
+          "title": "No hay ajustes de salida",
+          "body": "Aquí aparecen los productos vencidos o dañados, los faltantes de conteo, el consumo interno y los cambios con proveedor."
+        },
+        "autorizaciones": {
+          "title": "No hay ajustes por aprobar",
+          "body": "Los ajustes solicitados esperan aquí la aprobación de otra persona."
+        },
+        "historial": {
+          "title": "Aún no hay ajustes de inventario",
+          "body": "Solicite un ajuste con «Nuevo ajuste»; otra persona lo aprueba o lo rechaza."
+        }
+      },
+      "count": "{{count}} ajustes",
+      "countOne": "1 ajuste",
+      "number": "Folio",
+      "date": "Fecha",
+      "lines": "Líneas",
+      "requestedBy": "Solicitó",
+      "value": "Valor",
+      "actions": "Acciones",
+      "decidedByAt": "{{name}}, {{at}}",
+      "unknownUser": "Usuario desconocido",
+      "valueIn": "Entrada {{value}}",
+      "valueOut": "Salida {{value}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "barred": "Usted solicitó este ajuste",
+      "done": {
+        "approved": "Se aprobó el ajuste.",
+        "approvedEntry": "Se aprobó el ajuste. Partida {{entry}}.",
+        "rejected": "Se rechazó el ajuste."
+      },
+      "confirmReject": {
+        "title": "Rechazar el ajuste",
+        "message": "El ajuste {{number}} quedará rechazado y no moverá existencia. Quien lo solicitó puede pedir otro.",
+        "confirm": "Rechazar",
+        "reason": "Motivo del rechazo"
+      }
+    },
+    "adjustmentApprove": {
+      "title": "Aprobar el ajuste {{number}}",
+      "message": "{{reason}} en {{branch}}. Al aprobarlo se mueven las existencias y se registra la partida con fecha {{date}}.",
+      "entryValue": "Valor",
+      "entryValueOf": "Valor de la entrada de la línea {{line}} ({{product}})",
+      "atAverage": "Al costo promedio actual",
+      "postsConsumption": "La partida carga la cuenta de consumo {{account}} y abona la cuenta de inventario de cada artículo.",
+      "postsAdjustment": "La partida mueve la cuenta de inventario de cada artículo contra la cuenta de ajustes de inventario de la empresa.",
+      "confirm": "Aprobar",
+      "valuesMissing": "Indique el valor de cada entrada.",
+      "insufficient": "No hay existencia suficiente de {{product}} en {{branch}}: hay {{available}} y se piden {{requested}}."
+    },
+    "adjustmentPage": {
+      "loading": "Cargando el ajuste…",
+      "back": "Ajustes de inventario",
+      "title": "Ajuste {{number}}",
+      "subtitle": "{{reason}} · {{branch}} · {{date}}",
+      "rejected": "Rechazado por {{name}} el {{at}}: {{reason}}",
+      "shortNote": "Una salida supera la existencia actual de la sucursal: la aprobación se rechazará hasta que entre existencia, o el ajuste puede rechazarse.",
+      "shortLine": "Supera la existencia",
+      "short": "Supera la existencia actual ({{available}})",
+      "data": "Datos",
+      "round": "Aprobación",
+      "accounting": "Contabilidad",
+      "appliedOn": "Aplicado el",
+      "entry": "Partida",
+      "noEntry": "Sin partida: ningún valor por contabilizar.",
+      "entryHidden": "Registrada; la ve quien consulta las partidas.",
+      "valueIn": "Valor de las entradas",
+      "valueOut": "Valor de las salidas",
+      "lines": "Líneas del ajuste",
+      "direction": "Tipo",
+      "available": "Existencia actual",
+      "averageCost": "Costo promedio",
+      "estimated": "Valor estimado",
+      "valueByApprover": "Lo indica quien aprueba",
+      "requestedOn": "Fecha de solicitud",
+      "requested": "Solicitado",
+      "by": "{{name}} · {{at}}",
+      "stepRequested": "Solicitud",
+      "stepApproval": "Aprobación",
+      "waiting": "Espera la aprobación de otra persona"
+    },
+    "adjustmentForm": {
+      "title": "Nuevo ajuste",
+      "subtitle": "Solicite una entrada o salida de existencias; otra persona la aprueba.",
+      "back": "Ajustes de inventario",
+      "loading": "Cargando…",
+      "header": "Datos del ajuste",
+      "supplier": "Proveedor",
+      "countReference": "Referencia del conteo",
+      "consumptionAccount": "Cuenta de consumo",
+      "consumptionHint": "Una cuenta de gasto (6) de movimiento",
+      "costCenter": "Centro de costo",
+      "notes": "Notas",
+      "optional": "Opcional",
+      "available": "Existencia en la sucursal",
+      "availableLoading": "Consultando…",
+      "availableUnknown": "No disponible",
+      "lineValue": "Valor",
+      "lineValueOf": "Valor de la línea {{line}}",
+      "atAverage": "Al costo promedio al aprobar",
+      "lineActions": "Acciones de la línea",
+      "removeLine": "Quitar la línea {{line}}",
+      "addLine": "Agregar línea",
+      "quantityInvalid": "Indique una cantidad mayor que cero, con hasta tres decimales.",
+      "aboveAvailable": "Supera la existencia en la sucursal ({{available}}).",
+      "insufficient": "No hay existencia suficiente de {{product}} en {{branch}}: hay {{available}} y se piden {{requested}}.",
+      "invalid": "Revise los campos marcados.",
+      "exchangeIncomplete": "Un cambio con proveedor necesita al menos una entrada y una salida.",
+      "cancel": "Cancelar",
+      "submit": "Solicitar",
+      "requested": "Se solicitó el ajuste {{number}}."
     }
   }
 }

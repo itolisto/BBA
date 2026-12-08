@@ -159,3 +159,66 @@ export async function voidOpeningIfLive(page: Page, id: string, reason = 'e2e: r
   });
   if (!answer.ok()) throw new Error(`voiding opening load ${current.number} answered ${answer.status()}: ${await answer.text()}`);
 }
+
+/** Stock adjustment fields the specs read (UC-INV-031). */
+export interface AdjustmentJson {
+  id: string;
+  number: string;
+  status: 'PENDIENTE' | 'APLICADO' | 'RECHAZADO';
+  version: number;
+  valueIn: number | null;
+  valueOut: number | null;
+  entry: { id: string; number: string } | null;
+  lines: { lineNo: number; direction: 'ENTRADA' | 'SALIDA'; quantity: number; value: number | null }[];
+}
+
+/**
+ * Requests a stock adjustment (UC-INV-032) through the API as [page]'s user at the branch [branch] (its code): one line of [units]
+ * whole units of [code], with no value. A reason's extra goes in [extra] (`countReference`, `supplierId`, ...).
+ */
+export async function requestAdjustment(
+  page: Page,
+  branch: string,
+  reason: string,
+  code: string,
+  units: number,
+  extra: Record<string, unknown> = {}
+): Promise<AdjustmentJson> {
+  const product = await productByCode(page, code);
+  const answer = await page.request.post('/api/v1/stock-adjustments', {
+    data: { branchId: await branchId(page, branch), reason, ...extra, lines: [{ productId: product.id, quantity: units * 1000 }] },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`requesting an adjustment answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as AdjustmentJson;
+}
+
+/** An adjustment as it is now (UC-INV-031). */
+export async function adjustmentById(page: Page, id: string): Promise<AdjustmentJson> {
+  return (await (await page.request.get(`/api/v1/stock-adjustments/${id}`)).json()) as AdjustmentJson;
+}
+
+/**
+ * Approves (with [body], the missing entry values of UC-INV-033 A1, or none) or rejects (with a fixed reason) a pending adjustment
+ * through the API with its current version as `If-Match` (UC-INV-033, UC-INV-034).
+ */
+export async function decideAdjustment(
+  page: Page,
+  id: string,
+  action: 'approve' | 'reject',
+  body?: Record<string, unknown>
+): Promise<AdjustmentJson> {
+  const current = await adjustmentById(page, id);
+  const data = action === 'reject' ? { reason: 'e2e: restore' } : body;
+  const answer = await page.request.post(`/api/v1/stock-adjustments/${id}/${action}`, {
+    ...(data ? { data } : {}),
+    headers: await headers(page, { 'If-Match': `"${current.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`${action} ${current.number} answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as AdjustmentJson;
+}
+
+/** Leaves a spec's pending adjustment rejected (nothing moves), so it never waits in anyone's "Autorizaciones". */
+export async function rejectAdjustmentIfPending(page: Page, id: string): Promise<void> {
+  if ((await adjustmentById(page, id)).status === 'PENDIENTE') await decideAdjustment(page, id, 'reject');
+}

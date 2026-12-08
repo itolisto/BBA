@@ -43,6 +43,7 @@ internal enum class PendingKind {
     BUDGET_APPROVAL,
     STOCK_TRANSFER_APPROVAL,
     FIXED_ASSET_MOVEMENT_APPROVAL,
+    STOCK_ADJUSTMENT_APPROVAL,
     CASH_CLOSE_REVIEW,
     PERIOD_CLOSE_DUE,
     PERIOD_REOPEN_APPROVAL,
@@ -258,6 +259,7 @@ internal class PendingService(
                 PendingKind.PAYMENT_APPROVAL to (SubjectType.PAYMENT to StepKind.APPROVE),
                 PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
                 PendingKind.FIXED_ASSET_MOVEMENT_APPROVAL to (SubjectType.FIXED_ASSET_MOVEMENT to StepKind.APPROVE),
+                PendingKind.STOCK_ADJUSTMENT_APPROVAL to (SubjectType.STOCK_ADJUSTMENT to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
                 PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
             )

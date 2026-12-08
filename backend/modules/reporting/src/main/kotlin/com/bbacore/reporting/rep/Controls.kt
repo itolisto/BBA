@@ -283,6 +283,7 @@ internal class ControlsService(
                 SubjectType.PAYMENT to Part.ROUNDS_PAYMENT,
                 SubjectType.STOCK_TRANSFER to Part.ROUNDS_STOCK_TRANSFER,
                 SubjectType.BUDGET to Part.ROUNDS_BUDGET,
+                SubjectType.STOCK_ADJUSTMENT to Part.ROUNDS_STOCK_ADJUSTMENT,
             )
 
         /** `accounting_period`'s unique `(tenant_id, year, month)`. */

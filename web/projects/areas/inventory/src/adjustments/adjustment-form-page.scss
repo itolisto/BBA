@@ -1,0 +1,72 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .branch,
+.header .reason,
+.header .cost-center {
+  flex: 1 1 14rem;
+}
+.header .extra,
+.header .notes {
+  flex: 1 1 22rem;
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrow screens scroll the table itself.
+  table-layout: fixed;
+  min-width: 52rem;
+}
+.lines .col-no {
+  width: 3rem;
+}
+.lines .col-item {
+  width: 34%;
+}
+.lines .col-direction {
+  width: 12rem;
+}
+.lines .col-quantity,
+.lines .col-available,
+.lines .col-value {
+  width: 15%;
+}
+.lines .col-actions {
+  width: 4rem;
+}
+.line-no,
+.text-cell {
+  padding-top: var(--space-4);
+}
+.text-cell {
+  font-variant-numeric: tabular-nums;
+}
+.at-average {
+  display: block;
+  font-size: var(--font-size-caption);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

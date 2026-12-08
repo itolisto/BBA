@@ -69,6 +69,8 @@ internal object RepCodes {
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"
     const val FIXED_ASSET_READ = "fixed_asset.read"
     const val FIXED_ASSET_MOVE = "fixed_asset.move"
+    const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
+    const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
 }
 
 /**
@@ -122,6 +124,9 @@ internal enum class Part(
 
     /** Slice 19b (BR-AST-016): the assets' movements another holder of `fixed_asset.move` decides. */
     FIXED_ASSET_MOVEMENT_APPROVAL(setOf(RepCodes.FIXED_ASSET_MOVE, RepCodes.FIXED_ASSET_READ)),
+
+    /** Slice 17-adj (user, 2026-12-08): the stock adjustments another holder of `stock_adjustment.approve` decides. */
+    STOCK_ADJUSTMENT_APPROVAL(setOf(RepCodes.STOCK_ADJUSTMENT_APPROVE, RepCodes.STOCK_ADJUSTMENT_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 
     /** Slice 13a (BR-PER-010, c-73 b): the previous month still open from the 20th. */
@@ -158,6 +163,9 @@ internal enum class Part(
      * endpoints already need `report.read` (BR-REP-008).
      */
     BUDGET_FIGURES(setOf(RepPermissions.BUDGET_READ, RepPermissions.REPORT_READ)),
+
+    /** Slice 17-adj: the stock adjustments in approval. */
+    ROUNDS_STOCK_ADJUSTMENT(setOf(RepCodes.STOCK_ADJUSTMENT_READ)),
 }
 
 /** The one gate of BR-REP-008: whether [permissions] show [part]. */

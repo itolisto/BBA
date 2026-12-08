@@ -72,6 +72,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'products',
       'catalogue',
       'stock',
+      // 17-adj (UC-INV-030): "Ajustes de inventario", in place of its "Próximamente".
+      'stock-adjustments',
       'inventory-book',
       'transfers',
       // 12f (UC-INV-019): "Carga inicial", for stock_cost.read.
