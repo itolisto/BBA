@@ -108,11 +108,16 @@ describe('the rail catalogue against the real menu', () => {
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
-      'price-lists',
-      'price-margins'
+      'price-lists'
     ]);
+    // T-PRICE: "Modificar precios" needs `sale_price.update` too, and "Rentabilidad ABC" (`price-margins`) `report.read`.
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'sale_price.update'), true), 'pricing')).toEqual([
       'price-batch',
+      'price-integration',
+      'price-history',
+      'price-lists'
+    ]);
+    expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read', 'report.read'), true), 'pricing')).toEqual([
       'price-integration',
       'price-history',
       'price-lists',

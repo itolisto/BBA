@@ -116,8 +116,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'pricing',
     label: 'web.menu.group.pricing',
     icon: 'sell',
-    // V231's "Lista de venta" and "Rentabilidad ABC" are ours "Listas de precios" and "Márgenes de venta" until round 4's sale list
-    // and ABC profitability (N-3) are built (ADR-0024, deviations of 1g).
+    // V231's "Lista de venta" is ours "Listas de precios" until round 4's sale list is built (ADR-0024, deviations of 1g);
+    // "Rentabilidad ABC" (N-3) is built under `price-margins` since T-PRICE stage 3, 12d's margins a tab of its screen.
     entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins']
   },
   {
@@ -162,8 +162,8 @@ interface SoonEntry {
 
 /**
  * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. The pricing
- * group's carry its audience (ADR-0024 1h): `stock_cost.read` as the built entries' `alsoRequires`, and `sale_price.update` for
- * "Modificar precios", so the group stays hidden from whoever may open nothing in it.
+ * group's carries its audience (ADR-0024 1h): `stock_cost.read`, as the built entries' `alsoRequires`, so the group stays hidden
+ * from whoever may open nothing in it. "Modificar precios" (`price-batch`) is built since T-PRICE stage 2.
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'control-panel': { label: 'web.menu.soon.controlPanel', icon: 'monitor_heart' },
@@ -177,11 +177,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'segment-discounts': { label: 'web.menu.soon.segmentDiscounts', icon: 'savings' },
   'cash-flow': { label: 'web.menu.soon.cashFlow', icon: 'trending_up' },
   'stock-adjustments': { label: 'web.menu.soon.stockAdjustments', icon: 'inventory' },
-  'price-batch': {
-    label: 'web.menu.soon.priceBatch',
-    icon: 'edit',
-    permissions: ['product.read', 'stock_cost.read', 'sale_price.update']
-  },
   'price-integration': { label: 'web.menu.soon.priceIntegration', icon: 'data_table', permissions: ['product.read', 'stock_cost.read'] },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },
   'integrations-centre': { label: 'web.menu.soon.integrationsCentre', icon: 'link' },

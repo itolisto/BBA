@@ -6,8 +6,9 @@
       "book": "Libro de Inventarios",
       "transfers": "Traslados de mercadería",
       "catalogue": "Clases y familias",
+      "priceBatch": "Modificar precios",
       "priceLists": "Listas de precios",
-      "priceMargins": "Márgenes de venta",
+      "abcProfitability": "Rentabilidad ABC",
       "priceHistory": "Bitácora de precios",
       "openings": "Carga inicial"
     },

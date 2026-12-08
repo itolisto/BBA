@@ -124,7 +124,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
   });
 
   test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {
-    const PRICING = ['price-lists', 'price-margins', 'price-history'];
+    const PRICING = ['price-lists', 'price-history'];
     // COMPRAS_AUX reads the products but not their cost: no pricing entry (the menu only; the screen's own checks are unchanged).
     await signIn(page, USERS.purchasing);
     const buyer = await menuIds(page);
@@ -132,13 +132,16 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     for (const id of PRICING) expect(buyer).not.toContain(id);
     // Nor the group's "Próximamente": the group is not there at all.
     await expect(head(page, 'pricing')).toHaveCount(0);
-    // LOG_GER holds both: the three entries.
+    // LOG_GER holds both: the two entries; not "Rentabilidad ABC" (`price-margins`, which needs `report.read` too, T-PRICE),
+    // nor "Modificar precios" (`price-batch`, `sale_price.update`).
     const manager = await (await browser.newContext()).newPage();
     try {
       await signIn(manager, USERS.logistics);
       const ids = await menuIds(manager);
       for (const id of PRICING) expect(ids).toContain(id);
-      // "Integración de precios" is greyed for them; "Modificar precios" needs sale_price.update too, which LOG_GER lacks.
+      expect(ids).not.toContain('price-margins');
+      expect(ids).not.toContain('price-batch');
+      // "Integración de precios" is greyed for them.
       await head(manager, 'pricing').click();
       await expect(manager.locator('[data-soon="price-integration"]')).toContainText('Próximamente');
       await expect(manager.locator('[data-soon="price-batch"]')).toHaveCount(0);

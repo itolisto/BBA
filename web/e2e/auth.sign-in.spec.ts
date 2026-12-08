@@ -72,7 +72,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'transfers',
       // 12f (UC-INV-019): "Carga inicial", for stock_cost.read.
       'opening-loads',
-      // 12d (UC-INV-023, UC-INV-026): "Fijación de precios", its three tabs filling V136's rail slots.
+      // 12d (UC-INV-023, UC-INV-026): "Fijación de precios", its tabs filling V231's rail slots; T-PRICE stage 2 "Modificar
+      // precios" (UC-INV-041/042), stage 3 "Rentabilidad ABC" under `price-margins` (UC-REP-021).
+      'price-batch',
       'price-lists',
       'price-margins',
       'price-history',
