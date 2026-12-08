@@ -7,6 +7,7 @@ import type { EffectiveRef, MovementResponse, ProductPurchase, ProductResponse }
 import { InvApi } from '@bba/api/inv';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
 import {
+  BannerComponent,
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
@@ -61,6 +62,7 @@ const PURCHASES_SIZE = 20;
   selector: 'bba-product-page',
   imports: [
     PageHeaderComponent,
+    BannerComponent,
     ButtonComponent,
     CardComponent,
     KeyValueComponent,
@@ -132,6 +134,24 @@ const PURCHASES_SIZE = 20;
               }
             </div>
           </bba-page-header>
+
+          @if (p.reviewNote) {
+            <!-- Slice 12g (BR-INV-033): the reason the item import left; cleared once seen (UC-INV-005 A6). Blocks nothing. -->
+            <bba-banner tone="warning" data-testid="review-note">
+              {{ 'inventory.product.reviewNote' | translate: { note: p.reviewNote } }}
+              @if (session.can('product.update')) {
+                <bba-button
+                  action
+                  variant="text"
+                  icon="task_alt"
+                  data-testid="review-note-clear"
+                  [label]="'inventory.product.reviewNoteClear' | translate"
+                  [loading]="clearing()"
+                  (clicked)="clearReviewNote()"
+                />
+              }
+            </bba-banner>
+          }
 
           <div class="sections">
             <bba-card [heading]="'inventory.product.data' | translate">
@@ -519,6 +539,8 @@ export class ProductPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly costs = this.session.can('stock_cost.read');
+  /** "Marcar como revisado" in flight (slice 12g). */
+  protected readonly clearing = signal(false);
 
   /** A movement's kind in words; an opening load's entry reads "Carga inicial" (slice 12f), a seeded opening "Apertura". */
   protected kindKey(move: { kind: string; documentType?: string | null }): string {
@@ -720,6 +742,22 @@ export class ProductPage implements OnInit {
     );
     if (saved && saved.version !== product.version) this.toast.success('inventory.dialog.saved');
     // A refused save may have reloaded the product inside the dialog (412): the page shows what is stored now.
+    await this.reload();
+  }
+
+  /** UC-INV-005 A6 (slice 12g): "Marcar como revisado" clears the import's review note, with the version on screen. */
+  protected async clearReviewNote(): Promise<void> {
+    const p = this.product()!;
+    if (this.clearing()) return;
+    this.clearing.set(true);
+    try {
+      await firstValueFrom(this.api.updateProduct({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reviewNote: null }));
+      this.toast.success('inventory.product.reviewNoteCleared');
+    } catch (error) {
+      this.toast.error(errorKey(toApiError(error).code));
+    } finally {
+      this.clearing.set(false);
+    }
     await this.reload();
   }
 

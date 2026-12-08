@@ -99,7 +99,8 @@
       "lowAt": "Bajo en {{count}} sucursales",
       "lowAtOne": "Bajo en 1 sucursal",
       "itemClass": "Clase",
-      "itemClassHint": "Incluye las familias de debajo"
+      "itemClassHint": "Incluye las familias de debajo",
+      "import": "Importar artículos"
     },
     "product": {
       "loading": "Cargando producto…",
@@ -146,7 +147,10 @@
       "branchPrices": "Precios por sucursal",
       "branchPricesNote": "Cada precio por sucursal sustituye a los precios por volumen en esa sucursal.",
       "priceHistory": "Ver historial de precios",
-      "presentationOf": "{{presentation}} de {{units}} unidades"
+      "presentationOf": "{{presentation}} de {{units}} unidades",
+      "reviewNote": "Por revisar: {{note}}",
+      "reviewNoteClear": "Marcar como revisado",
+      "reviewNoteCleared": "Se quitó la nota de revisión."
     },
     "kardex": {
       "title": "Kardex",
@@ -662,6 +666,82 @@
         "messageMany": "Se registran {{loads}} cargas, una tras otra, con {{lines}} líneas por Q {{total}} con fecha {{date}}, y se contabiliza la partida de cada una.",
         "warning": "Para corregir una carga después, otra persona debe anularla mientras sus artículos no tengan otros movimientos.",
         "confirm": "Registrar"
+      }
+    },
+    "productImport": {
+      "title": "Importar artículos",
+      "subtitle": "El maestro de artículos desde un archivo CSV: los nuevos entran como bienes de compra, sin precio, existencias ni costo.",
+      "back": "Volver a los artículos",
+      "file": "Archivo",
+      "fileHelp": "Guarde el maestro como CSV. Se leen el código, el código de barras, el nombre, la unidad, el tipo, el estado de carga, la nota de revisión y la clase, familia y subfamilia con sus códigos y nombres. Nunca se leen precios, costos, existencias ni cuentas. Las filas bloqueadas no se envían, y un código que ya existe no se cambia.",
+      "chooseFile": "Elegir archivo CSV",
+      "fileHint": "CSV en UTF-8 o Windows-1252, hasta 10 MB.",
+      "template": "Descargar plantilla",
+      "emptyFile": "El archivo no tiene filas.",
+      "unreadable": "No se pudo leer el archivo.",
+      "missingColumns": "Faltan columnas en el archivo: {{columns}}.",
+      "tiles": "Resumen del archivo",
+      "checkTiles": "Resultado de la comprobación",
+      "tile": {
+        "rows": "Filas del archivo",
+        "blocked": "Bloqueadas",
+        "invalid": "Con datos inválidos",
+        "sendable": "Para enviar",
+        "new": "Nuevos",
+        "exists": "Ya existen",
+        "refused": "Rechazados",
+        "nodes": "Familias y subfamilias nuevas"
+      },
+      "parts": "en {{parts}} partes de hasta {{max}}",
+      "statuses": "Filas por estado de carga",
+      "noStatus": "Sin estado",
+      "check": "Comprobar",
+      "import": "Importar",
+      "progress": {
+        "check": "Comprobando la parte {{done}} de {{of}}…",
+        "import": "Importando la parte {{done}} de {{of}}…"
+      },
+      "done": "Partes importadas: {{parts}} de {{of}}. Artículos creados: {{created}}; ya existían: {{skipped}}.",
+      "importedToast": "Se importaron {{created}} artículos.",
+      "toProducts": "Ver los artículos",
+      "ready": "Ninguna fila rechazada: lista para importar.",
+      "attention": "Filas que no se importan de {{name}}",
+      "line": "Fila",
+      "item": "Artículo",
+      "status": "Estado de carga",
+      "reason": "Motivo",
+      "fieldError": "{{field}}: {{error}}",
+      "block": {
+        "STATUS": "Bloqueada por su estado de carga ({{status}}): no se envía.",
+        "NO_KIND": "Sin tipo: no se envía.",
+        "NOT_A_GOOD": "No es un bien (PRODUCTO): no se envía."
+      },
+      "issue": {
+        "REQUIRED": "Falta el dato de la columna {{column}}.",
+        "INVALID_FORMAT": "El dato de la columna {{column}} no es válido.",
+        "TOO_LONG": "El dato de la columna {{column}} pasa de {{max}} caracteres.",
+        "REPEATED": "El dato de la columna {{column}} ya está en la fila {{line}}."
+      },
+      "problem": {
+        "REFERENCE_INACTIVE": "{{field}} está inactiva."
+      },
+      "field": {
+        "code": "Código",
+        "barcode": "Código de barras",
+        "name": "Nombre",
+        "unit": "Unidad",
+        "reviewNote": "Nota de revisión",
+        "classCode": "La clase",
+        "familyCode": "La familia",
+        "familyName": "El nombre de la familia",
+        "subfamilyCode": "La subfamilia",
+        "subfamilyName": "El nombre de la subfamilia"
+      },
+      "confirm": {
+        "title": "¿Importar los artículos?",
+        "message": "Se crearán {{created}} artículos y {{nodes}} familias o subfamilias, en {{parts}} partes. {{skipped}} códigos ya existen y no se cambian.",
+        "warning": "Un artículo importado no se borra: se corrige o se desactiva.",
+        "confirm": "Importar"
       }
     }
   }

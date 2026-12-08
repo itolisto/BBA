@@ -75,6 +75,16 @@ const STATES = ['activo', 'inactivo'] as const;
   template: `
     <bba-page-header [title]="'inventory.products.title' | translate" [subtitle]="'inventory.products.subtitle' | translate">
       <div actions>
+        @if (session.can('product.import')) {
+          <!-- Slice 12g (UC-INV-035, UC-INV-036): the item master from a file. -->
+          <bba-button
+            variant="outlined"
+            icon="upload"
+            data-testid="import-products"
+            [label]="'inventory.products.import' | translate"
+            (clicked)="importProducts()"
+          />
+        }
         @if (session.can('product.create')) {
           <bba-button
             variant="filled"
@@ -376,6 +386,11 @@ export class ProductsPage implements OnInit {
   }
 
   /** UC-INV-004: the new product opens on its page. */
+  /** Slice 12g: "Importar artículos" (UC-INV-035, UC-INV-036). */
+  protected importProducts(): void {
+    void this.router.navigate(['/inventario/articulos/importar']);
+  }
+
   protected async create(): Promise<void> {
     const saved = await firstValueFrom(
       this.dialog
