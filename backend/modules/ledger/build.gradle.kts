@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":modules:auth"))
     implementation(project(":modules:org"))
     implementation(project(":modules:numbering"))
+    implementation(project(":modules:approval"))
 
     testImplementation(project(":modules:test-support"))
 }

@@ -278,6 +278,18 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 |---|---|---|
 | 1 | System | A line is on an account that requires one kind and the entry's partner is of the other, including an entry whose lines' accounts require both kinds. Answers `422` with `params.line`, `params.account` and `params.partnerKind` (the kind the account requires), the first such line |
 
+**E22: A month the calendar has not reached** (at Step 8) `JRN_PERIOD_FUTURE` (BR-PER-006), since slice 13a
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of the date is `FUTURE` and its first day is after today (America/Guatemala). Answers `409` with `params.year` and `params.month`; nothing is written and no number is taken. A `FUTURE` period whose month has started is opened first (A-open below), so it never answers this code |
+
+**A-open: The month has started but is still `FUTURE`** (at Step 8) [api], since slice 13a (BR-PER-006)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Before taking the period's shared lock, a conditional update opens it (`FUTURE` to `OPEN` where its first day is on or before today), with the audit event `period.open` (CRITICAL, the system actor, `after.status` `OPEN`). Two first postings of a month do not deadlock: the second waits for the first's update, finds the month open and goes on. Every module's posting and `Postings.checkPeriod`, `checkVoid` share this step |
+
 **E16: Waited too long for a lock** (at Step 8) [api] `SERVICE_UNAVAILABLE`
 
 | Step | Actor/System | Action |
@@ -367,7 +379,7 @@ The checks run in the order of the steps: when an entry has several faults, the 
   "traceId": "4bf92f3577b34da6a3ce929d0e0e4736" }
 ```
 
-**Error codes:** `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_LINE_BOTH_SIDES` (422), `JRN_LINE_NO_AMOUNT` (422), `JRN_TOO_FEW_LINES` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `JRN_PARTNER_REQUIRED` (422), `JRN_PARTNER_KIND_MISMATCH` (422), `JRN_ENTRY_UNBALANCED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_PERIOD_FUTURE` (409, slice 13a), `JRN_LINE_BOTH_SIDES` (422), `JRN_LINE_NO_AMOUNT` (422), `JRN_TOO_FEW_LINES` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `JRN_PARTNER_REQUIRED` (422), `JRN_PARTNER_KIND_MISMATCH` (422), `JRN_ENTRY_UNBALANCED` (422), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -420,6 +432,9 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | TC-JRN-001-45 | The partner's shape (E2, E19) | Open period, no partner directory deployed | A well-formed partner; then `type` `ZZ` with a partner of kind `EMPLOYEE`, no `id` and an extra field; then `partner` `null` | `400 VALIDATION_FAILED` twice, then `201` | `REFERENCE_NOT_FOUND` on `partner.id`; errors on `type`, `partner.kind`, `partner.id` and `partner.extra` in one answer; the `null` partner is none; nothing written by the refusals | api |
 | TC-JRN-001-46 | The database keeps the partner (BR-JRN-017) | An account that requires a supplier | As the owner role: a manual entry's line on it with no partner or a customer; a partner on a module's entry; a kind without an id; lines inserted with another partner than their entry's; a reversal with another partner | Each refused, except the lines, which carry their entry's partner; a reversal copies the original's partner after the account's kind changed | `journal_entry_line_account_guard`, `journal_entry_partner_ck`, `journal_entry_line_copy_entry`, `journal_entry_insert_guard` | api |
 | TC-JRN-001-47 | The partner against the company's customers and suppliers (E19, E21) | `partners` deployed; the payables account requires a supplier; a supplier pending approval | A customer on the payables line; another company's customer; a customer's id as a supplier; the pending supplier; a customer on lines that require none | `422 JRN_PARTNER_KIND_MISMATCH`; `400` with `REFERENCE_NOT_FOUND` on `partner.id` twice; `201`; `201` | The lines carry the supplier; a poster without `supplier.read` gets its kind and id with `code` and `name` null | api |
+| TC-JRN-001-48 | A month not reached (E22, slice 13a) | The next month's period `FUTURE` | `POST` dated in it | `409 JRN_PERIOD_FUTURE` | `params.year`, `params.month`; no number taken; the database refuses the same insert as the owner role (the period is not `OPEN`) | api |
+| TC-JRN-001-49 | The month opens at its first posting (A-open, slice 13a) | The current month's period still `FUTURE` (the clock moved past its first day) | `POST` dated today | `201` | The period is `OPEN`, `version` one higher, `updatedBy` null; one `audit_event` `period.open` by the system, `CRITICAL` | api |
+| TC-JRN-001-50 | Two first postings at once (A-open, slice 13a) | The current month `FUTURE` | Two postings sent together | Both `201` | One `period.open` event; no deadlock | api |
 
 ### UC-JRN-002: List journal entries
 

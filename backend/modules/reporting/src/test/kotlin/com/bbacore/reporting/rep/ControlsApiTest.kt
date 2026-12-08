@@ -98,7 +98,8 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals(stored.map { it["status"] }, periods.map { it["status"] }, "UC-PER-001's states")
         assertNotNull(periods[9]["closedAt"])
         assertNull(periods[10]["closedAt"])
-        assertEquals(List(10) { 0L } + listOf(2L, 0L), periods.map { (it["holds"] as Number).toLong() })
+        // Since slice 13a a month closed without pending answers `holds` null (UC-REP-006).
+        assertEquals(List<Long?>(10) { null } + listOf(2L, 0L), periods.map { (it["holds"] as Number?)?.toLong() })
         val november = c.periods.getValue(2026).getValue(11)
         val version = c.query("SELECT version FROM accounting_period WHERE id = ?", november).single()["version"] as Number
         c
@@ -108,6 +109,51 @@ class ControlsApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.code").value("PER_DOCUMENTS_PENDING"))
         assertEquals(2026, JsonPath.read<Int>(body, "$.year"))
         assertEquals("2026-11-17", JsonPath.read(body, "$.today"))
+    }
+
+    @Test
+    fun `TC-REP-006-07 the states of 13a in the control centre`() {
+        val c = company()
+        certifier.mode = SimulatedMode.UNREACHABLE
+        c.sale()
+        certifier.mode = SimulatedMode.SUCCEED
+        // November closed by the system with today's sale pending (slice 13b's forced close writes it so); December not reached.
+        c.owner(
+            "ALTER TABLE accounting_period DISABLE TRIGGER USER",
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = NULL, closed_with_pending = true, " +
+                "forced = true, version = version + 1 WHERE year = 2026 AND month = 11",
+            "UPDATE accounting_period SET status = 'FUTURE', version = version + 1 WHERE year = 2026 AND month = 12",
+            "ALTER TABLE accounting_period ENABLE TRIGGER USER",
+        )
+
+        val periods = JsonPath.read<List<Map<String, Any?>>>(c.client("report.read", "period.read").controls(), "$.periods")
+
+        assertEquals("FUTURE", periods[11]["status"])
+        assertNull(periods[11]["holds"])
+        assertEquals(
+            listOf("CLOSED", true, true, 1L),
+            periods[10].let { listOf(it["status"], it["closedWithPending"], it["forced"], (it["holds"] as Number).toLong()) },
+        )
+        assertEquals(
+            listOf("OPEN", false, false, 0L),
+            periods[9].let {
+                listOf(it["status"], it["closedWithPending"], it["forced"], (it["holds"] as Number).toLong())
+            },
+        )
+        assertNull(periods[9]["reopenUntil"])
+
+        // UC-PER-006's balance line with its count for a holder of `report.read` (TC-PER-006-04's other side), and in the holds.
+        run(c, Instant.parse("2026-11-16T10:00:00Z"), "DIFFERENCES", 42, 3)
+        val october = c.periods.getValue(2026).getValue(10)
+        val line =
+            JsonPath
+                .read<List<Map<String, Any?>>>(
+                    c.client("period.read", "report.read").get("/api/v1/periods/$october/checks").json(),
+                    "$.items[?(@.code == 'JRN_BALANCE_DIFFERENCES')]",
+                ).single()
+        assertEquals(listOf(false, 3), listOf(line["passed"], line["count"]))
+        val after = JsonPath.read<List<Map<String, Any?>>>(c.client("report.read", "period.read").controls(), "$.periods")
+        assertEquals(listOf(3L, 4L), listOf(9, 10).map { (after[it]["holds"] as Number).toLong() })
     }
 
     @Test

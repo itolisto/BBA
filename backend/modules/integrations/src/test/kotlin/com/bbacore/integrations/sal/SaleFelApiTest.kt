@@ -107,7 +107,7 @@ class SaleFelApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-SAL-003-18 a period with a pending sale cannot be closed (UC-PER-003 E7, BR-PER-005)`() {
+    fun `TC-SAL-003-18 a period with a pending sale cannot be closed (UC-PER-003 E7, BR-PER-005), TC-PER-006-03 the sales' line`() {
         val c = company()
         val date = c.today().minusDays(1)
         mode(SimulatedMode.UNREACHABLE)
@@ -131,8 +131,15 @@ class SaleFelApiTest : SaleTestBase() {
             .expectError(409, "PER_DOCUMENTS_PENDING")
             .also {
                 assertEquals("SALE", it.read<String>("$.params.holder"))
+                assertEquals("SAL_SALES_FEL_WAITING", it.read<String>("$.params.check"))
                 assertEquals(1, it.read<Number>("$.params.count").toInt())
             }
+        val line =
+            signedIn(c.tenant, "period.read", "sale.read")
+                .get("/api/v1/periods/$period/checks")
+                .read<List<Map<String, Any?>>>("$.items[?(@.code == 'SAL_SALES_FEL_WAITING')]")
+                .single()
+        assertEquals(listOf(false, 1, "SALE"), listOf(line["passed"], line["count"], line["holder"]))
         assertEquals("OPEN", c.query("SELECT status FROM accounting_period WHERE id = ?", period).single()["status"])
         assertTrue(auditEvents(c.tenant, "period.close").isEmpty())
         mode(SimulatedMode.SUCCEED)

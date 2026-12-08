@@ -15,12 +15,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** UC-PER-001..004. */
+/** UC-PER-001..003; since slice 13a the reopening (UC-PER-004, 005) is `PeriodReopenApiTest`, the checks `PeriodChecksApiTest`. */
 class PeriodApiTest : LedgerApiTest() {
     private val read = "period.read"
     private val open = "period.open"
     private val close = "period.close"
-    private val reopen = "period.reopen"
 
     private fun rows(tenant: UUID) =
         TestTenants.query(tenant, "SELECT year, month, status, version, closed_by FROM accounting_period ORDER BY year, month")
@@ -120,7 +119,7 @@ class PeriodApiTest : LedgerApiTest() {
     ) = client.post("/api/v1/fiscal-years", body, headers)
 
     @Test
-    fun `TC-PER-002-02 twelve open periods, TC-PER-002-03 audit event`() {
+    fun `TC-PER-002-03 audit event, the current year's months open`() {
         val tenant = TestTenants.create()
         val client = signedIn(tenant, open)
         val caller: String = client.get("/api/v1/me").read("$.user.id")
@@ -323,102 +322,5 @@ class PeriodApiTest : LedgerApiTest() {
         ).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(close))
         act(signedIn(a, close).also { it.sendXsrfHeader = false }, marchOfA, "close", "\"1\"").expectError(403, "CSRF_TOKEN_INVALID")
         assertEquals("OPEN", rows(a).first { it["month"] == 3 }["status"])
-    }
-
-    // ---- UC-PER-004 ----------------------------------------------------------------------------------------------
-
-    @Test
-    fun `TC-PER-004-02 reopen, TC-PER-004-03 audit event with the motive`() {
-        val tenant = TestTenants.create()
-        val march = periodsOf(tenant).getValue(3)
-        LedgerFixtures.closePeriod(tenant, march)
-        val client = signedIn(tenant, reopen)
-        val caller: String = client.get("/api/v1/me").read("$.user.id")
-
-        act(client, march, "reopen", "\"2\"", """{"motive":"  Ajuste autorizado  "}""")
-            .andExpect(status().isOk)
-            .andExpect(header().string("ETag", "\"3\""))
-            .andExpect(jsonPath("$.status").value("OPEN"))
-            .andExpect(jsonPath("$.closedAt").value(null as Any?))
-            .andExpect(jsonPath("$.closedBy").value(null as Any?))
-
-        val event = auditEvents(tenant, "period.reopen").single()
-        assertEquals(UUID.fromString(caller), event.actorId)
-        assertTrue(event.after!!.contains("Ajuste autorizado"))
-        assertEquals("CRITICAL", event.severity)
-    }
-
-    @Test
-    fun `TC-PER-004-05 motive required`() {
-        val tenant = TestTenants.create()
-        val march = periodsOf(tenant).getValue(3)
-        LedgerFixtures.closePeriod(tenant, march)
-        val client = signedIn(tenant, reopen)
-
-        mapOf(
-            "{}" to "REQUIRED",
-            """{"motive":null}""" to "REQUIRED",
-            """{"motive":"   "}""" to "REQUIRED",
-            """{"motive":"${"x".repeat(501)}"}""" to "TOO_LONG",
-            """{"motive":"ok","extra":1}""" to "UNKNOWN_FIELD",
-        ).forEach { (body, code) ->
-            act(
-                client,
-                march,
-                "reopen",
-                "\"2\"",
-                body,
-            ).expectError(400, "VALIDATION_FAILED").andExpect(jsonPath("$.fieldErrors[0].code").value(code))
-        }
-        assertEquals("CLOSED", rows(tenant).first { it["month"] == 3 }["status"])
-        assertEquals(0, auditEvents(tenant, "period.reopen").size)
-    }
-
-    // Also TC-PER-004-07 (stale version), TC-PER-004-08 (missing If-Match), TC-PER-004-10 (no permission) and
-    // TC-PER-004-12 (tenant isolation).
-    @Test
-    fun `TC-PER-004-06 already open`() {
-        val a = TestTenants.create()
-        val march = periodsOf(a).getValue(3)
-        val client = signedIn(a, reopen)
-        val motive = """{"motive":"x"}"""
-
-        act(client, march, "reopen", "\"1\"", motive).expectError(409, "PER_ALREADY_OPEN")
-        LedgerFixtures.closePeriod(a, march)
-        act(client, march, "reopen", "\"1\"", motive).expectError(412, "VERSION_CONFLICT").andExpect(jsonPath("$.params.current").value(2))
-        act(client, march, "reopen", null, motive).expectError(428, "VERSION_REQUIRED")
-        act(
-            signedIn(a, close),
-            march,
-            "reopen",
-            "\"2\"",
-            motive,
-        ).expectError(403, "AUTH_FORBIDDEN").andExpect(jsonPath("$.params.permission").value(reopen))
-        act(signedIn(TestTenants.create(), reopen), march, "reopen", "\"2\"", motive).expectError(404, "RESOURCE_NOT_FOUND")
-        assertEquals("CLOSED", rows(a).first { it["month"] == 3 }["status"])
-    }
-
-    @Test
-    fun `TC-PER-004-09 unknown id and TC-PER-004-11 missing XSRF header`() {
-        val tenant = TestTenants.create()
-        val march = periodsOf(tenant).getValue(3)
-        LedgerFixtures.closePeriod(tenant, march)
-        val client = signedIn(tenant, reopen)
-        val motive = """{"motive":"x"}"""
-
-        val unknown = act(client, UUID.randomUUID(), "reopen", "\"1\"", motive).expectError(404, "RESOURCE_NOT_FOUND").body()
-        val trace = Regex("\"traceId\":\"[^\"]*\"")
-        assertEquals(
-            unknown.replace(trace, ""),
-            act(client, "abc", "reopen", "\"1\"", motive).expectError(404, "RESOURCE_NOT_FOUND").body().replace(trace, ""),
-        )
-        act(
-            signedIn(tenant, reopen).also { it.sendXsrfHeader = false },
-            march,
-            "reopen",
-            "\"2\"",
-            motive,
-        ).expectError(403, "CSRF_TOKEN_INVALID")
-        assertEquals("CLOSED", rows(tenant).first { it["month"] == 3 }["status"])
     }
 }

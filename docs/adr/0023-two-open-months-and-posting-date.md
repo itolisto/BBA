@@ -78,7 +78,7 @@ module answers its own checks:
 
 Warnings only: cash deposits in transit, with their age (14e). A blocking check refuses the manual close; a warning needs the
 person's confirmation. **[design]** The refusal keeps today's code `PER_DOCUMENTS_PENDING` with `params.holder` and `params.count`,
-and adds `params.check`, the failing check's code (the first in the checks' order); a warning not confirmed answers
+and adds `params.check`, the failing check's code (the first in the checks' order, UC-PER-006: severity, holder, code; not the numbering above, which no module knows) **[design]**; a warning not confirmed answers
 `PER_CLOSE_WARNINGS`. Each implementation answers every one of its checks, with `count` 0 when it passes, so a period's
 checks always list the same lines.
 
@@ -129,7 +129,7 @@ parameter is stored but read by nothing.
 - Rules: BR-PER-006..010 new; BR-PER-003, BR-PER-004, BR-PER-005 revised; BR-PER-002 (Confirmed) unchanged, its Related notes the
   forced close; BR-APR-001 revised by Decision 1; in 13b BR-JRN-018, BR-JRN-019 new and BR-JRN-005, BR-JRN-008, BR-SAL-013,
   BR-POS-007 revised, BR-INV-011 cited as R1.
-- Use cases: `UseCase-PER.md` (UC-PER-001..004 revised, UC-PER-005, UC-PER-006 new; 13b UC-PER-007, UC-PER-008),
+- Use cases: `UseCase-PER.md` (UC-PER-001..004 revised, UC-PER-005, UC-PER-006 and UC-PER-009 new (the rejection split from UC-PER-005 in stage 2: one endpoint per use case); 13b UC-PER-007, UC-PER-008),
   `UseCase-REP.md` (UC-REP-004, UC-REP-006), `UseCase-APR.md` (the plan of `PERIOD_REOPEN`), and in 13b every posting module's.
 - Stale until revised at the merge (the orchestrator's, not this slice's): `docs/architecture/arquitectura-tecnica.md` §3.6 (period
   states, the checks, the reopening; in 13b the posting date and the void date); the root `CLAUDE.md` built list and "Docs that

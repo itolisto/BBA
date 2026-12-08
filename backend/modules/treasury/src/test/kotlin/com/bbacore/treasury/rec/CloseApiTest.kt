@@ -1,6 +1,7 @@
 package com.bbacore.treasury.rec
 
 import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -24,6 +25,29 @@ class CloseApiTest : ReconciliationTestBase() {
         matched(s, listOf(openingLine(s)), listOf(manual(1_000_000, "2026-10-31") to 1))
         matched(s, listOf(lineId(s, 300_000)), listOf(entryOf(movement(300_000, "2026-11-10")) to 1))
         return s
+    }
+
+    @Test
+    fun `TC-PER-006-03 the bank accounts' line of the period checks`() {
+        val c = Company()
+        val reader = signedIn(c.tenant, "period.read", "bank.read")
+
+        fun line(month: Int): Pair<Boolean, Long> =
+            JsonPath
+                .read<List<Map<String, Any?>>>(
+                    reader.get("/api/v1/periods/${c.periods.getValue(month)}/checks").andExpect(status().isOk).body(),
+                    "$.items[?(@.code == 'TRE_RECONCILIATIONS_OPEN')]",
+                ).single()
+                .let { (it["passed"] as Boolean) to (it["count"] as Number).toLong() }
+        assertEquals(true to 0L, line(11), "no book item, no statement")
+
+        val s = c.reconciled()
+        assertEquals(false to 1L, line(11), "BI: book items and its statement open; BAC: nothing")
+        assertEquals(false to 1L, line(10), "BI's opening entry is dated in October, which has no statement")
+        c.closed(s, 1_295_500)
+        assertEquals(true to 0L, line(11))
+        c.imported(11, listOf(L("2026-11-02", 1_000)), opening = 0, bank = c.bac)
+        assertEquals(false to 1L, line(11), "BAC's statement of the month counts with no book item")
     }
 
     @Test

@@ -16,10 +16,22 @@ internal enum class PerErrorCode(
     PER_ALREADY_OPEN(409),
 
     /**
-     * BR-PER-005: a document dated in the period waits for an outside party (a sale pending certification or cancellation,
-     * increment 7b-1), asked of `ledger.api.PeriodHolds`; params `holder`, `count` (UC-PER-003 E7).
+     * BR-PER-008 (slice 13a; BR-PER-005 from increment 7b-1): a blocking close check of `ledger.api.PeriodCloseChecks` fails; params
+     * `check` (the first failing one), `holder`, `count` (UC-PER-003 E7).
      */
     PER_DOCUMENTS_PENDING(409),
+
+    /** BR-PER-008: a warning fails and the close was not confirmed; params `check`, `holder`, `count`, `warnings` (UC-PER-003 E8). */
+    PER_CLOSE_WARNINGS(409),
+
+    /** BR-PER-006: the period is a month the calendar has not reached (UC-PER-003 E9, UC-PER-004 E4). */
+    PER_PERIOD_FUTURE(409),
+
+    /** BR-PER-009: the month already has a pending reopening request; params `requestId` (UC-PER-004 E5). */
+    PER_REOPEN_PENDING(409),
+
+    /** BR-PER-009: the reopening request was decided already; params `status` (UC-PER-005 E4). */
+    PER_REOPEN_NOT_PENDING(409),
 
     /** BR-PER-004: the fiscal year has been opened already. */
     PER_YEAR_EXISTS(409),

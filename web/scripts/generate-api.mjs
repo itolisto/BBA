@@ -90,7 +90,14 @@ function methodSource({ path, method, operation }) {
     const required = parameters.some((p) => p.required);
     args.push(`params${required ? '' : '?'}: Params<'${id}'>`);
   }
-  if (operation.requestBody) args.push(`body: operations['${id}']['requestBody']['content']['application/json']`);
+  // A body the operation does not require (UC-PER-003: the close's warnings' confirmation) is an optional argument; sent as null.
+  if (operation.requestBody) {
+    args.push(
+      operation.requestBody.required
+        ? `body: operations['${id}']['requestBody']['content']['application/json']`
+        : `body?: NonNullable<operations['${id}']['requestBody']>['content']['application/json']`
+    );
+  }
   const url = path.replace(/\{([^}]+)\}/g, (_, name) => `\${encodeURIComponent(String(params.path['${name}']))}`);
   const options = [];
   // A DELETE with a body (UC-TRE-023: the reason a match is removed): HttpClient.delete takes it among its options.
@@ -105,7 +112,7 @@ function methodSource({ path, method, operation }) {
   const call =
     method === 'get' || method === 'delete'
       ? `this.http.${method}<${hasBody ? result : 'unknown'}>(\`${url}\`${optionText})`
-      : `this.http.${method}<${hasBody ? result : 'unknown'}>(\`${url}\`, ${operation.requestBody ? 'body' : 'null'}${optionText})`;
+      : `this.http.${method}<${hasBody ? result : 'unknown'}>(\`${url}\`, ${operation.requestBody ? (operation.requestBody.required ? 'body' : 'body ?? null') : 'null'}${optionText})`;
   const body = hasBody ? `return ${call};` : `return ${call}.pipe(map(() => undefined));`;
   return `${summary}  ${id}(${args.join(', ')}): Observable<${result}> {\n    ${body}\n  }\n`;
 }

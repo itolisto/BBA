@@ -67,7 +67,7 @@ class CashReviewApiTest : SaleTestBase() {
     }
 
     @Test
-    fun `TC-POS-005-14 above the limit`() {
+    fun `TC-POS-005-14 above the limit, TC-PER-006-03 the cash sessions' lines`() {
         val c = company()
         val t = till(c)
         c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
@@ -130,8 +130,16 @@ class CashReviewApiTest : SaleTestBase() {
         c.closer
             .post("/api/v1/periods/$period/close", null, ifMatch(version))
             .expectError(409, "PER_DOCUMENTS_PENDING")
-            .andExpect(jsonPath("$.params.holder").value("CASH_SESSION"))
-            .andExpect(jsonPath("$.params.count").value(2))
+            // Since slice 13a the first failing check answers (UC-PER-006's order: severity, holder, code): the session's deposits
+            // are book items of a bank account whose month has no closed statement (Decision 5), so BANK_ACCOUNT comes first.
+            .andExpect(jsonPath("$.params.check").value("TRE_RECONCILIATIONS_OPEN"))
+            .andExpect(jsonPath("$.params.holder").value("BANK_ACCOUNT"))
+        // TC-PER-006-03: the cash sessions' lines of the period's checks, with their counts for a reader of the sessions.
+        val lines =
+            signedIn(c.tenant, "period.read", "cash.read")
+                .get("/api/v1/periods/$period/checks")
+                .read<List<Map<String, Any?>>>("$.items[?(@.holder == 'CASH_SESSION')]")
+        assertEquals(listOf("POS_CLOSES_IN_REVIEW" to 2, "POS_SESSIONS_OPEN" to 0), lines.map { it["code"] to it["count"] })
         // A6: a close above the limit holds today's period, so it is refused when that period is closed (Postings.checkPeriod).
         val late = t.opened(t.cashier2, branch = c.b2)
         t.sold(40_000, by = t.cashier2, branch = c.b2)

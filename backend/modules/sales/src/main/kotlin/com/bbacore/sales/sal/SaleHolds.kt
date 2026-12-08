@@ -1,6 +1,9 @@
 package com.bbacore.sales.sal
 
-import com.bbacore.ledger.api.PeriodHolds
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.CloseCheck
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.partners.api.CustomerHolds
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -8,7 +11,6 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -60,29 +62,29 @@ internal class SaleCustomerHolds(
 }
 
 /**
- * BR-PER-005 (UC-PER-003 E7): the sales dated in a month still waiting for the certifier, pending certification or with their
- * cancellation pending, counted through `sale_fel_open_idx` while the close holds the period's row.
+ * BR-PER-005, BR-PER-008 check 1 (UC-PER-003 E7): the sales dated in a month still waiting for the certifier, pending
+ * certification or with their cancellation pending, counted through `sale_fel_open_idx`. With `lock` the close holds the period's
+ * row, and a sale issued or a void asked in the month holds it shared, so it is counted or waits; without, a read.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-internal class SalePeriodHolds(
+internal class SalePeriodChecks(
     private val jdbc: JdbcClient,
-) : PeriodHolds {
-    override val holder: String = "SALE"
-
-    override fun pending(
-        year: Int,
-        month: Int,
-    ): Long {
-        val first = LocalDate.of(year, month, 1)
-        return jdbc
-            .sql(
-                "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
-                    "AND sale_date BETWEEN :first AND :last",
-            ).param("tenant", TenantContext.require())
-            .param("first", first)
-            .param("last", first.plusMonths(1).minusDays(1))
-            .query(Long::class.java)
-            .single()
+) : PeriodCloseChecks {
+    override fun checks(
+        period: PeriodRef,
+        lock: Boolean,
+    ): List<CloseCheck> {
+        val count =
+            jdbc
+                .sql(
+                    "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
+                        "AND sale_date BETWEEN :first AND :last",
+                ).param("tenant", TenantContext.require())
+                .param("first", period.startsOn)
+                .param("last", period.endsOn)
+                .query(Long::class.java)
+                .single()
+        return listOf(CloseCheck("SAL_SALES_FEL_WAITING", CheckSeverity.BLOCKING, count, "SALE", SalPermissions.SALE_READ))
     }
 }

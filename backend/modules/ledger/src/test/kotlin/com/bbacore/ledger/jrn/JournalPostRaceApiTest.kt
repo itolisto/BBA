@@ -159,16 +159,23 @@ class JournalPostRaceApiTest : JournalApiTest() {
     }
 
     @Test
-    fun `TC-PER-004-04 posting works again after a reopen`() {
+    fun `TC-PER-004-04 posting still refused while the request waits, TC-PER-005-04 posting after the approval`() {
         val w = World()
         val march = w.periods.getValue(3)
         com.bbacore.ledger.LedgerFixtures
             .closePeriod(w.tenant, march)
         w.post().expectError(409, "JRN_PERIOD_CLOSED")
 
+        val request =
+            w
+                .other("period.reopen")
+                .post("/api/v1/periods/$march/reopen-requests", """{"reason":"Ajuste"}""", key())
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        w.post().expectError(409, "JRN_PERIOD_CLOSED")
         w
             .other("period.reopen")
-            .post("/api/v1/periods/$march/reopen", """{"motive":"Ajuste"}""", mapOf("If-Match" to "\"2\""))
+            .post("/api/v1/period-reopen-requests/$request/approve", null, mapOf("If-Match" to "\"1\""))
             .andExpect(status().isOk)
 
         w.post().andExpect(status().isCreated)

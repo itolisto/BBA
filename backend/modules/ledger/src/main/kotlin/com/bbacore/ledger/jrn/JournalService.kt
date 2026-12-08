@@ -15,6 +15,7 @@ import com.bbacore.ledger.api.PostedEntry
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.VoidedEntry
 import com.bbacore.ledger.api.refuseVoidByAuthor
+import com.bbacore.ledger.per.PeriodOpener
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -87,6 +88,8 @@ internal class JournalService(
      * deployed (the ledger's own tests): then no partner can be named, and a manual entry naming one answers that it is not found.
      */
     private val partners: List<PartnerDirectory>,
+    /** BR-PER-006 (slice 13a): a month that has started opens at its first posting, before the shared lock. */
+    private val opener: PeriodOpener,
 ) {
     private class AccountRow(
         val id: UUID,
@@ -705,12 +708,15 @@ internal class JournalService(
 
     /**
      * The period of the date, locked shared until the end of the transaction: a close takes it exclusively and waits for us,
-     * so nothing slips into a period that is being closed.
+     * so nothing slips into a period that is being closed. Since slice 13a a `FUTURE` month that has started opens first, by
+     * [PeriodOpener]'s conditional update, never by upgrading the shared lock (UC-JRN-001 A-open); one that has not answers
+     * `JRN_PERIOD_FUTURE` (E22, BR-PER-006).
      */
     private fun lockPeriod(
         year: Int,
         month: Int,
     ): PeriodRow {
+        opener.openIfStarted(year, month)
         val period =
             jdbc
                 .sql(
@@ -723,6 +729,7 @@ internal class JournalService(
                 .orElse(null)
         val params = mapOf<String, Any?>("year" to year, "month" to month)
         if (period == null) throw ApiException(JrnErrorCode.JRN_PERIOD_MISSING, params)
+        if (period.status == "FUTURE") throw ApiException(JrnErrorCode.JRN_PERIOD_FUTURE, params)
         if (period.status != "OPEN") throw ApiException(JrnErrorCode.JRN_PERIOD_CLOSED, params)
         return period
     }

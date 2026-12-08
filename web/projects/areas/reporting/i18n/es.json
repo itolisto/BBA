@@ -360,7 +360,9 @@
         "SALE_FEL_REJECTED": "Ventas rechazadas por el certificador (últimos 30 días)",
         "SALE_VOID_PENDING": "Anulaciones de venta pendientes",
         "DTE_ALERTS": "Filas de DTE recibidos con alerta",
-        "LOW_STOCK": "Productos bajo el mínimo"
+        "LOW_STOCK": "Productos bajo el mínimo",
+        "PERIOD_CLOSE_DUE": "Mes anterior por cerrar",
+        "PERIOD_REOPEN_APPROVAL": "Reaperturas de período por aprobar"
       },
       "batch": "Lote importado el {{date}}: {{count}}",
       "batches": "Lotes con alerta",
@@ -407,7 +409,8 @@
       },
       "periodStatus": {
         "OPEN": "Abierto",
-        "CLOSED": "Cerrado"
+        "CLOSED": "Cerrado",
+        "FUTURE": "Por abrir"
       },
       "notOpened": "El año {{year}} no se ha abierto.",
       "seePeriods": "Ver períodos",

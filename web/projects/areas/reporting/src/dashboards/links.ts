@@ -40,6 +40,10 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
+    case 'PERIOD_CLOSE_DUE':
+      return link('/contabilidad/periodos', line.since ? { anio: line.since.slice(0, 4) } : {});
+    case 'PERIOD_REOPEN_APPROVAL':
+      return link('/contabilidad/periodos');
     case 'SALE_FEL_PENDING':
       return link('/ventas', { fel: 'PENDIENTE' });
     case 'SALE_FEL_REJECTED':
@@ -101,6 +105,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' });
     case 'STOCK_TRANSFER':
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
+    case 'PERIOD_REOPEN':
+      return link('/contabilidad/periodos');
   }
 }
 

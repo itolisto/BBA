@@ -42,6 +42,8 @@ internal enum class PendingKind {
     PAYMENT_APPROVAL,
     STOCK_TRANSFER_APPROVAL,
     CASH_CLOSE_REVIEW,
+    PERIOD_CLOSE_DUE,
+    PERIOD_REOPEN_APPROVAL,
     SALE_FEL_PENDING,
     SALE_FEL_REJECTED,
     SALE_VOID_PENDING,
@@ -67,7 +69,11 @@ internal data class PendingLine(
     @field:Schema(description = "What the person may act on now") val count: Long,
     @field:Schema(description = "Every item at the step, the approval lines and CASH_CLOSE_REVIEW only; else null")
     val waiting: Long?,
-    @field:Schema(description = "SALE_FEL_REJECTED: the first of its 30 days; DTE_ALERTS: the first of its 90 days; else null")
+    @field:Schema(
+        description =
+            "SALE_FEL_REJECTED: the first of its 30 days; DTE_ALERTS: the first of its 90 days; PERIOD_CLOSE_DUE: the first day of " +
+                "the month to close, when its count is 1; else null",
+    )
     val since: LocalDate?,
     @field:Schema(description = "DTE_ALERTS: the batches with alerts, newest import first, at most 5; else null")
     val batches: List<PendingBatch>?,
@@ -158,6 +164,10 @@ internal class PendingService(
                         )
                     }
                     PendingKind.LOW_STOCK -> PendingLine(kind, lowStock(), null, null, null)
+                    PendingKind.PERIOD_CLOSE_DUE -> {
+                        val previous = closeDue(today)
+                        PendingLine(kind, if (previous == null) 0 else 1, null, previous, null)
+                    }
                     else -> error("line $kind has no count")
                 }
             }
@@ -202,6 +212,24 @@ internal class PendingService(
             .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
             .single()
 
+    /**
+     * BR-PER-010 (slice 13a): from the 20th of the month (America/Guatemala), the first day of the previous month while it is still
+     * `OPEN`; else null. Through `accounting_period_tenant_month_uq`.
+     */
+    private fun closeDue(today: LocalDate): LocalDate? {
+        if (today.dayOfMonth < CLOSE_DUE_DAY) return null
+        val previous = today.withDayOfMonth(1).minusMonths(1)
+        val open =
+            jdbc
+                .sql(PREVIOUS_OPEN_SQL)
+                .param("tenant", TenantContext.require())
+                .param("year", previous.year)
+                .param("month", previous.monthValue)
+                .query(Long::class.java)
+                .single()
+        return previous.takeIf { open > 0 }
+    }
+
     /** UC-INV-006's `total` with `low=true` and no other filter (BR-INV-004): its stock list's predicate, read here. */
     private fun lowStock(): Long =
         jdbc
@@ -215,6 +243,9 @@ internal class PendingService(
         const val REJECTED_DAYS = 30L
         private const val DTE_BATCHES_SHOWN = 5
 
+        /** BR-PER-010: the day from which an open previous month is a line (c-73 b). */
+        private const val CLOSE_DUE_DAY = 20
+
         /** The lines the approval engine counts (`Approvals.open`), with their subject and step. */
         val ROUND_LINES: Map<PendingKind, Pair<SubjectType, StepKind>> =
             mapOf(
@@ -224,6 +255,7 @@ internal class PendingService(
                 PendingKind.CUSTOMER_APPROVAL to (SubjectType.CUSTOMER to StepKind.APPROVE),
                 PendingKind.PAYMENT_APPROVAL to (SubjectType.PAYMENT to StepKind.APPROVE),
                 PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
+                PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
             )
         private val SALE_LINES = setOf(PendingKind.SALE_FEL_PENDING, PendingKind.SALE_FEL_REJECTED, PendingKind.SALE_VOID_PENDING)
 
@@ -236,6 +268,10 @@ internal class PendingService(
         /** `sale_date_idx (tenant_id, sale_date, number, id)` over the 30 days, the state checked on the row. */
         const val SALES_REJECTED_SQL =
             "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND sale_date >= :since AND fel_status = 'RECHAZADO'"
+
+        /** `accounting_period_tenant_month_uq (tenant_id, year, month)`. */
+        const val PREVIOUS_OPEN_SQL =
+            "SELECT count(*) FROM accounting_period WHERE tenant_id = :tenant AND year = :year AND month = :month AND status = 'OPEN'"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

@@ -47,6 +47,8 @@ internal object RepCodes {
     const val STOCK_READ = "stock.read"
     const val STOCK_COST_READ = "stock_cost.read"
     const val PERIOD_READ = "period.read"
+    const val PERIOD_CLOSE = "period.close"
+    const val PERIOD_REOPEN = "period.reopen"
     const val CASH_READ = "cash.read"
     const val CASH_OPERATE = "cash.operate"
     const val DTE_IMPORT_READ = "dte_import.read"
@@ -113,6 +115,12 @@ internal enum class Part(
     PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
+
+    /** Slice 13a (BR-PER-010, c-73 b): the previous month still open from the 20th. */
+    PERIOD_CLOSE_DUE(setOf(RepCodes.PERIOD_CLOSE, RepCodes.PERIOD_READ)),
+
+    /** Slice 13a (BR-PER-009): the reopening requests another holder of `period.reopen` decides. */
+    PERIOD_REOPEN_APPROVAL(setOf(RepCodes.PERIOD_REOPEN, RepCodes.PERIOD_READ)),
     SALE_FEL_PENDING(setOf(RepCodes.SALE_CREATE, RepCodes.SALE_READ)),
     SALE_FEL_REJECTED(setOf(RepCodes.SALE_CREATE, RepCodes.SALE_READ)),
     SALE_VOID_PENDING(setOf(RepCodes.SALE_VOID, RepCodes.SALE_READ)),

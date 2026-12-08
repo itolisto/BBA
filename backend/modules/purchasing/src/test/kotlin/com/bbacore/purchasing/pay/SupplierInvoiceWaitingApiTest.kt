@@ -530,7 +530,7 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-003-42 a month does not close while an invoice dated in it waits`() {
+    fun `TC-PAY-003-42 a month does not close while an invoice dated in it waits, TC-PER-006-03 its line of the checks`() {
         val c = company()
         val order = c.order()
         c.waiting(order)
@@ -547,8 +547,19 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
             .refused(409, "PER_DOCUMENTS_PENDING")
             .also {
                 assertEquals("SUPPLIER_INVOICE", it.read<String>("$.params.holder"))
+                assertEquals("PUR_INVOICES_WAITING", it.read<String>("$.params.check"))
                 assertEquals(1, it.read<Int>("$.params.count"))
             }
+        // UC-PER-006: the line with its count for a reader of the invoices.
+        val line =
+            signedIn(c.tenant, "period.read", "supplier_invoice.read")
+                .get("/api/v1/periods/$period/checks")
+                .read<List<Map<String, Any?>>>("$.items[?(@.code == 'PUR_INVOICES_WAITING')]")
+                .single()
+        assertEquals(
+            listOf(false, 1, "SUPPLIER_INVOICE", "supplier_invoice.read"),
+            listOf(line["passed"], line["count"], line["holder"], line["readCode"]),
+        )
     }
 
     @Test

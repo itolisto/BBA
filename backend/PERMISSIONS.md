@@ -178,8 +178,8 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 |---|---|
 | `period.close` | Close an accounting period |
 | `period.open` | Open a fiscal year, creating its twelve periods (UC-PER-002) |
-| `period.read` | Read accounting periods |
-| `period.reopen` | Reopen a closed accounting period, with a motive (UC-PER-004) |
+| `period.read` | Read accounting periods and, since slice 13a, their close checks (UC-PER-006) |
+| `period.reopen` | Request the reopening of a closed accounting period with a reason (UC-PER-004), and approve or reject another person's request (UC-PER-005, UC-PER-009; since slice 13a, BR-PER-009) |
 
 ### POS
 

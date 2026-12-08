@@ -212,19 +212,21 @@
       "openYear": "Abrir ejercicio {{year}}",
       "opened": "Se abrió el ejercicio {{year}}.",
       "previousYear": "Ejercicio anterior",
-      "reopen": "Reabrir período",
-      "reopenMessage": "Volverá a recibir y anular partidas. El motivo queda en la bitácora.",
+      "reopen": "Solicitar reapertura",
+      "reopenMessage": "Otra persona con permiso de reabrir debe aprobar la solicitud. El motivo queda en la bitácora.",
       "reopenShort": "Reabrir",
-      "reopenTitle": "¿Reabrir el período {{period}}?",
+      "reopenTitle": "¿Solicitar la reapertura del período {{period}}?",
       "reopened": "Se reabrió el período {{period}}.",
       "state": {
         "OPEN": "Abierto",
-        "CLOSED": "Cerrado"
+        "CLOSED": "Cerrado",
+        "FUTURE": "Por abrir"
       },
       "status": "Estado",
       "subtitle": "Los meses del ejercicio fiscal y su estado",
       "title": "Períodos contables",
-      "to": "Hasta"
+      "to": "Hasta",
+      "reopenRequested": "Se envió la solicitud de reapertura del período {{period}}: otra persona con permiso de reabrir debe aprobarla."
     },
     "register": {
       "account": "Cuenta",

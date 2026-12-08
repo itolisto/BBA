@@ -177,6 +177,7 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `JRN_PARTNER_KIND_MISMATCH` | 422 | A line of a manual entry is on an account that requires a partner of another kind than the one the entry names (an entry names one partner, so lines on a customers' and a suppliers' account cannot meet) | `line` (1-based), `account` (code), `partnerKind` (the account's: `CUSTOMER`, `SUPPLIER`) | BR-JRN-017 | UC-JRN-001 |
 | `JRN_PARTNER_REQUIRED` | 422 | A line of a manual entry is on an account that requires a partner and the entry names none | `line` (1-based), `account` (code), `partnerKind` (`CUSTOMER`, `SUPPLIER`) | BR-JRN-017 | UC-JRN-001 |
 | `JRN_PERIOD_CLOSED` | 409 | The period of the date is closed (on a void, the period of the reversal's date) | `year`, `month` | BR-JRN-004 | UC-JRN-001, UC-JRN-004 |
+| `JRN_PERIOD_FUTURE` | 409 | The period of the date is a month the calendar has not reached (`FUTURE`); a month that has started opens instead (slice 13a) | `year`, `month` | BR-PER-006 | UC-JRN-001 (E22), and every module's posting through `ledger.api.Postings` |
 | `JRN_PERIOD_MISSING` | 409 | No period has been opened for the date (on a manual entry's void, the reversal's date, slice 12e) | `year`, `month` | BR-PER-004 | UC-JRN-001, UC-JRN-004 |
 | `JRN_REVERSAL_DATE_BEFORE_ENTRY` | 422 | A manual entry's void names a reversal date before the entry's own date | `date` (the entry's, ISO) | BR-JRN-008 | UC-JRN-004 |
 | `JRN_TOO_FEW_LINES` | 422 | Fewer than two lines | `minimum` | BR-JRN-002 | UC-JRN-001 |
@@ -222,13 +223,17 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 
 ### PER
 
-The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` with increment 7b-1 (UC-PER-003 E7).
+The codes of the designed use cases UC-PER-001..004; `PER_DOCUMENTS_PENDING` with increment 7b-1 (UC-PER-003 E7); since slice 13a UC-PER-005, UC-PER-006 and UC-PER-009, and `PER_CLOSE_WARNINGS`, `PER_PERIOD_FUTURE`, `PER_REOPEN_PENDING` and `PER_REOPEN_NOT_PENDING`. A reopening's approval also answers the engine's `APR_SEGREGATION_OF_DUTIES` (UC-PER-005).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PER_ALREADY_CLOSED` | 409 | The period is already closed | none | BR-PER-002 | UC-PER-003 |
-| `PER_ALREADY_OPEN` | 409 | The period is already open | none | BR-PER-003 | UC-PER-004 |
-| `PER_DOCUMENTS_PENDING` | 409 | A document dated in the period waits for an outside party (from increment 7b-1: a sale pending certification or with its cancellation pending), so the period cannot be closed; asked of `ledger.api.PeriodHolds` | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d: a cash session in review; `SUPPLIER_INVOICE` since slice 12c: a supplier invoice waiting for the authorisation of its differences), `count` | BR-PER-005 | UC-PER-003 (E7, increment 7b-1) |
+| `PER_ALREADY_OPEN` | 409 | The period is already open (since slice 13a: a reopening requested for an open month) | none | BR-PER-003 | UC-PER-004 |
+| `PER_CLOSE_WARNINGS` | 409 | No blocking check fails but a warning does, and the close was not confirmed with `confirmWarnings` (slice 13a) | `check` (the first failing warning's code), `holder`, `count`, `warnings` (how many fail) | BR-PER-008 | UC-PER-003 (E8) |
+| `PER_DOCUMENTS_PENDING` | 409 | A blocking close check fails, so the period cannot be closed by a person: from increment 7b-1 a document dated in the period waits for an outside party (a sale pending certification or with its cancellation pending), and since slice 13a any blocking check of BR-PER-008, asked of `ledger.api.PeriodCloseChecks` (the first failing one) | `holder` (`SALE`; `CASH_SESSION` since the fix round of 7d; `SUPPLIER_INVOICE` since slice 12c; since 13a also `BANK_ACCOUNT`, `BALANCE_CHECK`), `count`, and since 13a `check` (the check's code: `SAL_SALES_FEL_WAITING`, `POS_CLOSES_IN_REVIEW`, `POS_SESSIONS_OPEN`, `TRE_RECONCILIATIONS_OPEN`, `JRN_BALANCE_DIFFERENCES`, `PUR_INVOICES_WAITING`; `UseCase-PER.md`, "The close checks") | BR-PER-005, BR-PER-008 | UC-PER-003 (E7, increment 7b-1; every blocking check since 13a) |
+| `PER_PERIOD_FUTURE` | 409 | The period is a month the calendar has not reached (`FUTURE`): it can be neither closed nor asked to reopen (slice 13a) | none | BR-PER-006 | UC-PER-003 (E9), UC-PER-004 (E4) |
+| `PER_REOPEN_NOT_PENDING` | 409 | The reopening request was decided already (slice 13a) | `status` (`APROBADA`, `RECHAZADA`) | BR-PER-009 | UC-PER-005, UC-PER-009 |
+| `PER_REOPEN_PENDING` | 409 | The month already has a pending reopening request (slice 13a) | `requestId` | BR-PER-009 | UC-PER-004 (E5) |
 | `PER_YEAR_EXISTS` | 409 | The fiscal year has already been opened | `year` | BR-PER-004 | UC-PER-002 |
 
 ### POS

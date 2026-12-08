@@ -3,7 +3,9 @@ package com.bbacore.reporting.rep
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.SubjectType
 import com.bbacore.integrations.api.ReceivedDteAlerts
-import com.bbacore.ledger.api.PeriodHolds
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.platform.api.persistence.instant
 import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.security.CurrentSession
@@ -27,15 +29,25 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
-internal enum class PeriodState { OPEN, CLOSED }
+internal enum class PeriodState { FUTURE, OPEN, CLOSED }
 
-@Schema(description = "A period of the year and what holds its close now (BR-PER-005)")
+@Schema(description = "A period of the year and what holds its close now (BR-PER-005, BR-PER-008)")
 internal data class ControlPeriod(
     val month: Int,
     val status: PeriodState,
     val closedAt: Instant?,
-    @field:Schema(description = "The documents that would refuse its close now: UC-PER-003's PER_DOCUMENTS_PENDING") val holds: Long,
+    @field:Schema(description = "Closed by the system with blocking checks failing (slice 13b's forced close)")
+    val closedWithPending: Boolean,
+    @field:Schema(description = "Closed by the system (slice 13b)") val forced: Boolean,
+    @field:Schema(description = "Until when an approved reopening keeps the month open (BR-PER-009)") val reopenUntil: Instant?,
+    @field:Schema(
+        description =
+            "The sum of the failing blocking checks' counts (UC-PER-003's PER_DOCUMENTS_PENDING); null for a FUTURE month and a " +
+                "CLOSED one not closedWithPending",
+    )
+    val holds: Long?,
 )
 
 internal enum class CheckStatus { OK, DIFFERENCES, FAILED }
@@ -118,7 +130,7 @@ internal data class ControlsResponse(
 /** UC-REP-006 (BR-REP-010, BR-REP-008): each section the session may read, in one snapshot; the counts are the company's. */
 @Service
 internal class ControlsService(
-    private val periodHolds: List<PeriodHolds>,
+    private val periodChecks: List<PeriodCloseChecks>,
     private val approvals: Approvals,
     private val dteAlerts: ReceivedDteAlerts,
     private val pending: PendingService,
@@ -175,15 +187,38 @@ internal class ControlsService(
         )
     }
 
-    /** The year's periods in month order, each with what holds its close: the period close's own holders (BR-PER-005). */
+    /**
+     * The year's periods in month order, each with what holds its close: the period close's own blocking checks (BR-PER-005,
+     * BR-PER-008), asked with `lock = false`, for an open month and for one the system closed with pending items (c-71 a).
+     */
     private fun periods(year: Int): List<ControlPeriod> =
         jdbc
             .sql(PERIODS_SQL)
             .param("tenant", TenantContext.require())
             .param("year", year)
-            .query { rs, _ -> Triple(rs.getInt("month"), PeriodState.valueOf(rs.getString("status")), rs.instantOrNull("closed_at")) }
-            .list()
-            .map { (month, status, closedAt) -> ControlPeriod(month, status, closedAt, periodHolds.sumOf { it.pending(year, month) }) }
+            .query { rs, _ ->
+                ControlPeriod(
+                    month = rs.getInt("month"),
+                    status = PeriodState.valueOf(rs.getString("status")),
+                    closedAt = rs.instantOrNull("closed_at"),
+                    closedWithPending = rs.getBoolean("closed_with_pending"),
+                    forced = rs.getBoolean("forced"),
+                    reopenUntil = rs.instantOrNull("reopen_until"),
+                    holds = null,
+                ) to rs.getObject("id", UUID::class.java)
+            }.list()
+            .map { (period, id) ->
+                val held = period.status == PeriodState.OPEN || (period.status == PeriodState.CLOSED && period.closedWithPending)
+                if (!held) return@map period
+                val ref = PeriodRef(id, year, period.month)
+                period.copy(
+                    holds =
+                        periodChecks
+                            .flatMap { it.checks(ref, lock = false) }
+                            .filter { it.severity == CheckSeverity.BLOCKING }
+                            .sumOf { it.count },
+                )
+            }
 
     /**
      * The newest run; when it [CheckStatus.FAILED], also the newest run that completed (BR-REP-010: a failure does not hide the last
@@ -251,7 +286,8 @@ internal class ControlsService(
 
         /** `accounting_period`'s unique `(tenant_id, year, month)`. */
         const val PERIODS_SQL =
-            "SELECT month, status, closed_at FROM accounting_period WHERE tenant_id = :tenant AND year = :year ORDER BY month"
+            "SELECT id, month, status, closed_at, closed_with_pending, forced, reopen_until FROM accounting_period " +
+                "WHERE tenant_id = :tenant AND year = :year ORDER BY month"
 
         /** `balance_check_run_latest_idx (tenant_id, ran_at DESC, id DESC)`. */
         const val BALANCE_CHECK_SQL =

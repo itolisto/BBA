@@ -2,29 +2,33 @@
 
 ## Module Overview
 
-The accounting periods of a tenant: the twelve calendar months of a fiscal year, each open or closed (BR-PER-001, BR-TAX-014). A period gates the journal: an entry can only be posted into an open period (BR-JRN-004). Backend module `ledger`, package `ledger.per`; web area `ledger`.
+The accounting periods of a tenant: the twelve calendar months of a fiscal year, each future, open or closed (BR-PER-001, BR-TAX-014, BR-PER-006 since slice 13a). A period gates the journal: an entry can only be posted into an open period (BR-JRN-004). Backend module `ledger`, package `ledger.per`; web area `ledger`.
 
-Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+Slice 13a (list approved by the user 2026-12-07; ADR-0023, Proposed): the states `FUTURE`, `OPEN`, `CLOSED` with at most two open months (R1), the automatic opening, the close checks (BR-PER-008), the reopening as a request another person approves (UC-PER-004 revised, UC-PER-005) and the checks of a period (UC-PER-006); the forced close and the warning emails are slice 13b (UC-PER-007, UC-PER-008, not written yet). Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
 Not written yet, with where each belongs:
 
-- The PERIOD approval plan (capture, review, approval before a close): not designed (UC-APR-001 shows the plans the engine runs since slice 23a, none for a period). Until then a close is one action (BR-PER-002, conflict #8).
-- Checks before a close (trial balance, pending approvals, earlier periods closed): the prototype has none (`cerrarPeriodo` L2337-2341); they belong with the PERIOD approval plan (not designed) or with a decision of their own; the books and statements add none.
+- The PERIOD approval plan (capture, review, approval before a close): not designed. Until then a close is one action (BR-PER-002, conflict #8). The reopening has its own one-step plan since slice 13a (`PERIOD_REOPEN`, BR-APR-001 revised by the user's Decision 1 on the 13 list).
+- Checks before a close: since slice 13a, BR-PER-008 ("The close checks" below).
+- The forced close (UC-PER-007) and the warning emails (UC-PER-008): slice 13b.
 - A year-end closing entry: not in the prototype (no separate fiscal-year close) and not needed by the reports, which open each year by computation (BR-FIN-007). If the accountant wants one in the books, it is a new use case in UseCase-FIN.
 
 ## Open points
 
-- **Periods in advance.** The prototype creates a month the first time something is posted into it. Here a year is opened by an action and posting into a month with no period is refused (BR-PER-004, BR-JRN-004). The tenants of the demo seeds get 2026 opened by the seeds. Default taken; to confirm.
+- **Periods in advance.** The prototype creates a month the first time something is posted into it. Here a year is opened by an action and posting into a month with no period is refused (BR-PER-004, BR-JRN-004). Since slice 13a the months after the current one are `FUTURE` and open on their own (BR-PER-006); a year never opened still answers `JRN_PERIOD_MISSING` (ADR-0023, [design]). The tenants of the demo seeds get 2026 opened by the seeds. Default taken; to confirm.
 - **Close in one action.** Decided 2026-11-18 (conflict #8): one action now; when UC-APR exists a tenant can require the PERIOD approval plan.
 - **Severity of the audit events.** Decided 2026-11-18: `audit_event` has a `severity` column (ADR-0010 as amended); closing and reopening write `CRITICAL` (BR-AUD-002).
 - **Permissions.** `period.read`, `period.open` and `period.reopen` are new; the prototype's single `cerrar` closed and reopened. Assignment confirmed 2026-11-18 (`PERMISSIONS.md`).
 - **Year range.** 2000 to the year after the current one is a proposal (BR-PER-004).
+- **A request outlived by its close (for 13b).** A reopening request answers the close it was asked about: it keeps the period's version (`period_version`), and the database opens the month only at that version (`accounting_period_guard`). In 13a nothing changes a `CLOSED` month's version while a request waits, so the case cannot arise. Slice 13b writes `CLOSED` months (the forced close's snapshot): if such a write raises the version of a month with a pending request, the approval would be refused by the database (an `INTERNAL_ERROR`) and the request could only be rejected. 13b decides it: reject such requests with the write, or answer the approval with a code [design].
 
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
-| `accounting_period` | tenant, RLS | `year`, `month` (1 to 12), `starts_on` and `ends_on` (the first and last day, computed by the database from year and month), `status` (`OPEN` / `CLOSED`), `closed_at` and `closed_by` (null while open), standard columns |
+| `accounting_period` | tenant, RLS | `year`, `month` (1 to 12), `starts_on` and `ends_on` (the first and last day, computed by the database from year and month), `status` (`FUTURE` / `OPEN` / `CLOSED`, since 13a), `closed_at` and `closed_by` (null unless closed; `closed_by` null with `forced` for the system's close), since 13a `closed_with_pending`, `forced` (false unless closed), `reopen_until` and `reopen_request_id` (set only while open by an approved reopening), `pending_snapshot` (jsonb, 13b's forced close), standard columns |
+| `period_reopen_request` (slice 13a) | tenant, RLS | `period_id`, `status` (`PENDIENTE`, `APROBADA`, `RECHAZADA`), `reason` (1 to 500 characters), `requested_by`, `requested_at`, `round_id` (its `PERIOD_REOPEN` round), `period_version` (the period's version when asked: its approval reopens only the close it was asked about, which the period's guard checks, `accounting_period_guard`), `decided_by`, `decided_at`, `reject_reason`, `reopen_until` (an approval's), standard columns. One `PENDIENTE` request per period (`period_reopen_request_pending_uq`, which also serves the period's lookup); a request is never deleted |
+| `period_setting` (slice 13a) | tenant, RLS | `december_until_month`, `december_until_day` (default 3 and 31: the next year's date until which December stays open, provisional a-60), standard columns; no row means the default; read by 13b's forced close, no endpoint yet |
 
 Index: unique `(tenant_id, year, month)`. It serves the list (one year, by month) and the lookup of the period of an entry date. EXPLAIN evidence goes at the end of the migration (`db/CLAUDE.md`, "Indexes"). A period row is never deleted. The number of entries of each period (UC-PER-001) is read through the journal's `journal_entry_period_idx` `(tenant_id, period_id)`, which already exists for the foreign key; its plan and time are asserted by `JournalIndexPlanTest`.
 
@@ -49,8 +53,9 @@ Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), c
 | "Crear ejercicio": a prompt that defaults to next year, no check (L2914) | UC-PER-002 | deliberate: the year is range-checked, an existing year is refused, permission `period.open`, audit `fiscal_year.open` |
 | A month is created the first time something is posted into it (`ledgerEnsurePeriod` L2838-2842) | UC-JRN-001 E4 | deliberate: a date with no period is refused (BR-PER-004; question c-06 to confirm) |
 | "Cerrar" with no confirmation and no checks; `PERIODO_CERRADO`, CRITICO (L2337-2342) | UC-PER-003 | same severity (`period.close`, `CRITICAL`); deliberate: a confirmation, permission `period.close`, `If-Match`; from 7b-1 refused while a sale of the period waits for the certifier (E7, BR-PER-005) |
-| Checks before a close: none | none | deferred: the PERIOD approval plan, not designed |
-| "Reabrir": modal with a required motive ("Indique el motivo."); `PERIODO_REABIERTO`, CRITICO, with the motive (L2343-2358) | UC-PER-004 | same; deliberate: its own permission `period.reopen`, a length limit, `If-Match` |
+| Checks before a close: none | UC-PER-003 E7, E8, UC-PER-006 | deliberate since slice 13a: BR-PER-008 (c-22 c, c-72 b) |
+| Months open freely; a month is created when first posted | UC-PER-001, UC-PER-002, UC-JRN-001 E22 | deliberate since slice 13a: `FUTURE` months, at most two open (R1, BR-PER-006) |
+| "Reabrir": modal with a required motive ("Indique el motivo."); `PERIODO_REABIERTO`, CRITICO, with the motive (L2343-2358) | UC-PER-004, UC-PER-005, UC-PER-009 | deliberate since slice 13a: a request with a reason approved by another holder of `period.reopen`, open at most 7 days (c-21 b, c-74 b) |
 | Any closed period can be reopened, not only the last one | UC-PER-004 | same |
 | A closed period refuses an entry and a reversal (L2849) | UC-JRN-001 E5, UC-JRN-004 E3 | same |
 | A year-end closing entry: none (no code produces a `CI` entry) | none | same: the reports open each year by computation (BR-FIN-007) |
@@ -64,22 +69,25 @@ Screen "Períodos Contables": `ledgerPeriods` L2913 (`VISTAS.periodos` L2927), c
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-PER-001 | List the periods of a fiscal year | `GET /api/v1/periods` | `period.read` | BR-PER-001, BR-APR-005 |
-| UC-PER-002 | Open a fiscal year | `POST /api/v1/fiscal-years` | `period.open` | BR-PER-001, BR-PER-004, BR-TAX-014, BR-APR-005 |
-| UC-PER-003 | Close a period | `POST /api/v1/periods/{id}/close` | `period.close` | BR-PER-002, BR-PER-005, BR-AUD-002, BR-APR-005 |
-| UC-PER-004 | Reopen a period | `POST /api/v1/periods/{id}/reopen` | `period.reopen` | BR-PER-003, BR-AUD-002, BR-APR-005 |
+| UC-PER-001 | List the periods of a fiscal year | `GET /api/v1/periods` | `period.read` | BR-PER-001, BR-PER-006, BR-PER-008, BR-APR-005 |
+| UC-PER-002 | Open a fiscal year | `POST /api/v1/fiscal-years` | `period.open` | BR-PER-001, BR-PER-004, BR-PER-006, BR-TAX-014, BR-APR-005 |
+| UC-PER-003 | Close a period | `POST /api/v1/periods/{id}/close` | `period.close` | BR-PER-002, BR-PER-005, BR-PER-008, BR-AUD-002, BR-APR-005 |
+| UC-PER-004 | Request the reopening of a period | `POST /api/v1/periods/{id}/reopen-requests` | `period.reopen` | BR-PER-003, BR-PER-009, BR-APR-001, BR-AUD-002, BR-APR-005 |
+| UC-PER-005 | Approve a reopening | `POST /api/v1/period-reopen-requests/{id}/approve` | `period.reopen` | BR-PER-009, BR-PER-003, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005 |
+| UC-PER-006 | The close checks of a period | `GET /api/v1/periods/{id}/checks` | `period.read` | BR-PER-008, BR-PER-005, BR-REP-008, BR-APR-005 |
+| UC-PER-009 | Reject a reopening | `POST /api/v1/period-reopen-requests/{id}/reject` | `period.reopen` | BR-PER-009, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005 |
 
 ---
 
 ## Use Cases
 
-All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated request". Their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are listed once per use case below and not described again.
+Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request". Their failures (`AUTH_UNAUTHENTICATED`, `CSRF_TOKEN_INVALID`, `AUTH_FORBIDDEN`) are listed once per use case below and not described again.
 
 ### UC-PER-001: List the periods of a fiscal year
 
 **Goal:** The user sees the twelve months of a year, which are open, and how many entries each holds.
 
-**Description:** Returns the periods of one fiscal year in month order, each with the number of its entries. A year that has not been opened returns an empty list, and the web then offers to open it (UC-PER-002).
+**Description:** Returns the periods of one fiscal year in month order, each with the number of its entries. Since slice 13a each also says whether it is `FUTURE`, closed by the system (`forced`) or with pending items (`closedWithPending`), until when a reopening keeps it open (`reopenUntil`), its pending reopening request (`pendingReopen`), and for an open month a summary of its close checks (`checks`: how many blocking checks fail and how many warnings; no document counts, which UC-PER-006 gates by read code). A year that has not been opened returns an empty list, and the web then offers to open it (UC-PER-002).
 
 | Field | Value |
 |---|---|
@@ -102,7 +110,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 2 | Web | Sends `GET /api/v1/periods?year=2026` |
 | 3 | System | Reads the tenant's periods of that year under RLS, ordered by month, and counts the entries of each: every entry whose period it is, posted or voided, reversals included, as the prototype counts them |
 | 4 | System | Answers `200` with the periods (twelve, or none) |
-| 5 | Web | Shows one row per month with its dates, its number of entries ("Partidas") and a tag "Abierto" or "Cerrado". With no rows it shows the empty state with "Abrir ejercicio 2026" for a user who holds `period.open` |
+| 5 | Web | Shows one row per month with its dates, its number of entries ("Partidas") and a tag "Por abrir", "Abierto" or "Cerrado" (since 13a, with "Cerrado por el sistema", "Con pendientes", "Reabierto hasta DD/MM/YYYY", "Reapertura solicitada" and, for an open month, "{n} verificaciones pendientes"). With no rows it shows the empty state with "Abrir ejercicio 2026" for a user who holds `period.open` |
 
 #### Error Flows
 
@@ -152,6 +160,8 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 }
 ```
 
+Since slice 13a each item also carries `"closedWithPending": false, "forced": false, "reopenUntil": null, "pendingReopen": null` and `"checks"`: `{ "blocking": 0, "warnings": 0 }` for an `OPEN` period, `null` otherwise; `status` may be `FUTURE`. `pendingReopen` is `{ "id", "reason", "requestedBy", "requestedAt", "version" }` of the month's `PENDIENTE` request. The checks summary asks `PeriodCloseChecks` with `lock = false` for each open month (at most three in a year: the previous, the current and a reopened one).
+
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
 
 #### Test Cases
@@ -168,13 +178,15 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | TC-PER-001-08 | Year not opened on screen | No periods for the shown year | Open the periods screen; then as a user without `period.open` | The empty state offers "Abrir ejercicio" to the first user and no button to the second | | e2e |
 | TC-PER-001-09 | Entries of each period | 2026 opened; two entries on 10 March, one on 5 April, then the first of March voided (its reversal is dated 10 March) | `GET ?year=2026`; then close March (UC-PER-003) | `200` | March `entryCount` 3 (the voided entry, its reversal and the other), April 1, the other ten 0; the answer of the close carries 3 too | api |
 | TC-PER-001-10 | Counts are the tenant's own | Tenants A and B with 2026 opened; one entry in A's March | `GET ?year=2026` as a user of B | `200` | Every `entryCount` of B is 0 | api |
+| TC-PER-001-12 | The states of 13a | 2026 opened with the clock in November (December `FUTURE`); March closed with a pending request; April reopened until a date; an open month with a balance check difference | `GET ?year=2026` | `200` | December `FUTURE` with `checks` null; March `pendingReopen` with its id, reason and requester; April `reopenUntil`; the open month `checks.blocking` 1; `closedWithPending` and `forced` false everywhere | api |
+| TC-PER-001-13 | The states on screen | A `FUTURE` month and a month reopened until a date | Open the periods screen | "Por abrir" with no button; "Reabierto hasta DD/MM/YYYY" | | e2e |
 | TC-PER-001-11 | Entries on screen | An entry posted today | Open the periods screen | The row of the current month shows its number of entries in "Partidas" | The figure equals the API's `entryCount` | e2e |
 
 ### UC-PER-002: Open a fiscal year
 
 **Goal:** The user makes a year available for posting.
 
-**Description:** Creates the twelve monthly periods of a year, all open. A year can be opened once. Nothing can be posted into a month whose period does not exist (BR-PER-004).
+**Description:** Creates the twelve monthly periods of a year: since slice 13a (BR-PER-006) the months after the current one (America/Guatemala) are `FUTURE` and the others `OPEN`, so a year before the current one is all open (its old months are closed by 13b's forced close; loading a past year for history belongs to the onboarding plan) and the next year is all `FUTURE`. A year can be opened once. Nothing can be posted into a month whose period does not exist (BR-PER-004).
 
 | Field | Value |
 |---|---|
@@ -183,7 +195,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Preconditions:** Permission `period.open`.
 
-**Postconditions (Success):** Twelve `accounting_period` rows exist for the year, all `OPEN`, and an `audit_event` `fiscal_year.open` exists.
+**Postconditions (Success):** Twelve `accounting_period` rows exist for the year, `FUTURE` after the current month and `OPEN` up to it, and an `audit_event` `fiscal_year.open` exists.
 
 **Rules:** BR-PER-001, BR-PER-004, BR-TAX-014, BR-APR-005
 
@@ -196,7 +208,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | 1 | User | Clicks "Abrir ejercicio 2027" (or types a year) |
 | 2 | Web | Sends `POST /api/v1/fiscal-years` with `{ "year": 2027 }`, `Idempotency-Key` and `X-XSRF-TOKEN` |
 | 3 | System | Runs the checks of "Every authenticated request" and validates the body: `year` an integer from 2000 to the year after the current one |
-| 4 | System | In one transaction, inserts the twelve periods with status `OPEN` and the `audit_event` `fiscal_year.open` (entity type `fiscal_year`, no entity id; `after` holds the year) |
+| 4 | System | In one transaction, inserts the twelve periods (`FUTURE` after the current month, `OPEN` the others) and the `audit_event` `fiscal_year.open` (entity type `fiscal_year`, no entity id; `after` holds the year) |
 | 5 | System | Answers `201` with `Location: /api/v1/periods?year=2027` and the twelve periods in the list shape of UC-PER-001 |
 | 6 | Web | Shows the twelve rows and a saved notice |
 
@@ -259,7 +271,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 { "year": 2027 }
 ```
 
-**Sample Response** `201`, `Location: /api/v1/periods?year=2027`: the list shape of UC-PER-001 with twelve items, each `"status": "OPEN"`, `"version": 1`.
+**Sample Response** `201`, `Location: /api/v1/periods?year=2027`: the list shape of UC-PER-001 with twelve items, each `"version": 1`; opened in 2026, every `"status"` is `"FUTURE"`.
 
 **Error codes:** `PER_YEAR_EXISTS` (409), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
@@ -267,8 +279,10 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PER-002-01 | Open the next year | User with `period.open`, 2027 not opened | Click "Abrir ejercicio 2027" | Twelve open rows appear | The posting screen accepts a date in 2027 afterwards | e2e |
-| TC-PER-002-02 | Twelve open periods | 2027 not opened | `POST { "year": 2027 }` | `201`, twelve items | Months 1 to 12, all `OPEN`, `version` 1; `Location` header | api |
+| TC-PER-002-01 | Open the next year | User with `period.open`, 2027 not opened | Click "Abrir ejercicio 2027" | Twelve rows "Por abrir" appear | Since 13a a date in 2027 is refused until January comes (`JRN_PERIOD_FUTURE`) | e2e |
+| TC-PER-002-02 | Twelve periods | 2027 not opened, the clock in 2026 | `POST { "year": 2027 }` | `201`, twelve items | Months 1 to 12, all `FUTURE`, `version` 1; `Location` header | api |
+| TC-PER-002-13 | The current year (slice 13a) | The clock on 15/05/2026 (Guatemala) in a new company | `POST { "year": 2026 }`; then `{ "year": 2025 }` | `201` each | 2026: January to May `OPEN`, June to December `FUTURE`; 2025: all `OPEN` | api |
+| TC-PER-002-14 | The years opened before 13a | Two companies with open months after the current one, one with an entry, a closed one (scratch database migrated to the version before) | Migrate | | The open months after the current one with no entry `FUTURE`, a version higher, in every company; the others unchanged; FORCE and the period's guard back on | api |
 | TC-PER-002-03 | Audit event | 2027 not opened | `POST` | `201` | One `audit_event` `fiscal_year.open` with the actor and `after.year` 2027 | api |
 | TC-PER-002-04 | Year already open | 2027 opened | `POST { "year": 2027 }` with a new key | `409 PER_YEAR_EXISTS` | `params.year` is 2027; still twelve periods | api |
 | TC-PER-002-05 | Two requests at once | 2027 not opened | Two `POST`s at the same instant with different keys | One `201`, one `409 PER_YEAR_EXISTS` | Exactly twelve periods exist | api |
@@ -284,7 +298,7 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 **Goal:** The user stops a month from receiving entries.
 
-**Description:** Sets one open period to closed. From then on no entry can be posted into it and no entry of it can be voided (BR-JRN-004, BR-JRN-008). It can be reopened with a motive (UC-PER-004). **7b-1** (designed with UC-SAL, built with it): the close is refused while a document dated in the period waits for an outside party, a sale pending certification or with its cancellation pending (BR-PER-005, ADR-0018), asked of every implementation of `ledger.api.PeriodHolds` (E7; tested under UC-SAL-003, TC-SAL-003-18, whose test lives in `sales`, the holder).
+**Description:** Sets one open period to closed. From then on no entry can be posted into it and no entry of it can be voided (BR-JRN-004, BR-JRN-008; slice 13b posts them in the current month instead). It can be reopened by a request another person approves (UC-PER-004, UC-PER-005). **13a** (BR-PER-008): the close asks every `ledger.api.PeriodCloseChecks` with `lock = true`; a blocking check that fails refuses it (E7), and a warning needs the person's confirmation (E8, `confirmWarnings`). A month reopened by an approval is closed the same way, which ends its reopening (`reopenUntil` cleared). **7b-1** (designed with UC-SAL, built with it): the close is refused while a document dated in the period waits for an outside party, a sale pending certification or with its cancellation pending (BR-PER-005, ADR-0018), asked of every implementation of `ledger.api.PeriodHolds` (E7; tested under UC-SAL-003, TC-SAL-003-18, whose test lives in `sales`, the holder).
 
 | Field | Value |
 |---|---|
@@ -304,10 +318,10 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Clicks "Cerrar período" on an open month. The web asks "¿Cerrar el período 2026-10?" saying that no entry can be posted or voided in it until it is reopened, and the user confirms |
-| 2 | Web | Sends `POST /api/v1/periods/{id}/close` with `If-Match: "<version>"` and `X-XSRF-TOKEN` |
+| 2 | Web | Sends `POST /api/v1/periods/{id}/close` with `If-Match: "<version>"` and `X-XSRF-TOKEN`; since 13a the dialog first shows the month's checks (UC-PER-006) and, when a warning fails, sends `{ "confirmWarnings": true }` once the user accepts it |
 | 3 | System | Runs the checks of "Every authenticated request" |
-| 4 | System | In one transaction, updates the row where the id and the version match and the status is `OPEN`, setting `CLOSED`, `closed_at`, `closed_by` and raising the version. The update waits for any posting in flight into this period to finish (the posting holds a shared lock on the row), so no entry can slip in after the close. 7b-1: holding the row, it then asks each `ledger.api.PeriodHolds` for the documents of the period still waiting (E7), so a sale issued or a void asked in the period meanwhile is counted |
-| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` holds the status, `after` the status, the year and the month, which name the period in the audit log (UC-AUD-001); `severity` is `CRITICAL`) |
+| 4 | System | In one transaction, updates the row where the id and the version match and the status is `OPEN`, setting `CLOSED`, `closed_at`, `closed_by` and raising the version. The update waits for any posting in flight into this period to finish (the posting holds a shared lock on the row), so no entry can slip in after the close. 7b-1: holding the row, it then asks each `ledger.api.PeriodHolds` for the documents of the period still waiting (E7), so a sale issued or a void asked in the period meanwhile is counted. Since 13a: each `ledger.api.PeriodCloseChecks` with `lock = true` (E7, E8); a `FUTURE` period is refused first (E9); `reopen_until` and `reopen_request_id` are cleared |
+| 5 | System | Inserts the `audit_event` `period.close` (entity: the period; `before` holds the status, `after` the status, the year and the month (since 13a also `forced` false and `warnings`, the codes of the warnings confirmed), which name the period in the audit log (UC-AUD-001); `severity` is `CRITICAL`) |
 | 6 | System | Answers `200` with the period and the new `ETag` |
 | 7 | Web | Updates the row to "Cerrado" and shows the saved notice |
 
@@ -356,7 +370,27 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A holder answers documents of the period still waiting: `sales`, its sales dated in the month that are `PENDIENTE` (of certification) or `ANULACION_PENDIENTE` (`holder` `SALE`), and, since the fix round of 7d (2026-11-26, BR-POS-007), its cash sessions whose close waits for review with a close date in the month (`holder` `CASH_SESSION`: the review's entry posts on that date); and, since slice 12c stage 3, list approved by the user 2026-12-07 (BR-PER-005 widened by D4), `purchasing`, its supplier invoices dated in the month that wait for the authorisation of their differences (`PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, `holder` `SUPPLIER_INVOICE`: the authorisation posts on the invoice date; `purchasing.pay.WaitingInvoices`). The bridge until slice 13 takes the same read as its check 5. Answers `409` with `params.holder` and `params.count`; the transaction rolls back, nothing changes and no event is written |
+| 1b | System | Since slice 13a every blocking check of BR-PER-008 answers this code ("The close checks"): the first failing one in the order of UC-PER-006, with `params.check` (its code), `params.holder` and `params.count` (ADR-0023, [design]: the code released with 7b-1 is kept) |
 | 2 | Web | Says how many sales of the period wait for the FEL certifier and links to the sales list filtered by `felStatus` and the month (for `sale.read`); for `CASH_SESSION`, how many cash closes wait for review, with a link to "Sesiones de caja" filtered to "Pendiente de revisión" (for `cash.read`) |
+
+**E8: A warning not confirmed** (at Step 4) `PER_CLOSE_WARNINGS` (BR-PER-008), slice 13a
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No blocking check fails but a warning does, and the body has no `"confirmWarnings": true`. Answers `409` with `params.check`, `params.holder`, `params.count` (the first failing warning) and `params.warnings` (how many fail); the transaction rolls back |
+| 2 | Web | Shows the warnings and asks the user to confirm the close anyway |
+
+**E9: A month the calendar has not reached** (at Step 4) `PER_PERIOD_FUTURE` (BR-PER-006), slice 13a
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period is `FUTURE`. Answers `409`; nothing changes |
+
+**E10: Invalid body** (at Step 3) [api] `VALIDATION_FAILED`, slice 13a
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The body is optional; `confirmWarnings` must be a boolean (`INVALID_FORMAT`); any other field gives `UNKNOWN_FIELD`. Answers `400` |
 
 #### Alternative Flows
 
@@ -374,13 +408,13 @@ All four endpoints run the checks of `UseCase-AUTH.md`, "Every authenticated req
 
 #### API Endpoint
 
-`POST /api/v1/periods/{id}/close`: synchronous, no body. **`If-Match` required.** `Idempotency-Key` not used (the version makes a repeat harmless: the second attempt gets `412` or `409`).
+`POST /api/v1/periods/{id}/close`: synchronous; since 13a an optional body `{ "confirmWarnings": true }`. **`If-Match` required.** `Idempotency-Key` not used (the version makes a repeat harmless: the second attempt gets `412` or `409`).
 
 **Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
 
 **Sample Response** `200`, `ETag: "3"`: the period as in UC-PER-001, with `"status": "CLOSED"`, `"closedAt"` and `"closedBy"` set and `"version": 3`.
 
-**Error codes:** `PER_ALREADY_CLOSED` (409), `PER_DOCUMENTS_PENDING` (409, 7b-1), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PER_ALREADY_CLOSED` (409), `PER_DOCUMENTS_PENDING` (409, 7b-1; every blocking check since 13a), `PER_CLOSE_WARNINGS` (409, 13a), `PER_PERIOD_FUTURE` (409, 13a), `VALIDATION_FAILED` (400, 13a), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -399,38 +433,42 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 | TC-PER-003-09 | Unknown id | none | Random UUID; `abc` | `404 RESOURCE_NOT_FOUND` for both | Same body | api |
 | TC-PER-003-10 | No permission | User without `period.close` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `period.close`; status unchanged | api |
 | TC-PER-003-11 | Missing XSRF header | User with `period.close` | No header | `403 CSRF_TOKEN_INVALID` | Status unchanged | api |
+| TC-PER-003-13 | A blocking check refuses (slice 13a) | A balance check run with 2 differences; an open month | `POST` close | `409 PER_DOCUMENTS_PENDING` | `params.check` `JRN_BALANCE_DIFFERENCES`, `params.holder` `BALANCE_CHECK`, `params.count` 2; status and version unchanged; no event | api |
+| TC-PER-003-14 | A warning needs confirmation (slice 13a) | A test implementation answering one failing warning | `POST` close; then with `{ "confirmWarnings": true }` | `409 PER_CLOSE_WARNINGS`; then `200` | `params.check`, `params.warnings` 1; the event's `after.warnings` names the check | api |
+| TC-PER-003-15 | A future month; a body (slice 13a) | A `FUTURE` period; an open one | `POST` close; `{ "confirmWarnings": "yes" }`; `{ "x": 1 }` | `409 PER_PERIOD_FUTURE`; `400 VALIDATION_FAILED` twice | `INVALID_FORMAT`, `UNKNOWN_FIELD` | api |
+| TC-PER-003-16 | The checks run under the row's lock (slice 13a) | A test implementation that records how it was called | `POST` close | `200` | It was called with `lock = true` and the period's year and month | api |
+| TC-PER-003-17 | The close dialog shows the checks (slice 13a) | An open month with a failing check | Click "Cerrar período" | The dialog lists the failing check and the close is refused with its message | | e2e |
 | TC-PER-003-12 | Tenant isolation | Period of tenant A | `POST` as a user of B with `period.close` | `404 RESOURCE_NOT_FOUND` | A's period unchanged | api |
 
-### UC-PER-004: Reopen a period
+### UC-PER-004: Request the reopening of a period
 
-**Goal:** The user lets a closed month receive entries again, and says why.
+**Goal:** The user asks to reopen a closed month, with a reason, for another person to approve.
 
-**Description:** Sets one closed period back to open. A non-empty motive is required and is kept in the audit event. Entries of the period can then be posted and voided again.
+**Description:** Since slice 13a (c-21 b, c-74 b, the 13 list's Decision 1; ADR-0023, Proposed) a closed period is no longer reopened in one action: a holder of `period.reopen` records a request with a reason, and another holder approves or rejects it (UC-PER-005). Nothing changes in the period until the approval. Any closed month may be asked for. A month has at most one pending request. The request opens a one-step approval round, subject `PERIOD_REOPEN` (ADR-0017 as amended by ADR-0023), submitted by the requester. Replaces the direct reopening of the first ledger slice (`POST /api/v1/periods/{id}/reopen`, removed).
 
 | Field | Value |
 |---|---|
 | Primary Actor | Accounting user |
-| Trigger | Clicks "Reabrir período" on a closed month, writes the motive and confirms |
+| Trigger | Clicks "Solicitar reapertura" on a closed month, writes the reason and confirms |
 
-**Preconditions:** Permission `period.reopen`. The period is closed.
+**Preconditions:** Permission `period.reopen`. The period is closed and has no pending request.
 
-**Postconditions (Success):** The period is `OPEN` with `closedAt` and `closedBy` cleared and its `version` one higher, and a critical `audit_event` `period.reopen` with the motive exists.
+**Postconditions (Success):** A `period_reopen_request` `PENDIENTE` with the reason and the requester, its open `PERIOD_REOPEN` round of one step, and a critical `audit_event` `period.reopen_request` exist. The period is unchanged.
 
-**Rules:** BR-PER-003, BR-AUD-002, BR-APR-005
+**Rules:** BR-PER-003, BR-PER-009, BR-APR-001, BR-AUD-002, BR-APR-005
 
-**Prototype:** `abrirPeriodo` L2343-2358 (a modal that requires a motive, "Indique el motivo.", logs `PERIODO_REABIERTO` as CRITICO with it). Deliberate differences: the permission is its own (`period.reopen`); the version guards the action; the motive has a length limit.
+**Prototype:** `abrirPeriodo` L2343-2358 (a modal that requires a motive, "Indique el motivo.", then reopens at once). Deliberate differences: a request approved by another person (c-21 b); the reopening lasts at most 7 days (c-74 b).
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Clicks "Reabrir período" on a closed month; a dialog asks for the motive; the user writes it and confirms |
-| 2 | Web | Sends `POST /api/v1/periods/{id}/reopen` with `{ "motive": "..." }`, `If-Match: "<version>"` and `X-XSRF-TOKEN` |
-| 3 | System | Runs the checks of "Every authenticated request" and validates the body: `motive` text of 1 to 500 characters after trimming |
-| 4 | System | In one transaction, updates the row where the id and the version match and the status is `CLOSED`, setting `OPEN`, clearing `closed_at` and `closed_by` and raising the version |
-| 5 | System | Inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status, the year, the month and the `motive`; `severity` is `CRITICAL`) |
-| 6 | System | Answers `200` with the period and the new `ETag` |
-| 7 | Web | Updates the row to "Abierto" and shows the saved notice |
+| 1 | User | Clicks "Solicitar reapertura" on a closed month; a dialog asks for the reason, says another person must approve it and that the month stays open at most until the end of the 7th day; the user writes it and confirms |
+| 2 | Web | Sends `POST /api/v1/periods/{id}/reopen-requests` with `{ "reason": "..." }`, `Idempotency-Key` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request" and validates the body: `reason` text of 1 to 500 characters after trimming |
+| 4 | System | In one transaction, locks the period `FOR NO KEY UPDATE` (the lock order of the close and the approval), checks it is `CLOSED` and has no pending request, inserts the request `PENDIENTE`, opens its round through the approval engine (submitted by the requester) and inserts the `audit_event` `period.reopen_request` (entity: the period; `after` holds the request id, the year, the month and the `reason`; `CRITICAL`) |
+| 5 | System | Answers `201` with the request and `Location: /api/v1/periods?year=<year>` |
+| 6 | Web | Shows the month's mark "Reapertura solicitada" and a saved notice |
 
 #### Error Flows
 
@@ -440,12 +478,12 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 |---|---|---|
 | 1 | System | Answers `403` with `params.permission` = `period.reopen` |
 
-**E2: No motive** (at Step 3) [api] `VALIDATION_FAILED` (BR-PER-003)
+**E2: No reason** (at Step 3) [api] `VALIDATION_FAILED` (BR-PER-003)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A missing, `null` or blank `motive` gives `REQUIRED`; one over 500 characters gives `TOO_LONG` with `max`; any other field gives `UNKNOWN_FIELD`. Answers `400`; nothing changes |
-| 2 | Web | The dialog keeps the confirm button disabled until there is a motive |
+| 1 | System | A missing, `null` or blank `reason` gives `REQUIRED`; one over 500 characters gives `TOO_LONG` with `max`; any other field gives `UNKNOWN_FIELD`. Answers `400`; nothing changes |
+| 2 | Web | The dialog keeps the confirm button disabled until there is a reason |
 
 **E3: Period not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -453,23 +491,23 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 |---|---|---|
 | 1 | System | Answers `404`, the same for an unknown id, another tenant's id and a malformed one |
 
-**E4: Already open** (at Step 4) `PER_ALREADY_OPEN` (BR-PER-003)
+**E4: The period is not closed** (at Step 4) `PER_ALREADY_OPEN`, `PER_PERIOD_FUTURE` (BR-PER-003, BR-PER-006)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The version matches but the status is `OPEN`. Answers `409`; nothing changes and no event is written |
+| 1 | System | An `OPEN` period answers `409 PER_ALREADY_OPEN`; a `FUTURE` one `409 PER_PERIOD_FUTURE`; nothing is written |
 
-**E5: Stale version** (at Step 4) `VERSION_CONFLICT`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | Answers `412` with `params.current` |
-
-**E6: Missing `If-Match`** (at Step 3) [api] `VERSION_REQUIRED`
+**E5: A request already waits** (at Step 4) `PER_REOPEN_PENDING` (BR-PER-009)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `428` |
+| 1 | System | The month has a `PENDIENTE` request, including one sent at the same moment (the period's lock, then the partial unique index, decide). Answers `409` with `params.requestId`; nothing is written |
+
+**E6: Missing `Idempotency-Key`; same key, different request, or the first still running** (at Step 3) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-PER-002 E4 and E5 |
 
 **E7: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
 
@@ -477,38 +515,387 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 |---|---|---|
 | 1 | System | Answers `403` |
 
+#### Alternative Flows
+
+**A1: Replayed request** (at Step 2) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same key with the same body returns the original `201` and writes nothing more |
+
 #### API Endpoint
 
-`POST /api/v1/periods/{id}/reopen`: synchronous. **`If-Match` required.** `Idempotency-Key` not used.
+`POST /api/v1/periods/{id}/reopen-requests`: synchronous. **`Idempotency-Key` required** (a create). No `If-Match`: the period's lock and the one pending request per month guard it.
 
-**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
-**Sample Request** `If-Match: "3"`
+**Sample Request**
 
 ```json
-{ "motive": "Ajuste de la depreciación de octubre autorizado por gerencia" }
+{ "reason": "Ajuste de la depreciación de octubre autorizado por gerencia" }
 ```
 
-**Sample Response** `200`, `ETag: "4"`: the period as in UC-PER-001, with `"status": "OPEN"`, `"closedAt": null`, `"closedBy": null` and `"version": 4`.
+**Sample Response** `201`, `Location: /api/v1/periods?year=2026`
 
-**Error codes:** `PER_ALREADY_OPEN` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+```json
+{ "id": "0193b1d0-3a00-7a10-8c02-000000000001", "periodId": "0193b1d0-3a00-7a10-8c01-000000000010",
+  "year": 2026, "month": 10, "status": "PENDIENTE",
+  "reason": "Ajuste de la depreciación de octubre autorizado por gerencia",
+  "requestedBy": "0193a5c2-7d10-7c3a-9f41-2b6e8d0c1a11", "requestedAt": "2026-12-08T15:10:00Z",
+  "decidedBy": null, "decidedAt": null, "rejectReason": null, "reopenUntil": null, "version": 1 }
+```
+
+**Error codes:** `PER_ALREADY_OPEN` (409), `PER_PERIOD_FUTURE` (409), `PER_REOPEN_PENDING` (409), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PER-004-01 | Reopen from the screen | User with `period.reopen`, a closed month | Click "Reabrir período", type a motive, confirm | The row shows "Abierto" | The confirm button stays disabled with an empty motive | e2e |
-| TC-PER-004-02 | Reopen | Closed period at version 3 | `POST` with a motive, `If-Match: "3"` | `200`, `ETag: "4"` | `status` `OPEN`, `closedAt` and `closedBy` null | api |
-| TC-PER-004-03 | Audit event with the motive | Closed period | `POST` | `200` | One `audit_event` `period.reopen` with the actor, the period id, `after.motive` and `severity` `CRITICAL` | api |
-| TC-PER-004-04 | Posting works again | Closed period with a date inside it | Reopen, then post an entry dated in the period | `201` | Before the reopen the same posting was `409 JRN_PERIOD_CLOSED` | api |
-| TC-PER-004-05 | Motive required | Closed period | No motive; `null`; `"   "`; 501 characters; an extra field | `400 VALIDATION_FAILED` | `REQUIRED`, `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; status unchanged; no event | api |
-| TC-PER-004-06 | Already open | Open period | `POST` with a motive and the current version | `409 PER_ALREADY_OPEN` | No event; `version` unchanged | api |
-| TC-PER-004-07 | Stale version | Period at version 4 | `If-Match: "3"` | `412 VERSION_CONFLICT` | `params.current` is 4 | api |
-| TC-PER-004-08 | Missing `If-Match` | Closed period | No header | `428 VERSION_REQUIRED` | Status unchanged | api |
+| TC-PER-004-01 | Request from the screen | User with `period.reopen`, a closed month | Click "Solicitar reapertura", type a reason, confirm | The month shows "Reapertura solicitada" and stays "Cerrado" | The confirm button stays disabled with an empty reason | e2e |
+| TC-PER-004-02 | Request | Closed period | `POST` with a reason | `201`, `status` `PENDIENTE` | The period is still `CLOSED`, its version unchanged; `GET /periods` shows `pendingReopen` with the request's id and reason; a `PERIOD_REOPEN` round is open with one step | api |
+| TC-PER-004-03 | Audit event with the reason | Closed period | `POST` | `201` | One `audit_event` `period.reopen_request` with the actor, the period id, `after.reason` and `severity` `CRITICAL` | api |
+| TC-PER-004-04 | Posting still refused | Closed period with a pending request | Post an entry dated in it | `409 JRN_PERIOD_CLOSED` | Nothing changes until the approval | api |
+| TC-PER-004-05 | Reason required | Closed period | No reason; `null`; `"   "`; 501 characters; an extra field | `400 VALIDATION_FAILED` | `REQUIRED`, `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; nothing written | api |
+| TC-PER-004-06 | Not closed | An open period; a `FUTURE` one | `POST` | `409 PER_ALREADY_OPEN`; `409 PER_PERIOD_FUTURE` | Nothing written | api |
+| TC-PER-004-07 | One pending request | A pending request | A second `POST` with a new key | `409 PER_REOPEN_PENDING` | `params.requestId` is the first's; one request | api |
+| TC-PER-004-08 | Two requests at once | Closed period | Two `POST`s at the same instant with different keys | One `201`, one `409 PER_REOPEN_PENDING` | One pending request, one open round | api |
 | TC-PER-004-09 | Unknown id | none | Random UUID; `abc` | `404 RESOURCE_NOT_FOUND` for both | Same body | api |
-| TC-PER-004-10 | No permission | User with `period.close` but not `period.reopen` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `period.reopen`; status unchanged | api |
-| TC-PER-004-11 | Missing XSRF header | User with `period.reopen` | No header | `403 CSRF_TOKEN_INVALID` | Status unchanged | api |
-| TC-PER-004-12 | Tenant isolation | Closed period of tenant A | `POST` as a user of B with `period.reopen` | `404 RESOURCE_NOT_FOUND` | A's period still closed | api |
+| TC-PER-004-10 | No permission | User with `period.close` but not `period.reopen` | `POST` | `403 AUTH_FORBIDDEN` | `params.permission` is `period.reopen`; nothing written | api |
+| TC-PER-004-11 | Missing XSRF header, missing key, replay | User with `period.reopen` | No XSRF header; no key; the same request twice with one key | `403 CSRF_TOKEN_INVALID`; `400 VALIDATION_FAILED`; the same `201` twice | One request | api |
+| TC-PER-004-12 | Tenant isolation | Closed period of tenant A | `POST` as a user of B with `period.reopen` | `404 RESOURCE_NOT_FOUND` | No request in A | api |
+| TC-PER-004-13 | The database keeps the request | A closed period | As the application role: a second pending request; a request for an open period; a change of a request's reason. As a superuser with the triggers off: a request with a blank reason | Each refused | `period_reopen_request_pending_uq`, `period_reopen_request_reason_ck`, `period_reopen_request_guard` | api |
+
+### UC-PER-005: Approve a reopening
+
+**Goal:** Another person approves a reopening request, and the month opens for a week.
+
+**Description:** A holder of `period.reopen` other than the requester approves a pending request (one step, BR-PER-009; the engine's segregation, BR-APR-002, bars the requester). The approval opens the month until the end of the 7th day counting the day of the approval in America/Guatemala (`reopenUntil`: the start of the 8th day), unless a person closes it before (UC-PER-003); past `reopenUntil` the forced close of slice 13b closes it. The approval answers only the close it was asked about: the request keeps the period's version when it was made, and the database opens the month only at that version (`accounting_period_guard`). Its rejection is UC-PER-009 (one endpoint per use case, as the other approvals: UC-SUP-006 and UC-SUP-007). Slice 13a.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (the approver) |
+| Trigger | On the periods screen, reached also from "Por atender", clicks "Aprobar reapertura" on a month with a pending request |
+
+**Preconditions:** Permission `period.reopen`. The request is `PENDIENTE`. The person is not its requester.
+
+**Postconditions (Success):** The request `APROBADA` with `decidedBy`, `decidedAt` and `reopenUntil`; its round `APPROVED`; the period `OPEN` with `reopenUntil` and the request that reopened it, `closedAt` and `closedBy` cleared and `closedWithPending` and `forced` false, its version one higher; a critical `audit_event` `period.reopen`.
+
+**Rules:** BR-PER-009, BR-PER-003, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005
+
+**Prototype:** none (the prototype reopens in one action, `abrirPeriodo` L2343). Deliberate: c-21 b, c-74 b.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Sees the month's pending request with its reason and requester and clicks "Aprobar reapertura"; the web asks to confirm, saying until when the month will be open |
+| 2 | Web | Sends `POST /api/v1/period-reopen-requests/{id}/approve` with `If-Match: "<request version>"` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request" |
+| 4 | System | In one transaction, locks the request's period `FOR NO KEY UPDATE`, then the request `FOR UPDATE`; checks the version and that it is `PENDIENTE`; approves its round through the engine (which refuses the requester); sets the request `APROBADA` and the period `OPEN` until `reopenUntil`; inserts the `audit_event` `period.reopen` (entity: the period; `after` holds the status, the year, the month, the reason, the requester, the request id and `reopenUntil`; `CRITICAL`) |
+| 5 | System | Answers `200` with the request and the new `ETag` |
+| 6 | Web | Shows the month "Abierto", "Reabierto hasta DD/MM/YYYY" |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `period.reopen` |
+
+**E2: Request not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404`, the same for an unknown id, another tenant's id and a malformed one |
+
+**E3: The requester approves** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-PER-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The requester approves their own request. Answers `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; nothing changes |
+| 2 | Web | Shows no decision buttons to the requester |
+
+**E4: Not pending** (at Step 4) `PER_REOPEN_NOT_PENDING` (BR-PER-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The request was decided already (the version matched). Answers `409` with `params.status`; nothing changes |
+
+**E5: Stale version; missing `If-Match`** (at Step 4) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428` without the header |
+
+**E6: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` |
+
+#### Alternative Flows
+
+**A1: Reject** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar" instead: UC-PER-009 |
+
+**A2: The reopened month is closed by hand** (after Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Closes the month before `reopenUntil` (UC-PER-003): the close clears `reopenUntil` and raises the period's version, so this approval does not open it again; a new request is needed |
+
+**A3: The 7 days pass** (after Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Slice 13b's forced close (UC-PER-007) closes the month on the 8th day. Until 13b merges the month stays open past `reopenUntil` (ADR-0023, [design]) |
+
+#### API Endpoint
+
+`POST /api/v1/period-reopen-requests/{id}/approve`: synchronous. **`If-Match` required** (the request's version). `Idempotency-Key` not used (the version makes a repeat harmless). No body: one sent is not read, as in every approval (UC-INV-010, UC-SUP-006).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: the request as in UC-PER-004, with `"status": "APROBADA"`, `"decidedBy"`, `"decidedAt"`, `"reopenUntil": "2026-12-15T06:00:00Z"` (the start of the 8th day in Guatemala, approved on 08/12/2026) and `"version": 2`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PER_REOPEN_NOT_PENDING` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-005-01 | Approve from the screen | A pending request by another user | Click "Aprobar reapertura", confirm | The month shows "Abierto" and "Reabierto hasta" | The requester sees no decision buttons | e2e |
+| TC-PER-005-02 | Approve | A pending request of March, approved on 08/12/2026 at 10:00 Guatemala | `POST approve` by another holder with `If-Match: "1"` | `200`, `ETag: "2"` | Request `APROBADA`, `decidedBy` the caller, `reopenUntil` 2026-12-15T06:00:00Z; March `OPEN` with the same `reopenUntil`, `closedAt` null; the round `APPROVED` | api |
+| TC-PER-005-03 | Audit event | A pending request | Approve | `200` | One `period.reopen` by the approver with `after.reason`, `after.requestedBy`, `after.reopenUntil`, `CRITICAL` | api |
+| TC-PER-005-04 | Posting after the approval | March closed, a request pending | Post in March; approve; post again | `409 JRN_PERIOD_CLOSED`; `200`; `201` | | api |
+| TC-PER-005-05 | The requester cannot approve | A pending request | `approve` by its requester | `422 APR_SEGREGATION_OF_DUTIES` | `params.role` `SUBMITTER`, `params.step` `APPROVE`; nothing changes | api |
+| TC-PER-005-06 | Not pending | An approved request | `approve` again with its current version | `409 PER_REOPEN_NOT_PENDING` | `params.status` `APROBADA` | api |
+| TC-PER-005-07 | Stale version, missing `If-Match` | A pending request at version 1 | `If-Match: "0"`; none | `412 VERSION_CONFLICT`; `428 VERSION_REQUIRED` | `params.current` 1; nothing changes | api |
+| TC-PER-005-08 | No permission, XSRF, unknown id | | Without `period.reopen`; without XSRF; a random id; a malformed one | `403 AUTH_FORBIDDEN`; `403 CSRF_TOKEN_INVALID`; `404 RESOURCE_NOT_FOUND` twice | | api |
+| TC-PER-005-09 | Tenant isolation | A pending request of tenant A | `approve` as a holder of B | `404 RESOURCE_NOT_FOUND` | A's request pending | api |
+| TC-PER-005-10 | Closed by hand before the limit | An approved reopening | Close the month (UC-PER-003); then, as the application role, open it again naming the same request | `200`; the update refused | `reopenUntil` and the request cleared; the approval does not answer the later close | api |
+| TC-PER-005-11 | The database keeps the reopening | A closed period with a pending request | As the application role: set the period `OPEN` with no approved request; approve the request with its round still open; decide it as its requester | Each refused | `accounting_period_guard`, `period_reopen_request_guard` | api |
+
+### UC-PER-006: The close checks of a period
+
+**Goal:** The user sees what would stop a month's close, and where to look.
+
+**Description:** Asks every module's `ledger.api.PeriodCloseChecks` for the period's checks (BR-PER-008), read without locks (`lock = false`): each check with its code, severity, holder, state, count and the permission that reads the list it links to. A line whose read permission the session lacks is still listed with its state, its `count` `null` (as UC-REP-006 gates each section; the close's refusal gives the same count to a holder of `period.close`). Any period: for an open month what its close would meet, for a closed one what is pending now. Slice 13a.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens "Verificaciones" on a month of the periods screen, or the close's dialog |
+
+**Preconditions:** Permission `period.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-PER-008, BR-PER-005, BR-REP-008, BR-APR-005
+
+**Prototype:** none (no checks, `cerrarPeriodo` L2337). Deliberate: c-22 c, c-72 b, c-87 c, c-118 b.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Verificaciones" on a month |
+| 2 | Web | Sends `GET /api/v1/periods/{id}/checks` |
+| 3 | System | Reads the period under RLS and asks each implementation for its checks with `lock = false`, in one read-only transaction |
+| 4 | System | Answers `200` with the checks: blocking first, then warnings, each by holder and code |
+| 5 | Web | Lists each check with a tag "Correcto", "Pendiente" (blocking) or "Aviso", its count and a link to its list for a user who reads it |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `period.read` |
+
+**E2: Period not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404`, the same for an unknown id, another tenant's id and a malformed one |
+
+**E3: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Any query parameter answers `400` with `params.param` |
+
+#### Alternative Flows
+
+**A1: A check the session may not read** (at Step 4) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The line keeps its code, severity, holder, `passed` and `readCode`, with `count` `null` (BR-REP-008) |
+
+#### API Endpoint
+
+`GET /api/v1/periods/{id}/checks`: synchronous. A fixed set, not paginated; no query parameter. Order fixed: severity (`BLOCKING`, then `WARNING`), holder, code.
+
+**Counts:** each check counts with an aggregate over its owner's indexes (`sale_fel_open_idx`, `cash_session` by status, `bank_statement` by account and month, `account_book_lines` over the journal lines of the month, `supplier_invoice_waiting_idx`, the last `balance_check_run`); a company has a handful of bank accounts and open documents (`db/CLAUDE.md`, "Counters", rule 5). The same counts serve the close and the control centre.
+
+**Sample Response** `200`
+
+```json
+{ "periodId": "0193b1d0-3a00-7a10-8c01-000000000011", "year": 2026, "month": 11, "status": "OPEN",
+  "items": [
+    { "code": "SAL_SALES_FEL_WAITING", "severity": "BLOCKING", "holder": "SALE", "passed": false, "count": 2, "readCode": "sale.read" },
+    { "code": "TRE_RECONCILIATIONS_OPEN", "severity": "BLOCKING", "holder": "BANK_ACCOUNT", "passed": true, "count": 0, "readCode": "bank.read" }
+  ] }
+```
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-006-01 | Checks on screen | The demo's current month | Open "Verificaciones" on it | Every check of the month is listed with "Correcto" or "Pendiente" | A failing line links to its list | e2e |
+| TC-PER-006-02 | Every check answered | An open month with nothing pending | `GET` | `200` | One line per check of every deployed implementation, each `passed`, with `count` 0 where the user holds its read code, in the fixed order | api |
+| TC-PER-006-03 | A failing check per module | A sale pending certification, a cash session open, a bank movement with no closed reconciliation, a waiting invoice, a balance check with differences | `GET` (tested in each owner module) | `200` | Each matching line `passed` false with its count | api |
+| TC-PER-006-04 | Counts gated by the read code | A user with `period.read` and not `report.read`; a balance check with differences | `GET` | `200` | `JRN_BALANCE_DIFFERENCES` keeps `passed` false with `count` `null` | api |
+| TC-PER-006-05 | Unknown id, parameters, no permission | | A random id; `?x=1`; without `period.read` | `404`; `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | | api |
+| TC-PER-006-06 | Tenant isolation | A balance check with differences in tenant A | `GET` A's period as a user of B; `GET` B's own month | `404`; B's checks all pass | No count of A reaches B | api |
+
+### UC-PER-009: Reject a reopening
+
+**Goal:** Another person refuses a reopening request, with a reason.
+
+**Description:** A holder of `period.reopen` other than the requester rejects a pending request with a reason (one step, BR-PER-009; the engine's segregation, BR-APR-002, bars the requester). The period does not change; the requester may ask again. Split from UC-PER-005 so each endpoint has its own use case (as UC-SUP-006 and UC-SUP-007). Slice 13a.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (the approver) |
+| Trigger | On the periods screen, reached also from "Por atender", clicks "Rechazar" on a month with a pending request |
+
+**Preconditions:** Permission `period.reopen`. The request is `PENDIENTE`. The person is not its requester.
+
+**Postconditions (Success):** The request `RECHAZADA` with `decidedBy`, `decidedAt` and `rejectReason`; its round `REJECTED` with the reason; the period unchanged; an `audit_event` `period.reopen_reject` (`WARNING`).
+
+**Rules:** BR-PER-009, BR-APR-001, BR-APR-002, BR-AUD-002, BR-APR-005
+
+**Prototype:** none (the prototype has no request to reject). Deliberate: c-21 b, c-74 b.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Sees the month's pending request with its reason and requester, clicks "Rechazar", writes the reason and confirms |
+| 2 | Web | Sends `POST /api/v1/period-reopen-requests/{id}/reject` with `{ "reason": "..." }`, `If-Match: "<request version>"` and `X-XSRF-TOKEN` |
+| 3 | System | Runs the checks of "Every authenticated request" and validates the body |
+| 4 | System | In one transaction, locks the request's period `FOR NO KEY UPDATE`, then the request `FOR UPDATE`; checks the version and that it is `PENDIENTE`; rejects its round through the engine with the reason (which refuses the requester); sets the request `RECHAZADA` with `rejectReason`; leaves the period as it is; inserts the `audit_event` `period.reopen_reject` (entity: the period; `after` holds the year, the month, the request id and the reason; `WARNING`) |
+| 5 | System | Answers `200` with the request and the new `ETag` |
+| 6 | Web | The month shows "Cerrado" with no pending request; the requester may ask again |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `period.reopen` |
+
+**E2: Request not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `404`, the same for an unknown id, another tenant's id and a malformed one |
+
+**E3: The requester rejects** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002, BR-PER-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The requester rejects their own request. Answers `422` with `params.step` `REJECT` and `params.role` `SUBMITTER`; nothing changes (the requester cannot withdraw a request in 13a) |
+
+**E4: Not pending** (at Step 4) `PER_REOPEN_NOT_PENDING` (BR-PER-009)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The request was decided already (the version matched). Answers `409` with `params.status`; nothing changes |
+
+**E5: Stale version; missing `If-Match`** (at Step 4) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428` without the header |
+
+**E6: No reason** (at Step 3) [api] `VALIDATION_FAILED` (BR-APR-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `reason` of 1 to 500 characters (trimmed): `REQUIRED` or `TOO_LONG`; an unknown field `UNKNOWN_FIELD`. Answers `400` |
+
+**E7: Missing or wrong XSRF header** (at Step 3) [api] `CSRF_TOKEN_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` |
+
+#### Alternative Flows
+
+**A1: Approve** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar reapertura" instead: UC-PER-005 |
+
+#### API Endpoint
+
+`POST /api/v1/period-reopen-requests/{id}/reject`: synchronous. **`If-Match` required** (the request's version). `Idempotency-Key` not used (the version makes a repeat harmless).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Sample Request**
+
+```json
+{ "reason": "El ajuste puede registrarse en el mes actual" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the request as in UC-PER-004, with `"status": "RECHAZADA"`, `"decidedBy"`, `"decidedAt"`, `"rejectReason"` and `"version": 2`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PER_REOPEN_NOT_PENDING` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PER-009-01 | Reject from the screen | A pending request by another user | Click "Rechazar", write a reason, confirm | The month shows "Cerrado" with no pending request | | e2e |
+| TC-PER-009-02 | Reject | A pending request | `POST reject` by another holder with a reason | `200`, `RECHAZADA` | `rejectReason`; the period still `CLOSED`, its version unchanged; the round `REJECTED`; a new request may then be made | api |
+| TC-PER-009-03 | Audit event | A pending request | Reject | `200` | One `period.reopen_reject` with `after.reason`, `WARNING` | api |
+| TC-PER-009-04 | The requester cannot reject | A pending request | `reject` by its requester | `422 APR_SEGREGATION_OF_DUTIES` | `params.role` `SUBMITTER`, `params.step` `REJECT`; nothing changes | api |
+| TC-PER-009-05 | Not pending | An approved request | `reject` with its current version | `409 PER_REOPEN_NOT_PENDING` | `params.status` `APROBADA` | api |
+| TC-PER-009-06 | No reason, stale version | A pending request | `{}`; a blank reason; 501 characters; an extra field; `If-Match: "0"` | `400 VALIDATION_FAILED`; `412 VERSION_CONFLICT` | `REQUIRED`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`; nothing changes | api |
+| TC-PER-009-07 | No permission, XSRF, unknown id, tenant isolation | A pending request of tenant A | Without `period.reopen`; without XSRF; a random id; as a holder of B | `403`; `403`; `404`; `404` | A's request pending | api |
+
+## The close checks (BR-PER-008, slice 13a)
+
+`ledger.api.PeriodCloseChecks` replaces `ledger.api.PeriodHolds` (the 13 list's design; the other tracks code against this shape): `checks(period: PeriodRef, lock: Boolean): List<CloseCheck>`, a `CloseCheck` with `code`, `severity` (`BLOCKING`, `WARNING`), `count`, `holder` and `readCode`. Each implementation answers every one of its checks, `count` 0 when it passes. The close calls it with `lock = true` after it holds the period's row; UC-PER-006, UC-PER-001's summary and the control centre with `lock = false`. A module locks or reads what it needs, as the holds did: the documents that post in the period hold its row shared, so the close's lock orders them; a reconciliation's close, a cash session's opening and the weekly balance check take no period lock and are read as committed (Claude's choice, recorded).
+
+| Check | Code | Severity | Holder | Owner (class) | Counts | Read code |
+|---|---|---|---|---|---|---|
+| 1 | `SAL_SALES_FEL_WAITING` | BLOCKING | `SALE` | `sales` (`SalePeriodChecks`) | the sales dated in the month `PENDIENTE` or `ANULACION_PENDIENTE` (BR-PER-005) | `sale.read` |
+| 1 | `POS_CLOSES_IN_REVIEW` | BLOCKING | `CASH_SESSION` | `sales` (`CashSessionPeriodChecks`) | the cash sessions `EN_REVISION` closed in the month (BR-POS-007) | `cash.read` |
+| 2 | `TRE_RECONCILIATIONS_OPEN` | BLOCKING | `BANK_ACCOUNT` | `treasury` (`ReconciliationPeriodChecks`) | the bank accounts with book items of the month on their ledger account (`account_book_lines`) or a statement of the month not `DESCARTADO`, and no `CERRADO` statement of the month (Decision 5) | `bank.read` |
+| 3 | `POS_SESSIONS_OPEN` | BLOCKING | `CASH_SESSION` | `sales` (`CashSessionPeriodChecks`) | the cash sessions opened in the month still `ABIERTA` | `cash.read` |
+| 4 | `JRN_BALANCE_DIFFERENCES` | BLOCKING | `BALANCE_CHECK` | `ledger` (`BalanceCheckPeriodChecks`) | the differences of the last completed run (`OK` or `DIFFERENCES`) of the weekly check; 0 when none ever completed. A `FAILED` run leaves the last completed one in force. A difference blocks every month until a later run finds none (Claude's choice, recorded) | `report.read` |
+| 5 | `PUR_INVOICES_WAITING` | BLOCKING | `SUPPLIER_INVOICE` | `purchasing` (`WaitingInvoices`) | the supplier invoices dated in the month `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA` (BR-PAY-021) | `supplier_invoice.read` |
+| 6 | `AST_DEPRECIATION_MISSING` | BLOCKING | `ASSET` | `assets`, when 19's depreciation merges | | |
+| warning | deposits in transit | WARNING | | `treasury` or `sales`, with 14e | | |
+
+The close's refusal keeps the code `PER_DOCUMENTS_PENDING` (released with 7b-1) for every blocking check, with `params.holder`, `params.count` and, since 13a, `params.check`: the first failing check in the order of UC-PER-006 (ADR-0023, [design]). A warning not confirmed answers `PER_CLOSE_WARNINGS`.
+
+## The nightly opening (BR-PER-006, slice 13a)
+
+`ledger.per.PeriodOpening`, a scheduled job at 00:30 America/Guatemala (the 13 list's Decision 4), one pass at a time across instances (a PostgreSQL advisory lock, as `BalanceCheck`): for every company with users, in its own transaction (`TenantTransaction`), the `FUTURE` periods whose first day is on or before today become `OPEN` by a conditional update, each with the audit event `period.open` (`CRITICAL`, the system actor). Idempotent: a second run, or a posting that opened the month first (UC-JRN-001 A-open), finds nothing to open. Slice 13b adds the forced close to the same pass.
 
 ---
 
@@ -516,10 +903,13 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 | UC | Status |
 |---|---|
-| UC-PER-001 | Implemented (backend and web) |
-| UC-PER-002 | Implemented (backend and web) |
-| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1 |
-| UC-PER-004 | Implemented (backend and web) |
+| UC-PER-001 | Implemented (backend and web); slice 13a's states: backend implemented (stage 2), web pending |
+| UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend implemented (stage 2), web pending |
+| UC-PER-003 | Implemented (backend and web); E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend implemented (stage 2), web pending |
+| UC-PER-004 | Revised with slice 13a (a request): backend implemented (stage 2), web pending |
+| UC-PER-005 | Backend implemented (slice 13a stage 2), web pending |
+| UC-PER-006 | Backend implemented (slice 13a stage 2), web pending |
+| UC-PER-009 | Backend implemented (slice 13a stage 2), web pending |
 
 The web (2026-11-18): the periods screen at `/contabilidad/periodos` with the year in the URL. A year that is not opened offers "Abrir ejercicio" to a user with `period.open`. The e2e case TC-PER-002-01 opens the first unopened year in range and is skipped when there is none, because an opened year cannot be undone on a persistent stack.
 
@@ -536,6 +926,11 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PER-002 |
 | `PER_ALREADY_CLOSED` | 409 | UC-PER-003 |
 | `PER_ALREADY_OPEN` | 409 | UC-PER-004 |
+| `PER_CLOSE_WARNINGS` | 409 | UC-PER-003 (E8, slice 13a) |
+| `PER_PERIOD_FUTURE` | 409 | UC-PER-003 (E9), UC-PER-004 (E4), slice 13a |
+| `PER_REOPEN_NOT_PENDING` | 409 | UC-PER-005, UC-PER-009 (slice 13a) |
+| `PER_REOPEN_PENDING` | 409 | UC-PER-004 (slice 13a) |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PER-005, UC-PER-009 (slice 13a) |
 | `PER_DOCUMENTS_PENDING` | 409 | UC-PER-003 (E7, increment 7b-1; `holder` `CASH_SESSION` since the fix round of 7d, `SUPPLIER_INVOICE` since slice 12c) |
 | `PER_YEAR_EXISTS` | 409 | UC-PER-002 |
 | `QUERY_PARAM_INVALID` | 400 | UC-PER-001 |
@@ -548,9 +943,9 @@ The number of entries (2026-11-20): `entryCount` on every period the API returns
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `period.read` | UC-PER-001 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `period.read` | UC-PER-001, UC-PER-006 | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `period.open` | UC-PER-002 | `ADMIN`, `FIN_GER` |
 | `period.close` | UC-PER-003 | `ADMIN`, `FIN_GER` |
-| `period.reopen` | UC-PER-004 | `ADMIN`, `FIN_GER` |
+| `period.reopen` | UC-PER-004, UC-PER-005, UC-PER-009 (another holder than the requester) | `ADMIN`, `FIN_GER` |
 
-Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close`, `period.reopen`.
+Audit actions written by this module (ADR-0010): `fiscal_year.open`, `period.close`, `period.reopen` (since 13a written by the approval, UC-PER-005), and since slice 13a `period.open` (the system's opening of a `FUTURE` month, CRITICAL), `period.reopen_request` (CRITICAL) and `period.reopen_reject` (WARNING).

@@ -2,12 +2,19 @@ package com.bbacore.ledger.jrn
 
 import com.bbacore.auth.api.TenantDirectory
 import com.bbacore.kernel.UuidV7
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.CloseCheck
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.tenant.TenantTransaction
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -168,5 +175,39 @@ internal class BalanceCheck(
     internal companion object {
         /** The advisory lock of the weekly check's pass; any 64-bit constant no other code uses (Housekeeping's is `0x4242_0001`). */
         const val LOCK_KEY = 0x4242_0002L
+    }
+}
+
+/**
+ * BR-PER-008 check 4, `JRN_BALANCE_DIFFERENCES` (slice 13a): the differences of the company's last completed run (`OK` or
+ * `DIFFERENCES`) of the weekly check; 0 when none ever completed. A `FAILED` run leaves the last completed one in force (BR-REP-010).
+ * A difference blocks every month until a later run finds none: it says a stored balance no longer matches its lines, and which
+ * month it touches is what the person must find (UseCase-PER.md, "The close checks"). The run is written by the job, never under a
+ * period lock, so it is read as committed with `lock` too; through `balance_check_run_latest_idx`.
+ */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class BalanceCheckPeriodChecks(
+    private val jdbc: JdbcClient,
+) : PeriodCloseChecks {
+    override fun checks(
+        period: PeriodRef,
+        lock: Boolean,
+    ): List<CloseCheck> {
+        val differences =
+            jdbc
+                .sql(
+                    "SELECT differences FROM balance_check_run WHERE tenant_id = :tenant AND status <> 'FAILED' " +
+                        "ORDER BY ran_at DESC, id DESC LIMIT 1",
+                ).param("tenant", TenantContext.require())
+                .query(Long::class.java)
+                .optional()
+                .orElse(0L)
+        return listOf(CloseCheck("JRN_BALANCE_DIFFERENCES", CheckSeverity.BLOCKING, differences, "BALANCE_CHECK", REPORT_READ))
+    }
+
+    private companion object {
+        /** Declared by `reporting` (the weekly check's figures are the control centre's, UC-REP-006). */
+        const val REPORT_READ = "report.read"
     }
 }

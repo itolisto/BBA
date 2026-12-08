@@ -273,7 +273,8 @@ class PendingApiTest : AbstractApiTest() {
                 "CONTADOR" to
                     (Profiles.CONTADOR to listOf("CASH_CLOSE_REVIEW", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "DTE_ALERTS")),
                 "TESORERIA" to (Profiles.TESORERIA to listOf("CASH_CLOSE_REVIEW")),
-                "FIN_GER" to (Profiles.FIN_GER to listOf("PAYMENT_APPROVAL", "SALE_VOID_PENDING")),
+                "FIN_GER" to
+                    (Profiles.FIN_GER to listOf("PAYMENT_APPROVAL", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_VOID_PENDING")),
                 "AUDITOR" to (Profiles.AUDITOR to emptyList()),
                 "ADMIN" to (Profiles.ADMIN to ALL_LINES),
                 "none" to (emptyArray<String>() to emptyList()),
@@ -284,6 +285,53 @@ class PendingApiTest : AbstractApiTest() {
             assertEquals(lines, answer.map { it["kind"] }, profile)
             answer.forEach { assertEquals(0L, (it["count"] as Number).toLong(), "$profile ${it["kind"]}: zero counts included") }
         }
+    }
+
+    @Test
+    fun `TC-REP-004-12 the period lines`() {
+        val c = company()
+        val period = arrayOf("period.close", "period.reopen", "period.read")
+        // The 19th of November (Guatemala): October open, not due yet.
+        clock.setTo(Instant.parse("2026-11-19T18:00:00Z"))
+        assertEquals(0L to null, c.client(*period).count("PERIOD_CLOSE_DUE"))
+
+        clock.setTo(Instant.parse("2026-11-20T18:00:00Z"))
+        val u = c.client(*period)
+        val v = c.client(*period)
+        val w = c.client("period.read")
+        val september = c.periods.getValue(2026).getValue(9)
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE id = '$september'",
+        )
+        val request: String =
+            JsonPath.read(
+                u
+                    .post("/api/v1/periods/$september/reopen-requests", """{"reason":"Ajuste de septiembre"}""", key())
+                    .andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+
+        assertEquals(1L to null, u.count("PERIOD_CLOSE_DUE"))
+        assertEquals("2026-10-01", u.line("PERIOD_CLOSE_DUE")["since"])
+        assertEquals(0L to 1L, u.count("PERIOD_REOPEN_APPROVAL"), "the requester does not decide")
+        assertEquals(1L to 1L, v.count("PERIOD_REOPEN_APPROVAL"))
+        assertEquals(emptyList<String>(), w.kinds().filter { it.startsWith("PERIOD_") })
+
+        u
+            .post("/api/v1/period-reopen-requests/$request/approve", null, ifMatch(1))
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("APR_SEGREGATION_OF_DUTIES"))
+        v.post("/api/v1/period-reopen-requests/$request/approve", null, ifMatch(1)).andExpect(status().isOk)
+        assertEquals(0L to 0L, v.count("PERIOD_REOPEN_APPROVAL"))
+
+        val october = c.periods.getValue(2026).getValue(10)
+        val version = c.query("SELECT version FROM accounting_period WHERE id = ?", october).single()["version"] as Number
+        v.post("/api/v1/periods/$october/close", null, ifMatch(version)).andExpect(status().isOk)
+        assertEquals(0L to null, v.count("PERIOD_CLOSE_DUE"))
+        assertNull(v.line("PERIOD_CLOSE_DUE")["since"])
     }
 
     @Test

@@ -30,6 +30,8 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PAYMENT_APPROVAL', '/compras/pagos', { estado: 'PENDIENTE_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['CASH_CLOSE_REVIEW', '/ventas/caja/sesiones', { estado: 'EN_REVISION' }],
+    ['PERIOD_CLOSE_DUE', '/contabilidad/periodos', {}],
+    ['PERIOD_REOPEN_APPROVAL', '/contabilidad/periodos', {}],
     ['SALE_FEL_PENDING', '/ventas', { fel: 'PENDIENTE' }],
     ['SALE_VOID_PENDING', '/ventas', { fel: 'ANULACION_PENDIENTE' }],
     ['DTE_ALERTS', '/integraciones/dte-recibidos', {}],
@@ -38,6 +40,13 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
 
   it.each(cases)('%s opens its list with its filter', (kind, route, query) => {
     expect(pendingLink({ kind, since: null })).toEqual({ route, query });
+  });
+
+  it('opens the periods of the month to close (slice 13a)', () => {
+    expect(pendingLink({ kind: 'PERIOD_CLOSE_DUE', since: '2026-12-01' })).toEqual({
+      route: '/contabilidad/periodos',
+      query: { anio: '2026' }
+    });
   });
 
   it('opens the rejected sales from the first day of their 30 days', () => {
@@ -82,6 +91,7 @@ describe('the control centre and the tiles', () => {
     });
     expect(approvalLink('PAYMENT')).toEqual({ route: '/compras/pagos', query: { estado: 'PENDIENTE_APROBACION' } });
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
+    expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
   });

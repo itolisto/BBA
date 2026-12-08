@@ -49,6 +49,9 @@ internal enum class JrnErrorCode(
     /** BR-PER-004: no period has been opened for the date. */
     JRN_PERIOD_MISSING(409),
 
+    /** BR-PER-006 (slice 13a): the period of the date is a month the calendar has not reached (`FUTURE`); params `year`, `month`. */
+    JRN_PERIOD_FUTURE(409),
+
     /** BR-JRN-017: a line's account requires a partner of another kind than the entry's. */
     JRN_PARTNER_KIND_MISMATCH(422),
 

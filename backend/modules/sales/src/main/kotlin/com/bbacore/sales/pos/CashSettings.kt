@@ -4,7 +4,10 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
-import com.bbacore.ledger.api.PeriodHolds
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.CloseCheck
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.GenericErrorCode
@@ -36,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.JsonNode
 import java.time.Clock
-import java.time.LocalDate
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 
@@ -209,30 +211,40 @@ internal class CashSettingsController(
 }
 
 /**
- * BR-PER-005, BR-POS-007 (UC-PER-003 E7, fix round of 7d): the cash sessions whose close waits for review, by the close date, hold
- * the period of that date: the review's confirmation posts on it. Counted through `cash_session_review_idx` while the period close
- * holds the period's row; a close to review holds the same period shared (`Postings.checkPeriod`), so one waits for the other.
+ * BR-PER-008 checks 1 and 3 (UC-PER-003 E7). `POS_CLOSES_IN_REVIEW` (BR-PER-005, BR-POS-007, fix round of 7d): the cash sessions
+ * whose close waits for review, by the close date, hold the period of that date: the review's confirmation posts on it. Counted
+ * through `cash_session_review_idx`; with `lock` the close holds the period's row and a close to review holds it shared
+ * (`Postings.checkPeriod`), so one waits for the other. `POS_SESSIONS_OPEN` (slice 13a): the sessions opened in the month still
+ * `ABIERTA`, through `cash_session_opening_date_idx`; an opening takes no period lock and is read as committed.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-internal class CashSessionPeriodHolds(
+internal class CashSessionPeriodChecks(
     private val jdbc: JdbcClient,
-) : PeriodHolds {
-    override val holder: String = "CASH_SESSION"
+) : PeriodCloseChecks {
+    override fun checks(
+        period: PeriodRef,
+        lock: Boolean,
+    ): List<CloseCheck> {
+        val counts =
+            jdbc
+                .sql(
+                    "SELECT (SELECT count(*) FROM cash_session WHERE tenant_id = :tenant AND status = 'EN_REVISION' " +
+                        "AND close_date BETWEEN :first AND :last) AS in_review, " +
+                        "(SELECT count(*) FROM cash_session WHERE tenant_id = :tenant AND status = 'ABIERTA' " +
+                        "AND opening_date BETWEEN :first AND :last) AS still_open",
+                ).param("tenant", TenantContext.require())
+                .param("first", period.startsOn)
+                .param("last", period.endsOn)
+                .query { rs, _ -> rs.getLong("in_review") to rs.getLong("still_open") }
+                .single()
+        return listOf(
+            CloseCheck("POS_CLOSES_IN_REVIEW", CheckSeverity.BLOCKING, counts.first, HOLDER, PosPermissions.CASH_READ),
+            CloseCheck("POS_SESSIONS_OPEN", CheckSeverity.BLOCKING, counts.second, HOLDER, PosPermissions.CASH_READ),
+        )
+    }
 
-    override fun pending(
-        year: Int,
-        month: Int,
-    ): Long {
-        val first = LocalDate.of(year, month, 1)
-        return jdbc
-            .sql(
-                "SELECT count(*) FROM cash_session WHERE tenant_id = :tenant AND status = 'EN_REVISION' " +
-                    "AND close_date BETWEEN :first AND :last",
-            ).param("tenant", TenantContext.require())
-            .param("first", first)
-            .param("last", first.plusMonths(1).minusDays(1))
-            .query(Long::class.java)
-            .single()
+    private companion object {
+        const val HOLDER = "CASH_SESSION"
     }
 }

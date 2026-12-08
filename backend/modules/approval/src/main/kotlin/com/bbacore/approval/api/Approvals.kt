@@ -36,6 +36,12 @@ enum class SubjectType(
      * level, as an order (BR-PUR-010, amendment 5); its count set by purchasing's trigger.
      */
     PURCHASE_ORDER_REVISION(setOf(1, 2)),
+
+    /**
+     * A closed accounting period's reopening: one step, approved or rejected by another holder of `period.reopen` (BR-PER-009, the 13
+     * list's Decision 1, BR-APR-001 revised; slice 13a).
+     */
+    PERIOD_REOPEN(setOf(1)),
 }
 
 /** One object under approval. */

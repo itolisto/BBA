@@ -94,7 +94,7 @@
                     (clicked)="close(period)"
                   />
                 }
-                @if (period.status === 'CLOSED' && session.can('period.reopen')) {
+                @if (period.status === 'CLOSED' && !period.pendingReopen && session.can('period.reopen')) {
                   <bba-button
                     variant="text"
                     size="sm"

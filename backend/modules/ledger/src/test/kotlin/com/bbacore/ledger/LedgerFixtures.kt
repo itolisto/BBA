@@ -30,4 +30,56 @@ object LedgerFixtures {
                 statement.executeUpdate()
             }
     }
+
+    /** Reopens one period directly, as the owner role, a fixture exempt from BR-PER-009's request (the use cases: UC-PER-004, 005). */
+    fun reopenPeriod(
+        tenantId: UUID,
+        periodId: UUID,
+    ) = TestTenants.asOwner(tenantId) { connection ->
+        connection
+            .prepareStatement(
+                "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE id = ?",
+            ).use { statement ->
+                statement.setObject(1, periodId)
+                statement.executeUpdate()
+            }
+    }
+
+    /** Sets one period's status directly, as the owner role (a `FUTURE` month is inserted so by UC-PER-002). */
+    fun setStatus(
+        tenantId: UUID,
+        periodId: UUID,
+        status: String,
+    ) = TestTenants.asOwner(tenantId) { connection ->
+        connection.createStatement().execute("ALTER TABLE accounting_period DISABLE TRIGGER accounting_period_guard_tg")
+        try {
+            connection
+                .prepareStatement("UPDATE accounting_period SET status = ?, version = version + 1 WHERE id = ?")
+                .use { statement ->
+                    statement.setString(1, status)
+                    statement.setObject(2, periodId)
+                    statement.executeUpdate()
+                }
+        } finally {
+            connection.createStatement().execute("ALTER TABLE accounting_period ENABLE TRIGGER accounting_period_guard_tg")
+        }
+    }
+
+    /** A completed run of the weekly balance check with [differences] (0: `OK`), stored as the job stores it. */
+    fun balanceCheckRun(
+        tenantId: UUID,
+        differences: Int,
+        ranAt: java.time.Instant = java.time.Instant.now(),
+    ) = TestTenants.asOwner(tenantId) { connection ->
+        connection
+            .prepareStatement(
+                "INSERT INTO balance_check_run (tenant_id, ran_at, status, rows_checked, differences) VALUES (?, ?, ?, 10, ?)",
+            ).use { statement ->
+                statement.setObject(1, tenantId)
+                statement.setObject(2, java.sql.Timestamp.from(ranAt))
+                statement.setString(3, if (differences == 0) "OK" else "DIFFERENCES")
+                statement.setInt(4, differences)
+                statement.executeUpdate()
+            }
+    }
 }

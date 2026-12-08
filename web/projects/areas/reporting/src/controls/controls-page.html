@@ -52,9 +52,9 @@
                             'reporting.controls.closedOn'
                               | translate: { date: period.closedAt ? instant(period.closedAt).slice(0, 10) : '—' }
                           }}
-                        } @else if (period.holds > 0) {
+                        } @else if (period.holds; as holds) {
                           <a class="link" data-testid="holds" [routerLink]="toPeriods.route" [queryParams]="toPeriods.query">{{
-                            'reporting.controls.holds.' + plural(period.holds) | translate: { count: count(period.holds) }
+                            'reporting.controls.holds.' + plural(holds) | translate: { count: count(holds) }
                           }}</a>
                         } @else {
                           <span class="note">—</span>

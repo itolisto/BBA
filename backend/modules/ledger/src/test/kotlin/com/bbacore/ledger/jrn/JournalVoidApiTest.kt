@@ -68,13 +68,8 @@ class JournalVoidApiTest : JournalApiTest() {
         assertEquals(listOf("POSTED"), w.entries().map { it["status"] })
         assertEquals(1, w.counters().size, "only the DI counter exists")
 
-        val reopener = w.other("period.reopen")
-        reopener
-            .post(
-                "/api/v1/periods/${w.periods.getValue(3)}/reopen",
-                """{"motive":"Ajuste"}""",
-                mapOf("If-Match" to "\"2\""),
-            ).andExpect(status().isOk)
+        // The reopening itself (a request and another person's approval) is UC-PER-004 and UC-PER-005's.
+        LedgerFixtures.reopenPeriod(w.tenant, w.periods.getValue(3))
         w.void(id).andExpect(status().isOk)
         assertEquals("2026-03-10", w.rows("SELECT entry_date::text AS d FROM journal_entry WHERE reversal_of = ?", id).single()["d"])
     }

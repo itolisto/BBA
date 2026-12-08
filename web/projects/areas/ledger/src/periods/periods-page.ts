@@ -63,6 +63,8 @@ export class PeriodsPage implements OnInit {
   protected readonly opening = signal(false);
   protected readonly openingError = signal<string | null>(null);
   private readonly openKey = new IdempotencyKey();
+  // One key per dialog: a retry of the same request is the same attempt (UC-PER-004, idempotent).
+  private readonly reopenKey = new IdempotencyKey();
   private generation = 0;
   /**
    * UC-PER-003 E7 with `holder` `CASH_SESSION` (the 7d fix round): cash closes of the period wait for review; said under the header
@@ -147,6 +149,7 @@ export class PeriodsPage implements OnInit {
   }
 
   protected reopen(period: PeriodResponse): void {
+    this.reopenKey.renew();
     this.confirm
       .confirm({
         title: 'ledger.periods.reopenTitle',
@@ -156,9 +159,12 @@ export class PeriodsPage implements OnInit {
         confirmLabel: 'ledger.periods.reopen',
         icon: 'lock_open',
         reason: { label: 'ledger.periods.motive', maxLength: MOTIVE_LENGTH },
-        action: (motive) => firstValueFrom(this.api.reopenPeriod({ path: { id: period.id } }, { motive }))
+        action: (reason) =>
+          firstValueFrom(
+            this.api.requestPeriodReopen({ path: { id: period.id }, header: { 'Idempotency-Key': this.reopenKey.current() } }, { reason })
+          )
       })
-      .subscribe((done) => this.afterChange(done, 'ledger.periods.reopened', period));
+      .subscribe((done) => this.afterChange(done, 'ledger.periods.reopenRequested', period));
   }
 
   /** After the dialog closes: on success a notice and a fresh list; on a refusal the dialog already showed the code, so reload to show the truth. */

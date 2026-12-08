@@ -3,10 +3,14 @@ package com.bbacore.purchasing.pay
 import com.bbacore.approval.api.Approvals
 import com.bbacore.approval.api.PendingCount
 import com.bbacore.approval.api.SubjectType
-import com.bbacore.ledger.api.PeriodHolds
+import com.bbacore.ledger.api.CheckSeverity
+import com.bbacore.ledger.api.CloseCheck
+import com.bbacore.ledger.api.PeriodCloseChecks
+import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.purchasing.api.WaitingInvoicesOfMonth
 import com.bbacore.purchasing.api.WaitingSupplierInvoices
+import com.bbacore.purchasing.pur.PurPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -16,11 +20,10 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * `purchasing.api.WaitingSupplierInvoices` and, until slice 13 takes it as its check 5, the bridge to today's
- * `ledger.api.PeriodHolds` (BR-PER-005 widened by the user's D4: a document waiting for another person; the 13 list's "Bridge for
- * 12c"): a month does not close while a supplier invoice dated in it waits, since its authorisation posts on that date. Read through
- * `supplier_invoice_waiting_idx` while the close holds the period's row, so an invoice recorded meanwhile, which holds the period
- * shared (`Postings.checkPeriod`), is counted or waits for the close.
+ * `purchasing.api.WaitingSupplierInvoices` and the period close's check 5, `PUR_INVOICES_WAITING` (BR-PER-008, slice 13a; before it
+ * the bridge to `PeriodHolds`, BR-PER-005 widened by the user's D4): a month does not close while a supplier invoice dated in it
+ * waits, since its authorisation posts on that date. Read through `supplier_invoice_waiting_idx`; with `lock` the close holds the
+ * period's row, so an invoice recorded meanwhile, which holds the period shared (`Postings.checkPeriod`), is counted or waits.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -28,13 +31,20 @@ internal class WaitingInvoices(
     private val jdbc: JdbcClient,
     private val approvals: Approvals,
 ) : WaitingSupplierInvoices,
-    PeriodHolds {
-    override val holder: String = "SUPPLIER_INVOICE"
-
-    override fun pending(
-        year: Int,
-        month: Int,
-    ): Long = inMonth(year, month, 0).count
+    PeriodCloseChecks {
+    override fun checks(
+        period: PeriodRef,
+        lock: Boolean,
+    ): List<CloseCheck> =
+        listOf(
+            CloseCheck(
+                "PUR_INVOICES_WAITING",
+                CheckSeverity.BLOCKING,
+                inMonth(period.year, period.month, 0).count,
+                "SUPPLIER_INVOICE",
+                PurPermissions.SUPPLIER_INVOICE_READ,
+            ),
+        )
 
     override fun inMonth(
         year: Int,

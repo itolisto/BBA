@@ -609,9 +609,17 @@ class JournalDatabaseTest : AbstractApiTest() {
             "user" to UUID.randomUUID(),
             "id" to march,
         )
-        w.run(
-            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE id = :id",
-            "id" to march,
+        // Since slice 13a the application role reopens only by an approved request (BR-PER-009, TC-PER-005-11); the owner may.
+        assertTrue(
+            failure {
+                w.run(
+                    "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE id = :id",
+                    "id" to march,
+                )
+            }.contains("approved request"),
+        )
+        w.ownerSql(
+            "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 WHERE id = '$march'",
         )
 
         assertTrue(failure { w.run("UPDATE accounting_period SET month = 4 WHERE id = :id", "id" to march) }.contains("permission denied"))
