@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import type { EntryResponse, EntryLineResponse } from '@bba/api';
 import { JrnApi } from '@bba/api/jrn';
@@ -14,6 +16,7 @@ import {
   PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
+  SwitchComponent,
   ToastService,
   formatDate,
   formatInstant,
@@ -23,6 +26,7 @@ import {
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { groupLines } from './grouped-lines';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; entry: EntryResponse };
 
@@ -43,6 +47,7 @@ const REASON_LENGTH = 500;
     ErrorStateComponent,
     StatusTagComponent,
     KeyValueComponent,
+    SwitchComponent,
     RouterLink,
     TranslatePipe
   ],
@@ -72,6 +77,16 @@ export class EntryDetailPage implements OnInit {
   /** 10a-2: the receipt whose cheque's return the entry posts, found by the entry's reference (the REC number). */
   private readonly returnReceipt = signal<string | null>(null);
   protected formatMoney = formatMoney;
+  /**
+   * N-21 c (T-PRICE, V231's consolidated view): "Agrupar por cuenta" sums the lines of one account, side and dimensions, on screen and
+   * so in the print; the stored entry keeps its lines (BR-JRN-002).
+   */
+  protected readonly grouped = new FormControl(false, { nonNullable: true });
+  private readonly groupedOn = toSignal(this.grouped.valueChanges, { initialValue: false });
+  protected readonly groupedRows = computed(() => {
+    const state = this.load();
+    return state.state === 'ready' && this.groupedOn() ? groupLines(state.entry.lines) : null;
+  });
 
   /** A line's dimension values (UC-JRN-003 step 4), in the order branch, cost centre, business line, project. */
   protected dimensionsOf(line: EntryLineResponse): { key: string; code: string; name: string }[] {

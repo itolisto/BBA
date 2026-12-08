@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { ENTRY_SUPPLIER, postEntry, today, voidEntry } from './support/api';
+import { ENTRY_SUPPLIER, type EntryJson, accountByCode, headers, postEntry, seededSupplierId, today, voidEntry } from './support/api';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -261,6 +261,45 @@ test.describe('UC-JRN-003 Get one journal entry', () => {
     await page.getByRole('button', { name: 'Ver la reversión' }).click();
     await expect(page.getByText(`Reversión de ${entry.number}`).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Anular partida' })).toHaveCount(0);
+  });
+
+  test('TC-JRN-003-10 the lines grouped by account', async ({ page, browser }) => {
+    await signIn(page, USERS.admin);
+    const cash = await accountByCode(page, '111010101', 'ASSET');
+    const suppliers = await accountByCode(page, '211010101', 'LIABILITY');
+    const answer = await page.request.post('/api/v1/journal-entries', {
+      data: {
+        date: today(),
+        concept: unique('grouped'),
+        reference: null,
+        partner: { kind: 'SUPPLIER', id: await seededSupplierId(page) },
+        lines: [
+          { accountId: suppliers.id, description: null, debit: 10000, credit: 0 },
+          { accountId: cash.id, description: null, debit: 0, credit: 12500 },
+          { accountId: suppliers.id, description: null, debit: 2500, credit: 0 }
+        ]
+      },
+      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+    });
+    expect(answer.ok()).toBe(true);
+    const entry = (await answer.json()) as EntryJson;
+    try {
+      await page.goto(`/contabilidad/partidas/${entry.id}`);
+      await expect(page.locator('tbody tr')).toHaveCount(3);
+      await page.getByTestId('entry-grouped').getByRole('switch').click();
+      const rows = page.getByTestId('grouped-row');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first()).toContainText('211010101');
+      await expect(rows.first()).toContainText('125.00');
+      await expect(rows.first().getByTestId('grouped-count')).toHaveText('2 líneas agrupadas');
+      await expect(rows.nth(1)).toContainText('111010101');
+      await expect(page.locator('tfoot')).toContainText('125.00');
+      await page.getByTestId('entry-grouped').getByRole('switch').click();
+      await expect(page.locator('tbody tr')).toHaveCount(3);
+    } finally {
+      // Whoever posted an entry cannot void it (BR-APR-007): the finance manager does.
+      await voidEntry(await personPage(browser, USERS.finance), entry, 'e2e: vista agrupada');
+    }
   });
 });
 

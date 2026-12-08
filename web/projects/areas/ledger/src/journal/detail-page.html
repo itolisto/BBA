@@ -66,6 +66,9 @@
       </p>
     }
 
+    <div class="group-toggle">
+      <bba-switch data-testid="entry-grouped" [label]="'ledger.detail.grouped' | translate" [control]="grouped" />
+    </div>
     <bba-table [label]="'ledger.detail.lines' | translate">
       <thead>
         <tr>
@@ -77,25 +80,50 @@
         </tr>
       </thead>
       <tbody>
-        @for (line of entry.lines; track line.lineNo) {
-          <tr>
-            <td class="cell-nowrap">{{ line.lineNo }}</td>
-            <td>
-              <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
-              @if (line.branch || line.costCenter || line.businessLine || line.project) {
-                <span class="dims text-caption" data-testid="line-dimensions">
-                  @for (dim of dimensionsOf(line); track dim.key) {
-                    <span
-                      >{{ dim.key | translate }} <span class="mono">{{ dim.code }}</span> {{ dim.name }}</span
-                    >
-                  }
-                </span>
-              }
-            </td>
-            <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
-            <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
-            <td class="num">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
-          </tr>
+        @if (groupedRows(); as rows) {
+          @for (row of rows; track row.first.lineNo) {
+            <tr data-testid="grouped-row">
+              <td class="cell-nowrap">{{ row.first.lineNo }}</td>
+              <td>
+                <span class="mono">{{ row.first.account.code }}</span> {{ row.first.account.name }}
+                @if (row.first.branch || row.first.costCenter || row.first.businessLine || row.first.project) {
+                  <span class="dims text-caption">
+                    @for (dim of dimensionsOf(row.first); track dim.key) {
+                      <span
+                        >{{ dim.key | translate }} <span class="mono">{{ dim.code }}</span> {{ dim.name }}</span
+                      >
+                    }
+                  </span>
+                }
+              </td>
+              <td class="hide-xs text-secondary" data-testid="grouped-count">
+                {{ row.count === 1 ? row.first.description || '—' : ('ledger.detail.groupedCount' | translate: { count: row.count }) }}
+              </td>
+              <td class="num">{{ row.debit ? formatMoney(row.debit) : '' }}</td>
+              <td class="num">{{ row.credit ? formatMoney(row.credit) : '' }}</td>
+            </tr>
+          }
+        } @else {
+          @for (line of entry.lines; track line.lineNo) {
+            <tr>
+              <td class="cell-nowrap">{{ line.lineNo }}</td>
+              <td>
+                <span class="mono">{{ line.account.code }}</span> {{ line.account.name }}
+                @if (line.branch || line.costCenter || line.businessLine || line.project) {
+                  <span class="dims text-caption" data-testid="line-dimensions">
+                    @for (dim of dimensionsOf(line); track dim.key) {
+                      <span
+                        >{{ dim.key | translate }} <span class="mono">{{ dim.code }}</span> {{ dim.name }}</span
+                      >
+                    }
+                  </span>
+                }
+              </td>
+              <td class="hide-xs text-secondary">{{ line.description || '—' }}</td>
+              <td class="num">{{ line.debit ? formatMoney(line.debit) : '' }}</td>
+              <td class="num">{{ line.credit ? formatMoney(line.credit) : '' }}</td>
+            </tr>
+          }
         }
       </tbody>
       <tfoot>

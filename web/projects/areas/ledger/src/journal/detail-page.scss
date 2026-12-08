@@ -39,3 +39,9 @@
 .barred {
   margin: 0;
 }
+
+.group-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: var(--space-2);
+}

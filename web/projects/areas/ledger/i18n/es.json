@@ -95,7 +95,9 @@
       "voidFromDocument": "Se anula desde el documento.",
       "reversalDate": "Fecha de la reversión",
       "reversalDateHint": "Por omisión, la fecha de la partida. Puede ser posterior, en un período abierto.",
-      "partner": "Socio"
+      "partner": "Socio",
+      "grouped": "Agrupar por cuenta",
+      "groupedCount": "{{count}} líneas agrupadas"
     },
     "entry": {
       "title": "Nueva partida",
