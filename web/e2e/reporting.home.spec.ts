@@ -101,6 +101,13 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       // "Por atender" and "Su sesión" are pages of their own now.
       await expect(page.getByTestId('pending')).toHaveCount(0);
       await expect(page.getByTestId('session-card')).toHaveCount(0);
+      // The board is a navy-workspace screen (ADR-0024, 1i): its date field is 36 px high, as text fields and selects are.
+      await expect(
+        page
+          .locator('mat-form-field')
+          .filter({ has: page.getByLabel('Fecha') })
+          .locator('.mat-mdc-text-field-wrapper')
+      ).toHaveCSS('height', '36px');
 
       const answer = await dashboardOf(page);
       expect(answer.asOf).toBe(today());

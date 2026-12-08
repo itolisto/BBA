@@ -235,12 +235,21 @@
   }
   // The navy workspace (ADR-0024, 1i; `.navy-workspace` and `.navy-dialog` in _base.scss re-map the tokens): the overrides again,
   // so Material reads the re-mapped accent, radii, heights and shadows. A field 36 px high keeps its text line whole: the vertical
-  // padding is what the line leaves. On a page the main action is the orange with its dark text (white on it is 2.09:1, never); in a
+  // padding is what the line leaves. A select's line is the same text line: Material's own is 24 px (its arrow's box too), which
+  // made a select 37.5 px. On a page the main action is the orange with its dark text (white on it is 2.09:1, never); in a
   // dialog the confirm is the accent, the navy, as V231's "Guardar solicitud".
   body .navy-workspace,
   body .navy-dialog {
     @include _overrides;
     --mat-form-field-container-vertical-padding: calc((var(--control-height) - var(--font-size-body) * var(--line-height-body)) / 2);
+    @include mat.select-overrides(
+      (
+        trigger-text-line-height: calc(var(--font-size-body) * var(--line-height-body))
+      )
+    );
+    .mat-mdc-select-arrow-wrapper {
+      height: calc(var(--font-size-body) * var(--line-height-body));
+    }
   }
   body .navy-workspace {
     --mat-button-filled-container-color: var(--ws-action);

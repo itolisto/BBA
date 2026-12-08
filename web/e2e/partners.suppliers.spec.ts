@@ -156,22 +156,32 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(action).toHaveCSS('border-top-left-radius', '6px');
     await expect(action).toHaveCSS('background-image', 'none');
     await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // Stage 5b, V231's measured values: fields with radius 11 (36 px high, asserted in the dialog: the search is compact).
+    // Stage 5b, V231's measured values: fields with radius 11, 36 px high (the list's select "Origen"; the search is compact).
     await expect(page.locator('.mdc-notched-outline__leading').first()).toHaveCSS('border-top-left-radius', '11px');
+    await expect(page.getByTestId('origin-filter').locator('.mat-mdc-text-field-wrapper')).toHaveCSS('height', '36px');
     await page.getByTestId('new-supplier').click();
     const dialog = page.locator('mat-dialog-container');
     // Its dialog wears the navy title band, and its confirm is the workspace's accent, the navy, not orange.
     await expect(page.locator('.cdk-overlay-pane.navy-dialog')).toHaveCount(1);
     await expect(dialog.locator('.mat-mdc-dialog-title')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     await expect(dialog.getByTestId('save-supplier').locator('button')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // A text field 36 px high. Since slice T-SUP the dialog's first field is the origin, a select, which is 37.5 px today
-    // (reported to the V231 look's owners), so the check names the first text field, "Razón social".
+    // Fields and selects 36 px high (ADR-0024, 1i): a text field, "Razón social", and a select, "Origen" (Material's select
+    // line is 24 px, taller than the text's, and once made it 37.5 px), then every select the dialog shows.
     await expect(
       dialog
         .locator('mat-form-field')
         .filter({ has: page.getByLabel('Razón social') })
         .locator('.mat-mdc-text-field-wrapper')
     ).toHaveCSS('height', '36px');
+    await expect(
+      dialog
+        .locator('mat-form-field')
+        .filter({ has: page.getByRole('combobox', { name: 'Origen' }) })
+        .locator('.mat-mdc-text-field-wrapper')
+    ).toHaveCSS('height', '36px');
+    const selects = dialog.locator('mat-form-field.mat-mdc-form-field-type-mat-select .mat-mdc-text-field-wrapper');
+    expect(await selects.count()).toBeGreaterThan(1);
+    for (const select of await selects.all()) await expect(select).toHaveCSS('height', '36px');
     const name = `Proveedor e2e ${Date.now()}`;
     await dialog.getByLabel('Razón social').fill(name);
     await dialog.getByLabel('NIT').fill(`${Math.floor(10_000_000 + Math.random() * 89_999_999)}`);
