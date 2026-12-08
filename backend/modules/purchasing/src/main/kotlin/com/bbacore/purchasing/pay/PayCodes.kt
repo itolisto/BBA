@@ -82,6 +82,9 @@ internal enum class PayErrorCode(
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 
+    /** BR-SUP-022: the supplier is `EXTERIOR`, whose invoices wait for slice 16; UC-PAY-003 E21. */
+    PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE(422),
+
     /** BR-PAY-011: a posted payment applies to the invoice; `params.balance`, `params.total`. */
     PAY_INVOICE_PAID(409),
 

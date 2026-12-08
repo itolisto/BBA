@@ -11,15 +11,21 @@ Not written yet, with where each belongs:
 - The supplier's ISR withholdings on its page: UC-PAY (a later increment). Its payments and "Registrar pago" are UC-SUP-002's section "Pagos", revised with increment 6c-2 (built 2026-11-23; the payments are UC-PAY-006..011). The supplier's payables balance on the list ("Saldo CxP", a column and a tile) and on its page (with "Utilizado" against the credit limit and its invoices, through UC-PAY-001) are UC-SUP-001 and UC-SUP-002, built with increment 6c-1 (revised 2026-11-23, the user's "all of it now"); the refusal to stop a supplier with open payables (BR-SUP-002) is UC-SUP-008 E5, built with increment 6c-1.
 - Approval plans a company configures (its own amount tiers and options): not designed (ADR-0017); the plans in force are shown read only since slice 23a (UC-APR-001).
 
+**Slice T-SUP** (designed 2026-12-08, the user's approved list after prototype V231's `#bp137` and `#te141`, with the answers of round 2): a supplier's origin, `LOCAL` or `EXTERIOR`, its country and an EXTERIOR supplier's foreign tax id instead of a NIT (BR-SUP-022, BR-SUP-007), the system role `SUPPLIERS_FOREIGN` for an EXTERIOR supplier's payables (BR-SUP-010, BR-COA-007), the defaults of BR-SUP-008 as revised, the refusal to stop a supplier with open orders (UC-SUP-008 E6), a supplier's documents (UC-SUP-020..023, BR-SUP-020), the tab "DTE SAT recibidos" composed by the web from UC-INT-008 (`partners` cannot read `integrations`), and the authorised third parties (UC-SUP-024..031, BR-SUP-021). **A real case of an authorised third party is still to be confirmed with the client** (N-8); without one, UC-SUP-024..031 are dropped with slice 14b's payment side. An EXTERIOR supplier's invoices are refused until slice 16 (UC-PAY-003 E21).
+
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
-| `supplier` | tenant, RLS (owner `partners`) | `code` (`PRV-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, without leading zeros, unique), `description`, `products`, `contact_name`, `email`, `phone`, `address`, the qualification marks `legal_docs_reviewed`, `due_diligence_done`, `conflict_of_interest_reviewed`, `fiscal_verified`, `bank_verified`; `isr_regime`, `vat_regime`, `isr_withholding_mode`, `isr_paid_directly`; `usual_purchase_type`, `suggested_cost_center_id`; the accounts `debit_account_id`, `vat_credit_account_id`, `payables_account_id`, `isr_withheld_account_id`, `payment_account_id` (each nullable, composite foreign keys to `account`); `credit_limit` (cents), `credit_days`, `currency`, `payment_method`, `bank_name`, `bank_account_type`, `bank_account_number`, `beneficiary`; `stop_reason`, `stopped_at`, `stopped_by` (why and when it became INACTIVO or BLOQUEADO); standard columns |
-| `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`SUPPLIER`), `subject_id`, `number` (1, 2, … per subject), `status` (`OPEN`, `APPROVED`, `REJECTED`, `SUPERSEDED`), `opened_at`, `closed_at`; one open round per subject |
+| `supplier` | tenant, RLS (owner `partners`) | `code` (`PRV-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, without leading zeros, unique), `description`, `products`, `contact_name`, `email`, `phone`, `address`, the qualification marks `legal_docs_reviewed`, `due_diligence_done`, `conflict_of_interest_reviewed`, `fiscal_verified`, `bank_verified`; `isr_regime`, `vat_regime`, `isr_withholding_mode`, `isr_paid_directly`; `usual_purchase_type`, `suggested_cost_center_id`; the accounts `debit_account_id`, `vat_credit_account_id`, `payables_account_id`, `isr_withheld_account_id`, `payment_account_id` (each nullable, composite foreign keys to `account`); `credit_limit` (cents), `credit_days`, `currency`, `payment_method`, `bank_name`, `bank_account_type`, `bank_account_number`, `beneficiary`; `stop_reason`, `stopped_at`, `stopped_by` (why and when it became INACTIVO or BLOQUEADO); since slice T-SUP `origin` (`LOCAL`, `EXTERIOR`, fixed at creation), `country` (ISO 3166 alpha-2), `foreign_tax_id` (an EXTERIOR supplier's, instead of `nit`, which is then `null`); standard columns |
+| `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`SUPPLIER`; `THIRD_PARTY` since slice T-SUP), `subject_id`, `number` (1, 2, … per subject), `status` (`OPEN`, `APPROVED`, `REJECTED`, `SUPERSEDED`), `opened_at`, `closed_at`; one open round per subject |
 | `approval_step` | tenant, RLS (owner `approval`) | `round_id`, `kind` (`SUBMIT`, `EDIT`, `VALIDATE`, `APPROVE`, `REJECT`), `actor_id` (a user id), `occurred_at`, `reason` (a rejection's); append-only |
+| `supplier_document` | tenant, RLS (owner `partners`), slice T-SUP | `supplier_id`, `file_id` (a `stored_file` of the purpose `supplier-document`; `null` once removed, so the nightly clean-up can delete the released file), `name` (1 to 100), `content_type`, `size`; `removed_at`, `removed_by`, `removed_reason` (1 to 500; all three set at once, never cleared); standard columns. Live while `removed_at` is `null` |
+| `authorised_third_party` | tenant, RLS (owner `partners`), slice T-SUP | `number` (`TE-YYYY-NNNNNN`, unique), `status` (`PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`), `current_round_id` (a composite foreign key to `approval_round`), `supplier_id` (the responsible supplier; slice 14b adds an employee), `name` (1 to 200), `dpi` (13 digits), `phone`, `email`, `proof_file_id` (a `stored_file` of the purpose `third-party-proof`), `reject_reason`, `deactivate_reason`, `deactivated_at`, `deactivated_by`; standard columns |
 
 A trigger on `supplier` keeps the transitions of BR-SUP-003 (ACTIVO only from PENDIENTE_APROBACION with its round `APPROVED`, or from INACTIVO) and keeps `code` and `nit` well formed; a trigger on `approval_step` keeps the order of the steps and BR-APR-002, and closes the round (ADR-0017). The supplier's code comes from `numbering` (`NumberSequences.next("PRV", year)`, BR-NUM-002), gap-free. Indexes: `(tenant_id, code)` unique serves the default sort; `(tenant_id, nit)` unique refuses a second supplier with the NIT; `(tenant_id, status, code)` serves the status filter and its counts; the foreign keys to accounts and the cost centre have partial indexes. A company has hundreds of suppliers at most; the search reads them through the tenant's index. EXPLAIN evidence: the migration `sup_supplier`.
+
+Since slice T-SUP: `supplier_guard` also freezes `origin`; the checks `supplier_origin_ck` (a LOCAL supplier has a NIT, the country `GT` and no foreign tax id; an EXTERIOR one a foreign tax id, no NIT and a country other than `GT`), `supplier_country_ck` (two capital letters), `supplier_foreign_tax_id_ck` (1 to 30 capital letters and digits) and `supplier_vat_regime_origin_ck` (`NO_APLICA` only for EXTERIOR); the unique `supplier_foreign_tax_id_uq (tenant_id, country, foreign_tax_id)` refuses a second supplier of a country with the identifier (NULLs never collide, so LOCAL suppliers are outside it, as EXTERIOR ones are outside `(tenant_id, nit)`). A trigger on `supplier_document` refuses a delete and any change but its removal (once, with the reason, the file cleared); `supplier_document_live_idx (tenant_id, supplier_id) WHERE removed_at IS NULL` serves the count of 30 under the supplier's lock, and `supplier_document_supplier_idx (tenant_id, supplier_id, created_at, id)` the list. A trigger on `authorised_third_party` (`authorised_third_party_guard`) ties its status to its `THIRD_PARTY` round as `supplier_guard` does (ACTIVO only with the round `APPROVED`, RECHAZADO only with it `REJECTED`, INACTIVO only from ACTIVO), keeps its data unchanged after the insert, lets the proof change only while pending and never leaves a terminal status; `authorised_third_party_dpi_uq (tenant_id, dpi) WHERE status <> 'RECHAZADO'` keeps the DPI unique among the parties not rejected; `(tenant_id, number)` unique serves the default sort and `(tenant_id, supplier_id)` the supplier filter. The party's number comes from `NumberSequences.next("TE", year)` (BR-NUM-002).
 
 Read by other modules, later, through `partners.api` (purchases, invoices and imports read an ACTIVO supplier's terms, accounts and regimes).
 
@@ -30,7 +36,7 @@ Read by other modules, later, through `partners.api` (purchases, invoices and im
 | Purchasing assistant | Requests and edits suppliers (`supplier.create`, `supplier.update`); profile `COMPRAS_AUX` |
 | Purchasing reviewer | Validates or rejects a request (`supplier.review`); profile `COMPRAS_REV` |
 | Logistics manager | Gives final approval or rejects, deactivates, blocks and reactivates (`supplier.approve`, `supplier.block`); profile `LOG_GER` |
-| Reader | Sees suppliers (`supplier.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR` |
+| Reader | Sees suppliers (`supplier.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR`; the tab "DTE SAT recibidos" also needs `dte_import.read` (`CONTADOR`, `AUDITOR` and, since slice T-SUP, `TESORERIA`; and `ADMIN`) |
 
 The administrator holds every permission and is bound by segregation of duties like anyone (BR-APR-002).
 
@@ -71,6 +77,27 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | No permission check on save, baja or reactivation (L7616, L5919) | `supplier.create`, `supplier.update`, `supplier.block` | deliberate: BR-APR-005 |
 | Log events PROVEEDOR_SOLICITUD_ALTA, _REENVIADO, _VALIDADO, _ALTA_AUTORIZADA, _RECHAZADO, _BAJA, _REACTIVADO (L710 calls) | audit `supplier.create`, `supplier.update`, `supplier.validate`, `supplier.approve`, `supplier.reject`, `supplier.deactivate`, `supplier.reactivate` | same events (ADR-0010) |
 
+**V231** (slice T-SUP): from the inventory of 2026-12-08 (`prototype-scout` over `docs/prototype3/ASTRA_V231.html`: the workspace `#bp137` L27078-27145, the form `edit` L27125 with `defaults` L27123 and `formData` L27127, the documents L27135-27141, the tab `sat160` in `content` L27109, the stop `inactivate` L27134, the third parties `#te141` L27154-27188; each a single definition).
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Workspace filters: search "Buscar código, NIT o nombre", kind (PL Locales, PE Exterior), state (L27106-27107) | UC-SUP-001 (`q`, `origin`, `status`) | same; the kind is the filter `origin`; the navy workspace look deferred: T-UI's workspace components |
+| Tabs General, Contacto y crédito, Fiscal, Contabilidad, Compras, DTE SAT recibidos, Estado de cuenta, Documentos (L27103) | UC-SUP-002, UC-SUP-020, UC-INT-008 | deliberate: the page keeps its sections; "Documentos" and "DTE SAT recibidos" are added as tabs, the latter for a LOCAL supplier and `dte_import.read`; "Estado de cuenta" is the supplier's statement page (UC-PAY-030); "Compras" is the section of the latest invoices |
+| Origin "PL · Proveedor local" / "PE · Proveedor exterior", fixed on edit; PE pre-fills USD, ISR NO_RESIDENTE, IVA NO_APLICA and the account 211010105, PL the country Guatemala and GTQ (L27125) | UC-SUP-003, UC-SUP-004, BR-SUP-022 | same choice, freeze and pre-fill; deliberate: the code stays `PRV-YYYY-NNNNNN` with the origin an attribute (R-3 a); 211010105 is the role `SUPPLIERS_FOREIGN`'s account, which an empty payables account means (BR-SUP-010) |
+| One field "NIT / identificación fiscal" for both, unique across all suppliers (L27125, L27127) | UC-SUP-003 E2, E3, BR-SUP-007 | deliberate: a NIT for LOCAL; a foreign tax id for EXTERIOR, unique per country (2.7 a) |
+| "País *": Guatemala for PL, any other for PE (L27127) | UC-SUP-003 E2, BR-SUP-022 | same; deliberate: stored as ISO 3166 alpha-2 |
+| Defaults CHEQUE, 0 days, limit 0, GTQ, MONETARIA, INVENTARIO, retention NO_APLICA, regimes blank, payables 211010101, ISR account 211020204 (L27123) | UC-SUP-003, BR-SUP-008 | same method, days, limit, currency, account type, purchase type and retention; the regimes required with no default (2.8 b); deliberate: the accounts stay empty, meaning the role's |
+| Payables account a posting account under 21101; 211010105 for PE, never for PL (L27127) | UC-SUP-003 E4, BR-SUP-010 | same in effect, through the roles `SUPPLIERS` and `SUPPLIERS_FOREIGN` |
+| Inactivation refused with a balance, an open order or an open import, "No puede inactivarse: tiene facturas, órdenes o importaciones pendientes.", or with a pending change (L27134) | UC-SUP-008 E5, E6, BR-SUP-002 | same for the balance and the orders, each with its own code; the imports deferred: slice 16; no pending change exists here (R-1 a) |
+| Documentos: "Expediente documental", "Nombre del documento", PDF, images, DOC(X), XLS(X) up to 25 MB in the browser's IndexedDB; columns Nombre, Archivo, Fecha, Tamaño; "Abrir / imprimir"; "Eliminar" with edit and block; logs PROVEEDOR_DOCUMENTO_ADJUNTADO, _ELIMINADO (L27137-27141) | UC-SUP-020..023, BR-SUP-020 | same name, columns and permissions; deliberate: PDF and images up to 10 MB, at most 30 live (N-14 a), on the company's file store (ADR-0019); "Retirar" keeps the row with its reason; audit `supplier_document.attach`, `supplier_document.remove` |
+| DTE SAT recibidos: Fecha, Serie / número DTE, Total, Estado, Vínculo contable, and the note to pay through Tesorería (L27109) | UC-INT-008 | same columns and note |
+| "Terceros autorizados": "Maestro TE" and "Autorizaciones de pago" (L27176) | UC-SUP-024..031 | the master same; the payment authorisations deferred: slice 14b |
+| Master columns Código, Nombre / identificación, Socio responsable, Estado, Creado / autorizado por; no filter (L27175-27176) | UC-SUP-024 | same columns; deliberate: a search, a status filter and a supplier filter |
+| Request: name (160), identification (60), phone, email, the responsible partner (PL, PE, EM or CL), a proof PDF or image up to 512 KB; the identification unique among the parties not rejected; code `TE-` and 6 digits (L27172, L27177-27178) | UC-SUP-026..028, BR-SUP-021 | same fields and uniqueness; deliberate: a DPI of 13 digits, a supplier responsible (an employee deferred: slice 14b), the proof under the documents' policy (10 MB), the number `TE-YYYY-NNNNNN` (R-3 a) |
+| Approve by another user with `supplier.approve`, an active partner and a proof; reject with a reason; inactivate with `supplier.block` and a reason; logs TERCERO_ALTA_SOLICITADA, _AUTORIZADA, _RECHAZADA, TERCERO_INACTIVADO (L27178-27181) | UC-SUP-029..031 | same; audit `third_party.request`, `.approve`, `.reject`, `.deactivate` |
+| The demo self-approval of the user `bba` (L27159) | none | deliberate: not ported (BR-APR-002) |
+| Read by `supplier.view`, `supplier.approve`, `payment.view`, `payment.approve`, `journal.post` or `reports.view` (L27155) | UC-SUP-024, UC-SUP-025 | deliberate: `supplier.read` (BR-APR-005) |
+
 ---
 
 ## Use Cases by Actor
@@ -79,8 +106,13 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SUP-003 | Request a new supplier | `POST /api/v1/suppliers` | `supplier.create` | BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-NUM-002, BR-APR-005 |
-| UC-SUP-004 | Change a supplier | `PATCH /api/v1/suppliers/{id}` | `supplier.update` | BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-APR-002, BR-APR-005 |
+| UC-SUP-003 | Request a new supplier | `POST /api/v1/suppliers` | `supplier.create` | BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-SUP-022, BR-NUM-002, BR-APR-005 |
+| UC-SUP-004 | Change a supplier | `PATCH /api/v1/suppliers/{id}` | `supplier.update` | BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-SUP-022, BR-APR-002, BR-APR-005 |
+| UC-SUP-021 | Ask to upload a supplier's document | `POST /api/v1/suppliers/{id}/documents/uploads` | `supplier.update` | BR-SUP-020, BR-APR-005 |
+| UC-SUP-022 | Attach a supplier's document | `POST /api/v1/suppliers/{id}/documents` | `supplier.update` | BR-SUP-020, BR-APR-005 |
+| UC-SUP-026 | Request an authorised third party | `POST /api/v1/third-parties` | `supplier.create` | BR-SUP-021, BR-NUM-002, BR-APR-001, BR-APR-005 |
+| UC-SUP-027 | Ask to upload a third party's proof | `POST /api/v1/third-parties/{id}/proof/uploads` | `supplier.create` | BR-SUP-021, BR-SUP-020, BR-APR-005 |
+| UC-SUP-028 | Attach a third party's proof | `PUT /api/v1/third-parties/{id}/proof` | `supplier.create` | BR-SUP-021, BR-SUP-020, BR-APR-005 |
 
 ### Purchasing reviewer Use Cases
 
@@ -96,13 +128,20 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | UC-SUP-006 | Approve a supplier | `POST /api/v1/suppliers/{id}/approve` | `supplier.approve` | BR-SUP-003, BR-SUP-006, BR-APR-002, BR-APR-005 |
 | UC-SUP-008 | Deactivate or block a supplier | `POST /api/v1/suppliers/{id}/deactivate` | `supplier.block` | BR-SUP-002, BR-SUP-003, BR-APR-005 |
 | UC-SUP-009 | Reactivate a supplier | `POST /api/v1/suppliers/{id}/reactivate` | `supplier.block` | BR-SUP-003, BR-SUP-005, BR-APR-005 |
+| UC-SUP-023 | Remove a supplier's document | `POST /api/v1/suppliers/{id}/documents/{docId}/remove` | `supplier.update` and `supplier.block` | BR-SUP-020, BR-APR-005 |
+| UC-SUP-029 | Approve an authorised third party | `POST /api/v1/third-parties/{id}/approve` | `supplier.approve` | BR-SUP-021, BR-APR-001, BR-APR-002, BR-APR-005 |
+| UC-SUP-030 | Reject an authorised third party | `POST /api/v1/third-parties/{id}/reject` | `supplier.approve` | BR-SUP-021, BR-APR-002, BR-APR-005 |
+| UC-SUP-031 | Inactivate an authorised third party | `POST /api/v1/third-parties/{id}/deactivate` | `supplier.block` | BR-SUP-021, BR-APR-005 |
 
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SUP-001 | List suppliers | `GET /api/v1/suppliers` | `supplier.read` | BR-SUP-003, BR-APR-005 |
-| UC-SUP-002 | See a supplier and its approval history | `GET /api/v1/suppliers/{id}` | `supplier.read` | BR-APR-002, BR-APR-005 |
+| UC-SUP-001 | List suppliers | `GET /api/v1/suppliers` | `supplier.read` | BR-SUP-003, BR-SUP-022, BR-APR-005 |
+| UC-SUP-002 | See a supplier and its approval history | `GET /api/v1/suppliers/{id}` | `supplier.read` | BR-SUP-022, BR-APR-002, BR-APR-005 |
+| UC-SUP-020 | List a supplier's documents | `GET /api/v1/suppliers/{id}/documents` | `supplier.read` | BR-SUP-020, BR-APR-005 |
+| UC-SUP-024 | List authorised third parties | `GET /api/v1/third-parties` | `supplier.read` | BR-SUP-021, BR-APR-005 |
+| UC-SUP-025 | See an authorised third party | `GET /api/v1/third-parties/{id}` | `supplier.read` | BR-SUP-021, BR-APR-005 |
 
 ---
 
@@ -117,7 +156,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
 | `code` | `PRV-YYYY-NNNNNN` |
 | `status` | `PENDIENTE_VALIDACION`, `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO` |
-| `legalName`, `tradeName`, `nit`, `description`, `products`, `contactName`, `email`, `phone`, `address` | Texts; `nit` normalised; the optional ones `null` when empty |
+| `legalName`, `tradeName`, `nit`, `description`, `products`, `contactName`, `email`, `phone`, `address` | Texts; `nit` normalised (`null` for an EXTERIOR supplier since slice T-SUP); the optional ones `null` when empty |
+| `origin`, `country`, `foreignTaxId` | Since slice T-SUP: `LOCAL` or `EXTERIOR`; ISO 3166 alpha-2 (`GT` for LOCAL); the foreign tax id normalised, `null` for LOCAL (BR-SUP-022, BR-SUP-007) |
 | `legalDocsReviewed`, `dueDiligenceDone`, `conflictOfInterestReviewed`, `fiscalVerified`, `bankVerified` | Booleans |
 | `isrRegime`, `vatRegime`, `isrWithholdingMode`, `isrPaidDirectly` | Codes of the glossary; a boolean |
 | `usualPurchaseType`, `suggestedCostCenter` | A code; `{ id, code, name, active }` or `null` |
@@ -127,13 +167,13 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `round` | The current round: `{ number, status, submittedBy, validatedBy }` (user ids, `null` while not done), so the screen can say who may act |
 | `payablesBalance` | Cents: what the company owes the supplier today, the stored C-004 figure of `purchasing` (its live invoices, less their posted payments from 6c-2), `0` when nothing; `null` when the session does not hold `supplier_invoice.read`. Every endpoint of this file answers it on the same terms (revision of 2026-11-23) |
 
-The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account or the cost centre as its id (`debitAccountId`, …, `suggestedCostCenterId`). Limits: `legalName` 1 to 200 characters, `tradeName` and `beneficiary` up to 200, `description` and `products` up to 500, `contactName` up to 120, `email` up to 254 and shaped like an address, `phone` up to 30, `address` up to 300, `bankName` up to 80, `bankAccountNumber` up to 40; `nit` after normalisation 2 to 13 characters, digits with an optional final `K`; `creditLimit` 0 to 99 999 999 999 cents; `creditDays` 0 to 365.
+The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account or the cost centre as its id (`debitAccountId`, …, `suggestedCostCenterId`). Limits: `legalName` 1 to 200 characters, `tradeName` and `beneficiary` up to 200, `description` and `products` up to 500, `contactName` up to 120, `email` up to 254 and shaped like an address, `phone` up to 30, `address` up to 300, `bankName` up to 80, `bankAccountNumber` up to 40; `nit` after normalisation 2 to 13 characters, digits with an optional final `K`; `creditLimit` 0 to 99 999 999 999 cents; `creditDays` 0 to 365. Since slice T-SUP: `origin` `LOCAL` or `EXTERIOR` (create only); `country` two capital letters; `foreignTaxId` 1 to 30 letters and digits once spaces, dots, dashes and slashes are removed, stored upper case.
 
 ### UC-SUP-001: List suppliers
 
 **Goal:** The user finds a supplier, or sees which ones wait for them.
 
-**Description:** Returns the company's suppliers, by code by default, with a search and a status filter, each with its payables balance, and the company's payables total. The list screen "Proveedores" shows five tiles (all, active, awaiting review, awaiting approval, stopped), each read as the `total` of the list with its status filter and `size=1`, and, for who may read the supplier invoices, a sixth, "Saldo CxP", the company's total (`payablesTotal`), and a column "Saldo CxP". The balances are `purchasing`'s (the supplier invoices, a module above `partners`): `partners` asks `partners.api.SupplierHolds` for the page's balances in one call and for the total, passing the session's permissions, and the implementation decides whether they are shown (`supplier_invoice.read`, the permission of the documents they sum), so `partners` never names `purchasing`'s codes. The tray "Aprobación de proveedores" is the same list with `status=PENDIENTE_VALIDACION` ("Por revisar") or `status=PENDIENTE_APROBACION` ("Por aprobar").
+**Description:** Returns the company's suppliers, by code by default, with a search and a status filter, each with its payables balance, and the company's payables total. The list screen "Proveedores" shows five tiles (all, active, awaiting review, awaiting approval, stopped), each read as the `total` of the list with its status filter and `size=1`, and, for who may read the supplier invoices, a sixth, "Saldo CxP", the company's total (`payablesTotal`), and a column "Saldo CxP". The balances are `purchasing`'s (the supplier invoices, a module above `partners`): `partners` asks `partners.api.SupplierHolds` for the page's balances in one call and for the total, passing the session's permissions, and the implementation decides whether they are shown (`supplier_invoice.read`, the permission of the documents they sum), so `partners` never names `purchasing`'s codes. The tray "Aprobación de proveedores" is the same list with `status=PENDIENTE_VALIDACION` ("Por revisar") or `status=PENDIENTE_APROBACION` ("Por aprobar"). **Slice T-SUP** (designed 2026-12-08): a filter `origin` (V231's kind, A4), the search also matches the foreign tax id, and the table shows the origin with the NIT or the foreign tax id and its country.
 
 | Field | Value |
 |---|---|
@@ -144,7 +184,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-SUP-003, BR-APR-005
+**Rules:** BR-SUP-003, BR-SUP-022, BR-APR-005
 
 **Prototype:** `VISTAS.proveedores` L7648, `bba37FilterSuppliers` L7647, `VISTAS.aprobacionProveedores` L6834. Deliberate differences: rows of "Prototype parity".
 
@@ -173,7 +213,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An unknown parameter, a `status` outside the six, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+| 1 | System | An unknown parameter, a `status` outside the six, an `origin` outside the two (slice T-SUP), `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
 
 #### Alternative Flows
 
@@ -198,9 +238,16 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | 1 | System | The session lacks `supplier_invoice.read`: every `payablesBalance` and `payablesTotal` are `null` (not `0`: the reader is not told that nothing is owed) |
 | 2 | Web | No "Saldo CxP" tile and no column |
 
+**A4: Origin** (at Step 2), slice T-SUP
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `origin` `LOCAL` or `EXTERIOR` ("Locales", "Del exterior") |
+| 2 | System | Keeps the suppliers of that origin; `q` also matches the foreign tax id with its punctuation removed |
+
 #### API Endpoint
 
-`GET /api/v1/suppliers`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds of suppliers). Filter whitelist: `q` (at most 50 characters), `status` (repeatable). Sortable fields: `code`, `legalName`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `legalName` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": hundreds of rows per tenant are sorted in memory. `payablesBalance` is not sortable (it is `purchasing`'s figure, not a column of `supplier`). `total` is always present. The answer adds one field to the list shape of `API_CONVENTIONS.md`, section 5: `payablesTotal` (cents or `null`, A3), the company's payables whatever the filters, as UC-PAY-005 adds `totals`.
+`GET /api/v1/suppliers`: synchronous. **Offset pagination** (`page`, `size` up to 200; a company has hundreds of suppliers). Filter whitelist: `q` (at most 50 characters), `status` (repeatable), `origin` (since slice T-SUP). Sortable fields: `code`, `legalName`; default `code` ascending, the id last. `code` is served by the unique `(tenant_id, code)`; `legalName` has no index of its own, a recorded exception to `backend/CLAUDE.md`, "Lists always have a sort": hundreds of rows per tenant are sorted in memory. `payablesBalance` is not sortable (it is `purchasing`'s figure, not a column of `supplier`). `total` is always present. The answer adds one field to the list shape of `API_CONVENTIONS.md`, section 5: `payablesTotal` (cents or `null`, A3), the company's payables whatever the filters, as UC-PAY-005 adds `totals`.
 
 **Sample Response** `200`, shortened to one item
 
@@ -239,7 +286,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Goal:** The user reads a supplier's data and who requested, validated and approved it.
 
-**Description:** Returns the supplier and every approval round with its steps, the newest round first, each step with its actor's name. The supplier's page shows the data by the form's four sections, the effective account of each role (the supplier's own, or "Cuenta del sistema: …" for an empty one), the history, and the actions the user may take in the supplier's status: "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear", "Reactivar". An action the user is barred from by segregation of duties is shown disabled with the reason ("Usted envió esta solicitud"). For who may read the supplier invoices (`supplier_invoice.read`) the page has the section "Facturas / cuentas por pagar": the supplier's balance (`payablesBalance`), "Utilizado" (the balance against the credit limit, computed by the web; a limit of 0 is no limit, BR-PAY-003), the supplier's latest invoices read through UC-PAY-001 (`supplierId`, newest first, one page of 10) with a link to all of them, "Registrar factura" (`supplier_invoice.post`, an ACTIVO supplier) to the record page with the supplier chosen (UC-PAY-003), and "Ver cuentas por pagar" (`payment.read`) to the payables report filtered to the supplier (UC-PAY-005). **6c-2 (built 2026-11-23):** for who holds `payment.read`, a section "Pagos": the supplier's latest payments through UC-PAY-006 (`supplierId`, newest first, one page of 10; Fecha, Número, Método, Referencia, Total, Estado, Partida; "Aún no hay pagos registrados." when none) with "Ver todos los pagos", and "Registrar pago" (`payment.prepare`, an ACTIVO supplier with `payablesBalance` above 0) to the payment's page with the supplier chosen (UC-PAY-008 A1). Tested under UC-PAY-008 (TC-PAY-008-01).
+**Description:** Returns the supplier and every approval round with its steps, the newest round first, each step with its actor's name. The supplier's page shows the data by the form's four sections, the effective account of each role (the supplier's own, or "Cuenta del sistema: …" for an empty one), the history, and the actions the user may take in the supplier's status: "Editar", "Validar", "Aprobar", "Rechazar", "Inactivar o bloquear", "Reactivar". An action the user is barred from by segregation of duties is shown disabled with the reason ("Usted envió esta solicitud"). For who may read the supplier invoices (`supplier_invoice.read`) the page has the section "Facturas / cuentas por pagar": the supplier's balance (`payablesBalance`), "Utilizado" (the balance against the credit limit, computed by the web; a limit of 0 is no limit, BR-PAY-003), the supplier's latest invoices read through UC-PAY-001 (`supplierId`, newest first, one page of 10) with a link to all of them, "Registrar factura" (`supplier_invoice.post`, an ACTIVO supplier) to the record page with the supplier chosen (UC-PAY-003), and "Ver cuentas por pagar" (`payment.read`) to the payables report filtered to the supplier (UC-PAY-005). **6c-2 (built 2026-11-23):** for who holds `payment.read`, a section "Pagos": the supplier's latest payments through UC-PAY-006 (`supplierId`, newest first, one page of 10; Fecha, Número, Método, Referencia, Total, Estado, Partida; "Aún no hay pagos registrados." when none) with "Ver todos los pagos", and "Registrar pago" (`payment.prepare`, an ACTIVO supplier with `payablesBalance` above 0) to the payment's page with the supplier chosen (UC-PAY-008 A1). Tested under UC-PAY-008 (TC-PAY-008-01). **Slice T-SUP** (designed 2026-12-08): the page shows the origin and the country with the NIT or the foreign tax id; it gains the tabs "Documentos" (UC-SUP-020..023) and, for a LOCAL supplier and a user with `dte_import.read`, "DTE SAT recibidos" (A5), and a link to the supplier's authorised third parties (UC-SUP-024 with `supplierId`).
 
 | Field | Value |
 |---|---|
@@ -250,7 +297,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-APR-002, BR-APR-005
+**Rules:** BR-SUP-022, BR-APR-002, BR-APR-005
 
 **Prototype:** `bba19SupplierDetail` L6387, `detail` L5916. Deliberate differences: rows of "Prototype parity".
 
@@ -310,6 +357,12 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | 1 | Web | Only with `payment.read`: the supplier's latest payments; a row opens the payment (UC-PAY-007); "Ver todos los pagos" opens `/compras/pagos?proveedor={id}` |
 | 2 | Web | "Registrar pago" only with `payment.prepare`, an ACTIVO supplier and `payablesBalance` above 0 (UC-PAY-008 E6 refuses the others): opens `/compras/pagos/nuevo?proveedor={id}` |
 
+**A5: The tab "DTE SAT recibidos"** (at Step 5), slice T-SUP
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Only for a LOCAL supplier and a user with `dte_import.read`: reads `GET /api/v1/received-dtes?nit={nit}` (UC-INT-008; `partners` cannot read `integrations`, so the web composes the tab) and shows Fecha, Serie / número DTE, Total, Estado and Vínculo contable (the invoice's number, a link to it with `supplier_invoice.read`), with the note "Las facturas vinculadas ya tienen un registro; no deben contabilizarse nuevamente. Para pagar saldos, use Tesorería." |
+
 #### API Endpoint
 
 `GET /api/v1/suppliers/{id}`: synchronous. Answers the supplier's shape (with `payablesBalance`, A2) plus `rounds`: `[{ number, status, openedAt, closedAt, steps: [{ kind, actor: { id, name }, occurredAt, reason }] }]`, rounds newest first, steps in the order they happened. `ETag` is the version.
@@ -341,7 +394,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Goal:** The purchasing assistant records a new supplier and sends it for review.
 
-**Description:** Creates the supplier in PENDIENTE_VALIDACION with the next `PRV` code and opens its first approval round, with the requester as submitter. Saving never makes a supplier usable (BR-SUP-003).
+**Description:** Creates the supplier in PENDIENTE_VALIDACION with the next `PRV` code and opens its first approval round, with the requester as submitter. Saving never makes a supplier usable (BR-SUP-003). **Slice T-SUP** (designed 2026-12-08): the supplier's origin, `LOCAL` (the default) or `EXTERIOR`, chosen here and never changed; a LOCAL supplier has a NIT and the country `GT`, an EXTERIOR one a country other than `GT` and a foreign tax id instead (BR-SUP-022, BR-SUP-007); the ISR and IVA regimes have no default and are required, the IVA regime `NO_APLICA` only for EXTERIOR; the defaults are CHEQUE, 0 days and GTQ (BR-SUP-008 as revised); an EXTERIOR supplier's own payables account may only be the `SUPPLIERS_FOREIGN` role's (BR-SUP-010). Both origins take `PRV` codes (R-3 a).
 
 | Field | Value |
 |---|---|
@@ -350,9 +403,9 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Preconditions:** Permissions `supplier.read` and `supplier.create`.
 
-**Postconditions (Success):** A supplier in PENDIENTE_VALIDACION with its code; round 1 `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `supplier.create` with the code, the legal name and the NIT.
+**Postconditions (Success):** A supplier in PENDIENTE_VALIDACION with its code; round 1 `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `supplier.create` with the code, the legal name and the NIT (since slice T-SUP also the origin, the country and the foreign tax id).
 
-**Rules:** BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-NUM-002, BR-APR-005
+**Rules:** BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-SUP-022, BR-NUM-002, BR-APR-005
 
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628, `providerDefaults` L7611. Deliberate differences: rows of "Prototype parity".
 
@@ -381,7 +434,8 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Every field error in one answer: `REQUIRED` (`legalName`, `nit`), `TOO_LONG`, `INVALID_FORMAT` (`nit` not shaped like a NIT, `email`, a UUID), `NOT_ALLOWED_VALUE` (a code outside its list), `OUT_OF_RANGE` (`creditLimit`, `creditDays`), `UNKNOWN_FIELD` (`code`, `status` or an unknown field) |
-| 2 | Web | Shows each error under its field and moves to the first tab with one |
+| 2 | System | Since slice T-SUP (BR-SUP-022, BR-SUP-008): `REQUIRED` on `isrRegime` and `vatRegime` (no default); for `LOCAL`: `REQUIRED` on `nit`, `NOT_ALLOWED_VALUE` on a `foreignTaxId`, on a `country` other than `GT` (`allowed` `["GT"]`) and on `vatRegime` `NO_APLICA`; for `EXTERIOR`: `REQUIRED` on `foreignTaxId` and `country`, `NOT_ALLOWED_VALUE` on a `nit` and on the country `GT`; `INVALID_FORMAT` on a `country` that is not two letters and on a `foreignTaxId` empty, over 30 or with another character once normalised |
+| 3 | Web | Shows each error under its field and moves to the first tab with one |
 
 **E3: NIT already used** (at Step 4) `VALIDATION_FAILED` (BR-SUP-007)
 
@@ -389,12 +443,14 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 |---|---|---|
 | 1 | System | Another supplier of the company has the same normalised NIT (leading zeros ignored since 2026-11-24), in any status: field error `NOT_UNIQUE` on `nit`. Two requests at once with one NIT: the unique index refuses the second the same way. No number is taken |
 | 2 | Web | Shows "Ya existe otro proveedor con ese NIT." under the field (the area's translation of `NOT_UNIQUE` on `nit`) |
+| 3 | System | Since slice T-SUP: for an EXTERIOR supplier, another supplier of the company with the same country and normalised foreign tax id: `NOT_UNIQUE` on `foreignTaxId`; the unique `supplier_foreign_tax_id_uq` refuses the second of two at once the same way (the two unique violations told apart by the constraint's name). No number is taken |
+| 4 | Web | "Ya existe otro proveedor de ese país con esa identificación." under the field |
 
 **E4: An account or the cost centre cannot be used** (at Step 3) `VALIDATION_FAILED` (BR-SUP-006, BR-SUP-010)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | An id that is not an account or cost centre of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or cost centre: `REFERENCE_INACTIVE`; a payables account that is not the `SUPPLIERS` role's account or beside it (same parent), or an IVA credit account that is not the `VAT_CREDIT` role's account itself (one beside it is refused since 2026-11-24), or either named by another system role or held by a bank account (active or not), or either while its role names no account: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId` (BR-SUP-010) |
+| 1 | System | An id that is not an account or cost centre of the company: `REFERENCE_NOT_FOUND`; a grouping account: `REFERENCE_NOT_ALLOWED`; an inactive account or cost centre: `REFERENCE_INACTIVE`; a payables account that is not the `SUPPLIERS` role's account or beside it (same parent), or an IVA credit account that is not the `VAT_CREDIT` role's account itself (one beside it is refused since 2026-11-24), or either named by another system role or held by a bank account (active or not), or either while its role names no account: `REFERENCE_NOT_ALLOWED` on `payablesAccountId` or `vatCreditAccountId` (BR-SUP-010). Since slice T-SUP: an EXTERIOR supplier's payables account other than the `SUPPLIERS_FOREIGN` role's account itself, and a LOCAL supplier's naming that account (another role's): `REFERENCE_NOT_ALLOWED` on `payablesAccountId` |
 | 2 | Web | The payables picker offers only what BR-SUP-010 allows (the role's account and its active posting siblings, none named by another role, none a bank account's ledger account the user may list), plus the supplier's current account so an edit keeps it; without the system accounts it offers every active posting account and the refusal is shown under the field (added 2026-11-23). The IVA credit account has no picker (2026-11-24): the dialog shows "Cuenta del sistema: <code> <name>" (or that the company has none) and sends nothing; a supplier saved before with an own IVA credit account keeps a picker that offers only that account, so it can be cleared back to the system account |
 
 **E5: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
@@ -419,14 +475,15 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 #### API Endpoint
 
-`POST /api/v1/suppliers`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: the fields of the supplier's shape with ids for the references; absent fields take the defaults of BR-SUP-008 (`creditDays` 30, `currency` `GTQ`, `paymentMethod` `TRANSFERENCIA`, `bankAccountType` `MONETARIA`, `isrRegime` `UTILIDADES`, `vatRegime` `GENERAL_12`, `isrWithholdingMode` `NO_APLICA`, `usualPurchaseType` `INVENTARIO`, every mark `false`, `creditLimit` 0).
+`POST /api/v1/suppliers`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: the fields of the supplier's shape with ids for the references; absent fields take the defaults of BR-SUP-008, as revised by slice T-SUP (`origin` `LOCAL`, `country` `GT` for a LOCAL supplier, `creditDays` 0, `currency` `GTQ`, `paymentMethod` `CHEQUE`, `bankAccountType` `MONETARIA`, `isrWithholdingMode` `NO_APLICA`, `usualPurchaseType` `INVENTARIO`, every mark `false`, `creditLimit` 0); `isrRegime` and `vatRegime` have no default (before slice T-SUP: 30 days, `TRANSFERENCIA`, `UTILIDADES`, `GENERAL_12`).
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
 **Sample Request**
 
 ```json
-{ "legalName": "Distribuidora La Económica, S.A.", "tradeName": "La Económica", "nit": "4587123-6",
+{ "origin": "LOCAL", "legalName": "Distribuidora La Económica, S.A.", "tradeName": "La Económica", "nit": "4587123-6",
+  "isrRegime": "UTILIDADES", "vatRegime": "GENERAL_12",
   "products": "Abarrotes y limpieza", "contactName": "Ana Pérez", "email": "ana@laeconomica.example",
   "paymentMethod": "TRANSFERENCIA", "bankName": "Banco Industrial", "bankAccountNumber": "000-123456-7",
   "beneficiary": "Distribuidora La Económica, S.A.", "creditLimit": 2500000, "creditDays": 30 }
@@ -455,7 +512,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Goal:** The purchasing assistant corrects or updates a supplier; a sensitive change goes through approval again.
 
-**Description:** Changes any field of the supplier's shape but its code and status. Which changes start a new round (BR-SUP-001): a change of `nit`, `bankName`, `bankAccountType`, `bankAccountNumber`, `beneficiary`, `paymentMethod`, `creditLimit`, `creditDays`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `vatRegime`, `payablesAccountId` or `vatCreditAccountId` (the last six added by the user on 2026-11-23, security review of 6c-1, M2), or `bankVerified` or `fiscalVerified` switched on, from `false` to `true` (added by the user on 2026-11-24, security review of 6c-2, M1: a mark is what lets a supplier be validated and paid electronically, so setting one is checked by a second person; switching one off is saved in place), from any status but INACTIVO and BLOQUEADO (where it is refused until the supplier is reactivated, E6), and any change of a RECHAZADO supplier. A new round sends the supplier to PENDIENTE_VALIDACION (an ACTIVO one stops being usable until it is approved again) with the editor as submitter; an open round is closed as `SUPERSEDED`. Any other change is saved in place; during an open round it is recorded as the editor's `EDIT` step, so the editor cannot validate or approve that round (BR-APR-002). A change of the bank details or the payment method clears `bankVerified`, a change of the NIT, `legalName`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly` or `vatRegime` clears `fiscalVerified` (the tax fields and the legal name since 2026-11-24), unless the same change sets the mark (BR-SUP-009); setting it again in that change is switching it back on, so it starts a round, even when the field that cleared it is the legal name (a legal name change alone is saved in place, the mark cleared). The dialog switches the mark off when one of those fields changes and says why; a person who checked again switches it back on, and the warning that the change restarts approval shows. The dialog says before saving when the change will restart approval.
+**Description:** Changes any field of the supplier's shape but its code and status. Which changes start a new round (BR-SUP-001): a change of `nit`, `bankName`, `bankAccountType`, `bankAccountNumber`, `beneficiary`, `paymentMethod`, `creditLimit`, `creditDays`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly`, `vatRegime`, `payablesAccountId` or `vatCreditAccountId` (the last six added by the user on 2026-11-23, security review of 6c-1, M2), or `bankVerified` or `fiscalVerified` switched on, from `false` to `true` (added by the user on 2026-11-24, security review of 6c-2, M1: a mark is what lets a supplier be validated and paid electronically, so setting one is checked by a second person; switching one off is saved in place), from any status but INACTIVO and BLOQUEADO (where it is refused until the supplier is reactivated, E6), and any change of a RECHAZADO supplier. A new round sends the supplier to PENDIENTE_VALIDACION (an ACTIVO one stops being usable until it is approved again) with the editor as submitter; an open round is closed as `SUPERSEDED`. Any other change is saved in place; during an open round it is recorded as the editor's `EDIT` step, so the editor cannot validate or approve that round (BR-APR-002). A change of the bank details or the payment method clears `bankVerified`, a change of the NIT, `legalName`, `isrRegime`, `isrWithholdingMode`, `isrPaidDirectly` or `vatRegime` clears `fiscalVerified` (the tax fields and the legal name since 2026-11-24), unless the same change sets the mark (BR-SUP-009); setting it again in that change is switching it back on, so it starts a round, even when the field that cleared it is the legal name (a legal name change alone is saved in place, the mark cleared). The dialog switches the mark off when one of those fields changes and says why; a person who checked again switches it back on, and the warning that the change restarts approval shows. The dialog says before saving when the change will restart approval. **Slice T-SUP** (designed 2026-12-08): `origin` is fixed (E3, `UNKNOWN_FIELD`, as `code` and `status`); a change of `country` or `foreignTaxId` is sensitive and clears "perfil fiscal verificado", as a NIT change does (BR-SUP-001 and BR-SUP-009, widened by the user 2026-12-08); the checks of UC-SUP-003 E2 to E4 on the country, the identifiers, `NO_APLICA` and the payables account are made against the stored origin on the locked row; `isrRegime` and `vatRegime` cannot be `null`.
 
 | Field | Value |
 |---|---|
@@ -466,7 +523,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Postconditions (Success):** The supplier changed, `version` one higher; when a round starts, status PENDIENTE_VALIDACION and a new `OPEN` round with the editor's `SUBMIT`; an `audit_event` `supplier.update` with the code and the changed fields before and after, and `restartsApproval` true or false.
 
-**Rules:** BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-APR-002, BR-APR-005
+**Rules:** BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-SUP-022, BR-APR-002, BR-APR-005
 
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628 (every save restarts, BR-SUP-004 superseded). Deliberate differences: rows of "Prototype parity".
 
@@ -501,7 +558,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-SUP-003 E2 to E4; `code` and `status` give `UNKNOWN_FIELD`; `legalName` and `nit` cannot be `null` (`REQUIRED`); the other texts and references accept `null` |
+| 1 | System | As UC-SUP-003 E2 to E4; `code` and `status` give `UNKNOWN_FIELD`; `legalName` and `nit` cannot be `null` (`REQUIRED`); the other texts and references accept `null`. Since slice T-SUP: `origin` gives `UNKNOWN_FIELD`; `isrRegime` and `vatRegime` cannot be `null`; for an EXTERIOR supplier `foreignTaxId` and `country` cannot be `null` and `nit` must stay `null`, for a LOCAL one `nit` cannot be `null` and `foreignTaxId` must stay `null` (BR-SUP-022) |
 
 **E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
 
@@ -850,7 +907,7 @@ none.
 
 **Goal:** The logistics manager stops a supplier from being used: for no further purchases (INACTIVO) or because of a concern (BLOQUEADO).
 
-**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. A supplier with an outstanding payables balance cannot be stopped (BR-SUP-002): built with increment 6c-1 (E5), when supplier invoices exist (UC-PAY-003). `partners` cannot read the payables (they are `purchasing`'s, a module above it), so it declares `partners.api.SupplierHolds` and `purchasing` implements it from its stored `supplier_balance`, the pattern of `ledger.api.AccountHolds` (BR-TRE-007). The stop locks the supplier's row, as an invoice does (UC-PAY-003), so the two never cross.
+**Description:** Moves an ACTIVO supplier to INACTIVO or BLOQUEADO with a required reason; the supplier keeps its data and history. A supplier with an outstanding payables balance cannot be stopped (BR-SUP-002): built with increment 6c-1 (E5), when supplier invoices exist (UC-PAY-003). `partners` cannot read the payables (they are `purchasing`'s, a module above it), so it declares `partners.api.SupplierHolds` and `purchasing` implements it from its stored `supplier_balance`, the pattern of `ledger.api.AccountHolds` (BR-TRE-007). The stop locks the supplier's row, as an invoice does (UC-PAY-003), so the two never cross. **Slice T-SUP** (designed 2026-12-08, the user's answer 2.9 a): a supplier with open orders cannot be stopped either (E6), asked through `SupplierHolds.openOrders` after the balance; open imports join with slice 16.
 
 | Field | Value |
 |---|---|
@@ -871,7 +928,7 @@ none.
 |---|---|---|
 | 1 | User | "Inactivar o bloquear" opens a dialog: "Inactivo · no permite nuevas compras" or "Bloqueado · revisión o riesgo", and "Motivo" (required); confirms with "Inactivar" or "Bloquear" |
 | 2 | Web | Sends `POST /api/v1/suppliers/{id}/deactivate` with `{ "status": "INACTIVO" or "BLOQUEADO", "reason": "…" }` and `If-Match` |
-| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO; asks `SupplierHolds` for its payables balance (E5, increment 6c-1) |
+| 3 | System | Validates the body; locks the supplier where the id and the version match; checks it is ACTIVO; asks `SupplierHolds` for its payables balance (E5, increment 6c-1), then for its open orders (E6, slice T-SUP) |
 | 4 | System | In one transaction: sets the status and the stop fields, inserts the `audit_event` |
 | 5 | System | Answers `200` with the supplier and the new `ETag` |
 | 6 | Web | Shows "Se inactivó el proveedor." or "Se bloqueó el proveedor." |
@@ -911,6 +968,15 @@ none.
 
 Its test case is TC-PAY-003-25, written under UC-PAY-003: the test lives in `purchasing`, which implements `SupplierHolds` (a `partners` test cannot reach a module above it).
 
+**E6: Open orders** (at Step 3) `SUP_HAS_OPEN_ORDERS` (BR-SUP-002), slice T-SUP
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier's balance is 0 but `purchasing` holds open orders of it, read while the supplier's row is locked (`SupplierHolds.openOrders`): orders in BORRADOR, PENDIENTE_REVISION or PENDIENTE_AUTORIZACION, orders APROBADA with a pending amount above 0, orders with a pending revision, and invoices of its orders waiting for the authorisation of their differences (BR-PAY-021). Answers `409` with `params.orders` (how many orders) and `params.waitingInvoices` (how many invoices); nothing changes, no `audit_event`. INACTIVO and BLOQUEADO alike |
+| 2 | Web | "No se puede detener el proveedor: tiene {orders} órdenes de compra abiertas y {waitingInvoices} facturas por autorizar." (each part only when above 0) |
+
+Its test lives in `purchasing` too (TC-SUP-008-05, written with stage 2 of slice T-SUP).
+
 #### Alternative Flows
 
 none.
@@ -929,7 +995,7 @@ none.
 
 **Sample Response** `200`, `ETag: "4"`: the supplier with `status` `BLOQUEADO`, `stopReason` the reason, `stoppedBy` the caller.
 
-**Error codes:** `VALIDATION_FAILED` (400), `SUP_STATUS_INVALID` (409), `SUP_HAS_BALANCE` (409, increment 6c-1), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `SUP_STATUS_INVALID` (409), `SUP_HAS_BALANCE` (409, increment 6c-1), `SUP_HAS_OPEN_ORDERS` (409, slice T-SUP), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1016,6 +1082,911 @@ none.
 | TC-SUP-009-04 | Wrong status | A supplier under review; a rejected one; an active one | Reactivate each | `409 SUP_STATUS_INVALID` each | | api |
 | TC-SUP-009-05 | Stale version, no permission, not found | An inactive supplier | `If-Match: "0"`; as the assistant; another tenant's id | `412`; `403` with `supplier.block`; `404` | | api |
 
+### UC-SUP-020: List a supplier's documents
+
+**Goal:** The user sees the files kept on a supplier's page and opens one.
+
+**Description:** Slice T-SUP (designed 2026-12-08, the user's approved list; V231's tab "Documentos", `#bp137`). The tab "Documentos" of the supplier's page lists every document of the supplier, the removed ones included (marked "Retirado", with who removed it, when and why, and no link), newest first. Each live document carries a presigned download link of 15 minutes (ADR-0019); a PDF's link downloads the file instead of opening it in the app's origin (ADR-0019 as amended 2026-12-08), an image's opens it. A document neither sets nor clears the supplier's marks (BR-SUP-020).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | The tab "Documentos" on a supplier's page |
+
+**Preconditions:** Permission `supplier.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `docsPanel` L27137, `loadDocs` L27138, `openDoc` L27140. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none (at most 30 live documents and the removed ones of one supplier, read through `supplier_document_supplier_idx`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the tab "Documentos" |
+| 2 | Web | Sends `GET /api/v1/suppliers/{id}/documents` |
+| 3 | System | Checks `supplier.read`; finds the supplier; reads its documents in the sort asked; signs a link for each live one (`FileStorage.downloadLinks`, one statement) |
+| 4 | System | Answers `200` with `items` |
+| 5 | Web | Shows Nombre, Tipo, Tamaño, Fecha, Adjuntado por, Estado and "Abrir"; a removed one shows "Retirado" with its reason |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant, or is not a UUID: `404` |
+
+**E3: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter: `400 QUERY_PARAM_INVALID`; a sort outside the whitelist: `400 SORT_FIELD_INVALID` |
+
+#### Alternative Flows
+
+**A1: No documents** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Este proveedor aún no tiene documentos." and, for `supplier.update`, "Agregar documento" |
+
+#### API Endpoint
+
+`GET /api/v1/suppliers/{id}/documents`: synchronous, **not paged** (at most 30 live documents and the removed ones of one supplier). Default sort `-createdAt` (then `id`); sortable `createdAt`, `name`. No filters.
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "…", "name": "RTU actualizado", "contentType": "application/pdf", "size": 182344, "status": "VIGENTE",
+    "download": { "url": "https://…", "expiresAt": "2026-12-08T16:15:00Z" }, "createdAt": "…", "createdBy": { "id": "…", "name": "Ana Pérez" },
+    "removedAt": null, "removedBy": null, "removedReason": null, "version": 1 } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-020-01 | The list and its links | A supplier with a PDF, a PNG and a removed JPEG, two attached at the same instant | `GET …/documents` | `200` | Newest first, a tie by id; the live ones carry `download`, the PDF's link signs `response-content-disposition=attachment`, the PNG's does not; the removed one has `status` `RETIRADO`, its reason and who, and `download` null | api |
+| TC-SUP-020-02 | Sort, permission, not found, tenant isolation | A supplier of tenant A | `sort=name`; `sort=size`; a user without `supplier.read`; a user of B; `abc` | `200` by name; `400 SORT_FIELD_INVALID`; `403`; `404` twice | | api |
+
+### UC-SUP-021: Ask to upload a supplier's document
+
+**Goal:** The purchasing assistant gets the link to send a file to the file store.
+
+**Description:** The first of the two calls of an upload (`API_CONVENTIONS.md`, section 10; ADR-0019). The web declares the file's type and size; the server checks them against BR-SUP-020 and answers one `uploadId` with a presigned `PUT`, valid 15 minutes. Nothing on the supplier changes. Slice T-SUP.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | "Agregar documento" on the tab "Documentos", a name typed and a file chosen |
+
+**Preconditions:** Permission `supplier.update`.
+
+**Postconditions (Success):** One `stored_file` row `PENDING` of the purpose `supplier-document`, owned by the supplier, asked by this person. No audit event (the confirm is audited).
+
+**Rules:** BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `upload` L27139. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Agregar documento": types "Nombre del documento" and picks the file |
+| 2 | Web | Refuses a type other than PDF, JPEG, PNG or WebP, or a file over 10 MB, before sending (the API checks again); sends `POST /api/v1/suppliers/{id}/documents/uploads` with `{ "file": { "contentType", "size" } }` |
+| 3 | System | Checks `supplier.update`; finds the supplier; checks the declared type and size (BR-SUP-020) |
+| 4 | System | Through `FileStorage.prepare`: one row `PENDING` and a `PUT` signed for `t/<tenant>/supplier-document/<supplier id>/<file id>` |
+| 5 | System | Answers `201` with `uploadId`, `expiresAt` and `file` (`url`, `headers`) |
+| 6 | Web | Sends the file with a `PUT` to `url`, then attaches it (UC-SUP-022) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.update` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` |
+
+**E3: A type or a size not allowed** (at Step 3) `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A type other than `application/pdf`, `image/jpeg`, `image/png`, `image/webp`: `422 FILE_TYPE_NOT_ALLOWED` with `params.part` `file` and `params.allowed`; over 10 000 000 bytes: `422 FILE_TOO_LARGE` with `params.max` |
+| 2 | Web | "Seleccione un PDF o una imagen (JPG, PNG o WebP) de hasta 10 MB." |
+
+**E4: The body** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `file` missing (`REQUIRED`), a size below 1 (`OUT_OF_RANGE`), an unknown field (`UNKNOWN_FIELD`): `400` |
+
+#### Alternative Flows
+
+**A1: A supplier in any status** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Allowed: a document is kept whatever the supplier's status, a pending or a stopped one included (BR-SUP-020) |
+
+#### API Endpoint
+
+`POST /api/v1/suppliers/{id}/documents/uploads`: synchronous. No `If-Match` (nothing on the supplier changes) and no `Idempotency-Key` (asking again makes another upload, which the clean-up removes if it is never attached).
+
+**Sample Request**
+
+```json
+{ "file": { "contentType": "application/pdf", "size": 182344 } }
+```
+
+**Sample Response** `201`: `{ "uploadId": "…", "expiresAt": "…", "file": { "url": "https://…", "headers": { "Content-Type": "application/pdf" } } }`
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-021-01 | The link | A supplier | A PDF declared | `201` | One row `PENDING` of the purpose `supplier-document`, the key under `t/<tenant>/supplier-document/<supplier>/`; no audit event | api |
+| TC-SUP-021-02 | Types, sizes, body, permission, isolation | A supplier of tenant A | `text/html`; 10 000 001 bytes; no `file`; a user without `supplier.update`; a user of B | `422 FILE_TYPE_NOT_ALLOWED`; `422 FILE_TOO_LARGE`; `400 VALIDATION_FAILED`; `403`; `404` | No row written | api |
+
+### UC-SUP-022: Attach a supplier's document
+
+**Goal:** The file just sent becomes one of the supplier's documents, with its name.
+
+**Description:** The second call of an upload (ADR-0019). The server reads the file back from the store, its size and its first bytes, and checks them against what was declared and BR-SUP-020 (a PDF begins `%PDF-`, ADR-0019 as amended 2026-12-08); then, under the supplier's lock, it checks that the supplier keeps at most 30 live documents and records the document. The supplier's `version` goes up, so a screen showing the documents learns of the change. Slice T-SUP.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | The browser has sent the file (UC-SUP-021, step 6) |
+
+**Preconditions:** Permission `supplier.update`; an `uploadId` from UC-SUP-021 for this supplier, asked by this person and not expired.
+
+**Postconditions (Success):** A `supplier_document` row `VIGENTE` naming the file; the file `ATTACHED`; the supplier's `version` + 1; an `audit_event` `supplier_document.attach` with the supplier's code, the document's name, type and size.
+
+**Rules:** BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `upload` L27139, its log `PROVEEDOR_DOCUMENTO_ADJUNTADO`. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** the live documents are counted under the supplier's lock (`supplier_document_live_idx`, at most 30 rows): no counter.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/suppliers/{id}/documents` with `{ "uploadId", "name" }` and the supplier's `If-Match` |
+| 2 | System | Checks `supplier.update`; validates the body; locks the supplier `FOR NO KEY UPDATE` and checks the version |
+| 3 | System | Counts the supplier's live documents: fewer than 30 (E4) |
+| 4 | System | Through `FileStorage.attach`: locks the upload's row and checks it (this tenant's, this supplier's, the purpose, the asker, `PENDING`, not expired), reads the object back (size, first bytes) and marks it `ATTACHED` |
+| 5 | System | Inserts the document, bumps the supplier's version, writes the audit event |
+| 6 | System | Answers `201` with `{ "supplier": { "id", "version" }, "document": … }` and the supplier's `ETag` |
+| 7 | Web | Adds the row; "Documento guardado." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.update` |
+
+**E2: Invalid body, stale or missing version, not found** (at Step 2) [api] `VALIDATION_FAILED`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `name` missing or blank (`REQUIRED`), over 100 (`TOO_LONG`), with a control character (`INVALID_FORMAT`); `uploadId` missing or not a UUID: `400`. `412` with `params.current`; `428`; `404` |
+
+**E3: The upload cannot be attached** (at Step 4) `FILE_UPLOAD_NOT_FOUND`, `FILE_NOT_UPLOADED`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not this supplier's, another purpose's, another person's, expired or already attached: `422 FILE_UPLOAD_NOT_FOUND`; the object is missing: `422 FILE_NOT_UPLOADED`; larger than declared: `422 FILE_TOO_LARGE`; its first bytes are not the declared type's signature: `422 FILE_TYPE_NOT_ALLOWED`. The object is deleted at once; nothing on the supplier changes |
+| 2 | Web | Says it under the file and offers to pick it again |
+
+**E4: Thirty live documents** (at Step 3) `SUP_DOCUMENT_LIMIT` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The supplier already keeps 30 live documents: `422 SUP_DOCUMENT_LIMIT` with `params.max` 30; the upload stays `PENDING` for the clean-up |
+| 2 | Web | "El proveedor ya tiene 30 documentos vigentes. Retire uno antes de agregar otro." |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/suppliers/{id}/documents`: synchronous. **`If-Match` required** (the supplier's version). No `Idempotency-Key`: a replay finds the upload attached and answers `FILE_UPLOAD_NOT_FOUND`, with no second document.
+
+**Sample Request** `If-Match: "4"`: `{ "uploadId": "…", "name": "RTU actualizado" }`
+
+**Sample Response** `201`, `ETag: "5"`: `{ "supplier": { "id": "…", "version": 5 }, "document": { … UC-SUP-020's item … } }`
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TOO_LARGE` (422), `FILE_TYPE_NOT_ALLOWED` (422), `SUP_DOCUMENT_LIMIT` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-022-01 | A PDF attached | A supplier; a PDF sent through UC-SUP-021 | `{ uploadId, name }` with the supplier's version | `201` | The document `VIGENTE` with the name, type and size; the file `ATTACHED`; the supplier's version + 1; one `audit_event` `supplier_document.attach` with the code, name, type and size; the supplier's status and marks unchanged | api |
+| TC-SUP-022-02 | The bytes are checked | Uploads whose object is missing, an HTML file declared PDF, a PDF declared PNG | Attach each | `422 FILE_NOT_UPLOADED`; `422 FILE_TYPE_NOT_ALLOWED` twice | No document; the objects deleted | api |
+| TC-SUP-022-03 | The limit of 30 | A supplier with 30 live documents and one removed | Attach a 31st | `422 SUP_DOCUMENT_LIMIT` `max` 30 | After a removal, the 31st is attached | api |
+| TC-SUP-022-04 | Another supplier's or person's upload, a replay, stale version | An upload for supplier A asked by user U | Attach it to supplier B; as user V; twice; with `If-Match: "0"` | `422 FILE_UPLOAD_NOT_FOUND` three times; `412` | | api |
+
+### UC-SUP-023: Remove a supplier's document
+
+**Goal:** A document attached by mistake, or no longer valid, leaves the supplier's live documents; the record of it stays.
+
+**Description:** Removing a document is a stated exception to "one code per action": it needs both `supplier.update` and `supplier.block` (as V231, and as `purchase_order.approve_unlimited` adds to `purchase_order.approve`), so the person who attaches documents cannot remove one alone. The row stays with who, when and why; its file is released (ADR-0019 "Release") and its `file_id` cleared, so the nightly clean-up deletes the object. Slice T-SUP.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Retirar" on a live document of the tab "Documentos" |
+
+**Preconditions:** Permissions `supplier.update` and `supplier.block`; the document is `VIGENTE`.
+
+**Postconditions (Success):** The document `RETIRADO` with `removedAt`, `removedBy`, `removedReason`, no file; the file `RELEASED`; the supplier's `version` + 1; an `audit_event` `supplier_document.remove` (WARNING) with the supplier's code, the document's name and the reason.
+
+**Rules:** BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `removeDoc` L27141, its log `PROVEEDOR_DOCUMENTO_ELIMINADO`. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Retirar" on a document: a dialog with "Motivo" (required); confirms "Retirar documento" |
+| 2 | Web | Sends `POST /api/v1/suppliers/{id}/documents/{docId}/remove` with `{ "reason" }` and the supplier's `If-Match` |
+| 3 | System | Checks `supplier.update` (the annotation) and `supplier.block` (the service); validates the body; locks the supplier `FOR NO KEY UPDATE` and checks its version; locks the document |
+| 4 | System | Checks it is `VIGENTE` (E3); releases its file; sets it `RETIRADO`; bumps the supplier's version; writes the audit event |
+| 5 | System | Answers `200` with `{ "supplier": { "id", "version" }, "document": … }` and the supplier's `ETag` |
+| 6 | Web | Shows the row "Retirado"; "Documento retirado." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `supplier.update`: `403` with `params.permission` `supplier.update`; with it but without `supplier.block`: `403` with `params.permission` `supplier.block`. Nothing is locked |
+| 2 | Web | "Retirar" shows only to who holds both |
+
+**E2: Invalid body, stale or missing version, not found** (at Step 3) [api] `VALIDATION_FAILED`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` missing or blank: `REQUIRED`; over 500: `TOO_LONG`. `412`; `428`; the supplier or the document not found, or the document another supplier's: `404` |
+
+**E3: Already removed** (at Step 4) `SUP_DOCUMENT_STATUS_INVALID` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` `RETIRADO`; nothing changes |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/suppliers/{id}/documents/{docId}/remove`: synchronous. **`If-Match` required** (the supplier's version). Body `{ "reason": "…" }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_DOCUMENT_STATUS_INVALID` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-023-01 | Removed | A live document | `{ reason }` by a holder of both codes | `200` | `RETIRADO`, who, when, why, `file_id` null; the file `RELEASED`; the supplier's version + 1; one `audit_event` `supplier_document.remove` WARNING with the code, name and reason | api |
+| TC-SUP-023-02 | Both permissions | A live document | As a holder of `supplier.update` only; of `supplier.block` only | `403` `supplier.block`; `403` `supplier.update` | Nothing changes | api |
+| TC-SUP-023-03 | Twice, stale, another supplier's, isolation | A removed document; a document of supplier B | Remove it again; `If-Match: "0"`; through supplier A's path; as a user of another tenant | `409 SUP_DOCUMENT_STATUS_INVALID`; `412`; `404`; `404` | | api |
+| TC-SUP-023-04 | The database keeps the record | As the owner role | Delete a document; clear a removed one's `removed_at`; change a live one's name; remove one without a reason | Refused each | BR-SUP-020 holds without the application | api |
+
+### UC-SUP-024: List authorised third parties
+
+**Goal:** The user finds the third parties authorised to collect suppliers' cheques, or those waiting for approval.
+
+**Description:** Slice T-SUP (designed 2026-12-08; V231's master `#te141`). **A real case is still to be confirmed with the client** (N-8): without one this use case and UC-SUP-025..031 are dropped with slice 14b's payment side. The page "Terceros autorizados" (menu "Cuentas por pagar" once T-UI's group exists, until then "Socios de negocio") lists them with a search, a status filter and a supplier filter; the tray "Por aprobar" is the list with `status=PENDIENTE_APROBACION`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | The page "Terceros autorizados", or the supplier page's link to its third parties |
+
+**Preconditions:** Permission `supplier.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-SUP-021, BR-APR-005
+
+**Prototype:** V231 `render` L27176, `row` L27175. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** `total` is a COUNT under the filters (justified: a company's third parties are tens; `db/CLAUDE.md`, "Counters", rule 5).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/third-parties` with its filters |
+| 2 | System | Checks `supplier.read`; reads the page and the total |
+| 3 | System | Answers `200` with `items`, `page` |
+| 4 | Web | Shows Número, Nombre, DPI, Proveedor, Estado, Solicitado por; a row opens its page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.read` |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` with the code |
+
+#### Alternative Flows
+
+**A1: Search, status, supplier** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `q` matches the number, the name (accents and case ignored) or the DPI; `status` is repeatable; `supplierId` keeps one supplier's |
+
+#### API Endpoint
+
+`GET /api/v1/third-parties`: synchronous, offset paging (`page`, `size` up to 200). Filters `q` (up to 50), `status` (repeatable), `supplierId`. Default sort `-number` (then `id`); sortable `number`, `name`. Answers the third party's shape (UC-SUP-025) without `proof.download` and `rounds`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-024-01 | The list and its filters | Three parties of two suppliers, one pending | No filter; `status=PENDIENTE_APROBACION`; `supplierId`; `q` a DPI and a name without accents | `200` each | Newest number first; each filter keeps its rows; `total` matches | api |
+| TC-SUP-024-02 | Sort, parameters, permission, isolation | Parties of tenant A | `sort=name`; `sort=dpi`; `foo=1`; a user without `supplier.read`; a user of B | `200` by name, a tie by id; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; `403`; `200` with no rows | | api |
+
+### UC-SUP-025: See an authorised third party
+
+**Goal:** The user reads a third party with its proof and its approval.
+
+**Description:** The third party's page: its data, the responsible supplier, the proof with a 15-minute link (a PDF downloads, an image opens; ADR-0019 as amended), the round with who requested and who approved or rejected it and why, and the inactivation with its reason. Actions by status and permission: "Adjuntar prueba" (its requester, while pending), "Aprobar" and "Rechazar" (another person with `supplier.approve`), "Inactivar" (`supplier.block`, an ACTIVO one). Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | A row of "Terceros autorizados" |
+
+**Preconditions:** Permission `supplier.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-SUP-021, BR-APR-005
+
+**Prototype:** V231 `row` L27175, `displayProof` L27173. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/third-parties/{id}` |
+| 2 | System | Checks `supplier.read`; reads the party, its supplier, its proof's link and its rounds |
+| 3 | System | Answers `200` with the party and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.read` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/third-parties/{id}`: synchronous. **The third party's shape:** `id`, `number` (`TE-YYYY-NNNNNN`), `status` (`PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`), `supplier` (`{ id, code, legalName, status }`), `name`, `dpi`, `phone`, `email`, `proof` (`{ contentType, size, download: { url, expiresAt } }` or `null`), `round` (`{ number, status, submittedBy }`), `rounds` (UC-SUP-025 only: the steps with who and when), `rejectReason`, `deactivateReason`, `deactivatedAt`, `deactivatedBy`, and the standard columns.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-025-01 | The page | An approved party with a PDF proof | `GET` | `200`, `ETag` | The proof's link signs the attachment disposition; the round `APPROVED` with its steps and actors' names | api |
+| TC-SUP-025-02 | Permission, not found, isolation | A party of tenant A | A user without `supplier.read`; a user of B; `abc` | `403`; `404`; `404` | | api |
+
+### UC-SUP-026: Request an authorised third party
+
+**Goal:** The purchasing assistant records a person a supplier authorises to collect its cheques, and sends it for approval.
+
+**Description:** Creates the third party `PENDIENTE_APROBACION` with the next `TE` number and opens its `THIRD_PARTY` round (one step, ADR-0017 amendment 7, Proposed), with the requester as submitter. The proof is attached next (UC-SUP-027, UC-SUP-028), before anyone may approve it. The supplier may be in any status but RECHAZADO (approval needs it ACTIVO). Its data never changes afterwards: a correction is a new request, and the wrong one is rejected (BR-SUP-021). Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | "Nuevo tercero" on "Terceros autorizados" |
+
+**Preconditions:** Permissions `supplier.read` and `supplier.create`.
+
+**Postconditions (Success):** A party `PENDIENTE_APROBACION` with its number; its round 1 `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `third_party.request` with the number, the supplier's code, the name and the DPI's last four digits.
+
+**Rules:** BR-SUP-021, BR-NUM-002, BR-APR-001, BR-APR-005
+
+**Prototype:** V231 `form` L27177, `create` L27178, its log `TERCERO_ALTA_SOLICITADA`. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills "Nombre completo", "DPI", "Teléfono", "Correo", "Proveedor responsable" and the proof's file; "Enviar a aprobación" |
+| 2 | Web | Sends `POST /api/v1/third-parties` with an `Idempotency-Key`, then uploads and attaches the proof (UC-SUP-027, UC-SUP-028) |
+| 3 | System | Validates the body; locks the supplier `FOR SHARE` (it exists, not RECHAZADO); checks the DPI is not taken by a party that is not RECHAZADO |
+| 4 | System | Takes the next `TE` number for today's year in Guatemala; opens the round (`Approvals.submit`); inserts the party; writes the audit event |
+| 5 | System | Answers `201` with the party, `Location` and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier.create` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED` (`supplierId`, `name`, `dpi`); `INVALID_FORMAT` (`dpi` not 13 digits once spaces and dashes are removed, `email`, `supplierId`); `TOO_LONG`; `UNKNOWN_FIELD`; the supplier not found: `REFERENCE_NOT_FOUND` on `supplierId`; RECHAZADO: `REFERENCE_NOT_ALLOWED` |
+
+**E3: DPI already registered** (at Step 3) `SUP_THIRD_PARTY_DPI_DUPLICATE` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A party of the company that is not RECHAZADO has the DPI: `409` with `params.number` (the other party's number). Two requests at once: the partial unique index refuses the second the same way. No number is taken |
+| 2 | Web | "Ya existe un tercero con ese DPI ({number}). Revise el maestro antes de solicitar otro." |
+
+**E4: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-003 E5 |
+
+#### Alternative Flows
+
+**A1: The proof fails to upload** (after Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The party stays pending without a proof; its page offers "Adjuntar prueba" to its requester; nobody can approve it until then (UC-SUP-029 E4) |
+
+#### API Endpoint
+
+`POST /api/v1/third-parties`: synchronous. **`Idempotency-Key` required** (a number is taken). Body `{ "supplierId", "name", "dpi", "phone"?, "email"? }`; `dpi` stored as its 13 digits, `phone` up to 30, `email` up to 254.
+
+**Sample Response** `201`, `Location: /api/v1/third-parties/{id}`, `ETag: "1"`: the party `TE-2026-000001`, `PENDIENTE_APROBACION`, `proof` null.
+
+**Error codes:** `VALIDATION_FAILED` (400), `SUP_THIRD_PARTY_DPI_DUPLICATE` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-026-01 | Requested | An active supplier | Name, DPI `2345 67890 1234`, phone | `201`, `ETag: "1"` | `TE-<year>-000001`, `PENDIENTE_APROBACION`, DPI `2345678901234`; round 1 `OPEN` `THIRD_PARTY` with one `SUBMIT`, `step_count` 1; one `audit_event` `third_party.request` with the DPI's last four digits only | api |
+| TC-SUP-026-02 | Invalid body and supplier | A rejected supplier | No name; DPI of 12 digits; the rejected supplier; an unknown id | `400` with `REQUIRED`, `INVALID_FORMAT`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND` | No number taken | api |
+| TC-SUP-026-03 | The DPI is unique among parties not rejected | A pending party with a DPI; a rejected one with another | The first DPI; the rejected one's DPI | `409 SUP_THIRD_PARTY_DPI_DUPLICATE` with `number`; `201` | | api |
+| TC-SUP-026-04 | Replay, permission | none | The same key twice; a user with `supplier.read` only | One party; `403` `supplier.create` | | api |
+
+### UC-SUP-027: Ask to upload a third party's proof
+
+**Goal:** The requester gets the link to send the proof.
+
+**Description:** As UC-SUP-021, for the part `proof` of the purpose `third-party-proof`, under BR-SUP-020's policy (BR-SUP-021). Only the party's requester may, and only while it is `PENDIENTE_APROBACION`. Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | Step 2 of UC-SUP-026, or "Adjuntar prueba" on a pending party's page |
+
+**Preconditions:** Permission `supplier.create`; the caller requested the party; the party is pending.
+
+**Postconditions (Success):** One `stored_file` row `PENDING` owned by the party. No audit event.
+
+**Rules:** BR-SUP-021, BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `readFile` L27172. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/third-parties/{id}/proof/uploads` with `{ "file": { "contentType", "size" } }` |
+| 2 | System | Checks `supplier.create`; finds the party; checks the caller is its requester and it is pending; checks the type and size |
+| 3 | System | Answers `201` with `uploadId`, `expiresAt`, `file` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.create` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` |
+
+**E3: Not pending, or not its requester** (at Step 2) `SUP_THIRD_PARTY_STATUS_INVALID` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status`; a caller other than the requester gets the same code with `params.requester` false |
+
+**E4: Type, size, body** (at Step 2) `FILE_TYPE_NOT_ALLOWED`, `FILE_TOO_LARGE`, `VALIDATION_FAILED` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-021 E3, E4 |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/third-parties/{id}/proof/uploads`: synchronous; no `If-Match`, no `Idempotency-Key` (as UC-SUP-021).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422), `SUP_THIRD_PARTY_STATUS_INVALID` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-027-01 | The link, and who may ask | A pending party requested by U | As U, a PNG; as V with `supplier.create`; as U once the party is approved | `201`; `409 SUP_THIRD_PARTY_STATUS_INVALID`; `409` | The row's purpose `third-party-proof` | api |
+
+### UC-SUP-028: Attach a third party's proof
+
+**Goal:** The proof just sent becomes the party's.
+
+**Description:** As UC-SUP-022: the file is read back and checked; a proof already attached is released and replaced. Only the requester, while pending; the party's `version` goes up. A proof is part of the request, so attaching one records no `EDIT` step: the requester is already barred from deciding (BR-APR-002). Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant |
+| Trigger | The browser has sent the proof (UC-SUP-027) |
+
+**Preconditions:** Permission `supplier.create`; the caller requested the party; the party is pending.
+
+**Postconditions (Success):** `proof_file_id` names the file, `ATTACHED`; a former proof `RELEASED`; `version` + 1; an `audit_event` `third_party.proof` with the number, the type and the size.
+
+**Rules:** BR-SUP-021, BR-SUP-020, BR-APR-005
+
+**Prototype:** V231 `create` L27178 (the proof read with the request). Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `PUT /api/v1/third-parties/{id}/proof` with `{ "uploadId" }` and `If-Match` |
+| 2 | System | Checks `supplier.create`; locks the party; checks the version, the requester and the status |
+| 3 | System | Through `FileStorage.attach`: checks and attaches the file; releases the former proof; writes it on the party; writes the audit event |
+| 4 | System | Answers `200` with the party and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.create` |
+
+**E2: Not found, stale or missing version, body** (at Step 2) [api] `RESOURCE_NOT_FOUND`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`; `412`; `428`; `uploadId` missing: `400` |
+
+**E3: Not pending, or not its requester** (at Step 2) `SUP_THIRD_PARTY_STATUS_INVALID` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-027 E3 |
+
+**E4: The upload cannot be attached** (at Step 3) `FILE_UPLOAD_NOT_FOUND`, `FILE_NOT_UPLOADED`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` (BR-SUP-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-022 E3 |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`PUT /api/v1/third-parties/{id}/proof`: synchronous. **`If-Match` required.** Body `{ "uploadId" }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_THIRD_PARTY_STATUS_INVALID` (409), `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TOO_LARGE` (422), `FILE_TYPE_NOT_ALLOWED` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-028-01 | Attached and replaced | A pending party with no proof | Attach a PDF; then attach a JPEG | `200` twice | The first file `RELEASED` after the second; `version` + 1 each time; two `audit_event` `third_party.proof`; no `EDIT` step | api |
+| TC-SUP-028-02 | Refused | An approved party; a pending one | Attach to the approved one; as another user; a PDF declared PNG; `If-Match: "0"` | `409`; `409`; `422 FILE_TYPE_NOT_ALLOWED`; `412` | | api |
+
+### UC-SUP-029: Approve an authorised third party
+
+**Goal:** A manager other than the requester confirms the third party, so a cheque may name it (slice 14b).
+
+**Description:** One step after the request (ADR-0017 amendment 7, Proposed): the approver checks the proof and the supplier. Approval needs the proof attached and the supplier ACTIVO, read `FOR SHARE` under the party's lock; the engine refuses the requester (BR-APR-002). Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Aprobar" on a pending party's page |
+
+**Preconditions:** Permission `supplier.approve`; the party is pending.
+
+**Postconditions (Success):** `ACTIVO`; the round `APPROVED` with the approver's `APPROVE` step; `version` + 1; an `audit_event` `third_party.approve`.
+
+**Rules:** BR-SUP-021, BR-APR-001, BR-APR-002, BR-APR-005
+
+**Prototype:** V231 `approveThird` L27179, its log `TERCERO_ALTA_AUTORIZADA`; the demo self-approval `DEMO145_…` is not ported. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the proof, then "Aprobar" and confirms |
+| 2 | Web | Sends `POST /api/v1/third-parties/{id}/approve` with `If-Match` |
+| 3 | System | Locks the party, then its round (the engine), then the supplier `FOR SHARE`; checks the version, the status, the proof and the supplier |
+| 4 | System | `Approvals.approve` (E3); sets `ACTIVO`; writes the audit event |
+| 5 | System | Answers `200` with the party and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.approve` |
+
+**E2: Not pending** (at Step 3) `SUP_THIRD_PARTY_STATUS_INVALID` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` |
+
+**E3: Its requester** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` from the engine; nothing changes |
+| 2 | Web | "Aprobar" is disabled for the requester: "Usted solicitó este tercero." |
+
+**E4: No proof** (at Step 3) `SUP_THIRD_PARTY_PROOF_MISSING` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422`; nothing changes |
+
+**E5: The supplier is not active** (at Step 3) `SUP_STATUS_INVALID` (BR-SUP-021, BR-SUP-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status`, the supplier's |
+
+**E6: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/third-parties/{id}/approve`: synchronous. **`If-Match` required.** No body.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_THIRD_PARTY_STATUS_INVALID` (409), `SUP_THIRD_PARTY_PROOF_MISSING` (422), `SUP_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-029-01 | Approved | A pending party with its proof, requested by U | Approve as V | `200` | `ACTIVO`; the round `APPROVED` with V's step; one `audit_event` `third_party.approve` | api |
+| TC-SUP-029-02 | The requester, even ADMIN | A party requested by an ADMIN | Approve as that ADMIN | `422 APR_SEGREGATION_OF_DUTIES` | Still pending | api |
+| TC-SUP-029-03 | No proof; supplier not active | A pending party without proof; one whose supplier was blocked | Approve each | `422 SUP_THIRD_PARTY_PROOF_MISSING`; `409 SUP_STATUS_INVALID` | | api |
+| TC-SUP-029-04 | Not pending, stale, permission, isolation | An approved party | Approve again; `If-Match: "0"`; without `supplier.approve`; as a user of another tenant | `409`; `412`; `403`; `404` | | api |
+| TC-SUP-029-05 | Concurrent block | A pending party with proof; its supplier ACTIVO | Approve while another transaction blocks the supplier | One waits for the other: either the block goes first and the approval answers `409 SUP_STATUS_INVALID`, or the approval goes first | The supplier is read `FOR SHARE` | api |
+| TC-SUP-029-06 | The database keeps the lifecycle | As the owner role | A party `ACTIVO` with its round `OPEN`; inserted `ACTIVO`; its name changed; a second pending party with a taken DPI; a `THIRD_PARTY` round with `step_count` 2 | Refused each | BR-SUP-021 and the subject's count hold without the application | api |
+
+### UC-SUP-030: Reject an authorised third party
+
+**Goal:** A manager other than the requester refuses the third party, with a reason.
+
+**Description:** The one step's other end: `RECHAZADO` with the reason, the round `REJECTED`. A rejected party frees its DPI for a new request (BR-SUP-021). Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Rechazar" on a pending party's page |
+
+**Preconditions:** Permission `supplier.approve`; the party is pending.
+
+**Postconditions (Success):** `RECHAZADO`, `rejectReason`; the round `REJECTED` with the step and the reason; `version` + 1; an `audit_event` `third_party.reject` (WARNING) with the reason.
+
+**Rules:** BR-SUP-021, BR-APR-002, BR-APR-005
+
+**Prototype:** V231 `rejectThird` L27180, its log `TERCERO_ALTA_RECHAZADA`. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/third-parties/{id}/reject` with `{ "reason" }` and `If-Match` |
+| 2 | System | Locks the party; checks version and status; `Approvals.reject` (E3); sets `RECHAZADO`; writes the audit event |
+| 3 | System | Answers `200` with the party |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.approve` |
+
+**E2: Invalid body, not pending** (at Step 2) `VALIDATION_FAILED`, `SUP_THIRD_PARTY_STATUS_INVALID` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` missing or over 500: `400`; not pending: `409` |
+
+**E3: Its requester** (at Step 2) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` |
+
+**E4: Stale or missing version, not found** (at Step 2) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/third-parties/{id}/reject`: synchronous. **`If-Match` required.** Body `{ "reason" }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_THIRD_PARTY_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-030-01 | Rejected, and the DPI freed | A pending party requested by U | Reject as V with a reason; then request another with the same DPI | `200`; `201` | `RECHAZADO` with the reason; the round `REJECTED`; `audit_event` `third_party.reject` WARNING | api |
+| TC-SUP-030-02 | Refused | A pending party requested by U | As U; without a reason; once rejected, again | `422 APR_SEGREGATION_OF_DUTIES`; `400`; `409` | | api |
+
+### UC-SUP-031: Inactivate an authorised third party
+
+**Goal:** A third party may no longer collect cheques for its supplier.
+
+**Description:** An `ACTIVO` party becomes `INACTIVO` for good, with a reason (BR-SUP-021): a party authorised again is a new request. Slice 14b refuses a cheque naming it from then on. Slice T-SUP; a real case to confirm with the client (UC-SUP-024).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager |
+| Trigger | "Inactivar" on an active party's page |
+
+**Preconditions:** Permission `supplier.block`; the party is `ACTIVO`.
+
+**Postconditions (Success):** `INACTIVO` with `deactivateReason`, `deactivatedAt`, `deactivatedBy`; `version` + 1; an `audit_event` `third_party.deactivate` (WARNING) with the reason.
+
+**Rules:** BR-SUP-021, BR-APR-005
+
+**Prototype:** V231 `disable` L27181, its log `TERCERO_INACTIVADO`. Deliberate differences: rows of "Prototype parity", V231.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/third-parties/{id}/deactivate` with `{ "reason" }` and `If-Match` |
+| 2 | System | Locks the party; checks version and status; sets `INACTIVO`; writes the audit event |
+| 3 | System | Answers `200` with the party |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.block` |
+
+**E2: Invalid body, not active** (at Step 2) `VALIDATION_FAILED`, `SUP_THIRD_PARTY_STATUS_INVALID` (BR-SUP-021)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `reason` missing or over 500: `400`; not `ACTIVO`: `409` with `params.status` |
+
+**E3: Stale or missing version, not found** (at Step 2) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/third-parties/{id}/deactivate`: synchronous. **`If-Match` required.** Body `{ "reason" }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_THIRD_PARTY_STATUS_INVALID` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-031-01 | Inactivated for good | An active party | Inactivate with a reason; then again; then approve | `200`; `409`; `409` | `INACTIVO` with who, when and why; `audit_event` `third_party.deactivate` WARNING | api |
+| TC-SUP-031-02 | Refused | A pending party; an active one | Inactivate the pending one; without `supplier.block`; `If-Match: "0"` | `409`; `403`; `412` | | api |
+
 ---
 
 ## Implementation Status
@@ -1049,27 +2020,54 @@ Note of increment 7b-1 (2026-11-24, the carry-over of 7a: "decide the suppliers'
 
 The two conflict, so a stop and an invoice of one supplier run one after the other. They stay as built: the rule written with the sales design ("Partners' rows are locked before anything that references them", `UseCase-SAL.md`, "Entities") already holds for suppliers. Every invoice and payment writer takes `Suppliers.lock` before it inserts a row with a foreign key to the supplier, and before the balance trigger creates its `supplier_balance` row (UC-PAY-003, UC-PAY-008 and UC-PAY-009, "Lock order"). No behaviour or test changes.
 
+Slice T-SUP (designed 2026-12-08, the user's approved list; stages: 1 the text, 2 the origin, the defaults, the role `SUPPLIERS_FOREIGN` and the open-orders hold, 3 the documents and UC-INT-008, 4 the web and the seeds, 5 the third parties, 6 the `THIRD_PARTY` subject's migration): the revisions of UC-SUP-001..004 and UC-SUP-008 are designed and get their test cases with the stage that builds them; UC-SUP-020..031 are designed. **UC-SUP-024..031 wait on the client's confirmation of a real case** (N-8); the payment side (a cheque naming a party, its fingerprint) is slice 14b's, on `partners.api.ThirdParties.lock`.
+
+| UC | Status |
+|---|---|
+| UC-SUP-020 | Designed (slice T-SUP) |
+| UC-SUP-021 | Designed (slice T-SUP) |
+| UC-SUP-022 | Designed (slice T-SUP) |
+| UC-SUP-023 | Designed (slice T-SUP) |
+| UC-SUP-024 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-025 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-026 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-027 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-028 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-029 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-030 | Designed (slice T-SUP); a real case to confirm with the client |
+| UC-SUP-031 | Designed (slice T-SUP); a real case to confirm with the client |
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-SUP-005..007 |
-| `AUTH_FORBIDDEN` | 403 | UC-SUP-001..009 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SUP-001..009 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SUP-003..009 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SUP-003 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SUP-003 |
-| `PAGE_SIZE_INVALID` | 400 | UC-SUP-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-SUP-001 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SUP-002..009 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003 |
-| `SORT_FIELD_INVALID` | 400 | UC-SUP-001 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-SUP-005..007, UC-SUP-029, UC-SUP-030 |
+| `AUTH_FORBIDDEN` | 403 | UC-SUP-001..009, UC-SUP-020..031 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SUP-001..009, UC-SUP-020..031 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SUP-003..009, UC-SUP-021..023, UC-SUP-026..031 |
+| `FILE_NOT_UPLOADED` | 422 | UC-SUP-022, UC-SUP-028 |
+| `FILE_TOO_LARGE` | 422 | UC-SUP-021, UC-SUP-022, UC-SUP-027, UC-SUP-028 |
+| `FILE_TYPE_NOT_ALLOWED` | 422 | UC-SUP-021, UC-SUP-022, UC-SUP-027, UC-SUP-028 |
+| `FILE_UPLOAD_NOT_FOUND` | 422 | UC-SUP-022, UC-SUP-028 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SUP-003, UC-SUP-026 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SUP-003, UC-SUP-026 |
+| `PAGE_SIZE_INVALID` | 400 | UC-SUP-001, UC-SUP-024 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SUP-001, UC-SUP-020, UC-SUP-024 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SUP-002..009, UC-SUP-020..023, UC-SUP-025, UC-SUP-027..031 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003, UC-SUP-026 |
+| `SORT_FIELD_INVALID` | 400 | UC-SUP-001, UC-SUP-020, UC-SUP-024 |
+| `SUP_DOCUMENT_LIMIT` | 422 | UC-SUP-022 |
+| `SUP_DOCUMENT_STATUS_INVALID` | 409 | UC-SUP-023 |
 | `SUP_HAS_BALANCE` | 409 | UC-SUP-008 |
+| `SUP_HAS_OPEN_ORDERS` | 409 | UC-SUP-008 |
 | `SUP_NOT_QUALIFIED` | 422 | UC-SUP-005, UC-SUP-006 |
-| `SUP_STATUS_INVALID` | 409 | UC-SUP-004..009 |
-| `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-008 |
-| `VERSION_CONFLICT` | 412 | UC-SUP-004..009 |
-| `VERSION_REQUIRED` | 428 | UC-SUP-004..009 |
+| `SUP_STATUS_INVALID` | 409 | UC-SUP-004..009, UC-SUP-029 |
+| `SUP_THIRD_PARTY_DPI_DUPLICATE` | 409 | UC-SUP-026 |
+| `SUP_THIRD_PARTY_PROOF_MISSING` | 422 | UC-SUP-029 |
+| `SUP_THIRD_PARTY_STATUS_INVALID` | 409 | UC-SUP-027..031 |
+| `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-008, UC-SUP-021..023, UC-SUP-026, UC-SUP-028, UC-SUP-030, UC-SUP-031 |
+| `VERSION_CONFLICT` | 412 | UC-SUP-004..009, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
+| `VERSION_REQUIRED` | 428 | UC-SUP-004..009, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
 
 Field error codes added for this module to the generic list: `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`.
 
@@ -1077,11 +2075,11 @@ Field error codes added for this module to the generic list: `REFERENCE_INACTIVE
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `supplier.read` | UC-SUP-001, UC-SUP-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
-| `supplier.create` | UC-SUP-003 | `ADMIN`, `COMPRAS_AUX` |
-| `supplier.update` | UC-SUP-004 | `ADMIN`, `COMPRAS_AUX` |
+| `supplier.read` | UC-SUP-001, UC-SUP-002, UC-SUP-020, UC-SUP-024, UC-SUP-025 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
+| `supplier.create` | UC-SUP-003, UC-SUP-026..028 | `ADMIN`, `COMPRAS_AUX` |
+| `supplier.update` | UC-SUP-004, UC-SUP-021, UC-SUP-022, UC-SUP-023 (with `supplier.block`) | `ADMIN`, `COMPRAS_AUX` |
 | `supplier.review` | UC-SUP-005, UC-SUP-007 (under review) | `ADMIN`, `COMPRAS_REV` |
-| `supplier.approve` | UC-SUP-006, UC-SUP-007 (awaiting approval) | `ADMIN`, `LOG_GER` |
-| `supplier.block` | UC-SUP-008, UC-SUP-009 | `ADMIN`, `LOG_GER` |
+| `supplier.approve` | UC-SUP-006, UC-SUP-007 (awaiting approval), UC-SUP-029, UC-SUP-030 | `ADMIN`, `LOG_GER` |
+| `supplier.block` | UC-SUP-008, UC-SUP-009, UC-SUP-023 (with `supplier.update`), UC-SUP-031 | `ADMIN`, `LOG_GER` |
 
-Audit actions written by this module: `supplier.create`, `supplier.update`, `supplier.validate`, `supplier.approve`, `supplier.reactivate` (INFO), `supplier.reject`, `supplier.deactivate` (WARNING), entity type `supplier`.
+Audit actions written by this module: `supplier.create`, `supplier.update`, `supplier.validate`, `supplier.approve`, `supplier.reactivate` (INFO), `supplier.reject`, `supplier.deactivate` (WARNING), entity type `supplier`. Since slice T-SUP: `supplier_document.attach` (INFO) and `supplier_document.remove` (WARNING), entity type `supplier_document`; `third_party.request`, `third_party.proof`, `third_party.approve` (INFO), `third_party.reject`, `third_party.deactivate` (WARNING), entity type `authorised_third_party`. UC-SUP-002's tab "DTE SAT recibidos" reads UC-INT-008 with `dte_import.read`.

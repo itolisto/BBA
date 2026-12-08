@@ -9,14 +9,32 @@ import org.springframework.stereotype.Component
 internal enum class SupErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-SUP-020: the supplier keeps the most live documents allowed; `params.max`. */
+    SUP_DOCUMENT_LIMIT(422),
+
+    /** BR-SUP-020: the document is already removed; `params.status`. */
+    SUP_DOCUMENT_STATUS_INVALID(409),
+
     /** BR-SUP-002: the supplier has a payables balance, so it is not deactivated or blocked; `params.balance` (cents). */
     SUP_HAS_BALANCE(409),
+
+    /** BR-SUP-002: the supplier has open orders or invoices of its orders waiting for authorisation; `params.orders`, `params.waitingInvoices`. */
+    SUP_HAS_OPEN_ORDERS(409),
 
     /** BR-SUP-006: the supplier lacks what validation needs; `params.missing` lists it. */
     SUP_NOT_QUALIFIED(422),
 
     /** BR-SUP-003: the action is not allowed in the supplier's status. */
     SUP_STATUS_INVALID(409),
+
+    /** BR-SUP-021: an authorised third party that is not rejected has the DPI; `params.number`. */
+    SUP_THIRD_PARTY_DPI_DUPLICATE(409),
+
+    /** BR-SUP-021: the authorised third party has no proof, so it is not approved. */
+    SUP_THIRD_PARTY_PROOF_MISSING(422),
+
+    /** BR-SUP-021: the action is not allowed in the third party's status, or not to this caller; `params.status` or `params.requester`. */
+    SUP_THIRD_PARTY_STATUS_INVALID(409),
     ;
 
     override val code: String get() = name

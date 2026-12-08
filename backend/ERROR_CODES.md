@@ -213,6 +213,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_DIFFERENCES_CHANGED` | 409 | The waiting invoice's differences with its purchase order are not those its round was opened on (the order or another invoice changed since), so the authorisation or rejection is refused; nothing is saved. The invoice is compared again instead (UC-PAY-014, user decision 2026-12-07) | none | BR-PAY-022 | UC-PAY-012, UC-PAY-013 |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | A live invoice of the company, of any supplier, already carries this DTE authorisation (since the 10b fix round, the user's decision 2026-11-28) | `invoice` (its number); absent when two records raced and the database's index `supplier_invoice_dte_authorization_uq` refused the second | BR-PAY-002 | UC-PAY-003 (E17); UC-INT-004 (E6), UC-INT-005 (E5, as `reason`) |
 | `PAY_DUPLICATE_INVOICE` | 409 | A live invoice of the supplier already has this DTE series and number (ignoring case) | `invoice` (its number) | BR-PAY-002 | UC-PAY-003 |
+| `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` | 422 | The supplier is `EXTERIOR`, whose invoices wait for slice 16 | none | BR-SUP-022 | UC-PAY-003 (E21), slice T-SUP |
 | `PAY_INVOICE_PAID` | 409 | A posted payment applies to the invoice (its balance is below its total), so it cannot be voided | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
 | `PAY_INVOICE_PAYMENT_PENDING` | 409 | A payment pending approval applies to the invoice, so it cannot be voided until the payment is rejected | `payment` (its number) | BR-PAY-011 | UC-PAY-004 (E12) |
 | `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided): its void, or its payment | `status`; for a payment also `invoice` (its number) | BR-PAY-011; BR-PAY-006 for a payment | UC-PAY-004, UC-PAY-008 |
@@ -315,13 +316,19 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 
 ### SUP
 
-The codes of UC-SUP-001..009.
+The codes of UC-SUP-001..009 and, since slice T-SUP, UC-SUP-020..031.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `SUP_DOCUMENT_LIMIT` | 422 | The supplier already keeps the most live documents allowed | `max` | BR-SUP-020 | UC-SUP-022 (E4), slice T-SUP |
+| `SUP_DOCUMENT_STATUS_INVALID` | 409 | The document is already removed | `status` | BR-SUP-020 | UC-SUP-023 (E3), slice T-SUP |
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
+| `SUP_HAS_OPEN_ORDERS` | 409 | The supplier has open purchase orders or invoices of its orders waiting for authorisation, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `orders`, `waitingInvoices` (counts) | BR-SUP-002 | UC-SUP-008 (E6), slice T-SUP |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |
-| `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009 |
+| `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009; UC-SUP-029 (E5: the third party's supplier is not `ACTIVO`) |
+| `SUP_THIRD_PARTY_DPI_DUPLICATE` | 409 | An authorised third party of the company that is not rejected has the DPI | `number` (the other party's) | BR-SUP-021 | UC-SUP-026 (E3), slice T-SUP |
+| `SUP_THIRD_PARTY_PROOF_MISSING` | 422 | The authorised third party has no proof attached, so it cannot be approved | none | BR-SUP-021 | UC-SUP-029 (E4), slice T-SUP |
+| `SUP_THIRD_PARTY_STATUS_INVALID` | 409 | The action is not allowed in the third party's status, or (its proof) only its requester may take it | `status`, or `requester` `false` | BR-SUP-021 | UC-SUP-027..031, slice T-SUP |
 
 ### TRE
 

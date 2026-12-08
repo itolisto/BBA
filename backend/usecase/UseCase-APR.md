@@ -69,7 +69,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 |---|---|---|
 | 1 | Auditor | Opens "Usuarios y perfiles", tab "Planes de autorización" (or the menu entry of the same name) |
 | 2 | Web | Sends `GET /api/v1/approval-plans` |
-| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `ledger` PERIOD_REOPEN (since slice 13a: one step by another holder of `period.reopen`, BR-PER-009), `partners` CUSTOMER and SUPPLIER, `purchasing` PAYMENT, PURCHASE_ORDER, PURCHASE_ORDER_REVISION and SUPPLIER_INVOICE (the last two since slice 12c) |
+| 3 | System | Collects every module's declaration; answers `200` with the plans by module, then subject type: `inventory` STOCK_TRANSFER, `ledger` PERIOD_REOPEN (since slice 13a: one step by another holder of `period.reopen`, BR-PER-009), `partners` CUSTOMER, SUPPLIER and THIRD_PARTY (one step, since slice T-SUP; ADR-0017 amendment 7, Proposed), `purchasing` PAYMENT, PURCHASE_ORDER, PURCHASE_ORDER_REVISION and SUPPLIER_INVOICE (the last two since slice 12c) |
 | 4 | Web | One card per plan: what it approves, who submits, and for each tier ("Hasta Q5,000.00", "De Q5,000.01 a Q25,000.00", "Más de Q25,000.00", or "Cualquier monto") its steps in order with their permissions' names |
 
 #### Error Flows

@@ -32,7 +32,15 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Proveedor | `supplier` | Statuses `PENDIENTE_VALIDACION` ("Pendiente de revisión"), `PENDIENTE_APROBACION`, `ACTIVO`, `RECHAZADO`, `INACTIVO`, `BLOQUEADO` (BR-SUP-003) |
 | Razón social / nombre comercial | `legalName` / `tradeName` | A supplier's names (UC-SUP), and since slice 23a the company's own, on its profile (UC-ORG-001) |
 | Productos o servicios que suministra | `products` | Free text, searched by the supplier list |
-| Régimen de ISR / régimen de IVA | `isrRegime` / `vatRegime` | A supplier's tax regimes (BR-SUP-008): ISR `UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `PEQUENO`, `EXENTO`, `NO_RESIDENTE`, `OTRO`; IVA `GENERAL_12`, `PEQUENO`, `EXENTO` |
+| Régimen de ISR / régimen de IVA | `isrRegime` / `vatRegime` | A supplier's tax regimes (BR-SUP-008): ISR `UTILIDADES`, `OPCIONAL_SIMPLIFICADO`, `PEQUENO`, `EXENTO`, `NO_RESIDENTE`, `OTRO`; IVA `GENERAL_12`, `PEQUENO`, `EXENTO`, and since slice T-SUP `NO_APLICA` "No aplica (exterior)", for a supplier `EXTERIOR` only. Chosen by the capturer, no default (2026-12-08) |
+| Origen del proveedor: local / del exterior | `origin`: `LOCAL` / `EXTERIOR` | Fixed when the supplier is created (BR-SUP-022, slice T-SUP, 2026-12-08). A local supplier is in Guatemala and has a NIT; one from abroad has a country other than GT and a foreign tax id. V231's codes `PL-`/`PE-` are not ported: both keep `PRV-YYYY-NNNNNN` |
+| País (del proveedor) | `country` | ISO 3166 alpha-2, upper case; `GT` for `LOCAL`, never `GT` for `EXTERIOR` (BR-SUP-022) |
+| Identificación tributaria extranjera | `foreignTaxId`; column `foreign_tax_id` | A supplier from abroad's tax id in its country (the counterpart of the NIT), unique per country among the company's suppliers; stored upper case, letters and digits only (spaces, dots, dashes and slashes removed), 1 to 30 characters (BR-SUP-007 as revised 2026-12-08) |
+| Proveedores del exterior (rol contable) | `SUPPLIERS_FOREIGN` | The system role naming the payables account of every supplier `EXTERIOR` (BR-COA-007, BR-SUP-010; provisional 211010105, the accountant to confirm) |
+| Documento del proveedor | `supplierDocument`; table `supplier_document` | A file kept on the supplier's page, tab "Documentos": PDF, JPEG, PNG or WebP up to 10 MB, with a free name; removed with a reason, never deleted (BR-SUP-020) |
+| Tercero autorizado | `authorisedThirdParty` (`thirdParty` in paths and the web); table `authorised_third_party` | A person a supplier authorises to collect its cheques (an agent, a relative); number `TE-YYYY-NNNNNN`; requested with a proof, approved by another person, never changed, inactivated with a reason (BR-SUP-021). Statuses `PENDIENTE_APROBACION` "Pendiente de aprobación", `ACTIVO`, `RECHAZADO`, `INACTIVO`. A real case is still to be confirmed with the client (N-8) |
+| Prueba de la autorización | `proof`; column `proof_file_id` | The scanned letter or power a third party's request carries (BR-SUP-021), under the documents' policy (BR-SUP-020) |
+| DTE SAT recibidos (pestaña del proveedor) | `receivedDtes` | The received DTEs of one NIT across the import batches, each with its analysis state and linked invoice (UC-INT-008); a tab of a local supplier's page |
 | Retención de ISR (modo) | `isrWithholdingMode` | `NO_APLICA` "No automática", `AUTO` "Automática según perfil", `MANUAL` "Revisión manual" |
 | Pago directo de ISR | `isrPaidDirectly` | The supplier pays its ISR itself, so nothing is withheld |
 | Perfil fiscal verificado (RTU) | `fiscalVerified` | Cleared when the NIT changes (BR-SUP-009) |
@@ -211,7 +219,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Agencia / sucursal / región | `agency` / `branch` / `region` | A branch belongs to one region; the prototype's agency is the branch itself and is not modelled (BR-ORG-001) |
 | DTE / FEL | `dte` / `fel` | Electronic tax document |
 | NIT | `nit` | Guatemalan tax id |
-| CUI / DPI | `cui` | Personal id number; accepted by SAT instead of the NIT of an individual buyer |
+| CUI / DPI | `cui`; an authorised third party's `dpi` | Personal id number (13 digits); accepted by SAT instead of the NIT of an individual buyer. An authorised third party carries its DPI as `dpi`, unique among the parties not rejected (BR-SUP-021) |
 | Consumidor final (CF) | `finalConsumer` | Buyer without NIT; DTE allowed only below the legal amount (BR-TAX-004). Each company has one customer "Consumidor Final", NIT `CF`, active without approval and fixed (BR-CLI-007) |
 | Certificador (FEL) | `felCertifier` | Entity authorised by SAT that signs and sends each DTE |
 | Contingencia (FEL) | `felContingency` | Issuing a DTE while the certifier is unreachable |
@@ -379,7 +387,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Cuenta activa / de baja | `ACTIVE` / `INACTIVE` | Account `status`; prototype `estatus` A / B |
 | Cuenta presupuestable | `budgetable` | Account control setting (BR-COA-004) |
 | Línea de negocio | `businessLine` | Dimension |
-| Cuentas del sistema / rol contable | `systemAccount` / `systemRole` | The account a company names for each role a module posts by (BR-COA-007, ADR-0016): `CASH` Caja, `BANK` Banco, `RECEIVABLES` Clientes (cuentas por cobrar), `VAT_CREDIT` IVA crédito fiscal, `INVENTORY` Inventario, `SUPPLIERS` Proveedores, `VAT_DEBIT` IVA débito fiscal, `SALES` Ventas, `SALES_RETURNS` Devoluciones y descuentos sobre ventas, `COST_OF_SALES` Costo de ventas, `CASH_DIFFERENCE` Diferencias de caja and `CARD_RECEIVABLES` Clientes tarjetas de crédito (increment 7d), `CARD_FEES` Comisiones por tarjetas (built with increment 10a (2026-11-26)), `ISR_WITHHELD` ISR retenido por pagar |
+| Cuentas del sistema / rol contable | `systemAccount` / `systemRole` | The account a company names for each role a module posts by (BR-COA-007, ADR-0016): `CASH` Caja, `BANK` Banco, `RECEIVABLES` Clientes (cuentas por cobrar), `VAT_CREDIT` IVA crédito fiscal, `INVENTORY` Inventario, `SUPPLIERS` Proveedores, `VAT_DEBIT` IVA débito fiscal, `SALES` Ventas, `SALES_RETURNS` Devoluciones y descuentos sobre ventas, `COST_OF_SALES` Costo de ventas, `CASH_DIFFERENCE` Diferencias de caja and `CARD_RECEIVABLES` Clientes tarjetas de crédito (increment 7d), `CARD_FEES` Comisiones por tarjetas (built with increment 10a (2026-11-26)), `ISR_WITHHELD` ISR retenido por pagar, `SUPPLIERS_FOREIGN` Proveedores del exterior (slice T-SUP, 2026-12-08, provisional) |
 | Proyecto | `project` | Dimension |
 | Exigir centro de costo / línea de negocio / proyecto | `requireCostCenter` / `requireBusinessLine` / `requireProject` | Account control settings (BR-COA-004) |
 | Ejercicio fiscal | `fiscalYear` | The calendar year (BR-TAX-014); opened by one action that creates its twelve periods (BR-PER-004) |

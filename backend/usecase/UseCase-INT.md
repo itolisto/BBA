@@ -101,9 +101,9 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve:
 | Actor | Description |
 |---|---|
 | Accountant | Imports SAT's file of received DTEs, records its rows as supplier invoices, one at a time or the ready ones in bulk, and discards the rows that are not the company's purchases (`dte_import.create`, and `supplier_invoice.post` to record); profile `CONTADOR` (and `ADMIN`) |
-| Reader | Sees the batches and their analysed rows (`dte_import.read`): `CONTADOR`, `AUDITOR`, `ADMIN` |
+| Reader | Sees the batches and their analysed rows (`dte_import.read`): `CONTADOR`, `AUDITOR`, `ADMIN`, and since slice T-SUP `TESORERIA` (the user 2026-12-08, for slice 14b's A4 picker); since slice T-SUP also one NIT's rows across batches (UC-INT-008), the supplier's tab "DTE SAT recibidos" |
 
-The administrator holds every permission. `dte_import.read` assumes `supplier.read`, `supplier_invoice.read` and `purchase_order.read`, since a row shows the supplier, the invoice and the orders it matches: every profile that holds it holds them (`PERMISSIONS.md`, "INT"); a caller without one gets the fields of those facts omitted, the analysis itself unchanged ("Implementation Status", **Visibility**, widened in the fix round of 10b).
+The administrator holds every permission. `dte_import.read` assumes `supplier.read`, `supplier_invoice.read` and `purchase_order.read`, since a row shows the supplier, the invoice and the orders it matches: every profile that holds it holds them (`PERMISSIONS.md`, "INT"), but for `TESORERIA`, which since slice T-SUP holds it without `purchase_order.read`, so its rows carry no orders; a caller without one gets the fields of those facts omitted, the analysis itself unchanged ("Implementation Status", **Visibility**, widened in the fix round of 10b).
 
 ## Prototype parity
 
@@ -175,6 +175,7 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 |---|---|---|---|---|
 | UC-INT-001 | List the batches of received DTEs | `GET /api/v1/dte-batches` | `dte_import.read` | BR-APR-005 |
 | UC-INT-003 | See a batch and its analysed rows | `GET /api/v1/dte-batches/{id}` | `dte_import.read` | BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005 |
+| UC-INT-008 | List the received DTEs of one NIT | `GET /api/v1/received-dtes` | `dte_import.read` | BR-INT-004, BR-APR-005 |
 
 ---
 
@@ -969,6 +970,93 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 | TC-INT-006-06 | Tenant isolation and no permission | A row of tenant A; the auditor | As B, discard A's row; as the auditor | `404 RESOURCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `dte_import.create` | Nothing saved | api |
 | TC-INT-006-07 | A discarded DTE is imported again (revised 2026-11-28, the user's decision; it was "not imported again") | A discarded row of an active supplier's DTE | Import a file with its DTE | `201` with `rowCount` 1 and nothing `skipped` | The old row stays `DESCARTADA`; the new one is `LISTA` | api |
 
+### UC-INT-008: List the received DTEs of one NIT
+
+**Goal:** The user sees every DTE SAT says a supplier issued to the company, across batches, with its state and the invoice that records it.
+
+**Description:** Slice T-SUP (designed 2026-12-08, the user's approved list; V231's tab "DTE SAT recibidos", `sat160`). Returns the received DTE rows of one issuer NIT whose issue date falls between two dates, from every batch, each analysed now as UC-INT-003 analyses a batch's rows (BR-INT-004, "Entities", "The row analysis"), newest first. The supplier's page shows it as its tab "DTE SAT recibidos" (UC-SUP-002 A5): `partners` cannot read `integrations`, so the web composes the tab from this endpoint. Slice 14b's A4 picker reuses it (`14-v231.md`). The visibility of a row's supplier, invoice and orders follows UC-INT-003 ("Implementation Status", **Visibility**).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | The tab "DTE SAT recibidos" of a LOCAL supplier's page |
+
+**Preconditions:** Permission `dte_import.read`.
+
+**Postconditions (Success):** none; a read (nothing is stored by the analysis).
+
+**Rules:** BR-INT-004, BR-APR-005
+
+**Prototype:** V231 `content` L27109 (`case 'sat160'`, rows from `dtesForNit160`). Deliberate differences: the parity rows of `UseCase-SUP.md`, "Prototype parity", V231.
+
+**Counts:** `page.total` is a COUNT in memory over the analysed rows of the NIT in the range (justified: one supplier's DTEs of at most 366 days, tens to hundreds of rows, read through `dte_import_row_issuer_idx (tenant_id, issuer_nit, issue_date, id)`, new with slice T-SUP, when a person opens the tab).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/received-dtes?nit={nit}` with the range it shows |
+| 2 | System | Checks `dte_import.read`; validates the parameters; normalises the NIT (BR-SUP-007) |
+| 3 | System | Reads the tenant's rows of that issuer NIT in the range through `dte_import_row_issuer_idx`, with their batches; analyses them as UC-INT-003 does (`DteAnalysis`, a fixed number of set queries), filters by `status`, sorts and pages in memory |
+| 4 | System | Answers `200` with `items` (the row's shape of UC-INT-003 plus `batch`) and `page` |
+| 5 | Web | Shows Fecha, Serie / número DTE, Total, Estado, Vínculo contable, and the note "Las facturas vinculadas ya tienen un registro; no deben contabilizarse nuevamente. Para pagar saldos, use Tesorería." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `dte_import.read` |
+| 2 | Web | The supplier's page offers no tab "DTE SAT recibidos" without it |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `nit` missing or not shaped like a NIT once normalised, a `from` or `to` not a date, `from` after `to`, a range over 366 days, a `status` outside the states, an unknown parameter: `400 QUERY_PARAM_INVALID` with `params.param`; a sort outside the whitelist: `400 SORT_FIELD_INVALID`; `size` over 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: No DTE of the NIT** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `200` with no items |
+| 2 | Web | "No hay DTE recibidos de este proveedor en el período." |
+
+**A2: A DTE discarded and imported again** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Both rows are listed, the old one `DESCARTADA` with its reason (UC-INT-006, TC-INT-006-07) |
+
+#### API Endpoint
+
+`GET /api/v1/received-dtes`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `nit` (required), `from`, `to` (issue dates; default the 365 days up to today in Guatemala; at most 366 days), `status` (repeatable, the states of "The row analysis"). Sortable fields: `issueDate`, `total`; default `issueDate` descending, then the id descending. The rows of the range are read whole and sorted in memory (the bounded range is the exception to `backend/CLAUDE.md`, "Lists always have a sort"). Each item is the row's shape of UC-INT-003 plus `batch`: `{ id, fileName, importedAt }`.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "id": "…", "version": 2, "position": 14, "issuer": { "nit": "45871236", "name": "Distribuidora La Económica, S.A." },
+    "dteType": "FACT", "series": "A1B2C3D4", "number": "1234567890", "issueDate": "2026-11-20", "satStatus": "VIGENTE",
+    "currency": "GTQ", "total": 112000, "status": "REGISTRADA", "invoice": { "id": "…", "number": "CMP-2026-000041", "status": "CONTABILIZADA" },
+    "batch": { "id": "…", "fileName": "dte-recibidos-noviembre.csv", "importedAt": "2026-11-28T15:00:00Z" }, "…": "the other fields of the row's shape" } ],
+  "page": { "size": 50, "hasNext": false, "total": 1 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-008-01 | The rows of one NIT across batches | Two batches with rows of NIT A (one recorded, one discarded and imported again, one ready) and of NIT B | `nit` A written with a dash and a leading zero | `200` | Only A's rows, newest first, a tie by id; each with its batch; the recorded one with its invoice | api |
+| TC-INT-008-02 | The analysis is UC-INT-003's | A row of NIT A `LISTA`; its supplier then blocked | `GET` before and after the block; `status=LISTA` | `LISTA`, then the blocked state; the filter keeps the matching rows | The state equals UC-INT-003's for the same row (BR-INT-004) | api |
+| TC-INT-008-03 | The range | Rows of NIT A dated a year and a half ago and last month | No dates; `from` two years ago and `to` today; `from` after `to` | Last month's only; `400 QUERY_PARAM_INVALID` (over 366 days); `400` | | api |
+| TC-INT-008-04 | Parameters, permission, isolation, visibility | Rows of NIT A in tenants A and B; a user without `dte_import.read`; a reader without `supplier_invoice.read` | No `nit`; `sort=issuer`; as that user; as a user of B; as that reader | `400 QUERY_PARAM_INVALID`; `400 SORT_FIELD_INVALID`; `403`; only B's rows; `invoice` `null` and `alert` `null` | | api |
+| TC-INT-008-05 | The tab on screen | A seeded local supplier with recorded DTEs; the accountant | Open the supplier, the tab "DTE SAT recibidos" | The rows with their state and the linked invoice | The tab is absent for a user without `dte_import.read` and on an EXTERIOR supplier | e2e |
+
 ---
 
 ## Implementation Status
@@ -1047,13 +1135,14 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207234500__int_dte_row_waiting_invoice`) |
 | UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
+| UC-INT-008 | Designed (slice T-SUP, 2026-12-08; built with its stage 3, the web with its stage 4); UC-INT-007 stays slice 23c's |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006 |
-| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006, UC-INT-008 |
+| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006, UC-INT-008 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INT-002, UC-INT-004, UC-INT-005 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INT-002, UC-INT-004, UC-INT-005 |
@@ -1069,7 +1158,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_CLOSED` | 409 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_MISSING` | 409 | UC-INT-004 (from the ledger) |
-| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
 | `PAYLOAD_TOO_LARGE` | 413 | UC-INT-002 |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | UC-INT-004 (from purchasing, since the 10b fix round); inside `INT_BULK_ROW_REFUSED` for UC-INT-005 |
@@ -1081,10 +1170,10 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-INT-004 (from purchasing) |
-| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-INT-003, UC-INT-004, UC-INT-005, UC-INT-006 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
-| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003 |
+| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
 | `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
 | `VERSION_CONFLICT` | 412 | UC-INT-004, UC-INT-005, UC-INT-006 |
 | `VERSION_REQUIRED` | 428 | UC-INT-004, UC-INT-005, UC-INT-006 |
@@ -1095,7 +1184,7 @@ The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, 
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `dte_import.read` | UC-INT-001, UC-INT-003 | `ADMIN`, `CONTADOR`, `AUDITOR` |
+| `dte_import.read` | UC-INT-001, UC-INT-003, UC-INT-008 | `ADMIN`, `CONTADOR`, `AUDITOR`, `TESORERIA` (since slice T-SUP) |
 | `dte_import.create` | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.post` | also required by UC-INT-004 and UC-INT-005 (checked by the service and by `purchasing.api.SupplierInvoices`) | `ADMIN`, `CONTADOR` |
 
