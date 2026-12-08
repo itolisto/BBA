@@ -89,6 +89,10 @@ import { PageFrame } from '@bba/core';
       --mat-button-text-label-text-color: inherit;
       --mat-button-text-state-layer-color: inherit;
     }
+    // A framed header with nothing left to show ("Inicio ejecutivo": a title only) takes no room.
+    :host(.framed):not(:has(.heading > *, .actions > *)) {
+      display: none;
+    }
   `
 })
 export class PageHeaderComponent {
