@@ -1,0 +1,12 @@
+# Backlog
+
+Work the user has deferred: known, wanted later, not scheduled in a slice. Each item names where it came from and what it needs before it
+is built. A use case or rule it changes is revised with the `write-usecase` or `add-business-rule` skill when the item is taken up; nothing
+here is a requirement until then. Remove an item when the commit that builds it lands, and say so in that commit.
+
+| # | Item | Source | What it needs |
+|---|---|---|---|
+| B-001 | **"Por atender" line for supplier invoices whose difference was rejected** (`DIFERENCIA_RECHAZADA`). Such an invoice holds its month's close (BR-PER-005 as widened by D4) but waits for the buyer's revision of the order (`purchase_order.create`, UC-PUR-011) or the accountant's discard (`supplier_invoice.post`, UC-PAY-015), and no line shows it to either. Demo example: `CMP-2026-000015`. | User, 2026-12-07 ("add it to the backlog for now"), after the two lines of f932f08 | A revision of UC-REP-004 and BR-REP-009; the user decides who sees it (the buyer and the accountant, or the buyer only while no revision is pending) |
+| B-002 | **`SUPPLIER_INVOICE_AUTHORIZATION` overcounts an invoice whose differences an approved revision changed.** It stays `PENDIENTE_AUTORIZACION` and is counted, but its authorisation is refused (`PAY_DIFFERENCES_CHANGED`) until the accountant compares it again (UC-PAY-014). | Found at build, 2026-12-07 (UC-REP-004, "The lines"; TC-REP-004-09 pins today's behaviour) | A stored mark on the invoice that its differences changed (set when a revision is applied), or the comparison repeated in the count; then TC-REP-004-09's expectation changes |
+| B-003 | **The control centre's open rounds (UC-REP-006) list neither `SUPPLIER_INVOICE` nor `PURCHASE_ORDER_REVISION` rounds.** The web already links both (`web/projects/areas/reporting/src/dashboards/links.ts`, `approvalLink`). | Found 2026-12-07, with the "Por atender" lines | A revision of UC-REP-006's sections and their gates (`Part.ROUNDS_*`), for `supplier_invoice.read` and `purchase_order.read` |
+| B-004 | **Confirm the SAT "DTE recibidos" export's column names against a real export.** The reader was built on assumed aliases (`DTE_HEADER_ALIASES`, `web/projects/areas/integrations/src/dte-csv.ts`). | Increment 10b, 2026-11-27 (UseCase-INT.md, "The SAT export's column names are not known yet") | A real export from the user, redacted; then only the alias table changes |
