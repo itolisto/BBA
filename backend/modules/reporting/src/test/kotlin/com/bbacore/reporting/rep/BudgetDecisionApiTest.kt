@@ -418,7 +418,7 @@ class BudgetDecisionApiTest : BudgetApiBase() {
             ?.let { (it["count"] as Number).toLong() to (it["waiting"] as Number?)?.toLong() }
 
     @Test
-    fun `TC-REP-004-14 budget versions to approve (BR-REP-016, BR-APR-002)`() {
+    fun `TC-REP-004-15 budget versions to approve (BR-REP-016, BR-APR-002)`() {
         val c = Company()
         val u = c.person("budget.read", "budget.prepare", "budget.approve")
         val a = c.person(*approver)

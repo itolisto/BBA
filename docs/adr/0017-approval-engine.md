@@ -137,7 +137,7 @@ by `V20261209000000__apr_period_reopen_subject` (slice 13a, renumbered at its me
 
 ## Amendment 7 (2026-12-08)
 
-Status stays Accepted. Accepted by the user on 2026-12-08 with the slice 18c list (budgets, UC-REP-010..015, UC-REP-023, UC-REP-024; "approved by another person, then frozen", c-111 b of 2026-12-07). Written while designing slice 18c (track T6). Numbered 7 at the rebase onto slice 13a (whose `PERIOD_REOPEN` is amendment 6); its number may move again at merge: slice 19b (the asset moves and write-offs) add subject types in parallel. It applies the first amendment's consequence, "a new subject type adds its row (its step count) and its migration", to a budget version; no decision of the engine changes.
+Status stays Accepted. Accepted by the user on 2026-12-08 with the slice 18c list (budgets, UC-REP-010..015, UC-REP-023, UC-REP-024; "approved by another person, then frozen", c-111 b of 2026-12-07). Written while designing slice 18c (track T6). Numbered 7 at the rebase onto slice 13a (whose `PERIOD_REOPEN` is amendment 6); its number kept at the merge (2026-12-08), after slice 19b's amendment 10, whose `FIXED_ASSET_MOVEMENT` the migration `V20261209002400__apr_budget_subject` restates with `BUDGET`. It applies the first amendment's consequence, "a new subject type adds its row (its step count) and its migration", to a budget version; no decision of the engine changes.
 
 **BUDGET allows {1}.** A budget version is submitted by its creator (the `SUBMIT` step, `budget.prepare`) and approved or rejected straight after it by a holder of `budget.approve` (BR-REP-016, BR-APR-001).
 
