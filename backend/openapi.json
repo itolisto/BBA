@@ -454,6 +454,13 @@
           "balanced" : {
             "type" : "boolean"
           },
+          "comparative" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SheetComparative"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "difference" : {
             "format" : "int64",
             "type" : "integer"
@@ -2565,6 +2572,23 @@
         "required" : [ "establishments", "version" ],
         "type" : "object"
       },
+      "Compared" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "variation" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "variationBp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "CompletedCheck" : {
         "description" : "A run of the weekly check that completed: OK or DIFFERENCES, with its figures",
         "properties" : {
@@ -4637,8 +4661,33 @@
         "required" : [ "lines", "month", "source", "year" ],
         "type" : "object"
       },
+      "IncomeComparative" : {
+        "properties" : {
+          "from" : {
+            "type" : "string"
+          },
+          "hasData" : {
+            "type" : "boolean"
+          },
+          "result" : {
+            "$ref" : "#/components/schemas/Compared"
+          },
+          "to" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "hasData", "result", "to" ],
+        "type" : "object"
+      },
       "IncomeStatementResponse" : {
         "properties" : {
+          "comparative" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/IncomeComparative"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "from" : {
             "type" : "string"
           },
@@ -10528,6 +10577,33 @@
         "required" : [ "id", "number" ],
         "type" : "object"
       },
+      "SheetComparative" : {
+        "properties" : {
+          "asOf" : {
+            "type" : "string"
+          },
+          "difference" : {
+            "$ref" : "#/components/schemas/Compared"
+          },
+          "hasData" : {
+            "type" : "boolean"
+          },
+          "priorYearsResult" : {
+            "$ref" : "#/components/schemas/Compared"
+          },
+          "totalAssets" : {
+            "$ref" : "#/components/schemas/Compared"
+          },
+          "totalLiabilitiesAndEquity" : {
+            "$ref" : "#/components/schemas/Compared"
+          },
+          "yearResult" : {
+            "$ref" : "#/components/schemas/Compared"
+          }
+        },
+        "required" : [ "asOf", "difference", "hasData", "priorYearsResult", "totalAssets", "totalLiabilitiesAndEquity", "yearResult" ],
+        "type" : "object"
+      },
       "SignInRequest" : {
         "properties" : {
           "email" : {
@@ -10786,6 +10862,13 @@
           "code" : {
             "type" : "string"
           },
+          "compare" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Compared"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "name" : {
             "type" : "string"
           }
@@ -10798,6 +10881,13 @@
           "amount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "compare" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Compared"
+            }, {
+              "type" : "null"
+            } ]
           },
           "key" : {
             "type" : "string"
@@ -18342,6 +18432,13 @@
             "minimum" : 1,
             "type" : "integer"
           }
+        }, {
+          "description" : "YYYY-MM, before `asOf`: the comparative's month (BR-FIN-010)",
+          "in" : "query",
+          "name" : "compareAsOf",
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -18355,7 +18452,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-FIN-005: Balance sheet as of the end of a month",
+        "summary" : "UC-FIN-005: Balance sheet as of the end of a month, with a comparative",
         "tags" : [ "FIN" ]
       }
     },
@@ -18661,6 +18758,20 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "YYYY-MM, with `compareTo`: the comparative's first month (BR-FIN-010)",
+          "in" : "query",
+          "name" : "compareFrom",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "YYYY-MM, with `compareFrom`, same year, before `from`",
+          "in" : "query",
+          "name" : "compareTo",
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -18674,7 +18785,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-FIN-004: Income statement of a range of months",
+        "summary" : "UC-FIN-004: Income statement of a range of months, with a comparative",
         "tags" : [ "FIN" ]
       }
     },
@@ -18933,19 +19044,20 @@
       "get" : {
         "operationId" : "getTrialBalance",
         "parameters" : [ {
-          "description" : "YYYY-MM",
           "in" : "query",
           "name" : "from",
           "required" : true,
           "schema" : {
+            "format" : "date",
             "type" : "string"
           }
         }, {
-          "description" : "YYYY-MM, same year as `from`",
+          "description" : "Same year as `from`",
           "in" : "query",
           "name" : "to",
           "required" : true,
           "schema" : {
+            "format" : "date",
             "type" : "string"
           }
         }, {
@@ -18970,7 +19082,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-FIN-001: Trial balance of a range of months",
+        "summary" : "UC-FIN-001: Trial balance of any dates of one fiscal year",
         "tags" : [ "FIN" ]
       }
     },
