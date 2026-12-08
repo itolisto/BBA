@@ -18,7 +18,7 @@ Not written yet, with where each belongs:
 
 None. The plans are declarations in code (`approval.api.ApprovalPlan`), read on each request; no table, no company setting. The steps of a round stay the database's (`approval_round_step_count_ck`, `approval_subject_steps()`; ADR-0017, amendment 2): the declarations describe them and two tests keep them equal (UC-APR-001, "Drift").
 
-**Counts:** none; eight plans (five until slice 12c added the waiting supplier invoice and an order's revision, seven until slice 18c added the budget).
+**Counts:** none; ten plans (five until slice 12c added the waiting supplier invoice and an order's revision, seven until slice 13a added the period's reopening, eight until slice 19b added an asset's movement, nine until slice 18c added the budget).
 
 ## Actors
 
@@ -98,7 +98,7 @@ The endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated request"
 
 #### API Endpoint
 
-`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (eight plans since slice 18c, seven before), a fixed order (module, then subject type).
+`GET /api/v1/approval-plans`: synchronous, no parameters, no pages (ten plans since slices 19b and 18c merged; nine before 18c), a fixed order (module, then subject type).
 
 **Sample Response** `200` (the purchase order's plan; the other four have one unbounded tier)
 
@@ -136,7 +136,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-APR-001-01 | Plans on screen | The seeded auditor | Opens "Planes de autorización", then "Segregación de funciones" | Ten plans (since slice 13a's merge, "Reapertura de un período contable cerrado" among them; since slice 19b "Movimiento de activo fijo: traslado o baja"; since slice 18c "Versión del presupuesto anual"); the purchase order's three tiers with Q5,000.00 and Q25,000.00; the bars and BR-APR-007's line | No "Usuarios" tab for the auditor | e2e |
-| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, nine plans in the fixed order (since slice 13a the period reopening, one step, its requester barred; since slice 18c the budget's, last) | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
+| TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, ten plans in the fixed order (since slice 19b an asset's movement, first, `assets`; since slice 13a the period reopening, one step, its requester barred; since slice 18c the budget's, last) | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
 | TC-APR-001-03 | A parameter, no permission | none | `?sort=module`; a user without `approval_plan.read` | `400 QUERY_PARAM_INVALID` (`params.param` `sort`); `403 AUTH_FORBIDDEN` (`params.permission`) | | api |
 | TC-APR-001-04 | Every subject type declared | The whole application | The registry of declarations; the database's subject checks | Each `SubjectType` once; each tier's step count among its `stepCounts`; every permission declared | Since slice 19b the database admits each type in `approval_round_subject_type_ck` and `approval_round_step_count_ck`, and `approval_subject_steps()` gives a single-count type its count (`assets`' `ApprovalSubjectTypesTest`) | api |
 | TC-APR-001-05 | A purchase order's tiers | A supplier, orders of Q5,000.00, Q5,000.01, Q25,000.00 and Q25,000.01 submitted | The orders' `approval_level` and their rounds' step counts | Each order falls in the tier the declaration names for its total, with that tier's number of steps | | api |
