@@ -1,4 +1,11 @@
-import type { OrderRoundView, OrderStepView, PurchaseOrderRequest, PurchaseOrderResponse } from '@bba/api';
+import type {
+  OrderRevisionView,
+  OrderRoundView,
+  OrderStepView,
+  PurchaseOrderRequest,
+  PurchaseOrderResponse,
+  PurchaseOrderRevisionRequest
+} from '@bba/api';
 import { type StatusTone, formatQuantity, parseQuantity } from '@bba/ui';
 import { type LineKind, lineAmount } from '@bba/widgets';
 
@@ -75,6 +82,8 @@ export interface OrderListUrl {
 /** The query of `GET /purchase-orders`. */
 export interface OrderQuery {
   awaiting?: OrderAwaiting;
+  /** UC-PUR-001: the orders with a pending revision (BR-PUR-010). */
+  revision?: 'PENDIENTE';
   status?: OrderStatus[];
   supplierId?: string;
   branchId?: string;
@@ -131,6 +140,7 @@ export function orderListQuery(url: OrderListUrl, size: number): OrderQuery {
   const q = searchOf(url.q);
   return {
     ...(awaiting ? { awaiting } : {}),
+    ...(url.bandeja === REVISION_TRAY ? { revision: 'PENDIENTE' as const } : {}),
     ...(status.length > 0 ? { status } : {}),
     ...(supplier ? { supplierId: supplier } : {}),
     ...(branch ? { branchId: branch } : {}),
@@ -356,4 +366,116 @@ export function timelineOf(
   else if (reject && validate) authorisation = { stage: 'authorisation', state: 'rejected', step: reject };
   else authorisation = { stage: 'authorisation', state: order.status === 'PENDIENTE_AUTORIZACION' ? 'current' : 'pending', step: null };
   return [capture, review, authorisation];
+}
+
+// ---- Revisions of an approved order (UC-PUR-011..015, BR-PUR-010; slice 12c stage 5) -----------------------------------------
+
+export type RevisionStatus = OrderRevisionView['status'];
+
+/** The status tones of a revision (components.md, "Status tone table"). */
+export const REVISION_TONE: Readonly<Record<RevisionStatus, StatusTone>> = {
+  PENDIENTE_REVISION: 'warning',
+  PENDIENTE_AUTORIZACION: 'warning',
+  APROBADA: 'success',
+  RECHAZADA: 'danger',
+  RETIRADA: 'neutral'
+};
+
+/** BR-PUR-010: the statuses of an order that may be revised. */
+export const REVISABLE: readonly OrderStatus[] = ['APROBADA', 'FACTURADA_PARCIAL', 'FACTURADA'];
+
+/** The list's tray of the orders with a pending revision (`?bandeja=revisiones`, UC-PUR-001 `revision=PENDIENTE`). */
+export const REVISION_TRAY = 'revisiones';
+
+/** Whether the URL names a tray of the list: one of the approval's, or the revisions'. */
+export function isTray(bandeja: string | undefined): boolean {
+  return trayOf(bandeja) !== null || bandeja === REVISION_TRAY;
+}
+
+/** The invoices of the order whose difference was rejected: a revision is proposed only for one of them (UC-PUR-011 E3). */
+export function rejectedInvoices(order: Pick<PurchaseOrderResponse, 'invoices'>): { id: string; number: string }[] {
+  return (order.invoices ?? [])
+    .filter((invoice) => invoice.status === 'DIFERENCIA_RECHAZADA')
+    .map((invoice) => ({ id: invoice.id, number: invoice.number }));
+}
+
+/** UC-PUR-011: "Proponer revisión" for who holds `purchase_order.create`, on a revisable order with no pending revision. */
+export function canProposeRevision(
+  order: Pick<PurchaseOrderResponse, 'status' | 'pendingRevision' | 'invoices'>,
+  can: (permission: string) => boolean
+): boolean {
+  return (
+    can('purchase_order.create') && REVISABLE.includes(order.status) && order.pendingRevision == null && rejectedInvoices(order).length > 0
+  );
+}
+
+export interface RevisionActions {
+  readonly review: ActionState;
+  readonly approve: ActionState;
+  readonly reject: ActionState;
+  readonly withdraw: ActionState;
+}
+
+/**
+ * A pending revision's actions (UC-PUR-012..015): its round's steps and bars as an order's (`actionsOf`: R3 by the revised total's
+ * level and the round's step count), and "Retirar" for its proposer only.
+ */
+export function revisionActionsOf(
+  revision: Pick<OrderRevisionView, 'status' | 'approvalLevel' | 'creator' | 'round'>,
+  me: string | null,
+  can: (permission: string) => boolean
+): RevisionActions {
+  const status = revision.status;
+  if (status !== 'PENDIENTE_REVISION' && status !== 'PENDIENTE_AUTORIZACION') {
+    return { review: HIDDEN, approve: HIDDEN, reject: HIDDEN, withdraw: HIDDEN };
+  }
+  const order = actionsOf({ status, approvalLevel: revision.approvalLevel, creator: revision.creator, round: revision.round }, me, can);
+  const proposer = me !== null && me === revision.creator.id && can('purchase_order.create');
+  return { review: order.review, approve: order.approve, reject: order.reject, withdraw: proposer ? shown() : HIDDEN };
+}
+
+/** One order line as the revision's form holds it: the quantity typed in its presentation, the price per presentation in cents. */
+export interface RevisionRow {
+  readonly lineNo: number;
+  readonly quantity: string;
+  readonly unitPrice: number | null;
+  /** The order line's quantity (thousandths of its presentation) and price per presentation before the revision. */
+  readonly quantityBefore: number;
+  readonly unitPriceBefore: number;
+}
+
+/** The rows the revision changes: those whose quantity or price differs from the order line's. */
+export function changedRows(rows: readonly RevisionRow[]): RevisionRow[] {
+  return rows.filter((row) => parseQuantity(row.quantity) !== row.quantityBefore || row.unitPrice !== row.unitPriceBefore);
+}
+
+/** The revised total: each row's amount once it can be read, else the line's amount before. */
+export function revisedTotal(rows: readonly RevisionRow[]): number {
+  return rows.reduce((sum, row) => {
+    const amount = draftLineAmount({ quantity: row.quantity, unitPrice: row.unitPrice });
+    return sum + (amount ?? lineAmount(row.quantityBefore, row.unitPriceBefore));
+  }, 0);
+}
+
+/**
+ * UC-PUR-011's body: the invoice, the reason and the quote trimmed (an empty quote left out: the order's own stays), and only the
+ * changed lines; the lines not listed are kept as they are.
+ */
+export function revisionBody(
+  invoiceId: string,
+  reason: string,
+  quoteReference: string,
+  rows: readonly RevisionRow[]
+): PurchaseOrderRevisionRequest {
+  const quote = quoteReference.trim();
+  return {
+    invoiceId,
+    reason: reason.trim(),
+    ...(quote ? { quoteReference: quote } : {}),
+    lines: changedRows(rows).map((row) => ({
+      lineNo: row.lineNo,
+      quantity: parseQuantity(row.quantity) ?? 0,
+      unitPrice: row.unitPrice ?? 0
+    }))
+  };
 }

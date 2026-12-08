@@ -19,6 +19,9 @@ export interface OrderJson {
   total: number;
   version: number;
   round?: { stepCount: number } | null;
+  /** Its pending revision's number, and its revisions (BR-PUR-010, slice 12c). */
+  pendingRevision?: number | null;
+  revisions?: { number: number; version: number; status: string }[];
 }
 
 /** The first company's seeded active supplier (db/seeds/080) and branch (060) the specs order from. */

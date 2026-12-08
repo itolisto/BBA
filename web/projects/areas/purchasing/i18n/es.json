@@ -24,7 +24,8 @@
     },
     "tray": {
       "revisar": "Por revisar",
-      "autorizar": "Por autorizar"
+      "autorizar": "Por autorizar",
+      "revisiones": "Revisiones por aprobar"
     },
     "chip": {
       "BORRADOR": "Borrador",
@@ -81,6 +82,7 @@
       "unitPrice": "Precio por presentación (IVA incluido)",
       "amount": "Importe",
       "invoiced": "Facturado",
+      "held": "Retenido",
       "packQuantity": "{{quantity}} {{presentation}} de {{factor}} · {{units}} {{unit}}"
     },
     "level": {
@@ -298,7 +300,150 @@
       "payments": "Pagos",
       "noPayments": "Sin pagos.",
       "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto.",
-      "voidBarred": "Usted registró esta factura: debe anularla otra persona."
+      "voidBarred": "Usted registró esta factura: debe anularla otra persona.",
+      "discarded": "Descartada el {{date}} por {{name}}. Motivo: {{reason}}"
+    },
+    "differences": {
+      "heading": "Diferencias con la orden",
+      "pending": "La factura no coincide con su orden de compra: no se contabiliza hasta que se autoricen sus diferencias.",
+      "rejected": "Se rechazó la diferencia: la factura espera que compras revise la orden. Después, compárela con la orden.",
+      "underRevision": "La orden {{order}} tiene la revisión {{revision}} pendiente: nada de esta factura se autoriza ni se compara hasta que se decida.",
+      "changed": "Las diferencias ya no son las que se enviaron a autorizar (la orden u otra factura cambió). Compare la factura con la orden de nuevo.",
+      "none": "La factura ya coincide con su orden.",
+      "noOrder": "Sin orden de compra",
+      "kind": "Diferencia",
+      "orderedPrice": "Precio por unidad en la orden",
+      "invoicedPrice": "Precio por unidad facturado",
+      "pendingUnits": "Pendiente en la orden",
+      "invoicedUnits": "Facturado",
+      "authorize": "Autorizar",
+      "reject": "Rechazar diferencia",
+      "compare": "Comparar con la orden",
+      "discard": "Descartar",
+      "disabled": {
+        "RECORDER": "Usted registró esta factura: debe autorizarla o rechazarla otra persona.",
+        "REVISION": "Espere a que se apruebe, rechace o retire la revisión de la orden."
+      },
+      "rounds": "Autorizaciones",
+      "round": "Ronda {{number}}",
+      "reason": "Motivo: {{reason}}",
+      "confirm": {
+        "authorize": {
+          "title": "¿Autorizar las diferencias de la factura {{number}}?",
+          "message": "La factura se contabiliza hoy con sus diferencias con la orden {{order}}, y su inventario ingresa."
+        },
+        "reject": {
+          "title": "¿Rechazar la diferencia de la factura {{number}}?",
+          "message": "La factura no se contabiliza: espera que compras proponga una revisión de la orden {{order}}.",
+          "reason": "Motivo del rechazo"
+        },
+        "compare": {
+          "title": "¿Comparar la factura {{number}} con la orden?",
+          "message": "Si ahora coincide con la orden {{order}}, se contabiliza; si aún difiere, espera de nuevo la autorización de sus diferencias."
+        },
+        "discard": {
+          "title": "¿Descartar la factura {{number}}?",
+          "message": "No se contabiliza nada; la factura conserva su número como descartada y su DTE puede registrarse de nuevo.",
+          "reason": "Motivo del descarte"
+        }
+      },
+      "done": {
+        "authorized": "Se autorizó y contabilizó la factura {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó la diferencia. Compras debe revisar la orden.",
+        "comparedPosted": "Se contabilizó la factura {{number}} con la partida {{entry}}.",
+        "comparedWaiting": "La factura {{number}} aún difiere de la orden; espera la autorización de sus diferencias.",
+        "discarded": "Se descartó la factura {{number}}."
+      }
+    },
+    "differenceKind": {
+      "PRICE": "Precio",
+      "QUANTITY": "Cantidad",
+      "OPEN_ORDER_NOT_BILLED": "Orden abierta"
+    },
+    "roundStatus": {
+      "OPEN": "Abierta",
+      "APPROVED": "Autorizada",
+      "REJECTED": "Rechazada",
+      "SUPERSEDED": "Reemplazada",
+      "WITHDRAWN": "Retirada"
+    },
+    "stepKind": {
+      "SUBMIT": "Enviada",
+      "VALIDATE": "Revisada",
+      "APPROVE": "Autorizada",
+      "REJECT": "Rechazada",
+      "WITHDRAW": "Retirada"
+    },
+    "revisionStatus": {
+      "PENDIENTE_REVISION": "Pendiente de revisión",
+      "PENDIENTE_AUTORIZACION": "Pendiente de autorización",
+      "APROBADA": "Aprobada",
+      "RECHAZADA": "Rechazada",
+      "RETIRADA": "Retirada"
+    },
+    "revision": {
+      "heading": "Revisiones",
+      "held": "La revisión {{number}} está pendiente: mientras tanto no se registra, autoriza ni compara ninguna factura de la orden.",
+      "propose": "Proponer revisión",
+      "none": "La orden no tiene revisiones.",
+      "title": "Revisión {{number}}",
+      "summary": "Total Q {{total}}, nivel {{level}}; propuesta por {{name}} el {{when}}, por la factura",
+      "reason": "Motivo: {{reason}}",
+      "timeline": "Aprobación de la revisión",
+      "lines": "Líneas de la revisión {{number}}",
+      "quantityBefore": "Unidades antes",
+      "quantityAfter": "Unidades después",
+      "priceBefore": "Precio antes",
+      "priceAfter": "Precio después",
+      "newLine": "línea nueva",
+      "withdraw": "Retirar",
+      "barred": {
+        "SUBMITTER": "Usted propuso esta revisión.",
+        "VALIDATOR": "Usted revisó esta revisión.",
+        "LEVEL": "Requiere autorización de Dirección."
+      },
+      "confirm": {
+        "review": {
+          "title": "¿Revisar la revisión {{number}} de la orden {{order}}?",
+          "approves": "Total Q {{total}}, nivel {{level}}. Con su revisión, la orden queda corregida.",
+          "passes": "Total Q {{total}}, nivel {{level}}. Con su revisión, la revisión pasa a autorización.",
+          "confirm": "Revisar"
+        },
+        "approve": {
+          "title": "¿Autorizar la revisión {{number}} de la orden {{order}}?",
+          "message": "Total Q {{total}}, nivel {{level}}. Con su autorización, la orden queda corregida.",
+          "confirm": "Autorizar"
+        },
+        "reject": {
+          "title": "¿Rechazar la revisión {{number}} de la orden {{order}}?",
+          "message": "La orden queda como estaba.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "withdraw": {
+          "title": "¿Retirar la revisión {{number}} de la orden {{order}}?",
+          "message": "La orden queda como estaba; puede proponer otra revisión después.",
+          "confirm": "Retirar"
+        }
+      },
+      "done": {
+        "proposed": "Se propuso la revisión {{number}}; espera su aprobación.",
+        "review": "Se revisó la revisión {{number}}: {{status}}.",
+        "approve": "Se autorizó la revisión {{number}}; la orden quedó corregida.",
+        "reject": "Se rechazó la revisión {{number}}.",
+        "withdraw": "Se retiró la revisión {{number}}."
+      },
+      "dialog": {
+        "title": "Proponer revisión de la orden {{number}}",
+        "intro": "Cambie la cantidad o el precio de las líneas que corrige. Las demás quedan como están.",
+        "invoice": "Factura con la diferencia rechazada",
+        "total": "Total revisado Q {{total}} · nivel {{level}} · líneas cambiadas: {{changed}}",
+        "reason": "Motivo",
+        "before": "Ahora: {{quantity}} a Q {{price}}",
+        "inPresentation": "En {{presentation}} de {{factor}}",
+        "cancel": "Cancelar",
+        "confirm": "Proponer revisión"
+      }
     },
     "invoiceForm": {
       "title": "Registrar factura de proveedor",

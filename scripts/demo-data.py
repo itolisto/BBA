@@ -456,6 +456,19 @@ def main():
     finanzas.act("/supplier-payments/%s/approve" % cheque_payment["id"])
     made["story_invoices"] = [(inv_o1["number"], inv_o1["total"]), (inv_direct["number"], inv_direct["total"], cheque_reference)]
 
+    # Slice 12c: a level-1 order (Q1,200.00) billed today at Q6.30 instead of Q6.00, so the invoice waits for the authorisation
+    # of its difference (BR-PUR-009, live: the logistics manager authorises it or rejects it, then purchasing proposes the
+    # order's revision and the accountant compares it again). Dated today: a waiting invoice holds its month open (BR-PER-005).
+    o7 = order([("AB-004", 200, 6.00)], notes="Frijol, precio por confirmar")
+    compras.act("/purchase-orders/%s/submit" % o7["id"])
+    revisor.act("/purchase-orders/%s/review" % o7["id"])
+    inv_waiting = invoice(sup_economica, TODAY.isoformat(), [{"kind": "INVENTARIO", "productId": products["AB-004"],
+                                                             "orderLineNo": 1, "quantity": 200000, "unitPrice": money(6.30)}],
+                          authorization=str(uuid.uuid4()), order=o7["id"], notes="Factura con precio distinto de la orden")
+    made["orders"].append(o7["number"])
+    made["waiting_invoice"] = (inv_waiting["number"], inv_waiting["status"], o7["number"])
+    print("waiting invoice: %s %s on %s" % made["waiting_invoice"])
+
     t = compras.post("/stock-transfers", {"originBranchId": branches["0101"], "destinationBranchId": branches["0301"],
                                          "productId": products["AB-003"], "quantity": 30000})
     logistica.act("/stock-transfers/%s/approve" % t["id"], version=t["version"])  # no read-by-id for transfers

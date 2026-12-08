@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 import { INVOICE_TONE, VOID_REASON_LENGTH } from '../invoice-rules';
 import { packQuantity } from '../order-rules';
 import { PAYMENT_TONE, type PaymentStatus, invoiceVoidable, isPaid } from '../payment-rules';
+import { InvoiceDifferences } from './invoice-differences';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; invoice: SupplierInvoiceResponse };
 
@@ -40,6 +41,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * payment is pending (E4, E12; a note says why otherwise): a confirmation with a required
  * reason that sends the version on screen as `If-Match`; a refusal (`PAY_STOCK_MOVED`, a closed period, a `412`) is said in the
  * confirmation with its details, and the page then shows what is stored now.
+ * Since slice 12c stage 5, a waiting invoice (PENDIENTE_AUTORIZACION, DIFERENCIA_RECHAZADA) shows "Diferencias con la orden"
+ * (`bba-invoice-differences`, UC-PAY-012..015) and a discarded one the reason, who and when.
  */
 @Component({
   selector: 'bba-invoice-page',
@@ -54,6 +57,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    InvoiceDifferences,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -111,6 +115,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               'purchasing.invoicePage.voided'
                 | translate: { date: instant(i.voidedAt ?? ''), name: i.voidedBy?.name ?? '', reason: i.voidReason ?? '' }
             }}</bba-banner>
+          }
+          @if (i.status === 'DESCARTADA') {
+            <bba-banner tone="info" data-testid="discarded-note">{{
+              'purchasing.invoicePage.discarded'
+                | translate: { date: instant(i.discardedAt ?? ''), name: i.discardedBy?.name ?? '', reason: i.discardReason ?? '' }
+            }}</bba-banner>
+          }
+          @if (i.status === 'PENDIENTE_AUTORIZACION' || i.status === 'DIFERENCIA_RECHAZADA') {
+            <!-- UC-PAY-012..015 (slice 12c stage 5): its differences with its order and the actions on them. -->
+            <bba-invoice-differences [invoice]="i" (changed)="changed($event)" />
           }
 
           <div class="sections">
@@ -470,6 +484,12 @@ export class InvoicePage {
 
   protected back(): void {
     void this.router.navigate(['/compras/facturas']);
+  }
+
+  /** A waiting invoice's action answered it, or was refused: show what it answered, then what is stored now. */
+  protected async changed(saved: SupplierInvoiceResponse | null): Promise<void> {
+    if (saved) this.load.set({ state: 'ready', invoice: saved });
+    await this.reload();
   }
 
   protected async reload(): Promise<void> {

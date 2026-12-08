@@ -160,3 +160,59 @@ export const AGING_COLORS: readonly ChartColor[] = ['chart-seq-1', 'chart-seq-2'
 export function agingSeries(totals: PayablesTotals, label: string): ColumnChartSeries[] {
   return [{ key: 'balance', label, kind: 'column', color: AGING_COLORS, values: BUCKETS.map((bucket) => totals[bucket]) }];
 }
+
+// --- The waiting invoice (UC-PAY-012..015; slice 12c stage 5) ---
+
+/** Why a shown action is disabled: its recorder (BR-PAY-022), the order's pending revision (UC-PAY-012 E9, UC-PAY-014 E4). */
+export type WaitingBar = 'RECORDER' | 'REVISION';
+
+export interface WaitingAction {
+  readonly show: boolean;
+  readonly disabled: WaitingBar | null;
+}
+
+export interface WaitingActions {
+  readonly authorize: WaitingAction;
+  readonly reject: WaitingAction;
+  readonly compare: WaitingAction;
+  readonly discard: WaitingAction;
+}
+
+const HIDDEN: WaitingAction = { show: false, disabled: null };
+
+type WaitingInvoice = Pick<
+  SupplierInvoiceResponse,
+  'status' | 'recordedBy' | 'purchaseOrder' | 'differencesChanged' | 'orderPendingRevision'
+>;
+
+/**
+ * The actions of a waiting invoice's page, by its status, the user and its order (the API decides; the page explains):
+ * "Autorizar" and "Rechazar diferencia" with `supplier_invoice.approve` while PENDIENTE_AUTORIZACION with the differences its
+ * round was opened on (once they changed, "Comparar con la orden" takes their place), disabled for its recorder, "Autorizar" also while its order's revision is pending (user decision 2026-12-07 (a));
+ * "Comparar con la orden" with `supplier_invoice.post` on a DIFERENCIA_RECHAZADA invoice of an order, or a waiting one whose
+ * differences changed (user decision 2026-12-07 (b)), disabled while the revision is pending; "Descartar" with
+ * `supplier_invoice.post` on either.
+ */
+export function waitingActionsOf(invoice: WaitingInvoice, me: string | null, can: (permission: string) => boolean): WaitingActions {
+  const pending = invoice.status === 'PENDIENTE_AUTORIZACION';
+  const rejected = invoice.status === 'DIFERENCIA_RECHAZADA';
+  if (!pending && !rejected) return { authorize: HIDDEN, reject: HIDDEN, compare: HIDDEN, discard: HIDDEN };
+  const recorder = me !== null && invoice.recordedBy.id === me;
+  const changed = invoice.differencesChanged === true;
+  const revision = invoice.orderPendingRevision != null;
+  const approve = pending && !changed && can('supplier_invoice.approve');
+  const post = can('supplier_invoice.post');
+  const comparable = post && invoice.purchaseOrder != null && (rejected || changed);
+  return {
+    authorize: { show: approve, disabled: recorder ? 'RECORDER' : revision ? 'REVISION' : null },
+    reject: { show: approve, disabled: recorder ? 'RECORDER' : null },
+    compare: { show: comparable, disabled: revision ? 'REVISION' : null },
+    discard: { show: post, disabled: null }
+  };
+}
+
+/** BR-PUR-009: cents per base unit, from cents per presentation and its units, rounded half up; null when either is missing. */
+export function unitPrice(cents: number | null | undefined, factor: number | null | undefined): number | null {
+  if (cents == null || factor == null || factor <= 0) return null;
+  return Math.floor((2 * cents + factor) / (2 * factor));
+}

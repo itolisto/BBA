@@ -7,7 +7,7 @@ import { branchId, supplierId, todayGT } from './purchase-orders';
 export interface InvoiceJson {
   id: string;
   number: string;
-  status: 'CONTABILIZADA' | 'ANULADA';
+  status: 'CONTABILIZADA' | 'ANULADA' | 'PENDIENTE_AUTORIZACION' | 'DIFERENCIA_RECHAZADA' | 'DESCARTADA';
   version: number;
   total: number;
   balance: number;

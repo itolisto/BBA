@@ -175,7 +175,7 @@ From the inventory of the V136 item master (`prototype-scout`, 2026-12-01). V136
 | The list's 40 × 40 px thumbnail before the code, nothing when absent (L13399) | UC-INV-001 (revision 12a-3) | same |
 | The local limit of 650 000 characters of photos across the items ("Límite de fotos del prototipo local alcanzado…", L13412) | none | deliberate: a limit of the prototype's local storage; the file store has none |
 | "Usar código interno como barras" (`internalBar62` L13390) | none | deliberate: the barcode is a field like any other; a code is not a GTIN |
-| Presentation and units per presentation (L13403) | none | deferred: UC-PUR (slice 12c) |
+| Presentation and units per presentation (L13403) | UC-INV-004, UC-PUR-003, UC-PAY-003 | same since slice 12c stage 2: the item's purchase presentation and its units (BR-INV-016), copied to the order's and the invoice's lines (BR-PUR-008); since stage 5 an order's revision changes a line's quantity in its presentation |
 | "Carga inicial" (opening load, L13417) | none | deferred: UC-INV (slice 12f) |
 | The prices tab read-only, prices set in "Fijación de precios" (L13409) | UC-INV-002, UC-INV-023..028 | same since slice 12d (web 2026-12-07, stage 4): the product's page shows its tiers and branch prices with a link to its history; they change on "Fijación de precios" |
 | "Bodegas actuales": a read-only list of the branches (L13425) | UC-DIM-001 (the branches) | same |

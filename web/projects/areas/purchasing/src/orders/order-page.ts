@@ -27,7 +27,18 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
 import { INVOICE_TONE } from '../invoice-rules';
-import { type ActionState, INVOICEABLE, ORDER_TONE, REASON_LENGTH, actionsOf, packQuantity, quoteNeeded, timelineOf } from '../order-rules';
+import {
+  type ActionState,
+  INVOICEABLE,
+  ORDER_TONE,
+  REASON_LENGTH,
+  REVISABLE,
+  actionsOf,
+  packQuantity,
+  quoteNeeded,
+  timelineOf
+} from '../order-rules';
+import { OrderRevisions } from './order-revisions';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; order: PurchaseOrderResponse };
 
@@ -61,6 +72,7 @@ export interface SubmitRefusal {
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    OrderRevisions,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -215,6 +227,9 @@ export interface SubmitRefusal {
                   @if (invoiced()) {
                     <th scope="col" class="num">{{ 'purchasing.line.invoiced' | translate }}</th>
                   }
+                  @if (held()) {
+                    <th scope="col" class="num">{{ 'purchasing.line.held' | translate }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -239,6 +254,9 @@ export interface SubmitRefusal {
                     @if (invoiced()) {
                       <td class="num cell-nowrap" data-testid="line-invoiced">{{ quantity(line.invoicedQuantity) }}</td>
                     }
+                    @if (held()) {
+                      <td class="num cell-nowrap" data-testid="line-held">{{ quantity(line.heldQuantity) }}</td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -249,10 +267,17 @@ export interface SubmitRefusal {
                   @if (invoiced()) {
                     <td></td>
                   }
+                  @if (held()) {
+                    <td></td>
+                  }
                 </tr>
               </tfoot>
             </bba-table>
           </bba-card>
+
+          @if (revisable()) {
+            <bba-order-revisions [order]="o" (changed)="revised($event)" />
+          }
 
           @if (o.invoices?.length) {
             <bba-card [heading]="'purchasing.page.invoices' | translate">
@@ -385,6 +410,13 @@ export class OrderPage {
     const o = this.order();
     return !!o && (INVOICEABLE.includes(o.status) || o.status === 'FACTURADA' || (o.invoices?.length ?? 0) > 0);
   });
+  /** "Retenido" per line while a waiting invoice holds part of the order (BR-PAY-021; slice 12c stage 5). */
+  protected readonly held = computed(() => (this.order()?.lines ?? []).some((line) => line.heldQuantity > 0));
+  /** "Revisiones" on a revisable order, or one that has had revisions (BR-PUR-010). */
+  protected readonly revisable = computed(() => {
+    const o = this.order();
+    return !!o && (REVISABLE.includes(o.status) || (o.revisions?.length ?? 0) > 0);
+  });
   protected readonly anyAction = computed(() => Object.values(this.actions()).some((action) => action.show));
   /** The first reason the user is barred from an action the page shows, said once under the actions. */
   protected readonly barredNote = computed(() => {
@@ -493,6 +525,12 @@ export class OrderPage {
 
   protected edit(o: PurchaseOrderResponse): void {
     void this.router.navigate(['/compras/ordenes', o.id, 'editar']);
+  }
+
+  /** A revision's action answered the order, or was refused: show what it answered, then what is stored now. */
+  protected async revised(saved: PurchaseOrderResponse | null): Promise<void> {
+    if (saved) this.load.set({ state: 'ready', order: saved });
+    await this.reload();
   }
 
   protected async reload(): Promise<void> {

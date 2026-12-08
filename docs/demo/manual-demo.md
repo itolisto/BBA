@@ -335,6 +335,14 @@ Footer: Base `Q10,714.29`, IVA `Q1,285.71`, Total `Q12,000.00`, and **Vista prev
 
 **Expect:** "Se contabilizó la factura CMP-2026-0000NN con la partida CO-2026-0000NN." The order becomes **Facturada**; the stock of AB-003 at 0101 rises; the supplier's balance rises; the due date is invoice date + 30 days.
 
+### 8.1b An invoice that differs from its order (slice 12c)
+The demo data leaves `OC-2026-000007` (Q1,200.00, *Aprobada*, 200 of AB-004 at Q6.00) billed by an invoice at Q6.30, dated today: it is **Por autorizar** (the invoice list's chip), posts nothing yet, and its order's page shows the 200 units under **Retenido**.
+- `logistica@` opens the invoice: **Diferencias con la orden** shows the price row (Q6.00 ordered, Q6.30 invoiced per unit). **Autorizar** → confirm posts it ("Se autorizó y contabilizó la factura … con la partida …"). Or **Rechazar diferencia** with a reason → *Diferencia rechazada* ("Compras debe revisar la orden.").
+- After a rejection, `compras@` opens the order → **Revisiones** → **Proponer revisión**: the rejected invoice, line 1's price `6.30`, a reason → *Pendiente de revisión* ("Se propuso la revisión 1; espera su aprobación."). Meanwhile the order is held: nothing of it is recorded, authorised or compared. The list's tray **Revisiones por aprobar** shows it.
+- `revisor@` → **Revisar** on the revision (Q1,260.00, level 1, one step) → *Aprobada*: line 1 now reads Q6.30. (A level-2 revision is `logistica@`'s **Autorizar**.)
+- `contador@` opens the invoice → **Comparar con la orden** → it now matches and posts. **Descartar** (with a reason) drops a waiting invoice instead; its DTE can be recorded again.
+- **Watch-outs:** the recorder (`contador@`) never authorises or rejects it; a waiting invoice holds its month open, so do not try to close this month while it waits.
+
 ### 8.2 Show the guards
 - Record an existing invoice again (same supplier, same **Serie** and **Número** as one in the list, e.g. `DM` and `1001`): "Esta factura ya fue registrada para el proveedor" with a link **Ver la factura registrada**.
 - The person who recorded an invoice cannot void it. `contador@` records but has no void permission, so it has no **Anular factura** button. Record an invoice as `admin@` and open it as `admin@`: the button is disabled with "Usted registró esta factura: debe anularla otra persona." As `finanzas@`: **Anular factura** (reason) reverses the entry, takes the stock out and gives the order's quantities back; the invoice stays visible as **Anulada**.

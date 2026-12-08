@@ -1,8 +1,16 @@
 import type { OrderStepView, PurchaseOrderResponse } from '@bba/api';
 import {
+  REVISION_TRAY,
   actionsOf,
   approvalLevel,
   awaitingOf,
+  canProposeRevision,
+  changedRows,
+  isTray,
+  rejectedInvoices,
+  revisedTotal,
+  revisionActionsOf,
+  revisionBody,
   draftBody,
   draftTotal,
   fieldPath,
@@ -307,5 +315,64 @@ describe('packQuantity (BR-PUR-008)', () => {
     );
     expect(body.lines[0]).toMatchObject({ inBaseUnit: true, quantity: 5_000 });
     expect(body.lines[1]).not.toHaveProperty('inBaseUnit');
+  });
+});
+
+describe('revisions (UC-PUR-011..015, BR-PUR-010; slice 12c stage 5)', () => {
+  const invoices = [
+    { id: 'a', number: 'CMP-2026-000001', status: 'CONTABILIZADA' },
+    { id: 'b', number: 'CMP-2026-000002', status: 'DIFERENCIA_RECHAZADA' }
+  ] as PurchaseOrderResponse['invoices'];
+
+  it('maps the revisions tray to revision=PENDIENTE and counts it as a tray', () => {
+    expect(orderListQuery({ bandeja: REVISION_TRAY }, 50)).toMatchObject({ revision: 'PENDIENTE' });
+    expect(orderListQuery({ bandeja: 'revisar' }, 50)).not.toHaveProperty('revision');
+    expect(isTray(REVISION_TRAY)).toBe(true);
+    expect(isTray('autorizar')).toBe(true);
+    expect(isTray('otra')).toBe(false);
+  });
+
+  it('offers "Proponer revisión" on a revisable order with a rejected invoice and no pending revision', () => {
+    const order = { status: 'APROBADA', pendingRevision: null, invoices } as Pick<
+      PurchaseOrderResponse,
+      'status' | 'pendingRevision' | 'invoices'
+    >;
+    expect(rejectedInvoices(order)).toEqual([{ id: 'b', number: 'CMP-2026-000002' }]);
+    expect(canProposeRevision(order, holding('purchase_order.create'))).toBe(true);
+    expect(canProposeRevision(order, holding('purchase_order.review'))).toBe(false);
+    expect(canProposeRevision({ ...order, pendingRevision: 1 }, holding('purchase_order.create'))).toBe(false);
+    expect(canProposeRevision({ ...order, status: 'CANCELADA' }, holding('purchase_order.create'))).toBe(false);
+    expect(canProposeRevision({ ...order, invoices: invoices!.slice(0, 1) }, holding('purchase_order.create'))).toBe(false);
+  });
+
+  it("gives a pending revision its round's actions, and Retirar to its proposer only", () => {
+    const revision = {
+      status: 'PENDIENTE_REVISION',
+      approvalLevel: 1,
+      creator: { id: ME, name: 'Yo' },
+      round: { number: 1, status: 'OPEN', stepCount: 1, submittedBy: ME, validatedBy: null, closedBy: null, rejectionReason: null }
+    } as Parameters<typeof revisionActionsOf>[0];
+    const mine = revisionActionsOf(revision, ME, holding('purchase_order.create', 'purchase_order.review'));
+    expect(mine.withdraw.show).toBe(true);
+    expect(mine.review).toEqual({ show: true, barred: 'SUBMITTER' });
+    const other = revisionActionsOf(revision, OTHER, holding('purchase_order.review'));
+    expect(other.withdraw.show).toBe(false);
+    expect(other.review).toEqual({ show: true, barred: null });
+    const decided = revisionActionsOf({ ...revision, status: 'APROBADA' }, OTHER, holding('purchase_order.review'));
+    expect(Object.values(decided).every((action) => !action.show)).toBe(true);
+  });
+
+  it('sends only the changed lines and totals the rest as they were', () => {
+    const rows = [
+      { lineNo: 1, quantity: '10', unitPrice: 1100, quantityBefore: 10_000, unitPriceBefore: 1000 },
+      { lineNo: 2, quantity: '5', unitPrice: 200, quantityBefore: 5_000, unitPriceBefore: 200 }
+    ];
+    expect(changedRows(rows).map((row) => row.lineNo)).toEqual([1]);
+    expect(revisedTotal(rows)).toBe(11_000 + 1_000);
+    expect(revisionBody('b', ' Precio nuevo ', ' ', rows)).toEqual({
+      invoiceId: 'b',
+      reason: 'Precio nuevo',
+      lines: [{ lineNo: 1, quantity: 10_000, unitPrice: 1100 }]
+    });
   });
 });

@@ -38,10 +38,11 @@ import {
   orderListQuery,
   orderPageOf,
   orderSortOf,
+  REVISION_TRAY,
+  isTray,
   searchOf,
   statusFilterOf,
-  TRAYS,
-  trayOf
+  TRAYS
 } from '../order-rules';
 import { branchOptions, loadBranches, loadSuppliers, supplierOptions } from '@bba/widgets';
 
@@ -53,7 +54,8 @@ const SIZE = 50;
 /**
  * "Órdenes de compra" (UC-PUR-001): the company's orders, newest order date first, filtered by the trays ("Por revisar" and
  * "Por autorizar", the step an open order waits for, `awaiting`, R3: a level-2 order waits for its authorisation while still
- * pending review), the status chips, supplier, branch, dates and a number search, sortable by date, number and total; all in the
+ * pending review; since slice 12c stage 5 also "Revisiones por aprobar", the orders with a pending revision, `revision=PENDIENTE`),
+ * the status chips, supplier, branch, dates and a number search, sortable by date, number and total; all in the
  * URL (`?bandeja=revisar&estado=PENDIENTE_REVISION&proveedor=&sucursal=&desde=&hasta=&q=&orden=&pagina=`). No total:
  * pages say only whether there is a next one. The supplier and branch filters are offered to who may read their source
  * (`supplier.read`, `stock.read`). "Nueva orden" for who holds `purchase_order.create` (UC-PUR-003); a row opens the order.
@@ -313,13 +315,14 @@ export class OrdersPage implements OnInit {
     value,
     label: this.label(`chip.${value}`, value)
   }));
-  protected readonly trayOptions: ToggleOption[] = Object.keys(TRAYS).map((value) => ({
+  // The approval's trays, then "Revisiones por aprobar" (UC-PUR-001 `revision=PENDIENTE`, BR-PUR-010; slice 12c stage 5).
+  protected readonly trayOptions: ToggleOption[] = [...Object.keys(TRAYS), REVISION_TRAY].map((value) => ({
     value,
     label: this.label(`tray.${value}`, value)
   }));
   private generation = 0;
 
-  protected readonly trayFilter = computed(() => (trayOf(this.bandeja()) ? [this.bandeja()!] : []));
+  protected readonly trayFilter = computed(() => (isTray(this.bandeja()) ? [this.bandeja()!] : []));
   protected readonly statusFilter = computed(() => statusFilterOf(this.estado()));
   protected readonly supplierFilter = computed(() => idFilterOf(this.proveedor()));
   protected readonly branchFilter = computed(() => idFilterOf(this.sucursal()));
