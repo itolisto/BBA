@@ -80,4 +80,22 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page.locator('[data-soon]')).toHaveCount(0);
     expect(await menuIds(page)).toEqual([]);
   });
+
+  test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {
+    const PRICING = ['price-lists', 'price-margins', 'price-history'];
+    // COMPRAS_AUX reads the products but not their cost: no pricing entry (the menu only; the screen's own checks are unchanged).
+    await signIn(page, USERS.purchasing);
+    const buyer = await menuIds(page);
+    expect(buyer).toContain('products');
+    for (const id of PRICING) expect(buyer).not.toContain(id);
+    // LOG_GER holds both: the three entries.
+    const manager = await (await browser.newContext()).newPage();
+    try {
+      await signIn(manager, USERS.logistics);
+      const ids = await menuIds(manager);
+      for (const id of PRICING) expect(ids).toContain(id);
+    } finally {
+      await manager.context().close();
+    }
+  });
 });
