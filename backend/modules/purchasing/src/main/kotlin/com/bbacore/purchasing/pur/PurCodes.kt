@@ -66,6 +66,18 @@ internal enum class PurErrorCode(
 
     /** BR-PUR-002 as revised (slice 12c): a supplier invoice billing the order waits for its authorisation; `params.invoice`. */
     PUR_ORDER_HAS_WAITING_INVOICE(409),
+
+    /** BR-PUR-010: the invoice named is not one of the order's in DIFERENCIA_RECHAZADA. */
+    PUR_REVISION_NOT_ALLOWED(422),
+
+    /** BR-PUR-010: a revision of the order is pending; `params.revision`. */
+    PUR_REVISION_PENDING(409),
+
+    /** BR-PUR-010: a changed line's quantity is below what its posted invoices bill; `params.line`, `params.posted` (base thousandths). */
+    PUR_REVISION_BELOW_BILLED(422),
+
+    /** BR-PUR-010: the action is not allowed in the revision's status; `params.status`. */
+    PUR_REVISION_STATUS_INVALID(409),
     ;
 
     override val code: String get() = name

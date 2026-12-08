@@ -277,6 +277,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
+| UC-PAY-014 | Compare a rejected invoice with its order again | `POST /api/v1/supplier-invoices/{id}/compare` | `supplier_invoice.post` | BR-PAY-023, BR-PUR-010, BR-PUR-009, BR-PAY-022, BR-APR-005 |
 | UC-PAY-015 | Discard a waiting invoice | `POST /api/v1/supplier-invoices/{id}/discard` | `supplier_invoice.post` | BR-PAY-023, BR-PAY-002, BR-PER-005, BR-APR-005 |
 | UC-PAY-003 | Record a supplier invoice | `POST /api/v1/supplier-invoices` | `supplier_invoice.post` | BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-INV-015, BR-APR-005 |
 
@@ -545,7 +546,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 12a-2 (designed 2026-12-03, review 4k; built 2026-12-03, stage 2):** an `INVENTARIO` line's product must be available for purchase (BR-INV-017), whether or not the line bills an order approved before the flag was turned off: checked at step 5 and again at step 8 under the products' lock (`ItemAccounts.fixInventory`), E19. UC-INT-004 records through this flow and gets the same answer.
 
-**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005
+**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-PUR-010, BR-APR-005
 
 **Prototype:** `invoiceWorkspace20` L6049 through `bba20NewSupplierInvoice` L7742-7750 and the guard L6268; `postInvoice20` L6053-6069 through `bba20PostInvoice` L6070 and its wrapper L7759-7766; `bba20ConvertPO` L7755. Deliberate differences: rows of "Prototype parity".
 
@@ -695,6 +696,12 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 |---|---|---|
 | 1 | System | An `INVENTARIO` line names a product that is not available for purchase, at step 5 or, turned off between the read and the lock, under `fixInventory`'s lock at step 8: `422` with `params.product` (its code) and, at step 5, `params.lineNo` (the first such line; under the lock the first in product id order, without a line); nothing is saved. Billing an order approved earlier is no exception (user, 2026-12-03); turning the flag on again lets it be recorded |
 
+**E20: The order is under revision** (at Step 5, under the order's lock) `PAY_ORDER_UNDER_REVISION` (BR-PUR-010) (slice 12c stage 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The invoice names an order with a pending revision (UC-PUR-011): `409` with `params.revision` (its number); nothing is saved. The revision is decided first (UC-PUR-012..015) |
+
 #### Alternative Flows
 
 **A1: Billing an order** (at Step 1) (BR-PUR-005, BR-PUR-004)
@@ -804,6 +811,7 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-003-41 | The migration fills `posted_at` and `posted_by` of the invoices recorded before | A scratch database migrated to the version before `V20261207210400`; posted and voided invoices of two companies inserted as the owner | Migrate | Each invoice's `posted_at` is its `created_at`, `posted_by` its `created_by` | The statuses kept; the migration stops at `pay_waiting_invoice`, so a later one cannot change what it checks | api |
 | TC-PAY-003-42 | A month does not close while an invoice dated in it waits (BR-PER-005 widened by D4) | A waiting invoice dated today | Close today's period (UC-PER-003) | `409 PER_DOCUMENTS_PENDING` with `holder` `SUPPLIER_INVOICE` and `count` 1 | Through `ledger.api.PeriodHolds`, implemented by `purchasing` (`WaitingInvoices`) | api |
 | TC-PAY-003-43 | The database keeps a waiting invoice from posting alone | A posted invoice and two waiting ones (a price difference, a quantity above the pending) | As the owner role: set a waiting invoice `CONTABILIZADA` with an entry but no approved round; change its notes; set a posted invoice back to `PENDIENTE_AUTORIZACION`; insert a waiting invoice naming another's round; insert a posted invoice whose `posted_by` is not its recorder; write a posted line's `authorized_excess`; run `supplier_invoice_posting_agrees` on each | Each refused naming the rule (the guard, the line guard; the proof refuses the price and the quantity and passes the posted one) | `supplier_balance_drift()` empty with waiting invoices present | api |
+| TC-PAY-003-44 | Not while the order's revision is pending (E20, slice 12c stage 4) | An approved order with a pending revision | Record an invoice of it | `409 PAY_ORDER_UNDER_REVISION` with `params.revision` | Nothing saved; UC-PUR-010 does not list the order | api |
 
 
 ### UC-PAY-004: Void a supplier invoice
@@ -1868,7 +1876,7 @@ none.
 
 **Goal:** Someone other than the recorder accepts the differences of an invoice with its order, and the invoice posts now.
 
-**Description:** Posts a `PENDIENTE_AUTORIZACION` invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PAY-022, BR-PUR-009): under the invoice's lock it compares the invoice with its order again under the order's lock and, when the differences are those its round was opened on, approves the round (`Approvals.approve`), writes each line's authorised excess (its base quantity above its order line's pending, BR-PUR-004), and runs UC-PAY-003 steps 4, 5 and 8 to 11 under their locks: the supplier active, its ISR, IVA credit, credit limit and own accounts; the dimensions, products (active, for purchase) and line accounts; the accounts of the posting; then the entry `CO`, dated the invoice date (BR-PAY-012), the order's status from its posted invoices (BR-PUR-004) and the stock in, dated **the authorisation's business date** (BR-INV-011 as revised by the user 2026-12-07). The `CMP` number is not taken again. A bulk-recorded DTE (`OPEN_ORDER_NOT_BILLED`, UC-INT-005 A3) is authorised the same way and posts as the expense it was recorded as. The recorder never authorises, whoever submitted the round (BR-PAY-022, `segregationOfDuties(APPROVE, SUBMITTER)`), and the engine bars the round's submitter (BR-APR-002).
+**Description:** Posts a `PENDIENTE_AUTORIZACION` invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PAY-022, BR-PUR-009): under the invoice's lock it compares the invoice with its order again under the order's lock and, when the differences are those its round was opened on, approves the round (`Approvals.approve`), writes each line's authorised excess (its base quantity above its order line's pending, BR-PUR-004), and runs UC-PAY-003 steps 4, 5 and 8 to 11 under their locks: the supplier active, its ISR, IVA credit, credit limit and own accounts; the dimensions, products (active, for purchase) and line accounts; the accounts of the posting; then the entry `CO`, dated the invoice date (BR-PAY-012), the order's status from its posted invoices (BR-PUR-004) and the stock in, dated **the authorisation's business date** (BR-INV-011 as revised by the user 2026-12-07). The `CMP` number is not taken again. A bulk-recorded DTE (`OPEN_ORDER_NOT_BILLED`, UC-INT-005 A3) is authorised the same way and posts as the expense it was recorded as. The recorder never authorises, whoever submitted the round (BR-PAY-022, `segregationOfDuties(APPROVE, SUBMITTER)`), and the engine bars the round's submitter (BR-APR-002). Since slice 12c stage 4 a pending revision of the order does not hold the authorisation back (only a new invoice and the comparison again wait for it, UC-PAY-003 E20, UC-PAY-014 E4): the invoice was recorded before the revision, and the revision's approval checks again under the order's lock what posted invoices bill (UC-PUR-013, `PUR_REVISION_BELOW_BILLED`).
 
 | Field | Value |
 |---|---|
@@ -1942,7 +1950,7 @@ none.
 |---|---|---|
 | 1 | System | The differences compared now are not those its round was opened on (their fingerprint): another invoice posted or was voided on the order line, or the order changed. Answers `409`; nothing is saved |
 | 2 | Web | (stage 5) Reloads the invoice, whose differences show as they stand now |
-| 3 | User | Such an invoice can be neither authorised nor rejected (UC-PAY-013 E5). Until the comparison again of stage 4 (UC-PAY-014, for a rejected invoice), its only way out is to be discarded (UC-PAY-015) and recorded again (TC-PAY-012-04) |
+| 3 | User | Such an invoice can be neither authorised nor rejected (UC-PAY-013 E5). Since the comparison again of stage 4 is only for a rejected invoice (UC-PAY-014), its only way out is to be discarded (UC-PAY-015) and recorded again (TC-PAY-012-04) |
 
 **E7: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
 
@@ -2077,6 +2085,106 @@ none.
 | TC-PAY-013-02 | The recorder never rejects; a reason is required | A user with `.post` and `.approve` records it | Reject as that user; as the accountant; as the approver with a blank reason, `{}`, 501 characters, an unknown field | `422 APR_SEGREGATION_OF_DUTIES` with `REJECT`/`SUBMITTER`; `403` with `supplier_invoice.approve`; `400` four times | The invoice still waits, its round open | api |
 | TC-PAY-013-03 | Status, version, tenant and the differences changed | A posted invoice; a waiting one of 12 against a pending of 11 | Reject the posted one; the waiting one with `If-Match: "0"`, without it, as another company's approver; void the posted one and reject | `409 PAY_INVOICE_STATUS_INVALID`; `412`; `428`; `404`; `409 PAY_DIFFERENCES_CHANGED` | Nothing saved by a refusal | api |
 
+### UC-PAY-014: Compare a rejected invoice with its order again
+
+**Goal:** Once Purchasing has revised the order (or decided not to), the accountant compares the rejected invoice with the order as it stands: it posts when nothing differs, or waits for a new authorisation.
+
+**Description:** Compares a `DIFERENCIA_RECHAZADA` invoice with its order again (slice 12c stage 4, c-62 b; BR-PAY-023, BR-PUR-010), under the invoice's and the order's locks, as UC-PAY-003 step 5 compares one being recorded (BR-PUR-009, the invoice's own hold left out). The order must have no pending revision: the revision is decided first (UC-PUR-012..015). When the invoice no longer differs (the revision approved its price or quantity, UC-PUR-013), it posts as an invoice recorded without differences: UC-PAY-003 steps 4, 5 and 8 to 11 under their locks, on today's stock date (BR-INV-011), with no approval (there is no difference to authorise) and no authorised excess; its rejected round stays as it was. When it still differs, a new `SUPPLIER_INVOICE` round opens, submitted by the caller (ADR-0017, amendment 5: a new round each time it waits again), and the invoice is `PENDIENTE_AUTORIZACION` again with the new differences' fingerprint; its recorder stays barred from authorising it (BR-PAY-022, UC-PAY-012 E3). Nothing else changes.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Comparar con la orden" on a rejected invoice's page (stage 5), after the order's revision |
+
+**Preconditions:** Permissions `supplier_invoice.read` and `supplier_invoice.post`; the invoice `DIFERENCIA_RECHAZADA`, billing an order with no pending revision.
+
+**Postconditions (Success):** No difference: the invoice `CONTABILIZADA` with its entry, its stock date (today), `posted_at` and `posted_by` the caller, `version` one higher; the order's status and version as UC-PAY-003 step 10 sets them; the stock movements; the supplier's balance raised by the total. Differences: the invoice `PENDIENTE_AUTORIZACION` with a new open round (`SUBMIT` by the caller), `current_round_id` and `differences_fingerprint` the new ones, `version` one higher. Either way an `audit_event` `supplier_invoice.compare` (INFO) with the number, the status reached, the order and, posted, the entry's number and the order's new status, or, waiting, the number of differences.
+
+**Rules:** BR-PAY-023, BR-PUR-010, BR-PUR-009, BR-PAY-022, BR-PUR-004, BR-INV-011, BR-PAY-001, BR-PAY-003, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-INV-017, BR-APR-002, BR-APR-005
+
+**Prototype:** none (as UC-PAY-012; c-62 b).
+
+**Lock order:** the invoice `FOR NO KEY UPDATE` → the order → (posted) the supplier → the dimensions `FOR SHARE` → the products (`fixInventory`) → the `CO` counter → `Postings.post` → the stock movements; (waiting) the new round. As UC-PAY-012, so the two never wait on each other in opposite orders; a revision's actions lock the revision, then the order, and read the invoice unlocked.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On a `DIFERENCIA_RECHAZADA` invoice's page, "Comparar con la orden"; confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-invoices/{id}/compare` with `If-Match` |
+| 3 | System | In one transaction locks the invoice; checks it is `DIFERENCIA_RECHAZADA`, then the version, and that it bills an order; locks the order; checks the order has no pending revision |
+| 4 | System | Locks the supplier; compares the invoice's lines with the order's (UC-PAY-003 step 5, the invoice's own hold left out) |
+| 5 | System | No difference: runs UC-PAY-003's checks again (the supplier active, its IVA credit and DTE type; UC-PAY-012 E4) and posts it as UC-PAY-012 steps 6 to 9 do, without the round's approval or an excess (A1 for the other case) |
+| 6 | System | Inserts the `audit_event`; answers `200` with the invoice and the new `ETag` |
+| 7 | Web | Shows "Se contabilizó la factura {número} con la partida {partida}." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `supplier_invoice.post` |
+
+**E2: Wrong status** (at Step 3) `PAY_INVOICE_STATUS_INVALID` (BR-PAY-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The invoice is not `DIFERENCIA_RECHAZADA` (it waits for its authorisation, posted, was voided or discarded): `409` with `params.status` |
+
+**E3: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+**E4: The order is under revision** (at Step 3) `PAY_ORDER_UNDER_REVISION` (BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A revision of the order waits for its approval, read under the order's lock: `409` with `params.revision` (its number); nothing changes |
+| 2 | Web | (stage 5) Says the revision waits, naming it |
+
+**E5: No order** (at Step 3) `PAY_INVOICE_WITHOUT_ORDER` (BR-PAY-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The invoice bills no order: one recorded in bulk from a received DTE that waited because its supplier has open orders it bills none of (`OPEN_ORDER_NOT_BILLED`, UC-INT-005 A3) and whose difference was rejected. There is no order to compare it with: `422`; nothing changes. Its way out is the discard (UC-PAY-015), after which its DTE is recorded again |
+
+**E6: A check of the recording fails now, or the posting is refused** (at Step 5) as UC-PAY-012 E4, E5 and E8 (BR-PAY-023 with the rules UC-PAY-003 cites)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same codes, read now; nothing changes, the invoice stays `DIFERENCIA_RECHAZADA` and may be compared again or discarded (UC-PAY-015) |
+
+#### Alternative Flows
+
+**A1: It still differs** (at Step 5) (BR-PAY-022, ADR-0017 amendment 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Opens a new `SUPPLIER_INVOICE` round (`Approvals.submit`, by the caller; one step); sets the invoice `PENDIENTE_AUTORIZACION` with the round and the new differences' fingerprint; the earlier rounds stay `REJECTED` |
+| 2 | Web | Shows "La factura {número} aún difiere de la orden; espera la autorización de sus diferencias." |
+
+#### API Endpoint
+
+`POST /api/v1/supplier-invoices/{id}/compare`: synchronous, no body. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "3"`: the invoice, `CONTABILIZADA` with its `entry` and `stockDate`, its `rounds` `[{ "status": "REJECTED" }]`; or `PENDIENTE_AUTORIZACION` with its `differences` and `rounds` `[{ "status": "OPEN" }, { "status": "REJECTED" }]`.
+
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_ORDER_UNDER_REVISION` (409), `PAY_INVOICE_WITHOUT_ORDER` (422), those of UC-PAY-012 E4, E5 and E8, `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-014-01 | Compared after the revision, it posts | A rejected invoice at Q11.00 of an order at Q10.00; a revision to Q11.00 proposed, then approved | Compare while the revision is pending; after its approval | `409 PAY_ORDER_UNDER_REVISION` with `params.revision`; `200` `CONTABILIZADA` | Its round still `REJECTED`; the order `FACTURADA_PARCIAL`; no drift of the supplier's balance | api |
+| TC-PAY-014-02 | Still different, it waits again | A rejected invoice; a revision that keeps the order's price, approved | Compare | `200` `PENDIENTE_AUTORIZACION` | Two rounds, the new `OPEN` first and the old `REJECTED` | api |
+| TC-PAY-014-04 | A rejected invoice that bills no order (E5) | A bulk-recorded invoice waiting with `OPEN_ORDER_NOT_BILLED`, rejected | Compare; discard | `422 PAY_INVOICE_WITHOUT_ORDER`; `200` `DESCARTADA` | Nothing posted (test in `integrations`, `DteWaitingInvoiceApiTest`) | api |
+| TC-PAY-014-03 | Status, version, permission | A waiting invoice; a rejected one | Compare the waiting one; the rejected one with `If-Match: "0"`; as the reader | `409 PAY_INVOICE_STATUS_INVALID`; `412`; `403` | Nothing changes | api |
+
 ### UC-PAY-015: Discard a waiting invoice
 
 **Goal:** The accountant ends a waiting invoice that will not post, so its DTE can be recorded again as it should be.
@@ -2160,8 +2268,6 @@ none.
 | TC-PAY-015-02 | A rejected invoice is discarded too | A `DIFERENCIA_RECHAZADA` invoice | Discard; cancel the order | `200` `DESCARTADA`; the cancel `200` | The order `APROBADA` before the cancel | api |
 | TC-PAY-015-03 | What cannot be discarded | A posted invoice, then voided; a waiting one | Discard the posted and the voided ones; the waiting one with a blank and a 501-character reason, as the reader, with `If-Match: "0"`, without it; a random id | `409 PAY_INVOICE_STATUS_INVALID` twice; `400` twice; `403` with `supplier_invoice.post`; `412`; `428`; `404` | The waiting invoice unchanged | api |
 | TC-PAY-015-04 | A discard frees the month's close | A waiting invoice dated today | Close today's period; discard; close again | `409 PER_DOCUMENTS_PENDING`; `200`; `200` | | api |
-
-UC-PAY-014 (compare a rejected invoice with its order again) is written with stage 4 of slice 12c, with the order's revisions.
 
 ---
 
@@ -2313,7 +2419,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-011 | Implemented (backend and web) 2026-11-23 (increment 6c-2; the reject action, its own id as every action here) |
 | UC-PAY-012 | Backend implemented 2026-12-07 (slice 12c stage 3); web with stage 5 |
 | UC-PAY-013 | Backend implemented 2026-12-07 (slice 12c stage 3); web with stage 5 |
-| UC-PAY-014 | Designed in the 12c list; written and built with stage 4 |
+| UC-PAY-014 | Written and backend implemented 2026-12-07 (slice 12c stage 4; `SupplierInvoiceService.compareAgain`, tests `PurchaseOrderRevisionApiTest`); web with stage 5 |
 | UC-PAY-015 | Backend implemented 2026-12-07 (slice 12c stage 3); web with stage 5 |
 | UC-PAY-030 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `pay.supplier-statement.spec.ts` written, not run) |
 
@@ -2391,8 +2497,10 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `PAY_DUPLICATE_INVOICE` | 409 | UC-PAY-003 |
 | `PAY_INVOICE_PAID` | 409 | UC-PAY-004 |
 | `PAY_INVOICE_PAYMENT_PENDING` | 409 | UC-PAY-004 |
-| `PAY_INVOICE_STATUS_INVALID` | 409 | UC-PAY-004, UC-PAY-008, UC-PAY-012, UC-PAY-013, UC-PAY-015 |
+| `PAY_INVOICE_STATUS_INVALID` | 409 | UC-PAY-004, UC-PAY-008, UC-PAY-012..015 |
+| `PAY_INVOICE_WITHOUT_ORDER` | 422 | UC-PAY-014 (slice 12c stage 4) |
 | `PAY_ORDER_NOT_OPEN` | 409 | UC-PAY-003 |
+| `PAY_ORDER_UNDER_REVISION` | 409 | UC-PAY-003 (E20), UC-PAY-014 (slice 12c stage 4) |
 | `PAY_PAYEE_CHANGED` | 409 | UC-PAY-009 |
 | `PAY_PAYMENT_STATUS_INVALID` | 409 | UC-PAY-009, UC-PAY-010, UC-PAY-011 |
 | `PAY_QUANTITY_ABOVE_PENDING` | 422 | none since slice 12c stage 3 (UC-PAY-003 E8 is gone: the invoice waits); kept registered, never reused |
@@ -2407,8 +2515,8 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `SERVICE_UNAVAILABLE` | 503 | UC-PAY-003, UC-PAY-004, UC-PAY-008..010 |
 | `SORT_FIELD_INVALID` | 400 | UC-PAY-001, UC-PAY-005, UC-PAY-006 |
 | `VALIDATION_FAILED` | 400 | UC-PAY-003, UC-PAY-004, UC-PAY-008, UC-PAY-010, UC-PAY-011 |
-| `VERSION_CONFLICT` | 412 | UC-PAY-004, UC-PAY-009..013, UC-PAY-015 |
-| `VERSION_REQUIRED` | 428 | UC-PAY-004, UC-PAY-009..013, UC-PAY-015 |
+| `VERSION_CONFLICT` | 412 | UC-PAY-004, UC-PAY-009..015 |
+| `VERSION_REQUIRED` | 428 | UC-PAY-004, UC-PAY-009..015 |
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: an order of another supplier is `REFERENCE_NOT_ALLOWED` on `purchaseOrderId`, an order line named twice `NOT_UNIQUE`, a line that does not match its order line `NOT_ALLOWED_VALUE`; for payments (6c-2) an invoice of another supplier `REFERENCE_NOT_ALLOWED` on `lines[n].invoiceId`, an invoice named twice `NOT_UNIQUE`, an inactive bank account `REFERENCE_INACTIVE` on `bankAccountId`, a payment date before an invoice's `OUT_OF_RANGE`. The bodyless approval answers the bank account's state with its own codes (`PAY_BANK_ACCOUNT_INACTIVE`, `PAY_BANK_ACCOUNT_CHANGED`), the precedent of `PUR_REFERENCE_INACTIVE`.
 
@@ -2417,7 +2525,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `supplier_invoice.read` | UC-PAY-001, UC-PAY-002; UC-PAY-030 (15a, with `payment.read`) | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
-| `supplier_invoice.post` | UC-PAY-003, UC-PAY-015 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
+| `supplier_invoice.post` | UC-PAY-003, UC-PAY-014, UC-PAY-015 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.approve` | UC-PAY-012, UC-PAY-013 (since slice 12c) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
 | `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007; UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
@@ -2427,4 +2535,4 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 `supplier_invoice.review` is not used. `supplier_invoice.approve` is used since slice 12c: an invoice that differs from its order waits for it (`PERMISSIONS.md`).
 
-Audit actions written by this module for invoices: `supplier_invoice.record`, `supplier_invoice.void` (INFO), entity type `supplier_invoice`; since slice 12c `supplier_invoice.authorize` (INFO), `supplier_invoice.reject_difference` and `supplier_invoice.discard` (WARNING). For payments (6c-2): `supplier_payment.prepare`, `supplier_payment.approve`, `supplier_payment.void` (INFO) and `supplier_payment.reject` (WARNING), entity type `supplier_payment`; the lines are summarised (the invoices' numbers and amounts, at most 50). Lines are summarised (totals, number of lines), never copied whole; the order's change of status is part of the invoice's event. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).
+Audit actions written by this module for invoices: `supplier_invoice.record`, `supplier_invoice.void` (INFO), entity type `supplier_invoice`; since slice 12c `supplier_invoice.authorize` (INFO), `supplier_invoice.reject_difference` and `supplier_invoice.discard` (WARNING); since stage 4 `supplier_invoice.compare` (INFO). For payments (6c-2): `supplier_payment.prepare`, `supplier_payment.approve`, `supplier_payment.void` (INFO) and `supplier_payment.reject` (WARNING), entity type `supplier_payment`; the lines are summarised (the invoices' numbers and amounts, at most 50). Lines are summarised (totals, number of lines), never copied whole; the order's change of status is part of the invoice's event. The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).

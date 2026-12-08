@@ -60,6 +60,7 @@ import com.bbacore.purchasing.pur.LineKind
 import com.bbacore.purchasing.pur.OrderStatus
 import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.purchasing.pur.orderBilling
+import com.bbacore.purchasing.pur.pendingRevisionOf
 import com.bbacore.tax.api.TaxRates
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -1105,6 +1106,75 @@ internal class SupplierInvoiceService(
         return PostedWaiting(entry.number, stockDate, orderStatus)
     }
 
+    /**
+     * UC-PAY-014: compares a rejected invoice with its order again (BR-PAY-023), under the order's lock: with no difference it
+     * posts as an authorisation does, its round left rejected; with one, a new round opens, submitted by the person comparing, and
+     * the invoice waits again. Lock order: the invoice, the order, the supplier, then as UC-PAY-012.
+     */
+    @Transactional
+    fun compareAgain(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): SupplierInvoiceResponse {
+        val row = waiting(id, expectedVersion, setOf(InvoiceStatus.DIFERENCIA_RECHAZADA)) // E2, E3
+        val orderId = row.purchaseOrderId ?: throw ApiException(PayErrorCode.PAY_INVOICE_WITHOUT_ORDER) // E5
+        val order = checkNotNull(lockOrder(orderId)) { "a foreign key" }
+        // E4 (BR-PUR-010): the order's pending revision is decided first.
+        pendingRevisionOf(jdbc, orderId)?.let { throw ApiException(PayErrorCode.PAY_ORDER_UNDER_REVISION, mapOf("revision" to it)) }
+        val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        val stored = lines(id)
+        val compared = compare(order.id, stored.map { line -> facts(line) }, except = id)
+        if (compared.differences.isNotEmpty()) {
+            // A2: a new round, submitted by the person comparing; the recorder stays barred from authorising it (BR-PAY-022).
+            val round = approvals.submit(Subject(SubjectType.SUPPLIER_INVOICE, id), session.userId)
+            transition(
+                row,
+                InvoiceStatus.PENDIENTE_AUTORIZACION,
+                mapOf("current_round_id" to round.id, "differences_fingerprint" to fingerprintOf(compared.differences)),
+                session,
+            )
+            audit.write(
+                AuditEvent(
+                    actor = AuditActor.User(session.userId),
+                    action = "supplier_invoice.compare",
+                    entityType = ENTITY,
+                    entityId = id,
+                    before = mapOf("number" to row.number, "status" to row.status.name),
+                    after =
+                        mapOf(
+                            "number" to row.number,
+                            "status" to InvoiceStatus.PENDIENTE_AUTORIZACION.name,
+                            "order" to order.number,
+                            "differences" to compared.differences.size,
+                        ),
+                ),
+            )
+            return get(id, session.permissions)
+        }
+        acceptSupplier(supplier, row.vatCredit, row.dteType) // E6
+        val result = postWaiting(row, order, supplier, stored, compared, session, approve = false) // E6
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.compare",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to InvoiceStatus.CONTABILIZADA.name,
+                        "entry" to result.entryNumber,
+                        "stockDate" to result.stockDate.toString(),
+                        "order" to order.number,
+                        "orderStatus" to result.orderStatus?.name,
+                    ),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
     /** UC-PAY-013: rejects a waiting invoice's differences with [reason]; it waits for its order's revision (BR-PAY-022, the revision of stage 4). */
     @Transactional
     fun rejectDifference(
@@ -1384,6 +1454,8 @@ internal class SupplierInvoiceService(
         if (order.status != OrderStatus.APROBADA && order.status != OrderStatus.FACTURADA_PARCIAL) {
             throw ApiException(PayErrorCode.PAY_ORDER_NOT_OPEN, mapOf("status" to order.status.name)) // E7
         }
+        // E20 (BR-PUR-010): an order with a pending revision takes no new invoice; read under the order's lock.
+        pendingRevisionOf(jdbc, order.id)?.let { throw ApiException(PayErrorCode.PAY_ORDER_UNDER_REVISION, mapOf("revision" to it)) }
         val orderLines = orderLines(order.id)
         val errors = mutableListOf<FieldError>()
         val seen = mutableSetOf<Int>()

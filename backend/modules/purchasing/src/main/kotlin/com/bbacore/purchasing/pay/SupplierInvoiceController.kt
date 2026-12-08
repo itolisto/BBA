@@ -206,6 +206,23 @@ internal class SupplierInvoiceController(
         return answer(invoices.authorize(invoiceId, version, session))
     }
 
+    @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
+    @PostMapping("$PATH/{id}/compare")
+    @Operation(
+        operationId = "compareSupplierInvoice",
+        summary = "UC-PAY-014: Compare a rejected supplier invoice with its order again: it posts, or waits in a new round",
+    )
+    fun compare(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierInvoiceResponse> {
+        val invoiceId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        return answer(invoices.compareAgain(invoiceId, version, session))
+    }
+
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_APPROVE)
     @PostMapping("$PATH/{id}/reject-difference")
     @Operation(

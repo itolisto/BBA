@@ -112,7 +112,9 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-003 | Create a purchase order as a draft | `POST /api/v1/purchase-orders` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-DIM-001, BR-NUM-002, BR-APR-005 |
 | UC-PUR-004 | Change a draft | `PUT /api/v1/purchase-orders/{id}` | `purchase_order.create` | BR-PUR-002, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-INV-003, BR-APR-005 |
 | UC-PUR-005 | Submit a draft for approval | `POST /api/v1/purchase-orders/{id}/submit` | `purchase_order.create` | BR-PUR-001, BR-PUR-002, BR-PUR-003, BR-PUR-006, BR-PUR-007, BR-SUP-003, BR-APR-001, BR-APR-005 |
-| UC-PUR-009 | Cancel a purchase order | `POST /api/v1/purchase-orders/{id}/cancel` | `purchase_order.create` (own draft) or `purchase_order.cancel` (approved) | BR-PUR-002, BR-APR-005 |
+| UC-PUR-009 | Cancel a purchase order | `POST /api/v1/purchase-orders/{id}/cancel` | `purchase_order.create` (own draft) or `purchase_order.cancel` (approved) | BR-PUR-002, BR-PUR-010, BR-APR-005 |
+| UC-PUR-011 | Propose a revision of an approved order | `POST /api/v1/purchase-orders/{id}/revisions` | `purchase_order.create` | BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002 |
+| UC-PUR-015 | Withdraw one's own revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw` | `purchase_order.create` (its proposer) | BR-PUR-010 |
 
 ### Purchasing reviewer Use Cases
 
@@ -121,11 +123,15 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-006 | Review a purchase order | `POST /api/v1/purchase-orders/{id}/review` | `purchase_order.review` | BR-PUR-001, BR-PUR-002, BR-PUR-007, BR-SUP-003, BR-APR-002, BR-APR-005 |
 | UC-PUR-008 | Reject a purchase order | `POST /api/v1/purchase-orders/{id}/reject` | `purchase_order.review` (pending review) or `purchase_order.approve`, with `purchase_order.approve_unlimited` at level 3 (pending authorisation) | BR-PUR-001, BR-PUR-002, BR-APR-002, BR-APR-005 |
 
+| UC-PUR-012 | Review a revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/review` | `purchase_order.review`, and `purchase_order.approve` above level 1 in one step | BR-PUR-010, BR-PUR-001, BR-APR-002 |
+| UC-PUR-014 | Reject a revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/reject` | the permission of the step it replaces, as UC-PUR-008 | BR-PUR-010, BR-PUR-001, BR-PUR-002, BR-APR-002 |
+
 ### Logistics manager Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PUR-007 | Authorise a purchase order | `POST /api/v1/purchase-orders/{id}/approve` | `purchase_order.approve`, and `purchase_order.approve_unlimited` at level 3 | BR-PUR-001, BR-PUR-002, BR-PUR-007, BR-SUP-003, BR-APR-002, BR-APR-005 |
+| UC-PUR-013 | Authorise a revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/approve` | `purchase_order.approve`, and `purchase_order.approve_unlimited` at level 3 | BR-PUR-010, BR-PUR-001, BR-PUR-004, BR-APR-002 |
 
 ### Accountant Use Cases
 
@@ -236,12 +242,12 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | Sends one or more `status` (repeated), `supplierId`, `branchId`, `from` and `to` (the order date, inclusive), `q`, and once `awaiting` (`REVIEW` or `AUTHORIZATION`, R3) |
+| 1 | Web | Sends one or more `status` (repeated), `supplierId`, `branchId`, `from` and `to` (the order date, inclusive), `q`, once `awaiting` (`REVIEW` or `AUTHORIZATION`, R3), and once `revision=PENDIENTE` (the orders with a pending revision, BR-PUR-010; slice 12c stage 4) |
 | 2 | System | Keeps the orders matching all of them; `q` matches the number anywhere, ignoring case (`2026-0001` finds `OC-2026-000012`); an id of another tenant matches nothing |
 
 #### API Endpoint
 
-`GET /api/v1/purchase-orders`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `status` (repeatable), `supplierId`, `branchId`, `from` and `to` (order date, no default: all dates), `q` (at most 50 characters). Sortable fields: `orderDate`, `number`, `total`; default `-orderDate` (order date descending, then number descending, then `id`). `orderDate` is served by `purchase_order_date_idx`, the status filter by `purchase_order_status_idx`, `number` by `purchase_order_number_key`, `total` by `purchase_order_total_idx`; the supplier and branch filters by their indexes. `q` scans the tenant's rows (thousands a year; about 1 ms at 5 000 orders per tenant, plans in the migration `pur_purchase_order`).
+`GET /api/v1/purchase-orders`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Filter whitelist: `status` (repeatable), `supplierId`, `branchId`, `from` and `to` (order date, no default: all dates), `q` (at most 50 characters), `revision` (`PENDIENTE` only, slice 12c stage 4). Sortable fields: `orderDate`, `number`, `total`; default `-orderDate` (order date descending, then number descending, then `id`). `orderDate` is served by `purchase_order_date_idx`, the status filter by `purchase_order_status_idx`, `number` by `purchase_order_number_key`, `total` by `purchase_order_total_idx`; the supplier and branch filters by their indexes. `q` scans the tenant's rows (thousands a year; about 1 ms at 5 000 orders per tenant, plans in the migration `pur_purchase_order`).
 
 **Sample Response** `200`, shortened to one item
 
@@ -270,13 +276,14 @@ The list's items carry this shape. The detail (UC-PUR-002) adds `lines` `[{ line
 | TC-PUR-001-04 | Filters | Orders in four statuses, two suppliers, two branches, three dates | `status=PENDIENTE_REVISION&status=PENDIENTE_AUTORIZACION`; `supplierId`; `branchId`; `from`/`to`; `q=000002`; `size=1` | The matching rows each time | `hasNext` true with `size=1` and more rows | api |
 | TC-PUR-001-05 | Invalid parameters | none | `status=ANULADA`; `supplierId=abc`; `from=2026-13-01`; `from` after `to`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-PUR-001-07 | The trays by the step awaited (R3, slice 12c) | Pending orders of 500 000, 2 500 000 and 2 500 001 cents, a level-3 one reviewed, a draft, an approved one; another tenant's pending order | `awaiting=REVIEW`; `awaiting=AUTHORIZATION`; with `status=PENDIENTE_REVISION`; the level-2 one approved, again; `awaiting=APPROVE`; `awaiting` twice | The level-1 and the unreviewed level-3; the level-2 and the reviewed level-3; the level-2 only; the reviewed level-3 only; `400 QUERY_PARAM_INVALID` twice | | api |
+| TC-PUR-001-08 | The orders with a pending revision (slice 12c stage 4) | An approved order with a pending revision, another without | `revision=PENDIENTE` | Only the first | — | api |
 | TC-PUR-001-06 | Tenant isolation and no permission | Orders in tenants A and B; a user without `purchase_order.read` | `GET /purchase-orders` as a user of B; with A's supplier as `supplierId`; as the user without the permission | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `purchase_order.read` | A's numbers do not show | api |
 
 ### UC-PUR-002: See a purchase order and its approval
 
 **Goal:** The user reads an order, its lines, its level and who did each step of its approval.
 
-**Description:** Returns the order with its lines and every approval round with its steps (`approval.api.Approvals.history`), each step with its actor's name; with increment 6c-1 also the supplier invoices that bill it and, per line, the invoiced quantity (BR-PUR-004; tested by TC-PAY-003-07 and TC-PAY-004-02). The page then shows an "Facturas" section (number, date, DTE, total, status, each a link for a user with `supplier_invoice.read`), "Facturado" per line, and "Registrar factura" on an `APROBADA` or `FACTURADA_PARCIAL` order for a user with `supplier_invoice.post` (UC-PAY-003 A1). An order has one round at most (a rejected order is terminal), but the history keeps the engine's shape. The order's page shows the header, the lines with their amounts, the total with IVA, the level and the steps it needs ("Nivel 2: revisión y autorización del gerente de logística" in the web's words, from the level), the timeline Carga, Revisión, Autorización with who and when, a rejection's or a cancellation's reason, and the actions the user may take in the order's status: "Editar", "Enviar a revisión", "Cancelar" (own draft); "Revisar", "Rechazar" (pending review); "Autorizar", "Rechazar" (pending authorisation); "Cancelar orden" (approved). An action the user is barred from by segregation of duties or by the level is shown disabled with the reason ("Usted envió esta orden", "Usted revisó esta orden", "Requiere autorización de Dirección").
+**Description:** Returns the order with its lines and every approval round with its steps (`approval.api.Approvals.history`), each step with its actor's name; with increment 6c-1 also the supplier invoices that bill it and, per line, the invoiced quantity (BR-PUR-004; tested by TC-PAY-003-07 and TC-PAY-004-02). The page then shows an "Facturas" section (number, date, DTE, total, status, each a link for a user with `supplier_invoice.read`), "Facturado" per line, and "Registrar factura" on an `APROBADA` or `FACTURADA_PARCIAL` order for a user with `supplier_invoice.post` (UC-PAY-003 A1). An order has one round at most (a rejected order is terminal), but the history keeps the engine's shape. The order's page shows the header, the lines with their amounts, the total with IVA, the level and the steps it needs ("Nivel 2: revisión y autorización del gerente de logística" in the web's words, from the level), the timeline Carga, Revisión, Autorización with who and when, a rejection's or a cancellation's reason, and the actions the user may take in the order's status: "Editar", "Enviar a revisión", "Cancelar" (own draft); "Revisar", "Rechazar" (pending review); "Autorizar", "Rechazar" (pending authorisation); "Cancelar orden" (approved). An action the user is barred from by segregation of duties or by the level is shown disabled with the reason ("Usted envió esta orden", "Usted revisó esta orden", "Requiere autorización de Dirección"). Since slice 12c stage 4 (BR-PUR-010) also `revisionNo` (the approved revision its content is, 0 the original), `pendingRevision` (the number of its pending revision, or `null`) and `revisions`, newest first, each with its number, status, reason, invoice, quote reference, total, level, proposer, `version` (the `If-Match` of its actions), its rounds with their steps and its lines as proposed, each existing line with its base quantity and price at the proposal (`baseQuantityBefore`, `unitPriceBefore`; `null` on a new line); tested by TC-PUR-011-02, TC-PUR-015-01.
 
 **Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** each line also answers `presentation` and `factor` (copied from the item's card when the line was saved), `quantity` in presentations, `baseQuantity` (quantity × factor) and `unitPrice` per presentation; `invoicedQuantity` stays in base units. The web shows the presentation beside the quantity ("12 Caja (288 u.)").
 
@@ -1021,7 +1028,7 @@ none.
 
 **Revision 12c (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-002 as revised by the user 2026-12-07):** an `APROBADA` order is not cancelled while a waiting supplier invoice bills it (E7); a discard (UC-PAY-015) frees it. The order's live revision (stage 4) refuses it too.
 
-**Rules:** BR-PUR-002, BR-PAY-021, BR-APR-005
+**Rules:** BR-PUR-002, BR-PAY-021, BR-PUR-010, BR-APR-005
 
 **Prototype:** none: the prototype cannot cancel an order. Deliberate differences: rows of "Prototype parity".
 
@@ -1069,6 +1076,13 @@ none.
 |---|---|---|
 | 1 | System | `412` with `params.current`; `428`; `404` |
 
+**E6: A revision is pending** (at Step 3) `PUR_REVISION_PENDING` (BR-PUR-010), slice 12c stage 4
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `APROBADA` or `FACTURADA_PARCIAL` order with a pending revision (UC-PUR-011), read under the order's lock (a revision's actions lock it too): `409` with `params.revision` (its number); nothing changes. The order's guard refuses it too. The revision is rejected or withdrawn first |
+| 2 | Web | (stage 5) Says the revision waits, naming it |
+
 **E7: An invoice waits on the order** (at Step 3) `PUR_ORDER_HAS_WAITING_INVOICE` (BR-PUR-002, BR-PAY-021), slice 12c stage 3
 
 | Step | Actor/System | Action |
@@ -1113,13 +1127,14 @@ none.
 | TC-PUR-009-04 | Permission by status | A draft by A; an approved order; a reader with `purchase_order.read` only | The reader cancels a random id; the reviewer cancels A's draft (no `purchase_order.create`); A (no `purchase_order.cancel`) cancels the approved one | `403` naming `purchase_order.cancel` (no `404`); `403` with `purchase_order.create`; `403` with `purchase_order.cancel` | Nothing changed | api |
 | TC-PUR-009-05 | Wrong status | Orders pending review, pending authorisation, rejected, cancelled | Cancel each with `purchase_order.cancel` | `409 PUR_ORDER_STATUS_INVALID` with `params.status` each | | api |
 | TC-PUR-009-07 | Not while an invoice waits on it (E7, slice 12c stage 3) | An approved order billed by a waiting invoice | Cancel it with `purchase_order.cancel`; as the owner role, set it `CANCELADA` | `409 PUR_ORDER_HAS_WAITING_INVOICE` with `params.invoice` its number; the guard refuses | The order `APROBADA`; once the invoice is discarded the cancel passes (TC-PAY-015-02) | api |
+| TC-PUR-009-08 | Not while a revision is pending (E6, slice 12c stage 4) | An approved order with a pending revision | Cancel it with `purchase_order.cancel`; as the owner, set its status `CANCELADA` | `409 PUR_REVISION_PENDING` with `params.revision`; the guard refuses | The order unchanged | api |
 | TC-PUR-009-06 | Reason, version, tenant | An approved level-3 order at version 4 (two steps, R3); an order of tenant B | `{}`; 501 characters; `If-Match: "3"`; no header; B's id as a user of A | `400` with `REQUIRED`, `TOO_LONG`; `412` with `params.current` 4; `428`; `404` | Nothing changed | api |
 
 ### UC-PUR-010: List a supplier's orders open for invoicing
 
 **Goal:** The accountant finds the orders of a supplier that an invoice may bill, with what is still pending on each line.
 
-**Description:** For one supplier, returns its orders in `APROBADA` or `FACTURADA_PARCIAL` that still have a pending quantity (BR-PUR-005), oldest first, each with its lines that have a pending quantity: the ordered, invoiced and pending quantities, the unit price and the amount pending. The pending quantity is the line's quantity minus what the live supplier invoices bill (BR-PUR-004), summed when asked, never stored. The record page's "Facturar una OC" (UC-PAY-003 A1) lists them for the supplier chosen and fills the invoice's lines from the one picked. A read: nothing is locked; UC-PAY-003 checks the pending quantity again under the order's lock.
+**Description:** For one supplier, returns its orders in `APROBADA` or `FACTURADA_PARCIAL` that still have a pending quantity (BR-PUR-005), oldest first, each with its lines that have a pending quantity: the ordered, invoiced and pending quantities, the unit price and the amount pending. The pending quantity is the line's quantity minus what the live supplier invoices bill (BR-PUR-004), summed when asked, never stored. The record page's "Facturar una OC" (UC-PAY-003 A1) lists them for the supplier chosen and fills the invoice's lines from the one picked. A read: nothing is locked; UC-PAY-003 checks the pending quantity again under the order's lock. Since slice 12c stage 4 an order with a pending revision is not listed until the revision is approved, rejected or withdrawn (BR-PUR-010; tested by TC-PUR-011-02).
 
 **Revision 12c (slice 12c stage 2, list approved by the user 2026-12-07; BR-PUR-008, BR-INV-016):** each open line also answers its `presentation` and `factor`; `quantity`, `invoicedQuantity` and `pendingQuantity` are base units, `unitPrice` is per presentation, and `pendingAmount` is pending × price / (1000 × factor), half up once. The invoice form converts the pending to the invoice line's presentation, or puts it in the base unit when it is not a whole number of them. Tested by TC-PUR-010-05.
 
@@ -1208,6 +1223,364 @@ The screen path is TC-PAY-003-02 (billing part of an order, then the rest).
 
 ---
 
+### UC-PUR-011: Propose a revision of an approved order
+
+**Goal:** After the difference of one of its invoices is rejected, the purchasing assistant corrects the order through a revision that is approved again.
+
+**Description:** Writes a revision of an `APROBADA`, `FACTURADA_PARCIAL` or `FACTURADA` order (BR-PUR-010), naming the invoice of the order whose difference was rejected (`DIFERENCIA_RECHAZADA`, UC-PAY-013), with a reason (1 to 500 characters). The body lists only the lines it touches: an existing line by its `lineNo` with its new `quantity` (thousandths of the line's own presentation) and `unitPrice` (cents per presentation), or a new line as in UC-PUR-003 (no `lineNo`; an `INVENTARIO` line copies its item's presentation unless `inBaseUnit`, BR-PUR-008). The lines not listed are kept. A revision never removes a line nor changes what a line buys, and a line whose quantity changes is not set below what its posted invoices bill on it (a line left alone may stay below, billed above by an authorised excess, BR-PUR-004). The revision stores every line of the order as proposed, numbered as the order's, each existing line with its base quantity and price at the proposal, its total and its approval level, and the quote reference (absent from the body: the order's; above Q5,000.00 one is required, BR-PUR-003). It is numbered after the order's last revision and submitted at once in its own `PURCHASE_ORDER_REVISION` round (ADR-0017, amendment 5), whose steps come from the revised total (R3). The proposer is the round's submitter, barred from every later step (BR-APR-002). One revision per order is pending at a time; while it is, the order takes no new invoice nor a comparison (UC-PAY-003 E20, UC-PAY-014 E4), is not listed open for invoicing (UC-PUR-010) and is not cancelled (UC-PUR-009 E6). The order itself does not change until the revision is approved (UC-PUR-012, UC-PUR-013).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant (any holder of `purchase_order.create`, decision 3 of the 12c list) |
+| Trigger | "Proponer revisión" on the order's page, from the invoice whose difference was rejected |
+
+**Preconditions:** Permission `purchase_order.create`; the order `APROBADA`, `FACTURADA_PARCIAL` or `FACTURADA` with no pending revision; an invoice of the order `DIFERENCIA_RECHAZADA`.
+
+**Postconditions (Success):** A `purchase_order_revision` `PENDIENTE_REVISION` with its lines and its open round, submitted by the caller; the order unchanged (its `version` too); an `audit_event` `purchase_order.revision.propose` on the order with the revision's number, the invoice, the reason, the total before and after, the level and the step count.
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002
+
+**Prototype:** none: V136 refuses a different invoice instead ("revise y autorice la orden antes de facturar", L13572) and has no revision; c-62 b.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the order's page, "Proponer revisión": the lines with their quantity and price, editable, and "Agregar línea"; the invoice whose difference was rejected; "Motivo"; "Referencia de cotización"; confirms |
+| 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions` with the body and `If-Match` (the order's version) |
+| 3 | System | Validates the body; locks the order (`FOR NO KEY UPDATE`); checks the version, the status, that no revision is pending, and that the invoice is the order's and `DIFERENCIA_RECHAZADA` (read unlocked: an invoice's own writers lock it, then the order, so they wait for this transaction) |
+| 4 | System | Builds the lines: the order's lines with the body's changes (their presentation and factor kept), then the new lines numbered after them, their products read shared and checked active, `PRODUCTO` and for purchase; checks each line's base quantity and amount, and each changed quantity against what posted invoices bill on the line (BR-PUR-004's posted quantity, under the order's lock); the total; the quote reference above Q5,000.00 |
+| 5 | System | In one transaction: inserts the revision (number = the order's last + 1) and its lines; opens its round (`Approvals.submit`; purchasing's trigger sets the step count from the revision's level and refuses a revision not pending or already with a round); names the round on the revision; inserts the `audit_event` |
+| 6 | System | Answers `201` with the order (its `revisions`, the new one first, and `pendingRevision`), `Location` `/api/v1/purchase-orders/{id}/revisions/{number}` and the order's `ETag` |
+| 7 | Web | Shows "Se propuso la revisión {n}; espera su aprobación." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `purchase_order.create`: `403` |
+
+**E2: Invalid body** (at Steps 3 and 4) `VALIDATION_FAILED` (BR-PUR-006, BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `invoiceId` or `reason` missing (`REQUIRED`); `reason` over 500 or `quoteReference` over 60 characters (`TOO_LONG`); `lines` empty or the order's lines plus the new ones over 50 (`OUT_OF_RANGE` on `lines`); a `lineNo` that is not the order's (`REFERENCE_NOT_FOUND`) or listed twice (`NOT_ALLOWED_VALUE`); an existing line with `kind`, `productId`, `description` or `inBaseUnit` (`NOT_ALLOWED_VALUE`: what a line buys never changes); a new line as UC-PUR-003 E2 and E3; a line whose base quantity or amount is out of bounds (`OUT_OF_RANGE` on the line); any other field `UNKNOWN_FIELD`. Every fault in one answer |
+
+**E3: Wrong order status** (at Step 3) `PUR_ORDER_STATUS_INVALID` (BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The order is not `APROBADA`, `FACTURADA_PARCIAL` or `FACTURADA`: `409` with `params.status` |
+
+**E4: A revision is pending** (at Step 3) `PUR_REVISION_PENDING` (BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.revision` (its number); the partial unique index refuses a second one too |
+
+**E5: No rejected difference** (at Step 3) `PUR_REVISION_NOT_ALLOWED` (BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `invoiceId` is not an invoice of this order in `DIFERENCIA_RECHAZADA` (another order's, posted, waiting, discarded, unknown): `422` |
+
+**E6: An item not for purchase** (at Step 4) `INV_PRODUCT_NOT_FOR_PURCHASE` (BR-INV-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A new line's item is not for purchase: `422` as UC-PUR-003 E6 |
+
+**E7: Below what is billed** (at Step 4) `PUR_REVISION_BELOW_BILLED` (BR-PUR-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line whose quantity changes is set below what its posted invoices bill: `422` with `params.line` and `params.posted` (base thousandths) |
+
+**E8: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` (another company's order too) |
+
+**E9: Quote reference** (at Step 4) `PUR_QUOTE_REFERENCE_REQUIRED` (BR-PUR-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A revised total above Q5,000.00 with no quote reference: `422` with `params.threshold` and `params.total` |
+
+#### Alternative Flows
+
+**A1: Only a quote reference or a price.** A revision may change prices alone, quantities alone, add lines alone, or keep every line (a new quote reference); it is approved the same way.
+
+#### API Endpoint
+
+`POST /api/v1/purchase-orders/{id}/revisions`: synchronous. **`If-Match` required** (the order's version). `Idempotency-Key` not used: the version and the one pending revision guard a repeat. Body `{ "invoiceId", "reason", "quoteReference"?, "lines": [{ "lineNo", "quantity", "unitPrice" } | { "kind", "productId"?, "description"?, "quantity", "unitPrice", "inBaseUnit"? }] }`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "4"`
+
+```json
+{
+  "invoiceId": "0193a7c2-5e1f-7d40-9a51-3c2b7e8d9f10",
+  "reason": "El proveedor subió el precio de la caja; se acepta el nuevo precio.",
+  "lines": [{ "lineNo": 1, "quantity": 10000, "unitPrice": 13500 }]
+}
+```
+
+**Sample Response** `201`, `Location: /api/v1/purchase-orders/{id}/revisions/1`, `ETag: "4"`: the order, unchanged, with `pendingRevision` 1 and `revisions[0]` `PENDIENTE_REVISION`, its lines with `baseQuantityBefore` and `unitPriceBefore`, its `round` open with `stepCount`, and its own `version` 2.
+
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_ORDER_STATUS_INVALID` (409), `PUR_REVISION_PENDING` (409), `PUR_REVISION_NOT_ALLOWED` (422), `PUR_REVISION_BELOW_BILLED` (422), `PUR_QUOTE_REFERENCE_REQUIRED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-011-01 | Propose on screen | An approved order, an invoice of it whose difference the spec rejects | "Proponer revisión", a new price, a reason, confirm | The notice; "Revisiones" shows revision 1 "Pendiente de revisión" | The order's lines unchanged | e2e |
+| TC-PUR-011-02 | Proposed | An approved level-1 order, an invoice of it rejected | A changes line 1's price and adds a GASTO line | `201`, `Location`; the revision `PENDIENTE_REVISION`, one step | Its lines: line 1 changed with its before-values, line 2 new with none; the order's `version` and lines unchanged; the round's `SUBMIT` by A; one `audit_event` | api |
+| TC-PUR-011-03 | Level by the revised total | The same, the revised total above Q25,000.00 with a quote reference | propose | The round has two steps; `approvalLevel` 3 | — | api |
+| TC-PUR-011-04 | Refusals | An order with no rejected invoice; a draft; an order with a pending revision | propose with an invoice of another order; on the draft; a second revision | `422 PUR_REVISION_NOT_ALLOWED`; `409 PUR_ORDER_STATUS_INVALID`; `409 PUR_REVISION_PENDING` with `params.revision` | Nothing written | api |
+| TC-PUR-011-05 | Below billed | Line 1 of 10 units with 6 posted | set line 1 to 5; set line 2 (nothing posted) to 1 and keep line 1 | `422 PUR_REVISION_BELOW_BILLED` with `line` 1 and `posted` 6000; `201` | — | api |
+| TC-PUR-011-06 | Body | — | an unknown `lineNo`, a `lineNo` twice, a `kind` on an existing line, an empty list, a total above Q5,000.00 with no quote reference | `400` with each field error; `422 PUR_QUOTE_REFERENCE_REQUIRED` | — | api |
+| TC-PUR-011-07 | Version, tenant, permission | — | stale `If-Match`; none; another company's order; a reader | `412`, `428`, `404`, `403` | — | api |
+| TC-PUR-011-08 | The database's guards | As the owner role | a revision on a draft order; a second pending one; a revision dropping a line; a revision line changing a line's item; a round opened twice; a pending revision with no round at commit; a `WITHDRAW` step by another user than the proposer; a `WITHDRAW` on a purchase order's round; the revision's round approved with the revision left pending; the revision `RETIRADA` with its round open; the kind of a product only a pending revision's new line names | Each refused by its guard or check | — | api |
+
+### UC-PUR-012: Review a revision
+
+**Goal:** The purchasing reviewer approves a small revision, or validates a large one for its authorisation.
+
+**Description:** The review of a `PENDIENTE_REVISION` revision with the order's own step table (R3, "Who takes the next step", by the revision's round's step count and the revised level): a one-step round of a level-1 revision is approved by the review, which applies it to the order (as UC-PUR-013); a two-step round (level 3) is validated, and the revision waits for its authorisation (`PENDIENTE_AUTORIZACION`); a one-step round of a level-2 revision is the authorisation's (E5). The proposer cannot review (BR-APR-002).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing reviewer |
+| Trigger | "Revisar" on the revision, on the order's page |
+
+**Preconditions:** Permission `purchase_order.review`; the revision `PENDIENTE_REVISION`.
+
+**Postconditions (Success):** Level 1: the revision `APROBADA`, its round `APPROVED`, the order applied (UC-PUR-013, step 4). Level 3: `PENDIENTE_AUTORIZACION`, the round's `VALIDATE` step. The revision's `version` one higher; an `audit_event` `purchase_order.revision.review`.
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-APR-002
+
+**Prototype:** none (c-62 b).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Revisar" on the pending revision; confirms |
+| 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions/{number}/review` with `If-Match` (the revision's `version`) |
+| 3 | System | Locks the revision; checks the version, the status and the step awaited |
+| 4 | System | One step: locks the order, checks again each changed line against what posted invoices bill (E6), approves the round and applies the revision (UC-PUR-013 step 4). Two steps: validates the round and sets `PENDIENTE_AUTORIZACION`. Inserts the `audit_event` |
+| 5 | System | Answers `200` with the order and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: without `purchase_order.review`, `403`.
+
+**E2: Wrong status** `PUR_REVISION_STATUS_INVALID` (BR-PUR-010): not `PENDIENTE_REVISION`, `409` with `params.status`.
+
+**E3: Segregation of duties** `APR_SEGREGATION_OF_DUTIES` (BR-APR-002): the proposer, `422` with `params.step` and `params.role` `SUBMITTER`.
+
+**E4: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`: `412`, `428`, `404` (an unknown number or another company's order).
+
+**E5: The authorisation's step** `AUTH_FORBIDDEN` (BR-PUR-001): a one-step level-2 revision, `403` naming `purchase_order.approve`.
+
+**E6: Below what is billed** `PUR_REVISION_BELOW_BILLED` (BR-PUR-010): an invoice posted since the proposal bills a changed line above its revised quantity, `422` with `params.line` and `params.posted`; nothing changes (the revision stays pending; it is rejected or withdrawn and proposed again).
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/purchase-orders/{id}/revisions/{number}/review`: synchronous, no body. **`If-Match` required** (the revision's version). Answers the order.
+
+**Error codes:** `PUR_REVISION_STATUS_INVALID` (409), `PUR_REVISION_BELOW_BILLED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-012-01 | Level 1 approved by the review | A level-1 revision proposed by A | B reviews | `200`; revision `APROBADA`; the order's lines, total and `revisionNo` its | The round `APPROVED` by B | api |
+| TC-PUR-012-02 | Level 3 validated | A level-3 revision proposed by A | B reviews | `PENDIENTE_AUTORIZACION`; the order unchanged | — | api |
+| TC-PUR-012-03 | Refusals | A level-2 revision; the proposer; a stale version | B reviews it; A reviews; stale | `403` naming `purchase_order.approve`; `422 APR_SEGREGATION_OF_DUTIES`; `412` | — | api |
+
+### UC-PUR-013: Authorise a revision
+
+**Goal:** The authoriser of the revised level approves the revision, which corrects the order in place.
+
+**Description:** Approves a revision's round (a validated two-step round at `PENDIENTE_AUTORIZACION`, or the single step of a one-step round at `PENDIENTE_REVISION`, R3) and applies it in the same transaction: the order takes the revision's lines (an existing line's quantity and price updated, the new lines inserted), its total, line count and quote reference, `revisionNo` the revision's number, and its status again from what its posted invoices bill (BR-PUR-004: `APROBADA` with nothing posted, `FACTURADA` when every line's posted quantity reaches its quantity, else `FACTURADA_PARCIAL`; a raised quantity may reopen a `FACTURADA` order). Level 3 needs `purchase_order.approve_unlimited` too. The proposer and, for two steps, the validator do not authorise (BR-APR-002). The invoice that prompted it stays `DIFERENCIA_RECHAZADA` until it is compared again (UC-PAY-014, decision 5 of the 12c list).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Logistics manager (management at level 3) |
+| Trigger | "Autorizar" on the revision |
+
+**Preconditions:** Permission `purchase_order.approve` (and `purchase_order.approve_unlimited` at level 3); the revision awaiting its authorisation.
+
+**Postconditions (Success):** The revision `APROBADA`, its round `APPROVED`; the order's content the revision's, `revisionNo` its number, `version` one higher; an `audit_event` `purchase_order.revision.approve` with the total and the order's new status.
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-004, BR-APR-002
+
+**Prototype:** none (c-62 b).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Autorizar" on the revision; confirms |
+| 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions/{number}/approve` with `If-Match` (the revision's version) |
+| 3 | System | Locks the revision; checks the version, the status and the step, and `purchase_order.approve_unlimited` at level 3; locks the order; checks each changed line against what posted invoices bill (E6) |
+| 4 | System | In one transaction: approves the round (`Approvals.approve`); sets the revision `APROBADA`; updates the order's header (revision number, total, line count, quote reference, status) and then its lines; inserts the `audit_event`. The database checks at commit that the order is the revision's content and its status agrees with its posted invoices |
+| 5 | System | Answers `200` with the order and its new `ETag` |
+| 6 | Web | Shows "Se autorizó la revisión {n}; la orden quedó corregida." |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: without `purchase_order.approve`, `403`.
+
+**E2: Wrong status** `PUR_REVISION_STATUS_INVALID` (BR-PUR-010): neither awaiting its authorisation (a two-step round not yet validated included), `409` with `params.status`.
+
+**E3: Level 3** `AUTH_FORBIDDEN` (BR-PUR-001): without `purchase_order.approve_unlimited`, `403` naming it.
+
+**E4: Segregation of duties** `APR_SEGREGATION_OF_DUTIES` (BR-APR-002): the proposer or the validator, `422`.
+
+**E5: Stale or missing version, not found** [api] `412`, `428`, `404`.
+
+**E6: Below what is billed** `PUR_REVISION_BELOW_BILLED`: as UC-PUR-012 E6.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/purchase-orders/{id}/revisions/{number}/approve`: synchronous, no body. **`If-Match` required** (the revision's version). Answers the order.
+
+**Error codes:** `PUR_REVISION_STATUS_INVALID` (409), `PUR_REVISION_BELOW_BILLED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-013-01 | Authorise on screen | A revision the spec proposes | The manager "Autorizar" | The notice; the order's lines show the revised price | — | e2e |
+| TC-PUR-013-02 | Applied | A level-2 revision (one step) of a `FACTURADA` order that raises line 1 and adds a line | C authorises | `200`; the order `FACTURADA_PARCIAL`, its total and lines the revision's, `revisionNo` 1 | The invoice still `DIFERENCIA_RECHAZADA`; UC-PUR-010 lists the order again | api |
+| TC-PUR-013-03 | Level 3 | Validated by B | C without `approve_unlimited`; B; D | `403`; `422`; `200` | — | api |
+| TC-PUR-013-04 | Posted since | A revision lowering line 2 to 3; an invoice of 4 on line 2 posts after the proposal | authorise | `422 PUR_REVISION_BELOW_BILLED` | The revision still pending | api |
+| TC-PUR-013-05 | The order's guards | As the owner role | change an approved order's total without a revision; step `revision_no` to a pending revision; update a line's quantity to its applied revision's but its item; delete a line | Each refused | — | api |
+
+### UC-PUR-014: Reject a revision
+
+**Goal:** A reviewer or the authoriser turns a revision down with the reason; the order stays as it was.
+
+**Description:** Moves a pending revision to `RECHAZADA` with a reason (1 to 500 characters), closing its round `REJECTED`, with the permission of the step it replaces exactly as UC-PUR-008 (R3; a level-1 revision's single step takes either code; at authorisation the validator does not reject, BR-PUR-002). The order is not touched; the rejected invoice still waits, so another revision may be proposed or the invoice discarded (UC-PAY-015).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing reviewer or logistics manager |
+| Trigger | "Rechazar" on the revision, writes the reason |
+
+**Preconditions:** The permission of the step; the revision pending.
+
+**Postconditions (Success):** The revision `RECHAZADA`, its round `REJECTED` with the reason; an `audit_event` `purchase_order.revision.reject` (WARNING).
+
+**Rules:** BR-PUR-010, BR-PUR-001, BR-PUR-002, BR-APR-002
+
+**Prototype:** none (c-62 b).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Rechazar" on the revision; "Motivo del rechazo"; confirms |
+| 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions/{number}/reject` with `{ "reason" }` and `If-Match` (the revision's version) |
+| 3 | System | As UC-PUR-008 step 3 on the revision |
+| 4 | System | Rejects the round (`Approvals.reject`), sets `RECHAZADA`, inserts the `audit_event`; answers `200` with the order |
+
+#### Error Flows
+
+**E1: No permission for the step** `AUTH_FORBIDDEN`: as UC-PUR-008 E1.
+
+**E2: Wrong status** `PUR_REVISION_STATUS_INVALID`: not pending, `409`.
+
+**E3: Segregation of duties** `APR_SEGREGATION_OF_DUTIES`: the proposer, or the validator at authorisation, `422`.
+
+**E4: No reason; stale or missing version; not found** `VALIDATION_FAILED`, `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/purchase-orders/{id}/revisions/{number}/reject`: synchronous. **`If-Match` required** (the revision's version). Body `{ "reason": "…" }`. Access: any session, the permission checked by the step (E1).
+
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_REVISION_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-014-01 | Rejected | A pending level-1 revision | B rejects with a reason | `200`; `RECHAZADA`; the order unchanged | A second revision may be proposed | api |
+| TC-PUR-014-02 | Refusals | A level-3 revision validated by B | B rejects; a reader rejects; a stale version | `422` `VALIDATOR`; `403`; `412` | — | api |
+
+### UC-PUR-015: Withdraw one's own revision
+
+**Goal:** The proposer takes back a revision no longer wanted.
+
+**Description:** The proposer (with `purchase_order.create`) withdraws a pending revision: it becomes `RETIRADA` and its round `WITHDRAWN` by the engine's `WITHDRAW` step (ADR-0017, amendment 5, as extended 2026-12-07). Nobody else withdraws it (the database checks the step's actor is the revision's creator); others reject it (UC-PUR-014). The order is not touched.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant who proposed it |
+| Trigger | "Retirar" on the revision |
+
+**Preconditions:** Permission `purchase_order.create`; the caller proposed the revision; it is pending.
+
+**Postconditions (Success):** The revision `RETIRADA`, its round `WITHDRAWN` with the `WITHDRAW` step; an `audit_event` `purchase_order.revision.withdraw` (WARNING).
+
+**Rules:** BR-PUR-010
+
+**Prototype:** none (c-62 b).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Retirar" on the revision; confirms |
+| 2 | Web | Sends `POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw` with `If-Match` (the revision's version) |
+| 3 | System | Locks the revision; checks the version, the status and the proposer; withdraws the round (`Approvals.withdraw`); sets `RETIRADA`; inserts the `audit_event`; answers `200` with the order |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: without `purchase_order.create`, `403`.
+
+**E2: Wrong status** `PUR_REVISION_STATUS_INVALID`: not pending, `409`.
+
+**E3: Not the proposer** `PUR_NOT_DRAFT_CREATOR` (BR-PUR-010): `403`; its code is the order's "only its creator" refusal, reused.
+
+**E4: Stale or missing version, not found** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw`: synchronous, no body. **`If-Match` required** (the revision's version).
+
+**Error codes:** `PUR_REVISION_STATUS_INVALID` (409), `PUR_NOT_DRAFT_CREATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-015-01 | Withdrawn | A pending revision proposed by A | A withdraws | `200`; `RETIRADA`; its round `WITHDRAWN` with the steps `SUBMIT`, `WITHDRAW` | The order unchanged; a new revision may be proposed | api |
+| TC-PUR-015-02 | Refusals | The same; an approved revision | B (with `purchase_order.create`) withdraws; A withdraws the approved one | `403 PUR_NOT_DRAFT_CREATOR`; `409 PUR_REVISION_STATUS_INVALID` | — | api |
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
@@ -1235,33 +1608,42 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-006 | Implemented (backend and web); R3 (slice 12c stage 1): E6, backend and web |
 | UC-PUR-007 | Implemented (backend and web); R3 (slice 12c stage 1): a one-step round approved from `PENDIENTE_REVISION`, backend and web |
 | UC-PUR-008 | Implemented (backend and web); R3 (slice 12c stage 1): the permission of the step, backend and web |
-| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend and web with increment 6c-1 (status guard included; the web shows "Cancelar orden" only on an `APROBADA` order, as E3 "Web" asks); E7 (an invoice waits on the order, `PUR_ORDER_HAS_WAITING_INVOICE`): backend and the order's guard 2026-12-07, slice 12c stage 3, web with stage 5 |
-| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option); revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the pending less what waiting invoices hold, plus the authorised excess: backend 2026-12-07, stage 3 |
+| UC-PUR-009 | Implemented (backend and web); the refusal of an invoiced order: backend and web with increment 6c-1 (status guard included; the web shows "Cancelar orden" only on an `APROBADA` order, as E3 "Web" asks); E7 (an invoice waits on the order, `PUR_ORDER_HAS_WAITING_INVOICE`): backend and the order's guard 2026-12-07, slice 12c stage 3, web with stage 5 |; E6 (a pending revision, `PUR_REVISION_PENDING`, BR-PUR-010): backend 2026-12-07, slice 12c stage 4
+| UC-PUR-010 | Implemented (backend and web, increment 6c-1); step 5 rewritten 2026-11-23 to say what the screen shows (the combobox option); revision 12c (presentation and factor, BR-PUR-008): implemented (backend and web) 2026-12-07, slice 12c stage 2; the pending less what waiting invoices hold, plus the authorised excess: backend 2026-12-07, stage 3 |; stage 4 (2026-12-07, BR-PUR-010): an order with a pending revision is not listed, backend
+| UC-PUR-011 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207220100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web pending (stage 5) |
+| UC-PUR-012 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207220100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web pending (stage 5) |
+| UC-PUR-013 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207220100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web pending (stage 5) |
+| UC-PUR-014 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207220100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web pending (stage 5) |
+| UC-PUR-015 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207220100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web pending (stage 5) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008 |
-| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..010 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..010 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PUR-006..008, UC-PUR-012..014 |
+| `AUTH_FORBIDDEN` | 403 | UC-PUR-001..015 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-PUR-001..015 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-PUR-003..009, UC-PUR-011..015 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-PUR-003 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-PUR-003 (E6), UC-PUR-004 (E7); revision 12a-2, built 2026-12-03 |
 | `PAGE_SIZE_INVALID` | 400 | UC-PUR-001 |
-| `PUR_NOT_DRAFT_CREATOR` | 403 | UC-PUR-004, UC-PUR-005, UC-PUR-009 |
-| `PUR_ORDER_STATUS_INVALID` | 409 | UC-PUR-004..009 |
-| `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | UC-PUR-005 |
+| `PUR_NOT_DRAFT_CREATOR` | 403 | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
+| `PUR_ORDER_STATUS_INVALID` | 409 | UC-PUR-004..009, UC-PUR-011 |
+| `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | UC-PUR-005, UC-PUR-011 |
 | `PUR_REFERENCE_INACTIVE` | 422 | UC-PUR-005 |
+| `PUR_REVISION_BELOW_BILLED` | 422 | UC-PUR-011, UC-PUR-013 |
+| `PUR_REVISION_NOT_ALLOWED` | 422 | UC-PUR-011 |
+| `PUR_REVISION_PENDING` | 409 | UC-PUR-009, UC-PUR-011 |
+| `PUR_REVISION_STATUS_INVALID` | 409 | UC-PUR-012..015 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | UC-PUR-005..007 |
 | `QUERY_PARAM_INVALID` | 400 | UC-PUR-001, UC-PUR-010 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-PUR-002, UC-PUR-004..009, UC-PUR-011..015 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-PUR-003 |
 | `SORT_FIELD_INVALID` | 400 | UC-PUR-001 |
-| `VALIDATION_FAILED` | 400 | UC-PUR-003, UC-PUR-004, UC-PUR-008, UC-PUR-009 |
-| `VERSION_CONFLICT` | 412 | UC-PUR-004..009 |
-| `VERSION_REQUIRED` | 428 | UC-PUR-004..009 |
+| `VALIDATION_FAILED` | 400 | UC-PUR-003, UC-PUR-004, UC-PUR-008, UC-PUR-009, UC-PUR-011, UC-PUR-014 |
+| `VERSION_CONFLICT` | 412 | UC-PUR-004..009, UC-PUR-011..015 |
+| `VERSION_REQUIRED` | 428 | UC-PUR-004..009, UC-PUR-011..015 |
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: a supplier that is not `ACTIVO` is `REFERENCE_INACTIVE` on `supplierId` while the body is sent (UC-PUR-003, UC-PUR-004); the bodyless actions answer `PUR_SUPPLIER_NOT_ACTIVE` and `PUR_REFERENCE_INACTIVE` instead.
 
@@ -1270,11 +1652,11 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `purchase_order.read` | UC-PUR-001, UC-PUR-002 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft) | `ADMIN`, `COMPRAS_AUX` |
-| `purchase_order.review` | UC-PUR-006, UC-PUR-008 (pending review) | `ADMIN`, `COMPRAS_REV` |
-| `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation) | `ADMIN`, `LOG_GER` |
-| `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008 (level 3, with `purchase_order.approve`) | `ADMIN` |
+| `purchase_order.create` | UC-PUR-003, UC-PUR-004, UC-PUR-005, UC-PUR-009 (own draft), UC-PUR-011, UC-PUR-015 (own revision) | `ADMIN`, `COMPRAS_AUX` |
+| `purchase_order.review` | UC-PUR-006, UC-PUR-008 (pending review), UC-PUR-012, UC-PUR-014 (pending review) | `ADMIN`, `COMPRAS_REV` |
+| `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation), UC-PUR-012 (one step above level 1), UC-PUR-013, UC-PUR-014 (pending authorisation) | `ADMIN`, `LOG_GER` |
+| `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008, UC-PUR-013, UC-PUR-014 (level 3, with `purchase_order.approve`) | `ADMIN` |
 | `purchase_order.cancel` | UC-PUR-009 (approved order) | `ADMIN`, `COMPRAS_REV`, `LOG_GER` |
 | `supplier_invoice.post` | UC-PUR-010 (and UC-PAY-003) | `ADMIN`, `CONTADOR` |
 
-Audit actions written by this module: `purchase_order.create`, `purchase_order.update`, `purchase_order.submit`, `purchase_order.review`, `purchase_order.approve` (INFO), `purchase_order.reject`, `purchase_order.cancel` (WARNING), entity type `purchase_order`. Lines are summarised (total, level, number of lines), never copied whole.
+Audit actions written by this module: `purchase_order.create`, `purchase_order.update`, `purchase_order.submit`, `purchase_order.review`, `purchase_order.approve` (INFO), `purchase_order.reject`, `purchase_order.cancel` (WARNING), and since slice 12c stage 4 `purchase_order.revision.propose`, `purchase_order.revision.review`, `purchase_order.revision.approve` (INFO), `purchase_order.revision.reject`, `purchase_order.revision.withdraw` (WARNING), entity type `purchase_order`. Lines are summarised (total, level, number of lines), never copied whole.

@@ -70,6 +70,15 @@ internal enum class PayErrorCode(
      */
     PAY_DIFFERENCES_CHANGED(409),
 
+    /**
+     * BR-PUR-010 (slice 12c stage 4): the invoice bills an order with a pending revision, which takes no new invoice nor a
+     * comparison until it is decided; `params.revision`.
+     */
+    PAY_ORDER_UNDER_REVISION(409),
+
+    /** BR-PAY-023: a rejected invoice that names no order is not compared again (it is discarded and recorded anew); UC-PAY-014. */
+    PAY_INVOICE_WITHOUT_ORDER(422),
+
     /** BR-PAY-002: a live invoice of the supplier has the DTE series and number; `params.invoice` (its number). */
     PAY_DUPLICATE_INVOICE(409),
 

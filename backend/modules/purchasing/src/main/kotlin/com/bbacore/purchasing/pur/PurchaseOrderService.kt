@@ -91,6 +91,7 @@ internal class PurchaseOrderService(
         val createdBy: UUID,
         val updatedAt: Instant,
         val updatedBy: UUID?,
+        val revisionNo: Int,
     )
 
     /** UC-PUR-001. */
@@ -125,6 +126,7 @@ internal class PurchaseOrderService(
             conditions += "number ILIKE :q ESCAPE '\\'"
             params["q"] = "%" + it.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         }
+        if (filter.revisionPending) conditions += PENDING_REVISION_EXISTS
         filter.awaiting?.let { awaiting ->
             // R3's table (awaitingOf) needs the round's own count, which the engine keeps: its open rounds (tens per company).
             // The actor only marks segregation, which a list ignores.
@@ -501,6 +503,8 @@ internal class PurchaseOrderService(
         // E7 (BR-PUR-002 as revised, slice 12c): no invoice of the order waits for its authorisation; read under the order's lock,
         // which every recorder of its invoices takes first (the database's guard refuses it again).
         if (row.status == OrderStatus.APROBADA) {
+            // E6 (BR-PUR-010): nor while a revision of it is pending.
+            pendingRevisionOf(jdbc, id)?.let { throw ApiException(PurErrorCode.PUR_REVISION_PENDING, mapOf("revision" to it)) }
             waitingInvoiceOf(id)?.let { throw ApiException(PurErrorCode.PUR_ORDER_HAS_WAITING_INVOICE, mapOf("invoice" to it)) }
         }
         val updated =
@@ -864,6 +868,7 @@ internal class PurchaseOrderService(
             createdBy = rs.getObject("created_by", UUID::class.java),
             updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
             updatedBy = rs.getObject("updated_by", UUID::class.java),
+            revisionNo = rs.getInt("revision_no"),
         )
 
     /** One order with its lines and its rounds (UC-PUR-002; also the answer of every write). */
@@ -899,6 +904,7 @@ internal class PurchaseOrderService(
                     )
                 },
             invoices = invoicesOf(row.id),
+            revisions = revisionsOf(row.id),
             rounds =
                 history.map { round ->
                     OrderRoundView(
@@ -928,7 +934,7 @@ internal class PurchaseOrderService(
             jdbc
                 .sql(
                     "SELECT $COLUMNS FROM purchase_order WHERE tenant_id = :tenant AND supplier_id = :supplier " +
-                        "AND status IN ('APROBADA', 'FACTURADA_PARCIAL') ORDER BY order_date, number, id",
+                        "AND status IN ('APROBADA', 'FACTURADA_PARCIAL') AND NOT $PENDING_REVISION_EXISTS ORDER BY order_date, number, id",
                 ).param("tenant", TenantContext.require())
                 .param("supplier", supplierId)
                 .query { rs, _ -> row(rs) }
@@ -1034,6 +1040,7 @@ internal class PurchaseOrderService(
             )
         val rounds: Map<UUID, RoundSummary> = approvals.summaries(rows.mapNotNull { it.roundId })
         val people = actors.namesOf((rows.map { it.createdBy } + rows.mapNotNull { it.cancelledBy }).toSet())
+        val pending = pendingRevisions(rows.map { it.id })
 
         fun dimension(
             kind: DimensionKind,
@@ -1078,6 +1085,179 @@ internal class PurchaseOrderService(
                 createdBy = row.createdBy,
                 updatedAt = row.updatedAt,
                 updatedBy = row.updatedBy,
+                revisionNo = row.revisionNo,
+                pendingRevision = pending[row.id],
+            )
+        }
+    }
+
+    /** BR-PUR-010: the pending revision's number of each of [orderIds] that has one. */
+    private fun pendingRevisions(orderIds: List<UUID>): Map<UUID, Int> =
+        jdbc
+            .sql(
+                "SELECT order_id, revision_no FROM purchase_order_revision WHERE tenant_id = :tenant AND order_id IN (:ids) " +
+                    "AND status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION') ORDER BY order_id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", orderIds.toSet())
+            .query { rs, _ -> rs.getObject("order_id", UUID::class.java) to rs.getInt("revision_no") }
+            .list()
+            .toMap()
+
+    /** UC-PUR-002: the order's revisions, newest first, each with its lines (against the order's at the proposal) and rounds. */
+    private fun revisionsOf(orderId: UUID): List<OrderRevisionView> {
+        class Head(
+            val id: UUID,
+            val number: Int,
+            val status: RevisionStatus,
+            val reason: String,
+            val invoiceId: UUID,
+            val invoiceNumber: String,
+            val quote: String?,
+            val total: Long,
+            val level: Int,
+            val roundId: UUID?,
+            val createdAt: Instant,
+            val createdBy: UUID,
+            val version: Long,
+        )
+        val tenant = TenantContext.require()
+        val heads =
+            jdbc
+                .sql(
+                    "SELECT v.id, v.revision_no, v.status, v.reason, v.invoice_id, i.number AS invoice_number, " +
+                        "v.quote_reference, v.total, " +
+                        "v.approval_level, v.current_round_id, v.created_at, v.created_by, v.version FROM purchase_order_revision v " +
+                        "JOIN supplier_invoice i ON i.tenant_id = v.tenant_id AND i.id = v.invoice_id " +
+                        "WHERE v.tenant_id = :tenant AND v.order_id = :order ORDER BY v.revision_no DESC",
+                ).param("tenant", tenant)
+                .param("order", orderId)
+                .query { rs, _ ->
+                    Head(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getInt("revision_no"),
+                        RevisionStatus.valueOf(rs.getString("status")),
+                        rs.getString("reason"),
+                        rs.getObject("invoice_id", UUID::class.java),
+                        rs.getString("invoice_number"),
+                        rs.getString("quote_reference"),
+                        rs.getLong("total"),
+                        rs.getInt("approval_level"),
+                        rs.getObject("current_round_id", UUID::class.java),
+                        checkNotNull(rs.instantOrNull("created_at")),
+                        rs.getObject("created_by", UUID::class.java),
+                        rs.getLong("version"),
+                    )
+                }.list()
+        if (heads.isEmpty()) return emptyList()
+        // Each revision's lines, with the order line's base quantity and price at the proposal (null for a new line).
+        val lineRows =
+            jdbc
+                .sql(
+                    "SELECT revision_id, line_no, kind, product_id, description, presentation, factor, quantity, unit_price, amount, " +
+                        "presentation_quantity, quantity_before, unit_price_before FROM " +
+                        "purchase_order_revision_line WHERE tenant_id = :tenant AND revision_id IN (:ids) " +
+                        "ORDER BY revision_id, line_no",
+                ).param("tenant", tenant)
+                .param("ids", heads.map { it.id }.toSet())
+                .query { rs, _ ->
+                    rs.getObject("revision_id", UUID::class.java) to
+                        Pair(
+                            StoredLine(
+                                rs.getInt("line_no"),
+                                LineKind.valueOf(rs.getString("kind")),
+                                rs.getObject("product_id", UUID::class.java),
+                                rs.getString("description"),
+                                rs.getLong("quantity"),
+                                rs.getLong("unit_price"),
+                                rs.getLong("amount"),
+                                rs.getString("presentation"),
+                                rs.getInt("factor"),
+                                rs.getLong("presentation_quantity"),
+                            ),
+                            rs.getObject("quantity_before", java.lang.Long::class.java)?.toLong() to
+                                rs.getObject("unit_price_before", java.lang.Long::class.java)?.toLong(),
+                        )
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        val found =
+            products.find(
+                lineRows.values
+                    .flatten()
+                    .mapNotNull { it.first.productId }
+                    .distinct(),
+            )
+        val histories = heads.associate { it.id to approvals.history(Subject(SubjectType.PURCHASE_ORDER_REVISION, it.id)) }
+        val summaries = approvals.summaries(heads.mapNotNull { it.roundId })
+        val names =
+            actors.namesOf(
+                (heads.map { it.createdBy } + histories.values.flatten().flatMap { round -> round.steps.map { it.actorId } }).toSet(),
+            )
+        return heads.map { head ->
+            OrderRevisionView(
+                number = head.number,
+                status = head.status,
+                reason = head.reason,
+                invoice = OrderInvoiceRef(head.invoiceId, head.invoiceNumber),
+                quoteReference = head.quote,
+                total = head.total,
+                approvalLevel = head.level,
+                creator = OrderPerson(head.createdBy, names[head.createdBy]),
+                createdAt = head.createdAt,
+                version = head.version,
+                round =
+                    head.roundId?.let { summaries[it] }?.let {
+                        OrderRoundSummary(
+                            number = it.number,
+                            status = it.status.name,
+                            stepCount = it.stepCount,
+                            submittedBy = it.submittedBy,
+                            validatedBy = it.validatedBy,
+                            closedBy = it.closedBy,
+                            rejectionReason = it.reason,
+                        )
+                    },
+                rounds =
+                    histories.getValue(head.id).map { round ->
+                        OrderRoundView(
+                            number = round.number,
+                            status = round.status.name,
+                            stepCount = round.stepCount,
+                            openedAt = round.openedAt,
+                            closedAt = round.closedAt,
+                            steps =
+                                round.steps.map {
+                                    OrderStepView(
+                                        it.kind.name,
+                                        OrderPerson(it.actorId, names[it.actorId]),
+                                        it.occurredAt,
+                                        it.reason,
+                                    )
+                                },
+                        )
+                    },
+                lines =
+                    (lineRows[head.id] ?: emptyList()).map { (line, before) ->
+                        OrderRevisionLineView(
+                            lineNo = line.lineNo,
+                            kind = line.kind,
+                            product =
+                                line.productId
+                                    ?.let {
+                                        found.getValue(
+                                            it,
+                                        )
+                                    }?.let { OrderProductRef(it.id, it.code, it.name, it.unit, it.active) },
+                            description = line.description,
+                            presentation = line.presentation,
+                            factor = line.factor,
+                            quantity = line.presentationQuantity,
+                            baseQuantity = line.quantity,
+                            unitPrice = line.unitPrice,
+                            amount = line.amount,
+                            baseQuantityBefore = before.first,
+                            unitPriceBefore = before.second,
+                        )
+                    },
             )
         }
     }
@@ -1107,6 +1287,11 @@ internal class PurchaseOrderService(
         private const val COLUMNS =
             "id, number, status, order_date, required_date, supplier_id, branch_id, cost_center_id, quote_reference, notes, currency, " +
                 "total, line_count, approval_level, current_round_id, cancel_reason, cancelled_at, cancelled_by, version, created_at, " +
-                "created_by, updated_at, updated_by"
+                "created_by, updated_at, updated_by, revision_no"
+
+        /** BR-PUR-010: the order has a pending revision (`purchase_order_revision_pending_uq`). */
+        private const val PENDING_REVISION_EXISTS =
+            "EXISTS (SELECT 1 FROM purchase_order_revision v WHERE v.tenant_id = purchase_order.tenant_id " +
+                "AND v.order_id = purchase_order.id AND v.status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION'))"
     }
 }

@@ -196,7 +196,9 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_INVOICE_PAID` | 409 | A posted payment applies to the invoice (its balance is below its total), so it cannot be voided | `balance`, `total` (cents) | BR-PAY-011 | UC-PAY-004 |
 | `PAY_INVOICE_PAYMENT_PENDING` | 409 | A payment pending approval applies to the invoice, so it cannot be voided until the payment is rejected | `payment` (its number) | BR-PAY-011 | UC-PAY-004 (E12) |
 | `PAY_INVOICE_STATUS_INVALID` | 409 | The action is not allowed in the supplier invoice's status (it was voided): its void, or its payment | `status`; for a payment also `invoice` (its number) | BR-PAY-011; BR-PAY-006 for a payment | UC-PAY-004, UC-PAY-008 |
+| `PAY_INVOICE_WITHOUT_ORDER` | 422 | The supplier invoice bills no purchase order, so it cannot be compared with one again | none | BR-PAY-023 | UC-PAY-014 |
 | `PAY_ORDER_NOT_OPEN` | 409 | The purchase order is neither `APROBADA` nor `FACTURADA_PARCIAL`, so it cannot be invoiced | `status` | BR-PUR-005 | UC-PAY-003 |
+| `PAY_ORDER_UNDER_REVISION` | 409 | A revision of the purchase order waits for its approval, so no invoice may bill it nor be compared with it until the revision is approved, rejected or withdrawn | `revision` (its number) | BR-PUR-010 | UC-PAY-003 (E20), UC-PAY-014 |
 | `PAY_PAYEE_CHANGED` | 409 | The supplier's bank details (the payee: beneficiary, bank, account type, account number) changed since the payment was prepared; it stays pending, to be rejected and prepared again | | BR-PAY-020 | UC-PAY-009 |
 | `PAY_PAYMENT_STATUS_INVALID` | 409 | The action is not allowed in the supplier payment's status (approve or reject a payment that is not pending, void one that is not posted) | `status` | BR-PAY-017, BR-PAY-019 | UC-PAY-009, UC-PAY-010, UC-PAY-011 |
 | `PAY_QUANTITY_ABOVE_PENDING` | 422 | An invoice line bills more than its order line still has pending | `line` (1-based), `pending` (thousandths) | BR-PUR-004 | UC-PAY-003 |
@@ -246,11 +248,15 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it | none | BR-PUR-002 | UC-PUR-004, UC-PUR-005, UC-PUR-009 |
+| `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it; only the person who proposed a revision may withdraw it | none | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
-| `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002 | UC-PUR-004..009 |
+| `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004..009, UC-PUR-011 |
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | The order's total is above the quote threshold and it has no quote reference | `threshold`, `total` (cents) | BR-PUR-003 | UC-PUR-005 |
 | `PUR_REFERENCE_INACTIVE` | 422 | The draft's branch, cost centre or a line's product was made inactive since it was saved | `fields` (paths of the draft's body: `branchId`, `costCenterId`, `lines[n].productId`) | BR-PUR-006 | UC-PUR-005 |
+| `PUR_REVISION_BELOW_BILLED` | 422 | A changed line's quantity is below what the posted invoices of the order already bill on it | `line` (its number), `posted` (base thousandths) | BR-PUR-010 | UC-PUR-011 |
+| `PUR_REVISION_NOT_ALLOWED` | 422 | The invoice named is not one of the order's whose difference was rejected (`DIFERENCIA_RECHAZADA`), so no revision may be proposed | none | BR-PUR-010 | UC-PUR-011 |
+| `PUR_REVISION_PENDING` | 409 | A revision of the order already waits for its approval: a second one is not proposed, and the order is not cancelled | `revision` (its number) | BR-PUR-010 | UC-PUR-009 (E6), UC-PUR-011 |
+| `PUR_REVISION_STATUS_INVALID` | 409 | The action is not allowed in the revision's status (its review, authorisation, rejection or withdrawal) | `status` | BR-PUR-010 | UC-PUR-012..015 |
 | `PUR_SUPPLIER_NOT_ACTIVE` | 422 | The order's supplier is not `ACTIVO` | `supplier` (code), `status` | BR-PUR-007 | UC-PUR-005..007 |
 
 ### SAL

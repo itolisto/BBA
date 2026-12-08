@@ -91,4 +91,29 @@ class DteWaitingInvoiceApiTest : DteTestBase() {
         assertEquals(2L, c.entryCount())
         assertTrue(c.drift().isEmpty())
     }
+
+    @Test
+    fun `TC-PAY-014-04 a rejected invoice that bills no order is not compared, only discarded`() {
+        val c = company()
+        val withOrders = c.supplier()
+        c.approvedOrder(withOrders, 99_900)
+        val (batch, rows) = c.batchOf(listOf(c.row(c.nitOf(withOrders))))
+        val id =
+            c
+                .bulk(batch, rows)
+                .andExpect(status().isOk)
+                .read<List<Map<String, Any?>>>("$.recorded")
+                .map { (it["invoice"] as Map<*, *>)["id"] as String }
+                .single()
+        c
+            .approver()
+            .post("/api/v1/supplier-invoices/$id/reject-difference", """{"reason":"No corresponde"}""", ifMatch(1))
+            .andExpect(status().isOk)
+        assertEquals("DIFERENCIA_RECHAZADA", c.invoiceJson(id).read<String>("$.status"))
+        c.accountant
+            .post("/api/v1/supplier-invoices/$id/compare", null, ifMatch(2))
+            .expectError(422, "PAY_INVOICE_WITHOUT_ORDER")
+        c.discardInvoice(id, version = 2)
+        assertEquals(0L, c.entryCount(), "nothing posted")
+    }
 }

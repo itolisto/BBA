@@ -174,10 +174,103 @@ internal data class PurchaseOrderResponse(
     val createdBy: UUID,
     val updatedAt: Instant,
     val updatedBy: UUID?,
+    @field:Schema(description = "The number of the approved revision its content is (BR-PUR-010); 0, the original") val revisionNo: Int = 0,
+    @field:Schema(description = "The number of its pending revision (BR-PUR-010), or null") val pendingRevision: Int? = null,
     val lines: List<OrderLineView>? = null,
     @field:Schema(description = "The supplier invoices that bill it, voided ones included, newest first") val invoices:
         List<OrderInvoiceView>? = null,
     @field:Schema(description = "Newest first; `[]` for a draft") val rounds: List<OrderRoundView>? = null,
+    @field:Schema(description = "Its revisions (UC-PUR-011..015), newest first, each kept with its round") val revisions:
+        List<OrderRevisionView>? = null,
+)
+
+/** BR-PUR-010: a revision's status. */
+internal enum class RevisionStatus { PENDIENTE_REVISION, PENDIENTE_AUTORIZACION, APROBADA, RECHAZADA, RETIRADA }
+
+@Schema(description = "A line of a revision as proposed: an order line kept, changed, or new")
+internal data class OrderRevisionLineView(
+    val lineNo: Int,
+    val kind: LineKind,
+    val product: OrderProductRef?,
+    val description: String?,
+    val presentation: String,
+    val factor: Int,
+    @field:Schema(description = "Thousandths of the presentation") val quantity: Long,
+    @field:Schema(description = "Thousandths of the base unit") val baseQuantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
+    val amount: Long,
+    @field:Schema(description = "The order's line at the proposal, null for a new line: its base quantity") val baseQuantityBefore: Long?,
+    @field:Schema(description = "The order's line at the proposal, null for a new line: its price") val unitPriceBefore: Long?,
+)
+
+@Schema(description = "A revision of the order (UC-PUR-011..015)")
+internal data class OrderRevisionView(
+    val number: Int,
+    val status: RevisionStatus,
+    val reason: String,
+    @field:Schema(description = "The invoice whose rejected difference prompted it") val invoice: OrderInvoiceRef,
+    val quoteReference: String?,
+    @field:Schema(description = "Cents, IVA included: the revised total") val total: Long,
+    @field:Schema(description = "BR-PUR-001 by the revised total") val approvalLevel: Int,
+    val creator: OrderPerson,
+    val createdAt: Instant,
+    @field:Schema(description = "Its own version: the `If-Match` of its actions") val version: Long,
+    val round: OrderRoundSummary?,
+    val rounds: List<OrderRoundView>,
+    val lines: List<OrderRevisionLineView>,
+)
+
+@Schema(description = "An invoice a revision names")
+internal data class OrderInvoiceRef(
+    val id: UUID,
+    val number: String,
+)
+
+@Schema(description = "A line of a revision's body: an existing line (`lineNo`, `quantity`, `unitPrice`) or a new one (no `lineNo`)")
+internal data class PurchaseOrderRevisionLineRequest(
+    @field:Schema(description = "The order line changed; absent for a new line") val lineNo: Int?,
+    @field:Schema(description = "A new line's kind") val kind: LineKind?,
+    @field:Schema(description = "A new INVENTARIO line's item") val productId: UUID?,
+    @field:Schema(maxLength = 200, description = "A new ACTIVO_FIJO or GASTO line's description") val description: String?,
+    @field:Schema(description = "Thousandths of the line's presentation (an existing line keeps its own)") val quantity: Long,
+    @field:Schema(description = "Cents per presentation, IVA included") val unitPrice: Long,
+    @field:Schema(description = "A new INVENTARIO line in the base unit; default false") val inBaseUnit: Boolean?,
+)
+
+@Schema(description = "The body of UC-PUR-011; lines not listed are kept as they are")
+internal data class PurchaseOrderRevisionRequest(
+    @field:Schema(description = "An invoice of the order whose difference was rejected (DIFERENCIA_RECHAZADA)") val invoiceId: UUID,
+    @field:Schema(maxLength = 500) val reason: String,
+    @field:Schema(maxLength = 60, description = "Absent: the order's own; required above Q5,000.00 (BR-PUR-003)") val quoteReference:
+        String?,
+    @field:Schema(minLength = 1, maxLength = 50) val lines: List<PurchaseOrderRevisionLineRequest>,
+)
+
+/** A valid line of UC-PUR-011's body: quantities in the line's presentation. */
+internal sealed interface RevisionLineInput {
+    data class Existing(
+        val lineNo: Int,
+        val quantity: Long,
+        val unitPrice: Long,
+    ) : RevisionLineInput
+
+    data class Added(
+        val kind: LineKind,
+        val productId: UUID?,
+        val description: String?,
+        val quantity: Long,
+        val unitPrice: Long,
+        val inBaseUnit: Boolean,
+    ) : RevisionLineInput
+}
+
+/** A valid body of UC-PUR-011; [quoteGiven]: the body names `quoteReference` (null clears it). */
+internal data class RevisionCommand(
+    val invoiceId: UUID,
+    val reason: String,
+    val quoteReference: String?,
+    val quoteGiven: Boolean,
+    val lines: List<RevisionLineInput>,
 )
 
 @Schema(description = "A line of the draft's body")
@@ -277,6 +370,8 @@ internal class OrderFilter(
     val to: LocalDate?,
     val q: String?,
     val awaiting: OrderAwaiting? = null,
+    /** UC-PUR-001 `revision=PENDIENTE`: the orders with a pending revision (BR-PUR-010). */
+    val revisionPending: Boolean = false,
 )
 
 /**

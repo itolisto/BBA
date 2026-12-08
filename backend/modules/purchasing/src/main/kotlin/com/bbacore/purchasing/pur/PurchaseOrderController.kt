@@ -47,6 +47,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 @Tag(name = "PUR")
 internal class PurchaseOrderController(
     private val orders: PurchaseOrderService,
+    private val revisions: PurchaseOrderRevisionService,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -55,7 +56,7 @@ internal class PurchaseOrderController(
         ListSpec(
             sortable = setOf("orderDate", "number", "total"),
             defaultSort = listOf(SortKey("orderDate", descending = true)),
-            filters = setOf(STATUS, SUPPLIER_ID, BRANCH_ID, FROM, TO, Q, AWAITING),
+            filters = setOf(STATUS, SUPPLIER_ID, BRANCH_ID, FROM, TO, Q, AWAITING, REVISION),
         )
 
     @RequiresPermission(PurPermissions.PURCHASE_ORDER_READ)
@@ -88,6 +89,12 @@ internal class PurchaseOrderController(
         description = "The open orders waiting for the review or for the authorisation (R3, BR-PUR-001)",
         schema = Schema(implementation = OrderAwaiting::class),
     )
+    @Parameter(
+        name = REVISION,
+        `in` = ParameterIn.QUERY,
+        description = "`PENDIENTE`: the orders with a pending revision (BR-PUR-010)",
+        schema = Schema(type = "string", allowableValues = [REVISION_PENDING]),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -118,7 +125,8 @@ internal class PurchaseOrderController(
                 OrderAwaiting.entries.firstOrNull { it.name == value }
                     ?: throw invalid(AWAITING)
             }
-        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q, awaiting))
+        val revision = single(list, REVISION)?.let { if (it != REVISION_PENDING) throw invalid(REVISION) else true } ?: false
+        return orders.list(list, OrderFilter(statuses, supplier, branch, from, to, q, awaiting, revision))
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
@@ -274,6 +282,207 @@ internal class PurchaseOrderController(
         return answer(orders.cancel(orderId, version, reason(body), session))
     }
 
+    // ---- UC-PUR-011..015: the order's revisions (BR-PUR-010) -----------------------------------------------------------------
+
+    @RequiresPermission(PurPermissions.PURCHASE_ORDER_CREATE)
+    @PostMapping("/{id}/revisions")
+    @Operation(
+        operationId = "proposePurchaseOrderRevision",
+        summary = "UC-PUR-011: Propose a revision of an approved order after a rejected difference",
+        responses = [
+            ApiResponse(
+                responseCode = "201",
+                description = "The order with its new revision",
+                headers = [
+                    Header(name = HttpHeaders.LOCATION, schema = Schema(type = "string")),
+                    Header(name = HttpHeaders.ETAG, schema = Schema(type = "string")),
+                ],
+                content = [Content(schema = Schema(implementation = PurchaseOrderResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PurchaseOrderRevisionRequest::class))])
+    fun propose(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The order's version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> {
+        val orderId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val order = revisions.propose(orderId, version, parseRevision(body), session)
+        val number = checkNotNull(order.pendingRevision) { "the revision was just proposed" }
+        return ResponseEntity
+            .status(201)
+            .header(HttpHeaders.LOCATION, "$PATH/$orderId/revisions/$number")
+            .header(HttpHeaders.ETAG, IfMatch.etag(order.version))
+            .body(order)
+    }
+
+    @RequiresPermission(PurPermissions.PURCHASE_ORDER_REVIEW)
+    @PostMapping("/{id}/revisions/{number}/review")
+    @Operation(operationId = "reviewPurchaseOrderRevision", summary = "UC-PUR-012: Review a revision of a purchase order")
+    fun reviewRevision(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @PathVariable number: String,
+        @Parameter(description = REVISION_IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> {
+        val orderId = uuid(id)
+        val n = revisionNumber(number)
+        return answer(revisions.review(orderId, n, IfMatch.parse(ifMatch), session))
+    }
+
+    // UC-PUR-013 E3: `purchase_order.approve_unlimited` is checked by the service for a level-3 revision.
+    @RequiresPermission(PurPermissions.PURCHASE_ORDER_APPROVE)
+    @PostMapping("/{id}/revisions/{number}/approve")
+    @Operation(operationId = "approvePurchaseOrderRevision", summary = "UC-PUR-013: Authorise a revision, which applies it to the order")
+    fun approveRevision(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @PathVariable number: String,
+        @Parameter(description = REVISION_IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> {
+        val orderId = uuid(id)
+        val n = revisionNumber(number)
+        return answer(revisions.approve(orderId, n, IfMatch.parse(ifMatch), session))
+    }
+
+    // UC-PUR-014 E1: the permission of the step the rejection replaces, checked by the service.
+    @AuthenticatedOnly
+    @PostMapping("/{id}/revisions/{number}/reject")
+    @Operation(operationId = "rejectPurchaseOrderRevision", summary = "UC-PUR-014: Reject a revision; the order stays as it was")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PurchaseOrderReasonRequest::class))])
+    fun rejectRevision(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @PathVariable number: String,
+        @Parameter(description = REVISION_IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> {
+        orders.checkMayReject(session)
+        val orderId = uuid(id)
+        val n = revisionNumber(number)
+        val version = IfMatch.parse(ifMatch)
+        return answer(revisions.reject(orderId, n, version, reason(body), session))
+    }
+
+    @RequiresPermission(PurPermissions.PURCHASE_ORDER_CREATE)
+    @PostMapping("/{id}/revisions/{number}/withdraw")
+    @Operation(operationId = "withdrawPurchaseOrderRevision", summary = "UC-PUR-015: Withdraw one's own pending revision")
+    fun withdrawRevision(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @PathVariable number: String,
+        @Parameter(description = REVISION_IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<PurchaseOrderResponse> {
+        val orderId = uuid(id)
+        val n = revisionNumber(number)
+        return answer(revisions.withdraw(orderId, n, IfMatch.parse(ifMatch), session))
+    }
+
+    private fun revisionNumber(text: String): Int =
+        text.toIntOrNull()?.takeIf { it in 1..MAX_REVISION && text == it.toString() }
+            ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    /** UC-PUR-011 E2: every fault of the revision's body in one answer. */
+    private fun parseRevision(body: JsonNode?): RevisionCommand {
+        val fields = JsonBody.of(body, INVOICE_ID, REASON, QUOTE_REFERENCE, LINES)
+        val extra = mutableListOf<FieldError>()
+        val invoice = fields.uuid(INVOICE_ID)
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val quote = fields.string(QUOTE_REFERENCE, required = false, maxLength = MAX_QUOTE, trim = true, singleLine = true)
+        val quoteGiven = fields.has(QUOTE_REFERENCE)
+        val raw = body?.get(LINES)
+        val lines =
+            if (raw != null && raw.isArray && raw.size() > MAX_LINES) {
+                extra += linesOutOfRange()
+                null
+            } else {
+                fields.objects(LINES, MAX_LINES, LINE_NO, KIND, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, IN_BASE_UNIT)?.also {
+                    if (it.isEmpty()) extra += linesOutOfRange()
+                }
+            }
+        val parsed =
+            lines?.mapIndexed { index, line ->
+                val path = "$LINES[$index]"
+                val sent = raw?.get(index)
+                val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                val unitPrice = line.integer(UNIT_PRICE, 1, MAX_UNIT_PRICE)
+                if (sent?.get(LINE_NO)?.isNull == false) {
+                    // An existing line: only its quantity and price.
+                    val lineNo = line.integer(LINE_NO, 1, MAX_LINES.toLong())
+                    listOf(KIND, PRODUCT_ID, DESCRIPTION, IN_BASE_UNIT).forEach { field ->
+                        if (sent.get(field)?.isNull == false) extra += FieldError("$path.$field", FieldErrorCode.NOT_ALLOWED_VALUE)
+                    }
+                    if (lineNo != null && quantity != null && unitPrice != null) {
+                        RevisionLineInput.Existing(lineNo.toInt(), quantity, unitPrice)
+                    } else {
+                        null
+                    }
+                } else {
+                    val kindText = line.string(KIND, required = true, maxLength = MAX_KIND)
+                    val kind =
+                        kindText?.let { value ->
+                            LineKind.entries.firstOrNull { it.name == value }
+                                ?: null.also {
+                                    extra +=
+                                        FieldError(
+                                            "$path.$KIND",
+                                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                                            mapOf("allowed" to LineKind.entries.map { k -> k.name }),
+                                        )
+                                }
+                        }
+                    val product =
+                        when (kind) {
+                            LineKind.INVENTARIO -> line.uuid(PRODUCT_ID)
+                            null -> line.optionalUuid(PRODUCT_ID)
+                            else -> {
+                                if (sent?.get(PRODUCT_ID)?.isNull ==
+                                    false
+                                ) {
+                                    extra += FieldError("$path.$PRODUCT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                                }
+                                null
+                            }
+                        }
+                    val description =
+                        line.string(
+                            DESCRIPTION,
+                            required = kind != null && kind != LineKind.INVENTARIO,
+                            maxLength = MAX_DESCRIPTION,
+                            trim = true,
+                            singleLine = true,
+                        )
+                    val inBaseUnit = line.patchBoolean(IN_BASE_UNIT) ?: false
+                    if (kind != null && quantity != null && unitPrice != null) {
+                        RevisionLineInput.Added(kind, product, description, quantity, unitPrice, inBaseUnit && kind == LineKind.INVENTARIO)
+                    } else {
+                        null
+                    }
+                }
+            }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return RevisionCommand(
+            invoiceId = checkNotNull(invoice),
+            reason = checkNotNull(reason),
+            quoteReference = quote,
+            quoteGiven = quoteGiven,
+            lines = checkNotNull(parsed).map { checkNotNull(it) },
+        )
+    }
+
     /** UC-PUR-008 E2, UC-PUR-009 E4. */
     private fun reason(body: JsonNode?): String {
         val fields = JsonBody.of(body, REASON)
@@ -423,6 +632,12 @@ internal class PurchaseOrderController(
         const val TO = "to"
         const val Q = "q"
         const val AWAITING = "awaiting"
+        const val REVISION = "revision"
+        const val REVISION_PENDING = "PENDIENTE"
+        const val REVISION_IF_MATCH_TEXT = "The revision's version the client read (`revisions[].version`), quoted: `\"1\"`"
+        const val INVOICE_ID = "invoiceId"
+        const val LINE_NO = "lineNo"
+        const val MAX_REVISION = 100_000
         const val ORDER_DATE = "orderDate"
         const val REQUIRED_DATE = "requiredDate"
         const val QUOTE_REFERENCE = "quoteReference"
