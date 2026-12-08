@@ -1,6 +1,8 @@
 import { type Page, expect, test } from '@playwright/test';
+import { headers } from './support/api';
 import { closeOpenSessions, openSession, sessionOf } from './support/cash';
-import { money, saleOf, voidSales } from './support/sales';
+import { branchId, productByCode } from './support/inventory';
+import { SALE_BRANCH, money, saleOf, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -158,6 +160,70 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await expect(page.getByRole('option').first()).toBeVisible();
     } finally {
       await closeOpenSessions(page);
+    }
+  });
+});
+
+/**
+ * Sets (or, with null, removes) a product's own price at a branch through the API as [page]'s user (`sale_price.update`), with the
+ * row's version from the price list as `If-Match` (0 when the branch has none).
+ */
+async function putBranchPrice(page: Page, code: string, unitPrice: number | null): Promise<void> {
+  const branch = await branchId(page, SALE_BRANCH);
+  const list = await page.request.get(`/api/v1/sale-prices?branchId=${branch}&q=${encodeURIComponent(code)}&size=200`);
+  const items = ((await list.json()) as { items: { product: { code: string }; branchPriceVersion: number }[] }).items;
+  const version = items.find((item) => item.product.code === code)?.branchPriceVersion ?? 0;
+  if (unitPrice === null && version === 0) return;
+  const product = await productByCode(page, code);
+  const answer = await page.request.put(`/api/v1/products/${product.id}/branch-prices/${branch}`, {
+    data: { unitPrice, reason: 'e2e: precio de mostrador de prueba', confirmBelowCost: true },
+    headers: await headers(page, { 'If-Match': `"${version}"` })
+  });
+  if (!answer.ok()) throw new Error(`the branch price answered ${answer.status()}: ${await answer.text()}`);
+}
+
+test.describe('UC-SAL-003 Issue a sale at the counter', () => {
+  test('TC-SAL-003-53 the list price moved while the ticket was open', async ({ page, browser }) => {
+    await signIn(page, USERS.cashier);
+    // The finance manager (FIN_GER) sets prices (`sale_price.update`) and voids the sale afterwards.
+    const finance = await personPage(browser, USERS.finance);
+    const ids: string[] = [];
+    await closeOpenSessions(page);
+    try {
+      await openSession(page);
+      await page.goto('/ventas/punto-de-venta');
+      await addProduct(page, 'AB-002');
+      await addProduct(page, 'AB-002');
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 10.00');
+
+      // Meanwhile the list price at the branch moves to Q6.00: the server refuses the ticket's Q5.00 (no supervisor's proof).
+      await putBranchPrice(finance, 'AB-002', 600);
+      await page.getByTestId('counter-pay').getByRole('button').click();
+      await page.getByTestId('counter-tendered').locator('input').fill('100.00');
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      await expect(page.getByTestId('counter-error')).toHaveText(
+        'El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q 10.00; nuevo total: Q 12.00.'
+      );
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 12.00');
+      await expect(page.getByTestId('ticket-lines').locator('tbody tr').first().getByTestId('ticket-price')).toContainText('6.00');
+
+      // Charging again asks first; once confirmed, the sale is issued at the new total.
+      await page.getByTestId('counter-issue').getByRole('button').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('heading', { name: '¿Cobrar el nuevo total?' })).toBeVisible();
+      await expect(dialog).toContainText('el total pasó de Q 10.00 a Q 12.00');
+      const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
+      await dialog.getByRole('button', { name: 'Cobrar nuevo total' }).click();
+      const sale = (await (await issued).json()) as { id: string; number: string; total: number };
+      expect((await issued).status()).toBe(201);
+      ids.push(sale.id);
+      await expect(page.getByTestId('counter-issued')).toContainText(`Se emitió la factura ${sale.number}`);
+      expect(sale.total).toBe(1_200);
+    } finally {
+      // The price first: a failed void must not leave the branch price behind for other specs.
+      await putBranchPrice(finance, 'AB-002', null);
+      await closeOpenSessions(page);
+      await voidSales(finance, ids);
     }
   });
 });

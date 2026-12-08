@@ -168,6 +168,11 @@ export class CounterPage implements OnInit {
   private readonly details = new Map<string, ProductResponse>();
   /** Slice 12d (UC-INV-023): a product's own price at a branch, by `branch|product`; null when the tiers apply there. */
   private readonly branchPrices = new Map<string, number | null>();
+  /**
+   * N-18 (T-PRICE): the ticket's totals before and after the server refused a line at a list price that moved, and the ticket was
+   * read again; the next "Emitir factura" asks the cashier to charge the new total first (UC-SAL-003 A11, step 4).
+   */
+  private readonly repriced = signal<{ before: number; after: number } | null>(null);
   /** BR-SAL-024: the company's associate rate (UC-INV-027), basis points; null until read. */
   protected readonly associateRate = signal<number | null>(null);
   /**
@@ -475,6 +480,33 @@ export class CounterPage implements OnInit {
   }
 
   /**
+   * N-18 (T-PRICE): every ticket line read again at the branch's list price now, its cached branch price and tiers dropped. A line
+   * that still carries its supervisor's proof keeps its price, but the [refused] product's proof is dropped with its price.
+   */
+  private async rereadTicket(refused?: string): Promise<void> {
+    const branch = this.session()?.branch.id;
+    for (const line of this.ticket()) {
+      this.branchPrices.delete(`${branch}|${line.productId}`);
+      this.details.delete(line.productId);
+    }
+    const priced = await Promise.all(
+      this.ticket().map(async (line) =>
+        line.productId !== refused && this.proofOf(line) !== null
+          ? line
+          : { ...line, unitPrice: (await this.listPriceOf(line)) ?? line.unitPrice }
+      )
+    );
+    this.ticket.set(priced);
+    if (refused) {
+      this.proofs.update((map) => {
+        const next = new Map(map);
+        next.delete(refused);
+        return next;
+      });
+    }
+  }
+
+  /**
    * "Cambiar precio" (slice 12d, BR-SAL-023, c-66 a): the supervisor types the new price, their email, password and a reason on
    * the cashier's screen; the line then carries the proof. Its list price is the branch's (UC-INV-023).
    */
@@ -542,6 +574,7 @@ export class CounterPage implements OnInit {
     this.ticket.set([]);
     this.paying.set(false);
     this.failure.set(null);
+    this.repriced.set(null);
     this.tendered.setValue(null);
   }
 
@@ -582,6 +615,23 @@ export class CounterPage implements OnInit {
     if (method === 'BANK_ACCOUNT' && !this.bankAccountId.value) {
       this.failure.set({ key: 'sales.counter.chooseBank', params: {} });
       return;
+    }
+    // N-18: after the ticket was read again at new list prices, the cashier confirms the new total before charging it.
+    // A ticket changed since (a line added, removed or its quantity changed) has been looked at again: no question then.
+    const changed = this.repriced();
+    if (changed && changed.after !== this.total()) this.repriced.set(null);
+    if (changed && changed.after === this.total()) {
+      const sure = await firstValueFrom(
+        this.confirm.confirm({
+          title: 'sales.counter.repricedTitle',
+          message: 'sales.counter.repricedMessage',
+          params: { before: formatMoney(changed.before), after: formatMoney(changed.after) },
+          confirmLabel: 'sales.counter.repricedConfirm',
+          icon: 'paid'
+        })
+      );
+      if (!sure) return;
+      this.repriced.set(null);
     }
     const dims = this.dimensionsFor(customer, method);
     if (dims.missing.length > 0) {
@@ -625,6 +675,7 @@ export class CounterPage implements OnInit {
       this.issued.set(this.notice(sale));
       this.ticket.set([]);
       this.proofs.set(new Map());
+      this.repriced.set(null);
       this.paying.set(false);
       this.tendered.setValue(null);
       this.method.setValue('CASH');
@@ -692,17 +743,23 @@ export class CounterPage implements OnInit {
       case 'SAL_PRICE_COSIGNATURE_REQUIRED':
       case 'SAL_LIST_PRICE_CHANGED': {
         // E21, E23 (slice 12d): the line goes back to the list price the server has; "Cambiar precio" asks the supervisor again.
+        // N-18 (T-PRICE): every other line is read again too, and a total that moved is shown and confirmed before charging.
+        const before = this.total();
         const line = typeof params['lineNo'] === 'number' ? this.ticket()[(params['lineNo'] as number) - 1] : undefined;
+        await this.rereadTicket(line?.productId);
         if (line) {
-          this.branchPrices.delete(`${this.session()?.branch.id}|${line.productId}`);
-          this.details.delete(line.productId);
-          await this.reprice(line.productId);
           if (typeof params['listPrice'] === 'number') {
             const listPrice = params['listPrice'] as number;
             this.ticket.update((lines) =>
               lines.map((item) => (item.productId === line.productId ? { ...item, unitPrice: listPrice } : item))
             );
           }
+        }
+        const after = this.total();
+        if (after !== before) {
+          this.repriced.set({ before, after });
+          this.failure.set({ key: 'sales.counter.listPriceChanged', params: { before: formatMoney(before), after: formatMoney(after) } });
+          return;
         }
         this.failure.set({
           key: errorKey(error.code),

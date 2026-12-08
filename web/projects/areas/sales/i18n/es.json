@@ -838,7 +838,11 @@
       "associateSaving": "Ahorro asociado ({{rate}} %)",
       "authorizedBy": "Autorizado por {{name}}",
       "changePrice": "Cambiar precio de {{product}}",
-      "changePriceSummary": "{{product}} · cantidad {{quantity}} · precio de lista Q {{list}}"
+      "changePriceSummary": "{{product}} · cantidad {{quantity}} · precio de lista Q {{list}}",
+      "listPriceChanged": "El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q {{before}}; nuevo total: Q {{after}}.",
+      "repricedTitle": "¿Cobrar el nuevo total?",
+      "repricedMessage": "Con los precios de lista de hoy, el total pasó de Q {{before}} a Q {{after}}. Confirme el nuevo total con el cliente.",
+      "repricedConfirm": "Cobrar nuevo total"
     },
     "returnStatus": {
       "REGISTRADA": "Registrada",
