@@ -13,12 +13,13 @@ Written 2026-12-01, slice 11b "charts" (the user's approval of 2026-12-01): UC-R
 Written 2026-12-08, slice 18c "budgets" (the user's approval of the 18c list, 2026-12-08, every recommendation accepted): UC-REP-010..015, UC-REP-023 and UC-REP-024 (the list's discard and rejection, split from UC-REP-013 and UC-REP-015 because a use case has one operation), the budget of a fiscal year, an annual amount per budgetable result account with its twelve months, kept in versions another person approves and that then freeze (c-46 b, c-110 b, c-111 b; BR-REP-014..018). The first use cases of this module that write: `reporting` owns the budget's two tables and writes nothing else (decision 1; `backend/CLAUDE.md`, "Modules", and ADR-0013 amended). Their approval is the engine's subject `BUDGET`, one step (ADR-0017, amendment 7). Revised with it: UC-REP-004 (a line for the versions to approve), UC-REP-006 (the `BUDGET` rounds), UC-APR-001 (the budget's plan) and UC-COA-003's web (the account card shows the annual amount in force, read only, decision 2). Web: "Presupuestos" in "Reportes" (`/reportes/presupuestos`, `budget.read`), after "Junta directiva", and the version's page (`/reportes/presupuestos/{id}`). Slice 18d compares it with the books.
 
 Written 2026-12-08, slice 18d "budget against actual" (the user's approval of the 18d list, 2026-12-08: decisions 1 and 3 as recommended, decision 2 changed to net sales on both sides of the board's tile): UC-REP-016, "Presupuesto y ejecución" (`GET /api/v1/reports/budget-execution`, `budget.read` and `report.read`; BR-REP-020), per account and month of a range of one year, the original, the budget in force, the actual and the variation; and the budget beside the actual on two built screens (c-112 b; BR-REP-021): the board's tile "Presupuesto de ventas netas" (UC-REP-005's `budget`) and the monthly results' budget of net sales and result (UC-REP-007's `budget`, drawn by the card "Ventas y resultado por mes" of "Inicio ejecutivo", UC-REP-003, and of the board). Every budget figure is `null` without `budget.read` (BR-REP-008 revised). Pure reads: no migration, no new permission or error code. UC-REP-017 is left spare: one account's months are UC-REP-016 with `accountId` (A2). Web: "Presupuesto y ejecución" in Reportería (`/reportes/presupuesto-y-ejecucion`), after "Presupuestos" ("Web of slice 18d").
+Written 2026-12-08, slice 18b "the boards" (the user's answers of round 7 of the V231 review, N-16 a, F-1 b, F-2 a, F-3 b, F-4 c, R-16 b, R-17 a, R-18 c, and the 18b list's three decisions): the five boards of V231's full-screen frame, each over a year and an optional month (BR-REP-024). UC-REP-003 "Inicio ejecutivo" and UC-REP-005 "Junta directiva" are revised; UC-REP-008 "Panel de control" (`GET /api/v1/reports/panel`), UC-REP-009 "Gerencia" (`GET /api/v1/reports/management`) and UC-REP-018 "Rentabilidad por línea de negocio", the business-line matrix (`GET /api/v1/reports/business-line-matrix`, with its CSV), are new, all `report.read` but UC-REP-003, each part by its own code (BR-REP-008). UC-REP-002 gains `netSales` on its rows and totals, UC-REP-007 `grossProfit` and `operatingResult` on its months. The rules: BR-REP-012 (the Panel's four counts), BR-REP-013 (Gerencia's interpretations), BR-REP-023 (the matrix's 13 rows), BR-REP-024 (the period), and the revised BR-REP-005..008 and BR-INV-004. No table, no code, no permission. The menu's "Resultado por línea de negocio" opens the matrix since then. Profitability by customer is dropped (user, 2026-12-08, R-16 b): the matrix takes its rail slot. The Junta's budget card is 18d's (behind the port `reporting.rep.BoardBudgetSource`, `null` until 18d is built). Ids UC-REP-010..017 are 18c..18e's.
 
 **Why `reporting` serves the purchases book.** The precedent is the sales book. UC-SAL-005 is written in `UseCase-SAL.md`, but `reporting` serves it: it reads the `sale` table directly (`reporting.fin.SalesBook`), and its api tests live there. The inventory book (UC-INV-007) works the same way. The purchases book follows them. It reads `supplier_invoice` and `supplier_invoice_line` directly; the supplier's NIT and name are the invoice's copies (D3), so it does not read `supplier`. It needs no `purchasing.api` (the edge `reporting` → `purchasing` is in the module table; reads only). Its id is UC-REP-001 because this slice opens the module's file. The sales book keeps UC-SAL-005: ids are never moved.
 
 Not written yet, with where each belongs:
 
-- Deferred by the user (2026-11-28, again 2026-11-30 and 2026-12-01), with no slice yet: sparklines on the tiles of "Inicio", and the payroll's coverage bars (UC-PRL, UC-BIL, not started; the prototype's `btBillingPanel` L8564 is static); the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001); the board's semáforo and a light on "Inicio" (c-112 c, not chosen by the user, 2026-12-07; the board's budget tile and the budget on the monthly charts are slice 18d's, UC-REP-005 and UC-REP-007; the semáforo exists only in the superseded `renderBoard` L2646-2647); profitability by customer ("Rentabilidad por Cliente", the prototype's is static bars of `RB_CLIENTS`, a sketch); a comparison of years before 2026 (no data before 2026-01-01: the board compares the years the company has opened from 2026, UC-REP-005).
+- Deferred by the user (2026-11-28, again 2026-11-30 and 2026-12-01), with no slice yet: sparklines on the tiles of "Inicio", and the payroll's coverage bars (UC-PRL, UC-BIL, not started; the prototype's `btBillingPanel` L8564 is static); the cash flow statement (the prototype's reads legacy cash accounts that the V41 chart does not have, BR-TRE-001); the board's semáforo and a light on "Inicio" (c-112 c, not chosen by the user, 2026-12-07; the board's budget tile and the budget on the monthly charts are slice 18d's, UC-REP-005 and UC-REP-007; the semáforo exists only in the superseded `renderBoard` L2646-2647); a comparison of years before 2026 (no data before 2026-01-01: the board compares the years the company has opened from 2026, UC-REP-005).
 - The balance sheet and the changes in equity by dimension (the rest of the review's P8): deferred again by the user (2026-11-30), with no slice. Balance-sheet lines rarely carry a dimension, so such a statement would be mostly "Sin asignar"; it waits for the accountant's answer to question 11a-2-B. UC-REP-002 answers the result by dimension.
 - The thresholds of the key figures as company settings (BR-REP-007): later, with the company profile; fixed for every company until then (user, 2026-11-30).
 - A notice of low stock (an email or a message): later, with no slice. The count of products low at a branch is a line of "Por atender" (UC-REP-004, BR-INV-004).
@@ -196,6 +197,22 @@ Each answer reads one snapshot (`REPEATABLE READ`, read only), so the budget and
 **Measured 2026-12-08 (slice 18d, backend).** `ReportPlanTest`, "the budget against the actual at three years of a busy tenant" (`-PvolumeTests`; written to `build/budget-execution-plans.txt`), the clock at 2026-12-31, on `RepVolume` (720 000 lines, 2024 to 2026) with 20 small tenants, a 2026 version in force and its original of 123 lines each (every posting account of families 4 to 6 of the V41 chart). The two new statements: the year's approved versions 0.03 ms through `budget_version_year_number_uq`, the account of `accountId` 0.02 ms through `account_tenant_id_uq`. The services timed whole, warm, five runs (min / median / max): UC-REP-016 over January to December 40.9 / 43.2 / 47.2 ms, with `accountId` 35.4 / 38.8 / 45.3 ms (it reads the same twelve months); UC-REP-007 with the budget at 2026-12-15 39.6 / 41.9 / 43.9 ms and at 2026-12-31 34.5 / 38.1 / 41.2 ms. Asserted under 60 ms on the median. The board is recorded, not asserted, as it always was (UC-REP-002's year read, accepted by the user on 2026-11-30): with its tile 59.1 / 66.8 / 70.6 ms, without it 63.2 / 75.0 / 88.3 ms in the same run, so the tile's two reads of a few lines do not show above the noise. The machine was shared with other sessions' builds (load average near 36) during this run; a run under heavier load (near 90) measured two to three times more for every request, the board without its tile included. No index is proposed; the twelve reads of a month were kept here, as UC-REP-007's (superseded by the W1 fix below: one read of the year's months for both).
 
 **Measured again 2026-12-08 (slice 18d stage 2 fix, the db-reviewer's W1).** The same test with the one statement of the year's months, `FinData.MONTHS_OF_YEAR_SQL`: 2.8 ms for 2 928 rows (twelve months of the busy tenant's result and balance accounts; at this size the planner hashes `accounting_period`'s 12 periods and the account's 364 rows against a sequential scan of the tenant's balances, 8 784 rows over the three years; the keys that would serve it at size are the period's unique index and the balance's primary key, not measured: the plan with sequential scans disabled was not taken). The services, five runs (min / median / max): UC-REP-016 over January to December 18.1 / 26.8 / 43.2 ms (43.2 median before), with `accountId` 8.9 / 11.7 / 16.1 ms (38.8 before); UC-REP-007 with the budget at 2026-12-15 18.6 / 20.3 / 26.7 ms (41.9 before) and at 2026-12-31 9.7 / 20.8 / 36.4 ms (38.1 before). The board, recorded: 96.0 / 104.1 / 121.0 ms with its tile, 86.3 / 121.9 / 273.8 ms without (it still reads UC-REP-002's year). The machine's load average was near 54 to 78 during the run. **The 60 ms assertion (W2)** runs only under `-PvolumeTests` (`@Tag("volume")`, `test-conventions.gradle.kts`), never in the ordinary gate, so it is kept; on a machine loaded as above a run measured two to three times more, so a failure there is read against the load before the plan.
+### Slice 18b: what the boards read
+
+Still no table of this module, and no new index. The five boards read what the key figures read (slice 11a-2, above) through `reporting.fin.FinData` and `StatementService`, the matrix reads the lines UC-REP-002 reads, and the Panel's counts read four tables of other modules.
+
+**Queries and the index that serves each:**
+
+- **The range's results and the balances at its end** (UC-REP-003, UC-REP-005, UC-REP-008, UC-REP-009). `FinData.balancesBetween(from, to)`: the stored balances (C-001) of the range's whole months and of the year before them, plus the lines of a month cut at today, the read UC-FIN-001 runs between two dates (slice 18a). `StatementService.income` cuts the range into the sections of BR-FIN-004; `StatementService.sheet` the balances at the range's end into UC-FIN-005's totals and groups.
+- **The matrix and the table by business line** (UC-REP-018; `byLine` of the four boards). UC-REP-002's statement for `kind=business-lines`, grouped by `(business_line_id, account_id)` instead of by the value and the code: `journal_entry_line` by `(tenant_id, entry_date)` over the range's days, joined to `account` by its primary key for families 4 to 6. Each account maps to its BR-REP-023 row by code in Kotlin. The business lines come from `business_line` by `(tenant_id, code)`.
+- **Cash** (UC-REP-008, UC-REP-009). Every posting account under 111 (`account` by `(tenant_id, code)` with `code LIKE '111%'`), its balance at the range's end from the same `balancesBetween` read; replaces the 11a-2 read of the `CASH` role's account and the bank accounts' ledger accounts (F-1 b).
+- **The Panel's counts** (UC-REP-008, BR-REP-012): the entries by `journal_entry_register_idx` `(tenant_id, entry_date, …)`; the sales `EMITIDA` by `sale_date_idx` `(tenant_id, sale_date, …)`; the low products, `stock_balance` grouped by product and joined to `product` (`kind = 'PRODUCTO'`, `minimum > 0`), a few thousand pairs read whole as UC-REP-004's `LOW_STOCK` reads them; the critical events through `audit.api.AuditCounts.critical(from, to)`, `audit`'s own statement over `audit_event_tenant_notable_idx` (partial, `severity <> 'INFO'`), the Guatemala day's bounds computed inside `audit` (UTC−6).
+
+**Volume plan, measured at build** (as slice 11a-2's and 11b's, `ReportPlanTest` under `scripts/verify.sh --full`, `EXPLAIN (ANALYZE, BUFFERS)`, warm, as the application role, parallel workers off), on `RepVolume`: the matrix for the year and for one month, with and without `accounts=true`; the Panel's four counts for the year. **Budget, proposed:** the matrix's year read within UC-REP-002's accepted 55–71 ms (user, 2026-11-30); each count under 20 ms.
+
+**Counts:** the Panel's four counts are `COUNT`s read when the board opens, not stored counters (`db/CLAUDE.md`, "Counters"): each is behind its own code and the entries' and the invoices' run over an arbitrary range, which no counter on a fixed dimension serves; the critical events are rare and read through a partial index; the stock alerts compare a sum with a minimum at today. Measured at build. Everything else is a sum of stored balances or of lines.
+
+Each board reads one snapshot (`REPEATABLE READ`, read only), so its figures agree with each other.
 
 ## Actors
 
@@ -274,7 +291,7 @@ The rows below come from the prototype-scout inventory of 2026-11-28 (the purcha
 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
-| Rentabilidad por Cliente `rbView` L4800 (static bars of `RB_CLIENTS`, a sketch) | none | deferred: by the user, 2026-11-28, 2026-11-30 and 2026-12-01 (no slice) |
+| Rentabilidad por Cliente `rbView` L4800 (static bars of `RB_CLIENTS`, a sketch) | none | dropped (user, 2026-12-08, R-16 b): the business-line matrix, UC-REP-018, takes its place; until then deferred by the user, 2026-11-28, 2026-11-30 and 2026-12-01 |
 | Flujo de Efectivo `cashFlowView` L3829 | none | deferred: by the user, 2026-11-28 (no slice; legacy cash accounts, BR-TRE-001) |
 | Budgets (`presupuestos` L4293, `bbafBudget` L4104; the account's "Presupuesto anual", UseCase-COA.md) | UC-REP-010..015 (slice 18c), UC-REP-016 (slice 18d) | answered by slices 18c and 18d: the parity table "Presupuestos (slice 18c)" against V231 |
 | Charts in the dashboards | UC-REP-007; UC-REP-002, UC-REP-003, UC-REP-005, UC-SAL-006, UC-PAY-005 (web) | deliberate: built with slice 11b (user, 2026-12-01) as our own SVG components (ADR-0008, amendment of 2026-12-01); the prototype's own bars: the table "Charts (slice 11b)" below |
@@ -340,7 +357,7 @@ The five dashboards below come from the prototype-scout inventory of 2026-11-30 
 | Prototype (element and line) | Here | Status |
 |---|---|---|
 | Header paragraph ("Visión ejecutiva de desempeño, liquidez, cartera, …") and meta line ("Empresa", "Corte {BBAF_DATE}", "22 departamentos", "{n} sucursales", L4063) | UC-REP-005 | deliberate: "Junta directiva {año}" and "Cifras al {fecha}"; the print heading names the company |
-| Callout "Rentabilidad por Cliente" with "Abrir rentabilidad" (wrapper L4804) | none | deferred: with Rentabilidad por Cliente (by the user, 2026-11-28 and 2026-11-30) |
+| Callout "Rentabilidad por Cliente" with "Abrir rentabilidad" (wrapper L4804) | none | dropped (user, 2026-12-08, R-16 b), with Rentabilidad por Cliente; until then deferred by the user, 2026-11-28 and 2026-11-30 |
 | Cut at `BBAF_DATE` 2026-08-18 | UC-REP-005 | deliberate: a year, the current one by default; its figures as at its end, or today for the current year (user, 2026-11-30) |
 | Tiles "Ingresos YTD" and "Resultado" | UC-REP-005 `years`, `kpis` | same; deliberate: net sales and the result (BR-REP-006) |
 | Tiles "Caja" (broken), "CxC", "CxP", "Inventarios" (broken) | none | deliberate: the board is `report.read` and shows the books' figures; these four are the home page's, each by its own permission (UC-REP-003, BR-REP-008) |
@@ -372,7 +389,7 @@ The five dashboards below come from the prototype-scout inventory of 2026-11-30 
 | No chart library; bars drawn as sized `div`s | `bba-column-chart`, `bba-bar-chart` (`@bba/ui`) | deliberate: our own SVG components with a tooltip on hover and focus, keyboard focus, a "Ver tabla" view, both themes and print (ADR-0008, amendment of 2026-12-01; `prototype-audit.md`) |
 | Panel de Dirección `corrPanelDireccion` L4480: eight pairs of monthly columns, January to August 2026, the real income (the journal's family 4 per month) beside the budget from `ENT.budgets`; its menu entry injected by `corrAddMenu` L4496-4499 | UC-REP-007; the card "Ventas y resultado por mes" on "Inicio" (UC-REP-003) and on "Junta directiva" (UC-REP-005) | deliberate: net sales per month (BR-FIN-004: family 41 less the discounts; other income is its own field, not mixed in) with the month's result as a line, January to the date, the last month cut at the date (BR-REP-011); no menu entry "Panel de Dirección" (its "endeudamiento", row above, stays out of scope); the budget columns are UC-REP-007's `budget` since slice 18d (c-112 b): the budgeted net sales beside each month and the budgeted result, not family 4 against a `'4*'` budget |
 | Dead `svgBars` / `monthlySeries` L2626-2629: monthly revenue and profit, eight bars; its callers `renderBoard` L2646 and `renderCashFlow` L2685 are overridden | UC-REP-007 | deliberate: dead code, not ported as such; its two series, revenue and profit per month, are the monthly chart's net sales and result |
-| Rentabilidad por Cliente `rbView` L4800: bars of the static `RB_CLIENTS` (a sketch) | none | deferred: profitability by customer, by the user (2026-11-28, 2026-11-30, 2026-12-01; no slice) |
+| Rentabilidad por Cliente `rbView` L4800: bars of the static `RB_CLIENTS` (a sketch) | none | dropped (user, 2026-12-08, R-16 b); until then deferred by the user (2026-11-28, 2026-11-30, 2026-12-01). The matrix's bars "Aporte al resultado operativo" are UC-REP-018's |
 | Payroll coverage bars `btBillingPanel` L8564 (static) | none | deferred: payroll and batch billing (UC-PRL, UC-BIL, not started), by the user 2026-12-01 |
 | Junta Directiva `bbafBoard` L4053: the year cards as text | UC-REP-005 | same cards; deliberate: a column chart of the years beside them, net sales and result per year (user, 2026-12-01) |
 | Junta Directiva: "Participación de ingresos por región", a table with a % column (L4076) | UC-REP-005 | same table (its parity row above); deliberate: ranked horizontal bars of each region's income beside it, its share at the bar's end (user, 2026-12-01) |
@@ -410,6 +427,34 @@ Designed 2026-12-08 with the 18d list; built in its stage 3. Area `reporting`, t
 - **"Presupuesto y ejecución"** (`/reportes/presupuesto-y-ejecucion?anio=&de=&a=`, UC-REP-016; as built, the months' parameters of the other reports on whole months, `MonthsPage`) in Reportería after "Presupuestos", shown only with both `budget.read` and `report.read`. The year (from 2026 to the next one) and the months; the version in force and the original's number; a table by section (Cuenta, Original only when it differs, Presupuesto, Real, Variación, Var. %), the variation in the status tones of `components.md` (favourable success, unfavourable error, not judged neutral) with its sign as text; each section's total and the result; "Sin presupuesto" rows in italics. A row opens its months (`accountId`, A2). "Sin presupuesto aprobado para {año}" with a link to "Presupuestos" (A1). "Imprimir" and "Descargar CSV". **As built (stage 3, 2026-12-08):** `budget-execution/budget-execution-page.ts`; the judgement is a column of its own, "Evaluación", a `bba-status-tag` "A favor" (success) or "En contra" (danger), empty when not judged, so it is never the colour alone and the amounts stay `text-primary`; a row's months open under it ("Ver meses", "Ocultar meses") from the same answer, every row carrying its months, so no request with `accountId` is made (A2 stays the API's); each section has a heading row and a "Total {sección}" row, the result is the table's foot; the version reads "Versión {n} en vigor, aprobada el {fecha}" and "Original: versión {m}".
 - **The board's tile** "Presupuesto de ventas netas" (UC-REP-005 `budget`; named after decision 2, net sales on both sides): the annual amount, "Ejecución {x} %", "Variación al {mes}: Q…" in its tone, "Original: Q…" when it differs; "Sin presupuesto" when `versionNumber` is `null`; absent when `budget` is `null`. **As built (stage 3):** a card in "Indicadores al {fecha}" after "Liquidez" (`board/board-page.ts` `budgetFacts`), "Versión {n} en vigor" in its head; its facts "Presupuesto anual", "Ejecución", "Ventas netas reales", "Presupuesto a {mes}", "Variación a {mes}" with the tag "A favor" (success, at or above) or "En contra" (danger), and "Original" while a modification is in force; with no version, "Sin presupuesto" and the actual alone.
 - **The monthly card** (`bba-monthly-card`, on "Inicio ejecutivo" and "Junta directiva"): when UC-REP-007 sends `budget`, the budgeted net sales as an outlined column beside each month's actual and the budgeted result as a dashed line, both in the legend and in "Ver tabla" ("Presupuesto ventas", "Presupuesto resultado"). The two series' styles go into the design system's `components.md` first. **As built (stage 3):** `bba-column-chart` gained a series `style`, `outlined` and `dashed`, and a second line (`components.md`, "Charts", series styles); each plan in its measure's colour (`chart-series-1`, `chart-series-2`), the style telling plan from actual; the series in the order net sales, its budget, result, its budget, drawn only when every month carries `budget` (`dashboards/monthly.ts` `monthlySeries`).
+**V231's five boards** (slice 18b, 2026-12-08): `tableros-astra` L28790-28993 of `docs/prototype3/ASTRA_V231.html`, the prototype-scout inventory of 2026-12-08, and the 18b list's parity notes. Since then the tables "Inicio Ejecutivo", "Panel de Control", "Gerencia" and "Junta Directiva" above are V136's and V52's, kept for history: where they disagree, this one holds.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Five boards full screen, the tabs "Inicio ejecutivo", "Panel de control", "Junta Directiva", "Gerencia", "Rentabilidad por línea de negocio" (L28966-28970), "Imprimir / PDF" and "Menú principal" | UC-REP-003, UC-REP-008, UC-REP-005, UC-REP-009, UC-REP-018 | same (N-16 a); the frame is ADR-0024's (`boards/board-layout.ts`) |
+| The filter "Ejercicio" and "Período" ("Todo el ejercicio", Enero … Diciembre; `bounds` L28799-28803, L28960-28961) | BR-REP-024 (`year`, `month`) | same; deliberate: no year before 2026, a range after today refused |
+| "Sin movimientos de resultados contabilizados en el período." | UC-REP-018 A1, and the boards' empty state | same |
+| Inicio: tiles to the four boards with their descriptions; KPIs Ventas netas, Resultado operativo, Saldo de clientes, Saldo de proveedores; "Resumen por línea de negocio" (`home` L28938-28944) | UC-REP-003 | same; deliberate: each part by its code (BR-REP-008, decision 3 (a)) |
+| Panel: Ventas netas with "{n} facturas emitidas", Cuentas por cobrar a clientes, Inventario contable, Caja y bancos (`panel` L28932-28937) | UC-REP-008 | same; deliberate: the receivables and the stock from their modules, not the ledger's 1120101 and 113 (F-2 a), so the stock tile is "Inventario valorizado" |
+| Panel: "Actividad por línea de negocio", "Evolución de la operación" (Período, Ventas netas, Utilidad bruta, Resultado operativo) | UC-REP-008 `byLine`, `months` (UC-REP-007's months) | same |
+| Panel: "Control operativo": Partidas del período, Facturas emitidas en el período, Alertas de existencias actuales (`alertasStock` L9252-9258), Eventos críticos en el período | UC-REP-008 `control`, BR-REP-012 | same (R-18 c); deliberate: the stock alert counts only products with a stock record (decision 2 (a)); each count by its code |
+| Junta: KPIs Ventas netas, Resultado operativo, Margen operativo, Presupuesto de ingresos ("Ejecución {%}" or "Sin presupuesto") (`board` L28898-28910) | UC-REP-005 `results`, `budget` | same; deferred: the budget card waits for 18d (`BoardBudgetSource` answers `null` until then) |
+| Junta: "Desempeño por línea de negocio"; "Comparativo por ejercicio" (Ejercicio, Ventas netas, Resultado operativo, Margen; `year-4..year`, each cut by the month) | UC-REP-005 `byLine`, `years` | same; deliberate: the opened years from 2026, at most five |
+| Junta: "Ingresos por región" (Región, Ventas netas, Participación; "Sin región asignada"), the region from the line's `dim.region` | UC-REP-005 `regions` (UC-REP-002 with `netSales`) | same figure (F-3 b); deliberate: the region through the branch (BR-ORG-001) |
+| Gerencia: KPIs Liquidez corriente, Prueba ácida ("{x} veces", floats), Caja y bancos, Resultado antes de impuestos (`manager` L28926-28931) | UC-REP-009 | same; deliberate: integer basis points shown "1.20" (ADR-0005, BR-REP-006) |
+| Gerencia: "Situación financiera al corte" (Activo, Pasivo, "Patrimonio y resultados acumulados" = assets − liabilities, CxC, CxP) | UC-REP-009 `position`, `receivables`, `payables` | same figure by construction (UC-FIN-005's equity with the results); deliberate: CxC and CxP from their modules (F-2 a) |
+| Gerencia: "Resultados del período" (Ventas netas, Utilidad bruta, Margen bruto, Resultado operativo, Resultado antes de impuestos), no level, no text; links "Estado de resultados", "Balance general" | UC-REP-009 `results` | same; deliberate: adds the operating and the net margin (F-4 c) and keeps the levels with an interpretation (R-17 a, BR-REP-013) |
+| Matrix: KPIs Ventas netas, Costo de ventas, Resultado operativo, Margen operativo; the 13 rows (`columns` L28835-28840); a column per line, "Sin línea asignada", "Total ASTRA" | UC-REP-018, BR-REP-023 | same; deliberate: "Total" (the company's name is in the frame's heading) |
+| Matrix: the business line from the line, else the entry (L28814) | BR-REP-023 | deliberate: the line only, "Sin línea asignada" otherwise (BR-DIM-002; our entries carry no dimension) |
+| Matrix: "Línea de negocio" ("Todas las líneas"), "Ver cuentas contables" / "Ocultar cuentas", "Cuentas con movimiento" | UC-REP-018 (`?linea=`, `accounts=true`) | same |
+| Matrix: "Origen: Caja de prueba" (L28887) | none | deliberate: out, the boards read the books only (F-5, N-4 b) |
+| Matrix: the bars "Aporte al resultado operativo" (`contributions` L28859), with no line chosen | UC-REP-018 | same; `bba-bar-chart` `diverging`, losses in `chart-negative` |
+| Matrix: no CSV | UC-REP-018 A2 | deliberate: a CSV as every report of the module has (the 18b list) |
+| Every figure read from the ledger by prefix: `cash` `b('111')`, `ar` `b('1120101')`, `ap` `-b('21101')`, stock `b('113')` (L28922) | UC-REP-008, UC-REP-009 | same for cash (all of 111, F-1 b, provisional for the accountant); deliberate for the rest (F-2 a) |
+| No permission check on any board | BR-REP-008 | deliberate: each part by its code |
+| `@page` landscape, 10 mm margins, table text 8 pt (L28645-28653) | each board's print (A2 or A3) | same |
+| `LN-CORP` shown as "Corporativo" | the demo business line `08` "Corporativo" (`db/seeds/060_demo_dimensions.sql`) | same (N-16 a; demo only, the client confirms its lines) |
+| "Rentabilidad por Cliente" (V136) | none | dropped (user, 2026-12-08, R-16 b): the matrix takes its rail slot |
 
 ## Web of slice 11a-2
 
@@ -444,12 +489,34 @@ Designed 2026-12-01 (the user's approval of 2026-12-01). Built 2026-12-01: the c
 | "Resultado por dimensión" (UC-REP-002) | "Resultado por {tipo}", above the table | The answer's `rows` | `bba-bar-chart` `diverging`: one bar per row ("Sin asignar" included) by `result`, from the zero line, ranked from the highest result to the lowest (ties in the table's order), a profit in `chart-positive` to the right and a loss in `chart-negative` to the left, the amount at the bar's end; a row at 0 shows its label and no bar. Empty state when every result is 0 (A1 too). Table view: the value, Resultado |
 | "Cuentas por cobrar" (UC-SAL-006), "Cuentas por pagar" (UC-PAY-005) | "Antigüedad", under the tiles | The answer's `totals` (the buckets over every row, six since T-AR, not the page; one customer's or supplier's with its filter, and the title names it) | `bba-column-chart`: one column per bucket in order (Corriente, 1–30, 31–60, 61–90, Más de 90, the tiles' labels), the ordinal ramp `chart-seq-1` (Corriente) to `chart-seq-5` (Más de 90). No chart when the answer is empty. Table view: Antigüedad, Saldo, and "Total" equal to the tile "Total por cobrar" or "Total por pagar" |
 
+## Web of slice 18b
+
+Designed 2026-12-08 (the 18b list; V231 `tableros-astra` L28790-28993, the measurements of `render/MEASUREMENTS.md` §2.4, the navy workspace).
+
+- **The frame** (`web/src/app/boards/board-layout.ts`, ADR-0024): the tabs become V231's five, in its order: "Inicio ejecutivo" (`/tableros/inicio-ejecutivo`), "Panel de control" (`/tableros/panel-de-control`), "Junta Directiva" (`/tableros/junta-directiva`), "Gerencia" (`/tableros/gerencia`) and "Rentabilidad por línea de negocio" (`/tableros/lineas-de-negocio`), each shown to whoever may open it (`report.read`, but "Inicio ejecutivo", BR-REP-008). The routes are reporting's `BOARD_ROUTES`.
+- **The filter** "Ejercicio" and "Período" ("Todo el ejercicio" and the twelve months) heads every board, in the URL as `?anio=` and `?mes=`, and is kept when the person moves between the tabs.
+- **The rail:** the entries `control-panel`, `management` and `business-line-profitability` become built entries of `reporting.menu.ts` under the same ids, so their "Próximamente" goes with no second entry. "Resultado por línea de negocio" in "Reportería" opens the matrix; "Resultado por región" keeps UC-REP-002's page, whose kind selector still offers the business lines. "Inicio ejecutivo" shows to whoever reads one of its parts (`report.read`, `sale.read` or `supplier_invoice.read`; decision 3 (a)).
+- **The pieces:** the KPI tiles (`bba-kpi-tile`, a left rule in the level's or the board's colour), the sections as `bba-card` with V231's navy title band, the tables with the navy head, the zebra rows and the total row; the matrix in the compact table; every amount `formatMoney`, every basis-point figure a percentage with one decimal ("20.0 %") and a ratio with two ("1.20"), "—" for `null`; a part `null` is left out, never shown as 0.
+- **The table by business line** is one component shared by the four boards (`bba-business-line-table` in `reporting`), each line's name a link to the matrix with `?linea=` and the period.
+- **Gerencia's interpretations** are the translation keys `reporting.management.reading.<figure>.<level>` (`currentRatio`, `quickRatio`, `grossMargin`, `netMargin` by `good`, `warning`, `bad`), one sentence each (BR-REP-013).
+- **The charts** stay as built (slice 11b): "Ventas y resultado por mes" on "Inicio ejecutivo" and the Junta, "Comparación de años" (net sales and operating result) and "Ingresos por región" (net sales) on the Junta; new on the matrix, "Aporte al resultado operativo" (`bba-bar-chart` `diverging`).
+- **Print:** each board prints landscape (`@page` landscape, 10 mm margins, the tables at 8 pt; V231 L28645-28653) through the frame's "Imprimir / PDF", on the light theme, with the company and its NIT, the board, the period and "PRELIMINAR"; the filter, the tabs, the links and the toggles are not on paper.
+
 ## Questions for the accountant (slice 11a-2)
 
 Two questions for ASTRA's accountant. They are written here and are not yet on the answer page; the user puts them there.
 
 - **11a-2-A, the key figures and their levels (BR-REP-006, BR-REP-007; (4) UC-REP-003, "The tiles").** (1) Are these the definitions you want: net sales as the income statement's; gross margin (net sales − cost of sales) ÷ net sales; net margin = result before ISR ÷ net sales; current ratio = Activo corriente (11) ÷ Pasivo corriente (21); quick ratio = (11 − Inventarios 113) ÷ 21? Should the margins divide by net sales only, as now, or by all income including other income (`OTHER_INCOME`), as the prototype's "Ingresos" (all of family 4)? The board's regions show UC-REP-002's income, net sales plus other income, so its "GRAN TOTAL" differs from the year card's "Ventas netas" by the other income. (2) The prototype divided by total liabilities (all of family 2), and its thresholds were set for that: are 1.20 / 0.90 for the current ratio and 0.85 / 0.65 for the quick ratio right for current liabilities only, and are 20 % / 12 % (gross) and 10 % / 5 % (net) right for ASTRA? (3) When the denominator is negative (returns above sales, current liabilities with a debit balance), we show "—": agreed? (4) Should "Caja y bancos" be the main cash account and the bank accounts, as now, or the whole group 111 "Caja y bancos", including the petty-cash funds (1110102)?
 - **11a-2-B, statements by dimension.** The prototype filters the changes in equity by region, branch, cost centre and business line. Balance-sheet and equity lines rarely carry a dimension here (only the result accounts do), so a balance sheet or a statement of changes in equity by dimension would be almost all "Sin asignar". Do you need either? If you do, which accounts of families 1 to 3 should carry a dimension, and should the result of each region appear in its equity?
+
+## Questions for the accountant (slice 18b)
+
+Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags"; the orchestrator numbers them a-NN on the answer page):
+
+- **"Caja y bancos" is all of group 111** (11a-2-A(4); F-1 b, provisional): petty cash (1110102) included, and a bank account whose ledger account lies outside 111 left out.
+- **The margins and the regions on net sales** (11a-2-A(1)/(2), F-3 b).
+- **The operating margin's thresholds** (F-4 c: none until given), with BR-REP-007's own (11a-2-A(2)).
+- **The matrix's splits** (BR-REP-023): goods are 41101 and services 41102, so 4110103 "VENTA DE ACTIVOS FIJOS" counts as goods while 19c credits 421010101; product cost is 51101 and service cost 51102, so 5110208 "COSTO EN NEGOCIACION DE ACTIVOS" counts as service cost, inside the operating result, while the sale's income (421010101) sits below it.
 
 ---
 
@@ -461,11 +528,14 @@ Two questions for ASTRA's accountant. They are written here and are not yet on t
 |---|---|---|---|---|
 | UC-REP-001 | Purchases book of a month | `GET /api/v1/reports/purchase-book` | `report.read` | BR-REP-002, BR-REP-004, BR-PAY-008, BR-APR-005 |
 | UC-REP-002 | Result by dimension for a range of months | `GET /api/v1/reports/results-by-dimension` | `report.read` | BR-REP-005, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-DIM-002, BR-ORG-001, BR-APR-005 |
-| UC-REP-005 | Board view of a year ("Junta directiva") | `GET /api/v1/reports/board` | `report.read` (the `budget` part also `budget.read`) | BR-REP-006, BR-REP-007, BR-REP-005, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-021, BR-REP-017, BR-REP-008 |
+| UC-REP-005 | Board view of a year ("Junta directiva") | `GET /api/v1/reports/board` | `report.read` (the `budget` part also `budget.read`) | BR-REP-024, BR-REP-006, BR-REP-007, BR-REP-005, BR-REP-023, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-021, BR-REP-017, BR-REP-008 |
 | UC-REP-006 | Control centre ("Centro de control") | `GET /api/v1/reports/controls` | `report.read` (each section also by its own code, BR-REP-008) | BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-APR-005 |
 | UC-REP-007 | Results month by month ("Resultados mensuales") | `GET /api/v1/reports/monthly-results` | `report.read` (each month's `budget` also `budget.read`) | BR-REP-011, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-021, BR-REP-008 |
 | UC-REP-020 | Margins per family ("Márgenes por familia") | `GET /api/v1/reports/family-margins` | `report.read` and `stock_cost.read` | BR-REP-025, BR-SAL-015, BR-JRN-014, BR-APR-005 |
 | UC-REP-021 | ABC profitability ("Rentabilidad ABC") | `GET /api/v1/reports/abc-profitability` | `report.read` and `stock_cost.read` | BR-REP-026, BR-SAL-015, BR-JRN-014, BR-INV-015, BR-APR-005 |
+| UC-REP-008 | Panel de control | `GET /api/v1/reports/panel` | `report.read` (each part also by its own code, BR-REP-008) | BR-REP-012, BR-REP-024, BR-REP-006, BR-REP-008, BR-REP-023, BR-INV-004, BR-FIN-004, BR-FIN-007, BR-APR-005 |
+| UC-REP-009 | Gerencia | `GET /api/v1/reports/management` | `report.read` (cash, receivables and payables also by their codes, BR-REP-008) | BR-REP-013, BR-REP-024, BR-REP-006, BR-REP-007, BR-REP-008, BR-REP-023, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-SAL-021, BR-PAY-007, BR-APR-005 |
+| UC-REP-018 | Business-line matrix ("Rentabilidad por línea de negocio") | `GET /api/v1/reports/business-line-matrix` | `report.read` | BR-REP-023, BR-REP-024, BR-FIN-004, BR-FIN-001, BR-FIN-007, BR-DIM-002, BR-APR-005 |
 
 ### Budget Use Cases (slice 18c)
 
@@ -485,7 +555,7 @@ Two questions for ASTRA's accountant. They are written here and are not yet on t
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-REP-003 | Home page with the company's key figures | `GET /api/v1/reports/dashboard` | signed in (`@AuthenticatedOnly`); each tile by its own code (BR-REP-008) | BR-REP-006, BR-REP-007, BR-REP-008, BR-FIN-001, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-COA-007, BR-SAL-021, BR-PAY-007, BR-INV-001, BR-APR-005 |
+| UC-REP-003 | Home page with the company's key figures | `GET /api/v1/reports/dashboard` | signed in (`@AuthenticatedOnly`); each part by its own code (BR-REP-008) | BR-REP-006, BR-REP-007, BR-REP-008, BR-REP-023, BR-REP-024, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-SAL-021, BR-PAY-007, BR-APR-005 |
 | UC-REP-004 | The work waiting for me ("Por atender") | `GET /api/v1/reports/pending` | signed in (`@AuthenticatedOnly`); each line by the codes that act on it (BR-REP-009) | BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004 |
 
 ---
@@ -644,6 +714,7 @@ Each row's columns are sums of the sections of BR-FIN-004 for its lines (Claude'
 
 | Column | Sections of UC-FIN-004 | Sign |
 |---|---|---|
+| `netSales` ("Ventas netas", since slice 18b) | `NET_SALES`: family 41 less the discount accounts under 4110105 and 4110205 (BR-REP-005 as revised 2026-12-08, F-3 b: the Junta's regions show it) | credit less debit |
 | `income` ("Ingresos") | `NET_SALES` + `OTHER_INCOME`: family 41 less the discount accounts under 4110105 and 4110205, plus family 4 outside 41 | credit less debit |
 | `cost` ("Costos") | `COST_OF_SALES`: family 5 | debit less credit |
 | `expenses` ("Gastos") | `OPERATING_EXPENSES`: family 6 without the accounts under 6130101 and 6130102 | debit less credit |
@@ -660,7 +731,7 @@ The report is preliminary, as the income statement is (BR-FIN-004 is Draft): `pr
 | Field | Value |
 |---|---|
 | Primary Actor | Books reader |
-| Trigger | Opens Reportes, Resultado por región (or por línea de negocio, which opens the same screen with that kind), changes the kind or the range |
+| Trigger | Opens Reportes, Resultado por región (until slice 18b also por línea de negocio, which opened the same screen with that kind; since then that entry opens the matrix, UC-REP-018), changes the kind or the range |
 
 **Preconditions:** Permission `report.read`.
 
@@ -710,8 +781,8 @@ Beyond the common error flows of `UseCase-FIN.md`:
 `GET /api/v1/reports/results-by-dimension`: synchronous, read-only, not paginated (the values of one kind, tens of rows, plus one).
 
 - **Parameters:** `kind` (required: `regions`, `branches`, `cost-centers`, `business-lines`, `projects`, the path tokens of UC-DIM-001), `from`, `to` (`YYYY-MM`, required, same year). **Filter whitelist:** those three. **Sort:** fixed. The values come in code ascending (for branches the code, which begins with the region's), then `id`, and "Sin asignar" is last. No sort parameter. No `If-Match`, no `Idempotency-Key` (a read).
-- **Row:** `{ value: { id, code, name, active } | null, income, cost, expenses, financial, result, incomeShareBp }`, amounts in cents; `value` `null` is "Sin asignar".
-- **`totals`:** `{ income, cost, expenses, financial, result }`.
+- **Row:** `{ value: { id, code, name, active } | null, netSales, income, cost, expenses, financial, result, incomeShareBp }`, amounts in cents; `value` `null` is "Sin asignar".
+- **`totals`:** `{ netSales, income, cost, expenses, financial, result }`; `totals.netSales` equals UC-FIN-004's `NET_SALES` for the range (since slice 18b). The CSV keeps its columns.
 - **`preliminary`:** `true` (BR-FIN-004 is Draft).
 - **Counts:** none (no count of rows or lines). The rows are sums of journal lines aggregated in SQL (justified: the stored balances carry no dimension, and the plan is measured at build, "Entities"). A row has no count of lines.
 
@@ -750,131 +821,116 @@ The api tests live in `reporting`. They post entries through the ledger's API wi
 
 ### UC-REP-003: Home page with the company's key figures
 
-**Goal:** Whoever opens "Inicio ejecutivo" sees the company's figures that their profile may read: how the year goes, how liquid the company is, its cash, what it is owed and what it owes, and what its stock is worth.
+**Goal:** Whoever opens "Inicio ejecutivo" sees, for a year or one of its months, the company's figures their profile may read (net sales, the operating result, what customers owe and what the company owes, the activity of each business line) and reaches the other four boards from it.
 
-**Description:** The page "Inicio ejecutivo" (`/tableros/inicio-ejecutivo`), the first of the boards, in the menu's "Tableros" for every user who holds at least one permission. It replaces the prototype's Inicio Ejecutivo, Panel de Control and Gerencia with one page until round 7 (slice T-DASH) gives it V231's own content. The endpoint is `@AuthenticatedOnly`: every signed-in user gets an answer. Each tile is in it only for a holder of the permission that already shows its data elsewhere; otherwise the tile is `null`, never zero (BR-REP-008). "Por atender" is UC-REP-004, a page of its own.
+**Description:** The board "Inicio ejecutivo" (`/tableros/inicio-ejecutivo`), the first tab of the boards' frame (ADR-0024), in the rail's "Tableros". The endpoint is `@AuthenticatedOnly`: every signed-in user gets an answer, and each part is in it only for a holder of the code that already shows its data elsewhere; otherwise the part is `null`, never zero (BR-REP-008; decision 3 (a) of the 18b list, user 2026-12-08). The rail's entry shows to whoever reads one of its parts (`report.read`, `sale.read` or `supplier_invoice.read`). "Por atender" is UC-REP-004, a page of its own.
 
-**Revision 2026-12-08 (ADR-0024, the user's answer 1a to the V231 round 1):** until then this page was "Inicio", the landing after sign-in for every user (user, 2026-11-30), with the welcome, the card "Por atender" and "Su sesión". The landing is now V231's splash, which shows no figure; the figures moved here unchanged and the endpoint did not change. "Por atender" became its own page, the first entry of the menu for everyone, with the warning for a profile with no permission; "Su sesión" moved to "Mi cuenta". The welcome was dropped.
+**Revision 2026-12-08 (slice 18b, V231 round 7: N-16 a, F-2 a, F-4 c; the 18b list):** the page takes V231's content (`home` L28938-28944). The date `asOf` gives way to the board's period, a year and an optional month (BR-REP-024). Liquidity, cash and the stock's value leave this answer: the ratios and cash are on "Gerencia" (UC-REP-009), cash and the stock's value on "Panel de control" (UC-REP-008). The operating result and margin are new (BR-REP-006 as revised), and so is the table by business line (BR-REP-023).
 
-**Revision 2026-12-08 (ADR-0024 stage 5c, the user's decision):** "Inicio ejecutivo" prints, as V231's board does (A4). Until then the home page was a working page that did not print.
+**Revision 2026-12-08 (ADR-0024, the user's answer 1a to the V231 round 1):** until then this page was "Inicio", the landing after sign-in for every user (user, 2026-11-30), with the welcome, the card "Por atender" and "Su sesión". The landing is now V231's splash, which shows no figure. "Por atender" became its own page, the first entry of the menu for everyone, with the warning for a profile with no permission; "Su sesión" moved to "Mi cuenta". The welcome was dropped.
 
-**The tiles.** All of them are at a date `asOf`, today in `America/Guatemala` by default, and belong to its fiscal year Y. A *balance at `asOf`* means: the stored balances (C-001) of the periods before `asOf`'s month, plus the journal lines of `asOf`'s month dated on or before `asOf`, posted and voided alike (BR-FIN-001). The "Entities" section says how each is read.
+**Revision 2026-12-08 (ADR-0024 stage 5c, the user's decision):** "Inicio ejecutivo" prints, as V231's board does (A4).
 
-| Tile (`field`) | Shown to | Computed as | From | Date |
-|---|---|---|---|---|
-| Ventas netas (`results.netSales`) | `report.read` | `NET_SALES` of BR-FIN-004: family 41 less the discount accounts under 4110105 and 4110205, credit less debit | Stored balances of the periods of Y before `asOf`'s month, plus the month's lines on accounts of family 4 | January 1 of Y to `asOf` |
-| Costo de ventas, Gastos de operación (`results.costOfSales`, `results.operatingExpenses`) | `report.read` | `COST_OF_SALES` and `OPERATING_EXPENSES` of BR-FIN-004 | The same, families 5 and 6 | January 1 of Y to `asOf` |
-| Resultado del año (`results.result`) | `report.read` | `RESULT_BEFORE_TAX` of BR-FIN-004, so equal to UC-FIN-004's `result` | The same, families 4 to 6 | January 1 of Y to `asOf` |
-| Margen bruto, margen neto (`results.grossMarginBp`, `results.netMarginBp`) | `report.read` | (net sales − cost of sales) × 10 000 ÷ net sales; result × 10 000 ÷ net sales; half away from zero; `value` `null` when net sales are 0 or below (BR-REP-006); `level` by BR-REP-007, decided on the rounded `value` the screen shows (1.19995 is 12 000, `GOOD`) | The figures above | As above |
-| Activo corriente, Inventarios, Pasivo corriente (`liquidity.currentAssets`, `.inventories`, `.currentLiabilities`) | `report.read` | Group 11 (debit less credit), group 113 (debit less credit), group 21 (credit less debit): UC-FIN-005's `CURRENT_ASSETS`, its row 113 at level 3, and `CURRENT_LIABILITIES` | Balance at `asOf` of every account under those codes, every year carried (BR-FIN-007) | `asOf` |
-| Liquidez corriente, Prueba ácida (`liquidity.currentRatio`, `.quickRatio`) | `report.read` | 11 × 10 000 ÷ 21; (11 − 113) × 10 000 ÷ 21; half away from zero; `value` `null` when group 21 is 0 or below (BR-REP-006); `level` by BR-REP-007 | The figures above | `asOf` |
-| Caja y bancos (`cashAndBanks.amount`, `.accounts`) | `bank.read` and `report.read` (ledger balances, which the bank accounts screen shows only with `report.read`; user, 2026-11-30 (L1: nothing widened); the coordinator's reading) | Debit less credit of the account the role `CASH` names (BR-COA-007) and of the ledger account of every bank account, active or inactive, each account once; `accounts` is how many | Balance at `asOf` of those accounts | `asOf` |
-| Cuentas por cobrar (`receivables.amount`) | `sale.read` (which also reads UC-SAL-006's aging, so at any date) | What customers owe on their live credit sales less their receipts. At today, the sum of `customer_balance` (C-005); before today, UC-SAL-006's total at `asOf` (BR-SAL-021). Both through `sales.api.ReceivablesTotal` | C-005, or the aging | `asOf` |
-| Cuentas por pagar (`payables.amount`) | `supplier_invoice.read`; before today also `payment.read`, UC-PAY-005's own code (else `null`) | What the company owes suppliers on their live invoices less their posted payments. At today, the sum of `supplier_balance` (C-004); before today, UC-PAY-005's total at `asOf` (BR-PAY-007). Both through `purchasing.api.PayablesTotal` | C-004, or the aging | `asOf` |
-| Inventario valorizado (`inventory.amount`) | `stock.read` and `stock_cost.read`; before today also `report.read`, UC-INV-007's own code (else `null`; user, 2026-11-30) | The value of the stock of every product at every branch (BR-INV-001). At today, the sum of `stock_balance.value` (C-003), UC-INV-006's "Valor total del inventario". Before today, each product and branch's balance after its last movement dated on or before `asOf`, UC-INV-007's book at that date | C-003, or the kardex | `asOf` |
+**The parts.** Over the board's range (BR-REP-024: a year from 2026, the current one by default, and optionally one of its months; the results cut at today, the balances at the range's end):
 
-Since slice 11b (designed 2026-12-01), one more part of the page, not a tile of this answer:
+| Part (`field`) | Shown to | Computed as | Date |
+|---|---|---|---|
+| Tiles to the four other boards ("Panel de control", "Junta Directiva", "Gerencia", "Rentabilidad por línea de negocio", each with V231's description) | `report.read`, the code each of them needs | none: links | |
+| Ventas netas, Resultado operativo (`results.netSales`, `.operatingResult`; with them `costOfSales`, `grossProfit`, `operatingExpenses`, `result` and the three margins) | `report.read` | `NET_SALES` and `OPERATING_RESULT` of BR-FIN-004 over the range (BR-REP-006); the operating margin in basis points with no level (BR-REP-007) | the range |
+| Saldo de clientes (`receivables`) | `sale.read` | What customers owe on their live credit sales less their receipts: C-005 at today, UC-SAL-006's total before (BR-SAL-021), through `sales.api.ReceivablesTotal` (F-2 a) | the range's end |
+| Saldo de proveedores (`payables`) | `supplier_invoice.read`; before today also `payment.read`, UC-PAY-005's own code (else `null`) | What the company owes suppliers on their live invoices less their posted payments: C-004 at today, UC-PAY-005's total before (BR-PAY-007), through `purchasing.api.PayablesTotal` | the range's end |
+| Resumen por línea de negocio (`byLine`) | `report.read` | UC-REP-008's by-line table (UC-REP-018's service cut to five columns, BR-REP-023) | the range |
 
-| Card | Shown to | Computed as | From | Date |
-|---|---|---|---|---|
-| Ventas y resultado por mes (chart) | `report.read`, the code of UC-REP-007, which refuses anyone else (`403`); the web shows the card and asks for it only with that code (BR-REP-008: the books' figures) | UC-REP-007: each month's `NET_SALES` and `RESULT_BEFORE_TAX` (BR-REP-011), which add up to "Ventas netas" and "Resultado" of `results`; since slice 18d, for `budget.read`, each month's budgeted net sales and result beside them (BR-REP-021), drawn only when UC-REP-007 sends them | UC-REP-007's own request | January 1 of Y to `asOf`, the last month cut at `asOf` (its budget whole) |
+Since slice 11b, one more card, not a part of this answer: "Ventas y resultado por mes" for `report.read` (UC-REP-007 at the range's end: January to the range's end, the last month cut at it); since slice 18d, for `budget.read`, each month's budgeted net sales and result beside them (BR-REP-021), drawn only when UC-REP-007 sends them, the last month's budget whole. It stays after the tiles (the 18b list leaves the charts as built; 18d adds the budget series to it).
 
-The ledger's tiles and the subledgers' may differ: the inventory tile is the stock's own value and group 113 is the ledger's. Each is shown as its own figure. They are not reconciled here.
-
-`preliminary` is `true` while BR-FIN-004 and BR-REP-006 are Draft, and the screen tags the `report.read` tiles "Preliminar".
-
-**Dates.** `asOf` is a date (`YYYY-MM-DD`), from 2026-01-01 up to today. 2026-01-01 is the earliest date the two agings take (UC-SAL-006), and a figure of an earlier year is the statements' to read. The month's lines are read up to `asOf`, so an entry dated after `asOf` is left out, even in today's month. The tiles agree with UC-FIN-004 and UC-FIN-005 to the cent when `asOf` is the last day of a month (TC-REP-003-02, TC-REP-003-03).
+`preliminary` is `true` while BR-FIN-004 and BR-REP-006 are Draft, and the screen tags the `report.read` parts "Preliminar". `todayOnly` is `true` when the range ends before today and the payables are `null` there while the session reads them at today (without `payment.read`); the page then says "Algunas cifras solo se muestran a la fecha de hoy.".
 
 | Field | Value |
 |---|---|
 | Primary Actor | Signed-in user |
-| Trigger | Opens "Inicio ejecutivo", or changes the date |
+| Trigger | Opens "Inicio ejecutivo", or changes the year or the month |
 
 **Preconditions:** Signed in.
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-006, BR-REP-007, BR-REP-008, BR-FIN-001, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-COA-007, BR-SAL-021, BR-PAY-007, BR-INV-001, BR-APR-005, BR-REP-021 (web: the budget on the monthly card)
+**Rules:** BR-REP-006, BR-REP-007, BR-REP-008, BR-REP-023, BR-REP-024, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-SAL-021, BR-PAY-007, BR-APR-005, BR-REP-021 (web: the budget on the monthly card)
 
-**Prototype:** `homeExecutive` L5624-5645, `VISTAS.panel` L3035-3053, `VISTAS.gerencia` L5585-5620. Deliberate differences: the parity tables "Inicio Ejecutivo", "Panel de Control" and "Gerencia".
+**Prototype:** V231 `home` L28938-28944 in `tableros-astra` L28790-28993. Deliberate differences: the parity table "V231's five boards".
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens "Inicio ejecutivo" from the menu ("Tableros") |
-| 2 | Web | Sends `GET /api/v1/reports/dashboard`, with no `asOf` when the page's date is today (the server's today then applies, so a browser clock ahead of the server's near midnight never sends a date E1 refuses; fix round of slice 11a-2, 2026-11-30) and `?asOf=` with an earlier one (A3) |
-| 3 | System | Validates the parameter. In one read-only transaction (one snapshot), for each tile the session's permissions allow (BR-REP-008), reads its figures as the table "The tiles" says; a tile the session may not read is not computed at all |
-| 4 | System | Computes the margins and ratios in integers and their levels (BR-REP-006, BR-REP-007); answers `200` |
-| 5 | Web | Shows "Inicio ejecutivo" with the date picker "Fecha" (`?fecha=`, today by default), then the tiles that came back. With `report.read`: "Resultado del año" (Ventas netas, Costo de ventas, Gastos de operación, Resultado, Margen bruto, Margen neto) and "Liquidez" (Activo corriente, Inventarios, Pasivo corriente, Liquidez corriente, Prueba ácida), each figure tagged by its level ("Sano", "Atención", "Riesgo") and "—" for an empty one, with the tag "Preliminar" and the links "Ver estado de resultados" and "Ver balance general". Then "Caja y bancos", "Cuentas por cobrar" (linking to the receivables aging, UC-SAL-006), "Cuentas por pagar" (linking to the payables aging for `payment.read`, UC-PAY-005) and "Inventario valorizado" (linking to the stock, UC-INV-006), each with its date. For a holder of `report.read`, a row "Ver también" links "Junta directiva" (UC-REP-005) and "Centro de control" (UC-REP-006). A ratio is shown with two decimals ("1.20"), a margin as a percentage with one ("20.0 %"). Since slice 11b (designed 2026-12-01), for a holder of `report.read`, the card "Ventas y resultado por mes" after "Resultado del año": UC-REP-007 at the page's date in a request of its own (no `asOf` at today), a column of net sales per month and a line of the result, with "Ver tabla", its own loading, error and empty states, and the tag "Preliminar" in its head while the answer is preliminary, as "Resultado del año" ("Web of slice 11b") |
+| 1 | User | Opens "Inicio ejecutivo" from the rail ("Tableros") or the boards' tabs |
+| 2 | Web | Sends `GET /api/v1/reports/dashboard`, with `?year=` and `?month=` as the filter "Ejercicio" and "Período" say (`?anio=`, `?mes=` in the URL; no parameter for the current year's whole) |
+| 3 | System | Validates the parameters (BR-REP-024). In one read-only transaction (one snapshot), for each part the session's permissions allow (BR-REP-008), computes it as the table "The parts" says; a part the session may not read is not computed at all |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the filter, the four tiles to the boards (for `report.read`), the tiles "Ventas netas", "Resultado operativo", "Saldo de clientes" and "Saldo de proveedores" that came back, the card "Ventas y resultado por mes" (`report.read`) and "Resumen por línea de negocio" (Línea de negocio, Ventas netas, Costo de ventas, Gastos operativos, Resultado operativo, Margen, "Total"; each line's name opens the matrix filtered to it) |
 
 #### Error Flows
 
-**E1: Invalid date** (at Step 3) [api] `QUERY_PARAM_INVALID`
+**E1: Invalid period** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-REP-024)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `400` with `params.param` `asOf` when it is not a date `YYYY-MM-DD`, is before 2026-01-01, or is after today in `America/Guatemala`; with `params.param` naming it when the request has an unknown parameter |
+| 1 | System | Answers `400` with `params.param` `year` when it is not an integer, is before 2026 or after the current year; `month` when it is not an integer from 1 to 12 or its month starts after today; the parameter's name for an unknown one (`asOf` included since the revision) |
 
 **E2: Not signed in** [api] `AUTH_UNAUTHENTICATED`: `401`, as every authenticated request (UseCase-AUTH.md).
 
 #### Alternative Flows
 
-**A1: A user who may read none of the tiles** (at Step 3)
+**A1: A user who may read none of the parts** (at Step 3)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `200` with every tile `null` (a cashier holding `sale.read` gets the receivables only, and so on) |
-| 2 | Web | Shows the tiles it got. With none, it says the profile reads none of the board's figures (`reporting.home.noFigures`). A user with no permission at all has no "Inicio ejecutivo" in the menu (opened by its address, the page says the same); the warning the shell's home page showed (`reporting.home.noAccess`) is on "Por atender" since ADR-0024 |
+| 1 | System | Answers `200` with every part `null` (a cashier holding `sale.read` gets the receivables only, and so on) |
+| 2 | Web | Shows the parts it got. With none, it says the profile reads none of the board's figures (`reporting.home.noFigures`). A user who reads none of its parts has no "Inicio ejecutivo" in the rail (opened by its address, the page says the same) |
 
 **A2: A year not opened** (at Step 3)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `asOf`'s year has no periods (a company that has not opened it), so nothing is posted in it. `results` are 0 and both margins `null`; `liquidity` and `cashAndBanks` carry the balances of earlier years, as the balance sheet does (UC-FIN-005) and as a year not opened answers in UC-FIN-001 (A1), so they are 0, with both ratios `null`, only for a company with no earlier year (clarified at build, 2026-11-30, Claude's choice: "the ledger's tiles are 0" held for a company with no earlier year only). The subledgers' tiles answer as usual |
+| 1 | System | The year has no periods: `results` and `byLine` at 0 with every margin `null`; the subledgers' parts answer as usual |
+
+**A3: An earlier period** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks a past year or month |
+| 2 | Web | Sends it and shows every part for that range; "Saldo de clientes" and "Saldo de proveedores" then say "Antigüedad al {fecha}", since they come from the agings at the range's end; with `todayOnly` the page says "Algunas cifras solo se muestran a la fecha de hoy." |
 
 **A4: Print** (at Step 5; the user's decision of 2026-12-08, ADR-0024 stage 5c)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | "Imprimir / PDF" in the boards' frame (once the figures are in) |
-| 2 | Web | Reads the company's legal name and NIT (UC-ORG-001; the name in the system while the profile cannot be read) and prints the print layout: the heading (the company, its NIT, "Inicio ejecutivo", "Cifras al {fecha}", "PRELIMINAR" while the answer is preliminary) and the tiles and cards on screen; the date picker, the links and "Ver también" are not on paper. No request beyond the read and the company's profile |
-
-**A3: An earlier date** (at Step 5)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | User | Picks an earlier date in "Fecha" |
-| 2 | Web | Sends `?asOf=` with it and shows every tile at that date; "Cuentas por cobrar" and "Cuentas por pagar" then say "Antigüedad al {fecha}", since they come from the aging rather than the stored balances. A tile shown at today may be `null` at an earlier date (the payables without `payment.read`, the stock's value without `report.read`): the answer's `todayOnly` is then true and the page says "Algunas cifras solo se muestran a la fecha de hoy."; the date picker stays, so the person can go back to today |
+| 2 | Web | Reads the company's legal name and NIT (UC-ORG-001; the name in the system while the profile cannot be read) and prints landscape (V231 L28645-28653): the heading (the company, its NIT, "Inicio ejecutivo", the period, "PRELIMINAR" while the answer is preliminary) and the parts on screen; the filter, the tiles to the boards and the links are not on paper |
 
 #### API Endpoint
 
 `GET /api/v1/reports/dashboard`: `@AuthenticatedOnly`, synchronous, read-only, not a list.
 
-- **Parameters:** `asOf` (optional, `YYYY-MM-DD`, default today in `America/Guatemala`). Nothing else. No `If-Match`, no `Idempotency-Key` (a read).
-- **Answer:** `asOf`, `preliminary`, `todayOnly` (true when `asOf` is before today and a tile the session reads at today is `null` at `asOf`: the payables without `payment.read`, the stock's value without `report.read`), and six tiles, each an object or `null` when the session may not read it (BR-REP-008; every field present, `API_CONVENTIONS.md` section 1):
-  - `results`: `{ from, netSales, costOfSales, operatingExpenses, result, grossMarginBp, netMarginBp }`;
-  - `liquidity`: `{ currentAssets, inventories, currentLiabilities, currentRatio, quickRatio }`;
-  - `cashAndBanks`: `{ amount, accounts }`;
+- **Parameters:** `year` (optional, integer, default the current year), `month` (optional, 1 to 12). Nothing else (`asOf` is refused since the revision). No `If-Match`, no `Idempotency-Key` (a read).
+- **Answer:** `year`, `month` (or `null`), `from`, `to` (the range, `to` cut at today), `preliminary`, `todayOnly`, and four parts, each an object or `null` when the session may not read it (BR-REP-008; every field present, `API_CONVENTIONS.md` section 1):
+  - `results`: `{ netSales, costOfSales, grossProfit, operatingExpenses, operatingResult, result, grossMarginBp, operatingMarginBp, netMarginBp }`, the shared shape of UC-REP-005 and UC-REP-009;
   - `receivables`, `payables`: `{ amount, source }`, `source` `STORED` (at today) or `AGING` (before);
-  - `inventory`: `{ amount }`.
+  - `byLine`: UC-REP-008's table.
 
-  Amounts in cents. Each margin and ratio is a figure `{ value, level }`: `value` an integer in basis points or `null`, `level` `GOOD`, `WARNING`, `BAD` or `null` when `value` is `null`.
-- **Counts:** none. The figures are stored balances (C-001, C-003, C-004, C-005) plus at most one month of lines. Before today, the stock comes from one kardex row per product and branch and the agings from their own totals ("Entities").
+  Amounts in cents. Each margin is a figure `{ value, level }`: `value` an integer in basis points or `null`, `level` `GOOD`, `WARNING`, `BAD` or `null` (always `null` for the operating margin, BR-REP-007).
+- **Counts:** none. The figures are stored balances (C-001, C-004, C-005) plus at most two months of lines; the by-line table is the matrix's read ("Entities", "Slice 18b").
 
 **Sample Response** `200`, for a user with `report.read` and `sale.read` only
 
 ```json
-{ "asOf": "2026-11-30", "preliminary": true,
-  "results": { "from": "2026-01-01", "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000, "result": 700000,
-               "grossMarginBp": { "value": 3600, "level": "GOOD" }, "netMarginBp": { "value": 1400, "level": "GOOD" } },
-  "liquidity": { "currentAssets": 2600000, "inventories": 900000, "currentLiabilities": 2000000,
-                 "currentRatio": { "value": 13000, "level": "GOOD" }, "quickRatio": { "value": 8500, "level": "GOOD" } },
-  "cashAndBanks": null,
+{ "year": 2026, "month": null, "from": "2026-01-01", "to": "2026-12-08", "preliminary": true, "todayOnly": false,
+  "results": { "netSales": 5000000, "costOfSales": 3200000, "grossProfit": 1800000, "operatingExpenses": 1100000,
+               "operatingResult": 700000, "result": 690000, "grossMarginBp": { "value": 3600, "level": "GOOD" },
+               "operatingMarginBp": { "value": 1400, "level": null }, "netMarginBp": { "value": 1380, "level": "GOOD" } },
   "receivables": { "amount": 450000, "source": "STORED" },
   "payables": null,
-  "inventory": null,
-  "todayOnly": false }
+  "byLine": { "rows": [], "total": { "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000,
+              "operatingResult": 700000, "operatingMarginBp": 1400 } } }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400).
@@ -882,6 +938,8 @@ The ledger's tiles and the subledgers' may differ: the inventory tile is the sto
 #### Test Cases
 
 The api tests live in `reporting`. They post through the modules' APIs (entries, sales, receipts, invoices, payments, transfers) and compare with the reports these figures repeat.
+
+**Revision of slice 18b.** The cases below test the contract of slice 11a-2 as built. Slice 18b's stage 3, which builds the revision with its page, revises them with their tests: the range for the date, the operating result and margin, the table by business line; liquidity (TC-REP-003-03), cash (TC-REP-003-06, now all of 111) and the stock's value (TC-REP-003-08) become UC-REP-009's and UC-REP-008's.
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -930,7 +988,7 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 | `SALE_FEL_REJECTED` | `sale.create` and `sale.read` | Sales `fel_status` `RECHAZADO` dated within the last 30 days, `since` the first of them (BR-SAL-013: a rejection is final, so the window keeps the line from never clearing) | null | `/ventas?fel=RECHAZADO&desde={since}` |
 | `SALE_VOID_PENDING` | `sale.void` and `sale.read` | Sales `fel_status` `ANULACION_PENDIENTE` (BR-SAL-012) | null | `/ventas?fel=ANULACION_PENDIENTE` |
 | `DTE_ALERTS` | `dte_import.create`, `dte_import.read` and `supplier_invoice.read` | Received DTE rows whose `alert` is set (BR-INT-004) in the batches imported in the last 90 days (user, 2026-11-30), from `integrations.api.ReceivedDteAlerts`; `batches` lists each batch with alerts, newest import first, at most 5, with its count; `since` is the window's first day | null | each batch, `/integraciones/dte-recibidos/{id}?alerta=si`; for the batches imported before `since`, the import list (UC-INT-001, `/integraciones/dte-recibidos`, imported up to the day before `since`); the line's own text opens the import list (UC-INT-001) |
-| `LOW_STOCK` | `stock.read`, and `purchase_order.create` or `stock_transfer.create` (who may buy or move stock) | Products of kind `PRODUCTO` low (BR-INV-004) at a branch: UC-INV-006's `total` with `low=true` and no other filter, which counts a product low at any branch with a stock record (as built, 2026-11-30: the list's `total` does not cut by the branches its columns show, so neither does the count) | null | `/inventario/existencias?bajo=1` |
+| `LOW_STOCK` | `stock.read`, and `purchase_order.create` or `stock_transfer.create` (who may buy or move stock) | Products of kind `PRODUCTO` low (BR-INV-004) at a branch: UC-INV-006's `total` with `low=true` and no other filter, which counts a product low at any branch with a stock record (as built, 2026-11-30: the list's `total` does not cut by the branches its columns show, so neither does the count). Per branch still since slice 18b: the Panel's count on the total across branches is UC-REP-008's own (BR-REP-012, BR-INV-004 as revised 2026-12-08) | null | `/inventario/existencias?bajo=1` |
 
 **The links and the counts.** A line needs the code that acts on it and the code that reads its list, so no count reaches someone who cannot open the list it counts (BR-REP-008); every seeded profile that holds an acting code holds the reading one. Each link opens a list screen that exists, with a filter it already reads (no new filter is needed). Every line except the approvals and the cash reviews counts exactly the rows its list shows. An approval line or a cash review line counts what the person may do. Its list shows every item at that step, including the ones segregation keeps from them, whose action the server refuses them with its code (`APR_SEGREGATION_OF_DUTIES`, `POS_REVIEW_SAME_PERSON`). So the answer carries `waiting` beside `count`, and the card says "{count} por {acción} · {waiting − count} esperan a otra persona" when the two differ. A filter "only what I may act on" on each approval list would close the gap. It is the smallest addition, and it is not proposed now: the gap is explained on the card, and seven lists would grow a filter for it.
 
@@ -1012,49 +1070,52 @@ The api tests live in `reporting`. They create the documents through their modul
 
 ### UC-REP-005: Board view of a year ("Junta directiva")
 
-**Goal:** The finance manager prepares the board's view of a year: how the years compare, where the income came from by region, and the year's key figures, on screen and printed.
+**Goal:** The finance manager prepares the board's view of a year or one of its months: its sales and operating result, each business line's part, how the years compare and where the sales came from by region, on screen and printed.
 
-**Description:** For a fiscal year Y, the current one by default, the answer has three parts:
+**Revision 2026-12-08 (slice 18b, V231 round 7: N-16 a, F-3 b, F-4 c; the 18b list):** the board takes V231's content (`board` L28898-28910). It reads a year and an optional month (BR-REP-024); with a month, each year's card shows that month. The cards are net sales, the operating result and margin, and the budget (18d's, behind a port until 18d is built). The table by business line is new. The regions show their net sales (F-3 b). The ratios and margins with levels (`kpis`) leave for "Gerencia" (UC-REP-009).
 
-- **`years`:** for each fiscal year the company has opened (it has periods, UC-PER-002) from 2026 up to Y, at most the last five: its net sales, its other income (`OTHER_INCOME`), its result and its net margin (BR-REP-006). For a past year the figures are the income statement's (UC-FIN-004) over the whole year, January to December, from the stored balances. For the current year they run from January 1 to today, the same cut as `kpis` (the coordinator's call, 2026-11-30): the stored balances of the months before the current one plus the current month's lines dated on or before today, as UC-REP-003 reads them; a line dated after today is left out of both.
-- **`regions`:** UC-REP-002's answer for `kind=regions` over whole months: January to December for a past year, January to the current month for the current one (UC-REP-002 takes whole months only). The rows are the regions and "Sin asignar", each with its income, its share and its result, and the totals (BR-REP-005). The figures are the same to the cent, from the same statement. Its income is UC-REP-002's, net sales plus other income, with its own total, and the screen labels it so.
-- **`kpis`:** UC-REP-003's `results` and `liquidity` at the end of Y (December 31), or at today for the current year (user, 2026-11-30), with their levels (BR-REP-006, BR-REP-007).
-- **`budget`** (since slice 18d, BR-REP-021; only for a holder of `budget.read`, else `null`, BR-REP-008): the tile "Presupuesto de ventas netas". `annual`, the net sales of Y's budget in force (its lines of family 41 less those of the contra accounts under 4110105 and 4110205); `toDate`, the same from January to `asOf`'s month, that month whole (for a past year `asOf` is December 31, so `toDate` = `annual`); `actual`, `kpis.results.netSales`, which is Y's year card's `netSales` (0 when Y is not opened, A1) (net sales on both sides, the user's decision 2 of the 18d list; other income on neither); `variation` = `actual` − `toDate`; `executionBp` = `actual` ÷ `annual` in basis points, rounded half away from zero, `null` when `annual` is 0 or below; `original`, the original version's `annual`, `null` when the version in force is the original (BR-REP-017); `versionNumber`, the version in force's number. Read in the board's snapshot: the version in force when the read runs, so a modification approved later restates a past year's tile.
+**Description:** For a fiscal year Y (the current one by default) and an optional month m, over the board's range (BR-REP-024), the answer has these parts:
 
-For the current year, the year card and `kpis` stop at today; only `regions` runs to the end of the current month, so a line dated after today counts there alone. The screen says "Cifras al {fecha}" over the cards and the key figures, and "Ingresos por región (ventas netas y otros ingresos), enero a {mes}" over the regions. Preliminary, as the statements are.
+- **`results`:** UC-REP-003's results shape over the range: `netSales`, `operatingResult` and `operatingMarginBp` (no level, BR-REP-007) on the cards, with the other figures beside them.
+- **`budget`** (the cards' "Presupuesto de ingresos", V231 L28900) (since slice 18d, BR-REP-021; only for a holder of `budget.read`, else `null`, BR-REP-008): the tile "Presupuesto de ventas netas". `annual`, the net sales of Y's budget in force (its lines of family 41 less those of the contra accounts under 4110105 and 4110205); `toDate`, the same from January to `asOf`'s month, that month whole (for a past year `asOf` is December 31, so `toDate` = `annual`); `actual`, `kpis.results.netSales`, which is Y's year card's `netSales` (0 when Y is not opened, A1) (net sales on both sides, the user's decision 2 of the 18d list; other income on neither); `variation` = `actual` − `toDate`; `executionBp` = `actual` ÷ `annual` in basis points, rounded half away from zero, `null` when `annual` is 0 or below; `original`, the original version's `annual`, `null` when the version in force is the original (BR-REP-017); `versionNumber`, the version in force's number. Read in the board's snapshot: the version in force when the read runs, so a modification approved later restates a past year's tile.
+- **`byLine`:** UC-REP-008's table by business line, "Desempeño por línea de negocio".
+- **`years`:** for each fiscal year the company has opened (it has periods, UC-PER-002) from 2026 up to Y, at most the last five: its net sales, its operating result and its operating margin (BR-REP-006), over the same window as Y's range: the whole year, or the month m of that year. A past year's window is whole; the current year's is cut at today. A year's figures are the income statement's (UC-FIN-004) over its window, from the stored balances, plus the current month's lines dated on or before today. "Comparativo por ejercicio".
+- **`regions`:** UC-REP-002's answer for `kind=regions` over the range's whole months: January to December for a past year, January to the current month for the current one, or the month m alone. The rows are the regions and "Sin asignar" ("Sin región asignada" on this board), each with its net sales (`netSales`, BR-REP-005 as revised), its income and its share, and the totals. "Ingresos por región" shows Región, Ventas netas and Participación, the share of the net sales computed by the web from `netSales` over `totals.netSales` (the row's `incomeShareBp` is UC-REP-002's share of the income).
+
+The current month's regions run to the month's end while the other parts stop at today, as before; the screen says "Cifras al {fecha}". Preliminary, as the statements are.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Books reader |
-| Trigger | Opens Reportes, Junta directiva, changes the year, or prints |
+| Trigger | Opens "Junta Directiva" (the boards' tab), changes the year or the month, or prints |
 
 **Preconditions:** Permission `report.read`.
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-006, BR-REP-007, BR-REP-005, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-021, BR-REP-017, BR-REP-008 (the `budget` part only for `budget.read`)
+**Rules:** BR-REP-024, BR-REP-006, BR-REP-007, BR-REP-005, BR-REP-023, BR-FIN-004, BR-FIN-007, BR-APR-005, BR-REP-021, BR-REP-017, BR-REP-008 (the `budget` part only for `budget.read`)
 
-**Prototype:** `bbafBoard` L4053-4077, `bbafStats` L4042-4051, wrappers L4494-4495 and L4804. Deliberate differences: the parity table "Junta Directiva".
+**Prototype:** V231 `board` L28898-28910 in `tableros-astra` L28790-28993; before it `bbafBoard` L4053-4077, `bbafStats` L4042-4051 (V52). Deliberate differences: the parity tables "V231's five boards" and "Junta Directiva".
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens "Junta directiva"; the year is the current one in `America/Guatemala` |
-| 2 | Web | Sends `GET /api/v1/reports/board?year=2026` |
-| 3 | System | Validates the parameter. In one read-only transaction (one snapshot), reads the company's opened years from 2026 to Y (`accounting_period`), keeps the last five, sums each one's figures into the sections of BR-FIN-004 (a past year from the stored balances, C-001; the current year to today, as UC-REP-003), runs UC-REP-002's statement for the regions over Y's whole months, and computes the key figures at Y's end or today as UC-REP-003 does; for a holder of `budget.read`, reads Y's version in force and its original with their lines and computes `budget` (BR-REP-021) |
+| 1 | User | Opens "Junta Directiva"; the year is the current one in `America/Guatemala`, the whole year |
+| 2 | Web | Sends `GET /api/v1/reports/board?year=2026` (and `&month=` with a month chosen) |
+| 3 | System | Validates the parameters (BR-REP-024). In one read-only transaction (one snapshot), reads the company's opened years from 2026 to Y (`accounting_period`), keeps the last five, sums each year's window into the sections of BR-FIN-004, reads the range's results and the table by business line as UC-REP-008 does, runs UC-REP-002's statement for the regions over the range's whole months, and, for a holder of `budget.read`, reads Y's version in force and its original with their lines and computes `budget` (BR-REP-021, as slice 18d built it) |
 | 4 | System | Answers `200` |
-| 5 | Web | Shows "Junta directiva {año}" with the year picker (`?anio=`) and the tag "Preliminar". Then a card per year, oldest first (Ventas netas, Resultado, Margen neto with its level). Then "Ingresos por región (ventas netas y otros ingresos)" (Región, Ingresos, % participación, Resultado; "Sin asignar" last; footer "GRAN TOTAL" with "100.0 %" when the total income is not 0), and "Indicadores al {fecha}" (Margen bruto, Margen neto, Liquidez corriente, Prueba ácida, each with its level, and the figures behind them). "Imprimir". Since slice 11b (designed 2026-12-01), three charts, each with "Ver tabla" ("Web of slice 11b"): "Ventas y resultado por mes" for the year (UC-REP-007 at December 31, or at today for the current year, a request of its own); "Comparación de años" beside the year cards (net sales and result per year, from `years`); and "Ingresos por región" beside the regions table (ranked bars of each row's income, its share at the end, from `regions`). The three print with the board. Since slice 18d (designed 2026-12-08), for a holder of `budget.read`, the tile "Presupuesto de ventas netas" (as built, a card in "Indicadores", after "Liquidez"): the annual amount, "Ejecución {x} %", "Variación al {mes}: Q…" in the success tone when at or above the budget to date and the error tone below, "Original: Q…" when it differs; the monthly card draws the budget (UC-REP-007) ("Web of slice 18d") |
+| 5 | Web | Shows the filter "Ejercicio" and "Período" (`?anio=`, `?mes=`), the tag "Preliminar", the cards "Ventas netas", "Resultado operativo", "Margen operativo" and, when `budget` came back, "Presupuesto de ingresos"; then "Desempeño por línea de negocio" (as UC-REP-008, each line's name opening the matrix), "Comparativo por ejercicio" (Ejercicio, Ventas netas, Resultado operativo, Margen; oldest first, "—" for an empty margin) and "Ingresos por región" (Región, Ventas netas, Participación; "Sin región asignada" last; "Total"). Since slice 11b, the charts: "Ventas y resultado por mes" for the range (UC-REP-007 at the range's end, a request of its own), "Comparación de años" beside the years (net sales and operating result per year), and "Ingresos por región" beside the regions (ranked bars of each row's net sales). The three print with the board. Since slice 18d (designed 2026-12-08), for a holder of `budget.read`, the tile "Presupuesto de ventas netas" (as built, a card in "Indicadores", after "Liquidez"): the annual amount, "Ejecución {x} %", "Variación al {mes}: Q…" in the success tone when at or above the budget to date and the error tone below, "Original: Q…" when it differs; the monthly card draws the budget (UC-REP-007) ("Web of slice 18d") |
 
 #### Error Flows
 
 Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AUTH_FORBIDDEN` with `report.read`):
 
-**E1: Invalid year** (at Step 3) [api] `QUERY_PARAM_INVALID`
+**E1: Invalid period** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-REP-024)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `400` with `params.param` `year` when it is not an integer, is before 2026, or is after the current year; with `params.param` naming it when the request has an unknown parameter |
+| 1 | System | Answers `400` with `params.param` `year` when it is not an integer, is before 2026, or is after the current year; `month` when it is not an integer from 1 to 12 or its month starts after today; with `params.param` naming it when the request has an unknown parameter |
 
 #### Alternative Flows
 
@@ -1062,14 +1123,14 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AU
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Y has no periods: `years` holds only the opened years before it (none before 2026), `regions` answers as UC-REP-002's A1 (every active region and "Sin asignar" at zero), and `kpis` as UC-REP-003's A2 at Y's end or today |
+| 1 | System | Y has no periods: `years` holds only the opened years before it (none before 2026), `regions` answers as UC-REP-002's A1 (every active region and "Sin asignar" at zero), `results` and `byLine` at zero with every margin `null` |
 
 **A2: Print** (at Step 5)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | "Imprimir" ("Imprimir / PDF" in the boards' frame since ADR-0024 stage 5b, 2026-12-08: the frame's button runs the board's own print, which the board's page no longer repeats) |
-| 2 | Web | Prints the print layout (company, "Junta directiva {año}", "PRELIMINAR", the three parts); no request beyond the read |
+| 1 | User | "Imprimir / PDF" in the boards' frame (ADR-0024 stage 5b: the frame's button runs the board's own print) |
+| 2 | Web | Prints landscape (V231 L28645-28653): the company, "Junta Directiva", the period, "PRELIMINAR", the cards and the sections; the filter and the links are not on paper; no request beyond the read |
 
 **A3: The budget tile** (at Step 3; slice 18d, BR-REP-021, BR-REP-008)
 
@@ -1082,33 +1143,40 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AU
 
 `GET /api/v1/reports/board`: synchronous, read-only, not a list.
 
-- **Parameters:** `year` (optional, integer, default the current year). **Filter whitelist:** `year`. No sort, no pagination. No `If-Match`, no `Idempotency-Key`.
-- **Answer:** `year`, `asOf` (the date of `kpis`), `preliminary`, and:
-  - `years`: `[{ year, from, to, netSales, otherIncome, result, netMarginBp }]`, oldest first, where `from` and `to` are dates (`YYYY-MM-DD`): January 1 and December 31, or today for the current year;
-  - `regions`: UC-REP-002's answer for its whole months `{ kind, from, to, preliminary, rows, totals }` (`from`, `to` as `YYYY-MM`; `preliminary` equals the board's own);
-  - `kpis`: `{ results, liquidity }` in UC-REP-003's shapes;
-  - `budget` (slice 18d): `{ versionNumber, annual, toDate, actual, variation, executionBp, original }`, cents and basis points, every field but `actual` nullable (A3), or `null` without `budget.read`.
-- **Counts:** none. Stored balances (C-001), and UC-REP-002's lines for the regions (its plan, "Entities"); the budget's two versions by their unique indexes and their lines by the primary key ("Slice 18d").
+- **Parameters:** `year` (optional, integer, default the current year), `month` (optional, 1 to 12). **Filter whitelist:** those two. No sort, no pagination. No `If-Match`, no `Idempotency-Key`.
+- **Answer:** `year`, `month` (or `null`), `from`, `to` (the range, `to` cut at today), `preliminary`, and:
+  - `results`: UC-REP-003's shape;
+  - `budget` (slice 18d): `{ versionNumber, annual, toDate, actual, variation, executionBp, original }`, cents and basis points, every field but `actual` nullable (A3), or `null` without `budget.read`;
+  - `byLine`: UC-REP-008's table;
+  - `years`: `[{ year, from, to, netSales, operatingResult, operatingMarginBp }]`, oldest first, `from` and `to` dates (`YYYY-MM-DD`), `operatingMarginBp` a figure with no level;
+  - `regions`: UC-REP-002's answer for its whole months `{ kind, from, to, preliminary, rows, totals }` (`from`, `to` as `YYYY-MM`), with `netSales` on each row and in `totals`.
+- **Counts:** none. Stored balances (C-001), at most one month of lines, and UC-REP-002's lines for the regions and the matrix's for the table by business line (their plans, "Entities"); the budget's two versions by their unique indexes and their lines by the primary key ("Slice 18d").
 
 **Sample Response** `200`, shortened
 
 ```json
-{ "year": 2026, "asOf": "2026-11-30", "preliminary": true,
-  "years": [ { "year": 2026, "from": "2026-01-01", "to": "2026-11-30", "netSales": 5000000, "otherIncome": 0, "result": 700000,
-               "netMarginBp": { "value": 1400, "level": "GOOD" } } ],
-  "regions": { "kind": "regions", "from": "2026-01", "to": "2026-11", "preliminary": true,
+{ "year": 2026, "month": null, "from": "2026-01-01", "to": "2026-12-08", "preliminary": true,
+  "results": { "netSales": 5000000, "costOfSales": 3200000, "grossProfit": 1800000, "operatingExpenses": 1100000,
+               "operatingResult": 700000, "result": 690000, "grossMarginBp": { "value": 3600, "level": "GOOD" },
+               "operatingMarginBp": { "value": 1400, "level": null }, "netMarginBp": { "value": 1380, "level": "GOOD" } },
+  "budget": null,
+  "byLine": { "rows": [], "total": { "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000,
+              "operatingResult": 700000, "operatingMarginBp": 1400 } },
+  "years": [ { "year": 2026, "from": "2026-01-01", "to": "2026-12-08", "netSales": 5000000, "operatingResult": 700000,
+               "operatingMarginBp": { "value": 1400, "level": null } } ],
+  "regions": { "kind": "regions", "from": "2026-01", "to": "2026-12", "preliminary": true,
                "rows": [ { "value": { "id": "0193a5c2-…", "code": "01", "name": "Región Metropolitana", "active": true },
-                           "income": 4000000, "cost": 2500000, "expenses": 900000, "financial": 0, "result": 600000, "incomeShareBp": 8000 } ],
-               "totals": { "income": 5000000, "cost": 3200000, "expenses": 1100000, "financial": 0, "result": 700000 } },
-  "kpis": { "results": { "from": "2026-01-01", "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000, "result": 700000,
-                         "grossMarginBp": { "value": 3600, "level": "GOOD" }, "netMarginBp": { "value": 1400, "level": "GOOD" } },
-            "liquidity": { "currentAssets": 2600000, "inventories": 900000, "currentLiabilities": 2000000,
-                           "currentRatio": { "value": 13000, "level": "GOOD" }, "quickRatio": { "value": 8500, "level": "GOOD" } } } }
+                           "netSales": 4000000, "income": 4000000, "cost": 2500000, "expenses": 900000, "financial": 0,
+                           "result": 600000, "incomeShareBp": 8000 } ],
+               "totals": { "netSales": 5000000, "income": 5000000, "cost": 3200000, "expenses": 1100000, "financial": 0,
+                           "result": 700000 } } }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
 
 #### Test Cases
+
+**Revision of slice 18b.** The cases below test the contract of slice 11a-2 as built; slice 18b's stage 3 revises them with their tests (the period, the operating figures, `budget`, `byLine`, the years' window and the regions' net sales).
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
@@ -1238,6 +1306,8 @@ The api tests live in `reporting`. The weekly check's own tests (its rows, its r
 | `otherIncome` | `OTHER_INCOME`: family 4 outside 41 | credit less debit |
 | `financial` | `FINANCIAL_INCOME` − `FINANCIAL_EXPENSES`, as UC-REP-002's column | signed |
 | `result` | `RESULT_BEFORE_TAX` = `netSales` − `costOfSales` − `operatingExpenses` + `otherIncome` + `financial` | signed |
+| `grossProfit` (since slice 18b) | `GROSS_PROFIT` = `netSales` − `costOfSales`, for the Panel's "Evolución de la operación" (UC-REP-008) | signed |
+| `operatingResult` (since slice 18b) | `OPERATING_RESULT` = `grossProfit` − `operatingExpenses` | signed |
 
 A month before `asOf`'s is whole: its figures are the stored balances of its period (C-001), so they equal UC-FIN-004 for that month alone. `asOf`'s month runs from its first day to `asOf`: when `asOf` is not the month's last day, its figures are the month's lines dated on or before `asOf`, as UC-REP-003 reads them, so an entry dated after `asOf` in the same month is not counted (`to` says where the month stops). **`totals`** are the sums of the months, which equal, section by section and to the cent, the income statement of January 1 of Y to `asOf`: UC-REP-003's `results` at the same `asOf` (`netSales`, `costOfSales`, `operatingExpenses`, `result`), and UC-FIN-004 from January to `asOf`'s month when `asOf` is that month's last day. A month's figures may be negative (returns above sales, a month of expenses with no sales): they are signed integers in cents, never clipped. Preliminary, as the income statement is (BR-FIN-004 is Draft).
 
@@ -1311,8 +1381,8 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AU
 
 - **Parameters:** `asOf` (optional, `YYYY-MM-DD`, default today in `America/Guatemala`, from 2026-01-01 to today). **Filter whitelist:** `asOf`.
 - **Answer:** `asOf`, `year` (`asOf`'s), `preliminary` (`true` while BR-FIN-004 is Draft), `months` and `totals`.
-  - `months`: `[{ month, from, to, netSales, costOfSales, operatingExpenses, otherIncome, financial, result, budget }]`, January first; `month` is `YYYY-MM`, `from` the month's first day and `to` its last day, or `asOf` for `asOf`'s month (dates `YYYY-MM-DD`).
-  - `totals`: `{ from, to, netSales, costOfSales, operatingExpenses, otherIncome, financial, result, budget }`, `from` January 1 of Y and `to` `asOf`.
+  - `months`: `[{ month, from, to, netSales, costOfSales, grossProfit, operatingExpenses, operatingResult, otherIncome, financial, result, budget }]`, January first; `month` is `YYYY-MM`, `from` the month's first day and `to` its last day, or `asOf` for `asOf`'s month (dates `YYYY-MM-DD`).
+  - `totals`: `{ from, to, netSales, costOfSales, grossProfit, operatingExpenses, operatingResult, otherIncome, financial, result, budget }`, `from` January 1 of Y and `to` `asOf`.
   - `budget` (slice 18d): `{ netSales, result }` in cents, or `null` (A3).
 
   Amounts in cents, integers, signed as the table above says.
@@ -2201,18 +2271,307 @@ The api tests live in `reporting` (`rep.BudgetExecutionApiTest`). They post manu
 |---|---|---|---|---|---|---|
 | TC-REP-024-01 | Reject and resubmit | A version in approval submitted by U | Reject as A without a reason; with one; U changes a line and resubmits | `400 VALIDATION_FAILED`; `200 BORRADOR`, round `REJECTED` with the reason; a new round `OPEN` | `audit_event` `budget_version.reject` | api |
 | TC-REP-024-02 | Refusals | A version submitted by U (also `budget.approve`); a draft | Reject as U; the draft; a user without `budget.approve`; a stale `If-Match`; another company's id | `422 APR_SEGREGATION_OF_DUTIES` `SUBMITTER`; `409`; `403`; `412`; `404` | | api |
+### UC-REP-008: Panel de control
+
+**Goal:** The finance manager sees, for a year or one of its months, the company's sales and what backs them (receivables, stock, cash), the activity of each business line, the months one by one, and four counts of the operation.
+
+**Description:** The board "Panel de control" (`/tableros/panel-de-control`), the second tab of the boards' frame (ADR-0024). The page needs `report.read`; inside it each part is cut by the code that shows its data elsewhere (BR-REP-008), `null` otherwise. Over the board's range (BR-REP-024: a year from 2026, the current one by default, and optionally one month; cut at today):
+
+| Part (`field`) | Shown to | Computed as | Date |
+|---|---|---|---|
+| Ventas netas (`netSales`) | `report.read` | `NET_SALES` of BR-FIN-004 over the range (BR-REP-006); its sub-line "{n} facturas emitidas" is `control.invoices` | the range |
+| Cuentas por cobrar a clientes (`receivables`) | `sale.read` | What customers owe on their live credit sales less their receipts: C-005 at today, UC-SAL-006's total before (BR-SAL-021), through `sales.api.ReceivablesTotal` (F-2 a) | the range's end |
+| Inventario valorizado (`inventory`) | `stock.read` and `stock_cost.read` (and `report.read` before today, which the page requires anyway) | The stock's value: C-003 at today, UC-INV-007's book total before (F-2 a) | the range's end |
+| Caja y bancos (`cashAndBanks`) | `bank.read` and `report.read` | Every posting account under group 111, active or not, debit less credit; `accounts` is how many such accounts the chart has (F-1 b, provisional, the accountant's 11a-2-A(4); decision 1 of the 18b list: the boards and 18e read the same set) | the range's end |
+| Actividad por línea de negocio (`byLine`) | `report.read` | UC-REP-018's table cut to five columns (below) | the range |
+| Evolución de la operación (`months`) | `report.read` | Each month of the range (January to the range's end, or the month chosen): `netSales`, `grossProfit`, `operatingResult`, UC-REP-007's months (BR-REP-011), the last one cut at the range's end | the range |
+| Control operativo (`control`) | each count by its own code (BR-REP-012): `entries` `journal.read`, `invoices` `sale.read`, `stockAlerts` `stock.read`, `criticalEvents` `audit.read` | The journal entries dated in the range (every type and status); the sales `EMITIDA` dated in the range; at today, the products of kind `PRODUCTO` with a minimum above 0 and a stock record whose quantity summed over every branch is at or below it; the audit events `CRITICAL` whose Guatemala day falls in the range (read through `audit.api.AuditCounts`) | the range; the stock alerts at today |
+
+**The by-line table** (`byLine`, shared by UC-REP-003, UC-REP-005, UC-REP-008 and UC-REP-009): one row per business line of UC-REP-018's columns (active, or inactive with lines in the range, by code) and "Sin línea asignada" last, each with `netSales`, `costOfSales`, `operatingExpenses`, `operatingResult` and `operatingMarginBp` (BR-REP-023 rows 4, 8, 10, 11 and 12), and `total`, the same five over the company (UC-FIN-004's sections to the cent). It is the matrix's own service, so the two never differ. It is `null` without `report.read`.
+
+`preliminary` is `true` while BR-FIN-004 and BR-REP-006 are Draft.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens "Panel de control" (the boards' tab, the rail's "Tableros"), changes the year or the month, or prints |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-012, BR-REP-024, BR-REP-006, BR-REP-008, BR-REP-023, BR-INV-004, BR-FIN-004, BR-FIN-007, BR-APR-005
+
+**Prototype:** V231 `panel` L28932-28937 in `tableros-astra` L28790-28993. Deliberate differences: the parity table "V231's five boards".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Panel de control" |
+| 2 | Web | Sends `GET /api/v1/reports/panel?year=2026` (and `&month=` with a month chosen) |
+| 3 | System | Validates the parameters (BR-REP-024). In one read-only transaction (one snapshot), reads the ledger's balances of the range and at its end (`FinData.balancesBetween`), cuts them with the income statement's code, and for each part the session may read computes it as the table says; a part it may not read is not computed |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the tiles "Ventas netas" ("{n} facturas emitidas" under it for `sale.read`), "Cuentas por cobrar a clientes", "Inventario valorizado" and "Caja y bancos", then "Actividad por línea de negocio" (Línea de negocio, Ventas netas, Costo de ventas, Gastos operativos, Resultado operativo, Margen; "Total" as the footer; each line's name opens the matrix filtered to it), "Evolución de la operación" (Período, Ventas netas, Utilidad bruta, Resultado operativo; a row per month, "Total" when there is more than one) and "Control operativo" (Partidas del período, Facturas emitidas en el período, Alertas de existencias actuales, Eventos críticos en el período; each only when it came back, the stock alerts linking the stock list and the critical events the audit log filtered by severity) |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md` ("Common to every report": `AUTH_FORBIDDEN` with `report.read`, BR-APR-005):
+
+**E1: Invalid period** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-REP-024)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with `params.param` `year` when it is not an integer, is before 2026 or after the current year; `month` when it is not an integer from 1 to 12 or its month starts after today; the parameter's name for an unknown one |
+
+#### Alternative Flows
+
+**A1: A year not opened** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The year has no periods: the results, the months and the by-line table at zero, every margin `null`; the balances carry the earlier years (as UC-REP-003 A2); the counts count what exists (none, but a stock alert at today) |
+
+**A2: Print** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Imprimir / PDF" in the boards' frame |
+| 2 | Web | Prints landscape (V231 L28645-28653): the heading (the company, its NIT, "Panel de control", the period, "PRELIMINAR"), the tiles and the three sections; the filters and the links are not on paper |
+
+#### API Endpoint
+
+`GET /api/v1/reports/panel`: synchronous, read-only, not a list.
+
+- **Parameters:** `year` (optional, integer, default the current year), `month` (optional, 1 to 12). **Filter whitelist:** those two. No sort. No `If-Match`, no `Idempotency-Key`.
+- **Answer:** `year`, `month` (or `null`), `from`, `to` (the range, `to` cut at today), `preliminary`, `netSales`, `receivables` `{ amount, source }`, `inventory` `{ amount }`, `cashAndBanks` `{ amount, accounts }`, `byLine` `{ rows: [{ line: { id, code, name, active } | null, netSales, costOfSales, operatingExpenses, operatingResult, operatingMarginBp }], total: { netSales, costOfSales, operatingExpenses, operatingResult, operatingMarginBp } }`, `months` `[{ month, from, to, netSales, grossProfit, operatingResult }]` and `control` `{ entries, invoices, stockAlerts, criticalEvents }`; every part the session may not read `null` (BR-REP-008). Amounts in cents; margins in basis points or `null` (no level, BR-REP-007).
+- **Counts:** the four counts of `control` are `COUNT`s read when the board opens (`db/CLAUDE.md`, "Counters", rule 2: each is behind its own code, and the entries' and invoices' over an arbitrary range): the entries through `journal_entry_register_idx` over the range's dates, the sales through `sale_date_idx`, the low products over `stock_balance` joined to `product` (a few thousand pairs), the critical events through `audit_event_tenant_notable_idx` (a partial index on the rare severities). Measured at build ("Entities", "Slice 18b").
+
+**Sample Response** `200`, for `FIN_GER` (no `audit.read`), shortened
+
+```json
+{ "year": 2026, "month": null, "from": "2026-01-01", "to": "2026-12-08", "preliminary": true,
+  "netSales": 5000000, "receivables": { "amount": 450000, "source": "STORED" }, "inventory": { "amount": 900000 },
+  "cashAndBanks": { "amount": 1250000, "accounts": 14 },
+  "byLine": { "rows": [ { "line": { "id": "0193a5c2-…", "code": "01", "name": "Transporte", "active": true },
+                          "netSales": 3000000, "costOfSales": 1800000, "operatingExpenses": 600000, "operatingResult": 600000,
+                          "operatingMarginBp": 2000 } ],
+              "total": { "netSales": 5000000, "costOfSales": 3200000, "operatingExpenses": 1100000, "operatingResult": 700000,
+                         "operatingMarginBp": 1400 } },
+  "months": [ { "month": "2026-01", "from": "2026-01-01", "to": "2026-01-31", "netSales": 400000, "grossProfit": 150000,
+                "operatingResult": 60000 } ],
+  "control": { "entries": 312, "invoices": 140, "stockAlerts": 3, "criticalEvents": null } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+The api tests live in `reporting`. They post through the modules' APIs and compare with the reports these figures repeat.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-008-01 | "Panel de control" on screen | The demo company with sales this year; signed in as `ADMIN` | Open the board from the rail; choose a month; print | The four tiles, "Actividad por línea de negocio" with "Corporativo" and "Total", "Evolución de la operación", "Control operativo" with its four counts; then the month's figures | The period in the URL; a line's name opens the matrix filtered to it; the print stub runs | e2e |
+| TC-REP-008-02 | The figures equal their sources | This year: sales and costs on two business lines and one with none, an expense, a sale voided, a credit sale; stock at two branches; the clock mid-month | No month; then last month | `200` | `netSales` and `months` equal UC-FIN-004's and UC-REP-007's for the range; `byLine.total` equals UC-FIN-004's `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES` and `OPERATING_RESULT`; `receivables` and `inventory` equal UC-REP-003's sources at the range's end; with a month, `months` holds that month only | api |
+| TC-REP-008-03 | Cash is all of group 111 (F-1 b) | A movement on a petty-cash account (1110102), on two bank accounts' ledger accounts, and on an inactive account under 111 | `GET` | `200` | `cashAndBanks.amount` is the balance of every account under 111 at the range's end; `accounts` the chart's posting accounts under 111 | api |
+| TC-REP-008-04 | The four counts (BR-REP-012) | In the range: three entries (one voided, so its reversal too) and one dated the month before; two sales `EMITIDA` and one `ANULADA`; a product at two branches whose total is at its minimum while one branch alone is below; a product with a minimum and no stock record; one `CRITICAL` audit event in the range and one the day before the range in Guatemala but the same day in UTC | `GET` with the month | `200` | `entries` 4, `invoices` 2, `stockAlerts` 1 (the product with no record not counted), `criticalEvents` 1 | api |
+| TC-REP-008-05 | Each count by its code (BR-REP-008) | A profile with `report.read` only; then with each of `journal.read`, `sale.read`, `stock.read`, `audit.read` | `GET` as each | `200` | With `report.read` alone every count, `receivables`, `inventory` and `cashAndBanks` are `null`, never 0; each code adds its own count only | api |
+| TC-REP-008-06 | Invalid parameters | the clock on 2026-12-08 | `year=2025`; `year=2027`; `month=13`; `month=0`; `month=x`; `sort=year` | `400 QUERY_PARAM_INVALID` naming `year`, `year`, `month`, `month`, `month`, `sort` | No parameter gives the current year to today | api |
+| TC-REP-008-07 | Permission and tenant isolation | Figures in tenants A and B; a user without `report.read` | `GET` as a reader of B; as the user | B's figures only; `403 AUTH_FORBIDDEN` with `params.permission` `report.read` | A's lines, sales, stock and events change nothing | api |
+| TC-REP-008-08 | A profile lacking a count's code on screen | A user whose profile holds `report.read` but not `audit.read` | Open "Panel de control" | "Control operativo" without "Eventos críticos en el período" | No "0" shown in its place | e2e |
+
+---
+
+### UC-REP-009: Gerencia
+
+**Goal:** The manager reads the company's liquidity, its margins and its financial position for a year or a month, each figure with its level and what that level means.
+
+**Description:** The board "Gerencia" (`/tableros/gerencia`). The page needs `report.read`; cash, receivables and payables are also cut by their own codes (BR-REP-008). Over the board's range (BR-REP-024):
+
+- **The tiles:** "Liquidez corriente" and "Prueba ácida" (`liquidity.currentRatio`, `.quickRatio`, with `currentAssets`, `inventories`, `currentLiabilities`: UC-REP-003's former liquidity, BR-REP-006, at the range's end), "Caja y bancos" (`cashAndBanks`, as UC-REP-008, `bank.read` and `report.read`) and "Resultado antes de impuestos" (`results.result`).
+- **"Rentabilidad por línea de negocio":** `byLine`, as UC-REP-008.
+- **"Situación financiera al corte"** (`position`): Activo (`assets`, UC-FIN-005's `totalAssets`), Pasivo (`liabilities`, its current and non-current liabilities), Patrimonio y resultados acumulados (`equity`, its equity groups plus the year's and the earlier years' results, so `assets` = `liabilities` + `equity` when the books balance), all at the range's end, `report.read` (BR-REP-013); then Cuentas por cobrar a clientes (`receivables`, `sale.read`) and Cuentas por pagar a proveedores (`payables`, `supplier_invoice.read`, before today also `payment.read`), as UC-REP-003's.
+- **"Resultados del período"** (`results`): Ventas netas, Utilidad bruta, Margen bruto (with its level), Resultado operativo, Margen operativo (no level, BR-REP-007), Resultado antes de impuestos and Margen neto (with its level).
+- **Each figure with a level** (the two ratios and the gross and net margins) shows its interpretation (BR-REP-013): a fixed text per figure and level in the web's translations (`reporting.management.reading.<figure>.<level>`), the level from the server. A figure with no level shows none.
+- The links "Estado de resultados" (UC-FIN-004 for the range) and "Balance general" (UC-FIN-005 at the range's end's month), not printed.
+
+`todayOnly` is `true` when the range ends before today and the payables (without `payment.read`) are `null` there although the session reads them at today, as UC-REP-003.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens "Gerencia", changes the year or the month, or prints |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-REP-013, BR-REP-024, BR-REP-006, BR-REP-007, BR-REP-008, BR-REP-023, BR-FIN-004, BR-FIN-005, BR-FIN-007, BR-SAL-021, BR-PAY-007, BR-APR-005
+
+**Prototype:** V231 `manager` L28926-28931; V136 `VISTAS.gerencia` L5585-5620 (the interpretation column). Deliberate differences: the parity table "V231's five boards".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Gerencia" |
+| 2 | Web | Sends `GET /api/v1/reports/management?year=2026` (and `&month=`) |
+| 3 | System | Validates the parameters (BR-REP-024). In one read-only transaction, reads the ledger's balances of the range and at its end once, cuts them with the income statement's and the balance sheet's own code (`StatementService.income`, `StatementService.sheet`), computes the ratios and margins with their levels (BR-REP-006, BR-REP-007), and each part the session may read |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the four tiles (each ratio "1.20" with its level as a status tag and its interpretation under it), "Rentabilidad por línea de negocio", "Situación financiera al corte", "Resultados del período" (each level's interpretation beside its figure) and the two links |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md`:
+
+**E1: Invalid period** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-REP-024): as UC-REP-008 E1.
+
+#### Alternative Flows
+
+**A1: A year not opened** (at Step 3): as UC-REP-008 A1; the ratios carry the earlier years' balances, `null` for a company with none.
+
+**A2: An earlier range** (at Step 5): a past year or month; the receivables and payables then come from their agings at the range's end ("Antigüedad al {fecha}"), and with `todayOnly` the page says "Algunas cifras solo se muestran a la fecha de hoy." as UC-REP-003.
+
+**A3: Print** (at Step 5): "Imprimir / PDF", landscape, as UC-REP-008 A2; the interpretations print, the links do not.
+
+#### API Endpoint
+
+`GET /api/v1/reports/management`: synchronous, read-only, not a list.
+
+- **Parameters:** `year`, `month`, as UC-REP-008.
+- **Answer:** `year`, `month`, `from`, `to`, `preliminary`, `todayOnly`, `liquidity` `{ currentAssets, inventories, currentLiabilities, currentRatio, quickRatio }`, `cashAndBanks`, `results` `{ netSales, costOfSales, grossProfit, operatingExpenses, operatingResult, result, grossMarginBp, operatingMarginBp, netMarginBp }` (each margin a figure `{ value, level }`, the operating margin's `level` always `null`), `byLine`, `position` `{ assets, liabilities, equity }`, `receivables`, `payables`. A part the session may not read is `null`.
+- **Counts:** none. Stored balances (C-001) and at most two months of lines, the subledgers' totals through their owners.
+
+**Sample Response** `200`, shortened
+
+```json
+{ "year": 2026, "month": 11, "from": "2026-11-01", "to": "2026-11-30", "preliminary": true, "todayOnly": false,
+  "liquidity": { "currentAssets": 2600000, "inventories": 900000, "currentLiabilities": 2000000,
+                 "currentRatio": { "value": 13000, "level": "GOOD" }, "quickRatio": { "value": 8500, "level": "GOOD" } },
+  "cashAndBanks": { "amount": 1250000, "accounts": 14 },
+  "results": { "netSales": 500000, "costOfSales": 320000, "grossProfit": 180000, "operatingExpenses": 110000,
+               "operatingResult": 70000, "result": 68000, "grossMarginBp": { "value": 3600, "level": "GOOD" },
+               "operatingMarginBp": { "value": 1400, "level": null }, "netMarginBp": { "value": 1360, "level": "GOOD" } },
+  "byLine": { "rows": [], "total": { "netSales": 500000, "costOfSales": 320000, "operatingExpenses": 110000,
+              "operatingResult": 70000, "operatingMarginBp": 1400 } },
+  "position": { "assets": 6100000, "liabilities": 2400000, "equity": 3700000 },
+  "receivables": { "amount": 450000, "source": "AGING" }, "payables": { "amount": 300000, "source": "AGING" } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-009-01 | "Gerencia" on screen | The demo company; signed in as `FIN_GER` | Open the board; choose last month | The four tiles with their levels and interpretations, the three sections, the links | The margin without a level shows no interpretation; "Estado de resultados" opens UC-FIN-004 | e2e |
+| TC-REP-009-02 | The position equals the balance sheet | Balances on assets, liabilities and equity last year and this year; a result last year and this year | The month that just closed | `200` | `assets` equals UC-FIN-005's `totalAssets` at that month; `liabilities` + `equity` its `totalLiabilitiesAndEquity`; `equity` includes both years' results | api |
+| TC-REP-009-03 | The results and their levels | Sales, costs, expenses, a financial expense and other income in the range | `GET` | `200` | `results` equal UC-FIN-004's `NET_SALES`, `GROSS_PROFIT`, `OPERATING_RESULT` and `RESULT_BEFORE_TAX`; the margins the integer formulas; `operatingMarginBp.level` `null` while its value is not; the ratios as UC-REP-003's former liquidity | api |
+| TC-REP-009-04 | Who reads each part | `FIN_GER`; a profile with `report.read` only; one with `report.read` and `supplier_invoice.read` without `payment.read` | The current year; then last month | `200` | `FIN_GER`: every part. `report.read` only: `cashAndBanks`, `receivables`, `payables` `null`, never 0. Without `payment.read`: `payables` at today, `null` for last month with `todayOnly` true | api |
+| TC-REP-009-05 | Permission, parameters and tenant isolation | Tenants A and B; a user without `report.read` | `GET` as a reader of B; `month=13`; as the user | B's figures only; `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | | api |
+
+---
+
+### UC-REP-018: Business-line matrix ("Rentabilidad por línea de negocio")
+
+**Goal:** The finance manager sees, for a year or a month, each business line's sales, costs, expenses and operating result side by side, with the accounts behind them when asked, and which lines contribute to the result.
+
+**Description:** The board "Rentabilidad por línea de negocio" (`/tableros/lineas-de-negocio`), the last tab of the frame and the rail's entry `business-line-profitability` (it takes the slot of customer profitability, dropped by the user, R-16 b); "Resultado por línea de negocio" in "Reportería" opens it too. Over the board's range (BR-REP-024), the journal lines on families 4, 5 and 6 are summed by business line and account in SQL and cut into BR-REP-023's 13 rows.
+
+- **Columns:** each business line that is active, or inactive with lines in the range, by code then id; then "Sin línea asignada" (`line: null`, always present); then `total`.
+- **Rows** (each column, `MatrixColumn`): `goodsSales`, `servicesSales`, `returnsAndDiscounts`, `netSales`, `productCost`, `serviceCost`, `otherCosts`, `costOfSales`, `grossProfit`, `operatingExpenses`, `operatingResult`, `operatingMarginBp`, `salesShareBp` (BR-REP-023). The `total` equals UC-FIN-004's sections for the range to the cent.
+- **With `accounts=true`:** `accounts` lists every account with movement in the range, by code, with its BR-REP-023 row (`GOODS_SALES`, `SERVICES_SALES`, `RETURNS_AND_DISCOUNTS`, `PRODUCT_COST`, `SERVICE_COST`, `OTHER_COSTS`, `OPERATING_EXPENSES`; the financial accounts, below the operating result, are not listed), its amount per column in the row's sign, and its total. Without it, `accounts` is `null`.
+- **The web:** the tiles Ventas netas, Costo de ventas, Resultado operativo, Margen operativo (the chosen line's, or the company's); the filter "Línea de negocio" ("Todas las líneas", or one line: its column alone, `?linea=`, a filter of the screen over the same answer); "Ver cuentas contables" / "Ocultar cuentas" (`?cuentas=1`, which asks `accounts=true`); the bars "Aporte al resultado operativo" (`bba-bar-chart` `diverging`, each line's operating result; only with "Todas las líneas"); CSV and print.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Books reader |
+| Trigger | Opens "Rentabilidad por línea de negocio" (the boards' tab, the rail, or a line's name on another board), changes the year, the month, the line or the accounts, downloads the CSV or prints |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-REP-023, BR-REP-024, BR-FIN-004, BR-FIN-001, BR-FIN-007, BR-DIM-002, BR-APR-005
+
+**Prototype:** V231 `matrix` L28869-28891, `columns` L28835-28840, `contributions` L28859, `finance()` L20785-20797. Deliberate differences: the parity table "V231's five boards".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the board |
+| 2 | Web | Sends `GET /api/v1/reports/business-line-matrix?year=2026` (with `&month=` and `&accounts=true` as chosen) |
+| 3 | System | Validates the parameters. In one read-only transaction, reads the lines of the range on families 4 to 6 by business line and account (UC-REP-002's statement grouped by business line, `entry_date` between the range's days), the business lines, and maps each account to its row by code |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the tiles, the matrix (Concepto, a column per line with its code and name, "Sin línea asignada", "Total"; the sums' rows stressed), the accounts when asked ("Cuentas con movimiento", or "Sin movimientos en el período."), and the bars |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md`:
+
+**E1: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID` (BR-REP-024): as UC-REP-008 E1, and `params.param` `accounts` when it is neither `true` nor `false`.
+
+#### Alternative Flows
+
+**A1: A year not opened, or no movement** (at Step 3): every active line and "Sin línea asignada" at zero, the margins and shares `null`; the screen says "Sin movimientos de resultados contabilizados en el período.".
+
+**A2: CSV** (at Step 2): with `Accept: text/csv`, answers `rentabilidad-por-linea-<año>[-<mes>].csv` in the common format: a header (Concepto, each line "{código} {nombre}", Sin línea asignada, Total), the 13 rows (the margin and the share as decimal percentages with two places, empty when `null`), and with `accounts=true` one row per account ("{código} {nombre}", its row's label). Writes `report.export` with the period. Tens of columns and rows: no cap.
+
+**A3: Print** (at Step 5): "Imprimir / PDF", landscape, the heading with the company and the period, the tiles, the matrix and the accounts as on screen; the filters, the toggle and the bars are not on paper.
+
+**A4: One line** (at Step 5): the user picks a line in "Línea de negocio": the tiles show that line, the matrix that column alone, without "Total" and the bars (as V231). The request does not change.
+
+#### API Endpoint
+
+`GET /api/v1/reports/business-line-matrix`: synchronous, read-only, not paginated (tens of columns and rows).
+
+- **Parameters:** `year`, `month` as UC-REP-008; `accounts` (optional, `true` or `false`, default `false`). **Filter whitelist:** those three. No sort: the columns by code then id, "Sin línea asignada" last; the account rows by code.
+- **Answer:** `year`, `month`, `from`, `to`, `preliminary`, `columns` `[{ line: { id, code, name, active } | null, figures: { goodsSales, servicesSales, returnsAndDiscounts, netSales, productCost, serviceCost, otherCosts, costOfSales, grossProfit, operatingExpenses, operatingResult, operatingMarginBp, salesShareBp } }]`, `total` (the same figures), `accounts` `[{ code, name, row, amounts: [one per column, in `columns`' order], total }]` or `null`.
+- **Counts:** none. The lines aggregated in SQL by business line and account: UC-REP-002's year read, accepted at 55–71 ms (user, 2026-11-30), measured again at build for the matrix ("Entities", "Slice 18b").
+
+**Sample Response** `200`, shortened
+
+```json
+{ "year": 2026, "month": null, "from": "2026-01-01", "to": "2026-12-08", "preliminary": true,
+  "columns": [ { "line": { "id": "0193a5c2-…", "code": "01", "name": "Transporte", "active": true },
+                 "figures": { "goodsSales": 0, "servicesSales": 3100000, "returnsAndDiscounts": 100000, "netSales": 3000000,
+                              "productCost": 0, "serviceCost": 1800000, "otherCosts": 0, "costOfSales": 1800000,
+                              "grossProfit": 1200000, "operatingExpenses": 600000, "operatingResult": 600000,
+                              "operatingMarginBp": 2000, "salesShareBp": 6000 } },
+               { "line": null, "figures": { "…": 0 } } ],
+  "total": { "netSales": 5000000, "…": 0 },
+  "accounts": null }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-018-01 | The matrix on screen | The demo company with sales on several lines and the Corporativo expenses; signed in as `FIN_GER` | Open the board; "Ver cuentas contables"; pick "Corporativo"; print | The 13 rows per line, "Sin línea asignada" and "Total"; the accounts; then the Corporativo column alone with its tiles | The bars "Aporte al resultado operativo" only with every line; the period and the line in the URL | e2e |
+| TC-REP-018-02 | The rows and the lines (BR-REP-023) | This year: a goods sale and a services sale with a discount on line 01, a cost of goods and of services on 01, an operating expense on 02, a cost under 512 and a financial expense on 02, an income line with no line, a voided expense | `GET` | `200` | Each row as BR-REP-023 says: the discount in row 3 and out of rows 1 and 2; the cost under 512 in "other costs"; the financial expense nowhere; the voided entry and its reversal net to zero; the line-less income under "Sin línea asignada"; (1) + (2) − (3) = (4) on every column | api |
+| TC-REP-018-03 | The total equals the income statement | The same | A whole month; the year to today | `200` | `total.netSales`, `costOfSales`, `operatingExpenses` and `operatingResult` equal UC-FIN-004's `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES` and `OPERATING_RESULT` for the range, to the cent; the columns add up to `total`; the by-line table of UC-REP-008 for the same range equals the matrix's | api |
+| TC-REP-018-04 | Margins and shares | Two lines' net sales in the ratio 2 : 1; a line with returns above its sales; then a range with no sales | `GET` | `200` | `salesShareBp` 6667 and 3333 (half away from zero); the margin of the line below zero `null`; with no sales every share and margin `null` | api |
+| TC-REP-018-05 | The accounts | As TC-REP-018-02 | `accounts=true`; `accounts=false`; none | `200` | With `true`, one row per account with movement by code, each with its row and its amounts per column adding to its total, summing to its row; `null` otherwise | api |
+| TC-REP-018-06 | Which columns | An active line without lines; an inactive line with lines in the range; an inactive one without | `GET` | `200` | The active one at zero, the inactive with lines (`active` false), not the inactive without; "Sin línea asignada" last | api |
+| TC-REP-018-07 | CSV | Lines this year | `Accept: text/csv`, with and without `accounts=true` | The header, the 13 rows and the accounts | Byte order mark; one `report.export` with the period | api |
+| TC-REP-018-08 | Parameters, permission and tenant isolation | Tenants A and B; a user without `report.read` | `accounts=yes`; `month=13`; as a reader of B; as the user | `400 QUERY_PARAM_INVALID` (`accounts`, `month`); B's lines only; `403 AUTH_FORBIDDEN` | A's business lines never appear | api |
+
+---
 
 ## Implementation Status
 
 | UC | Status |
 |---|---|
 | UC-REP-001 | Implemented (backend and web). Web 2026-11-30 (slice 11a-1 stage 3): `/reportes/libro-de-compras` ("Libro de compras" in "Reportes", `report.read`), the month in the URL, pages of 50, print loading every page, CSV; e2e TC-REP-001-01 (`web/e2e/reporting.purchase-book.spec.ts`). The web leaves out nothing of the use case; a page past the end (a stale link) says so with a way back to page 1; the book prints on letter landscape (13 columns), as the sales book now does. Backend implemented (2026-11-30, slice 11a-1 stage 2: `reporting.rep.PurchasesBook`, `GET /api/v1/reports/purchase-book` and its CSV; api tests TC-REP-001-02..06 in `reporting` (`rep.PurchasesBookApiTest`, `rep.PurchasesBookCapApiTest`), with the book's halves of TC-REP-001-09 and 11; the row-invoice agreement check compares the row's type and the NIT the invoice copied, `V20261130100000__int_dte_row_invoice_type`, TC-REP-001-12). Designed 2026-11-28 (D1..D4 decided the same day). The changes to UC-PAY-001..003, UC-INT-004 and UC-INT-005 built 2026-11-28 (stage 1; `UseCase-PAY.md`, "What slice 11a-1 adds"): TC-REP-001-07..14 built. Fix round of slice 11a-1 (2026-11-30): the row no longer carries `supplierId` (the user's decision on L3; TC-REP-001-09 asserts its absence), and the print checks that the pages it read agree (A3, L2, Claude's call on the coordinator's brief) |
-| UC-REP-002 | Implemented (backend and web). Fix round of slice 11b (2026-12-01, parity C6): TC-REP-002-10 compares every row of the chart's table with the report's own row. Slice 11b (designed 2026-12-01, web built 2026-12-01, stage 3): the chart "Resultado por {tipo}" above the table (step 6), a card headed with the page's title and captioned with its range, `bba-bar-chart` `diverging` over the answer's `rows` by `result` (each value by its name, "Sin asignar" by its words), "Ver tabla" with the value's column and "Resultado"; it follows the kind and the range and prints above the table, kept whole on its sheet; e2e TC-REP-002-10 in `web/e2e/reporting.results-by-dimension.spec.ts` (a real loss: an expense entry on branch 0201 posted and voided by the spec). As built beyond the text: the zero line lies where the values put it, not at the middle (with no loss it is the bars' left edge); a refetch (another kind or range) shows the page's spinner as before, the drawing is not kept (the report's `Loader`; no `bba-progress` exists to show over it). Web 2026-11-30 (slice 11a-1 stage 3): `/reportes/resultado-por-dimension` with the kind in `?tipo=` and the range in `?anio=&de=&a=`; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with their kind (a menu entry may carry a query since then, `bba-sidenav`); print and CSV; e2e TC-REP-002-01 (`web/e2e/reporting.results-by-dimension.spec.ts`). The web leaves out nothing of the use case; when the total income is 0 a note says the share is not computed. Backend implemented (2026-11-30, slice 11a-1 stage 2: `reporting.rep.ResultsByDimension`, `GET /api/v1/reports/results-by-dimension` and its CSV; api tests TC-REP-002-02..09 in `rep.ResultsByDimensionApiTest`; no new index, user 2026-11-30, the plan in "Entities"). Designed 2026-11-28 |
-| UC-REP-003 | Implemented (backend and web). Slice 18d: the budget on the monthly card designed 2026-12-08 (stage 1), web built 2026-12-08 (stage 3: the outlined column and the dashed line, "Web of slice 18d"; e2e TC-REP-003-13 in `web/e2e/reporting.budget-execution.spec.ts`; TC-REP-003-12 now reads the card's series from the answer, the budget's included when the year has one in force). Web 2026-12-08 (ADR-0024, V231 stage 3): the page moved from `/` to "Inicio ejecutivo", `/tableros/inicio-ejecutivo` (`home/executive-home-page.ts`), without the welcome, "Por atender" or "Su sesión". Fix round of slice 11b (2026-12-01, parity C5 and C7): the card "Ventas y resultado por mes" carries the tag "Preliminar" in its head from the answer's `preliminary` (the coordinator's decision), and TC-REP-003-12 asserts it and, at the earlier date, the cut month's "dic*" under its column and its caption. Slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the card "Ventas y resultado por mes" from UC-REP-007 for `report.read` (step 5, "The tiles"), `bba-monthly-card` of `dashboards/monthly-card.ts` (shared with the board), after "Resultado del año" and outside the tiles' region, so neither waits on the other; its request is UC-REP-007 with no `asOf` at today (`DashboardsApi.monthly`, the date as `dashboardQuery` sends it); its own spinner, `bba-error-state` with retry and empty text "Sin ventas ni resultados registrados en {año}."; a refetch keeps the previous drawing until the answer comes; month labels "ene" … "dic", the month cut at the date "dic (al 1)" (`dashboards/monthly.ts`, `monthLabel`), since stage 3 "dic*" under its column with "*dic: hasta el 1" in the caption (`monthAxisLabel`, `cutOf`; the tooltip and the table keep "dic (al 1)"); e2e TC-REP-003-12 in `web/e2e/reporting.home.spec.ts` (as the test case says, `FIN_GER` and the cashier; one income entry today and one on the earlier date the spec moves to, posted by `CONTADOR` and voided by `FIN_GER` as in TC-REP-003-01; the chart's failure reached with `page.route`). Fix round of slice 11a-2 (2026-11-30, security review L1 and I1, parity P1 and C1): the stock's value before today needs `report.read` too (`rep.Part.INVENTORY_AT_DATE`), "Caja y bancos" only with `report.read` as well as `bank.read` (`rep.Part.CASH_AND_BANKS`), both the user's decisions (the second as the coordinator read L1); `todayOnly` and the note "Algunas cifras solo se muestran a la fecha de hoy." at an earlier date that hides a tile of today (`dashboards/params.ts`, `showTodayOnly`); today read once per request by the controller and passed to the gates and to `ReceivablesTotal.at` and `PayablesTotal.at`, so a gate and its figure agree at midnight; the web sends no `asOf` at today (`dashboards/params.ts`, `dashboardQuery`); "Ver también" with "Junta directiva" and "Centro de control" for `report.read`; the gate matrix `rep.DashboardGatesApiTest` covers each decision. Web 2026-11-30 (slice 11a-2 web stage): "Inicio" at `/`, a page of `@bba/reporting` (`home/home-page.ts`) the shell's root route loads, the shell's own home page retired (its welcome, the warning `noAccess`, now `reporting.home.noAccess`, and "Su sesión" moved onto it); the date in `?fecha=` (a date the API would refuse falls back to today, never sent); the tiles in `bba-kpi-tile`s, which since then take projected content (a level's status tag, a link; `components.md`); the margins and ratios from basis points with their level as a status tag ("Sano", "Atención", "Riesgo") and "—" with no value; the tiles and the card "Por atender" two requests with their own loading and error states; e2e TC-REP-003-01 and the alternative A1 (a cashier, a user with no profile) in `web/e2e/reporting.home.spec.ts`. Departure from the test case: the income is one manual entry the spec posts as `CONTADOR` and `FIN_GER` voids in `finally` (`e2e/support/income.ts`), not sales, so the spec leaves the demo company's figures as it found them. As built beyond the text: each tile's caption is its date ("Del {from} al {to}" under "Resultado del año", "Al {fecha}" under "Liquidez", "{n} cuentas, al {fecha}" on "Caja y bancos", "Al {fecha}" or "Antigüedad al {fecha}" on the other balances); the stock tile's link reads "Ver existencias"; the four subledger tiles sit under a heading "Saldos" (the use case names none); the date picker is hidden when no tile came back (A1: the page is then the welcome, "Por atender" and "Su sesión"); the payables tile links the aging only for `payment.read`. Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.DashboardService`, `GET /api/v1/reports/dashboard`; the key figures by `rep.KeyFigures` over `FinData.balancesAt` and the statements' own cuts, `StatementService.income` and `StatementService.sheet`, so they are UC-FIN-004's and UC-FIN-005's at a month's end; the receivables and payables through `sales.api.ReceivablesTotal` and `purchasing.api.PayablesTotal`; the stock before today through the inventory book's own total, `InventoryBookService.totalValue`; the one gate of BR-REP-008 (`rep.mayRead` over the table `rep.Part`) and its matrix (`rep.DashboardGatesApiTest`); api tests TC-REP-003-02..11 in `rep.DashboardApiTest`, the edges of BR-REP-007 in `rep.ThresholdTest`; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2) |
-| UC-REP-004 | Implemented (backend and web). Slice 17-adj (2026-12-08, the user's decision): the line `STOCK_ADJUSTMENT_APPROVAL`, backend and web implemented. Slice 18c: the line `BUDGET_APPROVAL` (`rep.Part.BUDGET_APPROVAL`, `budget.approve` and `budget.read`), backend implemented (stage 4, TC-REP-004-15 in `rep.BudgetDecisionApiTest`), its label and link (`dashboards/links.ts`) with it; on screen since the web stage (2026-12-08, stage 5): the link opens "Presupuestos" in the current or the next year, whichever has a version in approval (TC-REP-015-01 follows it). Slice 19b stage 3: the line `FIXED_ASSET_MOVEMENT_APPROVAL` (TC-REP-004-15), backend and web. Slice 13a: the period lines `PERIOD_CLOSE_DUE` and `PERIOD_REOPEN_APPROVAL`, backend (stage 2) and web (stage 3) implemented. Web 2026-12-08 (ADR-0024, V231 stage 3): the card became the page "Por atender", `/por-atender` (`home/pending-page.ts`), first in the menu, with the no-access warning. Revision 2026-12-07 (user, after slice 12c): the lines `PURCHASE_ORDER_REVISION` and `SUPPLIER_INVOICE_AUTHORIZATION`, backend and web (TC-REP-004-09..11). Web 2026-11-30 (slice 11a-2 web stage): the card "Por atender" of "Inicio" (`home/pending-card.ts`), its own request; each line with a count above 0, its link built from `kind` (`dashboards/links.ts`, the lists of "The lines"), "{n} esperan a otra persona" when `waiting` exceeds `count`, the DTE line's batches ("Lote importado el {fecha}: {n}", `?alerta=si`) and the import list up to the day before `since` (`?hasta=`); "Nada por atender." otherwise; e2e TC-REP-004-01 in `web/e2e/reporting.home.spec.ts`. Departure from the test case: its supplier is the demo company's seeded one requested by `COMPRAS_AUX` (`db/seeds/080_demo_suppliers.sql`), so the spec writes nothing; the sale pending certification of its preconditions is not created, since `COMPRAS_REV` holds no sale code and its line would not be on that card (and the e2e stack's simulated certifier certifies every sale at once). The `session` argument the stage 2 controllers first leaked into the OpenAPI snapshot as a query parameter is hidden (`@Parameter(hidden = true)`, fixed with the web stage). Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.PendingService`, `GET /api/v1/reports/pending`; the approval lines from `approval.api.Approvals.open` and `purchasing.api.PurchaseOrderApprovals`, the DTE line from `integrations.api.ReceivedDteAlerts`; api tests TC-REP-004-02..08 in `rep.PendingApiTest`: the supplier and customer rounds, the purchase orders and the cash closes checked against the endpoints that act on them; the payment and transfer rounds and the sessions in review written as the owner, those endpoints' agreement with the engine's count being stage 1's tests; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2) |
-| UC-REP-005 | Implemented (backend and web). Slice 18d: `budget` and A3 designed 2026-12-08 (stage 1), backend implemented 2026-12-08 (stage 2: `BoardService.budget` through `rep.BudgetReads`, the gate `rep.Part.BUDGET_FIGURES`, `budget.read` with `report.read`; TC-REP-005-09 and TC-REP-005-10 in `rep.BudgetBesideActualApiTest`, the matrix in `rep.DashboardGatesApiTest`); web built 2026-12-08 (stage 3: the card "Presupuesto de ventas netas" in "Indicadores", "Web of slice 18d"; e2e TC-REP-005-08 in `web/e2e/reporting.budget-execution.spec.ts`). Web 2026-12-08 (ADR-0024, V231 stage 4): the board opens full screen in the boards' frame (`web/src/app/boards/board-layout.ts`: the company, the tabs "Inicio ejecutivo" and "Junta directiva", "Menú principal" back to the splash), at `/tableros/junta-directiva`; `/reportes/junta-directiva` redirects. Stage 5b (the user's answer, 2026-12-08): the frame shows the board's title "Junta directiva {año}", the page's only `h1`, and "Imprimir / PDF", which runs the board's own print (A2, the legal name and NIT on paper); the page's own "Imprimir" is gone (one print path), the tag "Preliminar" stays under the frame; e2e "ADR-0024 The boards full screen" clicks it with the print dialog stubbed. Fix round of slice 11b (2026-12-01): the regions chart's empty text writes the range in lowercase mid-sentence ("Sin ingresos en enero a …", parity C4); the monthly card's tag "Preliminar", asserted on screen and in print by TC-REP-005-07 (C5). Slice 11b (designed 2026-12-01): the charts "Ventas y resultado por mes" (UC-REP-007), "Comparación de años" and "Ingresos por región" (step 5; TC-REP-005-07). Built 2026-12-01 (stage 3): "Ingresos por región" beside the regions table from lg (the table the wider, 3 : 2), below it under lg and on paper, a card captioned with the regions' months, `bba-bar-chart` `ranked` in `chart-series-1` over `regions.rows` by `income`, the share at each bar's end ("—" with no share), its empty state "Sin ingresos en {meses}." when the total income is 0; "Ver tabla" with Región, Ingresos, % participación in the chart's order; e2e TC-REP-005-07 now asserts its bands, its table view against the regions table and its print. The month cut by `asOf` reads "dic*" under its column, the caption saying "*dic: hasta el 1" (the full "dic (al 1)" stays in the tooltip, the names and the table; stage 2 had dropped "nov" for it at 768 px and on paper). Built 2026-12-01 (stage 2): "Ventas y resultado por mes" (`bba-monthly-card`, UC-REP-007 at December 31 of a past year or with no `asOf` for the current one, `boardMonthlyAsOf`) after the section "Comparación de años", outside the board's region; "Comparación de años" drawn beside the year cards from lg, a card headed "Ventas netas y resultado por año" with the caption "Cifras al {fecha}", no total row, not drawn when no year is open; both print with the board, each kept whole on a sheet; e2e TC-REP-005-07 in `web/e2e/reporting.board.spec.ts` for these two (the regions' part comes with `bba-bar-chart`). Web 2026-11-30 (slice 11a-2 web stage): `/reportes/junta-directiva` ("Junta directiva" in "Reportes", `report.read`), the year in `?anio=` (written into the URL when the page opens without it; a year the API would refuse falls back to the current one), "Cifras al {fecha}", the year cards oldest first, the regions table "Ingresos por región (ventas netas y otros ingresos), {meses}" with "Sin asignar" last and "GRAN TOTAL" ("100.0 %" only with income), "Indicadores al {fecha}" with each level as a status tag; "Imprimir" through the reports' print layout (company, "Junta directiva {año}", the cut, "PRELIMINAR"), no CSV (`bba-report-header` gained `withCsv`); e2e TC-REP-005-01 in `web/e2e/reporting.board.spec.ts`. As built beyond the text: the cards under a heading "Comparación de años", with "Ningún año abierto hasta {año}." when none is (A1); `kpis` as two cards, "Resultados del {from} al {to}" and "Liquidez al {fecha}", the levels first; the tag "Inactiva" on an inactive region; "Cifras al {fecha}" as the print heading's range. Departure from the test case: the income is one manual entry the spec posts on branches of regions 01 and 02 and voids in `finally`, not sales, so the spec leaves the demo company's figures as it found them. Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.BoardService`, `GET /api/v1/reports/board`; a past year's card from UC-FIN-004's cut over its stored balances, the current year's and `kpis` from UC-REP-003's figures, the regions from `ResultsByDimensionService` itself; api tests TC-REP-005-02..06 in `rep.BoardApiTest`; the year read recorded, not asserted, "Entities"). Designed 2026-11-30 (slice 11a-2) |
+| UC-REP-002 | Implemented (backend and web). Revision of slice 18b designed 2026-12-08: built in its stages 2 (backend) and 3 (web). Fix round of slice 11b (2026-12-01, parity C6): TC-REP-002-10 compares every row of the chart's table with the report's own row. Slice 11b (designed 2026-12-01, web built 2026-12-01, stage 3): the chart "Resultado por {tipo}" above the table (step 6), a card headed with the page's title and captioned with its range, `bba-bar-chart` `diverging` over the answer's `rows` by `result` (each value by its name, "Sin asignar" by its words), "Ver tabla" with the value's column and "Resultado"; it follows the kind and the range and prints above the table, kept whole on its sheet; e2e TC-REP-002-10 in `web/e2e/reporting.results-by-dimension.spec.ts` (a real loss: an expense entry on branch 0201 posted and voided by the spec). As built beyond the text: the zero line lies where the values put it, not at the middle (with no loss it is the bars' left edge); a refetch (another kind or range) shows the page's spinner as before, the drawing is not kept (the report's `Loader`; no `bba-progress` exists to show over it). Web 2026-11-30 (slice 11a-1 stage 3): `/reportes/resultado-por-dimension` with the kind in `?tipo=` and the range in `?anio=&de=&a=`; the menu entries "Resultado por región" and "Resultado por línea de negocio" open it with their kind (a menu entry may carry a query since then, `bba-sidenav`); print and CSV; e2e TC-REP-002-01 (`web/e2e/reporting.results-by-dimension.spec.ts`). The web leaves out nothing of the use case; when the total income is 0 a note says the share is not computed. Backend implemented (2026-11-30, slice 11a-1 stage 2: `reporting.rep.ResultsByDimension`, `GET /api/v1/reports/results-by-dimension` and its CSV; api tests TC-REP-002-02..09 in `rep.ResultsByDimensionApiTest`; no new index, user 2026-11-30, the plan in "Entities"). Designed 2026-11-28 |
+| UC-REP-003 | Implemented (backend and web). Slice 18d: the budget on the monthly card designed 2026-12-08 (stage 1), web built 2026-12-08 (stage 3: the outlined column and the dashed line, "Web of slice 18d"; e2e TC-REP-003-13 in `web/e2e/reporting.budget-execution.spec.ts`; TC-REP-003-12 now reads the card's series from the answer, the budget's included when the year has one in force). Revision of slice 18b designed 2026-12-08 (the period, V231's content): built with its page in stage 3. Web 2026-12-08 (ADR-0024, V231 stage 3): the page moved from `/` to "Inicio ejecutivo", `/tableros/inicio-ejecutivo` (`home/executive-home-page.ts`), without the welcome, "Por atender" or "Su sesión". Fix round of slice 11b (2026-12-01, parity C5 and C7): the card "Ventas y resultado por mes" carries the tag "Preliminar" in its head from the answer's `preliminary` (the coordinator's decision), and TC-REP-003-12 asserts it and, at the earlier date, the cut month's "dic*" under its column and its caption. Slice 11b (designed 2026-12-01, web built 2026-12-01, stage 2): the card "Ventas y resultado por mes" from UC-REP-007 for `report.read` (step 5, "The tiles"), `bba-monthly-card` of `dashboards/monthly-card.ts` (shared with the board), after "Resultado del año" and outside the tiles' region, so neither waits on the other; its request is UC-REP-007 with no `asOf` at today (`DashboardsApi.monthly`, the date as `dashboardQuery` sends it); its own spinner, `bba-error-state` with retry and empty text "Sin ventas ni resultados registrados en {año}."; a refetch keeps the previous drawing until the answer comes; month labels "ene" … "dic", the month cut at the date "dic (al 1)" (`dashboards/monthly.ts`, `monthLabel`), since stage 3 "dic*" under its column with "*dic: hasta el 1" in the caption (`monthAxisLabel`, `cutOf`; the tooltip and the table keep "dic (al 1)"); e2e TC-REP-003-12 in `web/e2e/reporting.home.spec.ts` (as the test case says, `FIN_GER` and the cashier; one income entry today and one on the earlier date the spec moves to, posted by `CONTADOR` and voided by `FIN_GER` as in TC-REP-003-01; the chart's failure reached with `page.route`). Fix round of slice 11a-2 (2026-11-30, security review L1 and I1, parity P1 and C1): the stock's value before today needs `report.read` too (`rep.Part.INVENTORY_AT_DATE`), "Caja y bancos" only with `report.read` as well as `bank.read` (`rep.Part.CASH_AND_BANKS`), both the user's decisions (the second as the coordinator read L1); `todayOnly` and the note "Algunas cifras solo se muestran a la fecha de hoy." at an earlier date that hides a tile of today (`dashboards/params.ts`, `showTodayOnly`); today read once per request by the controller and passed to the gates and to `ReceivablesTotal.at` and `PayablesTotal.at`, so a gate and its figure agree at midnight; the web sends no `asOf` at today (`dashboards/params.ts`, `dashboardQuery`); "Ver también" with "Junta directiva" and "Centro de control" for `report.read`; the gate matrix `rep.DashboardGatesApiTest` covers each decision. Web 2026-11-30 (slice 11a-2 web stage): "Inicio" at `/`, a page of `@bba/reporting` (`home/home-page.ts`) the shell's root route loads, the shell's own home page retired (its welcome, the warning `noAccess`, now `reporting.home.noAccess`, and "Su sesión" moved onto it); the date in `?fecha=` (a date the API would refuse falls back to today, never sent); the tiles in `bba-kpi-tile`s, which since then take projected content (a level's status tag, a link; `components.md`); the margins and ratios from basis points with their level as a status tag ("Sano", "Atención", "Riesgo") and "—" with no value; the tiles and the card "Por atender" two requests with their own loading and error states; e2e TC-REP-003-01 and the alternative A1 (a cashier, a user with no profile) in `web/e2e/reporting.home.spec.ts`. Departure from the test case: the income is one manual entry the spec posts as `CONTADOR` and `FIN_GER` voids in `finally` (`e2e/support/income.ts`), not sales, so the spec leaves the demo company's figures as it found them. As built beyond the text: each tile's caption is its date ("Del {from} al {to}" under "Resultado del año", "Al {fecha}" under "Liquidez", "{n} cuentas, al {fecha}" on "Caja y bancos", "Al {fecha}" or "Antigüedad al {fecha}" on the other balances); the stock tile's link reads "Ver existencias"; the four subledger tiles sit under a heading "Saldos" (the use case names none); the date picker is hidden when no tile came back (A1: the page is then the welcome, "Por atender" and "Su sesión"); the payables tile links the aging only for `payment.read`. Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.DashboardService`, `GET /api/v1/reports/dashboard`; the key figures by `rep.KeyFigures` over `FinData.balancesAt` and the statements' own cuts, `StatementService.income` and `StatementService.sheet`, so they are UC-FIN-004's and UC-FIN-005's at a month's end; the receivables and payables through `sales.api.ReceivablesTotal` and `purchasing.api.PayablesTotal`; the stock before today through the inventory book's own total, `InventoryBookService.totalValue`; the one gate of BR-REP-008 (`rep.mayRead` over the table `rep.Part`) and its matrix (`rep.DashboardGatesApiTest`); api tests TC-REP-003-02..11 in `rep.DashboardApiTest`, the edges of BR-REP-007 in `rep.ThresholdTest`; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2) |
+| UC-REP-004 | Implemented (backend and web). Slice 17-adj (2026-12-08, the user's decision): the line `STOCK_ADJUSTMENT_APPROVAL`, backend and web implemented. Slice 18c: the line `BUDGET_APPROVAL` (`rep.Part.BUDGET_APPROVAL`, `budget.approve` and `budget.read`), backend implemented (stage 4, TC-REP-004-15 in `rep.BudgetDecisionApiTest`), its label and link (`dashboards/links.ts`) with it; on screen since the web stage (2026-12-08, stage 5): the link opens "Presupuestos" in the current or the next year, whichever has a version in approval (TC-REP-015-01 follows it). Slice 19b stage 3: the line `FIXED_ASSET_MOVEMENT_APPROVAL` (TC-REP-004-15), backend and web. Slice 18b (2026-12-08): text only, `LOW_STOCK` stays per branch. Slice 13a: the period lines `PERIOD_CLOSE_DUE` and `PERIOD_REOPEN_APPROVAL`, backend (stage 2) and web (stage 3) implemented. Web 2026-12-08 (ADR-0024, V231 stage 3): the card became the page "Por atender", `/por-atender` (`home/pending-page.ts`), first in the menu, with the no-access warning. Revision 2026-12-07 (user, after slice 12c): the lines `PURCHASE_ORDER_REVISION` and `SUPPLIER_INVOICE_AUTHORIZATION`, backend and web (TC-REP-004-09..11). Web 2026-11-30 (slice 11a-2 web stage): the card "Por atender" of "Inicio" (`home/pending-card.ts`), its own request; each line with a count above 0, its link built from `kind` (`dashboards/links.ts`, the lists of "The lines"), "{n} esperan a otra persona" when `waiting` exceeds `count`, the DTE line's batches ("Lote importado el {fecha}: {n}", `?alerta=si`) and the import list up to the day before `since` (`?hasta=`); "Nada por atender." otherwise; e2e TC-REP-004-01 in `web/e2e/reporting.home.spec.ts`. Departure from the test case: its supplier is the demo company's seeded one requested by `COMPRAS_AUX` (`db/seeds/080_demo_suppliers.sql`), so the spec writes nothing; the sale pending certification of its preconditions is not created, since `COMPRAS_REV` holds no sale code and its line would not be on that card (and the e2e stack's simulated certifier certifies every sale at once). The `session` argument the stage 2 controllers first leaked into the OpenAPI snapshot as a query parameter is hidden (`@Parameter(hidden = true)`, fixed with the web stage). Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.PendingService`, `GET /api/v1/reports/pending`; the approval lines from `approval.api.Approvals.open` and `purchasing.api.PurchaseOrderApprovals`, the DTE line from `integrations.api.ReceivedDteAlerts`; api tests TC-REP-004-02..08 in `rep.PendingApiTest`: the supplier and customer rounds, the purchase orders and the cash closes checked against the endpoints that act on them; the payment and transfer rounds and the sessions in review written as the owner, those endpoints' agreement with the engine's count being stage 1's tests; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2) |
+| UC-REP-005 | Implemented (backend and web). Slice 18d: `budget` and A3 designed 2026-12-08 (stage 1), backend implemented 2026-12-08 (stage 2: `BoardService.budget` through `rep.BudgetReads`, the gate `rep.Part.BUDGET_FIGURES`, `budget.read` with `report.read`; TC-REP-005-09 and TC-REP-005-10 in `rep.BudgetBesideActualApiTest`, the matrix in `rep.DashboardGatesApiTest`); web built 2026-12-08 (stage 3: the card "Presupuesto de ventas netas" in "Indicadores", "Web of slice 18d"; e2e TC-REP-005-08 in `web/e2e/reporting.budget-execution.spec.ts`). Revision of slice 18b designed 2026-12-08 (the period, V231's content): built with its page in stage 3. Web 2026-12-08 (ADR-0024, V231 stage 4): the board opens full screen in the boards' frame (`web/src/app/boards/board-layout.ts`: the company, the tabs "Inicio ejecutivo" and "Junta directiva", "Menú principal" back to the splash), at `/tableros/junta-directiva`; `/reportes/junta-directiva` redirects. Stage 5b (the user's answer, 2026-12-08): the frame shows the board's title "Junta directiva {año}", the page's only `h1`, and "Imprimir / PDF", which runs the board's own print (A2, the legal name and NIT on paper); the page's own "Imprimir" is gone (one print path), the tag "Preliminar" stays under the frame; e2e "ADR-0024 The boards full screen" clicks it with the print dialog stubbed. Fix round of slice 11b (2026-12-01): the regions chart's empty text writes the range in lowercase mid-sentence ("Sin ingresos en enero a …", parity C4); the monthly card's tag "Preliminar", asserted on screen and in print by TC-REP-005-07 (C5). Slice 11b (designed 2026-12-01): the charts "Ventas y resultado por mes" (UC-REP-007), "Comparación de años" and "Ingresos por región" (step 5; TC-REP-005-07). Built 2026-12-01 (stage 3): "Ingresos por región" beside the regions table from lg (the table the wider, 3 : 2), below it under lg and on paper, a card captioned with the regions' months, `bba-bar-chart` `ranked` in `chart-series-1` over `regions.rows` by `income`, the share at each bar's end ("—" with no share), its empty state "Sin ingresos en {meses}." when the total income is 0; "Ver tabla" with Región, Ingresos, % participación in the chart's order; e2e TC-REP-005-07 now asserts its bands, its table view against the regions table and its print. The month cut by `asOf` reads "dic*" under its column, the caption saying "*dic: hasta el 1" (the full "dic (al 1)" stays in the tooltip, the names and the table; stage 2 had dropped "nov" for it at 768 px and on paper). Built 2026-12-01 (stage 2): "Ventas y resultado por mes" (`bba-monthly-card`, UC-REP-007 at December 31 of a past year or with no `asOf` for the current one, `boardMonthlyAsOf`) after the section "Comparación de años", outside the board's region; "Comparación de años" drawn beside the year cards from lg, a card headed "Ventas netas y resultado por año" with the caption "Cifras al {fecha}", no total row, not drawn when no year is open; both print with the board, each kept whole on a sheet; e2e TC-REP-005-07 in `web/e2e/reporting.board.spec.ts` for these two (the regions' part comes with `bba-bar-chart`). Web 2026-11-30 (slice 11a-2 web stage): `/reportes/junta-directiva` ("Junta directiva" in "Reportes", `report.read`), the year in `?anio=` (written into the URL when the page opens without it; a year the API would refuse falls back to the current one), "Cifras al {fecha}", the year cards oldest first, the regions table "Ingresos por región (ventas netas y otros ingresos), {meses}" with "Sin asignar" last and "GRAN TOTAL" ("100.0 %" only with income), "Indicadores al {fecha}" with each level as a status tag; "Imprimir" through the reports' print layout (company, "Junta directiva {año}", the cut, "PRELIMINAR"), no CSV (`bba-report-header` gained `withCsv`); e2e TC-REP-005-01 in `web/e2e/reporting.board.spec.ts`. As built beyond the text: the cards under a heading "Comparación de años", with "Ningún año abierto hasta {año}." when none is (A1); `kpis` as two cards, "Resultados del {from} al {to}" and "Liquidez al {fecha}", the levels first; the tag "Inactiva" on an inactive region; "Cifras al {fecha}" as the print heading's range. Departure from the test case: the income is one manual entry the spec posts on branches of regions 01 and 02 and voids in `finally`, not sales, so the spec leaves the demo company's figures as it found them. Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.BoardService`, `GET /api/v1/reports/board`; a past year's card from UC-FIN-004's cut over its stored balances, the current year's and `kpis` from UC-REP-003's figures, the regions from `ResultsByDimensionService` itself; api tests TC-REP-005-02..06 in `rep.BoardApiTest`; the year read recorded, not asserted, "Entities"). Designed 2026-11-30 (slice 11a-2) |
 | UC-REP-006 | Implemented (backend and web). Slice 17-adj (2026-12-08, the user's decision): the subject `STOCK_ADJUSTMENT` among the approvals, backend and web implemented. Slice 18c: the subject `BUDGET` among the open rounds (`rep.Part.ROUNDS_BUDGET`, `budget.read`), backend implemented (stage 4, TC-REP-006-08 in `rep.BudgetDecisionApiTest`), its label and link with it. Slice 13a: the periods' states `FUTURE`, closed with pending and forced, backend (stage 2) and web (stage 3) implemented. Fix round of slice 11a-2 (2026-11-30, security review L1, L2): `balanceCheck.lastCompleted` beside a failed run and "Última verificación completa" on screen (the user's decision; TC-REP-006-03 extended); the periods' holds gated on `period.read` with `report.read` (`rep.Part.PERIODS`, as the endpoint already required). Web 2026-11-30 (slice 11a-2 web stage): `/reportes/centro-de-control` ("Centro de control" in "Reportes", `report.read`): "Períodos {año}" (each month's state, "Cerrado el {fecha}", "{n} documentos impiden el cierre" linking to `/contabilidad/periodos?anio=`; "—" for an open month with nothing holding it; a year not opened says so), "Verificación semanal de saldos" (its status as a tag, "Última ejecución", "{n} saldos revisados", a warning banner when `stale`, "Aún no se ha ejecutado" when `null`), "Documentos en espera" (each count, "Ninguno" at 0, the oldest date, and the lists of UC-REP-004's lines); each section shown only when the answer has it; "Imprimir" through the reports' print layout (the overview applies the common print to this page; step 5 names no button), no CSV; e2e TC-REP-006-01 in `web/e2e/reporting.controls.spec.ts`. As built beyond the text: "Al {fecha}" as the subtitle and the print range; "Ver períodos" in the periods' head; "La verificación corre cada domingo; todavía no hay una ejecución para la empresa." when the check never ran; the subjects read "Proveedores en aprobación", "Clientes en aprobación", "Órdenes de compra en aprobación", "Pagos por aprobar" and "Traslados por autorizar"; the DTE row counts rows, with "En {n} lotes importados desde el {fecha}" under it; "Documentos en espera" is left out when the answer has none of its sections. Departures: the DTE line links the import list from the window's first day (`?desde=`) and before it (`?hasta=`), not each batch, since `dteBatches` carries counts and no batch ids; each approval subject opens its approval list: suppliers and customers their approvals screen ("Por revisar" first), purchase orders both pending statuses (`?estado=PENDIENTE_REVISION,PENDIENTE_AUTORIZACION`), payments `PENDIENTE_APROBACION`, transfers `PENDIENTE`. The e2e spec patches the real answer with `page.route` for two states the e2e stack cannot reach: a run of the weekly check (it runs only on its Sunday schedule) and a sale pending certification (the simulated certifier certifies every sale at once). Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.ControlsService`, `GET /api/v1/reports/controls`; the periods' holds from `ledger.api.PeriodHolds`, the period close's own holders; the last run of `balance_check_run` read directly; the open rounds from `approval.api.Approvals.open`, not cut by segregation; api tests TC-REP-006-02..06 in `rep.ControlsApiTest`, the check's states as stored runs (its ledger half, TC-REP-006-03, is `BalanceDatabaseTest`, stage 1), stale just under and just over eight days; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2); `balance_check_run` built with stage 1 |
-| UC-REP-007 | Implemented (backend and web). Slice 18d: each month's `budget` and A3 designed 2026-12-08 (stage 1), backend implemented 2026-12-08 (stage 2: the version in force's lines read once in the request's snapshot, `rep.BudgetReads`, gated by `rep.Part.BUDGET_FIGURES`; TC-REP-007-10 and TC-REP-007-11 in `rep.BudgetBesideActualApiTest`), drawn by the card since stage 3 (UC-REP-003, UC-REP-005). Fix round of slice 11b (2026-12-01): step 5's tag "Preliminar" from `preliminary` (parity C5, the coordinator's decision; TC-REP-003-12, TC-REP-005-07); TC-REP-007-05 reads February at its last day, so both months come from their stored balances (parity C1); the service's own guard on a date after today answers `400 QUERY_PARAM_INVALID` like `RepQuery.asOf` (security I3). Web 2026-12-01 (slice 11b stage 2): step 5 is the card of UC-REP-003 and UC-REP-005, `bba-monthly-card` (`web/projects/areas/reporting/src/dashboards/monthly-card.ts`) through `DashboardsApi.monthly`, tested through their pages (TC-REP-003-12, TC-REP-005-07); A1's empty text through the chart's `emptyTitle`; the month cut by `asOf` is "dic*" on the axis with "*dic: hasta el 1" in the caption (stage 3, `axisLabels` of `bba-column-chart`). Backend 2026-12-01 (slice 11b: `reporting.rep.MonthlyResultsService`, `GET /api/v1/reports/monthly-results`; api tests TC-REP-007-01..09 in `rep.MonthlyResultsApiTest`; at volume 31.1 ms at a mid-December date and 33.6 ms at December 31, medians, "Entities", "Slice 11b"; "As built" under the use case). Designed 2026-12-01 (slice 11b, the user's approval of 2026-12-01; the parameter `asOf` the coordinator's call): the income statement's own computation month by month (BR-REP-011); its charts are UC-REP-003's and UC-REP-005's |
+| UC-REP-007 | Implemented (backend and web). Slice 18d: each month's `budget` and A3 designed 2026-12-08 (stage 1), backend implemented 2026-12-08 (stage 2: the version in force's lines read once in the request's snapshot, `rep.BudgetReads`, gated by `rep.Part.BUDGET_FIGURES`; TC-REP-007-10 and TC-REP-007-11 in `rep.BudgetBesideActualApiTest`), drawn by the card since stage 3 (UC-REP-003, UC-REP-005). Revision of slice 18b designed 2026-12-08: built in its stages 2 (backend) and 3 (web). Fix round of slice 11b (2026-12-01): step 5's tag "Preliminar" from `preliminary` (parity C5, the coordinator's decision; TC-REP-003-12, TC-REP-005-07); TC-REP-007-05 reads February at its last day, so both months come from their stored balances (parity C1); the service's own guard on a date after today answers `400 QUERY_PARAM_INVALID` like `RepQuery.asOf` (security I3). Web 2026-12-01 (slice 11b stage 2): step 5 is the card of UC-REP-003 and UC-REP-005, `bba-monthly-card` (`web/projects/areas/reporting/src/dashboards/monthly-card.ts`) through `DashboardsApi.monthly`, tested through their pages (TC-REP-003-12, TC-REP-005-07); A1's empty text through the chart's `emptyTitle`; the month cut by `asOf` is "dic*" on the axis with "*dic: hasta el 1" in the caption (stage 3, `axisLabels` of `bba-column-chart`). Backend 2026-12-01 (slice 11b: `reporting.rep.MonthlyResultsService`, `GET /api/v1/reports/monthly-results`; api tests TC-REP-007-01..09 in `rep.MonthlyResultsApiTest`; at volume 31.1 ms at a mid-December date and 33.6 ms at December 31, medians, "Entities", "Slice 11b"; "As built" under the use case). Designed 2026-12-01 (slice 11b, the user's approval of 2026-12-01; the parameter `asOf` the coordinator's call): the income statement's own computation month by month (BR-REP-011); its charts are UC-REP-003's and UC-REP-005's |
 | UC-REP-020 | Implemented: backend 2026-12-08 (T-PRICE stage 3: `sales.api.SaleLineFacts`, `JdbcSaleLineFacts`, `reporting.rep.ProductProfitService`, `ProductProfitApiTest`); web 2026-12-08 (the tab "Márgenes por familia" of "Fijación de precios", `?vista=familias`, `family-margins.ts`; the target margin and "Revisar artículos" to UC-INV-041) |
 | UC-REP-021 | Implemented: backend 2026-12-08 (T-PRICE stage 3, with UC-REP-020); web 2026-12-08 (the tab "Rentabilidad ABC", `?vista=abc`, `abc-profitability.ts`, labelled "Sin notas de crédito"); the grouping by the customer's segment waits for T-AR |
 | UC-REP-010 | Implemented (backend and web). Web 2026-12-08 (slice 18c stage 5): "Presupuestos", `/reportes/presupuestos` (`budgets/budgets-page.ts`, `budget.read`; the menu entry closes Reportería, `group: 'reports'`, V231 having none), the year and a status in the URL (`?anio=&estado=`; with a status and no year it opens the current year, or the next one when only the next has a version in that state: UC-REP-004's link), the summary "Vigente" and "Original" ("Sin presupuesto aprobado para {año}"), the versions with their tags (`components.md`, tone table, "Budget version"), and "Nuevo presupuesto" or "Modificar presupuesto" (with its reason) for `budget.prepare` in the current or the next year with none in the works; the account card reads it with `accountId` (UC-COA-003 A1). Backend implemented (2026-12-08, slice 18c stages 2 and 4: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`). TC-REP-010-01 and TC-REP-010-02 (an approved version) in `BudgetRoundApiTest`, the rounds written as the owner. Designed 2026-12-08, slice 18c |
@@ -2224,19 +2583,22 @@ The api tests live in `reporting` (`rep.BudgetExecutionApiTest`). They post manu
 | UC-REP-023 | Implemented (backend and web). Web 2026-12-08 (slice 18c stage 5): "Descartar" on a draft for its creator or a holder of `budget.approve`, confirmed ("Conservar borrador"). Backend implemented (2026-12-08, slice 18c stage 2: `reporting.rep.BudgetService`, `BudgetController`, migration `rep_budget_version`). The part of TC-REP-023-02 with a version in approval or approved in `BudgetRoundApiTest`, the rounds written as the owner. Designed 2026-12-08, slice 18c; split from the list's UC-REP-013, one operation per use case |
 | UC-REP-024 | Implemented (backend and web). Web 2026-12-08 (slice 18c stage 5): "Rechazar" with a required reason (at most 500 characters), disabled for the submitter. Backend implemented (2026-12-08, slice 18c stage 4: `reporting.rep.BudgetService`, `BudgetController`, `BudgetApprovalPlans`, the engine's subject `BUDGET` (migration `apr_budget_subject`); `POST /api/v1/budget-versions/{id}/reject`, `rejectBudgetVersion`, body `BudgetRejectRequest`). TC-REP-024-01 and TC-REP-024-02 in `rep.BudgetDecisionApiTest`. Designed 2026-12-08, slice 18c; split from the list's UC-REP-015, one operation per use case |
 | UC-REP-016 | Implemented (backend and web). Backend 2026-12-08 (slice 18d stage 2: `reporting.rep.BudgetExecutionService`, `BudgetExecutionExport` and `BudgetExecutionController` in `rep/BudgetExecution.kt`; `budget.read` by the annotation and `report.read` checked first in the controller, before the parameters; the sections cut by `fin.IncomeSection`, the income statement's classifier, which `StatementService.income` and 18c's `BudgetSection` now use too; api tests TC-REP-016-02..10 in `rep.BudgetExecutionApiTest`). Web 2026-12-08 (stage 3): "Presupuesto y ejecución" in Reportería after "Presupuestos" (`budget.read` with `report.read`, the route guarded by both), `budget-execution/budget-execution-page.ts`, as "Web of slice 18d" says; e2e TC-REP-016-01 in `web/e2e/reporting.budget-execution.spec.ts`, with TC-REP-005-08 and TC-REP-003-13, the three making the current year's modification through the API. |
+| UC-REP-008 | Designed 2026-12-08 (slice 18b stage 1) |
+| UC-REP-009 | Designed 2026-12-08 (slice 18b stage 1) |
+| UC-REP-018 | Designed 2026-12-08 (slice 18b stage 1) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-010..016, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..007, UC-REP-010..016, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-008, UC-REP-009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003); UC-REP-012, UC-REP-013, UC-REP-024 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..007, UC-REP-010, UC-REP-016, UC-REP-020, UC-REP-021 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | UC-REP-014 |
@@ -2254,11 +2616,13 @@ The api tests live in `reporting` (`rep.BudgetExecutionApiTest`). They post manu
 
 No new code: the books' codes serve both; the codes the changes to UC-PAY-003 and UC-INT-004 raise are theirs, with a new `params` value each (`ERROR_CODES.md`). Slice 11a-2 adds none either: its four reads refuse only a parameter (`QUERY_PARAM_INVALID`) and, for the board and the control centre, the missing `report.read`; a hidden tile, line or section is `null`, not an error (BR-REP-008). Slice 11b adds none: UC-REP-007 refuses a parameter (`QUERY_PARAM_INVALID`) and the missing `report.read`, as the board does.
 
+Slice 18b adds no code: its five boards refuse only a parameter (`QUERY_PARAM_INVALID`, BR-REP-024) and, but for UC-REP-003, the missing `report.read`; a part the session may not read is `null` (BR-REP-008).
+
 ## Permissions Summary
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; since slice 18b UC-REP-008, UC-REP-009 and UC-REP-018 (and its CSV), each part also by its own code (BR-REP-008), and in UC-REP-003 `results` and `byLine`; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`); UC-REP-016 with `budget.read` (slice 18d) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `budget.read` | UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
 | `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
@@ -2267,3 +2631,5 @@ No new code: the books' codes serve both; the codes the changes to UC-PAY-003 an
 The internal number's link to the invoice (UC-REP-001) is shown only for `supplier_invoice.read`, which every seeded profile holding `report.read` holds (`PERMISSIONS.md`, "Seeded profiles"). `report.read` itself shows suppliers' NITs, legal names and invoice numbers (the purchases book) and dimension values' codes and names (the result by dimension) to whoever holds it, even without `supplier_invoice.read`, `supplier.read` or `dimension.read` (the user, 2026-11-30, L3 of the security review of slice 11a-1; `PERMISSIONS.md`). No new permission. Audit actions written: `report.export` (`UseCase-FIN.md`, "Common to every report").
 
 Slice 11a-2 adds no permission (`PERMISSIONS.md`, "REP"), nor does slice 11b: UC-REP-007 is `report.read`, the code of the year's results it breaks down by month (BR-REP-008: the books' figures). The home page answers every signed-in user; what each part needs is in its use case. Three choices go beyond the user's list, accepted as the coordinator's calls (2026-11-30): the inventory value needs `stock_cost.read` besides `stock.read`, the code that shows every stock value; the payables before today need `payment.read` too; and the control centre's sections are each cut by their own code under `report.read`, so a `TESORERIA` user does not see the periods and a `CONTADOR` user does not see the bank statements (BR-REP-008). The user's decisions of 2026-11-30 (security review of slice 11a-2, L1): the stock's value before today needs `report.read` too; "Caja y bancos" needs `report.read` as well as `bank.read` (the coordinator's reading of L1: nothing widened); the periods' holds are shown only in the control centre, under `report.read`. What still goes beyond a source screen is named in BR-REP-008.
+
+Slice 18b adds no permission either: the three new boards are `report.read`, the code of the books' figures they show; the Panel's counts are shown by the read codes of what they count (`journal.read`, `sale.read`, `stock.read`, `audit.read`, BR-REP-012), and cash, receivables and payables keep their 11a-2 gates (BR-REP-008).
