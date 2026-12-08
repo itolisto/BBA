@@ -1481,6 +1481,53 @@
         "required" : [ "asOf", "kpis", "preliminary", "regions", "year", "years" ],
         "type" : "object"
       },
+      "BoardResults" : {
+        "description" : "The range's results (BR-REP-006 as revised 2026-12-08): UC-FIN-004's sections over the board's range, with the three margins; the operating margin carries no level (BR-REP-007)",
+        "properties" : {
+          "costOfSales" : {
+            "description" : "Cents, COST_OF_SALES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "grossMarginBp" : {
+            "$ref" : "#/components/schemas/Figure"
+          },
+          "grossProfit" : {
+            "description" : "Cents, GROSS_PROFIT",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "netMarginBp" : {
+            "$ref" : "#/components/schemas/Figure"
+          },
+          "netSales" : {
+            "description" : "Cents, NET_SALES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingExpenses" : {
+            "description" : "Cents, OPERATING_EXPENSES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingMarginBp" : {
+            "$ref" : "#/components/schemas/Figure",
+            "description" : "Operating result x 10 000 / net sales; `level` always null (BR-REP-007)"
+          },
+          "operatingResult" : {
+            "description" : "Cents, OPERATING_RESULT",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "description" : "Cents, RESULT_BEFORE_TAX",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "costOfSales", "grossMarginBp", "grossProfit", "netMarginBp", "netSales", "operatingExpenses", "operatingMarginBp", "operatingResult", "result" ],
+        "type" : "object"
+      },
       "BoardYear" : {
         "description" : "A year's card of the board: UC-FIN-004's figures from `from` to `to`",
         "properties" : {
@@ -2693,6 +2740,127 @@
           }
         },
         "required" : [ "closedMonths", "createdAt", "createdBy", "id", "lines", "number", "rounds", "status", "version", "year" ],
+        "type" : "object"
+      },
+      "BusinessLineMatrixResponse" : {
+        "description" : "UC-REP-018: the business-line matrix of a board's range",
+        "properties" : {
+          "accounts" : {
+            "description" : "With `accounts=true`, each account with movement by code; null otherwise",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixAccount"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "columns" : {
+            "description" : "The active lines and the inactive ones with lines in the range by code, then \"Sin línea asignada\"",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixColumn"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "preliminary" : {
+            "description" : "True while BR-FIN-004 and BR-REP-023 are Draft",
+            "type" : "boolean"
+          },
+          "to" : {
+            "description" : "The range's end, cut at today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/MatrixFigures",
+            "description" : "The company's figures: UC-FIN-004's sections for the range"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "columns", "from", "preliminary", "to", "total", "year" ],
+        "type" : "object"
+      },
+      "BusinessLineRef" : {
+        "description" : "A business line (`business_line`)",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ByLineRow" : {
+        "description" : "One line of the table by business line (BR-REP-023's rows 4, 8, 10, 11 and 12)",
+        "properties" : {
+          "costOfSales" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "line" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BusinessLineRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "netSales" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingExpenses" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingMarginBp" : {
+            "description" : "Basis points, null when net sales are 0 or below",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "operatingResult" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "costOfSales", "netSales", "operatingExpenses", "operatingResult" ],
+        "type" : "object"
+      },
+      "ByLineTable" : {
+        "description" : "The table by business line of the boards: UC-REP-018's matrix cut to five columns, with the company's total",
+        "properties" : {
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ByLineRow"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/ByLineRow"
+          }
+        },
+        "required" : [ "rows", "total" ],
         "type" : "object"
       },
       "CancelQuoteRequest" : {
@@ -9366,6 +9534,87 @@
         "required" : [ "code", "id", "index" ],
         "type" : "object"
       },
+      "ManagementResponse" : {
+        "description" : "UC-REP-009: \"Gerencia\" over a board's range; a part the session may not read is null (BR-REP-008)",
+        "properties" : {
+          "byLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ByLineTable"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "cashAndBanks" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashAndBanksTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "liquidity" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LiquidityTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "payables" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BalanceTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "position" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PositionTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "preliminary" : {
+            "description" : "True while BR-FIN-004 and BR-REP-006 are Draft",
+            "type" : "boolean"
+          },
+          "receivables" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BalanceTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "results" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BoardResults"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "to" : {
+            "description" : "The range's end, cut at today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "todayOnly" : {
+            "description" : "True when the range ends before today and the payables, which the session reads at today, are null at its end",
+            "type" : "boolean"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "from", "preliminary", "to", "todayOnly", "year" ],
+        "type" : "object"
+      },
       "MatchItemRef" : {
         "description" : "A book item of a match",
         "properties" : {
@@ -9435,6 +9684,125 @@
           }
         },
         "required" : [ "amount", "date", "id", "statementId" ],
+        "type" : "object"
+      },
+      "MatrixAccount" : {
+        "description" : "An account with movement in the range: its BR-REP-023 row and its amount per column, in the row's sign",
+        "properties" : {
+          "amounts" : {
+            "description" : "Cents, one per column in `columns`' order",
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "row" : {
+            "enum" : [ "GOODS_SALES", "SERVICES_SALES", "RETURNS_AND_DISCOUNTS", "OTHER_SALES", "PRODUCT_COST", "SERVICE_COST", "OTHER_COSTS", "OPERATING_EXPENSES" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents, the amounts' sum",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amounts", "code", "name", "row", "total" ],
+        "type" : "object"
+      },
+      "MatrixColumn" : {
+        "description" : "One column of the matrix: a business line, or \"Sin línea asignada\" when `line` is null",
+        "properties" : {
+          "figures" : {
+            "$ref" : "#/components/schemas/MatrixFigures"
+          },
+          "line" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BusinessLineRef"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "figures" ],
+        "type" : "object"
+      },
+      "MatrixFigures" : {
+        "description" : "BR-REP-023's 13 rows of one column, in cents; the margin and the share in basis points, null when empty",
+        "properties" : {
+          "costOfSales" : {
+            "description" : "(8) COST_OF_SALES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "goodsSales" : {
+            "description" : "(1) 41101 less 4110105, credit less debit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "grossProfit" : {
+            "description" : "(9) GROSS_PROFIT",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "netSales" : {
+            "description" : "(4) NET_SALES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingExpenses" : {
+            "description" : "(10) OPERATING_EXPENSES",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingMarginBp" : {
+            "description" : "(12) operating result x 10 000 / net sales, half away from zero; null when net sales are 0 or below",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "operatingResult" : {
+            "description" : "(11) OPERATING_RESULT",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "otherCosts" : {
+            "description" : "(7) family 5 outside 51101 and 51102",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productCost" : {
+            "description" : "(5) 51101, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "returnsAndDiscounts" : {
+            "description" : "(3) 4110105 and 4110205, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "salesShareBp" : {
+            "description" : "(13) the column's net sales x 10 000 / the company's; null when the company's are 0 or below",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "serviceCost" : {
+            "description" : "(6) 51102",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "servicesSales" : {
+            "description" : "(2) 41102 less 4110205",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "costOfSales", "goodsSales", "grossProfit", "netSales", "operatingExpenses", "operatingResult", "otherCosts", "productCost", "returnsAndDiscounts", "serviceCost", "servicesSales" ],
         "type" : "object"
       },
       "MeResponse" : {
@@ -9507,6 +9875,11 @@
             "format" : "date",
             "type" : "string"
           },
+          "grossProfit" : {
+            "description" : "Cents, GROSS_PROFIT (since slice 18b)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "month" : {
             "description" : "YYYY-MM",
             "type" : "string"
@@ -9518,6 +9891,11 @@
           },
           "operatingExpenses" : {
             "description" : "Cents, OPERATING_EXPENSES, debit less credit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingResult" : {
+            "description" : "Cents, OPERATING_RESULT (since slice 18b)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -9537,7 +9915,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "costOfSales", "financial", "from", "month", "netSales", "operatingExpenses", "otherIncome", "result", "to" ],
+        "required" : [ "costOfSales", "financial", "from", "grossProfit", "month", "netSales", "operatingExpenses", "operatingResult", "otherIncome", "result", "to" ],
         "type" : "object"
       },
       "MonthlyResultsResponse" : {
@@ -9593,12 +9971,22 @@
             "format" : "date",
             "type" : "string"
           },
+          "grossProfit" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "netSales" : {
             "description" : "Cents",
             "format" : "int64",
             "type" : "integer"
           },
           "operatingExpenses" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingResult" : {
             "description" : "Cents",
             "format" : "int64",
             "type" : "integer"
@@ -9618,7 +10006,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "costOfSales", "financial", "from", "netSales", "operatingExpenses", "otherIncome", "result", "to" ],
+        "required" : [ "costOfSales", "financial", "from", "grossProfit", "netSales", "operatingExpenses", "operatingResult", "otherIncome", "result", "to" ],
         "type" : "object"
       },
       "MovementAccountRef" : {
@@ -10716,6 +11104,135 @@
         "required" : [ "hasNext", "size" ],
         "type" : "object"
       },
+      "PanelControl" : {
+        "description" : "UC-REP-008 \"Control operativo\" (BR-REP-012): each count null, never 0, without its own code",
+        "properties" : {
+          "criticalEvents" : {
+            "description" : "Audit events CRITICAL on a Guatemala day of the range (audit.read)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "entries" : {
+            "description" : "Journal entries dated in the range, any type and status (journal.read)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "invoices" : {
+            "description" : "Sales EMITIDA dated in the range (sale.read)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "stockAlerts" : {
+            "description" : "At today: products low on their total across branches, with a stock record (stock.read)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "PanelMonth" : {
+        "description" : "One month of \"Evolución de la operación\": UC-REP-007's month, in cents",
+        "properties" : {
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "grossProfit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "description" : "YYYY-MM",
+            "type" : "string"
+          },
+          "netSales" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "operatingResult" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "description" : "The month's last day, or the range's end",
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "grossProfit", "month", "netSales", "operatingResult", "to" ],
+        "type" : "object"
+      },
+      "PanelResponse" : {
+        "description" : "UC-REP-008: \"Panel de control\" over a board's range; a part the session may not read is null (BR-REP-008)",
+        "properties" : {
+          "byLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ByLineTable"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "cashAndBanks" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashAndBanksTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "control" : {
+            "$ref" : "#/components/schemas/PanelControl"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "inventory" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InventoryTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "months" : {
+            "description" : "January to the range's end, or the month chosen",
+            "items" : {
+              "$ref" : "#/components/schemas/PanelMonth"
+            },
+            "type" : "array"
+          },
+          "netSales" : {
+            "description" : "Cents, NET_SALES over the range",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "preliminary" : {
+            "description" : "True while BR-FIN-004 and BR-REP-006 are Draft",
+            "type" : "boolean"
+          },
+          "receivables" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BalanceTile"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "to" : {
+            "description" : "The range's end, cut at today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "control", "from", "months", "netSales", "preliminary", "to", "year" ],
+        "type" : "object"
+      },
       "PasswordChangeRequest" : {
         "properties" : {
           "currentPassword" : {
@@ -11374,6 +11891,28 @@
           }
         },
         "required" : [ "steps" ],
+        "type" : "object"
+      },
+      "PositionTile" : {
+        "description" : "UC-REP-009 \"Situación financiera al corte\": UC-FIN-005's totals at the range's end",
+        "properties" : {
+          "assets" : {
+            "description" : "Cents, total assets",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "equity" : {
+            "description" : "Cents, the equity groups plus the year's and the earlier years' results",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "liabilities" : {
+            "description" : "Cents, current and non-current liabilities",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "assets", "equity", "liabilities" ],
         "type" : "object"
       },
       "PostEntryLineRequest" : {
@@ -14408,6 +14947,11 @@
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
+          "netSales" : {
+            "description" : "Cents: NET_SALES, family 41 less the discounts, credit less debit (since slice 18b)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "result" : {
             "description" : "Cents: income - cost - expenses + financial",
             "format" : "int64",
@@ -14421,7 +14965,7 @@
             } ]
           }
         },
-        "required" : [ "cost", "expenses", "financial", "income", "result" ],
+        "required" : [ "cost", "expenses", "financial", "income", "netSales", "result" ],
         "type" : "object"
       },
       "ResultByDimensionTotals" : {
@@ -14443,12 +14987,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "netSales" : {
+            "description" : "Cents: UC-FIN-004's NET_SALES for the range",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "result" : {
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "cost", "expenses", "financial", "income", "result" ],
+        "required" : [ "cost", "expenses", "financial", "income", "netSales", "result" ],
         "type" : "object"
       },
       "ResultsByDimensionResponse" : {
@@ -27476,6 +28025,47 @@
         "tags" : [ "REP" ]
       }
     },
+    "/api/v1/reports/business-line-matrix" : {
+      "get" : {
+        "operationId" : "getBusinessLineMatrix",
+        "parameters" : [ {
+          "description" : "A fiscal year from 2026 to the current one; default the current year",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12, a month starting on or before today; default the whole year",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "true adds the accounts with movement; default false",
+          "in" : "query",
+          "name" : "accounts",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BusinessLineMatrixResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-018: Business-line matrix (\"Rentabilidad por línea de negocio\")",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/reports/controls" : {
       "get" : {
         "operationId" : "getControls",
@@ -27833,6 +28423,40 @@
         "tags" : [ "FIN" ]
       }
     },
+    "/api/v1/reports/management" : {
+      "get" : {
+        "operationId" : "getManagement",
+        "parameters" : [ {
+          "description" : "A fiscal year from 2026 to the current one; default the current year",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12, a month starting on or before today; default the whole year",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ManagementResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-009: Gerencia",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/reports/monthly-results" : {
       "get" : {
         "operationId" : "getMonthlyResults",
@@ -27858,6 +28482,40 @@
           }
         },
         "summary" : "UC-REP-007: Results month by month (\"Resultados mensuales\")",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/reports/panel" : {
+      "get" : {
+        "operationId" : "getPanel",
+        "parameters" : [ {
+          "description" : "A fiscal year from 2026 to the current one; default the current year",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12, a month starting on or before today; default the whole year",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PanelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-008: Panel de control",
         "tags" : [ "REP" ]
       }
     },

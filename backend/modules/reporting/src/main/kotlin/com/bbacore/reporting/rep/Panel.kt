@@ -83,7 +83,8 @@ internal class PanelService(
         // year's months are read only for the whole year (about 50 ms saved at volume, slice 18b's plan).
         val months =
             if (range.month == null) {
-                monthly.monthlyResults(range.to, today).months.map {
+                // The Panel shows no budget: its months are read without one (BR-REP-021 is the board's and UC-REP-007's).
+                monthly.monthlyResults(range.to, today, withBudget = false).months.map {
                     PanelMonth(it.month, it.from, it.to, it.netSales, it.grossProfit, it.operatingResult)
                 }
             } else {
