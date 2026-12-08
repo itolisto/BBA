@@ -1,0 +1,106 @@
+# ADR-0024: The look and the shell of the prototype V231
+
+- **Status:** Proposed (the decisions are the user's, round 1 of the V231 parity, 2026-12-08; the points marked "Claude's" under "Decision" wait for the user's review)
+- **Date:** 2026-12-08
+- **Deciders:** Mauricio Flores
+- **Amends:** ADR-0020 (visual parity with V136): its landing ("the home page gets V136's blue hero"), its "Orange is not part of the palette", its typeface sentence (Open Sans 800 joins Arial for two places), its topbar, and its "routed pages" (the boards get a full-screen parent route). ADR-0008's charts amendment: `chart-negative` becomes a red, not an orange. Everything else in both stands (Look A, Arial 15 px, the dark theme, the permission-filtered menu, Material Symbols, our own SVG charts).
+- **Number:** 0023 is taken on `track/ledger-13a` (two open months); renumber at the merge if another track takes 0024 first.
+
+## Context
+
+On 2026-12-08 V231 (`docs/prototype3/ASTRA_V231.html`) replaced V136 as the frozen reference. Rendering it in Chromium (1280×800, the same method as ADR-0020; values, shots and scripts in `~/.claude/plans/v231-parity/render/MEASUREMENTS.md`) shows four looks where V136 had three:
+
+- **S, the splash**, the new landing after sign-in: a dark teal radial gradient with a dotted grid, the wordmark "Blue Business" in an embedded Open Sans ExtraBold, a 3-D image (the client's artwork, embedded as WebP), "BBA CORE" and "Plataforma de gestión empresarial". No figure, no link. The rail stays beside it.
+- **A, the shell**, unchanged from ADR-0020, except the rail's group titles (Open Sans ExtraBold 15 px) and its footer (navy `#103759`, white text, an outlined "Cerrar sesión").
+- **W, the navy workspace**, on the screens V231 restyled: the five boards (`#ex214`), Cuentas por cobrar, the suppliers (`#bp137`), the third parties and the stock adjustments. A flat navy header (the boards add a 3 px orange rule), a white tab bar with a navy active tab, an **orange** main action with dark text, corners of 6 to 8 px, **no shadows**, cards and dialogs with a navy title band. These screens open full screen, without the rail.
+- **B, the fullscreen apps** (Tesorería, Compras, Precios), as in V136; still not copied (ADR-0020).
+
+V231 has no dark mode and no topbar. Its boards draw no chart. The user's answers of round 1 (2026-12-08, `~/.claude/plans/v231-parity/answers-2026-12-08.md`; analysis per point in `rounds/round-1-look-shell.md`) are the decision below.
+
+## Options considered
+
+The round offered two or three options per point (the round file keeps them with their costs). In short:
+
+1. **1a, the landing.** The splash with "Por atender" as its own page (a), on the splash (b), or inside "Inicio ejecutivo" (c). Cost of (b): the splash is no longer V231's; of (c): a cashier never opens a board, so loses the list.
+2. **1b, the typeface.** Open Sans 800 for the rail titles and the splash only (a), also the body in the system stack (b), Open Sans everywhere (c). Cost of (b): the same screen differs per OS and reverses the Arial choice of 2026-12-07; of (c): it is not V231 either and loads two or three more files.
+3. **1c, the footer.** Navy with our content (a) or V231's content only, the rest moved to a page (b).
+4. **1d, full screen.** Only the boards (a), also CxC and Ajustes (b), every V231 workspace (c). Cost of (b)/(c): each module needs its own sub-navigation now.
+5. **1e, orange.** A scoped accent for the boards only, the rule only, none; revised by the user to "the main action on every navy-workspace screen".
+6. **1f, dark.** Keep it and drop the topbar (a), keep both (b), drop dark (c).
+7. **1h, pricing in the menu.** Permissions chosen to match V231's audience (a), profile names (b, breaks BR-APR-005), as is (c).
+8. **1i, components.** Two styles as V231 (a), or Look A everywhere.
+
+## Decision
+
+The user's choices of 2026-12-08: **1a a, 1b a, 1c b with a "Mi cuenta" page, 1d a, 1e a (revised) with losses in red on every chart, 1f a, 1g c (built last, after the rail's other tracks merge), 1h a, 1i a.**
+
+**The shell**
+
+- **Landing (1a).** After sign-in the app opens the splash at `/`: figure-free, dark in both themes, beside the rail (groups closed). Its texts are V231's: "Blue Business" (shown uppercase), the image, "BBA CORE", "Plataforma de gestión empresarial". The image is decorative (`alt=""`). "Menú principal" on a board and the rail's brand card return to it.
+  - **"Por atender"** (UC-REP-004) becomes a page of its own, `/por-atender`, the first rail entry for every signed-in user, with no permission (it was the card of "Inicio").
+  - **"Inicio ejecutivo"** is a board at `/tableros/inicio-ejecutivo` holding what "Inicio" showed (UC-REP-003's tiles, the monthly card, "Ver también"); its full content is round 7's (slice T-DASH). Its audience stays UC-REP-003's: every signed-in user who holds at least one permission, each tile by its own code (BR-REP-008), so a seller keeps the receivables tile (Claude's reading of "move": nothing narrowed).
+  - **Where "Inicio"'s other parts go** (Claude's): the warning for a profile with no permission goes to "Por atender" (UC-REP-003 A1 moves with it); the card "Su sesión" (company, user, email, profile) goes to "Mi cuenta".
+  - **The image is the client's artwork**, extracted from V231 (L29284) to `web/projects/web/assets/splash-core.webp` unchanged. **To ask the client:** their permission to ship it in the product, and the source file (a sharper export than the prototype's 830×510 WebP).
+- **The rail's footer (1c).** Navy, with V231's content only: the user's name, the profile and "Cerrar sesión". A new page **"Mi cuenta"** (`/mi-cuenta`, last entry of Configuración, for every signed-in user with no permission, cashiers included) holds "Cambiar contraseña" (BR-AUTH-006: only the person), the light/dark switch, the version and "Su sesión".
+- **No topbar (1f).** The topbar goes. Below `md` a bar with only the menu button (and the product's name) stays, since the rail is then an overlay. The dark theme stays; its switch is on "Mi cuenta". The splash is dark in both themes; the boards follow the chosen theme.
+- **Full screen (1d).** Only the boards: a second parent route `tableros` beside the shell's, with no rail and no topbar, guarded by the session like the shell. Its frame (`BoardLayout`, in the shell) is V231's `#ex214` header: the eyebrow "BBA CORE · {empresa}" (tenant-neutral: the signed-in company, ADR-0020), the board's title, "Imprimir / PDF" and "Menú principal" (orange, back to the splash), the orange 3 px rule, and a tab bar of the boards the user may open. The boards built: "Inicio ejecutivo" and "Junta directiva" (UC-REP-005, moved from `/reportes/junta-directiva`, which redirects). Every other page keeps the rail; every full-screen page stays a route (deep links, back, guards, focus).
+- **The menu (1g)**, V231's 15 groups, is the last stage of this track, written after `track/assets-19a-2`, `track/inventory-12f` and `track/ledger-13a` merge (they edit the rail). Until then only `ALWAYS` and the Dashboards line of `rail.ts` change.
+- **Pricing in the menu (1h).** The pricing group's entries need `stock_cost.read` besides their own code (`alsoRequires`); "Modificar precios" needs `sale_price.update`. The menu only: the server's checks are unchanged. V231's "Modificar precios" is a batch price change (N-3, not built), so today it has no entry of ours to gate; the gate is written into the entry when it is built.
+
+**Typography (1b)**
+
+- `font-family.display`: **Open Sans 800**, self-hosted, one Latin-subset woff2 (`@fontsource/open-sans` 5.3.1, `open-sans-latin-800-normal.woff2`, 18,600 bytes, SHA-256 `fef878a0…8b4913`), only for the rail's group titles and the splash's signature. Its licence ships beside it (`web/projects/ui/fonts/OFL-open-sans.txt`, SIL OFL 1.1, the licence of that release; V231's embedded copy cites Apache 2.0, an older release, and is not what we ship). No npm dependency: the file is committed, as the icon font is.
+- The body stays **Arial 15 px**. The rail title is a fixed 15 px token (`font-size.rail-title`, V231's value at 1280; not V231's fluid clamp); the splash's signature and title have tokens of their own (`splash-signature` 34 px, `splash-title` 78 px, V231's values at 1280), stepping down below `sm`. "BBA CORE" on the splash is Arial bold (V231 renders system-ui 730): the body face, per 1b.
+
+**Colour (1e, 1i) and the navy workspace**
+
+- **Orange `#F2A249` is the main action on every navy-workspace screen**, always with dark text `#173349` (6.25:1; white on it is 2.09:1 and is never used). Outside the navy workspace the primary stays blue (ADR-0020). Orange is never a status and never a chart colour.
+- **Charts (ADR-0008's amendment, amended):** `chart-negative` becomes a red that is not the orange and not `danger` or `credit`: light `#B8433B`, dark `#E5675F`, on every chart (validated in stage 2 with the `dataviz` validator and `contrast-check.py`). The rule "red is not a pole, since it means danger" is replaced by "a loss is red; a status always carries its word, so the bar's red never stands alone".
+- **Two component styles (1i).** Look A everywhere, and the **navy workspace** on the screens V231 restyled: the boards' frame, the suppliers' list and page and their dialogs now; Cuentas por cobrar, third parties and stock adjustments when they are built. It is one class, `navy-workspace` (on a page's root, or a dialog's pane through `dialogSize(size, { look: 'navy' })`), that re-maps tokens and switches components to their navy variant (`:host-context(.navy-workspace)`): the page header a flat navy bar with white text, cards and KPI tiles flat with radius 8 and no shadow and a navy title band, buttons with radius 6 and the orange primary, tabs with a navy filled active tab, the table head `#174560` in sentence case, dialogs with radius 8, a navy title band and a white footer with a hairline. Inside a navy dialog the confirm stays **navy** (V231's "Guardar solicitud"); the orange is the page's main action.
+- **The navy workspace's suppliers stay routed with the rail** (1d took only the boards full screen; V231 opens `#bp137` full screen). Departure, until round 2's module rework.
+
+**New tokens** (light / dark; every colour has a contrast pair in `tokens.json`, checked by `contrast-check.py`):
+
+| Token | Light | Dark | Measured on (V231) | Pair, ratio (light) |
+|---|---|---|---|---|
+| `nav-footer-bg` | `#103759` | `#103759` | `.rail-pie` | `nav-footer-text` 12.26 |
+| `nav-footer-text` | `#FFFFFF` | `#FFFFFF` | `#railUsr`, `#railRol` | |
+| `nav-footer-border` | `#47647A` | `#47647A` | `.rail-pie` border-top | decorative |
+| `nav-footer-control` | `#8CA6B7` | `#8CA6B7` | `.rail-pie button` border | on `nav-footer-bg` 4.82 (3:1) |
+| `nav-footer-hover` | `#19496E` | `#19496E` | the button's hover (CSS, not rendered) | `nav-footer-text` |
+| `ws-header-bg` | `#103759` | `#103759` | `#bp137` header (the boards' `#103754` is one step away) | `on-ws-header` 12.26 |
+| `on-ws-header` | `#FFFFFF` | `#FFFFFF` | | |
+| `ws-header-control` | `#92AFC1` | `#92AFC1` | `.ex-actions button` border | on `ws-header-bg` 5.33 (3:1) |
+| `ws-action` | `#F2A249` | `#F2A249` | "Menú principal", the 3 px rule | `on-ws-action` 6.25 |
+| `on-ws-action` | `#173349` | `#173349` | | |
+| `ws-page-bg` | `#F1F5F7` | `#0A1628` | `#ex214` root | `text-primary`, `text-secondary` |
+| `ws-border` | `#C5D3DC` | `#2A3D5C` | `.ex-metric`, `.ex-section` | decorative |
+| `ws-table-head-bg` | `#174560` | `#12335C` | `.ex-section thead th` | `table-head-text` 10.2 |
+| `splash-bg-1` … `splash-bg-4` | `#1D4A60`, `#14394F`, `#102D42`, `#0D2539` | same | `#bba-portada` radial stops | `splash-text` ≥ 9 |
+| `splash-text` | `#F6FAFB` | same | `#titulo-portada` | |
+| `splash-text-muted` | `#C2D5DD` | same | `.descriptor` | on `splash-bg-1` 6.3 |
+| `splash-accent` | `#E9B073` | same | `.firma::before`, `.borde::before` (`#DBA970`, merged) | decorative |
+| `splash-dots` | `#ADD0D8` | same | the dotted grid (drawn at 19 %) | decorative |
+| `chart-negative` (changed) | `#B8433B` | `#E5675F` | ours (V231 has no chart) | on `bg-surface` 5.38 / 5.06 |
+
+Scale tokens: `font-family.display` (Open Sans, falling back to Arial), `font-size.rail-title` 15 px, `font-size.splash-signature` 34 px, `font-size.splash-title` 78 px, `font-weight.extrabold` 800, `letter-spacing.display` -0.022em and `letter-spacing.splash` -0.045em, `radius.ws` 6 px (navy buttons and controls; cards and dialogs use `radius.lg` 8 px), `shadow.ws-dialog` `0 15px 40px rgb(0 0 0 / 0.2)`.
+
+**Deviations from V231 (Claude's, for the user's review):**
+
+1. One navy, `#103759`, for every navy-workspace header and band; V231 mixes `#103754`, `#123754` and `#103759`.
+2. The orange is one value, `#F2A249`; V231 has five (`#F2A249`, `#EFA34B`, `#F2A143`, `#F49A38`, `#F49B3B`).
+3. An orange button's container is 2.09:1 on white. It is not a control boundary that must reach 3:1: its label, 6.25:1 on the orange, identifies it (WCAG 1.4.11 asks the boundary only where it is what identifies the control). Inputs keep `border-control` (ADR-0020's deviation 2); V231's input borders (`#CFDCE9`, 1.39:1) are not taken.
+4. The KPI tile's left navy rule (V231's `.ex-metric`) is a frame, the same on every tile, never a state: the rule "never a left colour edge" (foundations) gets this one exception inside the navy workspace.
+5. The focus ring stays `focus-ring` (V231's orange ring `#BC6316` would be a second ring colour).
+6. The splash's title is Arial bold, not system-ui 730 (1b keeps one body face).
+
+## Consequences
+
+- `tokens.json` (0.3.0), `foundations.md` (roles, inventory, chart colours, the left-edge exception, typography), `components.md` (navy variants of page header, card, KPI tile, button, tabs, table, dialog; the board frame; the splash), `patterns.md` (the landing, the boards, "Mi cuenta"), `dialogs.md`, `prototype-audit.md` and `SKILL.md` are updated in the stages of `track/ui-v231`; `_tokens.scss` is regenerated. The Design System artifact is republished when the track merges.
+- `web/CLAUDE.md`: its "Decided" line ("Typeface Arial (a system font, nothing self-hosted)") and its paragraph on the shell's root route change in the same track.
+- `backend/usecase/UseCase-REP.md`: UC-REP-003 (no longer the landing; "Inicio ejecutivo", a board) and UC-REP-004 (a page of its own), the parity row "The landing after sign-in" and "Web of slice 11a-2". No endpoint changes: both stay `@AuthenticatedOnly`. No business rule changes (BR-REP-008 and BR-REP-009 hold as written).
+- ADR-0020 gets a note pointing here; ADR-0008 a note on its charts amendment.
+- e2e: the landing (TC-AUTH-001-01, TC-REP-003-01, -12, TC-REP-004-01, -11), the password change (TC-AUTH-013-01) and the board's URL (TC-REP-005) change with the screens.
+- **Stale, left for the merge:** the root `CLAUDE.md` "Phase" paragraph says "the home page "Inicio" with the company's key figures"; other tracks edit that paragraph, so it is corrected when this track merges. `docs/architecture/arquitectura-tecnica.md` names neither the palette, the typeface nor the landing (checked 2026-12-08: "Inicio", "tipografía", "Arial"): not stale. The demo manual (`docs/demo/manual-demo.md`) starts from "Inicio": refreshed with the demo's next pass.
+- **To ask the client:** the splash image (permission and source file).
+- Harder: two component styles to keep in step. A new screen in a module V231 restyled takes the navy workspace; every other screen Look A.
