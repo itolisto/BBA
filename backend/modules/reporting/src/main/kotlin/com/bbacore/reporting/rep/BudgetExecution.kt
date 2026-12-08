@@ -226,7 +226,7 @@ private data class Amounts(
 }
 
 /**
- * UC-REP-016 (BR-REP-020). The actual is each month's stored balances (`FinData.balances` over the month, UC-FIN-004's read), each
+ * UC-REP-016 (BR-REP-020). The actual is each month's stored balances (`FinData.monthsOfYear`, one read of the range's months), each
  * posting account of families 4 to 6 put in its section and direction by [IncomeSection], the classifier of `StatementService.income`;
  * the budget lines go through the same classifier, so the section totals and the result are the income statement's. One snapshot.
  */

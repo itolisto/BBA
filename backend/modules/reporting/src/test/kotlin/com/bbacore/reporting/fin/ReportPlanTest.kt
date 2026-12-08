@@ -553,8 +553,9 @@ class ReportPlanTest : AbstractApiTest() {
     /**
      * UseCase-REP.md, "Slice 18d: what the budget against the actual reads": on 11a-1's busy tenant ([RepVolume], 720 000 lines) with
      * a 2026 budget in force and its original, each a line on every posting account of families 4 to 6 (written through the guards'
-     * valid path, `BudgetSeed`): UC-REP-016 over January to December (one read of the year's twelve months' stored balances since the W1 fix, the most it reads),
-     * UC-REP-007 with the budget at a mid-December date and at December 31, and the board with its tile. The services timed whole,
+     * valid path, `BudgetSeed`): UC-REP-016 over January to December (one read of the year's twelve months' stored balances since
+     * the W1 fix, the most it reads), UC-REP-007 with the budget at a mid-December date and at December 31, and the board with its
+     * tile. The services timed whole,
      * warm, [RUNS] runs; the budget of 60 ms asserted on the median, the board recorded only (as in the dashboards' test). The three
      * new statements are planned. Written to
      * `build/budget-execution-plans.txt`.
