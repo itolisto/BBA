@@ -58,7 +58,7 @@ internal data class EntrySummaryResponse(
     val number: String,
     @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,
@@ -114,7 +114,7 @@ internal data class EntryResponse(
     val number: String,
     @field:Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP"])
     val type: String,
-    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS"])
+    @field:Schema(allowableValues = ["MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY"])
     val origin: String,
     val date: LocalDate,
     val periodId: UUID,

@@ -4622,7 +4622,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY" ],
             "type" : "string"
           },
           "partner" : {
@@ -4717,7 +4717,7 @@
             "type" : "string"
           },
           "origin" : {
-            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS" ],
+            "enum" : [ "MANUAL", "REVERSAL", "TREASURY", "PURCHASING", "SALES", "ASSETS", "INVENTORY" ],
             "type" : "string"
           },
           "partner" : {
