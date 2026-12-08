@@ -29,6 +29,8 @@ const SIZE = 200;
  */
 @Component({
   selector: 'bba-approvals-page',
+  // V231's navy workspace, tabs included (ADR-0024 stage 5c, the user's decision of 2026-12-08), as the suppliers' list and page.
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,

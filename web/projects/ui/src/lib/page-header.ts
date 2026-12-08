@@ -90,7 +90,7 @@ import { PageFrame } from '@bba/core';
       --mat-button-text-state-layer-color: inherit;
     }
     // A framed header with nothing left to show ("Inicio ejecutivo": a title only) takes no room.
-    :host(.framed):not(:has(.heading > *, .actions > *)) {
+    :host(.framed):not(:has(.heading > *, .actions > :not(:empty))) {
       display: none;
     }
   `

@@ -73,7 +73,7 @@ ADR-0024 (1i), built 2026-12-08: the catalogue's components have a second look i
 | `bba-table` (head) | at the body's size, bold, in sentence case (V231's `.ex-section thead th`), on `ws-table-head-bg` |
 | `ConfirmDialogService` | asked on a navy screen (a `.navy-workspace` or `.navy-dialog` in the page), the confirmation opens as a navy dialog; a `warn` confirm stays `danger` |
 
-Not varied: a select's open panel and the date picker's calendar, toasts (`foundations.md`). Stage 5b (2026-12-08) took V231's measured values for the tabs, pills, fields, table head and confirmations. First users: the supplier list and page with their dialogs (`partners`), and the boards' frame (`patterns.md`, "Dashboards").
+Not varied: a select's open panel and the date picker's calendar, toasts (`foundations.md`). Stage 5b (2026-12-08) took V231's measured values for the tabs, pills, fields, table head and confirmations. Not varied, the user's accepted deviations (2026-12-08, stage 5c): the pill's 12 px text and padding, the table head's 15 px, radius 6 on tabs and the boards' fields, the floating label, `border-control`. First users: the supplier list and page with their dialogs, and since stage 5c the supplier approvals page with its tabs (`partners`), and the boards' frame (`patterns.md`, "Dashboards").
 
 ## Sizes
 

@@ -273,7 +273,7 @@ The five dashboards below come from the prototype-scout inventory of 2026-11-30 
 | `metricClass` L5575, applied at L5598-5607 (good, warning, bad) | UC-REP-003 `level` | same three levels as codes `GOOD`, `WARNING`, `BAD`, decided by the server (BR-REP-007) |
 | "Lectura financiera rápida" (L5611-5618) with links to the income statement and the balance sheet | UC-REP-003 | same links ("Ver estado de resultados", "Ver balance general"), shown with `report.read`; deliberate: its seven figures are the "Resultado del año" tiles, and the totals of assets, liabilities and equity are the balance sheet's, a link away |
 | "Interpretación" column of "Indicadores gerenciales clave" (L5603-5609), the "x" after a ratio ("1.20x"), the subtitle, the top tiles' captions "{n} documentos emitidos" and "{n} alertas operativas activas", and the table's CxC and CxP rows | UC-REP-003, UC-REP-004 | deliberate: no interpretation text; a ratio reads "1.20"; the stock alerts are "Productos bajo el mínimo" in "Por atender"; CxC and CxP are the "Saldos" tiles, with no tone |
-| "Imprimir / PDF" | none | deliberate: the home page is a working page and does not print; the board prints (UC-REP-005) |
+| "Imprimir / PDF" | UC-REP-003 A4 | same since 2026-12-08 (the user's decision, ADR-0024 stage 5c): "Inicio ejecutivo" prints through the boards' frame, with the legal name and NIT heading the paper; until then deliberate: the home page did not print |
 
 **Junta Directiva**: `bbafBoard` L4053-4077, stats `bbafStats` L4042-4051, wrappers L4494-4495 and L4804.
 
@@ -342,7 +342,7 @@ Designed 2026-12-01 (the user's approval of 2026-12-01). Built 2026-12-01: the c
 - Money is integer cents from the API, formatted with `formatMoney` (es-GT, GTQ) in the ticks, the labels, the tooltip and the table; the ticks are round amounts in cents chosen by the component, compact ("Q 1.2 M") only on the axis. Floating point is used only for pixel geometry. A negative value is written with its sign ("-Q 1,234.00"); the axis spans below zero when a value is negative, with the zero line drawn; the sign is never only a colour.
 - Colours are the chart tokens (`foundations.md`, "Chart colours"): gold, the status colours and debit/credit are never a series. One axis per chart (no second y-scale).
 - The card owns its states: a skeleton while it loads (`bba-spinner` until `bba-skeleton` is built), its own `bba-error-state` with retry, and its empty state when every value is 0; a failure never holds up the rest of the page. A refetch keeps the previous drawing until the answer comes (as built, only where the card or the page keeps its answer: above).
-- Prints with its page, on the light theme, where the page prints (the board, the result by dimension, the two agings); "Ver tabla" and the tooltip are not printed. "Inicio" ("Inicio ejecutivo" since ADR-0024) does not print. As built, a chart whose table view is on prints that table in place of the drawing (the same figures; accepted in the fix round of slice 11b, parity L4).
+- Prints with its page, on the light theme, where the page prints (the board, the result by dimension, the two agings); "Ver tabla" and the tooltip are not printed. "Inicio" did not print; "Inicio ejecutivo" prints since 2026-12-08 (the user's decision, UC-REP-003 A4), its card with it. As built, a chart whose table view is on prints that table in place of the drawing (the same figures; accepted in the fix round of slice 11b, parity L4).
 
 **Each page:**
 
@@ -650,6 +650,8 @@ The api tests live in `reporting`. They post entries through the ledger's API wi
 
 **Revision 2026-12-08 (ADR-0024, the user's answer 1a to the V231 round 1):** until then this page was "Inicio", the landing after sign-in for every user (user, 2026-11-30), with the welcome, the card "Por atender" and "Su sesión". The landing is now V231's splash, which shows no figure; the figures moved here unchanged and the endpoint did not change. "Por atender" became its own page, the first entry of the menu for everyone, with the warning for a profile with no permission; "Su sesión" moved to "Mi cuenta". The welcome was dropped.
 
+**Revision 2026-12-08 (ADR-0024 stage 5c, the user's decision):** "Inicio ejecutivo" prints, as V231's board does (A4). Until then the home page was a working page that did not print.
+
 **The tiles.** All of them are at a date `asOf`, today in `America/Guatemala` by default, and belong to its fiscal year Y. A *balance at `asOf`* means: the stored balances (C-001) of the periods before `asOf`'s month, plus the journal lines of `asOf`'s month dated on or before `asOf`, posted and voided alike (BR-FIN-001). The "Entities" section says how each is read.
 
 | Tile (`field`) | Shown to | Computed as | From | Date |
@@ -724,6 +726,13 @@ The ledger's tiles and the subledgers' may differ: the inventory tile is the sto
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | `asOf`'s year has no periods (a company that has not opened it), so nothing is posted in it. `results` are 0 and both margins `null`; `liquidity` and `cashAndBanks` carry the balances of earlier years, as the balance sheet does (UC-FIN-005) and as a year not opened answers in UC-FIN-001 (A1), so they are 0, with both ratios `null`, only for a company with no earlier year (clarified at build, 2026-11-30, Claude's choice: "the ledger's tiles are 0" held for a company with no earlier year only). The subledgers' tiles answer as usual |
+
+**A4: Print** (at Step 5; the user's decision of 2026-12-08, ADR-0024 stage 5c)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Imprimir / PDF" in the boards' frame (once the figures are in) |
+| 2 | Web | Reads the company's legal name and NIT (UC-ORG-001; the name in the system while the profile cannot be read) and prints the print layout: the heading (the company, its NIT, "Inicio ejecutivo", "Cifras al {fecha}", "PRELIMINAR" while the answer is preliminary) and the tiles and cards on screen; the date picker, the links and "Ver también" are not on paper. No request beyond the read and the company's profile |
 
 **A3: An earlier date** (at Step 5)
 

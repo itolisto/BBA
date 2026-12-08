@@ -143,10 +143,8 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(action).toHaveCSS('border-top-left-radius', '6px');
     await expect(action).toHaveCSS('background-image', 'none');
     await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
-    // Stage 5b, V231's measured values: fields with radius 11 (36 px high, asserted in the dialog: the search is compact), the
-    // status pills square (radius 4).
+    // Stage 5b, V231's measured values: fields with radius 11 (36 px high, asserted in the dialog: the search is compact).
     await expect(page.locator('.mdc-notched-outline__leading').first()).toHaveCSS('border-top-left-radius', '11px');
-    await expect(page.locator('bba-status-tag').first()).toHaveCSS('border-top-left-radius', '4px');
     await page.getByTestId('new-supplier').click();
     const dialog = page.locator('mat-dialog-container');
     // Its dialog wears the navy title band, and its confirm is the workspace's accent, the navy, not orange.
@@ -165,6 +163,8 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await expect(page.getByText('Se envió el proveedor a revisión.')).toBeVisible();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
     await expect(page.getByTestId('supplier-status')).toHaveText('Pendiente de revisión');
+    // The status pills are square on the navy screens (stage 5b, V231's .bp137-chip, radius 4).
+    await expect(page.getByTestId('supplier-status')).toHaveCSS('border-top-left-radius', '4px');
     await expect(page.getByTestId('history').locator('[data-kind="SUBMIT"]')).toContainText('Compras Otra');
   });
 
@@ -193,6 +193,9 @@ test.describe('UC-SUP-003..009 Request, change and approve suppliers', () => {
     await signIn(page, USERS.reviewer2);
     await openMenuEntry(page, 'supplier-approvals');
     await expect(page.getByTestId('tab-review')).toHaveClass(/mdc-tab--active/);
+    // The approvals page is navy too (stage 5c): V231's tabs, the chosen one filled navy, the other outlined on white.
+    await expect(page.getByTestId('tab-review')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
+    await expect(page.getByTestId('tab-approval')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.getByTestId('tray').locator(`tr[data-code="${supplier.code}"]`).getByTestId('supplier-link').click();
     await page.getByTestId('validate').click();
     await page.locator('mat-dialog-container').getByRole('button', { name: 'Validar' }).click();

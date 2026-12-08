@@ -8,7 +8,6 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   KpiTileComponent,
-  PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   formatDate,
@@ -20,6 +19,7 @@ import { DashboardsApi } from '../dashboards/dashboards-api';
 import { plural, levelOf, levelTone, marginText, moneyText, ratioText } from '../dashboards/figures';
 import { balanceSheetLink, boardLink, controlCentreLink, incomeStatementLink, payablesLink, receivablesLink } from '../dashboards/links';
 import { MonthlyCardComponent } from '../dashboards/monthly-card';
+import { ReportHeaderComponent } from '../shared/report-header';
 import { FIRST_DATE, asOfOf, dashboardQuery, showTodayOnly } from '../dashboards/params';
 import { isIsoDate } from '../shared/months';
 import { Loader } from '../shared/loader';
@@ -36,12 +36,14 @@ interface Tile {
  * "Inicio ejecutivo" (UC-REP-003), a board since ADR-0024 (1a): what the home page "Inicio" showed until V231's splash became the
  * landing, its full content being round 7's (slice T-DASH). "Por atender" (UC-REP-004) is a page of its own, "Su sesión" is on "Mi
  * cuenta", the warning for a profile with no permission on "Por atender". The date is in the URL (`?fecha=`, today by default). A tile
- * the API did not send is not shown (BR-REP-008); the margins and ratios carry their level.
+ * the API did not send is not shown (BR-REP-008); the margins and ratios carry their level. It prints since 2026-12-08 (the user's
+ * decision, ADR-0024 stage 5c: as V231's board): the frame's "Imprimir / PDF" runs its report header's print, the legal name and NIT
+ * heading the paper; the date, the links and "Ver también" stay off it.
  */
 @Component({
   selector: 'bba-executive-home-page',
   imports: [
-    PageHeaderComponent,
+    ReportHeaderComponent,
     KpiTileComponent,
     StatusTagComponent,
     SpinnerComponent,
@@ -87,6 +89,11 @@ export class ExecutiveHomePage implements OnInit {
   /** `report.read`: the links to "Junta directiva" and "Centro de control" ("Ver también"). */
   protected readonly canReport = computed(() => this.store.permissions().has('report.read'));
   /** The monthly card's date: none at today, as the tiles' (UC-REP-007 step 2). */
+  /** The cut for the printed heading, once the figures are in. */
+  protected readonly printRange = computed(() => {
+    const answer = this.answer();
+    return answer ? (this.translate.instant('reporting.board.asOf', { date: formatDate(answer.asOf) }) as string) : '';
+  });
   protected readonly monthlyAsOf = computed(() => dashboardQuery(this.asOf(), this.today).asOf ?? null);
 
   protected readonly resultTiles = computed<Tile[]>(() => {

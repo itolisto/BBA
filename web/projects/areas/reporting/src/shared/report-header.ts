@@ -26,7 +26,7 @@ export interface CsvRequest {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <bba-page-header class="no-print" [title]="title()" [subtitle]="subtitle()">
-      @if (preliminary()) {
+      @if (preliminary() && preliminaryTag()) {
         <bba-status-tag meta tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
       }
       <div actions class="actions">
@@ -111,6 +111,8 @@ export class ReportHeaderComponent {
   readonly csv = input<CsvRequest | null>(null);
   /** The statements are preliminary until the accountant reviews their composition (BR-FIN-004..006). */
   readonly preliminary = input(false);
+  /** Whether the tag "Preliminar" shows on screen too ("Inicio ejecutivo" tags each section instead); paper always says it. */
+  readonly preliminaryTag = input(true);
   /** False for a report with no CSV (the board and the control centre, UC-REP-005 and UC-REP-006): only "Imprimir" is offered. */
   readonly withCsv = input(true);
   /** Without a CSV, whether there is something to print yet (the answer came back). */

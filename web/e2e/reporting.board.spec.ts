@@ -214,29 +214,41 @@ test.describe('ADR-0024 The boards full screen', () => {
     await expect(page.getByTestId('board-company')).toHaveText(/^BBA CORE · .+/);
     await expect(page.getByTestId('board-tab-executive-home')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('board-home')).toHaveText('Menú principal');
-    // The board's title is the frame's, its only h1 (stage 5b); "Inicio ejecutivo" does not print (UC-REP-003): no "Imprimir / PDF".
+    // The board's title is the frame's, its only h1 (stage 5b). One print path: the frame's "Imprimir / PDF" runs the board's own
+    // print, which reads the company's legal name and NIT for the paper's heading first (stage 5c: "Inicio ejecutivo" prints too, the
+    // user's decision of 2026-12-08, UC-REP-003 A4).
     await expect(page.getByTestId('board-title')).toHaveText('Inicio ejecutivo');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.getByTestId('print')).toHaveCount(0);
-
-    // A tab opens the other board; the back button returns to the first.
-    await page.getByTestId('board-tab-board').click();
-    await expect(page.getByTestId('board-frame').getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
-    // One print path: the frame's "Imprimir / PDF" runs the board's own print, which reads the printed heading first.
-    const print = page.getByTestId('board-frame').getByTestId('print');
-    await expect(page.getByTestId('print')).toHaveCount(1);
-    await expect(print).toHaveText(/Imprimir \/ PDF/);
-    await expect(print).toBeEnabled();
     await page.evaluate(() => {
       (window as unknown as { printed: number }).printed = 0;
       window.print = () => {
         (window as unknown as { printed: number }).printed++;
       };
     });
-    await print.click();
+    const homePrint = page.getByTestId('board-frame').getByTestId('print');
+    await expect(page.getByTestId('print')).toHaveCount(1);
+    await expect(homePrint).toHaveText(/Imprimir \/ PDF/);
+    await expect(homePrint).toBeEnabled();
+    const company = page.waitForResponse((response) => /\/api\/v1\/company$/.test(response.url()) && response.ok());
+    await homePrint.click();
+    await company;
     await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    await expect(page.getByTestId('print-head')).toContainText('Inicio ejecutivo');
+    await expect(page.getByTestId('see-also')).toHaveClass(/no-print/);
+
+    // A tab opens the other board; the back button returns to the first.
+    await page.getByTestId('board-tab-board').click();
+    await expect(page.getByTestId('board-frame').getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
+    // The same path on "Junta directiva".
+    const print = page.getByTestId('board-frame').getByTestId('print');
+    await expect(page.getByTestId('print')).toHaveCount(1);
+    await expect(print).toBeEnabled();
+    const boardCompany = page.waitForResponse((response) => /\/api\/v1\/company$/.test(response.url()) && response.ok());
+    await print.click();
+    await boardCompany;
+    await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(2);
     await expect(page.getByTestId('print-company')).toHaveText(/\S/);
     await page.goBack();
     await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);

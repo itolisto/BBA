@@ -19,7 +19,7 @@ interface BoardTab {
  * header on the workspace navy: the company under "BBA CORE", the board's title (the page's only h1, given by its page header
  * through `PageFrame`), "Imprimir / PDF" and "Menú principal", which goes back to the splash; then the tabs of the boards built so
  * far. "Imprimir / PDF" is the board's own print (its report header hands it over, with its printed heading: one print path,
- * stage 5b, the user's answer of 2026-12-08); a board that does not print ("Inicio ejecutivo", UC-REP-003) shows none. V231's
+ * stage 5b, the user's answer of 2026-12-08; both boards print, "Inicio ejecutivo" since stage 5c, UC-REP-003 A4). V231's
  * other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de negocio") come with round 7 (slice T-DASH): today "Inicio
  * ejecutivo" holds the first two, and the last is a report.
  */
