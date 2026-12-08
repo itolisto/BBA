@@ -104,3 +104,58 @@ export async function decide(page: Page, number: string, action: 'approve' | 're
 export async function rejectIfPending(page: Page, number: string): Promise<void> {
   if ((await transferByNumber(page, number)).status === 'PENDIENTE') await decide(page, number, 'reject');
 }
+
+/** Opening load fields the specs read (UC-INV-020). */
+export interface OpeningJson {
+  id: string;
+  number: string;
+  status: 'CONTABILIZADA' | 'ANULADA';
+  version: number;
+  total: number;
+  entry: { id: string; number: string; reversalNumber: string | null } | null;
+}
+
+/** The counter account the specs name: 311010101 Socios, an equity posting account no system role names. */
+export const OPENING_COUNTER = '311010101';
+
+/**
+ * Records an opening load (UC-INV-021) through the API as [page]'s user: at the branch [branch] (its code), dated today, one line
+ * per product code with its whole units and its value in cents.
+ */
+export async function recordOpening(
+  page: Page,
+  branch: string,
+  lines: readonly { code: string; units: number; cents: number }[]
+): Promise<OpeningJson> {
+  const products = await Promise.all(lines.map((line) => productByCode(page, line.code)));
+  const accounts = (await (await page.request.get('/api/v1/accounts?family=EQUITY&size=200')).json()) as {
+    items: { id: string; code: string }[];
+  };
+  const counter = accounts.items.find((account) => account.code === OPENING_COUNTER);
+  if (!counter) throw new Error(`account ${OPENING_COUNTER} not found`);
+  const answer = await page.request.post('/api/v1/stock-openings', {
+    data: {
+      branchId: await branchId(page, branch),
+      cutDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guatemala' }).format(new Date()),
+      counterAccountId: counter.id,
+      lines: lines.map((line, i) => ({ productId: products[i].id, quantity: line.units * 1000, value: line.cents }))
+    },
+    headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
+  });
+  if (answer.status() !== 201) throw new Error(`recording an opening load answered ${answer.status()}: ${await answer.text()}`);
+  return (await answer.json()) as OpeningJson;
+}
+
+/**
+ * Voids a live opening load (UC-INV-022) through the API as [page]'s user, who must not be its recorder: a spec's load leaves the
+ * stock as it found it (loads are never deleted). Nothing to do when it is already voided.
+ */
+export async function voidOpeningIfLive(page: Page, id: string, reason = 'e2e: restore'): Promise<void> {
+  const current = (await (await page.request.get(`/api/v1/stock-openings/${id}`)).json()) as OpeningJson;
+  if (current.status !== 'CONTABILIZADA') return;
+  const answer = await page.request.post(`/api/v1/stock-openings/${id}/void`, {
+    data: { reason },
+    headers: await headers(page, { 'If-Match': `"${current.version}"` })
+  });
+  if (!answer.ok()) throw new Error(`voiding opening load ${current.number} answered ${answer.status()}: ${await answer.text()}`);
+}

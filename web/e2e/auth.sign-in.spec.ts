@@ -67,6 +67,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'stock',
       'inventory-book',
       'transfers',
+      // 12f (UC-INV-019): "Carga inicial", for stock_cost.read.
+      'opening-loads',
       // 12d (UC-INV-023, UC-INV-026): "Fijación de precios", its three tabs filling V136's rail slots.
       'price-lists',
       'price-margins',

@@ -1,0 +1,284 @@
+<bba-page-header [title]="'inventory.openingForm.title' | translate" [subtitle]="'inventory.openingForm.subtitle' | translate">
+  <div actions>
+    <bba-button variant="text" icon="arrow_back" [label]="'inventory.openingForm.back' | translate" (clicked)="back()" />
+  </div>
+</bba-page-header>
+
+@switch (choices().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'inventory.openingForm.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(choices()).error" (retry)="start()" />
+  }
+  @default {
+    <form class="form-stack" [formGroup]="header" (ngSubmit)="save()" novalidate>
+      <section class="header" [attr.aria-label]="'inventory.openingForm.header' | translate">
+        <div class="form-row">
+          <bba-combobox
+            class="branch"
+            data-testid="opening-branch"
+            [label]="'inventory.openings.branch' | translate"
+            [control]="branchId"
+            [options]="choiceList('branches')"
+          />
+          <bba-date-input
+            class="date"
+            data-testid="opening-cut-date"
+            [label]="'inventory.openings.cutDate' | translate"
+            [control]="cutDate"
+            [max]="today"
+            name="cutDate"
+          />
+        </div>
+        <div class="form-row">
+          <bba-combobox
+            class="account"
+            data-testid="opening-counter-account"
+            [label]="'inventory.openings.counterAccount' | translate"
+            [control]="counterAccountId"
+            [options]="choiceList('accounts')"
+            [hint]="'inventory.openingForm.counterHint' | translate"
+          />
+          @if (canCostCenter) {
+            <bba-combobox
+              class="cost-center"
+              data-testid="opening-cost-center"
+              [label]="'inventory.openingPage.costCenter' | translate"
+              [control]="costCenterId"
+              [options]="choiceList('costCenters')"
+              [hint]="'inventory.openingForm.optional' | translate"
+            />
+          }
+        </div>
+      </section>
+
+      <bba-card [heading]="'inventory.openingForm.file' | translate">
+        <div class="file-row">
+          <bba-file-upload
+            data-testid="opening-file"
+            [label]="'inventory.openingForm.chooseFile' | translate"
+            [hint]="'inventory.openingForm.fileHint' | translate"
+            accept=".csv,text/csv"
+            [extensions]="['csv']"
+            [maxBytes]="maxBytes"
+            (fileChange)="fileChosen($event)"
+          />
+          <bba-button
+            variant="text"
+            icon="download"
+            data-testid="opening-template"
+            [label]="'inventory.openingForm.template' | translate"
+            (clicked)="downloadTemplate()"
+          />
+          @if (chosen().kind !== 'none') {
+            <bba-button
+              variant="text"
+              icon="close"
+              data-testid="opening-clear-file"
+              [label]="'inventory.openingForm.clearFile' | translate"
+              [disabled]="saving() !== null"
+              (clicked)="clearFile()"
+            />
+          }
+        </div>
+      </bba-card>
+
+      @switch (chosen().kind) {
+        @case ('problem') {
+          <bba-banner tone="danger" data-testid="file-problem">{{ $any(chosen()).key | translate: $any(chosen()).params }}</bba-banner>
+        }
+        @case ('rows') {
+          @if (fileMarked() > 0) {
+            <bba-banner tone="warning" data-testid="file-marked">{{
+              'inventory.openingForm.marked' | translate: { count: count(fileMarked()) }
+            }}</bba-banner>
+          }
+          @if (loadCount() > 1) {
+            <!-- UC-INV-021 A3: a file of more than 499 rows becomes several loads, recorded one after the other. -->
+            <bba-banner tone="info" data-testid="file-split">{{
+              'inventory.openingForm.split' | translate: { rows: count(fileLines().length), loads: loadCount(), max: maxLines }
+            }}</bba-banner>
+          }
+          <bba-table data-testid="file-rows" [label]="'inventory.openingForm.fileRows' | translate: { name: $any(chosen()).name }">
+            <thead>
+              <tr>
+                <th scope="col" class="num">{{ 'inventory.openingForm.fileLine' | translate }}</th>
+                <th scope="col">{{ 'inventory.common.product' | translate }}</th>
+                <th scope="col" class="num">{{ 'inventory.common.quantity' | translate }}</th>
+                <th scope="col" class="num">{{ 'inventory.common.value' | translate }}</th>
+                <th scope="col" class="num hide-xs">{{ 'inventory.openingPage.unitCost' | translate }}</th>
+                <th scope="col">{{ 'inventory.openingForm.check' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of fileRows(); track item.row.line) {
+                <tr
+                  data-testid="file-row"
+                  [attr.data-line]="item.row.line"
+                  [attr.data-marked]="item.row.issues.length > 0 || rowRefusals().has(item.sent)"
+                >
+                  <td class="num">{{ item.row.line }}</td>
+                  <td>
+                    <span class="mono">{{ item.row.code || '—' }}</span> {{ item.row.product?.name ?? '' }}
+                  </td>
+                  <td class="num cell-nowrap">{{ quantity(item.row.quantity) }}</td>
+                  <td class="num cell-nowrap">{{ money(item.row.value) }}</td>
+                  <td class="num cell-nowrap hide-xs">{{ rowUnitCost(item.row) }}</td>
+                  <td>
+                    @if (item.row.issues.length > 0) {
+                      <ul class="issues" data-testid="row-issues">
+                        @for (issue of item.row.issues; track $index) {
+                          <li><mat-icon aria-hidden="true">warning</mat-icon>{{ issueText(issue) }}</li>
+                        }
+                      </ul>
+                    } @else if (rowRefusals().get(item.sent); as refusal) {
+                      <span class="refusal" data-testid="row-refusal"><mat-icon aria-hidden="true">error</mat-icon>{{ refusal }}</span>
+                    } @else {
+                      <bba-status-tag tone="success" [label]="'inventory.openingForm.ok' | translate" />
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        }
+        @default {
+          <div class="table-wrap">
+            <table class="data-table lines" data-testid="opening-form-lines">
+              <caption class="sr-only">
+                {{
+                  'inventory.openingPage.lines' | translate
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="num col-no">#</th>
+                  <th scope="col" class="col-item">{{ 'inventory.common.product' | translate }}</th>
+                  <th scope="col" class="num col-quantity">{{ 'inventory.common.quantity' | translate }}</th>
+                  <th scope="col" class="num col-value">{{ 'inventory.openingForm.lineValue' | translate }}</th>
+                  <th scope="col" class="num col-cost">{{ 'inventory.openingPage.unitCost' | translate }}</th>
+                  <th scope="col" class="actions col-actions">
+                    <span class="sr-only">{{ 'inventory.openingForm.lineActions' | translate }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of lines.controls; track row; let index = $index) {
+                  <tr data-testid="opening-form-line" [attr.data-line]="index + 1">
+                    <td class="num line-no">{{ index + 1 }}</td>
+                    <td>
+                      <bba-combobox
+                        data-testid="line-product"
+                        [label]="'inventory.common.product' | translate"
+                        [control]="row.controls.productId"
+                        [options]="choiceList('productOptions')"
+                      />
+                    </td>
+                    <td>
+                      <bba-field
+                        data-testid="line-quantity"
+                        [label]="'inventory.common.quantity' | translate"
+                        [control]="row.controls.quantity"
+                        inputMode="decimal"
+                      />
+                    </td>
+                    <td>
+                      <bba-money-input
+                        data-testid="line-value"
+                        [label]="'inventory.openingForm.lineValue' | translate"
+                        [control]="row.controls.value"
+                      />
+                    </td>
+                    <td class="num amount" data-testid="line-unit-cost">{{ lineUnitCost(row) }}</td>
+                    <td class="actions">
+                      <bba-button
+                        variant="icon"
+                        icon="close"
+                        data-testid="remove-line"
+                        [ariaLabel]="'inventory.openingForm.removeLine' | translate: { line: index + 1 }"
+                        [disabled]="lines.length <= 1"
+                        (clicked)="removeLine(index)"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <bba-button
+              variant="text"
+              icon="add"
+              data-testid="add-line"
+              [label]="'inventory.openingForm.addLine' | translate"
+              [disabled]="lines.length >= maxLines"
+              (clicked)="addLine()"
+            />
+          </div>
+        }
+      }
+
+      <bba-card [heading]="'inventory.openingForm.preview' | translate">
+        <!-- UC-INV-021 step 8: the entry the load posts, dated the cut date. -->
+        <table class="data-table preview" data-testid="opening-preview">
+          <caption class="sr-only">
+            {{
+              'inventory.openingForm.preview' | translate
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'inventory.openingForm.account' | translate }}</th>
+              <th scope="col" class="num">{{ 'inventory.openingForm.debit' | translate }}</th>
+              <th scope="col" class="num">{{ 'inventory.openingForm.credit' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ 'inventory.openingForm.debitLines' | translate: { count: count(preview().lines) } }}</td>
+              <td class="num amount">{{ money(preview().total) }}</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td>{{ preview().counter ?? ('inventory.openings.counterAccount' | translate) }}</td>
+              <td></td>
+              <td class="num amount" data-testid="preview-credit">{{ money(preview().total) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </bba-card>
+
+      @if (recorded().length > 0) {
+        <bba-banner tone="info" data-testid="opening-recorded">
+          {{ 'inventory.openingForm.partial' | translate: { count: recorded().length } }}
+          @for (opening of recorded(); track opening.id) {
+            <a class="mono link" [routerLink]="['/inventario/carga-inicial', opening.id]">{{ opening.number }}</a>
+          }
+        </bba-banner>
+      }
+      @if (failure(); as failed) {
+        <div class="form-error" role="alert" data-testid="form-error">{{ failed.key | translate: failed.params }}</div>
+      }
+
+      <div class="submit">
+        <bba-button variant="text" [label]="'inventory.openingForm.cancel' | translate" [disabled]="saving() !== null" (clicked)="back()" />
+        <bba-button
+          variant="filled"
+          type="submit"
+          icon="inventory"
+          data-testid="opening-submit"
+          [label]="
+            saving()
+              ? ('inventory.openingForm.saving' | translate: { done: saving()!.done, of: saving()!.of })
+              : loadCount() > 1
+                ? ('inventory.openingForm.submitMany' | translate: { loads: loadCount() })
+                : ('inventory.openingForm.submit' | translate)
+          "
+          [loading]="saving() !== null"
+          [disabled]="saving() !== null || !sendable()"
+        />
+      </div>
+    </form>
+  }
+}

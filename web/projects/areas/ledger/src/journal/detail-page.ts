@@ -151,6 +151,8 @@ export class EntryDetailPage implements OnInit {
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
+    // Slice 12f: an opening load's entry names the load (UC-INV-020, `stock_cost.read`).
+    if (document.type === 'STOCK_OPENING') return this.session.can('stock_cost.read') ? ['/inventario/carga-inicial', document.id] : null;
     // 7d: a session's close names the session (UC-POS-002: every session for `cash.read`, one's own for `cash.operate`; the API
     // decides). A deposit's entry names the deposit: the session that holds it is asked of UC-POS-001 (`depositId`, fix round P14).
     if (document.type === 'CASH_SESSION') return this.readsCash() ? ['/ventas/caja', document.id] : null;

@@ -346,7 +346,8 @@
       "TREASURY": "Tesorería",
       "PURCHASING": "Compras",
       "SALES": "Ventas",
-      "ASSETS": "Activos fijos"
+      "ASSETS": "Activos fijos",
+      "INVENTORY": "Inventarios"
     },
     "documentType": {
       "BANK_MOVEMENT": "Movimiento bancario",
@@ -360,7 +361,8 @@
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
       "RECEIPT_RETURN": "Cheque devuelto",
-      "DEPRECIATION_RUN": "Depreciación mensual"
+      "DEPRECIATION_RUN": "Depreciación mensual",
+      "STOCK_OPENING": "Carga inicial de inventario"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",

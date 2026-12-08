@@ -8,7 +8,8 @@
       "catalogue": "Clases y familias",
       "priceLists": "Listas de precios",
       "priceMargins": "Márgenes de venta",
-      "priceHistory": "Historial de cambios"
+      "priceHistory": "Historial de cambios",
+      "openings": "Carga inicial"
     },
     "kind": {
       "PRODUCTO": "Producto",
@@ -26,7 +27,8 @@
       "COMPRA": "Compra",
       "ANULACION_COMPRA": "Anulación de compra",
       "VENTA": "Venta",
-      "ANULACION_VENTA": "Anulación de venta"
+      "ANULACION_VENTA": "Anulación de venta",
+      "ANULACION_APERTURA": "Anulación de carga inicial"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",
@@ -160,7 +162,8 @@
       "valueIn": "Valor entrada",
       "valueOut": "Valor salida",
       "balanceValue": "Saldo valorizado",
-      "loadMore": "Cargar más"
+      "loadMore": "Cargar más",
+      "openingLoad": "Carga inicial"
     },
     "dialog": {
       "newTitle": "Nuevo producto",
@@ -549,6 +552,117 @@
       "DOCENA": "Docena",
       "CAJA": "Caja",
       "PAQUETE": "Paquete"
+    },
+    "openingStatus": {
+      "CONTABILIZADA": "Contabilizada",
+      "ANULADA": "Anulada"
+    },
+    "openingSource": {
+      "MANUAL": "Digitada",
+      "CSV": "Archivo CSV"
+    },
+    "openings": {
+      "title": "Carga inicial de inventario",
+      "subtitle": "Las existencias con que cada sucursal empezó en BBA CORE, con su partida de apertura.",
+      "new": "Nueva carga",
+      "branch": "Sucursal",
+      "allBranches": "Todas las sucursales",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "from": "Corte desde",
+      "to": "Corte hasta",
+      "loading": "Cargando las cargas iniciales…",
+      "emptyTitle": "Aún no hay cargas iniciales",
+      "emptyBody": "Una carga inicial registra las existencias que una sucursal ya tenía al empezar, con su valor, y contabiliza su partida.",
+      "number": "Número",
+      "cutDate": "Fecha de corte",
+      "counterAccount": "Cuenta de contrapartida",
+      "lines": "Líneas",
+      "total": "Total"
+    },
+    "openingPage": {
+      "loading": "Cargando la carga inicial…",
+      "back": "Volver a las cargas",
+      "subtitle": "{{branch}} · corte al {{date}}",
+      "void": "Anular carga",
+      "voidBarred": "Usted registró esta carga, así que no puede anularla: debe anularla otra persona.",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "data": "Datos de la carga",
+      "accounting": "Contabilidad",
+      "entry": "Partida",
+      "reversal": "Reversión",
+      "lines": "Líneas de la carga",
+      "unitCost": "Costo unitario",
+      "costCenter": "Centro de costo",
+      "source": "Origen",
+      "recorded": "Registrada",
+      "recordedBy": "{{at}} por {{name}}",
+      "voidedToast": "Carga {{number}} anulada.",
+      "confirm": {
+        "title": "¿Anular la carga {{number}}?",
+        "message": "Se revierte la partida {{entry}} con fecha {{date}} y cada artículo de la carga sale de las existencias de la sucursal con esa fecha.",
+        "warning": "Solo se puede anular mientras ningún artículo de la carga haya tenido otro movimiento en la sucursal.",
+        "confirm": "Anular carga",
+        "reason": "Motivo de la anulación"
+      }
+    },
+    "openingForm": {
+      "title": "Nueva carga inicial",
+      "subtitle": "Las existencias que la sucursal ya tiene, con su valor total, a la fecha de corte.",
+      "back": "Volver a las cargas",
+      "loading": "Cargando sucursales, artículos y cuentas…",
+      "header": "Datos de la carga",
+      "counterHint": "Una cuenta de detalle del patrimonio, activa.",
+      "optional": "Opcional",
+      "file": "Importar desde un archivo CSV",
+      "chooseFile": "Elegir archivo CSV",
+      "fileHint": "Columnas codigo, cantidad y valor (en quetzales, con punto decimal). El archivo se lee en su navegador.",
+      "template": "Descargar plantilla",
+      "clearFile": "Quitar archivo",
+      "emptyFile": "El archivo no tiene filas.",
+      "missingColumns": "Al archivo le faltan las columnas: {{columns}}.",
+      "unreadable": "No se pudo leer el archivo.",
+      "marked": "{{count}} filas tienen problemas. Corrija el archivo y vuelva a elegirlo: no se registra nada mientras haya filas con problemas.",
+      "split": "El archivo tiene {{rows}} filas y una carga lleva {{max}} como máximo: se registrarán {{loads}} cargas, una tras otra.",
+      "fileRows": "Filas de {{name}}",
+      "fileLine": "Fila",
+      "check": "Revisión",
+      "ok": "Lista",
+      "lineValue": "Valor total",
+      "lineActions": "Acciones de la línea",
+      "removeLine": "Quitar la línea {{line}}",
+      "addLine": "Agregar línea",
+      "quantityInvalid": "Una cantidad mayor que cero, con hasta tres decimales.",
+      "preview": "Partida que se registrará",
+      "account": "Cuenta",
+      "debit": "Debe",
+      "credit": "Haber",
+      "debitLines": "Inventario de cada artículo, en la cuenta de su ficha, familia o clase ({{count}} líneas)",
+      "partial": "Se registraron {{count}} cargas antes del rechazo; al reintentar se envían solo las que faltan, con los mismos datos de la carga:",
+      "invalid": "Revise los campos marcados.",
+      "cancel": "Cancelar",
+      "saving": "Registrando carga {{done}} de {{of}}…",
+      "submit": "Registrar carga",
+      "submitMany": "Registrar {{loads}} cargas",
+      "recorded": "Carga {{number}} registrada.",
+      "recordedMany": "Se registraron {{count}} cargas.",
+      "beforeVoided": "El artículo {{product}} tiene en esa sucursal la salida de una carga anulada con fecha {{lastDate}}: la nueva carga debe tener esa fecha de corte o una posterior.",
+      "issue": {
+        "REQUIRED": "Falta el dato de la columna {{column}}.",
+        "UNKNOWN_CODE": "No hay un artículo con ese código.",
+        "NOT_A_GOOD": "Es un servicio: no lleva existencias.",
+        "INACTIVE": "El artículo está inactivo.",
+        "REPEATED": "El artículo ya está en la fila {{line}}.",
+        "INVALID_FORMAT": "El dato de la columna {{column}} no es válido.",
+        "OUT_OF_RANGE": "El dato de la columna {{column}} debe ser mayor que cero y dentro del límite."
+      },
+      "confirm": {
+        "title": "¿Registrar la carga inicial?",
+        "message": "Se registran {{lines}} líneas por Q {{total}} con fecha {{date}} y se contabiliza su partida de apertura.",
+        "messageMany": "Se registran {{loads}} cargas, una tras otra, con {{lines}} líneas por Q {{total}} con fecha {{date}}, y se contabiliza la partida de cada una.",
+        "warning": "Para corregir una carga después, otra persona debe anularla mientras sus artículos no tengan otros movimientos.",
+        "confirm": "Registrar"
+      }
     }
   }
 }

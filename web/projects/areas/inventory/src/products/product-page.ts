@@ -385,8 +385,17 @@ const PURCHASES_SIZE = 20;
                           @for (move of $any(kardex()).items; track move.sequence) {
                             <tr [attr.data-sequence]="move.sequence" [attr.data-kind]="move.kind">
                               <td class="cell-nowrap">{{ date(move.date) }}</td>
-                              <td>{{ 'inventory.movementKind.' + move.kind | translate }}</td>
-                              <td class="mono cell-nowrap">{{ move.documentNumber ?? '—' }}</td>
+                              <td>{{ kindKey(move) | translate }}</td>
+                              <td class="mono cell-nowrap">
+                                @if (costs && move.documentType === 'STOCK_OPENING' && move.documentId && move.documentNumber) {
+                                  <!-- Slice 12f: an opening load and its void open the load's page (UC-INV-020, stock_cost.read). -->
+                                  <a data-testid="kardex-opening-link" [routerLink]="['/inventario/carga-inicial', move.documentId]">{{
+                                    move.documentNumber
+                                  }}</a>
+                                } @else {
+                                  {{ move.documentNumber ?? '—' }}
+                                }
+                              </td>
                               <td class="num cell-nowrap">{{ move.quantityIn ? quantity(move.quantityIn) : '' }}</td>
                               <td class="num cell-nowrap">{{ move.quantityOut ? quantity(move.quantityOut) : '' }}</td>
                               <td class="num cell-nowrap strong">{{ quantity(move.balanceQuantity) }}</td>
@@ -510,6 +519,13 @@ export class ProductPage implements OnInit {
   protected readonly session = inject(SessionStore);
 
   protected readonly costs = this.session.can('stock_cost.read');
+
+  /** A movement's kind in words; an opening load's entry reads "Carga inicial" (slice 12f), a seeded opening "Apertura". */
+  protected kindKey(move: { kind: string; documentType?: string | null }): string {
+    return move.kind === 'APERTURA' && move.documentType === 'STOCK_OPENING'
+      ? 'inventory.kardex.openingLoad'
+      : `inventory.movementKind.${move.kind}`;
+  }
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly kardex = signal<Kardex>({ state: 'idle' });
   protected readonly loadingMore = signal(false);

@@ -1,0 +1,103 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.header .form-row {
+  flex-wrap: wrap;
+}
+.header .branch,
+.header .cost-center {
+  flex: 1 1 14rem;
+}
+.header .account {
+  flex: 1 1 22rem;
+}
+.header .date {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+// A phone stacks the row (`.form-row` is a column there), where a flex basis would become a height.
+.header .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+.file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.lines td {
+  vertical-align: top;
+}
+.lines {
+  // Fixed columns: the inputs share the width instead of pushing the table wider than the page; narrow screens scroll the table itself.
+  table-layout: fixed;
+  min-width: 48rem;
+}
+.lines .col-no {
+  width: 3rem;
+}
+.lines .col-item {
+  width: 40%;
+}
+.lines .col-quantity,
+.lines .col-value,
+.lines .col-cost {
+  width: 17%;
+}
+.lines .col-actions {
+  width: 4rem;
+}
+.line-no,
+.lines .amount {
+  padding-top: var(--space-4);
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.issues li,
+.refusal {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+.issues mat-icon,
+.refusal mat-icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  font-size: var(--icon-sm);
+  color: var(--warning);
+}
+.refusal mat-icon {
+  color: var(--danger);
+}
+.link {
+  margin-inline-start: var(--space-2);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+.submit {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

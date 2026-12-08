@@ -66,6 +66,15 @@ export const INVENTORY_MENU: MenuGroup = {
       icon: 'swap_horiz',
       route: '/inventario/traslados',
       permission: 'stock_transfer.read'
+    },
+    {
+      id: 'opening-loads',
+      label: 'inventory.menu.openings',
+      icon: 'upload',
+      route: '/inventario/carga-inicial',
+      permission: 'stock_cost.read',
+      // Not in V136's rail (a load is one item there, seen on the kardex): it closes the group "Inventarios".
+      group: 'inventory'
     }
   ]
 };

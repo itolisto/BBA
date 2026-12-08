@@ -21,6 +21,8 @@ the result):
   * Slices 12c to 19a: the three seeded opening fixed assets in the opening entry (so the asset book ties to the ledger),
     an adjustment entry naming a supplier, an entry voided with a later reversal date, a branch price changed, a supplier
     invoice waiting for the authorisation of its difference, and an order's revision waiting for its review.
+  * Slice 12f: one opening load of stock per branch (0201, 0301, 0401) on the goods seed 090 gave no stock there, each
+    with its AP entry, recorded by the logistics manager so another person may void one live.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -233,6 +235,24 @@ def main():
         + [("311010101", 0, opening_bank + opening_cash + opening_stock + asset_cost - asset_accumulated, {})], entry_class="AP")
     print("opening entry: bank %s, cash %s, stock %s, fixed assets %s less %s" % (q(opening_bank), q(opening_cash), q(opening_stock),
                                                                                  q(asset_cost), q(asset_accumulated)))
+
+    # Slice 12f (UC-INV-021): one opening load per branch, by the logistics manager, on the goods seed 090 gave no stock there
+    # (every good has stock at 0101, so 0101 gets none), at each good's seeded cost, dated like the seeded openings. Each load
+    # posts its own AP entry against Socios. Recorded before any purchase or sale, so no good has moved at its branch yet.
+    # Each quantity is above the good's minimum, so no load adds a "Bajo" tag; nothing later in the story moves these goods at these
+    # branches, so the three loads add Q2,392.30 to Inventario (113010201, class AB's account) and to Socios, nothing else.
+    opening_plan = {
+        "0201": [("AB-003", 40, 620), ("AB-004", 30, 780), ("AB-009", 12, 2140), ("AB-010", 10, 2870)],
+        "0301": [("AB-002", 30, 265), ("AB-004", 30, 780), ("AB-005", 15, 1850)],
+        "0401": [("AB-001", 60, 240), ("AB-002", 40, 265), ("AB-003", 40, 620), ("AB-005", 15, 1850)],
+    }
+    made["openings"] = []
+    for branch, goods in opening_plan.items():
+        load = logistica.post("/stock-openings", {
+            "branchId": branches[branch], "cutDate": "2026-01-02", "counterAccountId": accounts["311010101"], "source": "MANUAL",
+            "lines": [{"productId": products[code], "quantity": units * 1000, "value": units * cost} for code, units, cost in goods]})
+        made["openings"].append((load["number"], branch, q(load["total"]), load["entry"]["number"]))
+    print("opening loads: %s" % ", ".join("%s at %s %s (entry %s)" % row for row in made["openings"]))
 
     # ---- 2. Monthly summary entries, January to the month before today ---------------------------------------------
     season = [0.85, 0.88, 0.95, 0.92, 1.00, 1.02, 1.05, 1.04, 1.08, 1.12, 1.20, 1.25]
@@ -630,7 +650,7 @@ def summary(admin, made, today):
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
-                "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement"):
+                "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings"):
         print(key, "=", made.get(key))
     # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
     nodes = items(admin.get("/item-classes?size=200"))
