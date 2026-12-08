@@ -21,6 +21,8 @@ test.describe('UC-CLI-001 and UC-CLI-002 Customers and their page', () => {
     await signIn(page, USERS.admin);
     await openMenuEntry(page, 'customers');
     await expect(page.getByRole('heading', { name: 'Clientes', level: 1 })).toBeVisible();
+    // V231's navy workspace (ADR-0024, 1i): the customer master is a Cuentas por cobrar screen, as the suppliers' list.
+    await expect(page.locator('bba-page-header')).toHaveCSS('background-color', 'rgb(16, 55, 89)');
     // The consumer final and eight customers: six active (the consumer final among them), one under review, one awaiting approval,
     // one blocked.
     const tiles = page.getByTestId('customer-tiles');

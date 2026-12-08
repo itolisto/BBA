@@ -81,6 +81,7 @@ internal class CustomerService(
         val status: CustomerStatus,
         val finalConsumer: Boolean,
         val roundId: UUID?,
+        val batchId: UUID?,
         val values: CustomerValues,
         val stopReason: String?,
         val stoppedAt: Instant?,
@@ -167,8 +168,9 @@ internal class CustomerService(
         values: CustomerValues,
         session: CurrentSession,
     ): CustomerResponse {
-        val (identified, identityErrors) = withSegment(values, values, create = true) // E2: the NIT or CUI, the segment
-        val (complete, termErrors) = withTerms(identified, identified) // E2 on the record as it will be stored
+        val (complete, checkErrors) = checkNew(values) // E2
+        val identityErrors = checkErrors.filter { it.field in IDENTITY_FIELDS }
+        val termErrors = checkErrors - identityErrors.toSet()
         val nit = complete[CustomerField.NIT] as String?
         val kind = complete.getValue(CustomerField.ID_KIND) as String
         val employeeCode = complete[CustomerField.EMPLOYEE_CODE] as String?
@@ -183,14 +185,37 @@ internal class CustomerService(
                     },
                 ) // E3
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val id = insert(complete, batchId = null, session)
+        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+    }
 
+    /**
+     * UC-CLI-003's and UC-CLI-010's checks of a new customer's record, every field present: BR-CLI-002 as revised and BR-CLI-013
+     * ([withSegment]), then BR-CLI-003 and BR-SAL-007 ([withTerms]). The record to store, the NIT normalised, and the field errors.
+     */
+    fun checkNew(values: CustomerValues): Pair<CustomerValues, List<FieldError>> {
+        val (identified, identityErrors) = withSegment(values, values, create = true)
+        val (complete, termErrors) = withTerms(identified, identified)
+        return complete to identityErrors + termErrors
+    }
+
+    /**
+     * UC-CLI-003 step 4, and each member of a roster batch (UC-CLI-010, [batchId]): the customer's first round, its `CLI` number,
+     * the row and its `audit_event`, on a record [checkNew] passed and whose uniqueness the caller checked. A unique index's
+     * refusal is the caller's to answer ([notUnique]).
+     */
+    fun insert(
+        complete: CustomerValues,
+        batchId: UUID?,
+        session: CurrentSession,
+    ): UUID {
         val now = clock.instant()
         val id = UuidV7.generate(now)
         val round = approvals.submit(Subject(SubjectType.CUSTOMER, id), session.userId)
         val code = numbers.next(SERIES, today().year)
         val fields = CustomerField.entries
         val columns =
-            listOf("id", "tenant_id", "code", "status", "current_round_id") + fields.map { it.column } +
+            listOf("id", "tenant_id", "code", "status", "current_round_id", "batch_id") + fields.map { it.column } +
                 listOf("created_at", "created_by", "updated_at", "updated_by")
         val params =
             mutableMapOf<String, Any?>(
@@ -199,6 +224,7 @@ internal class CustomerService(
                 "code" to code,
                 "status" to CustomerStatus.PENDIENTE_VALIDACION.name,
                 "current_round_id" to round.id,
+                "batch_id" to batchId,
                 "created_at" to now.toSqlTimestamp(),
                 "created_by" to session.userId,
                 "updated_at" to now.toSqlTimestamp(),
@@ -225,13 +251,13 @@ internal class CustomerService(
                     mapOf(
                         "code" to code,
                         "legalName" to complete[CustomerField.LEGAL_NAME],
-                        "nit" to nit,
-                        "idKind" to kind,
+                        "nit" to complete[CustomerField.NIT],
+                        "idKind" to complete[CustomerField.ID_KIND],
                         "segment" to complete[CustomerField.SEGMENT],
-                    ),
+                    ) + (if (batchId == null) emptyMap() else mapOf("batchId" to batchId)),
             ),
         )
-        return responses(listOf(checkNotNull(find(id, lock = false))), session.permissions).single()
+        return id
     }
 
     /** UC-CLI-004. [values] holds the fields the body sent. */
@@ -518,7 +544,7 @@ internal class CustomerService(
     }
 
     /** BR-CLI-010, in the order of `params.missing`. */
-    private fun missingQualifications(values: CustomerValues): List<String> =
+    fun missingQualifications(values: CustomerValues): List<String> =
         listOfNotNull(
             "FISCAL_VERIFIED".takeUnless { values[CustomerField.FISCAL_VERIFIED] == true },
             "EXEMPTION_EXPIRED".takeIf {
@@ -701,6 +727,7 @@ internal class CustomerService(
             status = CustomerStatus.valueOf(rs.getString("status")),
             finalConsumer = rs.getBoolean("final_consumer"),
             roundId = rs.getObject("current_round_id", UUID::class.java),
+            batchId = rs.getObject("batch_id", UUID::class.java),
             values = CustomerField.entries.associateWith { read(rs, it) },
             stopReason = rs.getString("stop_reason"),
             stoppedAt = rs.instantOrNull("stopped_at"),
@@ -800,6 +827,7 @@ internal class CustomerService(
                         checkNotNull(rounds[roundId]).let { CustomerRound(it.number, it.status.name, it.submittedBy, it.validatedBy) }
                     },
                 receivablesBalance = balances?.get(row.id),
+                batchId = row.batchId,
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -864,7 +892,7 @@ internal class CustomerService(
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     /** E3 decided by a unique index when two requests run at once: the NIT's or the employee code's, by the index's name. */
-    private fun notUnique(refused: DuplicateKeyException): ApiException {
+    fun notUnique(refused: DuplicateKeyException): ApiException {
         val field =
             when (Constraints.violated(refused)) {
                 "customer_nit_uq" -> CustomerField.NIT
@@ -891,11 +919,22 @@ internal class CustomerService(
 
         /** BR-CLI-013: EMPLEADO and PUBLICO are cash only. */
         private val CREDIT_SEGMENTS = setOf(SOCIO, "INSTITUCIONAL", "ANTERIOR")
+
+        /** The fields [withSegment] checks: their errors come first, and a NIT refused there is not looked up (UC-CLI-003 E3). */
+        private val IDENTITY_FIELDS =
+            setOf(
+                CustomerField.NIT,
+                CustomerField.ID_KIND,
+                CustomerField.SEGMENT,
+                CustomerField.CREDIT_ENABLED,
+                CustomerField.EMPLOYEE_CODE,
+            ).map { it.json }
+                .toSet()
         private val STOP_CLEARED = listOf("stop_reason = NULL", "stopped_at = NULL", "stopped_by = NULL")
 
         private val COLUMNS =
             (
-                listOf("id", "code", "status", "final_consumer", "current_round_id") + CustomerField.entries.map { it.column } +
+                listOf("id", "code", "status", "final_consumer", "current_round_id", "batch_id") + CustomerField.entries.map { it.column } +
                     listOf("stop_reason", "stopped_at", "stopped_by", "version", "created_at", "created_by", "updated_at", "updated_by")
             ).joinToString { "c.$it" }
     }

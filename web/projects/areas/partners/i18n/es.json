@@ -639,6 +639,116 @@
         "REGISTRADA": "Registrada",
         "DESCARTADA": "Descartada"
       }
+    },
+    "batches": {
+      "tab": "Lotes",
+      "title": "Lotes del padrón",
+      "subtitle": "Cargado el {{at}} por {{by}}",
+      "load": "Cargar padrón",
+      "loading": "Cargando lotes…",
+      "loadingOne": "Cargando el lote…",
+      "emptyTitle": "Todavía no hay lotes",
+      "emptyBody": "Un padrón cargado con «Cargar padrón» aparece aquí con sus socios por revisar y por aprobar.",
+      "label": "Lote",
+      "createdAt": "Cargado",
+      "createdBy": "Cargado por",
+      "rows": "Filas",
+      "state": "Estado",
+      "stateOf": {
+        "VALIDATION": "Por revisar",
+        "APPROVAL": "Por aprobar",
+        "DONE": "Terminado"
+      },
+      "atValidation": "Por revisar",
+      "atApproval": "Por aprobar",
+      "active": "Activos",
+      "rejected": "Rechazados",
+      "members": "Socios del lote",
+      "employeeCode": "Código de empleado",
+      "document": "Documento",
+      "step": "Paso del lote",
+      "stepOf": {
+        "VALIDATION": "Revisión del lote",
+        "APPROVAL": "Aprobación del lote"
+      },
+      "alone": "Sigue por su cuenta",
+      "validate": "Validar lote",
+      "approve": "Aprobar lote",
+      "reject": "Rechazar lote",
+      "back": "Lotes",
+      "leftOut": "{{count}} socios quedaron fuera de esta acción:",
+      "leftOutReason": {
+        "STATUS": "no esperaba en este paso",
+        "CHANGED": "cambió después de la carga y sigue por su cuenta"
+      },
+      "unqualified": "Nada cambió: {{count}} socios no cumplen los requisitos para validarse o aprobarse.",
+      "confirm": {
+        "validate": {
+          "title": "¿Validar el lote {{label}}?",
+          "message": "{{count}} socios pasan a aprobación final, que debe dar otra persona.",
+          "confirm": "Validar lote"
+        },
+        "approve": {
+          "title": "¿Aprobar el lote {{label}}?",
+          "message": "{{count}} socios quedan activos y pueden usarse en ventas.",
+          "confirm": "Aprobar lote"
+        },
+        "reject": {
+          "title": "¿Rechazar el lote {{label}}?",
+          "message": "{{count}} socios vuelven a quien los cargó para que los corrija.",
+          "confirm": "Rechazar lote"
+        }
+      },
+      "done": {
+        "validate": "{{count}} socios validados",
+        "approve": "{{count}} socios aprobados",
+        "reject": "{{count}} socios rechazados"
+      }
+    },
+    "roster": {
+      "title": "Cargar padrón",
+      "subtitle": "El padrón de asociados de la empresa, leído en el navegador: se envían solo sus filas",
+      "template": "Descargar plantilla",
+      "label": "Nombre del lote",
+      "labelHint": "Por ejemplo, la planilla y su mes",
+      "file": "Archivo CSV",
+      "fileHint": "Hasta {{max}} filas; columnas codigo_empleado, nombre y documento",
+      "rows": "{{count}} filas",
+      "line": "Línea",
+      "verified": "Perfil fiscal",
+      "yes": "Verificado",
+      "no": "Sin verificar",
+      "credit": "Crédito",
+      "cash": "Contado",
+      "creditTerms": "{{limit}} a {{days}} días",
+      "problems": "Problemas",
+      "send": "Cargar {{count}} socios",
+      "problem": {
+        "empty": "El archivo no tiene filas.",
+        "missing": "Faltan columnas: {{columns}}.",
+        "tooMany": "El archivo tiene {{rows}} filas; un lote admite hasta {{max}}."
+      },
+      "issue": {
+        "REQUIRED": "falta {{column}}",
+        "INVALID_FORMAT": "{{column}} no es válido"
+      },
+      "refused": "{{field}}: {{problem}}",
+      "refusedRows": "No se cargó nada: {{count}} filas tienen problemas. Corrija el archivo y vuelva a cargarlo.",
+      "refusedBody": "No se cargó nada: {{field}}: {{problem}}",
+      "field": {
+        "employeeCode": "Código de empleado",
+        "legalName": "Nombre",
+        "idKind": "Tipo de documento",
+        "nit": "Documento",
+        "fiscalVerified": "Perfil fiscal",
+        "creditLimit": "Límite de crédito",
+        "creditDays": "Días de crédito",
+        "creditEnabled": "Crédito",
+        "email": "Correo",
+        "phone": "Teléfono",
+        "segment": "Segmento",
+        "customerType": "Tipo"
+      }
     }
   }
 }

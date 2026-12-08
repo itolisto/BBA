@@ -206,6 +206,8 @@ internal data class CustomerResponse(
     val stoppedBy: UUID?,
     @field:Schema(description = "Null for the consumer final, which has no round")
     val round: CustomerRound?,
+    @field:Schema(description = "BR-CLI-014: the roster batch that loaded the customer, or null")
+    val batchId: UUID?,
     @field:Schema(
         description =
             "Cents: what the customer owes on its live credit sales (C-005, increment 7b-1); null when the session may not read the " +

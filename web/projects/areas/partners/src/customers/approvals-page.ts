@@ -19,6 +19,18 @@ import { firstValueFrom } from 'rxjs';
 import { allPages } from '../common/all-pages';
 import type { CustomerStatus } from './customer-rules';
 
+/**
+ * The tray's tabs: "Por revisar", "Por aprobar" and, since T-AR stage 3, "Lotes" (UC-CLI-011), the roster batches; shared with
+ * the batches' page.
+ */
+export function customerTrayTabs(translate: TranslateService): TabLink[] {
+  return [
+    { id: 'review', label: translate.instant('partners.tray.review') as string, route: '/socios/clientes/aprobaciones/por-revisar' },
+    { id: 'approval', label: translate.instant('partners.tray.approval') as string, route: '/socios/clientes/aprobaciones/por-aprobar' },
+    { id: 'batches', label: translate.instant('partners.batches.tab') as string, route: '/socios/clientes/aprobaciones/lotes' }
+  ];
+}
+
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerResponse[] };
 
 const SIZE = 200;
@@ -29,6 +41,8 @@ const SIZE = 200;
  */
 @Component({
   selector: 'bba-customer-approvals-page',
+  // V231's navy workspace (ADR-0024, 1i): the Cuentas por cobrar workspace, as the suppliers'.
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -121,18 +135,7 @@ export class CustomerApprovalsPage {
   private readonly translate = inject(TranslateService);
 
   protected readonly load = signal<Load>({ state: 'loading' });
-  protected readonly tabs: TabLink[] = [
-    {
-      id: 'review',
-      label: this.translate.instant('partners.tray.review') as string,
-      route: '/socios/clientes/aprobaciones/por-revisar'
-    },
-    {
-      id: 'approval',
-      label: this.translate.instant('partners.tray.approval') as string,
-      route: '/socios/clientes/aprobaciones/por-aprobar'
-    }
-  ];
+  protected readonly tabs: TabLink[] = customerTrayTabs(this.translate);
   private readonly stageValue = computed(() => this.stage());
   private generation = 0;
 

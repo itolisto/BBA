@@ -82,11 +82,12 @@ class CustomerSegmentApiTest : CustomerTestBase() {
         val start = CountDownLatch(1)
         val answers =
             try {
-                listOf(c.assistant, signedIn(c.tenant, READ, CREATE))
-                    .map { client ->
+                // The NITs are taken before the threads start: `nextNit` is not thread-safe, and one NIT twice is the other refusal.
+                listOf(c.assistant to nextNit(), signedIn(c.tenant, READ, CREATE) to nextNit())
+                    .map { (client, nit) ->
                         pool.submit<String> {
                             start.await()
-                            create(client, body(nextNit(), """"segment":"SOCIO","employeeCode":"$shared"""")).body()
+                            create(client, body(nit, """"segment":"SOCIO","employeeCode":"$shared"""")).body()
                         }
                     }.also { start.countDown() }
                     .map { it.get(30, TimeUnit.SECONDS) }

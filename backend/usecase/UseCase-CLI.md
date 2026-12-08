@@ -8,7 +8,7 @@ Designed 2026-11-24 (roadmap increment 7a, the use case list approved by the use
 
 **Slice 12d** (the user's approved list of 2026-12-07, built 2026-12-07 with its stage 3): a customer may be an associate (`associate`, "Asociado"), which gives it the associate discount at the till (BR-SAL-024, UC-SAL-003 A12). It is never set on the consumer final (`customer_associate_ck`, and the consumer final's fixed fields, UC-CLI-004 E7), and setting or clearing it is a sensitive change that restarts approval (BR-CLI-004 as revised).
 
-**Track T-AR, stage 1** (the user's approved list of 2026-12-08, `T-AR.md`; answers N-5 a, N-22 b, N-7 b): every customer has a **segment** (BR-CLI-013): `SOCIO` ("Empleado asociado"), `EMPLEADO` ("Empleado no asociado"), `PUBLICO` ("Público general"), `INSTITUCIONAL` or, for a customer that existed before the segments, `ANTERIOR` ("Pendiente de clasificar"), which is never chosen. The segment replaces slice 12d's `associate`: an associate is a `SOCIO`, and the response keeps `associate` as a read-only field derived from it until the segment discount (track T-PRICE) reads the segment itself. Credit only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`; a `SOCIO` carries the company's **employee code**, unique per company; a **person** (`customerType` `PERSONA`, new) may be identified by a **CUI** of 13 digits instead of a NIT (`idKind`, BR-CLI-002 as revised, provisional for the accountant). The segment, the employee code and the id kind are sensitive (BR-CLI-004 as revised). The consumer final is `PUBLICO` (BR-CLI-007 as revised). Since then the demo's `RECEIVABLES` role names the provisional company account 112010107 "Clientes locales (provisional)" (N-7 b, seed `070_demo_system_accounts.sql`; no entry is moved). Not yet built: the roster batch (UC-CLI-010..012), the clean-up (UC-CLI-013, UC-CLI-014) and the institutional contracts (UC-CLI-015), later stages of T-AR; a sale to a CUI customer before stage 2 issues its receiver as a NIT (the simulated certifier only, stage 2 adds `receiver_id_kind`).
+**Track T-AR, stage 1** (the user's approved list of 2026-12-08, `T-AR.md`; answers N-5 a, N-22 b, N-7 b): every customer has a **segment** (BR-CLI-013): `SOCIO` ("Empleado asociado"), `EMPLEADO` ("Empleado no asociado"), `PUBLICO` ("Público general"), `INSTITUCIONAL` or, for a customer that existed before the segments, `ANTERIOR` ("Pendiente de clasificar"), which is never chosen. The segment replaces slice 12d's `associate`: an associate is a `SOCIO`, and the response keeps `associate` as a read-only field derived from it until the segment discount (track T-PRICE) reads the segment itself. Credit only for `SOCIO`, `INSTITUCIONAL` and `ANTERIOR`; a `SOCIO` carries the company's **employee code**, unique per company; a **person** (`customerType` `PERSONA`, new) may be identified by a **CUI** of 13 digits instead of a NIT (`idKind`, BR-CLI-002 as revised, provisional for the accountant). The segment, the employee code and the id kind are sensitive (BR-CLI-004 as revised). The consumer final is `PUBLICO` (BR-CLI-007 as revised). Since then the demo's `RECEIVABLES` role names the provisional company account 112010107 "Clientes locales (provisional)" (N-7 b, seed `070_demo_system_accounts.sql`; no entry is moved). The roster batch is built since stage 3 (UC-CLI-010..012 and UC-CLI-016..018, "Implementation Status"). Not yet built: the clean-up (UC-CLI-013, UC-CLI-014) and the institutional contracts (UC-CLI-015), later stages of T-AR; a sale to a CUI customer before stage 2 issues its receiver as a NIT (the simulated certifier only, stage 2 adds `receiver_id_kind`).
 
 Not written yet, with where each belongs:
 
@@ -102,6 +102,7 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-CLI-003 | Request a new customer | `POST /api/v1/customers` | `customer.create` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-012, BR-SAL-007, BR-NUM-002, BR-APR-005 |
+| UC-CLI-010 | Load a roster batch | `POST /api/v1/customer-batches` | `customer.create` | BR-CLI-014, BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-013, BR-APR-005 |
 | UC-CLI-004 | Change a customer | `PATCH /api/v1/customers/{id}` | `customer.update` | BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-004, BR-CLI-007, BR-CLI-011, BR-CLI-012, BR-SAL-007, BR-APR-002, BR-APR-005 |
 
 ### Sales reviewer Use Cases
@@ -109,6 +110,8 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-CLI-005 | Validate a customer | `POST /api/v1/customers/{id}/validate` | `customer.review` | BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
+| UC-CLI-012 | Validate a roster batch | `POST /api/v1/customer-batches/{id}/validate` | `customer.review` | BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
+| UC-CLI-018 | Reject a roster batch | `POST /api/v1/customer-batches/{id}/reject` | `customer.review` (step `VALIDATION`) or `customer.approve` (step `APPROVAL`) | BR-CLI-014, BR-CLI-001, BR-APR-002, BR-APR-005 |
 | UC-CLI-007 | Reject a customer | `POST /api/v1/customers/{id}/reject` | `customer.review` (under review) or `customer.approve` (awaiting approval) | BR-CLI-001, BR-APR-002, BR-APR-005 |
 
 ### Commercial manager Use Cases
@@ -116,6 +119,7 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-CLI-006 | Approve a customer | `POST /api/v1/customers/{id}/approve` | `customer.approve` | BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
+| UC-CLI-017 | Approve a roster batch | `POST /api/v1/customer-batches/{id}/approve` | `customer.approve` | BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005 |
 | UC-CLI-008 | Deactivate or block a customer | `POST /api/v1/customers/{id}/stop` | `customer.block` | BR-CLI-001, BR-CLI-007, BR-CLI-009, BR-APR-005 |
 | UC-CLI-009 | Reactivate a customer | `POST /api/v1/customers/{id}/reactivate` | `customer.block` | BR-CLI-001, BR-CLI-008, BR-APR-005 |
 
@@ -125,6 +129,8 @@ From the prototype inventory of 2026-11-24 (`prototype-scout`, the customer laye
 |---|---|---|---|---|
 | UC-CLI-001 | List customers | `GET /api/v1/customers` | `customer.read` | BR-CLI-001, BR-APR-005 |
 | UC-CLI-002 | See a customer and its approval history | `GET /api/v1/customers/{id}` | `customer.read` | BR-CLI-007, BR-APR-002, BR-APR-005 |
+| UC-CLI-011 | List roster batches | `GET /api/v1/customer-batches` | `customer.read` | BR-CLI-014, BR-APR-005 |
+| UC-CLI-016 | See a roster batch | `GET /api/v1/customer-batches/{id}` | `customer.read` | BR-CLI-014, BR-APR-005 |
 
 ---
 
@@ -1071,7 +1077,493 @@ none.
 | TC-CLI-009-04 | Wrong status | A customer under review; a rejected one; an active one | Reactivate each | `409 CLI_STATUS_INVALID` each | | api |
 | TC-CLI-009-05 | Stale version, no permission, not found | An inactive customer | `If-Match: "0"`; as the assistant; another tenant's id | `412`; `403` with `customer.block`; `404` | | api |
 
+### UC-CLI-010: Load a roster batch
+
+**Goal:** The sales assistant loads the company's associates from the client's own roster file in one action, each as a customer waiting for review.
+
+**Description:** The browser reads the client's CSV and sends its rows, with a label such as the payroll month (the file is never sent or stored). Each row becomes a customer of segment `SOCIO` and type `PERSONA` with its employee code, name, NIT or CUI and "perfil fiscal verificado", in PENDIENTE_VALIDACION with its own first round submitted by the loader, naming the batch (BR-CLI-014, BR-CLI-001). Credit is on only for a row with both a limit and credit days (BR-CLI-003). All or none: any refused row refuses the batch, each refusal naming its row.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales assistant |
+| Trigger | "Cargar padrón" on the tab "Lotes" of "Aprobación de clientes" |
+
+**Preconditions:** Permissions `customer.read` and `customer.create`.
+
+**Postconditions (Success):** A `customer_batch` with the label and the row count; one customer per row, each with its `CLI` code, its round 1 `OPEN` with the `SUBMIT` step by the loader, and `batchId`; an `audit_event` `customer.create` per member (with `batchId`) and one `customer_batch.create` with the count.
+
+**Rules:** BR-CLI-014, BR-CLI-001, BR-CLI-002, BR-CLI-003, BR-CLI-013, BR-NUM-002, BR-APR-005
+
+**Prototype:** V231 `ClientesAR`, the roster load (the payroll's associates). Deliberate differences: the server never receives the file, only its rows; a refused row refuses the whole batch; each member still goes through review and approval (decided in bulk, UC-CLI-012).
+
+**Counts:** none. The `CLI` number series of the year is taken once per member and held from the first to the commit (numbering without gaps, BR-NUM): another customer's creation in the company waits for a load, up to the lock timeout's `503` on a slow one of 500 rows (db-reviewer, 2026-12-08).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Cargar padrón", types the label, chooses the CSV (columns `codigo_empleado`, `nombre`, `tipo_documento` `NIT` or `CUI`, `documento`, `verificado` `SI` or `NO`, `limite_credito` in quetzales, `dias_credito`; a header row); the page shows the rows read |
+| 2 | Web | Sends `POST /api/v1/customer-batches` with an `Idempotency-Key` and `{ sourceLabel, rows: [...] }` |
+| 3 | System | Reads the body (each row as UC-CLI-003's body restricted to the row's fields, with `segment` `SOCIO` and `customerType` `PERSONA`); checks every row (BR-CLI-002, BR-CLI-003, BR-CLI-013) and that no employee code, and no NIT or CUI of its kind, repeats an earlier row or is a customer's already |
+| 4 | System | In one transaction: inserts the batch; for each row in order, `Approvals.submit`, the next `CLI` number, the customer with `batch_id`, its `audit_event`; then the batch's `audit_event` |
+| 5 | System | Answers `201` with the batch (UC-CLI-011's shape without its members), `Location: /api/v1/customer-batches/{id}` |
+| 6 | Web | Opens the batch's page: "Se cargó el padrón: N clientes pendientes de validación." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.create` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-CLI-002, BR-CLI-003, BR-CLI-013, BR-CLI-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `400` with every field error: `sourceLabel` (`REQUIRED`, `TOO_LONG` over 120, `INVALID_FORMAT` a control character); `rows` (`REQUIRED`, `TOO_SHORT` with none, `TOO_LONG` over 500); a row's own as `rows[n].field`: a field outside the row's (`UNKNOWN_FIELD`; `segment`, `customerType` and `creditEnabled` among them), `employeeCode` and `legalName` `REQUIRED`, `nit` `INVALID_FORMAT` with `params.format` `nit` or `cui` (a CUI is always allowed: every member is a `PERSONA`), `creditLimit` or `creditDays` `OUT_OF_RANGE` with `params.min` 1 when the other is above 0 |
+| 2 | Web | Lists the refused rows with their messages, the file's row numbers beside them; nothing was loaded |
+
+**E3: A row repeats another or a customer** (at Step 3) `VALIDATION_FAILED` (BR-CLI-002, BR-CLI-013, BR-CLI-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `rows[n].employeeCode` or `rows[n].nit` `NOT_UNIQUE`: the later of two rows of the file with one code, or with one NIT or CUI of one kind (as normalised); a row whose code, or NIT or CUI of its kind, is a customer's of the company already. Answers `400` with the others' errors too |
+| 2 | Web | As E2 |
+
+**E4: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-003 E5: a replay answers the stored `201`; only the request's hash and the answer (the batch without its members) are stored |
+
+**E5: Waited too long for a number** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-003 E6; nothing was loaded |
+
+#### Alternative Flows
+
+**A1: A row with credit** (at Step 3) (BR-CLI-003, BR-SAL-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A row with a limit above 0 and 1 to 365 credit days is stored with credit enabled; a sale may use it once the customer's round approves it (a limit still to be approved gives no credit, 5-L a). A row with neither is on cash |
+
+#### API Endpoint
+
+`POST /api/v1/customer-batches`: synchronous. **`Idempotency-Key` required.** A row's fields: `employeeCode`, `legalName`, `idKind` (`NIT` default, or `CUI`), `nit`, `fiscalVerified` (default `false`), `creditLimit` (cents), `creditDays`, `email`, `phone`.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "sourceLabel": "Planilla noviembre 2026",
+  "rows": [ { "employeeCode": "E-0001", "legalName": "Ana Ejemplo Prueba", "idKind": "CUI", "nit": "0123456780101",
+              "fiscalVerified": true, "creditLimit": 300000, "creditDays": 30 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/customer-batches/{id}`: `{ "id": "…", "sourceLabel": "Planilla noviembre 2026", "rowCount": 1, "createdAt": "…", "createdBy": "…", "createdByName": "…", "counts": { "pendingValidation": 1, "pendingApproval": 0, "active": 0, "rejected": 0, "other": 0 }, "atValidation": 1, "atApproval": 0 }`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+Every name and code in these tests is invented (BR-CLI-014): never an associate's from the prototype.
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-010-01 | Load an invented roster of 5 rows on screen | The second demo company | The assistant "Cargar padrón", a label and a CSV of 5 invented rows (one with credit, one by NIT), "Cargar" | The batch's page with 5 members "Pendiente de validación" | The batch heads the tab "Lotes" | e2e |
+| TC-CLI-010-02 | Loaded | 3 rows: one CUI with credit, one NIT on cash, one not verified | Load as A | `201`; 3 customers `SOCIO`, `PERSONA`, PENDIENTE_VALIDACION, `batchId` the batch, each round 1 `OPEN` submitted by A; credit on the first only | `rowCount` 3, `atValidation` 3; `audit_event` 3 `customer.create` and 1 `customer_batch.create` | api |
+| TC-CLI-010-03 | Invalid rows refuse the batch | Rows with no name, a CUI of 12 digits, `segment` sent; then a well-formed file whose second row has a limit without days | Load each | `400` with `rows[0].legalName` `REQUIRED`, `rows[1].nit` `INVALID_FORMAT`, `rows[2].segment` `UNKNOWN_FIELD`; then `400` with errors on `rows[1].` only (BR-CLI-003, checked once the body is well formed, as UC-CLI-003's) | No customer and no batch written | api |
+| TC-CLI-010-04 | Repeats refuse the batch | A customer with employee code E-9 | Rows: E-1, E-1 again, one with the existing E-9, two with one CUI written with and without hyphens | `400`: `rows[1].employeeCode`, `rows[2].employeeCode`, `rows[4].nit` `NOT_UNIQUE` | Nothing written | api |
+| TC-CLI-010-05 | Limits, key and permission | | No rows; 501 rows; a replay of a loaded batch's key; as the reviewer | `400` `rows` `TOO_SHORT`; `400` `rows` `TOO_LONG`; the same `201` and no second batch; `403` with `customer.create` | | api |
+| TC-CLI-010-06 | The database keeps the batch | As the owner and as the application role | Update or delete a batch; a member into a batch of another transaction; an `EMPLEADO` member; a batch with fewer members than `row_count`; change a member's `batch_id` | Each refused | The application role has no update grant on `customer_batch` nor on `customer.batch_id` | api |
+| TC-CLI-010-07 | 500 rows | | Load 500 invented rows | `201`, 500 members | Under the request limit of the test stack | api |
+
+### UC-CLI-011: List roster batches
+
+**Goal:** The reviewer and the approver find the batches waiting for them.
+
+**Description:** The company's batches, newest first, each with its members counted by status and how many wait at the batch's validation and approval (BR-CLI-014: a member in its first round, unchanged since the load, or since its validation). A row opens the batch (UC-CLI-016). One use case per operation: the list's UC-CLI-011/012 were split into UC-CLI-011, 016 (see one batch), 012 (validate), 017 (approve) and 018 (reject) (orchestrator, 2026-12-08).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer, commercial manager |
+| Trigger | The tab "Lotes" of "Aprobación de clientes" |
+
+**Preconditions:** Permission `customer.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-CLI-014, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` (the batch's state in the tray). Deliberate differences: the state is derived from the members, never stored.
+
+**Counts:** a batch's counts are one grouped statement over the members of the page's batches (at most 500 each, through `customer_batch_member_idx`); the members themselves are read only by UC-CLI-016. The list's `total` is a COUNT of the company's batches (a few a month).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the tab "Lotes" |
+| 2 | Web | Sends `GET /api/v1/customer-batches?page=1&size=200`, every page |
+| 3 | System | Answers `200` with the page, default sort `-createdAt` (then the id) |
+| 4 | Web | Lists Lote, Cargado, Cargado por, Filas, "Por revisar", "Por aprobar", Estado; a row opens the batch (UC-CLI-016); "Cargar padrón" (UC-CLI-010) for `customer.create` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/customer-batches`: synchronous, **offset pagination** (`page`, `size`; default 50, at most 200). Sortable: `createdAt` (default `-createdAt`, then the id in the same direction). No filter.
+
+**Item:** `id`, `sourceLabel`, `rowCount`, `createdAt`, `createdBy`, `createdByName`, `counts` `{ pendingValidation, pendingApproval, active, rejected, other }` (other: INACTIVO or BLOQUEADO), `atValidation`, `atApproval`; never `members`.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-011-01 | The list's order, a tie and the counts | Three batches; the second and third given one `created_at` (a tie, the guard lifted by the fixture for its one statement); one member of the first validated alone | `GET /customer-batches`; `sort=createdAt` | The newest first, the tie by id descending; ascending with the sort, the tie by id ascending; the first's `counts` and `atValidation`, `atApproval` follow its members | `total` 3; no `members` in the list | api |
+| TC-CLI-011-02 | Sort and permission | | `sort=-rowCount`; as a user without `customer.read` | `400 SORT_FIELD_INVALID`; `403` | | api |
+
+### UC-CLI-012: Validate a roster batch
+
+**Goal:** The reviewer validates a batch's members in one action.
+
+**Description:** The action acts on the members at the batch's validation (BR-CLI-014): those PENDIENTE_VALIDACION in their first round unchanged since the load (version 1). Each member takes its own engine step (`Approvals.validate`) with segregation of duties as one by one (BR-APR-002), and its own status change and `audit_event` as UC-CLI-005. All or none: a refusal for one member acted on refuses the action. The approval is UC-CLI-017 and the rejection UC-CLI-018, with the same shape.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer |
+| Trigger | "Validar lote" on the batch's page, then confirms |
+
+**Preconditions:** Permission `customer.review`.
+
+**Postconditions (Success):** Each member acted on PENDIENTE_APROBACION, its round's `VALIDATE` step by the caller, `version` one higher, its `audit_event` `customer.validate` (with `batchId`); one `audit_event` `customer_batch.validate` with the count acted on.
+
+**Rules:** BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` (the batch's bulk approval, 5-M). Deliberate differences: two steps by two people (BR-APR-002), each member's own round kept.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the batch's page clicks "Validar lote"; the confirmation says how many members it acts on; confirms |
+| 2 | Web | Sends `POST /api/v1/customer-batches/{id}/validate` with `If-Match` the batch's token (UC-CLI-016) |
+| 3 | System | Locks the batch's members `FOR UPDATE` in id order (the lock a single action takes on one customer, so the two cannot deadlock; a single action or a credit sale on a member waits for the bulk's commit, up to the lock timeout's `503`); compares the token; picks the members at the step; checks BR-CLI-010 for each |
+| 4 | System | In one transaction, for each member acted on: the engine's step, the status, the `audit_event`; then the batch's `audit_event` |
+| 5 | System | Answers `200` with `{ acted, leftOut: [{ code, status, reason }], batch }` (`reason` `STATUS` when not at the step, `CHANGED` when changed since or in a later round; `batch` with its members) and the new `ETag` |
+| 6 | Web | "N socios validados"; the members left out are listed |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` `customer.review` |
+
+**E2: No member at the step** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.step` `VALIDATION`; nothing changes |
+
+**E3: A member not qualified** (at Step 3) `CLI_NOT_QUALIFIED` (BR-CLI-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `422` with `params.members` `[{ code, missing }]`, every member acted on that misses a qualification (as UC-CLI-005 E2); nothing changes |
+| 2 | Web | Lists them on the page: the assistant completes each, or the reviewer rejects them one by one; the action can then be repeated |
+
+**E4: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The caller loaded the batch (submitted its members' rounds): the engine's refusal for the first such member, `422` with `params.step` and `params.role`; nothing changes. One such member refuses the whole action (all or none). A member the caller edited is not acted on: the edit raised its version, so it goes on alone |
+
+**E5: Stale or missing token, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current` (the batch's token now); `428`; `404` |
+| 2 | Web | On `412` reloads the batch and asks again |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customer-batches/{id}/validate` (no body): synchronous. **`If-Match` required:** the batch's token (UC-CLI-016).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "8"`: `{ "acted": 4, "leftOut": [ { "code": "CLI-2026-000031", "status": "PENDIENTE_VALIDACION", "reason": "CHANGED" } ], "batch": { …, "members": [ … ] } }`.
+
+**Error codes:** `CLI_STATUS_INVALID` (409), `CLI_NOT_QUALIFIED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-012-01 | Validate on screen | TC-CLI-010-01's batch | The reviewer "Validar lote", confirms | 5 members "Pendiente de aprobación" | "Validar lote" no longer offered | e2e |
+| TC-CLI-012-02 | Validated in bulk | A batch of 3 loaded by A | B validates | `200`, `acted` 3; each PENDIENTE_APROBACION, version 2, round 1 VALIDATE by B | 3 `customer.validate` and 1 `customer_batch.validate`; the new `ETag` | api |
+| TC-CLI-012-03 | Changed members go on alone | A batch of 3: one edited in place (an EDIT step), one with a sensitive change (round 2) | B validates | `acted` 1; `leftOut` the two with `CHANGED` | The edited one still PENDIENTE_VALIDACION | api |
+| TC-CLI-012-04 | Not qualified | A batch with one row not verified | B validates | `422 CLI_NOT_QUALIFIED`, `params.members` the one with `FISCAL_VERIFIED` | Nothing changed | api |
+| TC-CLI-012-05 | Segregation, the loader | A batch loaded by A, who also holds `customer.review` | A validates | `422 APR_SEGREGATION_OF_DUTIES` `SUBMITTER` | Nothing changed | api |
+| TC-CLI-012-06 | Token, permission, not found | A batch | `If-Match: "0"`; no `If-Match`; validate as the manager; another tenant's batch | `412` with the token; `428`; `403` `customer.review`; `404` | | api |
+| TC-CLI-012-07 | 500 members | A batch of 500 | Validate | `200`, `acted` 500 | Under the request limit of the test stack | api |
+
+### UC-CLI-016: See a roster batch
+
+**Goal:** The reviewer and the approver see a batch's members and what each waits for.
+
+**Description:** One batch with its counts (UC-CLI-011's item) and its members, each with the step of the batch it waits at (BR-CLI-014), and the batch's read token for the bulk actions (UC-CLI-012, UC-CLI-017, UC-CLI-018).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer, commercial manager |
+| Trigger | A batch in the tab "Lotes"; the page after a load (UC-CLI-010) |
+
+**Preconditions:** Permission `customer.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-CLI-014, BR-APR-005
+
+**Prototype:** V231 `ClientesAR`. Deliberate differences: as UC-CLI-011.
+
+**Counts:** as UC-CLI-011, for one batch; its members (at most 500) through `customer_batch_member_idx`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a batch |
+| 2 | Web | Sends `GET /api/v1/customer-batches/{id}` |
+| 3 | System | Answers `200` with the batch and its members, `ETag` the token |
+| 4 | Web | Shows the tiles (Filas, Por revisar, Por aprobar, Activos, Rechazados) and the members (Código, Código de empleado, Nombre, Documento, Estado, Paso del lote); "Validar lote", "Aprobar lote" and "Rechazar lote" by permission and what waits |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `customer.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` for an unknown id, one that is not a UUID, or another company's (ADR-0004) |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/customer-batches/{id}`: UC-CLI-011's item plus `members` in employee code order (then the id): `{ id, code, legalName, idKind, nit, employeeCode, status, version, batchStep }`, where `batchStep` is `VALIDATION` or `APPROVAL` while the member waits at that step of the batch, else `null`. **`ETag`:** the sum of the members' versions, the batch's read token for the `If-Match` of UC-CLI-012, UC-CLI-017 and UC-CLI-018 (a version only rises, so any change to any member changes it).
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-016-01 | A batch's members and token | A batch of 3, one member edited in place, one validated alone | `GET /customer-batches/{id}` | `members` by employee code; `batchStep` `VALIDATION`, `null` (the edited one), `APPROVAL` | `ETag` the sum of the versions, changing after another edit | api |
+| TC-CLI-016-02 | Permission and not found | A batch | As a user without `customer.read`; another tenant's batch; an id that is not a UUID | `403`; `404`; `404` | | api |
+
+### UC-CLI-017: Approve a roster batch
+
+**Goal:** The commercial manager approves a batch's validated members in one action.
+
+**Description:** As UC-CLI-012 at the batch's approval (BR-CLI-014): the members PENDIENTE_APROBACION in their first round unchanged since their validation (version 2), whoever validated them, in bulk or alone. Each takes `Approvals.approve`, BR-CLI-010 checked again (as UC-CLI-006 E5), and its own status change and `audit_event` as UC-CLI-006.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Aprobar lote" on the batch's page, then confirms |
+
+**Preconditions:** Permission `customer.approve`.
+
+**Postconditions (Success):** Each member acted on ACTIVO, its round `APPROVED` by the caller, `version` one higher, its `audit_event` `customer.approve`; one `audit_event` `customer_batch.approve` with the count acted on.
+
+**Rules:** BR-CLI-014, BR-CLI-001, BR-CLI-010, BR-APR-002, BR-APR-005
+
+**Prototype:** V231 `ClientesAR` (5-M). Deliberate differences: as UC-CLI-012.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the batch's page clicks "Aprobar lote"; the confirmation says how many members it acts on; confirms |
+| 2 | Web | Sends `POST /api/v1/customer-batches/{id}/approve` with `If-Match` the batch's token |
+| 3 | System | As UC-CLI-012 step 3, at the approval |
+| 4 | System | As UC-CLI-012 step 4, with `Approvals.approve` |
+| 5 | System | As UC-CLI-012 step 5 |
+| 6 | Web | "N socios aprobados"; the members left out are listed |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` `customer.approve` |
+
+**E2: No member at the step** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.step` `APPROVAL`; nothing changes |
+
+**E3: A member not qualified** (at Step 3) `CLI_NOT_QUALIFIED` (BR-CLI-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-012 E3: the mark switched off or the exemption expired since the validation |
+
+**E4: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The caller loaded the batch or validated a member acted on: `422` with `params.step` and `params.role`; nothing changes |
+
+**E5: Stale or missing token, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-012 E5 |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customer-batches/{id}/approve` (no body): synchronous, as UC-CLI-012. **`If-Match` required:** the batch's token (UC-CLI-016).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `CLI_STATUS_INVALID` (409), `CLI_NOT_QUALIFIED` (422), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-017-01 | Approve on screen | TC-CLI-012-01's batch | The commercial manager "Aprobar lote", confirms | 5 members "Activo" | A member's page shows its round validated and approved | e2e |
+| TC-CLI-017-02 | Approved in bulk, one validated alone | A batch of 3: one member validated alone by B, the other two in bulk by B (`leftOut` the first, `STATUS`) | C approves | `200`, `acted` 3, each ACTIVO, each round APPROVED | 3 `customer.approve` | api |
+| TC-CLI-017-03 | Segregation, the validator | A batch validated in bulk by D, who also holds `customer.approve` | D approves | `422 APR_SEGREGATION_OF_DUTIES` `VALIDATOR` | Nothing changed | api |
+| TC-CLI-017-04 | Nothing at the step, permission | A batch at validation; then validated | C approves; then B approves | `409 CLI_STATUS_INVALID` `params.step` `APPROVAL`; `403` `customer.approve` | | api |
+
+### UC-CLI-018: Reject a roster batch
+
+**Goal:** The reviewer, or the commercial manager, rejects the members at their step of a batch with one reason.
+
+**Description:** As UC-CLI-012 on the members at the step the body names (BR-CLI-014), without BR-CLI-010: `VALIDATION` for `customer.review`, `APPROVAL` for `customer.approve`. Each takes `Approvals.reject` with the reason and becomes RECHAZADO, as UC-CLI-007.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Sales reviewer (at validation); commercial manager (at approval) |
+| Trigger | "Rechazar lote" on the batch's page, types the reason, confirms |
+
+**Preconditions:** Permission `customer.review` (step `VALIDATION`) or `customer.approve` (step `APPROVAL`).
+
+**Postconditions (Success):** Each member acted on RECHAZADO, its round REJECTED with the reason by the caller, `version` one higher, its `audit_event` `customer.reject` with the reason; one `audit_event` `customer_batch.reject` with the count acted on.
+
+**Rules:** BR-CLI-014, BR-CLI-001, BR-APR-002, BR-APR-005
+
+**Prototype:** V231 `ClientesAR`. Deliberate differences: as UC-CLI-012.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | "Rechazar lote", types the reason; the step is the one the page offers to the caller (validation for the reviewer, approval for the manager) |
+| 2 | Web | Sends `POST /api/v1/customer-batches/{id}/reject` with `If-Match` and `{ step, reason }` |
+| 3 | System | Checks the step's permission; then as UC-CLI-012 step 3 on the members at that step, without BR-CLI-010 |
+| 4 | System | As UC-CLI-012 step 4, with `Approvals.reject` and the reason |
+| 5 | System | As UC-CLI-012 step 5 |
+| 6 | Web | "N socios rechazados" |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` `customer.review` (step `VALIDATION`) or `customer.approve` (step `APPROVAL`) |
+
+**E2: No member at the step** (at Step 3) `CLI_STATUS_INVALID` (BR-CLI-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `409` with `params.step`; nothing changes |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-012 E4 or UC-CLI-017 E4 by the step |
+
+**E4: Stale or missing token, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-CLI-012 E5 |
+
+**E5: Invalid body** (at Step 3) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `step` `REQUIRED` or `NOT_ALLOWED_VALUE`; `reason` `REQUIRED` or `TOO_LONG` (500) |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/customer-batches/{id}/reject` with `{ "step": "VALIDATION" | "APPROVAL", "reason": "…" }`: synchronous, as UC-CLI-012. **`If-Match` required:** the batch's token (UC-CLI-016).
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Error codes:** `CLI_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-CLI-018-01 | Reject in bulk | A batch of 2 at validation | B rejects at `VALIDATION` with a reason; then C rejects at `APPROVAL` | `200`, both RECHAZADO; then `409 CLI_STATUS_INVALID` `params.step` `APPROVAL` | Each round REJECTED | api |
+| TC-CLI-018-02 | Body and permission | A batch at validation | C rejects at `VALIDATION`; B sends `{ "step": "OTRO" }` | `403`; `400` `step` `NOT_ALLOWED_VALUE`, `reason` `REQUIRED` | | api |
+| TC-CLI-018-03 | Segregation, the loader | A batch loaded by A, who also holds `customer.review` | A rejects at `VALIDATION` | `422 APR_SEGREGATION_OF_DUTIES` `SUBMITTER` | Nothing changed | api |
+
 ---
+
 
 ## Implementation Status
 
@@ -1086,6 +1578,8 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 - Web (2026-11-24, area `partners`, `web/projects/areas/partners/src/customers/`): "Clientes" (`/socios/clientes`, menu entry under "Socios de negocio" with `customer.read`), the customer's page (`/socios/clientes/{id}`), the request and change dialog, "Inactivar o bloquear", "Reactivar" and the tray "Aprobación de clientes" (`/socios/clientes/aprobaciones/por-revisar`, `/por-aprobar`), parallel to the suppliers'. The pure rules (`customer-rules.ts`, with its spec) mirror BR-CLI-004 (with the fiscal mark switched on), BR-CLI-007, BR-CLI-010 and BR-CLI-012; the account pickers' rule is shared with the suppliers' (`partners/src/common/role-siblings.ts`, the web side of `partners.common.RoleSiblingAccounts`). Each approval round is a `bba-stepper` (an open round also shows the stage it waits for), where the supplier page still lists its rounds inline. The e2e cases are `web/e2e/partners.customers.spec.ts` (the first company's seeds read only; the second company's sales users create the customers they change). Departures, for the user: the new customer's dialog shows the credit limit and days only when "Modalidad" is "De crédito", and the constancia and its validity only when "Condición de IVA" is "Exento de IVA" (a hidden field is sent as 0 or `null`, as BR-CLI-003 and BR-SAL-007 need); "Contrato o proyecto" is the project picker (the open question of 7a stands); the validation's confirmation lists the credit terms, the exemption and the three effective accounts in one sentence; the "missing" note under "Validar" compares the exemption's validity with today in Guatemala as the browser computes it (the API decides). Left out until UC-SAL (7b): the balance columns, "Cartera abierta", "Facturar" and the customer's invoices; UC-CLI-008 E5 is never raised until then (the stop dialog already shows its `params.balance` formatted). Built with the web of 7b-1 (2026-11-25): for who reads the sales, the tile "Cartera abierta" (the company's total, not a filter), the column "Saldo" and "Disponible Q …" under "Crédito" on the list, and on the page the section "Ventas y cuentas por cobrar" ("Saldo CxC", "Disponible", "Límite", the latest 10 sales and "Ver todas las facturas"); "Facturar" for `sale.create` on an ACTIVO customer's row and page opens `/ventas/nueva?cliente=…`. Departure: below 1600 px the list's "Contacto" column moves to the customer's page, to make room for "Saldo" and "Facturar".
 - Fix round 2026-11-24 (security review and parity check of 7a, the user's decisions of the same day; the supplier side in `UseCase-SUP.md`, "Implementation Status"): the own IVA debit account is only the `VAT_DEBIT` role's account (BR-CLI-012; `partners.common.RoleSiblingAccounts.ROLE_ONLY`, shared with the suppliers' and `purchasing`'s check; TC-CLI-003-10), and the dialog shows the system account instead of a picker (a customer saved before with an own one keeps a picker of that account alone, to clear it); a change of the legal name clears the fiscal mark in place, and marking it again in the same change restarts approval (BR-CLI-011; `CustomerField.fiscalDetail`; TC-CLI-004-14); NITs are compared and stored without leading zeros (BR-CLI-002; `PartnerText.parseNit`; the migration `cli_nit_leading_zeros` normalised the stored ones and stops on two customers of a company that would share a NIT; the check refuses a leading zero; TC-CLI-003-05, TC-CLI-003-09); final approval checks BR-CLI-010 again (UC-CLI-006 E5, TC-CLI-006-07). The web: the duplicate NIT says "Ya existe otro cliente con ese NIT." (the prototype's text), GOBIERNO reads "Entidad pública", the dialog switches the fiscal mark off when the NIT or the legal name changes and says why, and the tray "Aprobación de clientes" reads every page of the list instead of the first 200 (as the suppliers' tray).
 
+- T-AR stage 3 (2026-12-08), the roster batch (BR-CLI-014; UC-CLI-010..012 and UC-CLI-016..018, the list's UC-CLI-011/012 split into one operation per use case by the orchestrator): the migration `cli_customer_batch` (`customer_batch`, written once and frozen; `customer.batch_id`, set only on insert into a batch of the same transaction, as a `SOCIO` `PERSONA`; the deferred member count; db-reviewer PASS, its list-count warning fixed by one grouped statement); `partners.cli` `CustomerBatchController`, `CustomerBatchService`, `CustomerBatchModels` and `CustomerBodyReader` (the body reading moved out of `CustomerController`, so a row is read as UC-CLI-003's body, its errors under `rows[n].`); `CustomerService.create` split into `checkNew` and `insert`. The bulk steps call `approval.api.Approvals` per member, unchanged (decision 1 a). Tests: `CustomerBatchApiTest` (invented names only), web `roster-rules.spec.ts`, e2e `partners.customer-batches.spec.ts` (TC-CLI-010-01, TC-CLI-012-01, TC-CLI-017-01). Web: the tab "Lotes" of the tray, "Cargar padrón" and the batch's page; V231's navy workspace on the customer list, page, tray and their dialogs. Departures from the list: the members are locked `FOR UPDATE` (the single actions' lock), not `FOR NO KEY UPDATE`, and the batch row is never locked (it never changes); the bulk step loops over the members (each through the engine) instead of one statement per kind; a member's step is read from its status and version; a member validated alone joins the batch's approval.
+
 | UC | Status |
 |---|---|
 | UC-CLI-001 | Implemented (backend and web, 2026-11-24); 7b-1 A3 (`receivablesBalance`, `receivablesTotal`): backend built 2026-11-25 (TC-SAL-003-21), web built 2026-11-25 (the tile "Cartera abierta", the column "Saldo", "Disponible" and "Facturar" on an ACTIVO row; TC-SAL-003-23) |
@@ -1097,6 +1591,12 @@ Designed 2026-11-24 (roadmap increment 7a; the use case list approved by the use
 | UC-CLI-007 | Implemented (backend and web, 2026-11-24) |
 | UC-CLI-008 | Implemented (backend and web, 2026-11-24); E5 (open receivables, `CLI_HAS_BALANCE`) live since 2026-11-25: `sales` implements `partners.api.CustomerHolds` from C-005 (TC-SAL-003-22); the balance lowered by receipts designed with increment 7b-2 (2026-11-25, TC-SAL-009-20), backend built 2026-11-25 |
 | UC-CLI-009 | Implemented (backend and web, 2026-11-24) |
+| UC-CLI-010 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-011 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-012 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-016 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-017 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
+| UC-CLI-018 | Implemented (backend and web, 2026-12-08, T-AR stage 3) |
 
 Increment 7b-1 (designed 2026-11-24 with UC-SAL, built 2026-11-25, backend and web) changes three of these, each marked "7b-1" in its text, with their test cases under UC-SAL-003: UC-CLI-001 (A3, `receivablesBalance` and `receivablesTotal`, "Saldo", "Cartera abierta", "Facturar"), UC-CLI-002 (A3, the section "Ventas y cuentas por cobrar" and "Facturar") and UC-CLI-008 (E5 live, `sales` implementing `CustomerHolds`). `partners` gains `partners.api.Customers` and `partners.api.CustomerAccounts` (`UseCase-SAL.md`, "Entities").
 
@@ -1106,24 +1606,24 @@ Increment 7b-2 (designed 2026-11-25 with UC-SAL-006..010, backend built 2026-11-
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007 |
-| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..009 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..009 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-CLI-005..007, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
+| `AUTH_FORBIDDEN` | 403 | UC-CLI-001..009, UC-CLI-010..012, UC-CLI-016..018 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-CLI-001..009, UC-CLI-010..012, UC-CLI-016..018 |
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | UC-CLI-004, UC-CLI-008 |
 | `CLI_HAS_BALANCE` | 409 | UC-CLI-008 |
-| `CLI_NOT_QUALIFIED` | 422 | UC-CLI-005, UC-CLI-006 |
-| `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003 |
-| `PAGE_SIZE_INVALID` | 400 | UC-CLI-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-CLI-003 |
-| `SORT_FIELD_INVALID` | 400 | UC-CLI-001 |
-| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008 |
-| `VERSION_CONFLICT` | 412 | UC-CLI-004..009 |
-| `VERSION_REQUIRED` | 428 | UC-CLI-004..009 |
+| `CLI_NOT_QUALIFIED` | 422 | UC-CLI-005, UC-CLI-006, UC-CLI-012, UC-CLI-017 |
+| `CLI_STATUS_INVALID` | 409 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-CLI-003..009, UC-CLI-010, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-CLI-003, UC-CLI-010 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-CLI-003, UC-CLI-010 |
+| `PAGE_SIZE_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
+| `QUERY_PARAM_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-CLI-002..009, UC-CLI-012, UC-CLI-016..018 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-CLI-003, UC-CLI-010 |
+| `SORT_FIELD_INVALID` | 400 | UC-CLI-001, UC-CLI-011 |
+| `VALIDATION_FAILED` | 400 | UC-CLI-003, UC-CLI-004, UC-CLI-007, UC-CLI-008, UC-CLI-010, UC-CLI-018 |
+| `VERSION_CONFLICT` | 412 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
+| `VERSION_REQUIRED` | 428 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
 
 No field error code is added: the generic list covers every field refusal.
 
@@ -1131,11 +1631,11 @@ No field error code is added: the generic list covers every field refusal.
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `customer.read` | UC-CLI-001, UC-CLI-002 | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
-| `customer.create` | UC-CLI-003 | `ADMIN`, `VENTAS_AUX` |
+| `customer.read` | UC-CLI-001, UC-CLI-002, UC-CLI-011, UC-CLI-016 | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
+| `customer.create` | UC-CLI-003, UC-CLI-010 | `ADMIN`, `VENTAS_AUX` |
 | `customer.update` | UC-CLI-004 | `ADMIN`, `VENTAS_AUX` |
-| `customer.review` | UC-CLI-005, UC-CLI-007 (under review) | `ADMIN`, `VENTAS_REV` |
-| `customer.approve` | UC-CLI-006, UC-CLI-007 (awaiting approval) | `ADMIN`, `COM_GER` |
+| `customer.review` | UC-CLI-005, UC-CLI-007 (under review), UC-CLI-012, UC-CLI-018 (step `VALIDATION`) | `ADMIN`, `VENTAS_REV` |
+| `customer.approve` | UC-CLI-006, UC-CLI-007 (awaiting approval), UC-CLI-017, UC-CLI-018 (step `APPROVAL`) | `ADMIN`, `COM_GER` |
 | `customer.block` | UC-CLI-008, UC-CLI-009 | `ADMIN`, `COM_GER` |
 
-Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`.
+Audit actions written by this module: `customer.create`, `customer.update`, `customer.validate`, `customer.approve`, `customer.reactivate` (INFO), `customer.reject`, `customer.stop` (WARNING), entity type `customer`; since T-AR stage 3 `customer_batch.create`, `customer_batch.validate`, `customer_batch.approve` and `customer_batch.reject`, entity type `customer_batch` (each member's own event carries `batchId`).

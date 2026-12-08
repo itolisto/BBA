@@ -91,8 +91,8 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 |---|---|---|---|---|---|
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
 | `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` from `customer_balance`, increment 7b-1) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; live with 7b-1, tested under UC-SAL-003) |
-| `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`) | BR-CLI-010 | UC-CLI-005, UC-CLI-006 (E5) |
-| `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status | `status` | BR-CLI-001 | UC-CLI-004..009 |
+| `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval; in a batch's bulk step, some members do | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`); in a batch, `members` (list of `{code, missing}`) | BR-CLI-010, BR-CLI-014 | UC-CLI-005, UC-CLI-006 (E5), UC-CLI-012, UC-CLI-017 |
+| `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status; in a batch's bulk step, no member waits at the step | `status`; in a batch, `step` (`VALIDATION`, `APPROVAL`) | BR-CLI-001, BR-CLI-014 | UC-CLI-004..009, UC-CLI-012, UC-CLI-017, UC-CLI-018 |
 
 ### COA
 

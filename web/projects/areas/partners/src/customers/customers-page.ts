@@ -60,6 +60,8 @@ const SORTS = ['code', '-code', 'legalName', '-legalName'] as const;
  */
 @Component({
   selector: 'bba-customers-page',
+  // V231's navy workspace (ADR-0024, 1i): the Cuentas por cobrar workspace, as the suppliers'.
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -538,7 +540,7 @@ export class CustomersPage implements OnInit {
     const saved = await firstValueFrom(
       this.dialog
         .open<CustomerDialog, CustomerDialogData, CustomerResponse>(CustomerDialog, {
-          ...dialogSize('lg'),
+          ...dialogSize('lg', { look: 'navy' }),
           data,
           autoFocus: 'first-tabbable'
         })

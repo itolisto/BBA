@@ -1,8 +1,11 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { CustomerApprovalsPage } from './customers/approvals-page';
+import { CustomerBatchPage } from './customers/batch-page';
+import { CustomerBatchesPage } from './customers/batches-page';
 import { CustomerPage } from './customers/customer-page';
 import { CustomersPage } from './customers/customers-page';
+import { RosterLoadPage } from './customers/roster-load-page';
 import { ApprovalsPage } from './suppliers/approvals-page';
 import { SupplierPage } from './suppliers/supplier-page';
 import { SuppliersPage } from './suppliers/suppliers-page';
@@ -38,5 +41,9 @@ export const PARTNERS_ROUTES: Routes = [
     canActivate: [requirePermission('customer.read')],
     data: { stage: 'PENDIENTE_APROBACION' }
   },
+  // T-AR stage 3 (UC-CLI-010..012): the roster batches, a tab of the tray, a batch and the roster's load.
+  { path: 'clientes/aprobaciones/lotes', component: CustomerBatchesPage, canActivate: [requirePermission('customer.read')] },
+  { path: 'clientes/lotes/nuevo', component: RosterLoadPage, canActivate: [requirePermission('customer.create')] },
+  { path: 'clientes/lotes/:id', component: CustomerBatchPage, canActivate: [requirePermission('customer.read')] },
   { path: 'clientes/:id', component: CustomerPage, canActivate: [requirePermission('customer.read')] }
 ];

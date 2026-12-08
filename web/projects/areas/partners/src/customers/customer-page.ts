@@ -84,6 +84,8 @@ const REASON_LENGTH = 500;
  */
 @Component({
   selector: 'bba-customer-page',
+  // V231's navy workspace (ADR-0024, 1i): the Cuentas por cobrar workspace, as the suppliers'.
+  host: { class: 'navy-workspace' },
   imports: [
     RouterLink,
     PageHeaderComponent,
@@ -737,7 +739,7 @@ export class CustomerPage {
     const saved = await firstValueFrom(
       this.dialog
         .open<CustomerDialog, CustomerDialogData, CustomerResponse>(CustomerDialog, {
-          ...dialogSize(customer.finalConsumer ? 'md' : 'lg'),
+          ...dialogSize(customer.finalConsumer ? 'md' : 'lg', { look: 'navy' }),
           data: { customer },
           autoFocus: 'first-tabbable'
         })
@@ -817,7 +819,7 @@ export class CustomerPage {
     const c = this.customer()!;
     const saved = await firstValueFrom(
       this.dialog
-        .open<StopDialog, StopDialogData, CustomerResponse>(StopDialog, { ...dialogSize('md'), data: { customer: c } })
+        .open<StopDialog, StopDialogData, CustomerResponse>(StopDialog, { ...dialogSize('md', { look: 'navy' }), data: { customer: c } })
         .afterClosed()
     );
     if (!saved) return;

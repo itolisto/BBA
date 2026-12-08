@@ -71,11 +71,11 @@ From the patch profiles below (`client.*`, renamed 2026-11-11); used by UC-CLI-0
 
 | Code | Meaning |
 |---|---|
-| `customer.approve` | Give a customer final approval, or reject it then (UC-CLI-006, UC-CLI-007) |
+| `customer.approve` | Give a customer final approval, or reject it then (UC-CLI-006, UC-CLI-007); a roster batch's, or reject it at approval (UC-CLI-017, UC-CLI-018) |
 | `customer.block` | Deactivate, block or reactivate a customer (UC-CLI-008, UC-CLI-009) |
-| `customer.create` | Request a new customer (UC-CLI-003) |
-| `customer.read` | Read customers and their approval history (UC-CLI-001, UC-CLI-002) |
-| `customer.review` | Validate a customer, or reject it under review (UC-CLI-005, UC-CLI-007) |
+| `customer.create` | Request a new customer (UC-CLI-003), or load a roster batch (UC-CLI-010) |
+| `customer.read` | Read customers and their approval history (UC-CLI-001, UC-CLI-002), and the roster batches (UC-CLI-011, UC-CLI-016) |
+| `customer.review` | Validate a customer, or reject it under review (UC-CLI-005, UC-CLI-007); a roster batch's, or reject it at validation (UC-CLI-012, UC-CLI-018) |
 | `customer.update` | Change a customer (UC-CLI-004) |
 
 ### COA
