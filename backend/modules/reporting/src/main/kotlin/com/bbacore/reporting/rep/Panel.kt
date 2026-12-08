@@ -145,14 +145,14 @@ internal class PanelService(
             "SELECT count(*) FROM sale WHERE tenant_id = :tenant AND sale_date BETWEEN :from AND :to AND status = 'EMITIDA'"
 
         /**
-         * BR-REP-012 and BR-INV-004 as revised: the products of kind PRODUCTO with a minimum above 0 and a stock record whose
-         * quantity summed over every branch is at or below it, at today. The join reads the stock records of those products, as
-         * UC-REP-004's per-branch count reads them.
+         * BR-REP-012 and BR-INV-004 as revised: the active products of kind PRODUCTO with a minimum above 0 and a stock record
+         * whose quantity summed over every branch is at or below it, at today (an inactive product is no alert, user 2026-12-08).
+         * The join reads the stock records of those products, as UC-REP-004's per-branch count reads them.
          */
         const val STOCK_ALERTS_SQL =
             "SELECT count(*) FROM (SELECT p.id FROM product p " +
                 "JOIN stock_balance b ON b.tenant_id = p.tenant_id AND b.product_id = p.id " +
-                "WHERE p.tenant_id = :tenant AND p.kind = 'PRODUCTO' AND p.minimum > 0 " +
+                "WHERE p.tenant_id = :tenant AND p.kind = 'PRODUCTO' AND p.active AND p.minimum > 0 " +
                 "GROUP BY p.id, p.minimum HAVING sum(b.quantity) <= p.minimum) low"
     }
 }

@@ -284,9 +284,13 @@ internal class PendingService(
             "SELECT count(*) FILTER (WHERE cashier_id <> :me AND closed_by <> :me), count(*) FROM cash_session " +
                 "WHERE tenant_id = :tenant AND status = 'EN_REVISION'"
 
-        /** The stock list's `low` predicate (UC-INV-006, `ProductService.where`): a few thousand pairs at most. */
+        /**
+         * The stock list's `low` predicate (UC-INV-006, `ProductService.where`) over the active products only (BR-INV-004, user
+         * 2026-12-08: an inactive product is no alert; the list itself still shows it): a few thousand pairs at most.
+         */
         const val LOW_STOCK_SQL =
-            "SELECT count(*) FROM product p WHERE p.tenant_id = :tenant AND p.kind = 'PRODUCTO' AND p.minimum > 0 AND EXISTS " +
+            "SELECT count(*) FROM product p WHERE p.tenant_id = :tenant AND p.kind = 'PRODUCTO' AND p.active AND p.minimum > 0 " +
+                "AND EXISTS " +
                 "(SELECT 1 FROM stock_balance lb WHERE lb.tenant_id = p.tenant_id AND lb.product_id = p.id AND lb.quantity <= p.minimum)"
     }
 }

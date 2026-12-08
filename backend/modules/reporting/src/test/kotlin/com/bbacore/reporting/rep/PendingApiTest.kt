@@ -237,6 +237,11 @@ class PendingApiTest : AbstractApiTest() {
         }
         c.product(minimum = 5_000)
         c.opening(c.product(minimum = 1_000), 5_000, 5_000, today)
+        // And one low at a branch but inactive: no alert (BR-INV-004, user 2026-12-08), though the stock list still shows it.
+        c.product(minimum = 5_000).also {
+            c.opening(it, 1_000, 1_000, today)
+            c.deactivate(it)
+        }
 
         val contador = c.client(*Profiles.CONTADOR)
         assertEquals(1L, contador.count("SALE_FEL_PENDING").first)
@@ -264,7 +269,7 @@ class PendingApiTest : AbstractApiTest() {
                 "$.page.total",
             )
         assertEquals(5L, buyer.count("LOW_STOCK").first)
-        assertEquals(stockList.toLong(), buyer.count("LOW_STOCK").first, "UC-INV-006's total with low=true")
+        assertEquals(stockList.toLong() - 1, buyer.count("LOW_STOCK").first, "UC-INV-006's total with low=true, less the inactive one")
     }
 
     @Test

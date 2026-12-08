@@ -288,6 +288,9 @@ internal class Dash(
         return id
     }
 
+    /** [product] deactivated, as UC-INV-005 does (after its stock: an opening refuses an inactive product). */
+    fun deactivate(product: UUID) = owner("UPDATE product SET active = false, version = version + 1 WHERE id = '$product'")
+
     /** An opening of [quantity] thousandths worth [value] cents of [product] at [branch] on [date]: the stock's trigger books it. */
     fun opening(
         product: UUID,

@@ -113,12 +113,12 @@
 ### BR-REP-012: The Panel's operating control
 | Field | Value |
 |---|---|
-| Statement | Over a board's range (BR-REP-024), "Panel de control" counts four things: the journal entries dated in the range, of any type and status, a reversal included; the sales with status `EMITIDA` dated in the range, whatever their FEL state (a voided sale is not counted); at today whatever the range, the products of kind `PRODUCTO` with a minimum above 0 and a stock record at some branch whose quantity summed over every branch is at or below the minimum; and the audit events of severity `CRITICAL` whose day in `America/Guatemala` falls in the range. Each count is shown only to a holder of its own read code (`journal.read`, `sale.read`, `stock.read`, `audit.read`) and is `null`, never 0, otherwise. |
-| Source | User, 2026-12-08 (V231 round 7, R-18 c: the Panel as V231, critical events, the entry and invoice counts and the low-stock alert on the total across branches; follow-up "Panel only"; the 18b list's decision 2: only products with a stock record). V231 "Control operativo" L28932-28937: "Partidas del período", "Facturas emitidas en el período", "Alertas de existencias actuales" (`alertasStock` L9252-9258), "Eventos críticos en el período" |
+| Statement | Over a board's range (BR-REP-024), "Panel de control" counts four things: the journal entries dated in the range, of any type and status, a reversal included; the sales with status `EMITIDA` dated in the range, whatever their FEL state (a voided sale is not counted); at today whatever the range, the active products of kind `PRODUCTO` with a minimum above 0 and a stock record at some branch whose quantity summed over every branch is at or below the minimum; and the audit events of severity `CRITICAL` whose day in `America/Guatemala` falls in the range. Each count is shown only to a holder of its own read code (`journal.read`, `sale.read`, `stock.read`, `audit.read`) and is `null`, never 0, otherwise. |
+| Source | User, 2026-12-08 (V231 round 7, R-18 c: the Panel as V231, critical events, the entry and invoice counts and the low-stock alert on the total across branches; follow-up "Panel only"; the 18b list's decision 2: only products with a stock record; the inactive products left out, user 2026-12-08, answers to the 18b stage 2 report). V231 "Control operativo" L28932-28937: "Partidas del período", "Facturas emitidas en el período", "Alertas de existencias actuales" (`alertasStock` L9252-9258), "Eventos críticos en el período" |
 | Status | Draft |
-| Enforced by | UC-REP-008 (`control`), designed 2026-12-08 (slice 18b) |
+| Enforced by | UC-REP-008 (`control`), designed 2026-12-08 (slice 18b), backend built 2026-12-08 (slice 18b stage 2) |
 | Related / Conflicts | BR-INV-004 (the flag per branch everywhere else; its Statement names this count, user 2026-12-08), BR-REP-008 (each count by its code), BR-REP-024 (the range), BR-AUD-001 (the severities), BR-SAL-010 (a sale's states). No conflict found (registry searched 2026-12-08 for count, partidas, critical, crítico, alerta, minimum) |
-| Last reviewed | 2026-12-08 |
+| Last reviewed | 2026-12-08 (slice 18b stage 2: the inactive products left out, the user's decision; Statement, Source, Enforced by); 2026-12-08 |
 
 ### BR-REP-013: Gerencia
 | Field | Value |

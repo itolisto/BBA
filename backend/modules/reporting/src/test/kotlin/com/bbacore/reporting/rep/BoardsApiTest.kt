@@ -192,6 +192,11 @@ class BoardsApiTest : AbstractApiTest() {
         c.opening(above, 4_000, 40_000, LocalDate.parse("2026-11-02"))
         c.opening(above, 3_000, 30_000, LocalDate.parse("2026-11-02"), branch = c.branch2)
         c.product(minimum = 1_000) // no stock record: not counted (decision 2 of the 18b list)
+        // Under its minimum but inactive: not counted (BR-INV-004, user 2026-12-08).
+        c.product(minimum = 5_000).also {
+            c.opening(it, 1_000, 10_000, LocalDate.parse("2026-11-02"))
+            c.deactivate(it)
+        }
         assertEquals(1L, control("11", "stockAlerts"))
         assertEquals(1L, control("03", "stockAlerts"), "at today whatever the range")
 
