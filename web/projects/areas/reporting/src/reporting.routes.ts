@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
+import { BudgetVersionPage } from './budgets/budget-version-page';
+import { BudgetsPage } from './budgets/budgets-page';
 import { ControlsPage } from './controls/controls-page';
 import { EquityChangesPage } from './equity-changes/equity-changes-page';
 import { GeneralLedgerPage } from './general-ledger/general-ledger-page';
@@ -12,6 +14,7 @@ import { SalesBookPage } from './sales-book/sales-book-page';
 import { TrialBalancePage } from './trial-balance/trial-balance-page';
 
 const canRead = [requirePermission('report.read')];
+const canReadBudget = [requirePermission('budget.read')];
 
 export const REPORTING_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'balanza' },
@@ -26,5 +29,8 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'resultado-por-dimension', component: ResultsByDimensionPage, canActivate: canRead },
   // The board moved into the boards' frame (ADR-0024, 1d); the old address keeps working, with its `?anio=`.
   { path: 'junta-directiva', redirectTo: '/tableros/junta-directiva' },
-  { path: 'centro-de-control', component: ControlsPage, canActivate: canRead }
+  { path: 'centro-de-control', component: ControlsPage, canActivate: canRead },
+  // UC-REP-010, UC-REP-011 (slice 18c): a year's budget versions and one version.
+  { path: 'presupuestos', component: BudgetsPage, canActivate: canReadBudget },
+  { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget }
 ];

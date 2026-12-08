@@ -27,3 +27,15 @@ h3 {
 .new-sub {
   align-self: flex-start;
 }
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.budget .amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}

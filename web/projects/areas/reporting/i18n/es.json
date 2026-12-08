@@ -12,7 +12,8 @@
       "resultByRegion": "Resultado por región",
       "resultByBusinessLine": "Resultado por línea de negocio",
       "board": "Junta directiva",
-      "controls": "Centro de control"
+      "controls": "Centro de control",
+      "budgets": "Presupuestos"
     },
     "month": {
       "1": "Enero",
@@ -490,6 +491,138 @@
         "other": "Otro mes",
         "none": "Sin comparativo",
         "notBefore": "El mes comparativo debe ser anterior al mes del balance. Elija otro mes."
+      }
+    },
+    "budgetStatus": {
+      "BORRADOR": "Borrador",
+      "EN_APROBACION": "En aprobación",
+      "APROBADA": "Aprobada",
+      "REEMPLAZADA": "Reemplazada",
+      "DESCARTADA": "Descartada"
+    },
+    "budgetSection": {
+      "NET_SALES": "Ventas netas",
+      "COST_OF_SALES": "Costo de ventas",
+      "OPERATING_EXPENSES": "Gastos de operación",
+      "OTHER_INCOME": "Otros ingresos",
+      "FINANCIAL_ITEMS": "Partidas financieras"
+    },
+    "budgets": {
+      "title": "Presupuestos",
+      "subtitle": "El presupuesto anual por cuenta, en versiones que aprueba otra persona",
+      "year": "Año",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "loading": "Cargando los presupuestos…",
+      "new": "Nuevo presupuesto",
+      "modify": "Modificar presupuesto",
+      "inForce": "Vigente",
+      "original": "Original",
+      "none": "Sin presupuesto aprobado para {{year}}",
+      "versionNumber": "Versión {{number}}",
+      "emptyTitle": "Sin presupuesto para {{year}}",
+      "emptyBody": "Aún no se ha preparado ninguna versión de este año.",
+      "emptyBodyPrepare": "Use «Nuevo presupuesto» para preparar la primera versión del año.",
+      "tableLabel": "Versiones del presupuesto {{year}}",
+      "version": "Versión",
+      "basedOn": "Basada en",
+      "reason": "Motivo",
+      "createdBy": "Creada por",
+      "createdAt": "Fecha",
+      "lines": "Cuentas",
+      "created": "Se creó la versión {{number}} del presupuesto {{year}}.",
+      "confirmModify": {
+        "title": "¿Modificar el presupuesto {{year}}?",
+        "message": "Se crea una nueva versión en borrador con las líneas de la versión {{number}}, la vigente. La versión {{number}} sigue vigente hasta que otra persona apruebe la nueva.",
+        "reason": "Motivo de la modificación",
+        "confirm": "Modificar presupuesto"
+      }
+    },
+    "budgetPage": {
+      "loading": "Cargando la versión del presupuesto…",
+      "back": "Presupuestos",
+      "title": "Presupuesto {{year}} · versión {{number}}",
+      "subtitle": "Primera versión del año",
+      "subtitleCopy": "Modificación de la versión {{number}}",
+      "data": "Datos de la versión",
+      "created": "Creada",
+      "createdBy": "{{name}} · {{at}}",
+      "approvedAt": "Aprobada",
+      "noOriginal": "Aún no hay versión aprobada",
+      "closedMonths": "Meses cerrados",
+      "noClosedMonths": "Ninguno",
+      "rounds": "Aprobación",
+      "round": "Ronda {{number}}",
+      "waiting": "Espera la decisión de otra persona con permiso para aprobar presupuestos",
+      "roundStatus": {
+        "APPROVED": "Aprobada el {{at}}",
+        "REJECTED": "Rechazada el {{at}}",
+        "WITHDRAWN": "Retirada el {{at}}"
+      },
+      "annual": "Anual",
+      "annualOf": "Monto anual de {{code}}",
+      "monthOf": "{{month}} de {{code}}",
+      "closed": "mes cerrado: conserva el monto vigente",
+      "originalAnnual": "Original anual",
+      "sectionTotal": "Total de la sección",
+      "spread": "Repartir en partes iguales",
+      "spreadLine": "Repartir en partes iguales el monto anual de {{code}}",
+      "remove": "Quitar",
+      "removeLine": "Quitar la cuenta {{code}}",
+      "account": "Agregar cuenta",
+      "accountHint": "Cuentas de movimiento activas y presupuestables de ingresos, costos y gastos",
+      "noAccounts": "No hay más cuentas presupuestables: márquelas como presupuestables en el catálogo de cuentas.",
+      "add": "Agregar",
+      "save": "Guardar",
+      "submit": "Enviar a aprobación",
+      "discard": "Descartar",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "barred": "Usted envió esta versión: otra persona con permiso para aprobar presupuestos debe aprobarla o rechazarla.",
+      "unsaved": "Hay cambios sin guardar. Guárdelos antes de enviar la versión a aprobación.",
+      "conflict": "Otra persona cambió esta versión. Se muestra lo guardado; revise y vuelva a hacer sus cambios.",
+      "noLines": "Esta versión no tiene líneas.",
+      "noLinesEdit": "Esta versión aún no tiene líneas: agregue las cuentas del presupuesto con «Agregar cuenta».",
+      "marked": {
+        "one": "Hay 1 línea marcada: corríjala antes de guardar.",
+        "other": "Hay {{count}} líneas marcadas: corríjalas antes de guardar."
+      },
+      "saved": "Se guardó el presupuesto.",
+      "problem": {
+        "ANNUAL_REQUIRED": "Escriba un monto anual mayor que cero.",
+        "MONTHS_MISMATCH": "Los meses suman Q {{sum}} y el monto anual es Q {{annual}}: deben coincidir.",
+        "CLOSED_EXCEED": "Los meses cerrados ya suman Q {{kept}}, más que el monto anual de Q {{annual}}."
+      },
+      "confirm": {
+        "submit": {
+          "title": "¿Enviar a aprobación el presupuesto {{year}}, versión {{number}}?",
+          "message": "Sus líneas quedan fijas hasta que otra persona con permiso para aprobar presupuestos la apruebe o la rechace.",
+          "confirm": "Enviar a aprobación"
+        },
+        "approve": {
+          "title": "¿Aprobar el presupuesto {{year}}, versión {{number}}?",
+          "message": "Será el presupuesto vigente y el original del año.",
+          "replaces": "Será el presupuesto vigente del año y reemplazará a la versión {{basedOn}}.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el presupuesto {{year}}, versión {{number}}?",
+          "message": "Vuelve a borrador a quien la preparó, con el motivo, para que la corrija y la envíe de nuevo.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "discard": {
+          "title": "¿Descartar el presupuesto {{year}}, versión {{number}}?",
+          "message": "El borrador queda descartado para siempre y el año queda libre para otra versión.",
+          "confirm": "Descartar",
+          "keep": "Conservar borrador"
+        }
+      },
+      "done": {
+        "submitted": "Se envió a aprobación la versión {{number}} del presupuesto {{year}}.",
+        "approved": "Se aprobó la versión {{number}} del presupuesto {{year}}.",
+        "rejected": "Se rechazó la versión {{number}} del presupuesto {{year}}.",
+        "discarded": "Se descartó la versión {{number}} del presupuesto {{year}}."
       }
     }
   }

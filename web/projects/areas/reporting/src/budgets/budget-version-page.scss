@@ -1,0 +1,92 @@
+@use '../shared/report';
+
+@include report.page;
+@include report.statement;
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.note {
+  margin: 0;
+}
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+// Thirteen amounts a line: the table scrolls inside its wrapper, the account column keeps its width.
+.grid {
+  min-width: 72rem;
+}
+.grid.editing {
+  min-width: 120rem;
+}
+.grid .col-account {
+  width: 18rem;
+}
+.grid .account {
+  font-weight: var(--font-weight-regular);
+  white-space: normal;
+  vertical-align: top;
+}
+.grid .cell {
+  vertical-align: top;
+  min-width: 8rem;
+}
+.grid .total th,
+.grid .total td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+}
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kept {
+  display: block;
+  padding-top: var(--space-4);
+  text-align: right;
+  color: var(--text-secondary);
+}
+.lock {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  font-size: var(--icon-sm);
+  vertical-align: middle;
+}
+.marked .account {
+  color: var(--text-primary);
+}
+.line-error {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+  margin-top: var(--space-1);
+  color: var(--danger);
+  font-size: var(--font-size-caption);
+}
+.line-error mat-icon {
+  flex-shrink: 0;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  font-size: var(--icon-sm);
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.add-account {
+  flex: 1 1 22rem;
+  max-width: 36rem;
+}

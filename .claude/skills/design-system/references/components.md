@@ -279,6 +279,11 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Fixed asset | `PENDIENTE` (created by a supplier invoice's asset line, waiting for its location and start month, slice 19a stage 2) | warning | Por completar (UC-AST-002, UC-AST-003, UC-AST-004) |
 | Depreciation run | `CONTABILIZADA` (its entry `DEP` posted, slice 19a stage 4) | success | Contabilizada (UC-AST-008) |
 | Depreciation run | `ANULADA` (its entry reversed, its month waiting again) | neutral | Anulada (UC-AST-008, UC-AST-009) |
+| Budget version | `BORRADOR` (its creator edits its lines, slice 18c) | neutral | Borrador (UC-REP-010, UC-REP-011) |
+| Budget version | `EN_APROBACION` (one round open, its lines fixed, BR-REP-015) | warning | En aprobación (UC-REP-010, UC-REP-011) |
+| Budget version | `APROBADA` (the year's version in force, BR-REP-017) | success | Aprobada (UC-REP-010, UC-REP-011) |
+| Budget version | `REEMPLAZADA` (a later version was approved) | neutral | Reemplazada (UC-REP-010, UC-REP-011) |
+| Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
 | Fixed asset class | inactive (a kind beside the class in "Parámetros de depreciación") | neutral | Inactiva (UC-AST-001) |
 | Asset book, a class against the ledger | agrees (both differences 0) | success | Cuadra (UC-AST-010) |
 | Asset book, a class against the ledger | a difference (shown, not blocking, BR-AST-012) | warning | Difiere (UC-AST-010) |

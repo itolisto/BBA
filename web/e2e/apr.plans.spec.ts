@@ -10,9 +10,9 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   expect(await menuIds(page)).toContain('approval-plans');
   await page.goto('/usuarios/planes');
   const plans = page.getByTestId('approval-plans');
-  // Seven subjects, since slice 13a the reopening of a closed period (one step by another holder of `period.reopen`), since
-  // slice 19b an asset's movement (one step by another holder of `fixed_asset.move`), and since slice 18c a budget version (one step
-  // by a holder of `budget.approve` other than its creator).
+  // Ten subjects: the seven of slices 23a and 12c, since slice 13a the reopening of a closed period (one step by another holder of
+  // `period.reopen`), since slice 19b an asset's movement (one step by another holder of `fixed_asset.move`), and since slice 18c a
+  // budget version (one step by a holder of `budget.approve` other than its creator).
   await expect(plans.locator('[data-subject]')).toHaveCount(10);
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');

@@ -39,7 +39,15 @@
         "partnerKindNone": "Ninguno"
       },
       "sourceNote": "Observación del catálogo",
-      "yourChoices": "Sus cambios: {{choices}}."
+      "yourChoices": "Sus cambios: {{choices}}.",
+      "budget": {
+        "heading": "Presupuesto anual {{year}}",
+        "amount": "Q {{amount}} (versión {{number}})",
+        "original": "Original: Q {{amount}} (versión {{number}})",
+        "noLine": "Sin presupuesto para esta cuenta en la versión {{number}}",
+        "noBudget": "Sin presupuesto aprobado",
+        "open": "Ver en Presupuestos"
+      }
     },
     "chart": {
       "autoTag": "Auto",

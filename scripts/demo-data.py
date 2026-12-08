@@ -30,6 +30,8 @@ the result):
     with its AP entry, recorded by the logistics manager so another person may void one live.
   * Track T-AR: a roster batch of four invented associates waiting for its review, and one contract of the foundation
     beside the hotel's two seeded ones; the summary counts the customers by segment and the clean-up's proposal.
+  * Slice 18c: the current year's budget, version 1 approved by the finance manager, and a modification raising December's
+    messenger services waiting for the finance manager's decision (live, from "Por atender").
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -666,6 +668,35 @@ def main():
     print("T-AR: roster batch %s (%d invented members) waiting for review; the foundation's contract CT-FUND-01"
           % (batch["sourceLabel"], len(roster)))
 
+    # ---- 9b. The 2026 budget (slice 18c) --------------------------------------------------------------------------------
+    # The administrator marks the story's income, cost and expense accounts budgetable (UC-COA-004; the seeded chart has none).
+    # The accountant prepares version 1 with each annual amount in twelve equal parts, and the finance manager approves it
+    # (UC-REP-012..015). Then the accountant prepares a modification raising December's messenger services by Q10,000.00, an
+    # open month (BR-REP-018 keeps any closed one), and submits it: it waits for the finance manager live (Por atender).
+    budget = [("411010101", 400000), ("411020105", 100000), ("411020102", 67000), ("511010101", 240000),
+              ("612010101", 98400), ("612010121", 17000), ("612010125", 54000)]
+    for code, _ in budget:
+        admin.patch("/accounts/" + accounts[code], {"budgetable": True})
+    v1 = contador.post("/budget-versions", {"year": TODAY.year})
+    v1 = contador.call("PUT", "/budget-versions/%s/lines" % v1["id"],
+                       {"lines": [{"accountId": accounts[code], "annual": money(annual), "months": None} for code, annual in budget]},
+                       etag=v1["version"])[0]
+    v1 = contador.act("/budget-versions/%s/submit" % v1["id"], version=v1["version"])
+    v1 = finanzas.act("/budget-versions/%s/approve" % v1["id"], version=v1["version"])
+    v2 = contador.post("/budget-versions", {"year": TODAY.year, "reason": "Mayor demanda de mensajería en diciembre"})
+    raised = []
+    for line in v2["lines"]:
+        months = list(line["months"])
+        annual = line["annual"]
+        if line["account"]["code"] == "411020105":
+            months[11] += money(10000)
+            annual += money(10000)
+        raised.append({"accountId": line["account"]["id"], "annual": annual, "months": months})
+    v2 = contador.call("PUT", "/budget-versions/%s/lines" % v2["id"], {"lines": raised}, etag=v2["version"])[0]
+    v2 = contador.act("/budget-versions/%s/submit" % v2["id"], version=v2["version"])
+    made["budget"] = ("versión %d %s" % (v1["number"], v1["status"]), "versión %d %s" % (v2["number"], v2["status"]))
+    print("budget %d: version %d approved, version %d waiting for the finance manager" % (TODAY.year, v1["number"], v2["number"]))
+
     # ---- 10. Files for the live imports -----------------------------------------------------------------------------
     os.makedirs(OUT_DIR, exist_ok=True)
     fee = money(35)
@@ -819,7 +850,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements"):
+                "price_batch", "practice", "tar", "asset_movements", "budget"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

@@ -6,10 +6,15 @@ import { ButtonComponent, PageHeaderComponent, StatusTagComponent, ToastService 
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
-/** The CSV of a report: the operation's path under `/api/v1/reports/` and the same query the screen read with. */
+/**
+ * The CSV of a report: the operation's path under `/api/v1/reports/` (or, starting with `/api/`, the whole path of an operation
+ * outside it, a budget version's, UC-REP-011) and the same query the screen read with.
+ */
 export interface CsvRequest {
   readonly path: string;
   readonly query: Record<string, string | number>;
+  /** The file's name when the answer names none, without `.csv`; the path by default. */
+  readonly fileName?: string;
 }
 
 /**
@@ -29,7 +34,10 @@ export interface CsvRequest {
       @if (preliminary() && preliminaryTag()) {
         <bba-status-tag meta tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
       }
+      <!-- A screen's own state beside the title (a budget version's status, UC-REP-011). -->
+      <ng-container ngProjectAs="[meta]"><ng-content select="[meta]" /></ng-container>
       <div actions class="actions">
+        <ng-content select="[actions]" />
         @if (withCsv()) {
           <bba-button
             variant="outlined"
@@ -149,7 +157,8 @@ export class ReportHeaderComponent {
     if (!csv || this.downloading()) return;
     this.downloading.set(true);
     try {
-      await this.files.get(`/api/v1/reports/${csv.path}`, csv.query, 'text/csv', `${csv.path}.csv`);
+      const url = csv.path.startsWith('/api/') ? csv.path : `/api/v1/reports/${csv.path}`;
+      await this.files.get(url, csv.query, 'text/csv', `${csv.fileName ?? csv.path}.csv`);
     } catch (error) {
       const failure = toApiError(error);
       this.toast.error(errorKey(failure.code), failure.params);

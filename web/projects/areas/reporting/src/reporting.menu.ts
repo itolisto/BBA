@@ -78,6 +78,15 @@ export const REPORTING_MENU: MenuGroup = {
       icon: 'monitor_heart',
       route: '/reportes/centro-de-control',
       permission: 'report.read'
+    },
+    // UC-REP-010 (slice 18c): V231 has no entry for it, so it names its group and closes Reportería.
+    {
+      id: 'budgets',
+      label: 'reporting.menu.budgets',
+      icon: 'savings',
+      route: '/reportes/presupuestos',
+      permission: 'budget.read',
+      group: 'reports'
     }
   ]
 };

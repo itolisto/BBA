@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
-import type { AccountPatchRequest, DimensionRef } from '@bba/api';
+import type { AccountPatchRequest, BudgetVersionListResponse, DimensionRef } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
+import { RepApi } from '@bba/api/rep';
 import { SessionStore, errorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,
@@ -54,6 +55,8 @@ const DEFAULTS = [
 type DefaultField = (typeof DEFAULTS)[number]['field'];
 type Choices = Partial<Record<Setting, boolean>> &
   Partial<Record<DefaultField, string | null>> & { partnerKind?: 'CUSTOMER' | 'SUPPLIER' | null };
+/** The families a budget carries (BR-REP-014): the card shows the budget only on their posting accounts (UC-COA-003 A1). */
+const BUDGET_FAMILIES: readonly string[] = ['INCOME', 'COST', 'EXPENSE'];
 /** BR-COA-008 (slice 12e): the kind of partner a manual line on the account names. */
 const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
 
@@ -63,7 +66,9 @@ const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
  * (UC-COA-004 E1), and a user with `account.read` alone sees them without a save button (E6). A stale card is refused by the API
  * (`412`); the card reloads, says so, and keeps the user's choices to apply again (E2). With `report.read` it also shows the
  * account's balance at the end of the month and opens its general ledger, the journal book and the trial balance (review P1); it
- * shows the official catalogue's note when the account has one (P4).
+ * shows the official catalogue's note when the account has one (P4). With `budget.read`, a posting account of families 4 to 6 shows
+ * its annual budget in force for the current fiscal year, read only, from UC-REP-010 (A1, slice 18c; BR-REP-017), and opens it in
+ * "Presupuestos".
  */
 @Component({
   selector: 'bba-account-card',
@@ -96,6 +101,7 @@ export class AccountCardComponent {
 
   private readonly api = inject(CoaApi);
   private readonly dimensionsApi = inject(DimApi);
+  private readonly budgets = inject(RepApi);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
@@ -126,6 +132,9 @@ export class AccountCardComponent {
     () => this.session.can('account.create') && this.account().role === 'GROUP' && this.account().status === 'ACTIVE'
   );
   protected readonly posting = computed(() => this.account().role === 'POSTING');
+  /** UC-COA-003 A1: the year's budget for this account (UC-REP-010 with `accountId`), or null when the card shows none. */
+  protected readonly budget = signal<BudgetVersionListResponse | null>(null);
+  private budgetGeneration = 0;
   protected readonly saving = signal(false);
   protected readonly failure = signal<string | null>(null);
   /** The user's choices that a newer version refused (UC-COA-004 E2). */
@@ -157,6 +166,32 @@ export class AccountCardComponent {
     }) as string;
     const side = balance === 0 ? '' : ` ${this.translate.instant(balance > 0 ? 'ledger.card.debtor' : 'ledger.card.creditor')}`;
     return [{ label, value: `${formatMoney(Math.abs(balance))}${side}`, mono: true }];
+  }
+
+  /**
+   * UC-COA-003 A1: only a posting account of families 4, 5 or 6 and only for `budget.read`; a failure leaves the card without it.
+   * The endpoint answers the current fiscal year by default.
+   */
+  private async loadBudget(account: Account): Promise<void> {
+    const generation = ++this.budgetGeneration;
+    this.budget.set(null);
+    if (!this.session.can('budget.read') || account.role !== 'POSTING' || !BUDGET_FAMILIES.includes(account.family)) return;
+    try {
+      const answer = await firstValueFrom(this.budgets.listBudgetVersions({ query: { accountId: account.id } }));
+      if (generation === this.budgetGeneration) this.budget.set(answer);
+    } catch {
+      // The card works without its budget line.
+    }
+  }
+
+  protected budgetAmount(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  /** "Ver en Presupuestos": the version in force, or the year's list when there is none. */
+  protected openBudget(answer: BudgetVersionListResponse): void {
+    if (answer.inForce) void this.router.navigate(['/reportes/presupuestos', answer.inForce.id]);
+    else void this.router.navigate(['/reportes/presupuestos'], { queryParams: { anio: answer.year } });
   }
 
   protected openLedger(): void {
@@ -193,6 +228,7 @@ export class AccountCardComponent {
     this.form.valueChanges.subscribe(() => this.dirty.set(this.changes().length > 0));
     // A new account (another row, a save, a reload) resets the settings to what the API says.
     effect(() => this.reset(this.account()));
+    effect(() => void this.loadBudget(this.account()));
     if (this.session.can('dimension.read')) {
       loadDimensionOptions(this.dimensionsApi).then(
         (options) => this.dimensionOptions.set(options),

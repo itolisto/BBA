@@ -75,6 +75,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC, card sales Q241.00; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit; it holds the associate's sale). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
 | Inventory | 8 products at 4 branches (three opening loads `INI-2026-000001..3` at 0201, 0301 and 0401), each on a family of the seeded catalogue (5 classes, 29 nodes with the families, one family inactive), none with a photo; 2 flagged *Bajo*; `TRA-2026-000001` (24 × AB-001, 0101→0201) *Pendiente*; `TRA-2026-000002` (30 × AB-003, 0101→0301) *Completado* |
+| Budget (slice 18c; written from the code, not rehearsed) | **Presupuesto 2026**: *Versión 1* *Aprobada* (the original, by `contador@`, approved by `finanzas@`: seven accounts of the story, each annual amount in twelve equal parts) and *Versión 2* **En aprobación**, a modification raising December's *Servicios de Mensajeria* (`411020105`) by Q10,000.00, waiting for `finanzas@` or `admin@` (§17b). The seven accounts are marked *Cuenta presupuestable* |
 | December's close | Held by three documents: `CAJ-2026-000002` (its review), `CMP-2026-000014` (waiting) and `CMP-2026-000015` (rejected difference) (§5.4, §18) |
 
 **Two files for the live imports** are written by the script to `docs/demo/out/` (ignored by git; made from what was recorded, so they match the books):
@@ -87,10 +88,10 @@ If you lose them, rerun the script on a fresh database (§1.4).
 
 | Person | Lines |
 |---|---|
-| `admin@` | Supplier validation 1, supplier approval 1, customer validation 1, customer approval 1, purchase order review 1, purchase order authorisation 1, order revisions 1, supplier invoices to authorise 1, payment approval 1, transfer authorisation 1, cash close review 1, low stock 2 |
+| `admin@` | Supplier validation 1, supplier approval 1, customer validation 1, customer approval 1, purchase order review 1, purchase order authorisation 1, order revisions 1, supplier invoices to authorise 1, payment approval 1, budgets to approve 1 (slice 18c), transfer authorisation 1, cash close review 1, low stock 2 |
 | `revisor@` | Supplier 1, purchase order review 1, order revisions 1 (`OC-2026-000008`'s revision 1) |
 | `logistica@` | Supplier approval 1, supplier invoices to authorise 1 (`CMP-2026-000014`), transfer 1, low stock 2 (the order line is hidden: OC 3 needs the administrator; so is the revision line: OC 8's revision is level 1, the reviewer's step) |
-| `finanzas@` | Payment approval 1 |
+| `finanzas@` | Payment approval 1, budgets to approve 1 (*Presupuestos por aprobar*, slice 18c: the 2026 modification) |
 | `tesoreria@`, `contador@` | Cash close review 1 |
 | `revisorventas@` / `comercial@` | Customer validation 1 / customer approval 1 |
 | `compras@` | Low stock 2 |
@@ -794,7 +795,7 @@ On any journal entry's page (§5), **Agrupar por cuenta** sums the lines of the 
 
 **Say:** "Everything is read from the posted entries, so the reports always agree with the journal. Voided entries and their reversals both appear, so the books still net to zero. Statements are marked *Preliminar* until the accountant reviews them."
 
-**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists nine entries (*Libro diario, Mayor general, Libro de compras, Libro de ventas, Balance general, Estado de resultados, Balance de comprobación, Resultado por región, Resultado por línea de negocio*); the equity statement (*Cambios en el patrimonio*) is only under Finanzas y Contabilidad, **Junta directiva** under Dashboards and **Centro de control** under Auditoría y Control. Two entries open pages with another title: *Balance de comprobación* opens «Balanza de comprobación» and *Mayor general* opens «Libro mayor». The printed books and statements carry the company's legal name and NIT in their header (§19b). Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
+**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists ten entries (*Libro diario, Mayor general, Libro de compras, Libro de ventas, Balance general, Estado de resultados, Balance de comprobación, Resultado por región, Resultado por línea de negocio*, and since slice 18c *Presupuestos*, §17b, for `budget.read`); the equity statement (*Cambios en el patrimonio*) is only under Finanzas y Contabilidad, **Junta directiva** under Dashboards and **Centro de control** under Auditoría y Control. Two entries open pages with another title: *Balance de comprobación* opens «Balanza de comprobación» and *Mayor general* opens «Libro mayor». The printed books and statements carry the company's legal name and NIT in their header (§19b). Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
 
 | Entry | Use in the demo |
 |---|---|
@@ -811,6 +812,23 @@ On any journal entry's page (§5), **Agrupar por cuenta** sums the lines of the 
 | **Centro de control** (Auditoría y Control) | See §18 |
 
 Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial Q97,451.61; BAC Q15,142.50; Clientes Q6,660.00; Inventario Q31,061.24; Proveedores Q8,222.41; IVA débito Q974.60; Socios Q255,510.84 (it holds the fixed assets' net value of the opening entry); ventas netas of the year Q521,038.22, resultado Q58,594.55. The fixed assets' accounts (`121010102`, `121010103`, `121010108` and their accumulated depreciation) agree with the asset book (§16c).
+
+---
+
+## 17b. Budgets (slice 18c; written from the code, not rehearsed)
+
+**Say:** "The budget is one annual amount per income, cost or expense account, with its twelve months. It is kept in versions: the accountant prepares one, another person approves it, and a change is a new version that replaces it only once approved. The first approved version stays visible as the original."
+
+**Where:** **Side menu → Reportería → Presupuestos** (`budget.read`: `contador@`, `finanzas@`, `auditor@`, `admin@`).
+
+1. As `finanzas@`: **Por atender → Presupuestos por aprobar** opens **Presupuestos** on 2026 with the filter *En aprobación*. The header reads **Vigente: Versión 1**; the list shows *Versión 2 · En aprobación · Basada en Versión 1 · Mayor demanda de mensajería en diciembre*.
+2. Open *Versión 2*: the grid by section (*Ventas netas*, *Costo de ventas*, *Gastos de operación*), **Anual**, **Ene … Dic** and **Original anual** (version 1's). `411020105` reads Q110,000.00 against Q100,000.00, December carrying the Q10,000.00. Months whose period is closed would show a lock and keep version 1's amount (BR-REP-018).
+3. **Aprobar** → confirm: *Versión 2* is *Aprobada* and **Vigente**; *Versión 1* reads *Reemplazada* and stays the **Original**.
+4. Segregation: as `admin@` (who holds both `budget.prepare` and `budget.approve`) open a new modification (**Modificar presupuesto**, with a reason), change an open month, **Guardar**, **Enviar a aprobación**: **Aprobar** and **Rechazar** show disabled with *Usted envió esta versión…*. As `finanzas@` the same version can be approved. (`contador@` holds no `budget.approve`, so sees no decision buttons at all.)
+5. Guards on the grid: type a month so the twelve no longer add up to **Anual** and **Guardar**: the line is marked (*Los meses suman Q… y el monto anual es Q…*) and nothing is saved. **Repartir en partes iguales** fixes it (December takes the rest).
+6. The account card: **Finanzas y Contabilidad → Plan de cuentas**, account `411020105`: *Presupuesto anual 2026: Q… (versión n)* and **Ver en Presupuestos**. Read only: the amount changes only through a version.
+
+**CSV and print:** the version's page has **Descargar CSV** and **Imprimir** like any report.
 
 ---
 
@@ -906,6 +924,7 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 - **Stock adjustments, physical counts, opening stock from the screen.**
 - The catalogue's **accounts are provisional**: which accounts and business line each class takes is the accountant's pending question (a-42); the demo uses the prototype's values.
 - **A real FEL certifier**: every sale uses the simulator; a rejection or a pending sale cannot be shown.
+- **The budget against actuals** (*Presupuesto y ejecución*, the board's budget tile): the budget is kept and approved (§17b), but nothing compares it with the books yet (slice 18d).
 - **Editing profiles** or **the approval plans** (both read only), **creating a company** (the third demo company is seeded), a company switch inside the app, **ISR calculation** in the income statement (it is marked *Preliminar*).
 - A sale's **approval** by amount: the permissions exist, but a sale needs no approval (decision of 2026-11-24); a credit sale above the limit is refused, not escalated.
 
@@ -923,8 +942,9 @@ The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V2
 | See / void entries (also with a later reversal date) | Finanzas y Contabilidad → Partidas | read: `contador@`, `finanzas@`, `auditor@`; void: `finanzas@`, `admin@` |
 | Chart, system accounts | Finanzas y Contabilidad → Plan de cuentas (button *Cuentas del sistema*) | read: most; edit: `admin@` |
 | Close / reopen months | Finanzas y Contabilidad → Períodos contables | `finanzas@`, `admin@` |
-| Statements, books and reports | Reportería (nine entries) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
+| Statements, books and reports | Reportería (ten entries, *Presupuestos* among them) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
 | Board, control centre | Dashboards → Junta directiva · Auditoría y Control → Centro de control | the same |
+| Budgets (slice 18c) | Reportería → Presupuestos | read: `contador@`, `finanzas@`, `auditor@`, `admin@`; prepare: `contador@`, `admin@`; approve: `finanzas@`, `admin@` (never who submitted it) |
 | Suppliers | Cuentas por pagar → Maestro de proveedores / Solicitudes y autorizaciones | request `compras@`; validate `revisor@`; approve `logistica@` |
 | Customers | Cuentas por cobrar → Maestro de clientes / Solicitudes y autorizaciones | request `ventas@`; validate `revisorventas@`; approve `comercial@` |
 | Purchase orders | Compras → Operaciones de compra | prepare `compras@`; up to Q5,000 `revisor@` (one step); up to Q25,000 `logistica@` (one step); above, `revisor@` then `admin@`; cancel `revisor@`, `logistica@`; revision: propose `compras@`, approve as an order of its total |

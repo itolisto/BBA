@@ -12,6 +12,38 @@
 
   <bba-key-value [items]="facts()" />
 
+  @if (budget(); as b) {
+    <!-- UC-COA-003 A1 (BR-REP-017): the annual budget in force, read only; a budget changes only through a version. -->
+    <div class="budget" data-testid="account-budget">
+      <span class="text-overline">{{ 'ledger.card.budget.heading' | translate: { year: b.year } }}</span>
+      @if (b.account?.inForce; as inForce) {
+        @if (inForce.annual > 0) {
+          <span class="amount" data-testid="budget-amount">{{
+            'ledger.card.budget.amount' | translate: { amount: budgetAmount(inForce.annual), number: inForce.versionNumber }
+          }}</span>
+        } @else {
+          <span data-testid="budget-none">{{ 'ledger.card.budget.noLine' | translate: { number: inForce.versionNumber } }}</span>
+        }
+        @if (b.account?.original; as original) {
+          <span class="text-secondary" data-testid="budget-original">{{
+            'ledger.card.budget.original' | translate: { amount: budgetAmount(original.annual), number: original.versionNumber }
+          }}</span>
+        }
+      } @else {
+        <span data-testid="budget-none">{{ 'ledger.card.budget.noBudget' | translate }}</span>
+      }
+      <bba-button
+        class="budget-link"
+        variant="text"
+        size="sm"
+        icon="savings"
+        data-testid="open-budget"
+        [label]="'ledger.card.budget.open' | translate"
+        (clicked)="openBudget(b)"
+      />
+    </div>
+  }
+
   @if (account().sourceNote; as note) {
     <p class="note" data-testid="source-note">
       <span class="text-overline">{{ 'ledger.card.sourceNote' | translate }}</span>
