@@ -589,37 +589,61 @@ class BankMovementApiTest : AbstractApiTest() {
     fun `TC-TRE-008-04 a void and a close at the same moment`() {
         val c = Company()
         val id = c.recorded()
+        // BR-PER-008 check 2 (slice 13a): a bank account with book items in the month holds its close until its statement of the
+        // month is closed. March's statement of BI (one line of its own: an empty one is refused) is closed first, the deposit
+        // outstanding, so the close may pass whichever side wins; a book item not matched does not hold its void (BR-TRE-013), so the
+        // race stays the void's against the close.
+        val reconciler = signedIn(c.tenant, "bank.read", "bank.reconcile")
+        val statement =
+            reconciler
+                .post(
+                    "/api/v1/bank-accounts/${c.bi}/statements",
+                    """{"year":$YEAR,"month":3,"source":"MANUAL","openingBalance":0,"lines":[{"date":"$YEAR-03-31","amount":100}]}""",
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        val statementVersion = c.rows("SELECT version FROM bank_statement WHERE id = ?::uuid", statement).single()["version"]
+        reconciler
+            .post("/api/v1/bank-statements/$statement/close", """{"closingBalance":100}""", mapOf("If-Match" to "\"$statementVersion\""))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.outstanding.bookDebits").value(500_000))
         val closer = signedIn(c.tenant, "period.close")
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
         val (closing, voiding) =
             try {
                 val close =
-                    pool.submit<Int> {
+                    pool.submit<Pair<Int, String>> {
                         start.await()
                         closer
                             .post("/api/v1/periods/${c.periods.getValue(3)}/close", null, mapOf("If-Match" to "\"1\""))
                             .andReturn()
-                            .response.status
+                            .response
+                            .let { it.status to it.contentAsString }
                     }
                 val void =
-                    pool.submit<Int> {
+                    pool.submit<Pair<Int, String>> {
                         start.await()
                         c
                             .void(id)
                             .andReturn()
-                            .response.status
+                            .response
+                            .let { it.status to it.contentAsString }
                     }
                 start.countDown()
                 close.get(60, TimeUnit.SECONDS) to void.get(60, TimeUnit.SECONDS)
             } finally {
                 pool.shutdownNow()
             }
-        assertEquals(200, closing)
-        assertTrue(voiding == 200 || voiding == 409, "$voiding")
+        assertEquals(200, closing.first, closing.second)
+        val voided = voiding.first == 200
+        if (!voided) {
+            assertEquals(409, voiding.first, voiding.second)
+            assertEquals("JRN_PERIOD_CLOSED", JsonPath.read<String>(voiding.second, "$.code"), voiding.second)
+        }
         val movement = c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", id).single()["status"]
-        assertEquals(if (voiding == 200) "ANULADO" else "REGISTRADO", movement)
-        assertEquals(if (voiding == 200) "VOIDED" else "POSTED", c.entryOf(id)["status"])
+        assertEquals(if (voided) "ANULADO" else "REGISTRADO", movement)
+        assertEquals(if (voided) "VOIDED" else "POSTED", c.entryOf(id)["status"])
     }
 
     @Test
