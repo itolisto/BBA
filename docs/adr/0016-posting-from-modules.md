@@ -96,3 +96,12 @@ It refines "a line names its account by id or by system role", it does not contr
 - **No new dependency.** `inventory` already depends on `ledger` (ADR-0013); no arrow changes.
 
 **Documents.** `docs/architecture/arquitectura-tecnica.md` section 3.6 ("Partidas de documentos") gains one line at the merge (the orchestrator's). Use cases and rules: `UseCase-INV.md` (UC-INV-019..022; UC-INV-003, UC-INV-005 revised), `UseCase-JRN.md` (UC-JRN-003, the link to the load), BR-INV-021, BR-INV-022, BR-NUM-001, BR-NUM-002, BR-APR-007.
+
+## Amendment 5 (2026-12-08): the posting date and the void across a closed month
+
+**Accepted by the user on 2026-12-08** with ADR-0023, which holds the decision; this line only points there. An entry no longer always
+carries its document's date: a document whose month is closed posts in the current month, dated the day it is recorded, and keeps its
+own date for the books (BR-JRN-018); a document's void whose entry's month is closed is dated today in the current month (BR-JRN-019).
+`Postings` picks the date; the `*_entry_agrees` functions accept it. Built by slice 13b; until then every document posts and voids on
+its own date, as above. Slice 13a (merged 2026-12-08) adds only the `FUTURE` month, which refuses a posting (`JRN_PERIOD_FUTURE`) and
+opens on its own once the calendar reaches it (BR-PER-006).

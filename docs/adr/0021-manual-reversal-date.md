@@ -54,3 +54,10 @@ closed cannot be voided at all, since the reversal would fall into the closed mo
   offers" paragraph (`ledger.api.PartnerDirectory`, implemented by `partners`; since stage 1b also `ledger.api.EntryVoidHolds.check`
   with the reversal date and `account_book_lines`' wider book items with their two new columns), and
   `docs/architecture/arquitectura-tecnica.md` section 3.6 (the same).
+
+## Amendment 1 (2026-12-08)
+
+**Accepted by the user on 2026-12-08** with ADR-0023, which holds the decision; this line points there. The later reversal date
+widens from a MANUAL original to any document whose entry's month is closed at the void: that void is dated today in the current
+month (BR-JRN-019, c-75 a), and the guards that allow a later date only for a MANUAL original widen with it, checked under the
+period's lock. Built by slice 13b; until then a document's entry keeps the original's date, as the Decision says.

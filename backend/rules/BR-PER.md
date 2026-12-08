@@ -36,7 +36,7 @@
 | Source | Proposal (Claude, 2026-11-17), accepted by default when the user answered "continue" to the plan: BR-JRN-004's note asked whether periods must be created in advance. The prototype creates a month on demand when something is posted (`ledgerEnsurePeriod` L2838-2842), and `ledgerAddYear` L2914 takes any typed year with no range check (the year 2026 is hard-coded elsewhere, L567). The range is also a proposal |
 | Status | Draft |
 | Enforced by | UC-PER-002 (main flow, E2, E3), UC-JRN-001 (E4); UC-TRE-007; UC-PAY-003 (E12); UC-PAY-009 (E8); UC-SAL-003 (E12, increment 7b-1); backend built 2026-11-25 (increment 7b-1); UC-SAL-009 (E9: `JRN_PERIOD_MISSING` for the receipt date), designed and built with increment 7b-2 (2026-11-25, backend and web); UC-POS-004 (E8), UC-POS-005 (E9), built with increment 7d (2026-11-26); UC-POS-007 (E7), fix round 2026-11-26; UC-POS-010 (E13), UC-SAL-011 (E9), designed with increment 10a-2 (2026-11-27), backend and web built the same day (stages 1 and 2) |
-| Related / Conflicts | BR-PER-001, BR-JRN-004, BR-TAX-014. **Decided by the user 2026-12-02, not yet built (review 4i, R1; d-03, c-06)**: at most two months are open, the previous and the current (revised the same day from one open month, so a sale on the 1st always has an open month); the current opens on its own, a month two back cannot stay open: the system warns near the current month's end while the previous is open, and closes it by force when the next month starts (what it does with documents still waiting for an outside party, BR-PER-005, is for the design); a document posts in its own month while open, else in the current month, keeping its own date for the books; revised with an ADR in its own slice: ADR-0023 (Proposed), slices 13a (the states, BR-PER-006) and 13b (the posting date, the forced close). BR-PER-006 |
+| Related / Conflicts | BR-PER-001, BR-JRN-004, BR-TAX-014. **Decided by the user 2026-12-02, not yet built (review 4i, R1; d-03, c-06)**: at most two months are open, the previous and the current (revised the same day from one open month, so a sale on the 1st always has an open month); the current opens on its own, a month two back cannot stay open: the system warns near the current month's end while the previous is open, and closes it by force when the next month starts (what it does with documents still waiting for an outside party, BR-PER-005, is for the design); a document posts in its own month while open, else in the current month, keeping its own date for the books; revised with an ADR in its own slice: ADR-0023 (accepted 2026-12-08), slices 13a (the states, BR-PER-006) and 13b (the posting date, the forced close). BR-PER-006 |
 | Last reviewed | 2026-12-08 (slice 13a: the months after the current one FUTURE); 2026-12-02 (review 4i: Related); 2026-11-27 (10a-2 built and committed: Enforced by); 2026-11-26; 2026-11-25; 2026-11-24 |
 
 ### BR-PER-005: A period does not close while a document of it waits for an outside party
@@ -53,7 +53,7 @@
 | Field | Value |
 |---|---|
 | Statement | A month is `FUTURE` ("Por abrir") until the calendar reaches it, by the business date of America/Guatemala (a company setting later); nothing posts into a `FUTURE` month. It opens on its own once the month starts: by the nightly job, or by the first posting or period check that needs it, under the period's row. At most the previous and the current month are open; the exceptions are a reopening (BR-PER-009) and December, which stays open until a company parameter's date (provisional a-60: default 31 March of the next year). |
-| Source | The user's R1 (2026-12-02, review 4i); the 13 list approved 2026-12-07 with its Decision 2 (no posting into a future month); ADR-0023 (Proposed) |
+| Source | The user's R1 (2026-12-02, review 4i); the 13 list approved 2026-12-07 with its Decision 2 (no posting into a future month); ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
 | Enforced by | UC-PER-001 (the state `FUTURE`), UC-PER-002 (the months after the current one created `FUTURE`), UC-JRN-001 E22 (`JRN_PERIOD_FUTURE`) and A-open (every posting through `ledger.api.Postings` opens a month that has started), the nightly opening (`UseCase-PER.md`, "The nightly opening"), slice 13a; at most two open months: the forced close, slice 13b |
 | Related / Conflicts | BR-PER-004, BR-PER-007, BR-PER-009, BR-JRN-004 |
@@ -63,7 +63,7 @@
 | Field | Value |
 |---|---|
 | Statement | When a new month starts, the system closes any month two back that is still open, a reopened month past its limit (BR-PER-009) and December past its parameter's date (BR-PER-006). It never waits for a check or a holder: it marks the month `closed_with_pending` when any blocking check of BR-PER-008 fails and keeps what each counted; what resolves later posts in the current month (BR-JRN-018, BR-JRN-019). It is done by the system actor and logged as CRITICAL. |
-| Source | The user's R1 (2026-12-02) and c-71 a (2026-12-07); the 13 list; ADR-0023 (Proposed) |
+| Source | The user's R1 (2026-12-02) and c-71 a (2026-12-07); the 13 list; ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
 | Enforced by | none yet (the forced close, slice 13b) |
 | Related / Conflicts | BR-PER-002 (Confirmed: a person's close, unchanged; the forced close is a separate system path R1 decided, recorded as the 13 list's conflict 2), BR-PER-005, BR-PER-008, BR-SAL-013, BR-POS-007 |
@@ -73,7 +73,7 @@
 | Field | Value |
 |---|---|
 | Statement | Before a person closes a month, each module answers its checks of that month. Blocking: (1) the holds of BR-PER-005 (sales pending certification or cancellation, cash closes in review); (2) each bank account with book items or a statement in the month has the month's reconciliation closed; (3) no cash session opened in the month is still open; (4) the last completed weekly balance check found no difference; (5) no supplier invoice of the month waits for the authorisation of its differences; (6) the month's depreciation is generated (once slice 19's depreciation merges). Warnings only: cash deposits in transit, with their age (once 14e merges). A blocking check refuses the manual close; a warning needs the person's confirmation. |
-| Source | The user's c-22 c, c-72 b, c-87 c and c-118 b (2026-12-07); the 13 list (its Decision 5: a bank account with book items in the month and no statement blocks); ADR-0023 (Proposed) |
+| Source | The user's c-22 c, c-72 b, c-87 c and c-118 b (2026-12-07); the 13 list (its Decision 5: a bank account with book items in the month and no statement blocks); ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
 | Enforced by | UC-PER-003 (E7, E8), UC-PER-006, UC-REP-006, slice 13a (checks 1 to 5); check 6 by `assets`' `DepreciationPeriodChecks` (slice 19a stage 5, built at 13a's merge, 2026-12-08; TC-AST-008-04); the warning when 14e merges |
 | Related / Conflicts | BR-PER-002 (Confirmed, refined: its statement unchanged), BR-PER-005, BR-PER-007, BR-TRE-012, BR-POS-007, BR-PAY-021 |
@@ -83,7 +83,7 @@
 | Field | Value |
 |---|---|
 | Statement | A holder of `period.reopen` requests the reopening of any closed month with a reason (1 to 500 characters); another holder approves or rejects it, never the requester (one step). A month has at most one pending request. Approved, the month is open until the end of the 7th day counting the day of the approval (America/Guatemala), unless a person closes it before; past that it is closed by force (BR-PER-007). |
-| Source | The user's c-21 b and c-74 b (2026-12-07); the 13 list's Decision 1 (one step by another holder, approved 2026-12-07, BR-APR-001 revised); ADR-0023 (Proposed) |
+| Source | The user's c-21 b and c-74 b (2026-12-07); the 13 list's Decision 1 (one step by another holder, approved 2026-12-07, BR-APR-001 revised); ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
 | Enforced by | UC-PER-004, UC-PER-005, UC-PER-009, slice 13a; the forced close past the limit, slice 13b |
 | Related / Conflicts | BR-PER-003, BR-APR-001, BR-APR-002, BR-AUD-002 |
@@ -93,7 +93,7 @@
 | Field | Value |
 |---|---|
 | Statement | From the 20th of a month while the previous month is still open, "Por atender" shows a line to every holder of `period.close`; an email reaches them on the 20th and on the last day of the month. |
-| Source | The user's c-73 b (2026-12-07); the 13 list; ADR-0023 (Proposed) |
+| Source | The user's c-73 b (2026-12-07); the 13 list; ADR-0023 (accepted 2026-12-08) |
 | Status | Draft |
 | Enforced by | UC-REP-004 (the line `PERIOD_CLOSE_DUE`), slice 13a; the emails, slice 13b |
 | Related / Conflicts | BR-PER-006, BR-REP-009 |

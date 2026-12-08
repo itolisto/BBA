@@ -1,6 +1,6 @@
 # ADR-0018: Certifying sales documents (FEL)
 
-- **Status:** Accepted (2026-11-24, with the rejection handled by the system); amended 2026-11-25 (amendment 1, accepted)
+- **Status:** Accepted (2026-11-24, with the rejection handled by the system); amended 2026-11-25 (amendment 1, accepted) and 2026-12-08 (amendment 2, ADR-0023, accepted)
 - **Date:** 2026-11-24
 - **Deciders:** Mauricio Flores
 
@@ -59,3 +59,10 @@ Three points the design of 7b-1 left "to confirm with the user", decided:
 - **(c) A sale still pending certification cannot be voided until `find` confirms whether a DTE exists**: the void first asks `find`; a DTE found certifies the sale and the void goes on; nothing found, or no answer, refuses the void (`SAL_FEL_PENDING`) and the worker keeps certifying it (BR-SAL-012, UC-SAL-004 A3 and E4). A local void of a sale that may still get a DTE would leave a DTE with no sale behind it.
 
 As built (2026-11-25), within the Decision: the outbox's `last_error` gains `RECORD_FAILED` (the certifier answered but the answer could not be recorded, an unknown outcome like a timeout), and every attempt after an unknown outcome (a timeout, a certifier error, a failed record, or a claim that expired) asks `find` first; only an attempt after `UNREACHABLE` sends again at once. The issue's and the void's row is inserted already claimed by the request, so the worker never races the request's own attempt. A claim is fenced: a holder releases or gives back a row only while the claim it took is still the row's (db-reviewer 2026-11-25), so a holder whose claim expired cannot overwrite the next holder's. After the security review of 7b-1 (2026-11-25, M1) the worker claims one row at a time, right before its attempt, and every call to the certifier is fenced: it is made only while the caller's claim still holds the row with 15 s left, so the adapter must give up a call within 10 s; a holder whose claim was taken or ran out calls nothing. A value from the certifier outside the formats the sale stores is not recorded: an ops alert, and the row stays open as a certifier error. Since 2026-11-25 the void's local checks start with BR-APR-007 (whoever issued the sale cannot ask its void), before `find` and before any other check.
+
+### Amendment 2 (accepted by the user 2026-12-08, with ADR-0023)
+
+ADR-0023 holds the decision; this line points there. "Period close" is narrowed: a sale pending certification or cancellation holds
+a person's close of its month only (BR-PER-005, now check 1 of BR-PER-008, `ledger.api.PeriodCloseChecks`, slice 13a). The forced
+close of slice 13b does not wait for it: a sale rejected after its month was closed by force is voided by the system in the current
+month (BR-SAL-013 as revised in 13b). Until 13b merges nothing closes a month by force, so the holds stand as amendment 1 (b) says.

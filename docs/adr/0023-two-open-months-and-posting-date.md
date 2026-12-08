@@ -1,14 +1,15 @@
 # ADR-0023: Two open months and the posting date
 
-- **Status:** Proposed (written with slice 13a, 2026-12-08; the number is checked at the merge). Its decisions come from the user's
-  R1 (2026-12-02, review 4i) and the answers of 2026-12-07 (c-71 a, c-72 b, c-73 b, c-74 b, c-75 a, c-87 c, c-118 b) and the
-  approved 13 list (Decision 1: a reopening in one step; Decision 2: no posting into a future month). What this ADR adds beyond
-  them is marked **[design]** for the user to accept.
+- **Status:** Accepted (the user, 2026-12-08, before slice 13a merged; written with slice 13a the same day, the number checked at the
+  merge). Its decisions come from the user's R1 (2026-12-02, review 4i) and the answers of 2026-12-07 (c-71 a, c-72 b, c-73 b,
+  c-74 b, c-75 a, c-87 c, c-118 b) and the approved 13 list (Decision 1: a reopening in one step; Decision 2: no posting into a
+  future month). What this ADR adds beyond them is marked **[design]**; the user accepted it with the rest.
 - **Date:** 2026-12-08
 - **Deciders:** Mauricio Flores
-- **Amends (as proposed, accepted texts not edited until the user accepts this ADR):** ADR-0016 (posting from modules: an entry no
-  longer always carries its document's date), ADR-0018 "Period close" (a pending sale holds the manual close only), ADR-0017 (a new
-  subject type, `PERIOD_REOPEN`, one step), ADR-0021 (a reversal dated today for any document whose month is closed).
+- **Amends:** ADR-0016 (posting from modules: an entry no longer always carries its document's date; its amendment 5), ADR-0018
+  "Period close" (a pending sale holds the manual close only; its amendment 2), ADR-0017 (a new subject type, `PERIOD_REOPEN`, one
+  step; its amendment 6), ADR-0021 (a reversal dated today for any document whose month is closed; its amendment 1). Each carries
+  an amendment line pointing here, added at slice 13a's merge (2026-12-08).
 
 ## Context
 
@@ -74,7 +75,7 @@ module answers its own checks:
 3. no cash session of the month still open (`sales`);
 4. the last completed balance check found no difference (`ledger`);
 5. no supplier invoice of the month waiting for authorisation (`purchasing`);
-6. the month's depreciation generated (`assets`, when 19's depreciation merges).
+6. the month's depreciation generated (`assets`; built at slice 13a's merge, `DepreciationPeriodChecks`, BR-AST-010).
 
 Warnings only: cash deposits in transit, with their age (14e). A blocking check refuses the manual close; a warning needs the
 person's confirmation. **[design]** The refusal keeps today's code `PER_DOCUMENTS_PENDING` with `params.holder` and `params.count`,

@@ -1,4 +1,4 @@
--- Accounting periods, slice 13a (ADR-0023, Proposed). Owning module: ledger (ledger.per).
+-- Accounting periods, slice 13a (ADR-0023, accepted 2026-12-08). Owning module: ledger (ledger.per).
 -- Implements: BR-PER-006 (the states FUTURE, OPEN, CLOSED), BR-PER-009 (a reopening requested and approved by another holder of
 -- period.reopen, until reopen_until), BR-PER-003 as revised; the columns of BR-PER-007's forced close (slice 13b) are added now so
 -- the period's shape changes once. UC-PER-001..006.

@@ -4,7 +4,7 @@
 
 The accounting periods of a tenant: the twelve calendar months of a fiscal year, each future, open or closed (BR-PER-001, BR-TAX-014, BR-PER-006 since slice 13a). A period gates the journal: an entry can only be posted into an open period (BR-JRN-004). Backend module `ledger`, package `ledger.per`; web area `ledger`.
 
-Slice 13a (list approved by the user 2026-12-07; ADR-0023, Proposed): the states `FUTURE`, `OPEN`, `CLOSED` with at most two open months (R1), the automatic opening, the close checks (BR-PER-008), the reopening as a request another person approves (UC-PER-004 revised, UC-PER-005) and the checks of a period (UC-PER-006); the forced close and the warning emails are slice 13b (UC-PER-007, UC-PER-008, not written yet). Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
+Slice 13a (list approved by the user 2026-12-07; ADR-0023, accepted 2026-12-08): the states `FUTURE`, `OPEN`, `CLOSED` with at most two open months (R1), the automatic opening, the close checks (BR-PER-008), the reopening as a request another person approves (UC-PER-004 revised, UC-PER-005) and the checks of a period (UC-PER-006); the forced close and the warning emails are slice 13b (UC-PER-007, UC-PER-008, not written yet). Written so far (first ledger slice, designed 2026-11-17): UC-PER-001..004; the number of entries of each period was added to UC-PER-001 on 2026-11-20 (roadmap increment 0, approved by the user). The decisions below are defaults taken when the user answered "continue" to the plan, and are listed in "Open points" to confirm.
 
 Not written yet, with where each belongs:
 
@@ -444,7 +444,7 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 **Goal:** The user asks to reopen a closed month, with a reason, for another person to approve.
 
-**Description:** Since slice 13a (c-21 b, c-74 b, the 13 list's Decision 1; ADR-0023, Proposed) a closed period is no longer reopened in one action: a holder of `period.reopen` records a request with a reason, and another holder approves or rejects it (UC-PER-005). Nothing changes in the period until the approval. Any closed month may be asked for. A month has at most one pending request. The request opens a one-step approval round, subject `PERIOD_REOPEN` (ADR-0017 as amended by ADR-0023), submitted by the requester. Replaces the direct reopening of the first ledger slice (`POST /api/v1/periods/{id}/reopen`, removed).
+**Description:** Since slice 13a (c-21 b, c-74 b, the 13 list's Decision 1; ADR-0023, accepted 2026-12-08) a closed period is no longer reopened in one action: a holder of `period.reopen` records a request with a reason, and another holder approves or rejects it (UC-PER-005). Nothing changes in the period until the approval. Any closed month may be asked for. A month has at most one pending request. The request opens a one-step approval round, subject `PERIOD_REOPEN` (ADR-0017 as amended by ADR-0023), submitted by the requester. Replaces the direct reopening of the first ledger slice (`POST /api/v1/periods/{id}/reopen`, removed).
 
 | Field | Value |
 |---|---|

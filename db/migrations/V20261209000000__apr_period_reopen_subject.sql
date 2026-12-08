@@ -1,4 +1,4 @@
--- The approval engine, slice 13a (ADR-0017 as amended by ADR-0023, Proposed). Owning module: approval. Implements: BR-APR-001
+-- The approval engine, slice 13a (ADR-0017 as amended by ADR-0023, accepted 2026-12-08). Owning module: approval. Implements: BR-APR-001
 -- (revised by the user's Decision 1 on the 13 list, 2026-12-07: a period's reopening in one step), BR-PER-009; UC-PER-004,
 -- UC-PER-005.
 --
