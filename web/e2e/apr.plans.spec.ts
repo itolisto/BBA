@@ -10,7 +10,9 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   expect(await menuIds(page)).toContain('approval-plans');
   await page.goto('/usuarios/planes');
   const plans = page.getByTestId('approval-plans');
-  await expect(plans.locator('[data-subject]')).toHaveCount(7);
+  // Seven subjects, and since slice 13a the reopening of a closed period: one step by another holder of `period.reopen`.
+  await expect(plans.locator('[data-subject]')).toHaveCount(8);
+  await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');
   await expect(page.getByRole('tab', { name: 'Usuarios', exact: true })).toHaveCount(0);
 
   // The purchase order: three tiers of its total, one step up to Q 25,000.00 since R3 (slice 12c), two above.

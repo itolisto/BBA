@@ -25,7 +25,8 @@ describe('plan texts (UC-APR-001)', () => {
 
   it('keeps an unknown subject type or bar as its code', () => {
     expect(subjectText('SUPPLIER').key).toBe('auth.plans.subject.SUPPLIER');
-    expect(subjectText('PERIOD_REOPEN').key).toBe('PERIOD_REOPEN');
+    expect(subjectText('PERIOD_REOPEN').key).toBe('auth.plans.subject.PERIOD_REOPEN');
+    expect(subjectText('BUDGET').key).toBe('BUDGET');
     expect(barText('VALIDATOR_NOT_APPROVE').key).toBe('auth.plans.bar.VALIDATOR_NOT_APPROVE');
     expect(barText('NEW_BAR').key).toBe('NEW_BAR');
   });

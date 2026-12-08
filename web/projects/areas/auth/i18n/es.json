@@ -118,7 +118,8 @@
         "PURCHASE_ORDER": "Orden de compra (total con IVA)",
         "PURCHASE_ORDER_REVISION": "Revisión de una orden de compra aprobada (nuevo total con IVA)",
         "PAYMENT": "Pago a proveedor",
-        "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden"
+        "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
+        "PERIOD_REOPEN": "Reapertura de un período contable cerrado"
       },
       "tier": {
         "any": "Cualquier monto",

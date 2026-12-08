@@ -7,7 +7,7 @@ export interface Text {
   readonly params: Record<string, unknown>;
 }
 
-/** The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Slice 13 adds its own. */
+/** The subject types the engine runs today (UC-APR-001); one not listed shows its raw code. Since slice 13a's merge also the reopening of a period. */
 export const SUBJECT_TYPES = [
   'SUPPLIER',
   'CUSTOMER',
@@ -15,7 +15,8 @@ export const SUBJECT_TYPES = [
   'PURCHASE_ORDER',
   'PURCHASE_ORDER_REVISION',
   'PAYMENT',
-  'SUPPLIER_INVOICE'
+  'SUPPLIER_INVOICE',
+  'PERIOD_REOPEN'
 ] as const;
 
 /** The bars of segregation the API names (`approval.api.SegregationBar`); one not listed shows its raw code. */

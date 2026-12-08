@@ -135,7 +135,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-APR-001-01 | Plans on screen | The seeded auditor | Opens "Planes de autorización", then "Segregación de funciones" | Five plans; the purchase order's three tiers with Q5,000.00 and Q25,000.00; the bars and BR-APR-007's line | No "Usuarios" tab for the auditor | e2e |
+| TC-APR-001-01 | Plans on screen | The seeded auditor | Opens "Planes de autorización", then "Segregación de funciones" | Eight plans (since slice 13a's merge, "Reapertura de un período contable cerrado" among them); the purchase order's three tiers with Q5,000.00 and Q25,000.00; the bars and BR-APR-007's line | No "Usuarios" tab for the auditor | e2e |
 | TC-APR-001-02 | The list | none | `GET /approval-plans` with `approval_plan.read` | `200`, eight plans in the fixed order (since slice 13a the period reopening, one step, its requester barred) | The purchase order's tiers, steps and permissions (since R3 one step up to Q25,000, two above); a supplier's two steps and seven bars; a payment's one step; an order's revision with the order's tiers, and a waiting supplier invoice's one step with its recorder barred (slice 12c); `page.hasNext` false | api |
 | TC-APR-001-03 | A parameter, no permission | none | `?sort=module`; a user without `approval_plan.read` | `400 QUERY_PARAM_INVALID` (`params.param` `sort`); `403 AUTH_FORBIDDEN` (`params.permission`) | | api |
 | TC-APR-001-04 | Every subject type declared | The whole application | The registry of declarations | Each `SubjectType` once; each tier's step count among its `stepCounts`; every permission declared | | api |
