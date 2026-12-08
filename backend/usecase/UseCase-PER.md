@@ -19,7 +19,7 @@ Not written yet, with where each belongs:
 - **Severity of the audit events.** Decided 2026-11-18: `audit_event` has a `severity` column (ADR-0010 as amended); closing and reopening write `CRITICAL` (BR-AUD-002).
 - **Permissions.** `period.read`, `period.open` and `period.reopen` are new; the prototype's single `cerrar` closed and reopened. Assignment confirmed 2026-11-18 (`PERMISSIONS.md`).
 - **Year range.** 2000 to the year after the current one is a proposal (BR-PER-004).
-- **A request outlived by its close.** Closed by slice 13b (stage 3): the forced close writes only `OPEN` months, keeping what was pending with the close itself, and since `V20261209100200__per_forced_close` the database refuses any write of a `CLOSED` month that stays `CLOSED` (for every role but the owner), so a pending request is never outlived by a change of the version it was asked at.
+- **A request outlived by its close.** Closed by slice 13b (stage 3): the forced close writes only `OPEN` months, keeping what was pending with the close itself, and since `V20261209000900__per_forced_close` the database refuses any write of a `CLOSED` month that stays `CLOSED` (for every role but the owner), so a pending request is never outlived by a change of the version it was asked at.
 
 ## Entities
 
@@ -952,7 +952,7 @@ For the tracks that add a check after 13a (19's depreciation, check 6; 14e's dep
 |---|---|
 | UC-PER-001 | Implemented (backend and web); slice 13a's states: backend (stage 2) and web (stage 3) implemented |
 | UC-PER-002 | Implemented (backend and web); slice 13a's `FUTURE` months: backend (stage 2) and web (stage 3) implemented |
-| UC-PER-003 | Implemented (backend and web); A3 and A4 (the system's forced close and the warnings, slice 13b stage 3): backend implemented 2026-12-08 (`PeriodForcedClose`, `PeriodOpening` as `ledger.api.PeriodJob`, `PeriodWarnings`; `V20261209100200__per_forced_close`), the web's marks with stage 4; E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented |
+| UC-PER-003 | Implemented (backend and web); A3 and A4 (the system's forced close and the warnings, slice 13b stage 3): backend implemented 2026-12-08 (`PeriodForcedClose`, `PeriodOpening` as `ledger.api.PeriodJob`, `PeriodWarnings`; `V20261209000900__per_forced_close`), the web's marks with stage 4; E7 (`PER_DOCUMENTS_PENDING`, BR-PER-005) designed with increment 7b-1, backend built with UC-SAL (2026-11-25: `ledger.api.PeriodHolds`, implemented by `sales`; TC-SAL-003-18, TC-SAL-004-05); the web's message for it waits for the web of 7b-1; slice 13a's checks (`ledger.api.PeriodCloseChecks`, E7..E9): backend (stage 2) and web (stage 3) implemented |
 | UC-PER-004 | Revised with slice 13a (a request): backend (stage 2) and web (stage 3) implemented |
 | UC-PER-005 | Implemented (backend and web, slice 13a stages 2 and 3) |
 | UC-PER-006 | Implemented (backend and web, slice 13a stages 2 and 3) |

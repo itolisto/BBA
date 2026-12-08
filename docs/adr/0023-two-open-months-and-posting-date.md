@@ -177,7 +177,7 @@ built in stage 2), point 6 as built, provisional until the accountant answers ca
    is dated today and is an unmatched book item of the next reconciliation, and the closed month keeps the match. Stage 2: the
    ledger passes the reversal's date to the void holds whenever it is not the entry's own (`Postings.voidFor`, `Postings.checkVoid`,
    the manual void); a card settlement's void keeps a closed statement's match (its agreement relaxed on the guard's own terms,
-   `V20261209100100__tre_card_settlement_later_void`); BR-TRE-011 and BR-TRE-013 revised (TC-TRE-013-18).
+   `V20261209000800__tre_card_settlement_later_void`); BR-TRE-011 and BR-TRE-013 revised (TC-TRE-013-18).
 6. **What a late supplier invoice's lines leave on their own dates.** An inventory line's stock already enters on the day the
    invoice posts (BR-INV-011), so a late invoice's stock and entry now share that day. An `ACTIVO_FIJO` line's pending asset keeps
    the invoice date (its acquisition date, checked by `fixed_asset_invoice_check_tg`), while its entry is dated today: the asset
@@ -210,7 +210,7 @@ point 5, the user's own answer.
    cleared only by a close; the forced close's marks change only with a close or a reopening, `pending_snapshot` only with
    `forced`, and a forced close names no person and always keeps its snapshot (`[]` when nothing failed); a `CLOSED` month is not
    written while it stays `CLOSED` (so a pending reopening request is never outlived by a change of its version); a new period is
-   `OPEN` or `FUTURE` with nothing of a close or a reopening (`V20261209100200__per_forced_close`; TC-PER-003-23).
+   `OPEN` or `FUTURE` with nothing of a close or a reopening (`V20261209000900__per_forced_close`; TC-PER-003-23).
 4. **The catch-up and the warnings' once.** **[design]** The nightly pass also runs once when the application is ready, so a night the
    application was down is caught up at its next start; a failure there is logged and never stops the start. Each warning email is
    sent once per company, month and day, kept by a row of `period_close_warning` inserted in the transaction that queues them; a day
@@ -245,7 +245,7 @@ What the books and the AWS demo needed that the decision and amendments 1 and 2 
      a reopening (BR-PER-009) changes only the reopened month's own book, never a later closed one (the db-reviewer's B1 on a
      first design that compared the certification with the period's `closed_at`).
    Built by `PurchasesBookService.BOOK` and `SalesBookService.BOOK`, with two partial indexes (`journal_entry_late_document_idx`,
-   `V20261209100300__rep_books_closed_months`; `sale_book_date_idx`, `V20261209100400__sal_sale_book_date`, a new index on `sale`
+   `V20261209001000__rep_books_closed_months`; `sale_book_date_idx`, `V20261209001100__sal_sale_book_date`, a new index on `sale`
    that UseCase-REP.md sends to the user); tested by TC-REP-001-15 and TC-SAL-005-05 (each closed month's answer compared byte for
    byte before and after the later events, an earlier month's reopening and close again included). BR-REP-004 revised. The
    cheaper alternative if a-73 goes that way: book a DTE in its certification's month whenever that is later than its entry's,

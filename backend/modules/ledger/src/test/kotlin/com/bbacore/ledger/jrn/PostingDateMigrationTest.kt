@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-JRN-001-54: slice 13b's migration (`V20261209100000__jrn_posting_date`) gives every document's entry, posted or voided, its own
+ * TC-JRN-001-54: slice 13b's migration (`V20261209000700__jrn_posting_date`) gives every document's entry, posted or voided, its own
  * date as its document's date, in every company, and leaves manual entries and reversals without one; then FORCE is back on
  * `journal_entry` and the void-only guard it disabled is enabled again. On a scratch database migrated to the version before, as
  * db/CLAUDE.md asks of a backfill (db-reviewer 2026-12-08, W1).
@@ -123,7 +123,7 @@ class PostingDateMigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261209000100"
-        const val AFTER = "20261209100000"
+        const val BEFORE = "20261209000600"
+        const val AFTER = "20261209000700"
     }
 }

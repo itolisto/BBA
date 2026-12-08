@@ -26,7 +26,7 @@ import java.util.UUID
 
 /**
  * Slice 13b, stage 1: the date a document's entry and its reversal take (BR-JRN-018, BR-JRN-019; ADR-0023, ADR-0016 amendment 5),
- * through `ledger.api.Postings` as every module calls it, and the database's guards on the same rule (`V20261209100000__jrn_posting_date`).
+ * through `ledger.api.Postings` as every module calls it, and the database's guards on the same rule (`V20261209000700__jrn_posting_date`).
  *
  * The ledger has no document of its own, and every document type's deferred agreement check refuses at commit an entry whose
  * document does not exist. So each case runs in one transaction that asserts what it wrote and then rolls back ([StopHere]): the

@@ -6,7 +6,7 @@
 -- the void removes the match in an open statement, and a match in a closed one held the void (journal_entry_reconciled_guard).
 -- Since conflict #14 the guard lets a void through when the reversal is dated after the closed statement's month end
 -- (V20261207150400__tre_later_reversal_items, section 3), and the closed month keeps its match. The function is replaced from its
--- live text (V20261209100000__jrn_posting_date; pg_get_functiondef on a database migrated to it, 2026-12-08, differs from this
+-- live text (V20261209000700__jrn_posting_date; pg_get_functiondef on a database migrated to it, 2026-12-08, differs from this
 -- file only in the block below) with one change, the ANULADA block: a live match of the entry's line 1 is accepted only in a
 -- CERRADO statement whose month ends before the reversal's date, the guard's own terms; otherwise refused as before. The payout
 -- line stays matched in the closed month and its claim is released; the line is free again only if that statement is reopened.

@@ -5,7 +5,7 @@
 -- A supplier invoice is booked in its entry's month (a late one, dated in a closed month and posted in the current one, BR-JRN-018,
 -- in the month it posts), and a void across the document's closed month is a reversal row in the month of the void (BR-JRN-019).
 -- Every fact the books read is written once (an entry's dates, a reversal's date, a sale's `book_date`,
--- `V20261209100400__sal_sale_book_date`), never the period's live state, so a later reopening changes only the reopened month.
+-- `V20261209001100__sal_sale_book_date`), never the period's live state, so a later reopening changes only the reopened month.
 --
 -- `journal_entry_late_document_idx`: the late documents' entries of a month (`PurchasesBookService.BOOK`, branch 2). A document's
 -- entry is dated later than its document only when the document's month was closed at posting (journal_entry_insert_guard), so the

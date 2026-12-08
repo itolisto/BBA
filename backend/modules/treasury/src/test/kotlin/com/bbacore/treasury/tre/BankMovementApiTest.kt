@@ -662,7 +662,10 @@ class BankMovementApiTest : AbstractApiTest() {
         assertEquals("ANULADO", c.rows("SELECT status FROM bank_movement WHERE id = ?::uuid", id).single()["status"])
         assertEquals("VOIDED", c.entryOf(id)["status"])
         val reversed = c.rows("SELECT entry_date::text AS d FROM journal_entry WHERE reversal_of = ?", c.entryOf(id)["id"]).single()["d"]
-        assertTrue(reversed == "$YEAR-03-10" || (reversed as String) > "$YEAR-03-31", "the movement's date, or today after March: $reversed")
+        assertTrue(
+            reversed == "$YEAR-03-10" || (reversed as String) > "$YEAR-03-31",
+            "the movement's date, or today after March: $reversed",
+        )
     }
 
     @Test
