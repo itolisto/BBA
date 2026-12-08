@@ -75,7 +75,7 @@
 | Statement | Before a person closes a month, each module answers its checks of that month. Blocking: (1) the holds of BR-PER-005 (sales pending certification or cancellation, cash closes in review); (2) each bank account with book items or a statement in the month has the month's reconciliation closed; (3) no cash session opened in the month is still open; (4) the last completed weekly balance check found no difference; (5) no supplier invoice of the month waits for the authorisation of its differences; (6) the month's depreciation is generated (once slice 19's depreciation merges). Warnings only: cash deposits in transit, with their age (once 14e merges). A blocking check refuses the manual close; a warning needs the person's confirmation. |
 | Source | The user's c-22 c, c-72 b, c-87 c and c-118 b (2026-12-07); the 13 list (its Decision 5: a bank account with book items in the month and no statement blocks); ADR-0023 (Proposed) |
 | Status | Draft |
-| Enforced by | UC-PER-003 (E7, E8), UC-PER-006, UC-REP-006, slice 13a (checks 1 to 5; 6 and the warning when their slices merge) |
+| Enforced by | UC-PER-003 (E7, E8), UC-PER-006, UC-REP-006, slice 13a (checks 1 to 5); check 6 by `assets`' `DepreciationPeriodChecks` (slice 19a stage 5, built at 13a's merge, 2026-12-08; TC-AST-008-04); the warning when 14e merges |
 | Related / Conflicts | BR-PER-002 (Confirmed, refined: its statement unchanged), BR-PER-005, BR-PER-007, BR-TRE-012, BR-POS-007, BR-PAY-021 |
 | Last reviewed | 2026-12-08 |
 

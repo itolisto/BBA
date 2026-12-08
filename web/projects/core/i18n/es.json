@@ -126,7 +126,7 @@
       "PAY_WITHHOLDING_NOT_AVAILABLE": "Este proveedor está sujeto a retención de ISR, que el sistema todavía no calcula: no se pueden registrar sus facturas por ahora.",
       "PER_ALREADY_CLOSED": "El período ya está cerrado.",
       "PER_ALREADY_OPEN": "El período ya está abierto.",
-      "PER_DOCUMENTS_PENDING": "No se puede cerrar el período: {{count}} pendiente(s) lo impiden (ventas ante el certificador FEL, cierres o sesiones de caja, conciliaciones bancarias, la verificación de saldos o facturas de proveedor por autorizar). Revise las verificaciones del período.",
+      "PER_DOCUMENTS_PENDING": "No se puede cerrar el período: {{count}} pendiente(s) lo impiden (ventas ante el certificador FEL, cierres o sesiones de caja, conciliaciones bancarias, la verificación de saldos, facturas de proveedor por autorizar o la depreciación del mes). Revise las verificaciones del período.",
       "PER_YEAR_EXISTS": "El ejercicio ya fue abierto.",
       "POS_DEPOSIT_ABOVE_EXPECTED": "El depósito de Q {{amount}} supera el efectivo de las ventas y cobros de la caja (Q {{available}}); el fondo inicial queda en la caja.",
       "POS_CORRECTION_ABOVE_DEPOSIT": "La corrección de Q {{amount}} deja el depósito con menos de cero acreditado en su cuenta: solo quedan Q {{available}}.",

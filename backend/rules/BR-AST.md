@@ -98,9 +98,9 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 | Statement | A month's depreciation is complete when no `ACTIVO` asset depreciable in it (its first month at or before it, value remaining) lacks a live depreciation for it; a month with no depreciable asset holds nothing, and pending assets do not hold it. |
 | Source | The user's answer c-118 b (2026-12-07: the close requires it), the slice 19 list, decision 6 (approved 2026-12-07) |
 | Status | Draft |
-| Enforced by | none yet (slice 19a stage 5, after slice 13a's close checks); the query it will ask is built with stage 4: `DepreciationQueue.waiting` and `waitingMonths` (`assets.ast`), which UC-AST-007 and UC-AST-008 use (TC-AST-008-01) |
+| Enforced by | BR-PER-008 check 6, `AST_DEPRECIATION_MISSING`: `DepreciationPeriodChecks` (`assets.ast`, slice 19a stage 5, built at slice 13a's merge 2026-12-08; TC-AST-008-04), through `ledger.api.PeriodCloseChecks` (UC-PER-003 E7, UC-PER-006); its count is `DepreciationQueue.waiting`, which UC-AST-007 and UC-AST-008 use (TC-AST-008-01) |
 | Related / Conflicts | Refines BR-PER-002 (a check of the close), not BR-PER-005 (an outside party) |
-| Last reviewed | 2026-12-07 |
+| Last reviewed | 2026-12-08 (stage 5: Enforced by); 2026-12-07 |
 
 ### BR-AST-011: Voiding a depreciation run
 | Field | Value |

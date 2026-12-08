@@ -11,7 +11,8 @@ const KNOWN_CHECKS = new Set([
   'POS_SESSIONS_OPEN',
   'TRE_RECONCILIATIONS_OPEN',
   'JRN_BALANCE_DIFFERENCES',
-  'PUR_INVOICES_WAITING'
+  'PUR_INVOICES_WAITING',
+  'AST_DEPRECIATION_MISSING'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -44,6 +45,9 @@ export function checkLink(code: string): { route: string; query: Record<string, 
       return { route: '/reportes/centro-de-control', query: {} };
     case 'PUR_INVOICES_WAITING':
       return { route: '/compras/facturas', query: { estado: 'PENDIENTE_AUTORIZACION' } };
+    // Slice 13a's merge (19a stage 5): "Depreciación" lists the months waiting (UC-AST-008, `fixed_asset.read`).
+    case 'AST_DEPRECIATION_MISSING':
+      return { route: '/activos-fijos/depreciacion', query: {} };
     default:
       return null;
   }

@@ -266,7 +266,8 @@
           "POS_SESSIONS_OPEN": "Sesiones de caja abiertas",
           "TRE_RECONCILIATIONS_OPEN": "Cuentas bancarias sin conciliación cerrada",
           "JRN_BALANCE_DIFFERENCES": "Diferencias en la verificación de saldos",
-          "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar"
+          "PUR_INVOICES_WAITING": "Facturas de proveedor por autorizar",
+          "AST_DEPRECIATION_MISSING": "Activos fijos sin la depreciación del mes"
         }
       }
     },
