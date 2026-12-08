@@ -21,7 +21,7 @@
 -- 5. purchase_order_revision_check (deferred, on both tables): a pending revision names its round; its lines are numbered 1 to
 --    line_count and sum to its total; at its proposal they keep the order's lines and add to them; once APROBADA the order is its
 --    content (purchase_order_revision_applied).
--- 6. purchase_order_guard replaced (live text: V20261207210400): the content of an approved or invoiced order changes only when
+-- 6. purchase_order_guard replaced (live text: V20261207234400): the content of an approved or invoiced order changes only when
 --    revision_no steps up to an APROBADA revision of it, to that revision's total, line count and quote reference; revision_no
 --    never changes otherwise; an approved order is not cancelled while a revision of it is pending (UC-PUR-009 E6).
 -- 7. purchase_order_line_guard replaced (live text: V20261123120100): a draft's lines as before; an approved or invoiced order's line
@@ -31,10 +31,10 @@
 -- 8. purchase_order_applied_tg (deferred, on purchase_order, AFTER UPDATE OF revision_no): the order is its revision's content, and
 --    its status agrees with its posted invoices (purchase_order_billing_agrees; the billing trigger fires on a status change alone,
 --    and a revision may change the lines without changing the status, or must change it).
--- 9. purchase_order_round_step_count replaced (live text: V20261207210000) and its trigger on approval_round widened to
+-- 9. purchase_order_round_step_count replaced (live text: V20261207234000) and its trigger on approval_round widened to
 --    PURCHASE_ORDER_REVISION: a revision's round opens only for a pending revision that names no round yet, with the count of its
 --    revised total's level (R3: levels 1 and 2 one step, level 3 two).
--- 10. approval_round_withdrawn_check replaced (live text: V20261207220010) and its trigger recreated, its WHEN widened: a
+-- 10. approval_round_withdrawn_check replaced (live text: V20261207235010) and its trigger recreated, its WHEN widened: a
 --    revision's round is withdrawn only with the revision RETIRADA by its proposer, approved only with it APROBADA, rejected only
 --    with it RECHAZADA. The SUPPLIER_INVOICE branch is unchanged.
 -- 11. product_purchase_history_guard replaced (live text: V20261202100000): a product on a revision's line keeps its kind.
@@ -45,7 +45,7 @@
 -- revision; each action on a revision locks the revision, then (at the approval) the order, then the round.
 --
 -- Purchasing's two triggers on approval_round (approval_round_purchase_order_tg and approval_round_withdrawn_tg of
--- V20261207220010, both recreated here with a wider WHEN) add none (db/CLAUDE.md, "BBA addition"). Grants: the order's revision_no and its lines' quantity and price, the revision's columns as each use case writes
+-- V20261207235010, both recreated here with a wider WHEN) add none (db/CLAUDE.md, "BBA addition"). Grants: the order's revision_no and its lines' quantity and price, the revision's columns as each use case writes
 -- them. No new definer function. No row changes: every order's revision_no is 0.
 
 -- ---- 1. the order's revision number --------------------------------------------------------------------------------------------
@@ -110,9 +110,9 @@ CREATE TABLE purchase_order_revision_line (
   -- Base units in thousandths, a whole number of thousandths of a presentation; the price per presentation, IVA included, in cents.
   quantity      bigint   NOT NULL CONSTRAINT purchase_order_revision_line_quantity_ck CHECK (quantity BETWEEN 1 AND 1000000000),
   unit_price    bigint   NOT NULL CONSTRAINT purchase_order_revision_line_unit_price_ck CHECK (unit_price BETWEEN 1 AND 1000000000000),
-  -- The order line's expression (V20261207210200).
+  -- The order line's expression (V20261207234200).
   amount        bigint   NOT NULL GENERATED ALWAYS AS (round(quantity::numeric * unit_price / (1000::numeric * factor))::bigint) STORED,
-  -- The presentations the line says (thousandths), as the order line's (V20261207210200).
+  -- The presentations the line says (thousandths), as the order line's (V20261207234200).
   presentation_quantity  bigint NOT NULL GENERATED ALWAYS AS (quantity / factor) STORED,
   -- The order line's base quantity and price at the proposal, so the revision shows what it changes after the order has moved on;
   -- null for a new line (purchase_order_revision_check).
@@ -406,7 +406,7 @@ CREATE CONSTRAINT TRIGGER purchase_order_revision_line_check_tg
 
 -- ---- 6. the order's guard ------------------------------------------------------------------------------------------------------
 
--- V20261207210400's definition; an approved or invoiced order takes its approved revision's content (BR-PUR-010), and is not
+-- V20261207234400's definition; an approved or invoiced order takes its approved revision's content (BR-PUR-010), and is not
 -- cancelled while a revision of it is pending; a new order is revision 0.
 CREATE OR REPLACE FUNCTION purchase_order_guard() RETURNS trigger
 LANGUAGE plpgsql
@@ -636,7 +636,7 @@ CREATE CONSTRAINT TRIGGER purchase_order_applied_tg
 
 -- ---- 9. the round's step count -------------------------------------------------------------------------------------------------
 
--- V20261207210000's definition for an order's round; a revision's round opens for a pending revision that names no round yet, with
+-- V20261207234000's definition for an order's round; a revision's round opens for a pending revision that names no round yet, with
 -- the count of its revised total's level (R3). The subject is read FOR SHARE, so its total cannot change while the round opens.
 CREATE OR REPLACE FUNCTION purchase_order_round_step_count() RETURNS trigger
 LANGUAGE plpgsql
@@ -683,7 +683,7 @@ CREATE TRIGGER approval_round_purchase_order_tg BEFORE INSERT ON approval_round
 
 -- ---- 10. a closed round's subject ----------------------------------------------------------------------------------------------
 
--- V20261207220010's definition, the SUPPLIER_INVOICE branch unchanged (it runs for a WITHDRAWN round only, as before). A
+-- V20261207235010's definition, the SUPPLIER_INVOICE branch unchanged (it runs for a WITHDRAWN round only, as before). A
 -- PURCHASE_ORDER_REVISION round closes only with its revision (UC-PUR-012..015; db-reviewer W2 of stage 4b): WITHDRAWN with the
 -- revision RETIRADA by its proposer (the WITHDRAW step's actor is its creator), APPROVED with it APROBADA, REJECTED with it
 -- RECHAZADA, the revision naming the round. The revision's guard checks the converse; so a revision is never left pending with a

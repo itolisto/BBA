@@ -5,7 +5,7 @@
 -- 1. The subject type PURCHASE_ORDER_REVISION, the correction of an approved purchase order (c-62 b): approval_round_subject_type_ck
 --    and approval_round_step_count_ck gain it with the counts {1, 2}. approval_subject_steps() answers NULL for it (unchanged: a type
 --    it does not name), so purchasing's trigger on approval_round sets each round's count from the revised total's level
---    (V20261207220100), as for PURCHASE_ORDER; a round nobody counted is refused by NOT NULL.
+--    (V20261207235100), as for PURCHASE_ORDER; a round nobody counted is refused by NOT NULL.
 -- 2. A round may be withdrawn: a WITHDRAW step closes an OPEN round as WITHDRAWN. Two subjects need it, and no existing closure
 --    fits them: a revision withdrawn by its proposer (UC-PUR-015), and a waiting supplier invoice discarded, possibly by its recorder
 --    (UC-PAY-015; db-reviewer W5 of stage 3: the discard left its round OPEN). Both are by the round's submitter, whom
@@ -23,7 +23,7 @@
 -- approval_step_close_tg is dropped and created again: its WHEN names the closing kinds.
 --
 -- Merge note: slice 13 adds PERIOD_REOPEN to the two subject checks in parallel, and slice 12c's stage 3 added SUPPLIER_INVOICE
--- (V20261207210300). Whichever merges second regenerates the two checks from their live text (ADR-0017, amendment 5, "Where it is
+-- (V20261207234300). Whichever merges second regenerates the two checks from their live text (ADR-0017, amendment 5, "Where it is
 -- kept"; plan hazard of whole-constraint migrations).
 --
 -- The checks are added NOT VALID and validated; validation reads the table without RLS, so no FORCE is lifted. No row changes.

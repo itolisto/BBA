@@ -2,9 +2,9 @@
 -- purchasing. Implements: BR-PAY-023 (a discard ends the invoice's round), BR-PAY-022 (an excess is written only by the
 -- authorisation that posts the invoice); UC-PAY-012, UC-PAY-015.
 --
--- 1. supplier_invoice_guard replaced (live text: V20261207210400), one change: a PENDIENTE_AUTORIZACION invoice is DESCARTADA only
+-- 1. supplier_invoice_guard replaced (live text: V20261207234400), one change: a PENDIENTE_AUTORIZACION invoice is DESCARTADA only
 --    with its current round WITHDRAWN by the discarder (ADR-0017, amendment 5 as extended: the WITHDRAW step of
---    V20261207220000), so no discarded invoice leaves an OPEN round behind (W5). A DIFERENCIA_RECHAZADA invoice's round is already
+--    V20261207235000), so no discarded invoice leaves an OPEN round behind (W5). A DIFERENCIA_RECHAZADA invoice's round is already
 --    closed (REJECTED) and stays so.
 -- 2. supplier_invoice_line_excess_check (new, a deferred constraint trigger on supplier_invoice_line, AFTER UPDATE OF
 --    authorized_excess): at commit, a line whose excess was written belongs to an invoice CONTABILIZADA with its current round
@@ -16,7 +16,7 @@
 --    WHEN (NEW.status = 'WITHDRAWN'); db-reviewer W1 of this stage): the converse of 1. At commit a withdrawn SUPPLIER_INVOICE round
 --    is the current round of its invoice, DESCARTADA by the actor of the round's WITHDRAW step, so no direct step leaves a waiting
 --    invoice with no open round. The other withdrawable subject, PURCHASE_ORDER_REVISION, has no table before
---    V20261207220100, which replaces this function to check it the same way; until then its round cannot even open
+--    V20261207235100, which replaces this function to check it the same way; until then its round cannot even open
 --    (approval_subject_steps gives it no count).
 --
 -- No row changes; no grant changes. One trigger on a lower module's table: approval_round_withdrawn_tg (3), purchasing's second on
@@ -24,7 +24,7 @@
 
 -- ---- 1. the invoice's guard ----------------------------------------------------------------------------------------------------
 
--- V20261207210400's definition; the discard of a waiting invoice needs its round withdrawn by the discarder.
+-- V20261207234400's definition; the discard of a waiting invoice needs its round withdrawn by the discarder.
 CREATE OR REPLACE FUNCTION supplier_invoice_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp

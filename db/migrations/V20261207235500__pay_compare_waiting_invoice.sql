@@ -4,10 +4,10 @@
 -- or waits in a new round); UC-PAY-014.
 --
 -- The comparison ends the invoice's open round with the engine's WITHDRAW step (ADR-0017, amendment 5 as extended 2026-12-07:
--- the step of V20261207220000), by the person comparing, before it posts the invoice or submits its new round (one open round per
+-- the step of V20261207235000), by the person comparing, before it posts the invoice or submits its new round (one open round per
 -- subject, approval_round_one_open_uq).
 --
--- 1. supplier_invoice_guard replaced (live text: V20261207220010), two transitions widened:
+-- 1. supplier_invoice_guard replaced (live text: V20261207235010), two transitions widened:
 --    - PENDIENTE_AUTORIZACION -> CONTABILIZADA: besides an authorisation (the round APPROVED by the poster, never the recorder),
 --      a comparison: the round WITHDRAWN by the poster's WITHDRAW step. supplier_invoice_check then runs
 --      supplier_invoice_posting_agrees at commit, which for any round not APPROVED proves the invoice has no difference with its
@@ -17,7 +17,7 @@
 --      the old round WITHDRAWN by the updater's WITHDRAW step, and another differences_fingerprint (the comparison found other
 --      differences; db-reviewer W4); only current_round_id and differences_fingerprint change.
 --    DIFERENCIA_RECHAZADA -> PENDIENTE_AUTORIZACION keeps its check (its old round is already REJECTED).
--- 2. approval_round_withdrawn_check replaced (live text: V20261207220100): a withdrawn SUPPLIER_INVOICE round, at commit, belongs
+-- 2. approval_round_withdrawn_check replaced (live text: V20261207235100): a withdrawn SUPPLIER_INVOICE round, at commit, belongs
 --    to its invoice DESCARTADA by the withdrawer (as before), or CONTABILIZADA on that round by the withdrawer (posted_by), or
 --    PENDIENTE_AUTORIZACION on a newer round, OPEN, submitted by the withdrawer, who updated it. The PURCHASE_ORDER_REVISION
 --    branches are unchanged; the trigger and its WHEN are unchanged.
@@ -27,7 +27,7 @@
 
 -- ---- 1. the invoice's guard ----------------------------------------------------------------------------------------------------
 
--- V20261207220010's definition; a waiting invoice compared again (BR-PAY-023 as widened, user decision 2026-12-07).
+-- V20261207235010's definition; a waiting invoice compared again (BR-PAY-023 as widened, user decision 2026-12-07).
 CREATE OR REPLACE FUNCTION supplier_invoice_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
@@ -183,7 +183,7 @@ $$;
 
 -- ---- 2. a withdrawn round's subject --------------------------------------------------------------------------------------------
 
--- V20261207220100's definition; the SUPPLIER_INVOICE branch admits the two ends of a comparison besides the discard.
+-- V20261207235100's definition; the SUPPLIER_INVOICE branch admits the two ends of a comparison besides the discard.
 CREATE OR REPLACE FUNCTION approval_round_withdrawn_check() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp

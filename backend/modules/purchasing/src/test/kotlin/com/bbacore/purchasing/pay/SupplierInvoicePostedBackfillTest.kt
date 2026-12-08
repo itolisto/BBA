@@ -110,9 +110,9 @@ class SupplierInvoicePostedBackfillTest : AbstractApiTest() {
 
     private companion object {
         /** The last migration before `pay_waiting_invoice`. */
-        const val BEFORE = "20261207210300"
+        const val BEFORE = "20261207234300"
 
         /** `pay_waiting_invoice` itself: the test stops there, so a later migration cannot change what it checks. */
-        const val MIGRATION = "20261207210400"
+        const val MIGRATION = "20261207234400"
     }
 }

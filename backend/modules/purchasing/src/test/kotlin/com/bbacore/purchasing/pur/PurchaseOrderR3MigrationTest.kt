@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-PUR-005-09: R3's migration (`V20261207210000__pur_order_one_step_r3`; ADR-0017, amendment 5) changes the count of the rounds
+ * TC-PUR-005-09: R3's migration (`V20261207234000__pur_order_one_step_r3`; ADR-0017, amendment 5) changes the count of the rounds
  * opened after it only. A level-2 order submitted before it, with its two-step round, is still validated and then authorised through
  * the guards; a level-2 draft submitted after it gets a one-step round. On a scratch database migrated to the version before.
  */
@@ -116,6 +116,6 @@ class PurchaseOrderR3MigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261204110000"
+        const val BEFORE = "20261207233000"
     }
 }

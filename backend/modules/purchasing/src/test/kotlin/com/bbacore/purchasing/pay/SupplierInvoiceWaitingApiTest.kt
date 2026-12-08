@@ -556,7 +556,7 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
                 "entry_id = (SELECT entry_id FROM supplier_invoice WHERE id = '$posted'), stock_date = current_date, posted_at = now(), posted_by = updated_by, version = version + 1 WHERE id = '$price'",
         )
         // Any other change of a waiting invoice, and one out of a terminal status.
-        // (Since V20261207230000 a waiting invoice may wait again on a new round, so the guard names the columns it may change.)
+        // (Since V20261207235500 a waiting invoice may wait again on a new round, so the guard names the columns it may change.)
         refused("changes only its own columns", "UPDATE supplier_invoice SET notes = 'x', version = version + 1 WHERE id = '$price'")
         refused(
             "is not a change",

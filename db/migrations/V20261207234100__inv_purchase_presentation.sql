@@ -7,7 +7,7 @@
 --    (`product_presentation_unit_ck`) and a SERVICIO keeps UNIDAD/1 (`product_presentation_service_ck`), so a kind change to
 --    SERVICIO sets both back in the same UPDATE (the service's, UC-INV-005 A5).
 -- Both may change at any time: a purchase line copies them when it is saved (BR-PUR-008, purchasing's
--- V20261207210200__pur_line_presentation), so no stored line changes with the card.
+-- V20261207234200__pur_line_presentation), so no stored line changes with the card.
 --
 -- Existing rows take the defaults (UNIDAD/1), which every existing check accepts: `ADD COLUMN ... DEFAULT` with a constant is a
 -- catalogue-only change in PostgreSQL 11+, no table rewrite; the CHECKs are validated once over the existing rows (the defaults pass).

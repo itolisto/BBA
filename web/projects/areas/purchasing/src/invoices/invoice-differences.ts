@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { PayApi, type SupplierInvoiceResponse } from '@bba/api';
+import type { SupplierInvoiceResponse } from '@bba/api';
+import { PayApi } from '@bba/api/pay';
 import { SessionStore } from '@bba/core';
 import {
   BannerComponent,

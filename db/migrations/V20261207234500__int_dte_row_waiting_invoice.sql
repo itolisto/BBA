@@ -9,7 +9,7 @@
 --    voided or now also discarded (UC-PAY-015); the rest unchanged.
 --
 -- Both replaced with CREATE OR REPLACE, which keeps their triggers and grants (db/CLAUDE.md, "Migrations"). Applied after
--- V20261207210400, which admits the invoice's new statuses. No table, index or grant changes; the plans are unchanged (the same
+-- V20261207234400, which admits the invoice's new statuses. No table, index or grant changes; the plans are unchanged (the same
 -- primary-key reads). Merge note: track T7 (integrations) owns these functions; whichever merges second regenerates them from the
 -- live text.
 

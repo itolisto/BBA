@@ -16,7 +16,7 @@ class ProductPresentationApiTest : AbstractApiTest() {
     private fun company() = InventoryCompany { tenant, permissions -> signedIn(tenant, *permissions) }
 
     @Test
-    fun `TC-INV-004-16 the purchase presentation`() {
+    fun `TC-INV-004-17 the purchase presentation`() {
         val c = company()
         val box = c.product(""""purchasePresentation":"CAJA","unitsPerPresentation":24""", code = "B-1")
         val plain = c.product(code = "B-2")

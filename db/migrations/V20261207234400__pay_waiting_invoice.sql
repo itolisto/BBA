@@ -32,7 +32,7 @@
 -- 5. supplier_invoice_line_inventory_agrees replaced: an invoice with no entry (waiting or discarded) has nothing to check yet.
 -- 6. purchase_order_billing_agrees replaced: posted <= quantity + the posted lines' authorized_excess; FACTURADA when every line's
 --    posted quantity reaches its quantity; a waiting invoice names only an approved or invoiced order (the order locked, as before).
--- 7. purchase_order_guard replaced (V20261207210000's text): an approved order is not cancelled while a waiting invoice names it.
+-- 7. purchase_order_guard replaced (V20261207234000's text): an approved order is not cancelled while a waiting invoice names it.
 -- 8. supplier_balance_write replaced (V20261123160200's text): an invoice adds its total when it becomes CONTABILIZADA (its insert as
 --    such, or the posting of a waiting one); a waiting or discarded invoice owes nothing (BR-PAY-021). C-004's drift check already
 --    reads posted invoices only.
@@ -430,7 +430,7 @@ $$;
 
 -- ---- 7. the order's cancel -------------------------------------------------------------------------------------------------------
 
--- V20261207210000's definition, the cancel of an approved order refused also while a waiting invoice names it (BR-PUR-002 as revised).
+-- V20261207234000's definition, the cancel of an approved order refused also while a waiting invoice names it (BR-PUR-002 as revised).
 CREATE OR REPLACE FUNCTION purchase_order_guard() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp

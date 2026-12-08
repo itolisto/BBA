@@ -29,7 +29,7 @@ import java.util.UUID
 
 /**
  * UC-PUR-011..015: the revision of an approved purchase order (BR-PUR-010). Plain SQL with a lock and a conditional update, as the
- * order's own writes; the database keeps the same rules (`V20261207220100__pur_order_revision`).
+ * order's own writes; the database keeps the same rules (`V20261207235100__pur_order_revision`).
  *
  * Lock order (UseCase-PUR.md, "Revisions"). The proposal: the order `FOR NO KEY UPDATE`, the new lines' products `FOR SHARE`, then
  * the revision's round. Every action on a revision: the revision `FOR NO KEY UPDATE`, then (at the approval) the order, then the

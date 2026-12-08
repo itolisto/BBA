@@ -3,7 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { PurApi, type PurchaseOrderResponse } from '@bba/api';
+import type { PurchaseOrderResponse } from '@bba/api';
+import { PurApi } from '@bba/api/pur';
 import { errorKey, fieldErrorKey, toApiError } from '@bba/core';
 import {
   BannerComponent,

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
-import { type OrderRevisionView, PurApi, type PurchaseOrderResponse } from '@bba/api';
+import type { OrderRevisionView, PurchaseOrderResponse } from '@bba/api';
+import { PurApi } from '@bba/api/pur';
 import { SessionStore } from '@bba/core';
 import {
   ButtonComponent,
