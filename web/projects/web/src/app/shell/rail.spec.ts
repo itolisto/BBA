@@ -34,10 +34,19 @@ describe('buildRail', () => {
     expect(ids(buildRail(menu, only('sale.create', 'cash.operate'), true), 'sales')).toContain('counter');
   });
 
-  it('shows "Inicio" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
+  it('shows "Inicio" and "Mi cuenta" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
     const rail = buildRail(menu, () => false, false);
-    expect(rail.map((g) => g.id)).toEqual(['dashboards']);
+    expect(rail.map((g) => g.id)).toEqual(['dashboards', 'settings']);
     expect(ids(rail, 'dashboards')).toEqual(['home']);
+    expect(ids(rail, 'settings')).toEqual(['my-account']);
+  });
+
+  it('puts "Mi cuenta" last in Configuración, after the built screens (ADR-0024)', () => {
+    const settings = ids(
+      buildRail(MENU, () => true, true),
+      'settings'
+    );
+    expect(settings[settings.length - 1]).toBe('my-account');
   });
 
   it('shows the screens not built as "Próximamente", greyed, only to a user who holds a permission', () => {

@@ -2,7 +2,7 @@
 
 Source of truth for every value: [`tokens.json`](tokens.json). This file explains what each token is for and the rules for using it; it does not repeat the values. A token change goes through `tokens.json` first, then `python3 -I .claude/skills/design-system/scripts/contrast-check.py` must pass and the inventory at the end of this file is regenerated (`--inventory`).
 
-Status: since ADR-0020 (2026-12-07) the light values are measured on the rendered look of the prototype V136's shell (each token's `prototype` field names the element); the dark values are ours (V136 has no dark mode). Before it, they came from the prototype's original paper/navy/gold base block (ADR-0008).
+Status: since ADR-0020 (2026-12-07) the light values are measured on the rendered look of the prototype V136's shell (each token's `prototype` field names the element); the dark values are ours (V136 has no dark mode). Before it, they came from the prototype's original paper/navy/gold base block (ADR-0008). Since ADR-0024 (2026-12-08, Proposed) the splash, the rail's footer and the navy workspace are measured on the rendered V231 (their `prototype` fields say "V231"); V231 has no dark mode either.
 
 ## Theming
 
@@ -10,7 +10,7 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 - Light and dark define exactly the same token names (the script fails if they differ).
 - Angular Material reads its own `--mat-sys-*` colours from a Material 3 theme generated from the brand colours (`ng generate @angular/material:theme-color --primary-color=<brand> --neutral-color=<text-muted> --error-color=<danger> --is-scss --directory=projects/ui/src/styles/`, run in `web/`), scoped under the two body classes in `web/projects/ui/src/styles/_material.scss`. Regenerate it when `brand`, `text-muted` or `danger` change. Features never use `--mat-sys-*`; Material components are re-skinned once through `mat.*-overrides` token APIs that read our tokens.
 - Print uses the light theme (`patterns.md`, "Print").
-- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist. The generated file is `web/projects/ui/src/styles/_tokens.scss` (`python3 -I .claude/skills/design-system/scripts/export-css.py`; `--check` fails when it is stale).
+- CSS variables are generated from `tokens.json` and named as the inventory below lists them; they are never edited by hand and no other variable names exist. The generated files are `web/projects/ui/src/styles/_tokens.scss` and, since 2026-12-08, `_breakpoint-values.scss`, the breakpoint map alone, which the bp mixins load so a component stylesheet no longer carries a copy of every token (`python3 -I .claude/skills/design-system/scripts/export-css.py`; `--check` fails when either is stale).
 
 ## Colour roles
 
@@ -34,6 +34,12 @@ Status: since ADR-0020 (2026-12-07) the light values are measured on the rendere
 | `table-head-bg`, `table-head-text` | The header row of a data table (navy, white text) |
 | `hero-start`, `hero-mid`, `hero-end`, `on-hero` | The home page's hero gradient (the three stops) and the text on it; the only hero |
 | `tooltip-bg`, `tooltip-text` | Inverted tooltip |
+| `nav-footer-bg`, `nav-footer-text`, `nav-footer-border`, `nav-footer-control`, `nav-footer-hover` | The rail's navy footer (ADR-0024): its background, the name, profile and button label, the hairline above it, the outlined button's boundary, the button's hover |
+| `ws-header-bg`, `on-ws-header`, `ws-header-control` | **Navy workspace** (ADR-0024, "Navy workspace" below): the flat page header, the title bands of cards and dialogs, their text, and an outlined button's boundary on them |
+| `ws-action`, `on-ws-action` | The navy workspace's main action (orange, always with the dark `on-ws-action` text; white on it fails) and the 3 px rule under a board's header. Never a status, never a chart colour, never outside the navy workspace |
+| `ws-tab-active-bg`, `on-ws-tab-active` | The active tab of a navy-workspace tab bar (navy in light, a light blue in dark) |
+| `ws-page-bg`, `ws-border`, `ws-table-head-bg` | The navy workspace's page, its decorative hairlines, its table head (sentence case) |
+| `splash-bg-1` … `splash-bg-4`, `splash-text`, `splash-text-muted`, `splash-accent`, `splash-dots` | The splash only (the landing): the radial stops, the title, the subtitle, the signature's and the rule's amber marks, the dotted grid. The same in both themes: the splash is dark by design |
 | `chart-series-1`, `chart-series-2`, `chart-positive`, `chart-negative`, `chart-seq-1` … `chart-seq-5` | Data marks of `bba-column-chart` and `bba-bar-chart` only ("Chart colours", below); never text, never a status |
 
 Meaning: success = completed, paid, active, approved, balanced (*cuadra*); warning = pending, due, needs attention; danger = failed, rejected, unbalanced (*descuadra*), destructive; info = in progress, automatic. Always pair colour with text or an icon (`accessibility.md`).
@@ -59,7 +65,7 @@ Added 2026-12-01 with slice 11b (ADR-0008, amendment of 2026-12-01). Charts foll
 |---|---|---|
 | `chart-series-1` (aqua) | categorical | Net sales and income: the columns of "Ventas y resultado por mes" and "Comparación de años", the bars of "Ingresos por región" (one colour for every bar: the regions are not ordered) |
 | `chart-series-2` (blue) | categorical | The result: the line over the monthly columns, the second column of each year |
-| `chart-positive` (blue), `chart-negative` (orange) | diverging | The two arms of a diverging bar chart (the result by dimension): above zero and below it. The neutral midpoint is the zero line in `border-strong`; red is not a pole, since it means danger |
+| `chart-positive` (blue), `chart-negative` (red) | diverging | The two arms of a diverging bar chart (the result by dimension): above zero and below it. The neutral midpoint is the zero line in `border-strong`. A loss is red (ADR-0024, on every chart: the orange became the navy workspace's action); it is not `danger` (a different value), and the bar always carries its signed amount, so its red never stands alone |
 | `chart-seq-1` … `chart-seq-5` (one blue) | ordinal | Ordered categories, one step each in order: the aging buckets, Corriente (`seq-1`) to Más de 90 (`seq-5`). The anchor flips in dark: `seq-1` is the step nearest the surface in both themes |
 
 Chart chrome reuses tokens: gridlines `border` (hairline), the axis and the zero line `border-strong`, tick labels and value labels `text-secondary`, a legend's or the tooltip's text `text-primary` and `text-secondary`, the tooltip `tooltip-bg` and `tooltip-text`, a focused mark `focus-ring`. Text never wears a chart colour: a series is named by a swatch or a line key beside its text. A chart colour is never the only way to read a value: the legend (two series or more), the labels, the tooltip and "Ver tabla" carry it (`accessibility.md`, "Charts").
@@ -75,9 +81,12 @@ Chart chrome reuses tokens: gridlines `border` (hairline), the axis and the zero
 
 Their distance from the colours that keep another meaning (normal-vision ΔE, the validator's measure), as measured on 2026-12-01: aqua is 15.4 / 16.2 from `success`; blue is 13.1 / 16.0 from `debit` and 14.8 / 16.6 from `info`; orange is 19.6 / 13.9 from `danger` (light / dark). The pairs under 15 never share a meaning on a screen: debit and credit are drawn only in accounting views, which have no chart; a status always carries its word (`bba-status-tag`). **After ADR-0020 (2026-12-07):** the surfaces the colours were validated on are unchanged, so the table above still holds; the distances from `accent` in that measurement were taken against gold and no longer apply. The action blue (`#0756DA`) is now close to the chart blues (`#2A78D6`, `seq-3`): it was **not re-measured** (the validator was not available on 2026-12-07; re-run it with `accent` as a fourth colour before the charts are next changed). It is a button, a link, a mark or a focus ring, never a data mark, and a chart's blue never sits on a button, so the two do not share a screen role. `contrast-check.py` holds each chart colour's pair on `bg-surface`: 3:1 for the series and the diverging arms (WCAG 1.4.11), 2:1 for the ordinal steps (the `dataviz` light-end floor; each value is also in the tooltip and the table view, and the agings' in their tiles).
 
+**Re-validated 2026-12-08** for ADR-0024's red (`chart-negative` light `#B8433B`, dark `#E5675F`), with the same script and surfaces: light `series-1`, `series-2`, `negative` with `--pairs all`: every check PASS (CVD worst 8.4, deutan, red↔aqua; normal-vision worst 21.6); `positive`, `negative` adjacent: CVD 24.1, normal 29.0. Dark: band, chroma, normal-vision (20.9) and contrast PASS; CVD **WARN 6.7** (protan, red↔aqua, the best of the reds tried that stay red and reach 3:1), legal with secondary encoding: the red and the aqua never share a chart (the red is only a diverging arm, beside the blue: CVD 20.3, normal 29.4), and every bar is labelled with its amount. The red sits near `danger` (normal-vision ΔE 6.3 light, 8.4 dark) and `credit` (9.4 light): asked for by the user ("a loss in red"), and the same reading as a loss written in `danger` in a report's row; a status always carries its word and debit/credit appear only in accounting views, which have no chart. The orange's distances above no longer apply.
+
 ## Typography
 
-- One family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
+- One body family, Arial, a system font (user decision 2026-12-07, ADR-0020; Inter, self-hosted, before): `font-family.body`. Monospace (`font-family.mono`) only for account codes, NIT, document numbers and similar identifiers.
+- **Display** (ADR-0024): Open Sans 800, self-hosted as one Latin-subset woff2 (`web/projects/ui/fonts/`, its licence beside it), `font-family.display` with `font-weight.extrabold` and `letter-spacing.display`, **only** for the rail's group titles (`font-size.rail-title`, a fixed 15 px) and the splash's signature (`font-size.splash-signature`, `letter-spacing.splash`). Nothing else uses it; the face has no other weight.
 - Eight sizes, no others: caption, small, table (a data table's cells), body (the default, 15 px), subheading, heading, title (the page's `h1`, 27 px), display. Arial has regular and bold only: the weights `medium` (400) and `semibold` (700) exist so features name an intent, and nothing relies on a weight the face lacks; 700 for emphasis. Line heights 1.5 body, 1.3 headings, 1.2 tight (display, KPI values).
 - Use the `bba-text` component (`variant`) or the matching class; features never set font sizes or families.
 - Overline (field group labels, table group headers): caption size, 600, uppercase, `letter-spacing.overline`.
@@ -88,8 +97,14 @@ Their distance from the colours that keep another meaning (normal-vision ΔE, th
 ## Spacing, shape, elevation
 
 - Spacing: 4 px base, steps in `space`; no 7, 9, 11, 13, 15. Page content padding and side-navigation widths come from `layout`.
-- Radius (ADR-0020, rounded like V136's shell): `button` for buttons, `control` for inputs and selects, `card` for cards and KPI tiles, `dialog` for dialogs, `hero` for the home hero, `nav` for rail items, `full` for pills. `sm`, `md` and `lg` stay for small marks (a checkbox, a tag, a table wrapper) until a component moves to a role radius.
-- Elevation: `sm` (table surface), `md` (drawers), `lg` (menus, popovers), `xl` (dialogs), and the V136 shadows: `card` (cards and KPI tiles at rest), `button` (the primary button), `hero`, `dialog`. Elevate with `bg-surface` plus a shadow; do not rely on borders alone in dark. A card at rest has a hairline (`border`) and the `card` shadow.
+- Radius (ADR-0020, rounded like V136's shell): `button` for buttons, `control` for inputs and selects, `card` for cards and KPI tiles, `dialog` for dialogs, `hero` for the home hero, `nav` for rail items, `full` for pills. `sm`, `md` and `lg` stay for small marks (a checkbox, a tag, a table wrapper) until a component moves to a role radius. In the navy workspace (ADR-0024) `ws` (6 px) is the buttons' and controls' radius and `lg` (8 px) the cards' and dialogs'; the class re-maps the role radii, features never pick them.
+- Elevation: `sm` (table surface), `md` (drawers), `lg` (menus, popovers), `xl` (dialogs), and the V136 shadows: `card` (cards and KPI tiles at rest), `button` (the primary button), `hero`, `dialog`. Elevate with `bg-surface` plus a shadow; do not rely on borders alone in dark. A card at rest has a hairline (`border`) and the `card` shadow. The navy workspace has **no shadows** on cards and buttons; its dialogs use `ws-dialog`.
+
+## Navy workspace
+
+ADR-0024 (1i): the screens V231 restyled (the boards, Cuentas por cobrar, the suppliers, the third parties, the stock adjustments) wear a second style. It is one class, `navy-workspace`, on a page's root element (or a dialog's pane: `dialogSize(size, { look: 'navy' })`), never a per-feature restyle. The class (global styles, `_base.scss`) re-maps tokens for everything inside it: `bg-page` → `ws-page-bg`, `border` → `ws-border`, `table-head-bg` → `ws-table-head-bg`, the primary's `accent-top`/`accent`/`on-accent` → `ws-action`/`on-ws-action`, `radius-card` and `radius-dialog` → `lg`, `radius-button` and `radius-control` → `ws`, `shadow-card` and `shadow-button` → none, `shadow-dialog` → `ws-dialog`. The components switch to their navy variant themselves (`:host-context(.navy-workspace)`, `components.md`). Links, the focus ring and selected rows keep their tokens (`accent-text`, `focus-ring`, `bg-selected`): the re-mapped `accent` is the primary button's, nothing else. Inside a navy dialog the confirm is navy, not orange (V231's "Guardar solicitud"; `dialogs.md`).
+
+Exception to "never a left colour edge": a navy-workspace KPI tile carries V231's 4 px navy rule on its left. It is the same on every tile, a frame and never a state.
 
 ## Density
 
@@ -126,7 +141,7 @@ A feature never writes `height`, `min-height`, `font-size` or `line-height` in p
 
 A token wanted by one screen is a smell: use an existing one, or take it to the artifact for a decision. A token never leaves `tokens.json` without a note here under "Retired" so the audit can flag its old name.
 
-Retired: none yet.
+Retired: none. Changed values: `border-control` light `#7A93AD` → `#758EA8` and `chart-negative` (orange → red), ADR-0024.
 
 ## Token inventory
 
@@ -167,16 +182,21 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --focus-ring-on-dark
 --focus-ring-width
 --font-body
+--font-display
 --font-mono
 --font-size-body
 --font-size-caption
 --font-size-display
 --font-size-heading
+--font-size-rail-title
 --font-size-small
+--font-size-splash-signature
+--font-size-splash-title
 --font-size-subheading
 --font-size-table
 --font-size-title
 --font-weight-bold
+--font-weight-extrabold
 --font-weight-medium
 --font-weight-regular
 --font-weight-semibold
@@ -190,7 +210,9 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --icon-xl
 --info
 --info-bg
+--letter-spacing-display
 --letter-spacing-overline
+--letter-spacing-splash
 --letter-spacing-title
 --line-height-body
 --line-height-heading
@@ -204,6 +226,11 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --nav-active-text
 --nav-bg
 --nav-bg-end
+--nav-footer-bg
+--nav-footer-border
+--nav-footer-control
+--nav-footer-hover
+--nav-footer-text
 --nav-hover-bg
 --nav-text
 --nav-text-muted
@@ -211,6 +238,9 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --on-brand
 --on-hero
 --on-solid
+--on-ws-action
+--on-ws-header
+--on-ws-tab-active
 --radius-button
 --radius-card
 --radius-control
@@ -221,6 +251,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --radius-md
 --radius-nav
 --radius-sm
+--radius-ws
 --row-height
 --row-height-comfortable
 --shadow-button
@@ -230,6 +261,7 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --shadow-lg
 --shadow-md
 --shadow-sm
+--shadow-ws-dialog
 --shadow-xl
 --sidenav-collapsed
 --sidenav-width
@@ -243,6 +275,14 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --space-5
 --space-6
 --space-8
+--splash-accent
+--splash-bg-1
+--splash-bg-2
+--splash-bg-3
+--splash-bg-4
+--splash-dots
+--splash-text
+--splash-text-muted
 --success
 --success-bg
 --table-head-bg
@@ -254,6 +294,13 @@ The audit (`scripts/design-audit.sh`) parses the block below: a `var(--x)` in fe
 --tooltip-text
 --warning
 --warning-bg
+--ws-action
+--ws-border
+--ws-header-bg
+--ws-header-control
+--ws-page-bg
+--ws-tab-active-bg
+--ws-table-head-bg
 --z-base
 --z-drawer
 --z-dropdown

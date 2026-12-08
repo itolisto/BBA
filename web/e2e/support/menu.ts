@@ -11,8 +11,11 @@ export async function openMenuEntry(page: Page, id: string): Promise<void> {
   await page.locator(`[data-menu="${id}"]`).first().click();
 }
 
+/** The entries every signed-in user has, with no permission (`rail.ts`, `ALWAYS`): left out of `menuIds`. */
+const ALWAYS_IDS = ['home', 'my-account'];
+
 /**
- * The ids of every screen the user's menu offers, open group or not, without "Inicio" (every user has it): read from the groups'
+ * The ids of every screen the user's menu offers, open group or not, without "Inicio" and "Mi cuenta" (every user has them): read from the groups'
  * headings, which list their built entries. "Próximamente" entries are not among them.
  */
 export async function menuIds(page: Page): Promise<string[]> {
@@ -20,5 +23,5 @@ export async function menuIds(page: Page): Promise<string[]> {
   const lists = await page
     .locator('[data-group-head]')
     .evaluateAll((heads) => heads.map((head) => head.getAttribute('data-entries') ?? ''));
-  return [...new Set(lists.flatMap((list) => list.split(' ')).filter((id) => id && id !== 'home'))].sort();
+  return [...new Set(lists.flatMap((list) => list.split(' ')).filter((id) => id && !ALWAYS_IDS.includes(id)))].sort();
 }

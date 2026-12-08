@@ -17,6 +17,7 @@
         "settings": "Configuración",
         "treasury": "Tesorería y Bancos"
       },
+      "myAccount": "Mi cuenta",
       "soon": {
         "approvalPlans": "Planes de autorización",
         "assetsBook": "Libro de activos fijos",
@@ -39,18 +40,30 @@
         "settingsBackups": "Configuración y respaldos"
       }
     },
+    "myAccount": {
+      "appearance": "Apariencia",
+      "company": "Empresa",
+      "darkTheme": "Tema oscuro",
+      "email": "Correo",
+      "password": "Contraseña",
+      "passwordBody": "Solo usted puede cambiar su contraseña. Sus otras sesiones se cerrarán; esta sigue abierta.",
+      "profile": "Perfil",
+      "session": "Su sesión",
+      "subtitle": "Sus datos de acceso, su contraseña y la apariencia de BBA CORE en este navegador.",
+      "themeNote": "Se recuerda en este navegador.",
+      "title": "Mi cuenta",
+      "user": "Usuario"
+    },
     "noAccess": {
       "body": "Su perfil no incluye el permiso para abrir esta pantalla.",
       "home": "Ir al inicio",
       "title": "Sin acceso"
     },
     "shell": {
-      "darkTheme": "Usar tema oscuro",
-      "lightTheme": "Usar tema claro",
       "noProfile": "Sin perfil",
       "openMenu": "Abrir el menú",
       "changePassword": "Cambiar contraseña",
-      "signOut": "Salir",
+      "signOut": "Cerrar sesión",
       "version": "Versión {{version}}",
       "signOutConfirm": {
         "title": "¿Salir de BBA CORE?",

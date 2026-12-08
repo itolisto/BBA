@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { linkIn, messagesTo, nextMessage } from './support/mail';
+import { openMenuEntry } from './support/menu';
 import { NEW_PASSWORD, deactivate, newPerson } from './support/people';
 import { USERS, fillSignIn, signIn } from './support/session';
 
@@ -64,6 +65,8 @@ test('TC-AUTH-013-01 change on screen', async ({ page, browser }) => {
     await own.goto('/ingresar');
     await fillSignIn(own, person.email, NEW_PASSWORD);
     await expect(own.getByTestId('user-name')).toBeVisible();
+    // The password change is on "Mi cuenta" since ADR-0024 (1c), reached from Configuración.
+    await openMenuEntry(own, 'my-account');
     await own.getByTestId('change-password').click();
     const dialog = own.getByRole('dialog');
     await dialog.getByLabel('Contraseña actual').fill(NEW_PASSWORD);

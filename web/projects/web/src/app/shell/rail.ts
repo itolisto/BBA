@@ -20,9 +20,21 @@ interface RailGroupDefinition {
   readonly entries: readonly string[];
 }
 
-/** Entries every signed-in user has, with no permission: the page "Inicio". */
-export const ALWAYS: Readonly<Record<string, RailLink>> = {
-  home: { kind: 'link', id: 'home', label: 'ui.sidenav.home', icon: 'home', route: '/' }
+/** An entry every signed-in user has, with no permission; `withPermission`: only a user who holds at least one permission. */
+interface AlwaysEntry {
+  readonly link: RailLink;
+  /** The group it goes to the end of when `RAIL` does not list its id (as a built screen's `MenuEntry.group`). */
+  readonly group: RailGroupId;
+  readonly withPermission?: boolean;
+}
+
+/** Entries every signed-in user has, with no permission: the page "Inicio" and "Mi cuenta" (ADR-0024, 1c), the last of Configuración. */
+export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
+  home: { link: { kind: 'link', id: 'home', label: 'ui.sidenav.home', icon: 'home', route: '/' }, group: 'dashboards' },
+  'my-account': {
+    link: { kind: 'link', id: 'my-account', label: 'web.menu.myAccount', icon: 'key', route: '/mi-cuenta' },
+    group: 'settings'
+  }
 };
 
 export const RAIL: readonly RailGroupDefinition[] = [
@@ -157,8 +169,12 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
   const declaredIds = new Set(declared.map((entry) => entry.id));
   const listed = new Set(RAIL.flatMap((group) => group.entries));
 
+  const always = (id: string): RailLink | null => {
+    const entry = ALWAYS[id];
+    return entry && (!entry.withPermission || showSoon) ? entry.link : null;
+  };
   const link = (id: string): RailLink | null => {
-    if (ALWAYS[id]) return ALWAYS[id];
+    if (ALWAYS[id]) return always(id);
     const entry = openable.get(id);
     return entry ? { kind: 'link', id, label: entry.label, icon: entry.icon, route: entry.route, query: entry.query } : null;
   };
@@ -171,6 +187,10 @@ export function buildRail(menu: readonly MenuGroup[], can: (permission: string) 
     const entries = group.entries.map((id) => link(id) ?? soon(id));
     // A built screen the catalogue does not list goes to the end of the group it names.
     const extra = [...openable.values()].filter((entry) => !listed.has(entry.id) && entry.group === group.id).map((e) => link(e.id));
-    return { id: group.id, label: group.label, icon: group.icon, entries: [...entries, ...extra].filter((e) => e !== null) };
+    // An entry every user has that the catalogue does not list ("Mi cuenta") goes after them.
+    const own = Object.keys(ALWAYS)
+      .filter((id) => !listed.has(id) && ALWAYS[id].group === group.id)
+      .map(always);
+    return { id: group.id, label: group.label, icon: group.icon, entries: [...entries, ...extra, ...own].filter((e) => e !== null) };
   }).filter((group) => group.entries.length > 0);
 }

@@ -30,6 +30,8 @@ export const routes: Routes = [
         loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.HomePage))
       },
       { path: 'sin-acceso', loadComponent: () => import('./no-access/no-access-page').then((page) => page.NoAccessPage) },
+      // "Mi cuenta" (ADR-0024, 1c): every signed-in user's, no permission; the password change, the theme and the version.
+      { path: 'mi-cuenta', loadComponent: () => import('./my-account/my-account-page').then((page) => page.MyAccountPage) },
       { path: 'contabilidad', loadChildren: withNamespace('areas/ledger', () => import('@bba/ledger').then((area) => area.LEDGER_ROUTES)) },
       {
         path: 'reportes',

@@ -66,7 +66,7 @@ test.describe('UC-AUTH-002 Renew the session', () => {
 test.describe('UC-AUTH-003 Sign out', () => {
   test('TC-AUTH-003-01 sign out from the rail', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     const dialog = page.getByRole('dialog', { name: '¿Salir de BBA CORE?' });
     await expect(dialog).toContainText('Su sesión en Empresa Demo, S.A. se cerrará');
     await dialog.getByRole('button', { name: 'Salir' }).click();
@@ -78,17 +78,17 @@ test.describe('UC-AUTH-003 Sign out', () => {
 
   test('TC-AUTH-003-08 cancelling keeps the session', async ({ page }) => {
     await signIn(page, USERS.admin);
-    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     const dialog = page.getByRole('dialog', { name: '¿Salir de BBA CORE?' });
     // The safe button has the focus, so Enter alone does not sign the user out.
     await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId('user-name')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Salir' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeFocused();
 
     // Escape cancels too, once the dialog is open and holds the focus.
-    await page.getByRole('button', { name: 'Salir' }).click();
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

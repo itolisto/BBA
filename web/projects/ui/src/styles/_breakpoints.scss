@@ -1,7 +1,7 @@
 // The bp mixins: the only way a style names a width (design-system skill, responsive.md). Same ranges as BREAKPOINTS in
 // projects/ui/src/lib/layout/breakpoints.ts, which CDK BreakpointObserver reads.
 @use 'sass:map';
-@use 'tokens';
+@use 'breakpoint-values' as tokens;
 
 @mixin down($size) {
   @media (max-width: map.get(tokens.$breakpoints, '#{$size}-max')) {

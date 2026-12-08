@@ -3,27 +3,19 @@
   <mat-sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" [fixedInViewport]="narrow()" [disableClose]="!narrow()">
     @if (me(); as me) {
       <bba-sidenav [company]="me.tenant.name" [groups]="menu()">
+        <!-- V231's footer (ADR-0024, 1c): the name, the profile and "Cerrar sesión"; the rest is on "Mi cuenta". -->
         <div footer class="user">
           <span class="name" data-testid="user-name">{{ me.user.name }}</span>
           <span class="profile" data-testid="user-profile">{{ me.profile?.name ?? ('web.shell.noProfile' | translate) }}</span>
           <bba-button
-            variant="text"
-            icon="key"
-            data-testid="change-password"
-            [label]="'web.shell.changePassword' | translate"
-            (clicked)="changePassword()"
-          />
-          <bba-button
-            variant="text"
-            icon="logout"
+            variant="outlined"
+            size="sm"
             data-testid="sign-out"
+            [fullWidth]="true"
             [label]="'web.shell.signOut' | translate"
             [loading]="signingOut()"
             (clicked)="signOut()"
           />
-          @if (version) {
-            <span class="version" data-testid="app-version">{{ 'web.shell.version' | translate: { version } }}</span>
-          }
         </div>
       </bba-sidenav>
     }
@@ -34,12 +26,6 @@
         <bba-button variant="icon" icon="menu" [ariaLabel]="'web.shell.openMenu' | translate" (clicked)="toggleMenu()" />
       }
       <span class="product">BBA CORE</span>
-      <bba-button
-        variant="icon"
-        [icon]="theme.theme() === 'dark' ? 'light_mode' : 'dark_mode'"
-        [ariaLabel]="(theme.theme() === 'dark' ? 'web.shell.lightTheme' : 'web.shell.darkTheme') | translate"
-        (clicked)="theme.toggle()"
-      />
     </header>
     <main>
       <router-outlet />

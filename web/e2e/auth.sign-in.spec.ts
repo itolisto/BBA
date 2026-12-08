@@ -16,6 +16,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
     await expect(page.getByTestId('company-chooser')).toHaveCount(0);
     await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
     await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
+    // The version moved from the rail's footer to "Mi cuenta" (ADR-0024, 1c).
+    await page.goto('/mi-cuenta');
     await expect(page.getByTestId('app-version')).toHaveText(`Versión ${version}`);
     // ADMIN holds the permission of every built screen, so the menu shows exactly those and nothing that is not built.
     const built = [

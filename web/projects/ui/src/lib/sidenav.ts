@@ -15,7 +15,8 @@ export interface ActiveEntry {
 /**
  * The side navigation (components.md, "Navigation"; ADR-0020): V136's rail. A brand card with the tenant's company name, a search
  * over the menu, the groups as an accordion (one open at a time; the active entry's group opens on every navigation), one
- * active entry (gradient, `aria-current`) and `[footer]` for the user and sign-out. An entry of a screen not built yet is greyed
+ * active entry (gradient, `aria-current`) and `[footer]` for the user and sign-out, on V231's navy (ADR-0024); the group titles in
+ * Open Sans 800 (ADR-0024). An entry of a screen not built yet is greyed
  * out with "Próximamente", is no link and cannot be focused.
  */
 @Component({
@@ -231,9 +232,15 @@ export interface ActiveEntry {
       width: var(--icon-md);
       height: var(--icon-md);
     }
+    // V231's group title (ADR-0024, 1b): Open Sans 800 at a fixed 15 px, the one place besides the splash that uses it.
     .title {
       flex: 1;
       overflow-wrap: anywhere;
+      font-family: var(--font-display); // design-audit-ignore: the display face, the shared rail only (ADR-0024)
+      font-size: var(--font-size-rail-title);
+      font-weight: var(--font-weight-extrabold);
+      letter-spacing: var(--letter-spacing-display);
+      line-height: var(--line-height-tight);
     }
     .chevron {
       flex: none;
@@ -308,10 +315,20 @@ export interface ActiveEntry {
       border-radius: var(--radius-full);
       font-size: var(--font-size-caption);
     }
+    // V231's navy footer (ADR-0024): white text and an outlined button whose boundary and hover are the footer's own tokens. The
+    // Material button variables cascade from here, so the footer needs no global override.
     .footer {
-      padding: var(--space-3) var(--space-4);
-      background: var(--bg-surface);
-      color: var(--text-primary);
+      padding: var(--space-4) var(--space-4);
+      background: var(--nav-footer-bg);
+      border-top: 1px solid var(--nav-footer-border);
+      color: var(--nav-footer-text);
+      --mat-button-outlined-label-text-color: var(--nav-footer-text);
+      --mat-button-outlined-outline-color: var(--nav-footer-control);
+      --mat-button-outlined-state-layer-color: var(--nav-footer-text);
+      --mat-button-outlined-container-shape: var(--radius-button);
+    }
+    .footer:focus-within {
+      --focus-ring: var(--focus-ring-on-dark);
     }
     @media (prefers-reduced-motion: reduce) {
       .chevron {
