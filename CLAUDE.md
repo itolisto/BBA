@@ -67,10 +67,11 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 ## The prototype
 
-`docs/prototype2/ASTRA_V136.html` is the frozen functional reference since 2026-12-01 (editing it is denied in `.claude/settings.json`). `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` is kept for history: older use cases and parity tables cite its line numbers. Beside V136 are five technical manuals from the client's CFO/CPA (`docs/prototype2/*.pdf`, written from V135, 2026-11-29); their statements are tagged V135 (what the prototype does) or PROPUESTA (a recommendation, not a requirement), and what they say against a Confirmed rule goes to the user as a decision, never into a rule silently (review: `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`).
+`docs/prototype3/ASTRA_V231.html` is the frozen functional reference since 2026-12-08 (user decision; editing every prototype is denied in `.claude/settings.json`). What changed from V136, and every conflict with our rules and decisions: `docs/reviews/2026-12-08-prototype-v231.md`; the parity plan: `~/.claude/plans/ok-we-need-to-vectorized-hare-of-30a96a2d-1f06-44f8-bedc-960623688b34.md`. `docs/prototype2/ASTRA_V136.html` (reference 2026-12-01..12-08) and `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html` are kept for history: older use cases and parity tables cite their line numbers. Beside V136 are five technical manuals from the client's CFO/CPA (`docs/prototype2/*.pdf`, written from V135, 2026-11-29); their statements are tagged V135 (what the prototype does) or PROPUESTA (a recommendation, not a requirement), and what they say against a Confirmed rule goes to the user as a decision, never into a rule silently (review: `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`).
 
-- V136 is 2.8 MB of about 55 layered patches (V52: 1.9 MB, about 50): **the last definition in the file wins**. Never read either whole; use the `prototype-scout` agent.
-- Both contain plaintext demo passwords. Never copy them into any file.
+- V231 is 4.6 MB in 242 blocks (V136: 2.8 MB, about 55 layered patches; V52: 1.9 MB, about 50): **the last definition in the file wins**. Never read any of them whole; use the `prototype-scout` agent.
+- All contain plaintext demo passwords. Never copy them into any file.
+- V231 also embeds real personal data (the 183 associates' names and SAP codes from the client's November payroll) and the client's real item master (2,641 items). The file is committed as is (user, 2026-12-08), but never copy a name, a SAP code or a catalogue row into any other file, seed, demo, test or card: counts and structure only. Seeding or importing from the catalogue waits for the user's decision (V231 round 6, N-2).
 - Port only the official V41 chart of accounts (9-digit); the 4-digit legacy codes are dead.
 
 ## Docs that drift

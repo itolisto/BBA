@@ -1,8 +1,9 @@
-# Prototype map: ASTRA V136 (reference) and V52 (history)
+# Prototype map: ASTRA V231 (reference), V136 and V52 (history)
 
-Two frozen files, both single offline HTML, both denied for editing in `.claude/settings.json`:
+Three frozen files, each a single offline HTML, all denied for editing in `.claude/settings.json`:
 
-- **Reference since 2026-12-01: `docs/prototype2/ASTRA_V136.html`**, 2.8 MB, ~16.4k lines, ~55 patches. Section "V136" below.
+- **Reference since 2026-12-08: `docs/prototype3/ASTRA_V231.html`**, 4.6 MB, ~29.3k lines, 242 blocks (152 identical to V136, 38 edited in place, 52 new, 1 removed). Its map, block by block and screen by screen, is `docs/reviews/2026-12-08-prototype-v231.md` sections 1-2; the V136 section below still holds for the 152 identical blocks, with new line numbers (re-locate with `prototype-scout`). It embeds real personal data and the client's real item master: never copy names, SAP codes or catalogue rows (root `CLAUDE.md`, "The prototype").
+- **History (reference 2026-12-01..12-08): `docs/prototype2/ASTRA_V136.html`**, 2.8 MB, ~16.4k lines, ~55 patches. Section "V136" below.
 - **History: `docs/prototype/ASTRA_V52_CAJONES_LATERALES_CORREGIDOS.html`**, 1.9 MB, ~12.5k lines. Every table from "How it is built" down is the V52 map; use cases and parity tables written before 2026-12-01 cite its line numbers, which are **not** valid in V136 (about 25 blocks were edited in place, so lines moved).
 - **Five client manuals** in `docs/prototype2/*.pdf` (MT-TS-01 payments and collections, MT-IN-01 inventory, MT-VT-01 store POS, MT-CO-01/02 purchases and imports, MT-CT-01 finance and accounting), written 2026-11-29 from V135, one version before V136. Each statement is tagged V135 (what the prototype does) or PROPUESTA (a recommendation, not a requirement). Analysis and what it means for us: `docs/reviews/2026-12-01-prototype-v136-and-manuals.md`.
 
