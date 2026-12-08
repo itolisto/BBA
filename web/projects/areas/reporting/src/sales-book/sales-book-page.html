@@ -103,7 +103,12 @@
                     {{ row.number }}
                   }
                 </td>
-                <td class="mono cell-nowrap">{{ row.receiverNit }}</td>
+                <td class="mono cell-nowrap" data-testid="receiver-id">
+                  @if (row.receiverIdKind === 'CUI') {
+                    <span class="text-caption">{{ 'reporting.salesBook.cui' | translate }}</span>
+                  }
+                  {{ row.receiverNit }}
+                </td>
                 <th scope="row" class="receiver">
                   {{ row.receiverName }}
                   @if (row.cancelled) {

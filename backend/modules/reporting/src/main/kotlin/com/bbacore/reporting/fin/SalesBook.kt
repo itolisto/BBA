@@ -54,7 +54,11 @@ internal data class SalesBookRow(
     val dteSeries: String,
     val dteNumber: String,
     @field:Schema(description = "The internal VTA number") val number: String,
-    val receiverNit: String,
+    @field:Schema(description = "The receiver's NIT, CUI or `CF`, as the DTE names it") val receiverNit: String,
+    @field:Schema(
+        description = "What receiverNit holds: a NIT, a person's CUI (T-AR, BR-CLI-002) or the consumer final's CF",
+        allowableValues = ["NIT", "CUI", "CF"],
+    ) val receiverIdKind: String,
     val receiverName: String,
     val cancelled: Boolean,
     @field:Schema(description = "Cents: the taxed base of the goods") val goodsBase: Long,
@@ -134,6 +138,7 @@ internal class SalesBookService(
                         dteNumber = rs.getString("fel_number"),
                         number = rs.getString("number"),
                         receiverNit = rs.getString("receiver_nit"),
+                        receiverIdKind = rs.getString("receiver_id_kind"),
                         receiverName = rs.getString("receiver_name"),
                         cancelled = cancelled,
                         goodsBase = if (live && !exempt) sign * rs.getLong("goods_base") else 0,
@@ -185,13 +190,13 @@ internal class SalesBookService(
         const val DTE_TYPE = "FACT"
 
         private const val COLUMNS =
-            "s.id, s.sale_date, s.fel_series, s.fel_number, s.number, s.receiver_nit, s.receiver_name, s.vat_exempt, s.goods_base, " +
-                "s.services_base, s.vat_total, s.total"
+            "s.id, s.sale_date, s.fel_series, s.fel_number, s.number, s.receiver_nit, s.receiver_id_kind, s.receiver_name, " +
+                "s.vat_exempt, s.goods_base, s.services_base, s.vat_total, s.total"
 
         /** [BOOK]'s columns, named in every read of it (db/CLAUDE.md, "Queries": no `SELECT *`). */
         private const val BOOK_COLUMNS =
-            "id, sale_date, fel_series, fel_number, number, receiver_nit, receiver_name, vat_exempt, goods_base, services_base, " +
-                "vat_total, total, booked_on, reversal, cancelled"
+            "id, sale_date, fel_series, fel_number, number, receiver_nit, receiver_id_kind, receiver_name, vat_exempt, goods_base, " +
+                "services_base, vat_total, total, booked_on, reversal, cancelled"
 
         /** Cancelled within its book month (a reversal by the month's end): an "Anulada" row with every amount 0, as before 13b. */
         private const val CANCELLED =
@@ -277,7 +282,8 @@ internal class SalesBookExport(
                 "Interno",
                 "Registrada",
                 "Reversión",
-                "NIT",
+                "Documento",
+                "NIT o CUI",
                 "Cliente",
                 "Estado",
                 "Bienes",
@@ -296,6 +302,7 @@ internal class SalesBookExport(
                 it.number,
                 it.bookedOn.toString(),
                 if (it.reversal) "Sí" else "No",
+                it.receiverIdKind,
                 it.receiverNit,
                 it.receiverName,
                 if (it.cancelled) "Anulada" else "Vigente",

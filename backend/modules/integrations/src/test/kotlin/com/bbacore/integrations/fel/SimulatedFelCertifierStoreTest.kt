@@ -26,6 +26,7 @@ internal class SimulatedFelCertifierStoreTest {
             "VTA-2026-000001",
             LocalDate.of(2026, 11, 25),
             "CF",
+            "CF",
             "CONSUMIDOR FINAL",
             false,
             "GTQ",

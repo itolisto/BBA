@@ -10,6 +10,7 @@ import {
   saleOf,
   voidSales
 } from './support/sales';
+import { actOnCustomer, requestCustomer } from './support/customers';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
@@ -25,7 +26,25 @@ test.describe('UC-SAL-005 Sales book of a month', () => {
     const finance = await personPage(browser, USERS.finance);
     let kept: string | null = null;
     let voided: string | null = null;
+    let person: string | null = null;
     try {
+      // T-AR (BR-CLI-002 as revised): a person identified by a CUI, invoiced with it; the book says so ("CUI" before it).
+      const cui = '0' + String(Date.now()).slice(-12);
+      const customer = await requestCustomer(await personPage(browser, USERS.sales2), `Persona CUI ${Date.now()}`, {
+        nit: cui,
+        idKind: 'CUI',
+        customerType: 'PERSONA',
+        segment: 'PUBLICO'
+      });
+      await actOnCustomer(await personPage(browser, USERS.salesReviewer2), customer.id, 'validate');
+      await actOnCustomer(await personPage(browser, USERS.commercial2), customer.id, 'approve');
+      const toPerson = await issueSale(seller, {
+        customerId: customer.id,
+        condition: 'CONTADO',
+        lines: [{ code: SALE_SERVICE, units: 1 }]
+      });
+      person = toPerson.id;
+      expect(toPerson.receiver).toMatchObject({ nit: cui, idKind: 'CUI' });
       const credit = await issueSale(seller, {
         customerId: (await customerByName(seller, CREDIT_CUSTOMER)).id,
         condition: 'CREDITO',
@@ -61,6 +80,9 @@ test.describe('UC-SAL-005 Sales book of a month', () => {
       await expect(annulled.getByTestId('row-dte')).toHaveText(cash.fel.number!);
       await expect(annulled.getByTestId('row-cancelled')).toHaveText('Anulada');
       await expect(annulled.getByTestId('row-total')).toHaveText('—');
+      await expect(book.locator(`tr[data-number="${toPerson.number}"]`).getByTestId('receiver-id')).toContainText(`CUI`);
+      await expect(book.locator(`tr[data-number="${toPerson.number}"]`).getByTestId('receiver-id')).toContainText(cui);
+      await expect(live.getByTestId('receiver-id')).not.toContainText('CUI');
       await expect(page.getByTestId('book-footer')).toContainText(
         `TOTALES · ${summary.validCount} VIGENTES · ${summary.cancelledCount} ANULADAS`
       );
@@ -82,7 +104,7 @@ test.describe('UC-SAL-005 Sales book of a month', () => {
       await expect(page).toHaveURL(new RegExp(`/ventas/${credit.id}$`));
       await expect(page.getByRole('heading', { name: credit.number, level: 1 })).toBeVisible();
     } finally {
-      await voidSales(finance, [voided, kept]);
+      await voidSales(finance, [voided, kept, person]);
     }
   });
 });

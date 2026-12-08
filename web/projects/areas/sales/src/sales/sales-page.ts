@@ -212,7 +212,9 @@ const SIZE = 50;
                   <td class="cell-nowrap hide-xs">{{ date(sale.saleDate) }}</td>
                   <td data-testid="sale-receiver">
                     <span class="block">{{ sale.receiver.name }}</span>
-                    <span class="caption text-secondary mono">{{ 'sales.sale.nit' | translate: { nit: sale.receiver.nit } }}</span>
+                    <span class="caption text-secondary mono">{{
+                      (sale.receiver.idKind === 'CUI' ? 'sales.sale.cui' : 'sales.sale.nit') | translate: { nit: sale.receiver.nit }
+                    }}</span>
                     @if (dte(sale); as number) {
                       <span class="caption text-secondary mono dte-inline">{{ number }}</span>
                     }

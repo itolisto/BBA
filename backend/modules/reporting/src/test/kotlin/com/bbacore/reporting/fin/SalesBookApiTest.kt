@@ -106,6 +106,7 @@ class SalesBookApiTest : AbstractApiTest() {
         fun customer(
             exempt: Boolean = false,
             name: String = "Cliente $n, S.A.",
+            cui: String? = null,
         ): UUID {
             val id = UUID.randomUUID()
             val round = UUID.randomUUID()
@@ -118,13 +119,15 @@ class SalesBookApiTest : AbstractApiTest() {
                 "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) VALUES ('$round', '$tenant', " +
                     "'CUSTOMER', '$id', 1, now())",
                 step("SUBMIT"),
-                "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
+                "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, id_kind, customer_type, " +
+                    "fiscal_verified, " +
                     "credit_enabled, credit_limit, credit_days, vat_exempt, " +
                     "exemption_document, exemption_valid_until, segment, created_by, updated_by) " +
                     "VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(
                         k,
-                    )}', 'PENDIENTE_VALIDACION', '$round', '$name', '${5_700_000 + k}', " +
-                    "'EMPRESA', true, true, 99999999999, 30, $exempt, ${if (exempt) {
+                    )}', 'PENDIENTE_VALIDACION', '$round', '$name', " +
+                    (if (cui == null) "'${5_700_000 + k}', 'NIT', 'EMPRESA'" else "'$cui', 'CUI', 'PERSONA'") +
+                    ", true, true, 99999999999, 30, $exempt, ${if (exempt) {
                         "'EXE-$k', '${today().plusYears(
                             1,
                         )}'"
@@ -296,11 +299,13 @@ class SalesBookApiTest : AbstractApiTest() {
         shop.void(asked).andExpect(status().isOk).also { assertEquals("ANULACION_PENDIENTE", it.read<String>("$.felStatus")) }
         certifier.mode = SimulatedMode.SUCCEED
         val lastMonth = shop.sale(shop.service(), date = today().minusDays(2))
+        // T-AR: a person identified by a CUI (provisional, N-22).
+        val person = shop.sale(shop.service(11_200), customer = shop.customer(name = "Persona Ejemplo", cui = "0101234567890"))
 
         val answer =
             shop.reader.get(book, "year" to today().year.toString(), "month" to today().monthValue.toString()).andExpect(status().isOk)
         val ids = answer.read<List<String>>("$.items[*].saleId")
-        assertEquals(setOf(taxed, exempt, voided, asked), ids.toSet())
+        assertEquals(setOf(taxed, exempt, voided, asked, person), ids.toSet())
         listOf(pending, rejected, lastMonth).forEach { assertFalse(it in ids) }
 
         fun row(id: String) = "$.items[?(@.saleId == '$id')]"
@@ -309,6 +314,9 @@ class SalesBookApiTest : AbstractApiTest() {
         assertEquals(100_000L, taxedServices) // 112 000 IVA included
         assertTrue(taxedGoods > 0)
         assertEquals("FACT", answer.read<List<String>>("${row(taxed)}.dteType").single())
+        assertEquals("NIT", answer.read<List<String>>("${row(taxed)}.receiverIdKind").single())
+        assertEquals("CUI", answer.read<List<String>>("${row(person)}.receiverIdKind").single())
+        assertEquals("0101234567890", answer.read<List<String>>("${row(person)}.receiverNit").single())
         assertEquals(56_000, answer.read<List<Number>>("${row(exempt)}.exempt").single().toInt())
         assertEquals(0, answer.read<List<Number>>("${row(exempt)}.servicesBase").single().toInt())
         assertEquals(true, answer.read<List<Boolean>>("${row(voided)}.cancelled").single())
@@ -318,10 +326,10 @@ class SalesBookApiTest : AbstractApiTest() {
         // Chronological, then the DTE's series and number.
         val numbers = answer.read<List<String>>("$.items[*].dteNumber")
         assertEquals(numbers.sorted(), numbers)
-        assertEquals(3, answer.read<Number>("$.summary.validCount").toInt())
+        assertEquals(4, answer.read<Number>("$.summary.validCount").toInt())
         assertEquals(1, answer.read<Number>("$.summary.cancelledCount").toInt())
         val taxedTotal = answer.read<List<Number>>("${row(taxed)}.total").single().toLong()
-        assertEquals(taxedTotal + 56_000 + 33_600, answer.read<Number>("$.summary.total").toLong())
+        assertEquals(taxedTotal + 56_000 + 33_600 + 11_200, answer.read<Number>("$.summary.total").toLong())
         assertEquals(56_000, answer.read<Number>("$.summary.exempt").toInt())
         assertEquals(0, answer.read<Number>("$.summary.exports").toInt())
     }
@@ -353,6 +361,8 @@ class SalesBookApiTest : AbstractApiTest() {
         assertTrue(lines.any { it.contains("\"'=Cliente fórmula, S.A.\"") }, "a formula is prefixed")
         assertTrue(lines.last().contains("120 vigentes · 0 anuladas") && lines.last().contains("13440.00"), lines.last())
         assertTrue(lines[1].contains("112.00"), lines[1])
+        assertTrue(lines[0].contains("\"Interno\",\"Documento\",\"NIT o CUI\",\"Cliente\""), lines[0])
+        assertTrue(lines[1].contains("\"NIT\""), lines[1])
         assertEquals(1, auditEvents(shop.tenant, "report.export").size)
         listOf(
             arrayOf("year" to year),

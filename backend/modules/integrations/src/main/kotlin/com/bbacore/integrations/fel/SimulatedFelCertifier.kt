@@ -58,6 +58,7 @@ internal class SimulatedFelCertifier(
     )
 
     private val held = ConcurrentHashMap<UUID, Held>()
+    private val receivers = ConcurrentHashMap<UUID, Pair<String, String>>()
     private val sequence = AtomicLong(1_000_000_000)
     private val log = LoggerFactory.getLogger(SimulatedFelCertifier::class.java)
     private val file: Path? = store.takeIf { it.isNotBlank() }?.let { Path.of(it).toAbsolutePath() }
@@ -128,6 +129,8 @@ internal class SimulatedFelCertifier(
     override val cancelCount: Int get() = cancelCalls.get()
     override val findCount: Int get() = findCalls.get()
 
+    override fun receiverOf(reference: UUID): Pair<String, String>? = receivers[reference]
+
     /** The certifier back to its defaults, its DTEs kept (they belong to sales already committed). */
     override fun reset() {
         mode = SimulatedMode.SUCCEED
@@ -141,6 +144,7 @@ internal class SimulatedFelCertifier(
 
     override fun certify(document: FelDocument): FelCertification {
         certifyCalls.incrementAndGet()
+        receivers[document.reference] = document.receiverIdKind to document.receiverNit
         onCall?.invoke("certify")
         return when (mode) {
             SimulatedMode.UNREACHABLE -> throw FelUnreachableException("simulated: connection refused")

@@ -1,5 +1,7 @@
 package com.bbacore.integrations.api
 
+import java.util.UUID
+
 /** What the simulated FEL certifier does with the next calls (ADR-0018): a test, or a developer, tells it. */
 enum class SimulatedMode {
     /** Certifies, cancels and finds as a certifier would. */
@@ -32,6 +34,12 @@ interface SimulatedCertifier {
     val certifyCount: Int
     val cancelCount: Int
     val findCount: Int
+
+    /**
+     * The receiver of the DTE of [reference] as it was last sent to be certified: its identification's kind (`NIT`, `CUI` or `CF`)
+     * and the identification (T-AR, BR-CLI-002); null when none was sent since the application started.
+     */
+    fun receiverOf(reference: UUID): Pair<String, String>?
 
     /** Back to [SimulatedMode.SUCCEED] and its default codes, the counts at zero; the DTEs it holds are kept. */
     fun reset()

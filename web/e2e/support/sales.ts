@@ -17,7 +17,7 @@ export interface SaleJson {
   balance: number;
   dueDate: string;
   customer: { id: string; legalName: string };
-  receiver: { nit: string; name: string };
+  receiver: { nit: string; name: string; idKind: string };
   fel: { uuid: string | null; series: string | null; number: string | null };
   entry: { id: string; number: string };
   costEntry: { id: string; number: string } | null;

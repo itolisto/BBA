@@ -27,6 +27,7 @@ internal class SaleRow(
     val felStatus: FelStatus,
     val customerId: UUID,
     val receiverNit: String,
+    val receiverIdKind: String,
     val receiverName: String,
     val saleDate: LocalDate,
     val dueDate: LocalDate,
@@ -245,7 +246,7 @@ internal class SaleReads(
                 felStatus = row.felStatus,
                 customer =
                     SaleCustomerRef(customer.id, customer.code, customer.legalName, customer.nit, customer.status, customer.finalConsumer),
-                receiver = SaleReceiver(row.receiverNit, row.receiverName),
+                receiver = SaleReceiver(row.receiverNit, row.receiverName, row.receiverIdKind),
                 saleDate = row.saleDate,
                 dueDate = row.dueDate,
                 stockDate = row.stockDate,
@@ -333,6 +334,7 @@ internal class SaleReads(
             felStatus = FelStatus.valueOf(rs.getString("fel_status")),
             customerId = rs.getObject("customer_id", UUID::class.java),
             receiverNit = rs.getString("receiver_nit"),
+            receiverIdKind = rs.getString("receiver_id_kind"),
             receiverName = rs.getString("receiver_name"),
             saleDate = rs.getObject("sale_date", LocalDate::class.java),
             dueDate = rs.getObject("due_date", LocalDate::class.java),
@@ -396,7 +398,8 @@ internal class SaleReads(
             )
 
         const val COLUMNS =
-            "id, number, status, fel_status, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id, " +
+            "id, number, status, fel_status, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, due_date, " +
+                "stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
                 "debit_account_id, vat_exempt, " +
                 "exemption_document, vat_rate_bp, currency, subtotal, discount, discount_kind, associate_rate_bp, " +

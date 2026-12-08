@@ -47,10 +47,11 @@ class SaleDatabaseApiTest : SaleTestBase() {
             val h = { column: String -> header[column] ?: column }
             val l = { column: String -> line[column] ?: column }
             return arrayOf(
-                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
+                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, sale_date, due_date, stock_date, " +
                     "branch_id, condition, debit_account_id, vat_exempt, exemption_document, vat_rate_bp, subtotal, discount, total, " +
                     "base_total, vat_total, goods_base, services_base, line_count, entry_id, cost_entry_id, created_by) " +
-                    "SELECT '$id', tenant_id, '$number', customer_id, receiver_nit, receiver_name, " +
+                    "SELECT '$id', tenant_id, '$number', customer_id, receiver_nit, receiver_id_kind, receiver_name, " +
                     "sale_date, due_date, stock_date, branch_id, condition, debit_account_id, ${h("vat_exempt")}, " +
                     "${h("exemption_document")}, vat_rate_bp, ${h("subtotal")}, discount, ${h("total")}, ${h("base_total")}, " +
                     "${h("vat_total")}, ${h("goods_base")}, services_base, line_count, '$entry', $costEntry, created_by " +
@@ -173,7 +174,8 @@ class SaleDatabaseApiTest : SaleTestBase() {
             expect = "is not a change of BR-SAL-010",
         )
         refused("UPDATE sale SET notes = 'x', version = version + 1 WHERE id = '$rejected'", expect = "is not a change of BR-SAL-010")
-        listOf("total = total + 1", "customer_id = '${c.finalConsumer}'", "notes = 'x'").forEach {
+        // T-AR: the receiver's kind is frozen with the receiver (the guard runs before the kind's check).
+        listOf("total = total + 1", "customer_id = '${c.finalConsumer}'", "notes = 'x'", "receiver_id_kind = 'CUI'").forEach {
             refused(
                 "UPDATE sale SET fel_status = 'ANULACION_PENDIENTE', void_reason = 'x', void_requested_at = now(), " +
                     "void_requested_by = '$user', $it, version = version + 1 WHERE id = '$direct'",

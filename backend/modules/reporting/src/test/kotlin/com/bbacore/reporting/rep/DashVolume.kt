@@ -116,12 +116,12 @@ internal object DashVolume {
                 // Sale n: a cash sale dated n % SALE_DAYS days before today, certified but for the rejected, pending and voiding ones.
                 s.execute(
                     """
-                    INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, branch_id,
+                    INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, due_date, stock_date, branch_id,
                       condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base,
                       services_base, line_count, status, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, fel_reject_code,
                       void_reason, void_requested_at, void_requested_by, voided_at, entry_id, received_in, created_by, updated_by)
                     SELECT md5('$t' || 's' || n)::uuid, '$t', 'VTA-' || extract(year FROM d)::int || '-' || lpad(n::text, 6, '0'),
-                           md5('$t' || 'cu')::uuid, '5600001', 'Cliente', d, d, d, ($branchArray)[1], 'CONTADO', '$cash', false, 1200, 11200,
+                           md5('$t' || 'cu')::uuid, '5600001', 'NIT', 'Cliente', d, d, d, ($branchArray)[1], 'CONTADO', '$cash', false, 1200, 11200,
                            0, 11200, 10000, 1200, 0, 10000, 1,
                            CASE WHEN f = 'RECHAZADO' THEN 'ANULADA' ELSE 'EMITIDA' END, f,
                            CASE WHEN f IN ('CERTIFICADO', 'ANULACION_PENDIENTE') THEN md5('$t' || 'f' || n)::uuid END,

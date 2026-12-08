@@ -97,6 +97,7 @@ SAT files are addressed by the numeric id in the path; if a title segment change
 - The FEL cancellation deadline as a date: the due date of the sale month's IVA return (BR-SAL-001). Increment 7b-1 uses a placeholder (the last day of the following month) in `tax.api.SalesParameters`, not verified (ADR-0018).
 - How many days before its certification a DTE's emission date may be (BR-SAL-008). Increment 7b-1 uses a placeholder of 5 days, not verified; to read in the Reglas y Validaciones or ask the chosen certifier (a-11, ADR-0018).
 - Código de Comercio current text, electronic accounting books, folio rules and the stamp tariff per folio (Q0.50 against a reported Q0.20).
+- The CUI (the 13 digits of the DPI, RENAP) as the DTE receiver of a person instead of a NIT (T-AR, 2026-12-08: BR-CLI-002 as revised, `sale.receiver_id_kind`; provisional): whether a credit invoice may name a CUI, the CUI's own check digit, whether it may start with 0, its check against RENAP through the certifier, and how it appears in the sales book (N-22).
 - NIT check-digit algorithm; the accounting framework in force (NIIF); tax-accepted inventory valuation methods; withholding on non-residents; the rate for general accounting remeasurement.
 - Whether ASTRA is a contribuyente especial (an IVA withholding agent): a client fact.
 - Whether the ISR Q30,000 withholding threshold applies per invoice or per month (LAT art. 48 is silent).

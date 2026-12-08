@@ -26,6 +26,8 @@ data class FelDocument(
     val number: String,
     val date: LocalDate,
     val receiverNit: String,
+    /** `NIT`, `CUI` (13 digits, a person's; T-AR, BR-CLI-002) or `CF`, the consumer final's. */
+    val receiverIdKind: String,
     val receiverName: String,
     val vatExempt: Boolean,
     val currency: String,

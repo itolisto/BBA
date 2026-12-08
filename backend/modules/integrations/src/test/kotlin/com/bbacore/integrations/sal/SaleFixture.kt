@@ -258,6 +258,7 @@ internal class SalesCompany(
         vat: String? = null,
         name: String? = null,
         associate: Boolean = false,
+        cui: String? = null,
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -270,13 +271,15 @@ internal class SalesCompany(
             "INSERT INTO approval_round (id, tenant_id, subject_type, subject_id, number, opened_at) " +
                 "VALUES ('$round', '$tenant', 'CUSTOMER', '$id', 1, now())",
             step(round, "SUBMIT"),
-            "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, customer_type, fiscal_verified, " +
+            "INSERT INTO customer (id, tenant_id, code, status, current_round_id, legal_name, nit, id_kind, customer_type, " +
+                "fiscal_verified, " +
                 "credit_enabled, credit_limit, credit_days, vat_exempt, " +
                 "exemption_document, exemption_valid_until, receivables_account_id, " +
                 "sales_account_id, vat_debit_account_id, segment, created_by, updated_by) " +
                 "VALUES ('$id', '$tenant', 'CLI-2026-${"%06d".format(n)}', " +
                 "'PENDIENTE_VALIDACION', '$round', '${name ?: "Cliente $n, S.A."}', " +
-                "'${5_600_000 + n}', 'EMPRESA', true, $credit, $limit, " +
+                (if (cui == null) "'${5_600_000 + n}', 'NIT', 'EMPRESA'" else "'$cui', 'CUI', 'PERSONA'") +
+                ", true, $credit, $limit, " +
                 "${if (credit) days else 0}, $exemption, ${ref(
                     receivables,
                 )}, ${ref(sales)}, ${ref(vat)}, '${if (associate) "SOCIO" else "INSTITUCIONAL"}', '${UUID.randomUUID()}', " +

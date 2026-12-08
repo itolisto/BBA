@@ -265,6 +265,8 @@ internal class SaleService(
             throw ApiException(SalErrorCode.SAL_EXEMPTION_EXPIRED, mapOf("validUntil" to validUntil.toString())) // E8
         }
         val receiverNit = if (customer.finalConsumer) FINAL_CONSUMER_NIT else customer.nit
+        // T-AR (BR-CLI-002 as revised): the kind of the receiver's identification, copied from the customer; CF for the consumer final.
+        val receiverIdKind = if (customer.finalConsumer) FINAL_CONSUMER_KIND else customer.idKind
         val receiverName = if (customer.finalConsumer) FINAL_CONSUMER_NAME else customer.legalName
 
         // Step 5: the dimension values shared; the products and the bank account read (the stock trigger, the ledger and markUsed
@@ -617,13 +619,15 @@ internal class SaleService(
         val tenant = TenantContext.require()
         jdbc
             .sql(
-                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
+                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, " +
+                    "due_date, stock_date, " +
                     "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
                     "cash_tendered, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, associate_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
                     "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) " +
-                    "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverName, :saleDate, :dueDate, :stockDate, " +
+                    "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
+                    ":stockDate, " +
                     ":branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :associateRate, :discountProof, :total, " +
@@ -635,6 +639,7 @@ internal class SaleService(
                     "number" to number,
                     "customer" to customer.id,
                     "receiverNit" to receiverNit,
+                    "receiverIdKind" to receiverIdKind,
                     "receiverName" to receiverName,
                     "saleDate" to command.saleDate,
                     "dueDate" to dueDate,
@@ -717,6 +722,7 @@ internal class SaleService(
                         "number" to number,
                         "customer" to customer.code,
                         "receiverNit" to receiverNit,
+                        "receiverIdKind" to receiverIdKind,
                         "saleDate" to command.saleDate.toString(),
                         "condition" to command.condition.name,
                         "total" to total,
@@ -923,6 +929,9 @@ internal class SaleService(
         const val PRODUCT = "PRODUCTO"
         const val SERVICE = "SERVICIO"
         const val FINAL_CONSUMER_NIT = "CF"
+
+        /** The receiver's identification kind on a sale to the consumer final (`sale.receiver_id_kind`, T-AR). */
+        const val FINAL_CONSUMER_KIND = "CF"
         const val FINAL_CONSUMER_NAME = "Consumidor Final"
         const val MAX_AMOUNT = 1_000_000_000_000L
         private const val MAX_CONCEPT = 200

@@ -312,10 +312,12 @@ class SalePriceCoSignApiTest : SaleTestBase() {
             return arrayOf(
                 "ALTER TABLE sale DISABLE TRIGGER sale_check_tg",
                 "ALTER TABLE sale_line DISABLE TRIGGER sale_line_check_tg",
-                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
+                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, sale_date, due_date, stock_date, " +
                     "branch_id, condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, discount_kind, " +
                     "associate_rate_bp, total, base_total, vat_total, goods_base, services_base, line_count, entry_id, created_by) " +
-                    "SELECT '$id', tenant_id, 'VTA-$year-98${(1_000..9_999).random()}', customer_id, receiver_nit, receiver_name, " +
+                    "SELECT '$id', tenant_id, 'VTA-$year-98${(1_000..9_999).random()}', customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, " +
                     "sale_date, due_date, stock_date, branch_id, condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, " +
                     "$discount, $kind, $rate, total, base_total, vat_total, goods_base, services_base, line_count, '$unclaimed', " +
                     "created_by FROM sale WHERE id = '$signed'",

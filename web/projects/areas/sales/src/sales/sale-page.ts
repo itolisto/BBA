@@ -589,7 +589,7 @@ export class SalePage {
       value ? `${value.code} ${value.name}${value.active ? '' : ` (${this.t('page.inactive')})`}` : null;
     return [
       { label: this.t('sale.customer'), value: `${s.customer.code} ${s.customer.legalName}` },
-      { label: this.t('sale.receiver'), value: `${s.receiver.name} · NIT ${s.receiver.nit}` },
+      { label: this.t('sale.receiver'), value: `${s.receiver.name} · ${s.receiver.idKind === 'CUI' ? 'CUI' : 'NIT'} ${s.receiver.nit}` },
       { label: this.t('sale.date'), value: formatDate(s.saleDate) },
       { label: this.t('sale.stockDate'), value: formatDate(s.stockDate) },
       { label: this.t('sale.condition'), value: this.label(`condition.${s.condition}`, s.condition) },

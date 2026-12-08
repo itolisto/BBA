@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -21,6 +22,32 @@ class SaleCustomerApiTest : SaleTestBase() {
     ): ResultActions {
         val version = by.get("/api/v1/customers/$customer").read<Number>("$.version")
         return by.post("/api/v1/customers/$customer/stop", """{"status":"$status","reason":"Motivo de prueba"}""", ifMatch(version))
+    }
+
+    @Test
+    fun `TC-SAL-003-53 the receiver's identification kind (T-AR, BR-CLI-002)`() {
+        val c = company()
+        // A person identified by a CUI, one starting with 0 (provisional, N-22); a company on a NIT; the consumer final.
+        val person = c.customer(cui = "0101234567890")
+        val company = c.customer()
+        val toPerson = c.issued(c.body(listOf(c.line(c.service)), customer = person))
+        val toCompany = c.issued(c.body(listOf(c.line(c.service)), customer = company))
+        val toConsumer = c.issued(c.cash(listOf(c.line(c.service, 1000, 10_000))))
+        c
+            .sale(toPerson)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.receiver.nit").value("0101234567890"))
+            .andExpect(jsonPath("$.receiver.idKind").value("CUI"))
+        c.sale(toCompany).andExpect(jsonPath("$.receiver.idKind").value("NIT"))
+        c.sale(toConsumer).andExpect(jsonPath("$.receiver.nit").value("CF")).andExpect(jsonPath("$.receiver.idKind").value("CF"))
+        // The certifier gets the kind with the identification.
+        assertEquals("CUI" to "0101234567890", certifier.receiverOf(UUID.fromString(toPerson)))
+        assertEquals("CF" to "CF", certifier.receiverOf(UUID.fromString(toConsumer)))
+        // The list shows it too, and the audit event names it.
+        c.accountant
+            .get("/api/v1/sales", "customerId" to person.toString())
+            .andExpect(jsonPath("$.items[0].receiver.idKind").value("CUI"))
+        assertTrue(auditEvents(c.tenant, "sale.issue").any { it.after!!.contains("\"receiverIdKind\": \"CUI\"") })
     }
 
     @Test

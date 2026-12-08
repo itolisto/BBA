@@ -65,6 +65,7 @@ internal class SaleFelRecorder(
             number = row.number,
             date = row.saleDate,
             receiverNit = row.receiverNit,
+            receiverIdKind = row.receiverIdKind,
             receiverName = row.receiverName,
             vatExempt = row.vatExempt,
             currency = row.currency,

@@ -460,10 +460,12 @@ class CashCloseApiTest : SaleTestBase() {
         val sale = t.sold(1_000)
         val message =
             c.ownerError(
-                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_name, sale_date, due_date, stock_date, " +
+                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, sale_date, due_date, stock_date, " +
                     "branch_id, condition, received_in, cash_session_id, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, " +
                     "total, base_total, vat_total, goods_base, services_base, line_count, entry_id, created_by) SELECT " +
-                    "'${UUID.randomUUID()}', tenant_id, 'VTA-${c.today().year}-990001', customer_id, receiver_nit, receiver_name, " +
+                    "'${UUID.randomUUID()}', tenant_id, 'VTA-${c.today().year}-990001', customer_id, receiver_nit, " +
+                    "receiver_id_kind, receiver_name, " +
                     "sale_date, due_date, stock_date, '${c.b2}', condition, received_in, '$closed', debit_account_id, vat_exempt, " +
                     "vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base, services_base, line_count, " +
                     "'${UUID.randomUUID()}', created_by FROM sale WHERE id = '$sale'",

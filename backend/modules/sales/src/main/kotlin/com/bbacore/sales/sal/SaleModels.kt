@@ -89,10 +89,16 @@ internal data class SaleCustomerRef(
     val finalConsumer: Boolean,
 )
 
-@Schema(description = "The DTE's receiver as issued: the customer's NIT and legal name, or `CF` and \"Consumidor Final\"")
+@Schema(
+    description =
+        "The DTE's receiver as issued: the customer's NIT or CUI and legal name, or `CF` and \"Consumidor Final\"; `idKind` says " +
+            "which (T-AR, BR-CLI-002)",
+)
 internal data class SaleReceiver(
     val nit: String,
     val name: String,
+    @field:Schema(allowableValues = ["NIT", "CUI", "CF"])
+    val idKind: String,
 )
 
 internal data class SaleDimensionRef(
