@@ -1,6 +1,6 @@
 # BBA CORE demo manual
 
-For the person who presents. Written on 2026-12-01 from the code, the use cases and the translation files. The demo data was loaded on the local stack with `scripts/demo-data.py` that day and its figures read back from the database. The live acts of §6 (the approvals), §7.2, §8 (invoice, payment), §9, §10 (sale and void), §11, §12, §13, §14, §15 and §16.3 were rehearsed through the API on a throwaway copy of the stack (never on the demo database, so the start state in §1.3 is untouched), and the dashboards and the disabled-button notes were looked at on the real screens. **Not rehearsed:** the typing in §5.1 to §5.4, §6.1, §7.1, §4 and §19, the browser path of the two file imports (the importers' own tests cover the same headers and formats), and the filters slice 18a added to §17 on 2026-12-07 (the trial balance's **Período** and dates, **Comparar con** on the two statements, the general ledger's **Alcance**: written from the code and its e2e specs, not looked at on the demo data). If a screen differs from this text, trust the screen and fix the manual. The UI is in Spanish, so every on-screen label is quoted in Spanish; the explanations are in English.
+For the person who presents. First written on 2026-12-01 from the code, the use cases and the translation files; brought up to date on **2026-12-07**, after the seven slices merged that day (12c, 12d, 12e, 15a, 18a, 19a, 23a). The demo data in §1.3 is today's load: `scripts/demo-data.py` run on a fresh stack on 2026-12-07, its figures taken from the script's summary and read back through the API. The live acts of §6 (the approvals), §7.2, §8 (invoice, payment), §9, §10 (sale and void), §11, §12, §13, §14, §15 and §16.3 were rehearsed through the API on a throwaway copy of the stack before 2026-12-07 (never on the demo database, so the start state in §1.3 is untouched), and the dashboards and the disabled-button notes were looked at on the real screens. **Not rehearsed:** the typing in §5.1 to §5.4, §6.1, §7.1, §4 and §19, the browser path of the two file imports (the importers' own tests cover the same headers and formats), and the filters slice 18a added to §17 (the trial balance's **Período** and dates, **Comparar con** on the two statements, the general ledger's **Alcance**: written from the code and its e2e specs, not looked at on the demo data). **Written from the code, not looked at on screen** (the story's data behind them was loaded and read back through the API, the screens were not opened): the one-step approval of R3 in §7 and the order's revision in §7.3, the waiting invoice of §8.1b and its statement in §8.3, the bulk record of a supplier with open orders in §15, the adjustment class and the later-dated void of §5 (12e), the item card's presentation fields of §16.3, the prices and the supervisor's co-signature of §16b (12d), the quotes of §10.5 (15a), the fixed assets of §16c (19a), and the company profile, the audit log's export and the approval plans of §19b (23a). If a screen differs from this text, trust the screen and fix the manual. The UI is in Spanish, so every on-screen label is quoted in Spanish; the explanations are in English.
 
 Each section has **Say** (a short script for the audience), **Do** (steps with the exact menu path and what to type) and **Expect** (what the screen shows afterwards).
 
@@ -24,24 +24,24 @@ Use **`admin@example.test`** for any single-user tour: it holds every permission
 
 | Actor | Email | Profile | What they do in the demo |
 |---|---|---|---|
-| Administrator | `admin@` | `ADMIN` | Everything; the only one who authorises purchase orders above Q25,000; invites users; edits the chart |
-| Accountant | `contador@` | `CONTADOR` | Posts journal entries; records supplier invoices; issues sales and cash receipts; imports SAT's DTEs; reads books and reports; cannot void or close periods |
-| Finance manager | `finanzas@` | `FIN_GER` | Approves, rejects and voids supplier payments; voids entries, invoices, sales, receipts and bank movements; closes and reopens periods; reopens a bank reconciliation |
+| Administrator | `admin@` | `ADMIN` | Everything; the only one who authorises purchase orders above Q25,000; invites users; edits the chart; the only one who edits the company profile (**Configuración → Empresa**) and exports the audit log |
+| Accountant | `contador@` | `CONTADOR` | Posts journal entries; records supplier invoices (and compares a waiting one with its order again); issues sales and cash receipts; imports SAT's DTEs; reads books and reports; loads, edits and voids fixed assets; cannot void or close periods |
+| Finance manager | `finanzas@` | `FIN_GER` | Approves, rejects and voids supplier payments; voids entries, invoices, sales, receipts and bank movements; closes and reopens periods; reopens a bank reconciliation; sets sale prices and the associate rate; co-signs a price or a discount at the seller's screen |
 | Treasury clerk | `tesoreria@` | `TESORERIA` | Prepares supplier payments; records bank movements and customer receipts; reconciles banks; reviews a cash close |
-| Buyer | `compras@` | `COMPRAS_AUX` | Requests suppliers; prepares and submits purchase orders; requests stock transfers |
-| Purchasing reviewer | `revisor@` | `COMPRAS_REV` | Validates suppliers; reviews purchase orders |
-| Logistics manager | `logistica@` | `LOG_GER` | Approves suppliers; authorises orders up to Q25,000; authorises stock transfers; creates products |
-| Sales assistant | `ventas@` | `VENTAS_AUX` | Requests and edits customers; issues sales (credit or counter) |
+| Buyer | `compras@` | `COMPRAS_AUX` | Requests suppliers; prepares and submits purchase orders; proposes an approved order's revision after a rejected difference; requests stock transfers |
+| Purchasing reviewer | `revisor@` | `COMPRAS_REV` | Validates suppliers; reviews purchase orders (approves one up to Q5,000 alone) and order revisions |
+| Logistics manager | `logistica@` | `LOG_GER` | Approves suppliers; approves orders up to Q25,000 in one step; authorises or rejects a supplier invoice's differences with its order; authorises stock transfers; creates products (without prices) |
+| Sales assistant | `ventas@` | `VENTAS_AUX` | Requests and edits customers; issues sales (credit or counter); quotes |
 | Sales reviewer | `revisorventas@` | `VENTAS_REV` | Validates customers |
-| Commercial manager | `comercial@` | `COM_GER` | Approves and blocks customers |
+| Commercial manager | `comercial@` | `COM_GER` | Approves and blocks customers; co-signs a price or a discount at the seller's screen |
 | Cashier | `cajero@` | `CAJERO` | Opens, deposits from and closes cash sessions; sells at the counter; collects cash |
-| Auditor | `auditor@` | `AUDITOR` | Read-only everywhere, plus the audit log |
+| Auditor | `auditor@` | `AUDITOR` | Read-only everywhere, plus the audit log (no export), the approval plans and the price changes |
 | One person, two companies | `externo@` | `AUDITOR` in Empresa Demo, `ADMIN` in Otra Empresa Demo | Shows the company picker at sign-in |
 | Nobody | `sinperfil@` | none | Shows what a user without a profile sees (empty menu) |
 
 Company: **Empresa Demo, S.A.** (all of the above except `admin2@` and the `…2` users, who belong to **Otra Empresa Demo, S.A.** and prove that one company never sees the other's data).
 
-A third company, **Asociación Solidarista Demo**, has its own `admin3@`, `contador3@` and `auditor3@` (since slice 23a): the V41 chart with its system accounts, the 2026 periods and its company profile, nothing else. It is seeded for the demo only; creating a company is not a feature yet (`db/seeds/README.md`, "The Asociación Solidarista").
+A third company, **Asociación Solidarista Demo**, has its own `admin3@`, `contador3@` and `auditor3@` (since slice 23a, §19b): the V41 chart with its system accounts, the 2026 periods and its company profile, nothing else. It is seeded for the demo only; creating a company is not a feature yet (`db/seeds/README.md`, "The Asociación Solidarista").
 
 **Switching people:** side menu foot → **Salir** → confirm **Salir** → sign in again. There is no in-app company switch. Five wrong passwords from this computer lock sign-in for 15 minutes, so type carefully.
 
@@ -49,26 +49,29 @@ A third company, **Asociación Solidarista Demo**, has its own `admin3@`, `conta
 
 ### 1.3 The data you start with
 
-Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on **2026-12-01**). All amounts are quetzales (GTQ). Dated documents sit in two places: the **history** (January to November, summary journal entries, as a migration of earlier books would load them) and the **last days** (sales, counter sessions and receipts, with real documents).
+Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on **2026-12-07**). All amounts are quetzales (GTQ). Dated documents sit in two places: the **history** (January to November, summary journal entries, as a migration of earlier books would load them) and the **last days** (sales, counter sessions and receipts, with real documents).
 
 | Area | What is there |
 |---|---|
 | Chart | The official V41 chart plus one company account (365 accounts); fiscal year 2026 open (12 open months) |
-| Journal | 45 manual entries: the opening balances (2 January) and four summary entries per month, January to November (sales by region and business line, cost of sales, purchases of goods, operating expenses); plus the entries every document posted (supplier invoices, payments, sales, receipts, cash sessions, bank movements) |
-| Results to date | Ventas netas about Q521,000, resultado about Q58,900 (gross margin about 42.7 %, net about 11.3 %). Both margins tag as healthy |
-| Balances | Caja Tienda Q5,042.50 · Banco Industrial Q97,451.61 · BAC Q15,142.50 · Clientes Q6,660.00 · Clientes tarjetas Q241.00 · Inventario Q28,676.14 · IVA crédito Q3,988.59 · Proveedores Q8,222.41 · Socios Q89,066.40 (the last two are credit balances) |
+| Journal | The opening entry (`AP`, 2 January: bank, cash, stock and the three fixed assets below) and 44 summary entries, four per month from January to November (sales by region and business line, cost of sales, purchases of goods, operating expenses); `AJ-2026-000001`, an **adjustment** (class *Ajuste*) dated the 27th of last month, Q350.00 on `211010102` *Proveedores de servicios*, naming the supplier *Distribuidora La Económica* as its partner (§5.2); `DI-2026-000045` (Q480.00, an electricity payment posted twice by mistake, dated the 26th of last month), **voided** by `finanzas@` with its reversal dated **today**, a later open month (§5.3); plus the entries every document posted (supplier invoices, payments, sales, receipts, cash sessions, bank movements) |
+| Results to date | Ventas netas Q521,038.22, resultado Q58,594.55 (gross margin 42.65 %, net 11.25 %). Both margins tag as healthy |
+| Balances | Caja Tienda Q5,055.32 · Banco Industrial Q97,451.61 · BAC Q15,142.50 · Clientes Q6,660.00 · Clientes tarjetas Q241.00 · IVA crédito Q3,988.59 · Inventario Q28,668.94 · Proveedores Q8,222.41 · IVA débito Q974.60 · Socios Q253,118.54 (the last three are credit balances) |
+| Fixed assets | 9 classes (*Inmuebles* … *Otros depreciables*, with their rates and accounts) and 3 opening assets (loaded with the depreciation they carried through December 2025; January 2026 is their first month to depreciate): `AF-2026-000001` *Pick-up Toyota Hilux 2023* (VEH, 0101), `AF-2026-000002` *Servidor de archivos Dell PowerEdge* (COMP, 0101), `AF-2026-000003` *Escritorios y sillas de recepción* (MOB, 0201); cost Q345,500.00, accumulated depreciation Q181,447.86. The opening entry carries the same figures, so the asset book shows **no difference** against the ledger (§16c). No monthly depreciation yet |
 | Suppliers | 5: two *Activo* (*Distribuidora La Económica* and *Papelería El Estudiante*, with a debit account set so the SAT bulk record works), one *Pendiente de revisión* (`PRV-2026-000003`), one *Pendiente de aprobación* (`PRV-2026-000004`), one *Bloqueado* |
-| Purchase orders | `OC-2026-000001` *Facturada* (Q1,200) · `OC-…000002` *Aprobada* (Q12,000, **not invoiced**: the live invoice of §8) · `OC-…000003` *Pendiente de autorización* (Q28,800, waits for the administrator) · `OC-…000004` *Pendiente de revisión* (Q900) · `OC-…000005` *Borrador* (Q420) · `OC-…000006` *Aprobada* (Q2,240, **not invoiced**: the order the SAT file points at, §15) |
-| Supplier invoices | 13: eleven spread over the last months plus `CMP-2026-000012` Q1,200.00 (against OC 1) and `CMP-2026-000013` Q1,500.00 (direct expense, paid by cheque from BAC). **Three are unpaid and old**: `CMP-…000005` Q1,640.00 (about 105 days), `CMP-…000007` Q3,902.41 (about 75 days), `CMP-…000009` Q1,480.00 (about 40 days) |
+| Purchase orders | `OC-2026-000001` *Facturada* (Q1,200) · `OC-…000002` *Aprobada* (Q12,000, **not invoiced**: the live invoice of §8) · `OC-…000003` *Pendiente de autorización* (Q28,800, waits for the administrator) · `OC-…000004` *Pendiente de revisión* (Q900) · `OC-…000005` *Borrador* (Q420) · `OC-…000006` *Aprobada* (Q2,240, **not invoiced**: the order the SAT file points at, §15) · `OC-…000007` *Aprobada* (Q1,200: 200 × AB-004 at Q6.00), billed at Q6.30 by `CMP-2026-000014`, which **waits for `logistica@`** (§8.1b) · `OC-…000008` *Aprobada* (Q600: 100 × AB-004 at Q6.00), billed at Q6.40 by `CMP-2026-000015`, whose difference `logistica@` rejected; its **revision 1** (to Q6.40, Q640.00), proposed by `compras@`, **waits for `revisor@`** (§7.3) |
+| Supplier invoices | 15: eleven spread over the last months; `CMP-2026-000012` Q1,200.00 (against OC 1) and `CMP-2026-000013` Q1,500.00 (direct expense, paid by cheque from BAC); `CMP-2026-000014` *Por autorizar* (Q1,260.00, OC 7) and `CMP-2026-000015` *Diferencia rechazada* (Q640.00, OC 8), both dated today, neither posted. **Three are unpaid and old**: `CMP-…000005` Q1,640.00 (dated 105 days before the load), `CMP-…000007` Q3,902.41 (75 days), `CMP-…000009` Q1,480.00 (40 days) |
 | Supplier payments | Nine posted (`PAG-…000001..8` and `…10`) and **`PAG-2026-000009` waiting for approval** (Q1,480.00, for `CMP-…000009`) |
-| Payables aging | Q8,222.41, **on the load date**: *Corriente* Q1,200.00, *1–30 días* Q1,480.00, *31–60 días* Q3,902.41, *61–90 días* Q1,640.00. Invoices move one bucket as the days pass (the older two on 17 December, the newest after 18 December), so the picture changes if you present later than the load date |
-| Customers | 7: *Consumidor Final*, three active (*Hotel del Lago* Q50,000 credit, *Distribuidora El Quetzal* cash, *Fundación Educativa Maya* exempt, Q15,000 credit), *Constructora Altiplano* waiting for validation (its RTU mark is off), *Farmacia La Salud* waiting for approval, *Comercial San Andrés* blocked |
-| Sales | Five credit sales `VTA-2026-000001..5` (one voided) and seven counter sales; the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
-| Quotes (slice 15a; only after a reload with today's `scripts/demo-data.py`) | `COT-2026-000001` *Abierta*, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, converted into `VTA-2026-000005` at its quoted prices (that sale's figures are the same as before) |
+| Payables aging | Q8,222.41 on 2026-12-07: *Corriente* Q1,200.00, *1–30 días* Q1,480.00, *31–60 días* Q3,902.41, *61–90 días* Q1,640.00 (La Económica Q5,102.41, El Estudiante Q3,120.00). The two waiting invoices are not in it: an invoice counts once posted, from its invoice date (BR-PAY-007). Invoices move one bucket as the days pass (every supplier has 30 days of credit): `CMP-…000012` to *1–30* on 19 December, `CMP-…000007` to *61–90* and `CMP-…000005` to *Más de 90* on 23 December, `CMP-…000009` to *31–60* on 28 December |
+| Customers | 7: *Consumidor Final*, three active (*Hotel del Lago* Q50,000 credit, *Distribuidora El Quetzal* cash and an **associate**, *Fundación Educativa Maya* exempt, Q15,000 credit), *Constructora Altiplano* waiting for validation (its RTU mark is off), *Farmacia La Salud* (an associate) waiting for approval, *Comercial San Andrés* blocked |
+| Sales | Five credit sales `VTA-2026-000001..5` (one voided) and eight counter sales, among them `VTA-2026-000013`, an associate's sale at the till to *Distribuidora El Quetzal* with the associate discount (Q0.68 off, total Q12.82); the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
+| Quotes | `COT-2026-000001` *Abierta*, Q1,375.00, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, Q5,070.00, converted into `VTA-2026-000005` at its quoted prices |
+| Prices | Branch prices: `AB-010` at 0101 (Q38.00), `AB-005` and `AB-003` at 0201 (seeded) and `AB-009` at 0101 set to **Q32.50** by `finanzas@` in the load; **Historial de cambios** has 4 rows. Associate discount 5 % (the default) |
 | Receivables aging | Q6,660.00, all *Corriente*: Hotel del Lago Q5,070.00 and Fundación Maya Q1,590.00 |
-| Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit). Nobody has an open session |
+| Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC, card sales Q241.00; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit; it holds the associate's sale). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
 | Inventory | 8 products at 3 branches, each on a family of the seeded catalogue (5 classes, 29 nodes with the families, one family inactive), none with a photo; 2 flagged *Bajo*; `TRA-2026-000001` (24 × AB-001, 0101→0201) *Pendiente*; `TRA-2026-000002` (30 × AB-003, 0101→0301) *Completado* |
+| December's close | Held by three documents: `CAJ-2026-000002` (its review), `CMP-2026-000014` (waiting) and `CMP-2026-000015` (rejected difference) (§5.4, §18) |
 
 **Two files for the live imports** are written by the script to `docs/demo/out/` (ignored by git; made from what was recorded, so they match the books):
 - `estado-de-cuenta-bac-<mes>.csv`: BAC's lines for today (§14).
@@ -89,9 +92,11 @@ If you lose them, rerun the script on a fresh database (§1.4).
 | `compras@` | Low stock 2 |
 | `auditor@`, `ventas@`, `cajero@` | Nothing ("Nada por atender.") |
 
+"Por atender" has **no line** for a supplier invoice waiting for the authorisation of its differences nor for an order's revision waiting for its review: `logistica@` finds `CMP-2026-000014` in **Compras → Facturas de proveedor** (chip *Por autorizar*), and `revisor@` finds `OC-2026-000008`'s revision in **Compras → Operaciones de compra** (tray **Revisiones por aprobar**, then the order's page, section **Revisiones**). **Centro de control** lists both under «Documentos en espera» (§18).
+
 ### 1.4 Repeating the demo
 
-**Which load this manual describes.** The story is the same on every load; what changed after the first one (2026-12-01) is the catalogue and the item card, which come from migrations and seeds, not from the script. A database loaded before 2026-12-02 should show them after `docker compose --profile seed up -d` and `docker compose wait seed` (migrations apply on every `up`; the seeds only add) without reloading the story; a fresh load (below) is the sure way.
+**Which load this manual describes: a fresh one, on 2026-12-07 or later.** A database loaded before cannot be brought up to §1.3 by re-running the seeds: the associates come from the customer seed, which skips customers that already exist, and `OC-2026-000007` and `…000008`, `CMP-2026-000014` and `…000015`, the quotes, the adjustment and the voided entry, the branch price of AB-009, the associate's sale and the fixed assets in the opening entry come only from a run of today's script on an empty database. Reload as below.
 
 Journal entries, invoices and orders are never deleted, so a second rehearsal needs a clean database. From the repository root, **with the owner's yes** (it deletes all local data):
 
@@ -116,29 +121,32 @@ The script drives the real API as the demo users, so the approvals, numbering an
 
 One company, one year, one flow: *money comes in, the accountant books it, purchasing buys, sales sells, finance controls, the bank is reconciled, and every step leaves a trail.*
 
-The **short path** (≈ 35 min) is marked ★; the **full tour** is about 75 minutes.
+The **short path** (≈ 45 min) is marked ★; the **full tour** is about 90 minutes.
 
 | # | Min | Act | Who | § |
 |---|---|---|---|---|
 | 1 ★ | 3 | Sign in, the shell, Inicio | `externo@`, then `admin@` | §3 |
 | 2 | 3 | Chart, dimensions, numbering | `admin@` | §4 |
-| 3 | 5 | Post an entry; guards; void; close a month | `contador@`, `finanzas@` | §5 |
+| 3 | 6 | Post an entry; guards; adjustment with a partner; void (also to a later date); close a month | `contador@`, `finanzas@` | §5 |
 | 4 ★ | 4 | Suppliers and their approval | `compras@`, `revisor@`, `logistica@` | §6 |
-| 5 ★ | 4 | Purchase orders by amount | `revisor@`, `logistica@`, `admin@` | §7 |
-| 6 ★ | 5 | Supplier invoice, payables, payment | `contador@`, `tesoreria@`, `finanzas@` | §8 |
+| 5 ★ | 5 | Purchase orders by amount (R3), an order's revision | `revisor@`, `logistica@`, `admin@`, `contador@` | §7 |
+| 6 ★ | 6 | Supplier invoice, an invoice that differs from its order, payables, payment | `contador@`, `logistica@`, `tesoreria@`, `finanzas@` | §8 |
 | 7 | 4 | Customers and their approval | `ventas@`, `revisorventas@`, `comercial@` | §9 |
-| 8 ★ | 5 | Sales with FEL, the void, the sales book | `ventas@`, `finanzas@` | §10 |
+| 8 ★ | 5 | Sales with FEL, the void, the sales book, quotes | `ventas@`, `finanzas@` | §10 |
 | 9 | 3 | Receipts and the receivables aging | `tesoreria@`, `finanzas@` | §11 |
 | 10 ★ | 5 | Counter, cash session, review of a close | `cajero@`, `tesoreria@` | §12 |
 | 11 | 3 | Bank accounts and movements | `tesoreria@`, `finanzas@` | §13 |
 | 12 ★ | 7 | Bank reconciliation and card settlement | `tesoreria@`, `finanzas@` | §14 |
-| 13 | 4 | DTEs received from SAT | `contador@` | §15 |
+| 13 | 4 | DTEs received from SAT | `contador@`, `logistica@` | §15 |
 | 14 | 3 | Stock, low flags and a transfer | `compras@`, `logistica@` | §16 |
-| 15 | 4 | Books, statements, purchases and sales books, result by dimension | `contador@` | §17 |
-| 16 ★ | 4 | Dashboards: Inicio, Junta directiva, Centro de control | `admin@` | §18 |
-| 17 | 3 | Users, profiles, audit log | `admin@`, `auditor@` | §19 |
+| 15 ★ | 6 | Prices per branch, the associate discount, the supervisor's co-signature | `finanzas@`, `ventas@`, `cajero@`, `comercial@` | §16b |
+| 16 | 5 | Fixed assets: classes, register, opening load, asset book | `contador@`, `logistica@` | §16c |
+| 17 | 4 | Books, statements, purchases and sales books, result by dimension | `contador@` | §17 |
+| 18 ★ | 4 | Dashboards: Inicio, Junta directiva, Centro de control | `admin@` | §18 |
+| 19 | 3 | Users, profiles, audit log | `admin@`, `auditor@` | §19 |
+| 20 | 4 | Company profile, the audit log's export, the approval plans | `admin@`, `auditor@` | §19b |
 
-**The acts are independent of each other;** inside a section follow the order of the steps. The only chains across sections: a supplier must be *Activo* (§6) before an order uses it (§7), and an order must be *Aprobada* before it is invoiced (§8, §15). Every figure you quote moves as you do the acts (§18 says which).
+**The acts are independent of each other;** inside a section follow the order of the steps. The only chains across sections: a supplier must be *Activo* (§6) before an order uses it (§7), an order must be *Aprobada* before it is invoiced (§8, §15), and `CMP-2026-000015` is compared again (§8.1b) only after `revisor@` approves `OC-2026-000008`'s revision (§7.3). Every figure you quote moves as you do the acts (§18 says which).
 
 **The controls "the author cannot approve or void":** a person who holds both permissions and did the first step sees the next button disabled with a note ("Usted … : otra persona debe …"); a person who lacks the permission sees no button. `admin@` holds every permission, so it is the one to use when you want to show the disabled button. The server refuses in both cases.
 
@@ -201,15 +209,24 @@ Money is typed in quetzales. Picking the sales account fills **Centro de costo**
 ### 5.2 Show the guards (same screen)
 - Make it unbalanced (Haber `1200.00`): the status line reads "Diferencia de …" and **Contabilizar** stays disabled.
 - Date `15/12/2027` → after posting: "No se ha abierto el ejercicio de esa fecha." (2027 is not opened.)
-- A line on `211010101` Proveedores Locales (flagged *Proveedor* on its account card, slice 12e): **Contabilizar** waits for **Socio de la partida** ("Una cuenta de la partida exige un socio: elíjalo."); pick `Distribuidora La Económica, S.A.`. The **Clase** select offers Diario, Ajuste and Apertura.
+- A line on `211010101` Proveedores Locales (flagged *Proveedor* on its account card, slice 12e): **Contabilizar** waits for **Socio de la partida** ("Una cuenta de la partida exige un socio: elíjalo."); pick `Distribuidora La Económica, S.A.`. The partner is copied to every line («Opcional, salvo que una cuenta de la partida exija un socio. Se copia a cada línea.»).
+
+**The entry's class (slice 12e).** The **Clase** select («Diario, ajuste o apertura.») offers *Diario* (`DI`, the default), *Ajuste* (`AJ`) and *Apertura* (`AP`); each class numbers on its own series, and a reversal always takes `RV`. **Show the loaded one:** in **Partidas** open `AJ-2026-000001` (dated the 27th of last month): class *Ajuste*, *Flete de noviembre pendiente de factura de La Económica*, Q350.00 to `612010121` *Servicios basicos* against `211010102` *Proveedores de servicios*, with **Socio** *Distribuidora La Económica, S.A.* (that account requires a supplier as partner).
+
+A manual entry naming a supplier does not appear in that supplier's **Estado de cuenta** (§8.3), which lists invoices, payments and their voids only.
+
+**Say:** "An adjustment is a manual entry like any other, but it is numbered apart, so the accountant's adjustments are easy to find; and an account that is a supplier's or a customer's balance will not take an entry that does not say whose."
 
 ### 5.3 Void it (finance manager)
 Sign in as `finanzas@`. **Side menu → Finanzas y Contabilidad → Partidas** → click the entry you just posted → **Anular partida** → Motivo `Error en el importe de la venta` → **Anular partida**.
 
-The dialog also asks **Fecha de la reversión**, today's entry date by default; a later date in an open month dates the reversal
-there (slice 12e, ADR-0021).
+The dialog also asks **Fecha de la reversión** («Por omisión, la fecha de la partida. Puede ser posterior, en un período abierto.»).
 
 **Expect:** the original is **Anulada**, a reversal `RV-2026-…` ("Reversión") appears with links **Ver la reversión** / **Ver la partida original**. The accountant has no void button: one person posts, another corrects ("Usted registró esta partida: debe anularla otra persona." even for the administrator).
+
+**A void dated later (slice 12e, ADR-0021). Show the loaded one:** `DI-2026-000045`, *Pago de energía eléctrica (registrado dos veces)*, Q480.00 out of Banco Industrial, dated the 26th of last month, is **Anulada**; `finanzas@` voided it in the load with **Fecha de la reversión** today, so its reversal `RV-2026-…` sits in December, not in November. Say: "When last month's books have already been read, the correction goes into the current month and last month is left as it was reported." The reversal's date must be in an open month, not before the entry. A manual entry matched in a closed bank reconciliation can be voided this way when its reversal falls after that month (the closed month stays as reconciled); with the reversal inside that month the void is refused, as any void of a reconciled entry (BR-TRE-013).
+
+**In the bank reconciliation** such a pair (an entry on a bank account and its own reversal dated later) shows as two book items, each on its own date; they are matched together with no bank line (as a document chain, free for `tesoreria@`, BR-TRE-011). `DI-2026-000045` is on Banco Industrial, whose statements the demo does not load, so this is said, not shown (§14 works on BAC).
 
 Open the monthly entries too (Partidas, filter by date, say 28 of a month): `Resumen de ventas de …`, `Costo de ventas de …` carry a branch, cost centre and business line on each line; that is where the region charts of §18 come from.
 
@@ -218,7 +235,7 @@ Open the monthly entries too (Partidas, filter by date, say 28 of a month): `Res
 2. As `contador@`, **Nueva partida** with Fecha `15/10/2026`, any balanced entry → "El período contable está cerrado."
 3. As `finanzas@`, **Reabrir** on Octubre with Motivo `Ajuste autorizado por gerencia`.
 
-**Expect:** both the close and the reopen are critical events in the audit log (§19). A year that is not opened (use the year arrows to 2027) offers **Abrir ejercicio 2027**. The current month's close is held while a cash close waits for review (`CAJ-2026-000002`): **Centro de control** says so (§18).
+**Expect:** both the close and the reopen are critical events in the audit log (§19). A year that is not opened (use the year arrows to 2027) offers **Abrir ejercicio 2027**. **December's close is held** by three documents: a cash close waiting for review (`CAJ-2026-000002`, §12.2) and two supplier invoices that wait on their order (`CMP-2026-000014` *Por autorizar* and `CMP-2026-000015` *Diferencia rechazada*, §8.1b); **Centro de control** says so (§18). Do not try to close December.
 
 ---
 
@@ -265,13 +282,15 @@ As `compras@`: **Proveedores → Nuevo proveedor**. The dialog has four sections
 
 ## 7. Purchase orders by amount
 
-**Say:** "How many people must approve an order depends on its amount. Up to Q5,000 the reviewer alone approves. Up to Q25,000 a manager also authorises. Above that, only the administrator can. The count is fixed by the database from the total, so nobody can shortcut it."
+**Say:** "Who approves an order depends on its amount. Up to Q5,000 the purchasing reviewer approves it alone. Up to Q25,000 the logistics manager approves it, also in one step. Above Q25,000 it takes two people: the reviewer reviews it and then the administrator authorises it. Never the person who submitted it. The steps are fixed by the database from the total, so nobody can shortcut them."
 
-| Level | Total (IVA included) | Chain |
-|---|---|---|
-| 1 | up to Q5,000.00 | buyer submits → reviewer reviews = **Aprobada** |
-| 2 | Q5,000.01 to Q25,000.00 | … → reviewer reviews → logistics manager **authorises** |
-| 3 | above Q25,000.00 | … → reviewer reviews → **administrator** authorises |
+| Level | Total (IVA included) | What the form says | Chain |
+|---|---|---|---|
+| 1 | up to Q5,000.00 | "Nivel 1: la revisión de compras la aprueba." | buyer submits → `revisor@` **Revisar** = **Aprobada** (one step; `logistica@` may also approve it) |
+| 2 | Q5,000.01 to Q25,000.00 | "Nivel 2: la autorización del gerente de logística la aprueba." | buyer submits → `logistica@` **Autorizar** = **Aprobada** (one step, no review) |
+| 3 | above Q25,000.00 | "Nivel 3: revisión de compras y autorización de Dirección." | buyer submits → `revisor@` **Revisar** → `admin@` **Autorizar** = **Aprobada** |
+
+This is R3 (BR-PUR-001, slice 12c, 2026-12-07). Before it, level 2 took a review and an authorisation.
 
 **Where:** **Side menu → Compras → Operaciones de compra**.
 
@@ -288,25 +307,35 @@ As `compras@`: **Nueva orden**.
 | Observaciones | `Reposición de agua` |
 | Line: Tipo | *Inventario* → **Artículo** `AB-001 Agua pura 600 ml` |
 | Line: Cantidad | `1000` |
-| Line: Precio unitario (IVA incluido) | `2.40` |
+| Line: Precio por presentación (IVA incluido) | `2.40` (AB-001 is bought by the unit; an item bought by the box or the dozen is priced per box or dozen, §16.3) |
 
-The footer shows **Total (IVA incluido)** `Q2,400.00` and "Nivel 1". **Guardar borrador** saves it as **Borrador** with number `OC-2026-00000N`; **Enviar a revisión** (confirm) moves it to **Pendiente de revisión**. After submission it cannot be changed.
+The footer shows **Total (IVA incluido)** `Q2,400.00` and "Nivel 1: la revisión de compras la aprueba." **Guardar borrador** saves it as **Borrador** with number `OC-2026-00000N`; **Enviar a revisión** (confirm) moves it to **Pendiente de revisión**. After submission it cannot be changed.
 
 ### 7.2 Review and authorise
-The list's trays **Por revisar** and **Por autorizar** show the orders waiting for each person's step. Up to Q25,000.00 an order takes one step (R3, slice 12c); above, two.
-- `revisor@`: tray **Por revisar** → open the order → **Revisar** → confirm. Level 1: **Aprobada** ("Se aprobó la orden."). Level 3: **Pendiente de autorización**. A level-2 order is not in this tray and shows no **Revisar**.
-- `logistica@`: tray **Por autorizar** → open a level-2 order (still *Pendiente de revisión*) → **Autorizar** → confirm → **Aprobada**.
-- Level 3 (`OC-2026-000003`, Q28,800.00): as `logistica@` **Autorizar** is disabled with "Requiere autorización de Dirección." Sign in as `admin@` → **Autorizar** → **Aprobada**.
+The list's trays **Por revisar** and **Por autorizar** show the orders waiting for each person's step (the step awaited, not the status: a level-2 order waits in **Por autorizar** while its status still reads *Pendiente de revisión*). A third tray, **Revisiones por aprobar**, holds the orders with a revision waiting (§7.3).
+- `revisor@`: tray **Por revisar** → open the order → **Revisar** → confirm. Level 1: **Aprobada** (the confirmation says "Con su revisión la orden queda aprobada."). Level 3: **Pendiente de autorización** ("…pasará a autorización."). A level-2 order is not in this tray and shows no **Revisar**.
+- `logistica@`: tray **Por autorizar** → open a level-2 order (*Pendiente de revisión*, "Espera la autorización del gerente de logística") → **Autorizar** → confirm → **Aprobada**. No review happened, and none is needed.
+- Level 3 (`OC-2026-000003`, Q28,800.00, already reviewed): as `logistica@` **Autorizar** is disabled with "Requiere autorización de Dirección." Sign in as `admin@` → **Autorizar** → **Aprobada**.
 
 **Seeded orders to use live**
 - `OC-2026-000004` (Q900.00, *Pendiente de revisión*): `revisor@` → **Revisar** → *Aprobada*.
 - `OC-2026-000005` (*Borrador*): `compras@` opens it → **Editar** → **Guardar y enviar a revisión**.
 - `OC-2026-000003`: `admin@` → **Autorizar**.
-- `OC-2026-000002` (*Aprobada*): invoice it in §8. `OC-2026-000006` (*Aprobada*) is for §15.
+- `OC-2026-000002` (*Aprobada*): invoice it in §8. `OC-2026-000006` (*Aprobada*) is for §15. `OC-2026-000007` is for §8.1b and `OC-2026-000008` for §7.3.
+- To show level 2 live, prepare an order of, say, `2000` × `AB-001` at `4.00` (Q8,000.00, a **Referencia de cotización** is required) and submit it: it goes straight to `logistica@`'s **Por autorizar**.
 
-**Rejecting:** **Rechazar** needs a reason and ends the order (*Rechazada*); a new order must be prepared. An *Aprobada* order with nothing invoiced can be **Cancelada** by the reviewer or manager.
+**Rejecting:** **Rechazar** needs a reason and ends the order (*Rechazada*); a new order must be prepared. An *Aprobada* order with nothing invoiced can be cancelled (**Cancelar orden**, with a reason) by `revisor@`, `logistica@` or `admin@`; it is refused while a supplier invoice waits on the order ("No se puede cancelar la orden: la factura … espera la autorización de sus diferencias. Autorícela o descártela primero.", e.g. `OC-2026-000007`) or while a revision of it is pending (`OC-2026-000008`).
 
-**Watch-outs:** an order posts nothing to the ledger and moves no stock; it only authorises the purchase. A supplier that is not *Activo* is refused. **Do not invoice `OC-2026-000003` live:** its Q28,800.00 exceeds the Q25,000.00 credit limit of the seeded suppliers (error `La factura excede el límite de crédito del proveedor`, with the limit, the balance and the invoice amount).
+**Watch-outs:** an order posts nothing to the ledger and moves no stock; it only authorises the purchase. A supplier that is not *Activo* is refused. **Do not invoice `OC-2026-000003` live:** its Q28,800.00 exceeds the Q25,000.00 credit limit of the seeded suppliers (error `La factura excede el límite de crédito del proveedor`, with the limit, the balance and the invoice amount). Every story order is La Económica's: after §8.1 (OC 2), §8.1b (CMP 14 and 15) and §15 (OC 6 and the Q896.00 DTE) its balance is about Q22,100 of the Q25,000.00 limit, so a live level-2 order of §7.2 invoiced on top would be refused.
+
+### 7.3 An approved order's revision (slice 12c)
+**Say:** "When the supplier bills a price the order did not have and the logistics manager rejects the difference, the order is not edited behind anyone's back: purchasing proposes a revision, and the revision goes through the same approval as an order of its new total."
+
+The load leaves one waiting: `OC-2026-000008` (100 × AB-004 at Q6.00, Q600.00). Its invoice `CMP-2026-000015` billed Q6.40; `logistica@` rejected the difference, and `compras@` proposed **revision 1** to Q6.40 (Q640.00, level 1), *Pendiente de revisión*.
+1. As `revisor@`: **Operaciones de compra** → tray **Revisiones por aprobar** → open `OC-2026-000008`. The banner says "La revisión 1 está pendiente: mientras tanto no se registra, autoriza ni compara ninguna factura de la orden." Section **Revisiones** → **Revisión 1** (who proposed it, the rejected invoice, the reason; «Líneas de la revisión 1» with *Precio antes* Q6.00 and *Precio después* Q6.40) → **Revisar** → confirm. Toast "Se revisó la revisión 1: Aprobada." (one step: level 1). The order's line now reads Q6.40.
+2. As `contador@`: open `CMP-2026-000015` (§8.1b) → **Comparar con la orden** → confirm. It now matches and posts ("Se contabilizó la factura CMP-2026-000015 con la partida CO-…").
+
+**The control:** whoever proposed a revision never reviews, authorises or rejects it (for a proposer who holds those permissions, such as `admin@`, the buttons are disabled with "Usted propuso esta revisión."); `compras@` has no **Revisar** at all. **Retirar** (only the proposer) leaves the order as it was. A revision of level 2 is `logistica@`'s **Autorizar**, of level 3 `revisor@` then `admin@`.
 
 ---
 
@@ -336,12 +365,21 @@ Footer: Base `Q10,714.29`, IVA `Q1,285.71`, Total `Q12,000.00`, and **Vista prev
 **Expect:** "Se contabilizó la factura CMP-2026-0000NN con la partida CO-2026-0000NN." The order becomes **Facturada**; the stock of AB-003 at 0101 rises; the supplier's balance rises; the due date is invoice date + 30 days.
 
 ### 8.1b An invoice that differs from its order (slice 12c)
-The demo data leaves `OC-2026-000007` (Q1,200.00, *Aprobada*, 200 of AB-004 at Q6.00) billed by an invoice at Q6.30, dated today: it is **Por autorizar** (the invoice list's chip), posts nothing yet, and its order's page shows the 200 units under **Retenido**.
-- `logistica@` opens the invoice: **Diferencias con la orden** shows the price row (Q6.00 ordered, Q6.30 invoiced per unit). **Autorizar** → confirm posts it ("Se autorizó y contabilizó la factura … con la partida …"). Or **Rechazar diferencia** with a reason → *Diferencia rechazada* ("Compras debe revisar la orden.").
-- After a rejection, `compras@` opens the order → **Revisiones** → **Proponer revisión**: the rejected invoice, line 1's price `6.30`, a reason → *Pendiente de revisión* ("Se propuso la revisión 1; espera su aprobación."). Meanwhile the order is held: nothing of it is recorded, authorised or compared. The list's tray **Revisiones por aprobar** shows it.
-- `revisor@` → **Revisar** on the revision (Q1,260.00, level 1, one step) → *Aprobada*: line 1 now reads Q6.30. (A level-2 revision is `logistica@`'s **Autorizar**.)
-- `contador@` opens the invoice → **Comparar con la orden** → it now matches and posts. **Descartar** (with a reason) drops a waiting invoice instead; its DTE can be recorded again.
-- **Watch-outs:** the recorder (`contador@`) never authorises or rejects it; a waiting invoice holds its month open, so do not try to close this month while it waits.
+**Say:** "When an invoice does not match its order, it is not posted and it is not lost: it waits, and the logistics manager decides on the difference. Nothing reaches the books or the payables until then."
+
+The load leaves two such invoices, both dated today:
+- `CMP-2026-000014` on `OC-2026-000007` (Q1,200.00, 200 × AB-004 at Q6.00), billed at Q6.30 (Q1,260.00): chip **Por autorizar**, «La factura no coincide con su orden de compra: no se contabiliza hasta que se autoricen sus diferencias.» It posts nothing yet, and the order's page shows its 200 units under **Retenido**.
+- `CMP-2026-000015` on `OC-2026-000008`, billed at Q6.40: chip **Diferencia rechazada** (`logistica@` rejected it in the load); it waits for the order's revision (§7.3).
+
+**Do**
+1. As `logistica@`: **Compras → Facturas de proveedor** → chip **Por autorizar** → `CMP-2026-000014`. **Diferencias con la orden** shows the price row (*Precio en la orden* Q6.00, *Precio facturado* Q6.30).
+2. **Autorizar** → confirm («La factura se contabiliza hoy con sus diferencias con la orden OC-2026-000007, y su inventario ingresa.») → toast "Se autorizó y contabilizó la factura CMP-2026-000014 con la partida CO-…". The payables of La Económica rise by Q1,260.00.
+3. Or, instead, **Rechazar diferencia** with a **Motivo del rechazo** → *Diferencia rechazada* ("Se rechazó la diferencia. Compras debe revisar la orden."); then `compras@` opens the order → **Revisiones** → **Proponer revisión** (the rejected invoice, line 1's price `6.30`, a **Motivo**) → "Se propuso la revisión 1; espera su aprobación.", and it goes on as §7.3 shows for `OC-2026-000008`.
+4. `CMP-2026-000015`: once `revisor@` approves revision 1 (§7.3), `contador@` opens it → **Comparar con la orden** → it matches and posts. (If it still differed, it would wait again for the authorisation of its differences.)
+
+**Show the controls:** the recorder never authorises or rejects their own waiting invoice (for `admin@` as recorder: "Usted registró esta factura: debe autorizarla o rechazarla otra persona."; `contador@` has no **Autorizar** at all). While a revision of the order is pending, nothing of the invoice is authorised or compared ("Espere a que se apruebe, rechace o retire la revisión de la orden."). **Descartar** (with a **Motivo del descarte**) drops a waiting invoice: nothing posts, it keeps its number as *Descartada* and its DTE can be recorded again.
+
+**Watch-outs:** a waiting invoice, or one with its difference rejected, holds its month's close (§5.4); the payables aging and the supplier's statement leave it out until it posts (§8.3).
 
 ### 8.2 Show the guards
 - Record an existing invoice again (same supplier, same **Serie** and **Número** as one in the list, e.g. `DM` and `1001`): "Esta factura ya fue registrada para el proveedor" with a link **Ver la factura registrada**.
@@ -349,7 +387,9 @@ The demo data leaves `OC-2026-000007` (Q1,200.00, *Aprobada*, 200 of AB-004 at Q
 - A direct invoice (no order) for an expense: leave **Facturar una OC** empty, line Tipo *Gasto o servicio*, Descripción `Papelería y útiles`, **Cuenta** `612010109`, Cantidad `1`, Precio `1500.00`.
 
 ### 8.3 Payables
-**Cuentas por pagar** (as `contador@`, `finanzas@`, `tesoreria@` or `auditor@`): total payable and the **Antigüedad** chart (one column per bucket: *Corriente*, *1–30 días*, *31–60 días*, *61–90 días*, *Más de 90 días*; **Ver tabla** for the numbers), then the table per supplier. Because the three old invoices are unpaid, the older buckets have bars. Click a supplier to see its invoices. The row action is **Pagar**; **Estado de cuenta** (slice 15a, for who reads both invoices and payments, such as `finanzas@`) opens the supplier's statement: opening balance, invoices, payments and voids with a running balance, the open invoices with their DTE, **Imprimir** and **Descargar CSV**.
+**Cuentas por pagar** (as `contador@`, `finanzas@`, `tesoreria@` or `auditor@`): total payable and the **Antigüedad** chart (one column per bucket: *Corriente*, *1–30 días*, *31–60 días*, *61–90 días*, *Más de 90 días*; **Ver tabla** for the numbers), then the table per supplier. Because the three old invoices are unpaid, the older buckets have bars. Click a supplier to see its invoices. The row action is **Pagar**; **Estado de cuenta** (slice 15a, for who reads both invoices and payments, such as `finanzas@`) opens the supplier's statement («Estado de cuenta del proveedor»): **Desde** and **Hasta** (1 January to today by default), opening balance, invoices, payments and voids with a running balance, the open invoices with their DTE, **Imprimir** and **Descargar CSV**. On *Distribuidora La Económica* from 1 January it adds up to the aging's Q5,102.41.
+
+**How an invoice counts (BR-PAY-007, the user's decision of 2026-12-07):** in the aging and in the statement a posted invoice counts from its **invoice date** (the date of its entry), even when it was authorised days later; an invoice that waits for its differences (`CMP-2026-000014`) or was discarded never counts. Authorise `CMP-2026-000014` (§8.1b) and La Económica's statement shows it as a charge dated today.
 
 ### 8.4 Pay a supplier (two people)
 1. As `tesoreria@`: **Cuentas por pagar** → on *Distribuidora La Económica* **Pagar**, or **Pagos a proveedores → Registrar pago** and choose the supplier. In the table «Facturas pendientes del proveedor» click **Pagar saldo** on `CMP-2026-000012` (Q1,200.00).
@@ -384,13 +424,15 @@ The demo data leaves `OC-2026-000007` (Q1,200.00, *Aprobada*, 200 of AB-004 at Q
 
 **More to show:** **Rechazar** asks for a reason ("Motivo del rechazo"); **Inactivar o bloquear** is refused if the customer owes money ("El cliente tiene un saldo de Q … en cuentas por cobrar…"); *Consumidor Final* (`CLI-2026-000001`) cannot be changed or stopped; *Comercial San Andrés* is *Bloqueado* ("Cheques rechazados en revisión."); *Fundación Educativa Maya* is exempt from IVA (its constancia is valid to the end of next year).
 
+**Associates (slice 12d):** the customer form has the switch **Asociado** («Recibe el descuento de asociado en caja. Cambiarlo en un cliente ya aprobado lo envía a revisión de nuevo.»). *Distribuidora El Quetzal* is an active associate and *Farmacia La Salud* an associate waiting for `comercial@`. Open El Quetzal to show the switch, but **do not change it**: that sends the customer back to review and the counter act of §16b loses its associate. What the discount does is in §16b.
+
 ---
 
 ## 10. Sale invoices with FEL, the void and the sales book
 
 **Say:** "A sale is issued, sent to the tax certifier (FEL) and posted to the books in one step: the sale entry, the cost entry and the stock leaving. It needs no approval. Here the certifier is a simulator, so every sale certifies at once. A sale is never deleted, only voided, and never by the person who issued it."
 
-**Where:** **Side menu → Ventas y Facturación → Facturación y ventas**; the book is **Reportería → Libro de ventas**.
+**Where:** **Side menu → Ventas y Facturación → Facturación y ventas**; the book is **Reportería → Libro de ventas**. A line priced off the list price, or a manual discount, asks for the supervisor's co-signature when the sale is issued (§16b).
 
 ### 10.1 Issue a credit sale (sales assistant)
 As `ventas@`: **Facturas de venta** (filters *Estado FEL*, *Contado y crédito*, *Saldo*; chips *Pendiente de certificar, Certificada, Rechazada, Anulación pendiente, Anulada*) → **Nueva factura**.
@@ -420,13 +462,13 @@ The panel **"Vista previa de la partida de venta"** shows the entry. → **Emiti
 Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anular venta** is disabled with "Usted emitió esta factura: debe anularla otra persona." (`ventas@` and `contador@` have no void permission, so they have no button.) As `finanzas@`: open the sale → **Anular venta** → Motivo `Cliente equivocado` → confirm. Toast "Se anuló la factura VTA-… y se canceló su DTE." The sale is **Anulada**, its entries reversed and its stock returned. A sale with receipts applied cannot be voided: "Tiene cobros aplicados: anúlelos primero." The sale of the seeded story `VTA-2026-000004` is already voided.
 
 ### 10.4 The sales book
-**Reportes → Libro de ventas**: columns Fecha, Tipo Doc., Serie, Número, Interno, NIT, Cliente, Bienes, Servicios, Exentas, Exportación, IVA, Total; a voided DTE appears as an **Anulada** row; footer «TOTALES · n VIGENTES · m ANULADAS»; **Imprimir** and **Descargar CSV**. The default month is today's; the credit sales of the last days may fall in the previous month, so pick **Noviembre** as well.
+**Reportería → Libro de ventas**: columns Fecha, Tipo Doc., Serie, Número, Interno, NIT, Cliente, Bienes, Servicios, Exentas, Exportación, IVA, Total; a voided DTE appears as an **Anulada** row; footer «TOTALES · n VIGENTES · m ANULADAS»; **Imprimir** and **Descargar CSV**. The default month is today's; the credit sales of the last days may fall in the previous month, so pick **Noviembre** as well.
 
 ### 10.5 Quotes (seller; slice 15a, written from the code, not rehearsed)
-**Ventas y Facturación → Cotizaciones**: chips *Abiertas, Vencidas, Convertidas, Anuladas*; a quote reads *Vencida* once its validity ended and is still convertible at the day's prices.
+**Ventas y Facturación → Cotizaciones** (`COT-2026-000001` *Abierta*, Q1,375.00; `COT-2026-000002` *Convertida*, Q5,070.00, into `VTA-2026-000005`): chips *Abiertas, Vencidas, Convertidas, Anuladas*; a quote reads *Vencida* once its validity ended and is still convertible at the day's prices.
 1. As `ventas@`: open `COT-2026-000001` (the prospect's). **Imprimir** shows the print layout without the menu (the browser saves it as a PDF).
 2. **Editar**: change *Validez (días)* to `30`, add a line `SV-001` × `2` → **Guardar cambios**; the total changes and the version moves on.
-3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. The quote carries a discount, a manual discount on the sale: **Emitir factura** asks for the supervisor first (*Autorización del supervisor*, the commercial manager, as in the price changes of slice 12d), and so does any line whose quoted price differs from its list price at the branch. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
+3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. The quote carries a discount, a manual discount on the sale: **Emitir factura** asks for the supervisor first (**Autorización del supervisor**: `comercial@` or `finanzas@` types their own email and password at the seller's screen, §16b), and so does any line whose quoted price differs from its list price at the branch. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
 4. **Anular** (with a reason) on another open quote: it keeps its number and shows who cancelled it and why.
 
 **Say:** "A quote moves no stock, credit or account; the sale checks everything again when it is issued. A quote carries no authorisation: a quoted price that differs from today's list price at the branch, or the quote's discount, needs the supervisor at conversion, as on any sale."
@@ -470,7 +512,7 @@ Cash receipts (**Forma de cobro** *Efectivo*) need the recorder's open cash sess
 6. **Cerrar caja / arqueo**: type **Conteo físico de efectivo (Q)** equal to **Efectivo esperado** → toast "Caja … cerrada: cuadra." (A shortage inside Q100.00 posts at once and says "se registró la partida"; Observaciones are required when there is a difference.)
 
 ### 12.2 Review a close that is over the limit (treasury)
-`CAJ-2026-000002` (Escuintla) closed with a shortage of Q350.00, above the Q100.00 limit, so it waits and posted nothing. As `cajero@` open it: **Revisar cierre** is disabled ("Usted abrió esta caja: debe revisarla otra persona."). As `tesoreria@` (or `contador@`, `admin@`): **Sesiones de caja** (filter the state *Pendiente de revisión*) → open it → **Revisar cierre** → **Confirmar cierre** with «Motivo de la revisión» `Conteo verificado con el cajero`. The shortage posts to *Diferencias de caja* (an `EG` entry). **Rechazar cierre** would reopen it for a new count.
+`CAJ-2026-000002` (Escuintla) closed with a shortage of Q350.00, above the Q100.00 limit, so it waits and posted nothing (its sales did post, among them the associate's sale `VTA-2026-000013`, §16b). As `cajero@` open it: **Revisar cierre** is disabled ("Usted abrió esta caja: debe revisarla otra persona."). As `tesoreria@` (or `contador@`, `admin@`): **Sesiones de caja** (filter the state *Pendiente de revisión*) → open it → **Revisar cierre** → **Confirmar cierre** with «Motivo de la revisión» `Conteo verificado con el cajero`. The shortage posts to *Diferencias de caja* (an `EG` entry). **Rechazar cierre** would reopen it for a new count.
 
 **More to know**
 - **Límite de diferencias** (as `admin@`, **Guardar límite**) sets the Q100.00 limit; `admin@` is the only one who changes it.
@@ -518,7 +560,7 @@ As `finanzas@`: open the movement → **Anular movimiento** → Motivo `Depósit
 
 ## 14. Bank reconciliation and card settlement
 
-**Say:** "The bank's statement is matched line by line with what the books say. The system proposes the pairs; a person confirms. Whatever the bank did that the books do not know yet, such as a card payout, a returned cheque or a fee, is recorded right from the bank's line, already matched. When the statement and the books agree the month is closed, and a closed month cannot be disturbed: nothing matched in it can be voided."
+**Say:** "The bank's statement is matched line by line with what the books say. The system proposes the pairs; a person confirms. Whatever the bank did that the books do not know yet, such as a card payout, a returned cheque or a fee, is recorded right from the bank's line, already matched. When the statement and the books agree the month is closed, and a closed month cannot be disturbed: nothing matched in it can be voided." (One exception, slice 12e: a manual entry voided with its reversal dated after that month leaves the closed month as it was, so that void goes through; the reversal is a new book item of its own month, BR-TRE-013.)
 
 **Where:** **Side menu → Tesorería y Bancos → Conciliación diaria / semanal** and **→ Liquidaciones de tarjetas**. **Who:** `tesoreria@` imports, matches and closes; `finanzas@` (or `admin@`) reopens.
 
@@ -544,7 +586,7 @@ Three lines stay pending. Each one has a button on its row:
 | `COMISION MANEJO DE CUENTA` (−Q35.00) | **Movimiento** | Tipo *Nota de débito bancaria*; Contrapartida `613010102`; Concepto `Comisión por manejo de cuenta` | Toast "Se registró el movimiento … y se concilió con la línea." |
 
 ### 14.4 Close, and the control over the close
-1. **Cerrar conciliación**: the dialog asks **Saldo final según el banco** («El saldo final que imprime el estado de cuenta del banco»): type the last **Saldo** of the file. It warns that the matched entries cannot be voided until another person reopens the month. Toast "Se cerró la conciliación de {mes}." (The close needs the typed balance to equal the opening balance plus the lines; a book item or a bank line still unmatched is allowed and is reported as outstanding.)
+1. **Cerrar conciliación**: the dialog asks **Saldo final según el banco** («El saldo final que imprime el estado de cuenta del banco»): type the last **Saldo** of the file. It warns that the matched entries cannot be voided until another person reopens the month (a manual entry voided with its reversal dated after the month is the exception, §5.3). Toast "Se cerró la conciliación de {mes}." (The close needs the typed balance to equal the opening balance plus the lines; a book item or a bank line still unmatched is allowed and is reported as outstanding.)
 2. As `tesoreria@`, reopen is not offered (it needs the approver's permission). As `finanzas@`: **Reabrir conciliación** with a reason → "Se reabrió la conciliación de {mes}." (The person who closed it cannot reopen it: "Usted cerró esta conciliación: debe reabrirla otra persona.")
 3. Show the lock: as `finanzas@` open **Movimientos bancarios** → the November transfer "Fondeo de la cuenta BAC" → **Anular movimiento**: refused, "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de 11/2026. Quien tenga permiso de aprobar en bancos debe reabrir ese mes primero." A closed month protects everything matched in it.
 
@@ -556,22 +598,23 @@ Three lines stay pending. Each one has a button on its row:
 
 ## 15. DTEs received from SAT
 
-**Say:** "SAT lists every electronic invoice issued to the company. The accountant imports that file; the system compares each row with the suppliers, the orders and the invoices already recorded, and says what to do with it: record it in bulk, record it one by one against an order, or look at it first. Nothing is posted until someone records it."
+**Say:** "SAT lists every electronic invoice issued to the company. The accountant imports that file; the system compares each row with the suppliers, the orders and the invoices already recorded, and says what to do with it: record it in bulk, record it one by one against an order, or look at it first. Nothing is posted until someone records it, and an invoice from a supplier who still has open orders waits for the logistics manager."
 
-**Where:** **Side menu → Finanzas y Contabilidad → DTE recibidos (SAT)**, as `contador@` (also `admin@`; `auditor@` reads).
+**Where:** **Side menu → Finanzas y Contabilidad → DTE recibidos (SAT)**, as `contador@` (also `admin@`; `auditor@` reads); step 6 as `logistica@`.
 
 **Do**
 1. **Importar archivo de SAT** → «Archivo CSV de DTE recibidos» → choose `docs/demo/out/dte-recibidos-sat.csv` (CSV or TXT up to 5 MB; XLSX is not supported). The columns are found by their names (NIT emisor, Nombre emisor, Tipo de DTE, Serie, Número DTE, Número de autorización, Fecha emisión, Estado, Moneda, Total, IVA, IDP). **Separador decimal de los montos** `.` → **Vista previa** → **Importar**. Toast "Se importaron 6 DTE."
 2. The **Lote de DTE recibidos** page shows tiles and the analysis of each row:
-   - **Lista** ×3: a supplier of the company, no order, the supplier has a debit account (ready for bulk).
+   - **Lista** ×3: a supplier of the company, no order matched, the supplier has a debit account (ready for bulk): El Estudiante's Q224.00 and Q560.00, and La Económica's **Q896.00**, which carries the note "El proveedor tiene … órdenes abiertas, ninguna por este total." (La Económica has approved orders not yet invoiced: `OC-2026-000006`, and `OC-2026-000002` until §8.1 invoices it).
    - **Con OC sugerida** ×1: La Económica's invoice of Q2,240.00 matches the pending amount of `OC-2026-000006`.
    - **Excepción** ×1: an unknown NIT ("Ningún proveedor de la empresa tiene este NIT.").
    - **Anulada en SAT** ×1: SAT already cancelled it.
-3. Click **Registrar listas (3)** (or tick rows and use **Registrar elegidas**) → **Sucursal** `0101` → **Registrar (3)** → confirm **Registrar facturas**. Toast "Se registraron 3 facturas."
+3. Click **Registrar listas (3)** (or tick rows and use **Registrar elegidas**) → **Sucursal** `0101` → **Registrar (3)** → confirm **Registrar facturas**. Toast "Se registraron 3 facturas." The two of El Estudiante post. **La Económica's Q896.00 does not:** since slice 12c a DTE of a supplier with open orders that no DTE matches is recorded as an invoice that **waits** (*Por autorizar*, with the difference *Orden abierta*; UC-INT-005 A3): it may be goods of an order billed without naming it, so `logistica@` decides. In this order of steps it always waits (`OC-2026-000006` is still open at step 3).
 4. On the **Con OC sugerida** row click **Registrar**: the invoice form opens filled and read-only from the DTE, with the order linked → **Contabilizar**. Toast "Se contabilizó la factura CMP-… con la partida CO-…." `OC-2026-000006` becomes **Facturada**.
 5. On the **Excepción** row click **Descartar** (Motivo `Proveedor no registrado en la empresa`) → "Se descartó el DTE …", or **Crear proveedor** to start a supplier request with its NIT (it then goes through §6).
+6. As `logistica@`: **Compras → Facturas de proveedor** → chip **Por autorizar** → the Q896.00 invoice → **Autorizar** (it posts) or **Rechazar diferencia**, as in §8.1b.
 
-**Expect:** the batch tiles end with *Registradas* and *Descartadas*; the received DTE now counts as an invoice: the **Libro de compras** (§17) and **Cuentas por pagar** include it. A DTE already recorded or already linked to an invoice's authorisation cannot be recorded twice. The invoice's DTE type and the supplier's NIT and name come from the file.
+**Expect:** the batch tiles end with *Registradas* and *Descartadas*; a recorded DTE counts as an invoice once it posts: the **Libro de compras** (§17) and **Cuentas por pagar** include it. Until `logistica@` authorises it, the Q896.00 invoice is a fourth document holding December's close (§5.4, §18). A DTE already recorded or already linked to an invoice's authorisation cannot be recorded twice. The invoice's DTE type and the supplier's NIT and name come from the file.
 
 ---
 
@@ -585,8 +628,8 @@ Three lines stay pending. Each one has a button on its row:
 - **Existencias**: a matrix of products by branch with a **Bajo** tag where stock is at or under the minimum. Toggle **Solo bajo mínimo**. Cost columns need a role with cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`; not `compras@`).
 - **Artículos / Productos**: the list, with a thumbnail where an item has a photo (none has one after the load: §16.5). Click `AB-001 Agua pura 600 ml`:
   - **Datos del producto**: its class and family (`AB/BEB Bebidas`), origin, main supplier, desired coverage and its uses (**Compras**, **Ventas**, **Consumo interno**);
-  - **Precios por volumen** (Q4.50, Q4.00 from 24 units), **Existencia por sucursal**, **Cuentas que se aplican** (§16.4), **Compras** (its purchase history, §16.4) and the **Kardex** (movement history with running balance and value). The sales and counter sessions you just ran appear there as exits, and the invoices as entries.
-- **Libro de Inventarios**: type **Fecha de corte** (DD/MM/AAAA, e.g. today) → quantity, average cost and value per product and branch, **Descargar CSV** and **Imprimir**. The total agrees with **Inventario** in the ledger (Q28,676.14 on the load date).
+  - **Precios por volumen** (Q4.50, Q4.00 from 24 units), and, on a product with a branch price (`AB-009`, `AB-010`, `AB-005`, `AB-003`; not AB-001), **Precios por sucursal** («Cada precio por sucursal sustituye a los precios por volumen en esa sucursal.») with the link **Ver historial de precios** (§16b); **Existencia por sucursal**, **Cuentas que se aplican** (§16.4), **Compras** (its purchase history, §16.4) and the **Kardex** (movement history with running balance and value). The sales and counter sessions you just ran appear there as exits, and the invoices as entries.
+- **Libro de Inventarios**: type **Fecha de corte** (DD/MM/AAAA, e.g. today) → quantity, average cost and value per product and branch, **Descargar CSV** and **Imprimir**. The total agrees with **Inventario** in the ledger (Q28,668.94 on the load date).
 
 ### 16.2 The catalogue: classes and families
 **Clases y familias** (menu **Inventarios de mercadería**) is the one tree every item hangs from. The load seeds the prototype's five classes (`AB` Abarrotes, `SO` Souvenirs, `RE` Repuestos y llantas, `IN` Insumos y otros, `SV` Servicios) with their families (`AB/BEB` Bebidas, `AB/SNK` Golosinas y snacks, `AB/DES` Despensa…), 29 nodes in all.
@@ -612,10 +655,13 @@ As `logistica@`: **Artículos → Nuevo producto**.
 | Origen | *Importado* |
 | Proveedor principal | `Distribuidora La Económica, S.A.` (only active suppliers are offered) |
 | Cobertura deseada | `30` (days of sales the stock should cover) |
+| Presentación de compra | *Caja* (the options are *Unidad*, *Docena*, *Caja*, *Paquete*; slice 12c) |
+| Unidades por presentación | `24` (shown when the presentation is not *Unidad*: «Unidades que trae cada presentación (1 a 100 000). Las líneas de compra la copian al guardarse.») |
 | Uso | leave **Disponible para compras** and **Disponible para ventas** on; **Consumo interno** off |
-| Precios por volumen | row 1 "Desde 0" → `5.00`; **Agregar precio por volumen** → Desde `24`, `4.50` |
 
-→ **Crear** ("Se creó el producto."). The page shows the generated code, the class `AB/BEB Bebidas`, **Importado**, the supplier, "30 días" and **Compras, Ventas**. A new product has no stock (stock enters through invoices or transfers).
+→ **Crear** ("Se creó el producto."). The page shows the generated code, the class `AB/BEB Bebidas`, **Importado**, the supplier, "30 días", **Compras, Ventas** and the presentation ("Caja de 24 unidades"). A new product has no stock (stock enters through invoices or transfers). It is bought by the box: an order line for it is priced per box (**Precio por presentación (IVA incluido)**, §7.1), and stock is kept in units.
+
+**Prices (slice 12d):** `logistica@` no longer sees **Precios por volumen** in the form: setting prices needs `sale_price.update`, which only `finanzas@` and `admin@` hold. The new product starts at "Sin precio"; price it afterwards in **Fijación de precios** (§16b), or create the product as `admin@`, whose form still shows **Precios por volumen** (row 1 "Desde 0" → `5.00`; **Agregar precio por volumen** → Desde `24`, `4.50`).
 
 - Switch **Tipo** to *Servicio* before saving: the minimum, the inventory and cost accounts and **Disponible para compras** disappear (a service never moves stock and is never bought). The kind can be changed later only while the item has no history (no movement, order, invoice or sale); after that the dialog says "El tipo ya no se puede cambiar…".
 - The product's **Categoría** field is still there but optional: the class is the real grouping now.
@@ -642,27 +688,76 @@ Optional: it is not needed to buy, sell or invoice. As `logistica@`: open a prod
 
 ---
 
-## 17. Books, statements and reports (Reportes)
+## 16b. Prices and the supervisor (slice 12d; written from the code)
+
+**Say:** "Each branch can have its own list price. The finance manager sets it, with a reason, and every change stays in a history. Associates of the company pay a little less at the till, by themselves. And a seller who sells below or above the list price, or gives a discount, needs a supervisor to authorise it right there, on the seller's screen, with the supervisor's own credentials."
+
+**Where:** **Side menu → Fijación de precios** (three entries, one page «Fijación de precios» with three tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) and **Ventas y Facturación → Cambios de precio**. Everyone with products reads the lists and the history; **Márgenes de venta** needs cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); setting a price needs `finanzas@` or `admin@`.
+
+### 16b.1 Branch prices (finance manager)
+1. As `finanzas@`: **Fijación de precios → Listas de precios**. Pick the **Sucursal** `0101`. The table lists each product for sale with **Precio de lista**, **Origen** (*Sucursal* when the branch has its own price, *Escala* when the tier prices apply; "Con precios por volumen") and **Precio de asociado**. `AB-009` shows Q32.50, *Sucursal*: the price the load set.
+2. On a row, **Fijar precio** → «Fijar precio de …»: **Nuevo precio (con IVA)** (it «Sustituye a los precios por volumen en esta sucursal.») and **Motivo del cambio** (it stays in the history) → **Guardar**. Toast "Precio actualizado." **Quitar el precio de la sucursal** returns the branch to the base and tier prices.
+3. **The cost guard:** type a price whose associate price, without IVA, falls below the product's average cost at the branch: the dialog shows «Sucursales por debajo del costo» (price, associate price without IVA) and asks "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?"; **Guardar de todos modos** saves it ("Precio actualizado por debajo del costo promedio.") and the history marks it *Bajo el costo*. A good's price is set only by someone who sees its cost.
+4. **Precios por volumen** on a row changes the base and tier prices (applied at every branch without its own price).
+5. Header button **Configuración de precios**: **Descuento de asociado (%)**, 5 % by default ("Nunca se ha cambiado (5 % por defecto)"); "Una venta ya emitida conserva el que tenía." Only `finanzas@` and `admin@` change it; leave it at 5 %.
+6. **Márgenes de venta**: per product at the branch, list price, associate price, **Costo promedio**, **Margen público** and **Margen asociado**.
+7. **Historial de cambios**: every change with **Anterior**, **Nuevo**, **Costo promedio entonces**, **Usuario** and **Motivo**. After the load it has 4 rows: the three seeded branch prices and `AB-009` at 0101 by `finanzas@` (*Precio de temporada en la sucursal Zona 12*). Filter **Sucursal o lista**, **Desde**, **Hasta**.
+
+### 16b.2 The associate discount at the till
+The counter gives an associate the discount by itself; a credit sale in **Nueva factura** does not.
+- **Show the loaded one:** open `VTA-2026-000013` (Escuintla, in `CAJ-2026-000002`): *Distribuidora El Quetzal*, 3 × AB-001, **Descuento de asociado (5 %)** Q0.68, total Q12.82.
+- **Live** (as `cajero@`, with an open session, §12.1): in **Punto de venta** pick the customer *Distribuidora El Quetzal* and add products: the ticket shows **Ahorro asociado (5 %)**. An associate's sale at the till takes no other discount («No admite otro descuento.»).
+
+### 16b.3 A price off the list: the supervisor's co-signature
+1. As `ventas@`: **Nueva factura** (§10.1), a line `AB-001` × `24`; change **Precio unitario (IVA incluido)** from Q4.00 to `3.75`. The line says "Precio de lista Q 4.00: requiere autorización del supervisor".
+2. **Emitir factura** → the dialog **Autorización del supervisor** («El supervisor escribe su correo, su contraseña y el motivo. La contraseña no se guarda en esta pantalla.») with the line («Línea 1 · AB-001 …: Q 3.75 (lista Q 4.00)»). The supervisor, `comercial@` (or `finanzas@`), types **Correo del supervisor**, their own **Contraseña** (the demo password, §1.2) and **Motivo** `Cliente frecuente, pedido grande` → **Autorizar**. Then the sale is issued as in §10.1, and its page shows "Autorizado por … el …: …".
+3. A manual **Descuento (Q)** on the sale asks the same, once for the whole sale. At the counter, **Cambiar precio de …** on a ticket line opens the same dialog with **Precio nuevo (con IVA)**.
+4. As `finanzas@` (or `comercial@`, `auditor@`, `admin@`): **Ventas y Facturación → Cambios de precio** lists every line sold off its list price and every manual discount: **Factura**, **Precio de lista**, **Vendido a**, **Vendedor**, **Autorizó**, **Motivo**; filters **Sucursal**, **Tipo** (*Precio de línea*, *Descuento manual*), **Desde**, **Hasta**. After the load it is empty ("Sin cambios de precio") until you do step 2.
+
+**The controls:** the seller cannot authorise their own price, even holding the permission; the co-signature is good for that line, those values and that sale only; repeated wrong passwords lock the pair for some minutes ("Demasiados intentos fallidos con este supervisor desde su usuario…"), and these limits are the co-signature's own: they never touch the supervisor's sign-in. Every attempt is in the audit log.
+
+---
+
+## 16c. Fixed assets (slice 19a; written from the code)
+
+**Say:** "The fixed assets the company already owned are loaded once, with the depreciation they already carry, and the register is checked against the ledger at any date. The monthly depreciation is the next stage; today the system knows the assets, where they are and what they are worth."
+
+**Where:** **Side menu → Activos Fijos → Maestro de activos fijos | Existencias por ubicación | Libro de activos fijos**. `contador@` and `admin@` load, change and void; `finanzas@`, `logistica@` and `auditor@` read.
+
+1. As `contador@`: **Maestro de activos fijos**. The card **Parámetros de depreciación** lists the 9 classes (*Inmuebles* 5 %, *Mobiliario y equipo* 20 %, *Equipo de computación* 33.33 %, *Herramientas* 25 %, *Vehículos* 20 %, …) with **Tasa anual**, **Cuenta de activo**, **Cuenta de depreciación acumulada** and **Cuenta de gasto por depreciación** («…provisionales hasta que el contador las confirme; no se cambian desde aquí.»). Below, the 3 assets with **Costo capitalizado**, **Depreciación acumulada** and **Valor en libros**; filters by class and **Activos / Anulados / Todos**.
+2. **Existencias por ubicación**: the same assets by branch and cost centre (the pick-up and the server at 0101, the desks at 0201).
+3. Open `AF-2026-000001` *Pick-up Toyota Hilux 2023*: **Datos**, **Valores** (cost Q285,000.00, accumulated Q156,750.00), **Cuentas de su clase**, origin *Carga inicial*, and **Depreciación mensual** ("Sin depreciaciones"). **Editar** changes the description, serial and custodian, and, while nothing has been depreciated (always, today), the class, the rate (never above its class's), the amounts and the months; never the code, the branch or the cost centre (a transfer is not built). **Editar** on a seeded asset's cost or class makes the book differ from the ledger: change only its custodian.
+4. **Libro de activos fijos**: **Fecha** today. Per class the assets and «Subtotal de la clase», then **Según contabilidad** and **Diferencia**: *Vehículos*, *Equipo de computación* and *Mobiliario y equipo* read **Cuadra** (the opening entry carries the same Q345,500.00 and Q181,447.86). **Descargar CSV**.
+5. **Carga inicial** (`contador@`, `admin@`): **Descargar plantilla** → fill the CSV (one row per asset: clase, descripcion, fecha_adquisicion, costo, depreciacion_acumulada, depreciado_hasta, mes_inicio, sucursal, centro_costo, …) → **Archivo CSV** → the preview «Vista previa de la carga» marks each row *Lista* or its problem → **Cargar** ("Se cargaron N activos."). **It posts no entry**: the ledger receives opening balances through the opening entry. So a loaded test asset makes the book read **Difiere** for its class.
+6. **Anular** on an asset loaded by mistake (**Motivo de la anulación**): "El activo sale del maestro, del libro y de la depreciación." It cannot be undone. Use it on the test asset of step 5 (the book then reads **Cuadra** again), **never on the three seeded ones**, or the book will differ from the ledger for the rest of the demo.
+
+**Show a person's view:** as `logistica@` the book has no ledger side: "La comparación con los saldos contables requiere el permiso de consultar reportes."
+
+**Not built:** the monthly depreciation and its entry, an asset bought through a supplier invoice, transfers, write-offs and sales of assets (§20).
+
+---
+
+## 17. Books, statements and reports (Reportería)
 
 **Say:** "Everything is read from the posted entries, so the reports always agree with the journal. Voided entries and their reversals both appear, so the books still net to zero. Statements are marked *Preliminar* until the accountant reviews them."
 
-**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists nine entries; the equity statement is under Finanzas y Contabilidad and the board and control centre under Dashboards and Auditoría y Control. Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
+**Where:** **Side menu → Reportería** (the statements also sit under **Finanzas y Contabilidad**), as `contador@`, `finanzas@`, `tesoreria@` or `auditor@` (or `admin@`). Reportería lists nine entries (*Libro diario, Mayor general, Libro de compras, Libro de ventas, Balance general, Estado de resultados, Balance de comprobación, Resultado por región, Resultado por línea de negocio*); the equity statement (*Cambios en el patrimonio*) is only under Finanzas y Contabilidad, **Junta directiva** under Dashboards and **Centro de control** under Auditoría y Control. Two entries open pages with another title: *Balance de comprobación* opens «Balanza de comprobación» and *Mayor general* opens «Libro mayor». The printed books and statements carry the company's legal name and NIT in their header (§19b). Filters live in the URL, so you can bookmark a view. Most reports have **Descargar CSV** and **Imprimir**; **Junta directiva** and **Centro de control** have only **Imprimir**.
 
 | Entry | Use in the demo |
 |---|---|
-| **Balanza de comprobación** | **Período** *Del año a la fecha* (the default: **Desde** 01/01/2026, **Hasta** today), **Nivel** 4. Debit and credit totals equal; if they did not balance the screen would warn. **Período** also offers *Este mes* and each month of the year, and the two dates take any days of one year (a range over two years is refused on the screen) |
+| **Balance de comprobación** (page «Balanza de comprobación») | **Período** *Del año a la fecha* (the default: **Desde** 01/01/2026, **Hasta** today), **Nivel** 4. Debit and credit totals equal; if they did not balance the screen would warn. **Período** also offers *Este mes* and each month of the year, and the two dates take any days of one year (a range over two years is refused on the screen) |
 | **Libro diario** | **Desde** the first of last month: every entry with its lines and "Sumas iguales"; *Anulada* and *Reversión de …* tags |
-| **Libro mayor** | **Alcance** *Una cuenta*, **Cuenta** `111020101` (Banco Industrial): opening balance, each movement with a link to its entry, running balance (positive = debit). Then **Alcance** *Rango de cuentas*, **Desde el código** `111`, **Hasta el código** `112`: a block per account under cash and banks, each with «Saldo anterior», its lines and «Totales · saldo final» (a block cut by a page goes on as «(continuación) · saldo trasladado»; **Cargar más** for the next page). A grouping code takes its subaccounts. *Todas las cuentas* gives the whole ledger; for a long range use **Descargar CSV** (printing refuses a ledger too large and says to narrow the dates or the codes) |
+| **Mayor general** (page «Libro mayor») | **Alcance** *Una cuenta*, **Cuenta** `111020101` (Banco Industrial): opening balance, each movement with a link to its entry, running balance (positive = debit). Then **Alcance** *Rango de cuentas*, **Desde el código** `111`, **Hasta el código** `112`: a block per account under cash and banks, each with «Saldo anterior», its lines and «Totales · saldo final» (a block cut by a page goes on as «(continuación) · saldo trasladado»; **Cargar más** for the next page). A grouping code takes its subaccounts. *Todas las cuentas* gives the whole ledger; for a long range use **Descargar CSV** (printing refuses a ledger too large and says to narrow the dates or the codes) |
 | **Estado de resultados** | Revenue, costs and expenses of the period; marked **Preliminar**. ISR is not calculated. **Comparar con** shows by default the same months a year earlier, which read «Sin datos» on the demo (nothing was posted in 2025); choose *Otro período* and, for example, **Desde el mes** *Enero* to **Hasta el mes** *Junio* with the statement on *Julio* to *Noviembre*: the columns Comparativo, Variación and Var. % (empty on a zero base). *Sin comparativo* removes them |
 | **Balance general** | **Al cierre de** the current month: assets vs liabilities plus equity, with a warning if they differ. **Comparar con** defaults to December of the year before («Sin datos» on the demo); *Otro mes*, e.g. *Junio*, shows each line at both cuts with its variation |
-| **Cambios en el patrimonio** | Opening equity, movements, result, closing equity |
-| **Libro de compras** | The default month is the current one and may be empty ("Sin compras en el período."): pick **Noviembre** to see the history. Columns: Fecha, Tipo Doc., Serie, Número, Interno, NIT, Proveedor, No genera crédito, Peq. contrib., Compras, Servicios, IVA, Total; footer «TOTALES · n DOCUMENTOS». Invoices recorded before the DTE type existed would carry an asterisk "Tipo de DTE inferido"; none do on the demo data |
+| **Cambios en el patrimonio** (Finanzas y Contabilidad; page «Estado de cambios en el patrimonio») | Opening equity, movements, result, closing equity |
+| **Libro de compras** | The default month is the current one and may be empty ("Sin compras en el período."): pick **Noviembre** to see the history. Columns: Fecha, Tipo Doc., Serie, Número, Interno, NIT, Proveedor, No genera crédito, Peq. contrib., Compras, Servicios, IVA, Total; footer «TOTALES · n DOCUMENTOS». Invoices recorded before the DTE type existed would carry an asterisk "Tipo de DTE inferido"; none do on the demo data. An invoice waiting for its differences is not in the book until it posts |
 | **Libro de ventas** | See §10.4 |
 | **Resultado por región** and **Resultado por línea de negocio** | Filters **Dimensión**, **Año**, **Desde el mes**, **Hasta el mes**. The chart «Resultado por región» (bars of each row's result; **Ver tabla**) and the table (Ingresos, % participación, Costos, Gastos, Financieros, Resultado, **Sin asignar**, GRAN TOTAL). The history is split by region (Metropolitana about 47 %, Sur about 29 %, Occidente about 14 %, the rest Nororiente) and by business line (Abarrotes, Mensajería, Transporte). Branch, cost centre and project views are reached from the **Dimensión** picker. Expenses without a region land in **Sin asignar**; there are no projects until you create one (§4) |
-| **Junta directiva** | See §18 |
-| **Centro de control** | See §18 |
+| **Junta directiva** (Dashboards) | See §18 |
+| **Centro de control** (Auditoría y Control) | See §18 |
 
-Figures to point at (on the load date): Caja Q5,042.50; Banco Industrial Q97,451.61; BAC Q15,142.50; Clientes Q6,660.00; Proveedores Q8,222.41; Socios Q89,066.40; ventas netas of the year about Q521,000.
+Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial Q97,451.61; BAC Q15,142.50; Clientes Q6,660.00; Inventario Q28,668.94; Proveedores Q8,222.41; IVA débito Q974.60; Socios Q253,118.54 (it holds the fixed assets' net value of the opening entry); ventas netas of the year Q521,038.22, resultado Q58,594.55. The fixed assets' accounts (`121010102`, `121010103`, `121010108` and their accumulated depreciation) agree with the asset book (§16c).
 
 ---
 
@@ -671,9 +766,9 @@ Figures to point at (on the load date): Caja Q5,042.50; Banco Industrial Q97,451
 **Say:** "The first screen answers 'what is waiting for me' and 'how is the company doing'. Each number is read from the same books, only the people who may see a number see it, and a yellow *Preliminar* tag reminds that the accountant has not closed the period."
 
 **Do** (as `admin@`; the profile table below says who sees what)
-1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you); **Resultado del año**; the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Liquidez** (Liquidez corriente and Prueba ácida with levels); **Saldos** (Caja y bancos, Cuentas por cobrar, Cuentas por pagar, Inventario valorizado, each with its own permission). Change **Fecha** to show an earlier cut.
-2. **Reportes → Junta directiva**: «Comparación de años», the monthly chart, **«Ingresos por región»** (table and ranked bars) and «Indicadores al {fecha}». **Imprimir** for the board's print layout.
-3. **Reportes → Centro de control**: «Períodos 2026» (every month *Abierto*; the current one says "1 documentos impiden el cierre": the close waiting for review in §12), «Verificación semanal de saldos», and «Documentos en espera» (sales by FEL state, cash closes, open bank statements, DTE alerts, and approvals per subject).
+1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you; no line for a supplier invoice waiting for its differences or an order's revision, §1.3); **Resultado del año** (on the load date: Ventas netas Q521,038.22, Resultado Q58,594.55, Margen bruto 42.65 %, Margen neto 11.25 %, both tagged as healthy); the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Liquidez** (Liquidez corriente and Prueba ácida with levels); **Saldos** (Caja y bancos, Cuentas por cobrar, Cuentas por pagar, Inventario valorizado, each with its own permission). Change **Fecha** to show an earlier cut.
+2. **Dashboards → Junta directiva**: «Comparación de años», the monthly chart, **«Ingresos por región»** (table and ranked bars) and «Indicadores al {fecha}». **Imprimir** for the board's print layout.
+3. **Auditoría y Control → Centro de control**: «Períodos 2026» (every month *Abierto*; December says "3 documentos impiden el cierre": the cash close waiting for review, `CAJ-2026-000002` (§12.2), and the two supplier invoices that wait on their order, `CMP-2026-000014` and `CMP-2026-000015` (§8.1b)), «Verificación semanal de saldos», and «Documentos en espera» (sales by FEL state, cash closes, open bank statements, DTE alerts, and approvals per subject, among them «Facturas de proveedor por autorizar» and «Revisiones de órdenes de compra por aprobar»).
 4. **Show a person's view:** sign in as `compras@`: only the **Cuentas por pagar** tile and low stock; as `cajero@`: only **Cuentas por cobrar**; as `tesoreria@`: the same as `contador@` minus Inventario valorizado.
 
 **Tiles per profile**
@@ -687,7 +782,7 @@ Figures to point at (on the load date): Caja Q5,042.50; Banco Industrial Q97,451
 | `LOG_GER` | Cuentas por pagar and Inventario valorizado |
 | `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CAJERO` | Cuentas por cobrar only |
 
-**Expect:** the figures move as you do the acts: after §8.4 the payables fall, after §12.2 the cash review line disappears, after §14 the open statements count is zero.
+**Expect:** the figures move as you do the acts: after §8.1 and §8.1b the payables rise (Q12,000.00 for OC 2, Q1,260.00 for `CMP-2026-000014`, Q640.00 for `CMP-2026-000015`), after §8.4 they fall; after §12.2 the cash review line disappears and December's holds drop by one, and so on for each invoice of §8.1b that posts or is discarded (a waiting DTE of §15 adds one); after §14 the open statements count is zero.
 
 ---
 
@@ -711,13 +806,38 @@ Open **http://localhost:18025** (Mailpit): the email "Invitación a Empresa Demo
 Other actions on a row: **Editar** (name and profile), **Reenviar invitación**, **Desactivar** (the person is signed out of this company at once). You cannot change your own profile or deactivate yourself, and the company must keep at least one active user manager.
 
 ### 19.2 Profiles
-Tab **Perfiles y permisos**: one card per profile (twelve: ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR, VENTAS_AUX, VENTAS_REV, COM_GER, CAJERO), the number of users and the permissions grouped by resource (e.g. "Partidas: Ver, Contabilizar, Anular"). Read-only by decision.
+Tab **Perfiles y permisos**: one card per profile (twelve: ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR, VENTAS_AUX, VENTAS_REV, COM_GER, CAJERO), the number of users and the permissions grouped by resource (e.g. "Partidas: Ver, Contabilizar, Anular"). Read-only by decision. The page's other tabs, **Planes de autorización** and **Segregación de funciones**, are in §19b.
 
 ### 19.3 Audit log
-As `admin@` or `auditor@`: **Side menu → Auditoría y Control → Bitácora de auditoría**. Filter **Severidad** (*Alerta y crítico*), **Desde / Hasta**, **Usuario**, **Evento**. Click a row → **Evento de la bitácora** with **Qué cambió** (Campo / Antes / Después), network address, browser and trace id. *Período cerrado* and *Período reabierto* are **Crítico**. **Ver historial del registro** follows one record over time. Reading the log is not itself logged.
+As `admin@` or `auditor@`: **Side menu → Auditoría y Control → Bitácora de auditoría**. Filter **Severidad** (*Alerta y crítico*), **Desde / Hasta**, **Usuario**, **Evento**. Click a row → **Evento de la bitácora** with **Qué cambió** (Campo / Antes / Después), network address, browser and trace id. *Período cerrado* and *Período reabierto* are **Crítico**. **Ver historial del registro** follows one record over time. Reading the log is not itself logged; exporting it is (§19b).
 
 ### 19.4 Forgotten password
 Sign-in page → **¿Olvidó su contraseña?** → email → **Enviar enlace**. The answer is always "Si el correo está registrado, le enviamos un enlace" (it does not reveal whether the email exists); the link arrives in Mailpit.
+
+---
+
+## 19b. Company, the audit log's export and the approval plans (slice 23a; written from the code)
+
+**Say:** "The company's legal identity is kept once, by the administrator, and every printed book carries it. The auditor can take the audit log out of the system for an outside review, and can read, without asking anyone, which approvals each document needs and what the system forbids each person."
+
+### 19b.1 The company profile (administrator only)
+1. As `admin@`: **Side menu → Configuración → Empresa** (the entry is only there for `admin@`). «Datos de la empresa»: **Razón social** (*Empresa Demo, S.A.*), **Nombre comercial**, **NIT** (`10000011`, made up), **Dirección fiscal**, **Correo para DTE** → **Guardar** ("Datos de la empresa guardados").
+2. «Establecimientos FEL» («El código de cada establecimiento es el que SAT le asignó. Cada sucursal emite con uno de ellos.»): establishments 1 and 2, each with its **Sucursales** (0101 and 0201). **Nuevo establecimiento** (**Código** 1 to 999, fixed once created, **Nombre**, **Dirección**, **Departamento**); **Editar**; **Inactivar** / **Reactivar**.
+3. **Finanzas y Contabilidad → Dimensiones y centros de costo** → tab *Regiones y sucursales* → a branch: its **Establecimiento FEL** («El establecimiento con que la sucursal emite sus documentos FEL. Solo los activos.»), or *Sin establecimiento*.
+4. Print any book (§17, **Imprimir**): the header carries the legal name and the NIT. The CSVs are unchanged.
+
+### 19b.2 Export the audit log (administrator only)
+As `admin@`: **Auditoría y Control → Bitácora de auditoría** → set **Desde** and **Hasta** (without both: "Elija Desde y Hasta para exportar."; at most 366 days) and any other filter → **Exportar CSV**. The file holds the events the filters match, with what each one changed. The export is itself an event ("Bitácora exportada"). `auditor@` reads the log but has no **Exportar CSV**.
+
+### 19b.3 The approval plans (read only)
+As `auditor@` (or `admin@`): **Configuración → Planes de autorización** (the page «Usuarios y perfiles»; `auditor@` sees only its two tabs).
+- Tab **Planes de autorización** («Los pasos que el sistema exige antes de que un registro surta efecto, y quién puede dar cada uno.»): seven plans, *Proveedor: alta y cambios sensibles*, *Cliente: alta y cambios sensibles*, *Traslado entre sucursales*, *Orden de compra (total con IVA)*, *Revisión de una orden de compra aprobada (nuevo total con IVA)*, *Pago a proveedor* and *Factura de proveedor con diferencias contra su orden*, each with its amount tiers, who submits («Lo envía quien puede:») and who validates and approves («Valida:», «Aprueba:»). The purchase order's plan shows R3 (§7): up to Q5,000.00 one step, up to Q25,000.00 one step, above Q25,000.00 two.
+- Tab **Segregación de funciones** («Lo que el sistema impide a cada persona en una aprobación, aunque tenga el permiso.»): per plan, "Quien lo envió no lo valida.", "Quien lo validó no lo aprueba.", …; and «En todo documento»: "Quien registró, emitió o preparó un documento, o contabilizó una partida manual, no lo anula." and "El administrador está sujeto a estas reglas como cualquier usuario."
+
+Say: "These screens describe the rules the server enforces; editing them is not offered."
+
+### 19b.4 The Asociación Solidarista
+A third demo company, **Asociación Solidarista Demo**, with its own people: `admin3@`, `contador3@` and `auditor3@` (same password, §1.2). It has the V41 chart, its system accounts, the 2026 periods and its company profile, and nothing else (no dimensions, products, partners or bank accounts): it can post manual entries and read the books, not buy or sell. Sign in as `contador3@` to show that a company's books are its own; nothing of Empresa Demo is visible. Creating a company from the application is not built (§20).
 
 ---
 
@@ -726,12 +846,14 @@ Sign-in page → **¿Olvidó su contraseña?** → email → **Enviar enlace**. 
 Built and demonstrable: everything above. **Not built yet**, so do not show or imply it:
 
 - **ISR/IVA withholding** on supplier invoices (a supplier that requires it is refused), **credit notes** (sales or purchases), **receiving goods**, quote attachments.
-- **Payroll**, **fixed assets**, SAT/Banguat integrations other than the received-DTE file import, billing of hours.
+- **Payroll**, SAT/Banguat integrations other than the received-DTE file import, billing of hours.
+- **Fixed assets, the rest of them** (§16c is built): no **monthly depreciation** or its entry, no asset recorded from a supplier invoice, no **transfers**, **write-offs** or **sale** of an asset.
+- **Prices:** price lists other than the public (branch) and associate ones; a store supervisor profile (the co-signature is `comercial@`'s and `finanzas@`'s for now).
 - **Foreign-currency bank accounts**, **cheque printing** and the cheque register (customer cheques returned are built).
 - **Stock adjustments, physical counts, opening stock from the screen.**
 - The catalogue's **accounts are provisional**: which accounts and business line each class takes is the accountant's pending question (a-42); the demo uses the prototype's values.
 - **A real FEL certifier**: every sale uses the simulator; a rejection or a pending sale cannot be shown.
-- **Editing profiles**, a company switch inside the app, **ISR calculation** in the income statement (it is marked *Preliminar*).
+- **Editing profiles** or **the approval plans** (both read only), **creating a company** (the third demo company is seeded), a company switch inside the app, **ISR calculation** in the income statement (it is marked *Preliminar*).
 - A sale's **approval** by amount: the permissions exist, but a sale needs no approval (decision of 2026-11-24); a credit sale above the limit is refused, not escalated.
 
 ---
@@ -744,17 +866,19 @@ The side menu has fourteen groups (the prototype V136's); a group opens on click
 |---|---|---|
 | The dashboard | Inicio | everyone |
 | Post an entry | Finanzas y Contabilidad → Partida de diario | `contador@`, `admin@` |
-| See / void entries | Finanzas y Contabilidad → Partidas | read: `contador@`, `finanzas@`, `auditor@`; void: `finanzas@`, `admin@` |
+| See / void entries (also with a later reversal date) | Finanzas y Contabilidad → Partidas | read: `contador@`, `finanzas@`, `auditor@`; void: `finanzas@`, `admin@` |
 | Chart, system accounts | Finanzas y Contabilidad → Plan de cuentas (button *Cuentas del sistema*) | read: most; edit: `admin@` |
 | Close / reopen months | Finanzas y Contabilidad → Períodos contables | `finanzas@`, `admin@` |
-| Statements, books and reports | Reportería (nine entries) and Finanzas y Contabilidad | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
+| Statements, books and reports | Reportería (nine entries) and Finanzas y Contabilidad (*Balance de comprobación* opens «Balanza de comprobación», *Mayor general* «Libro mayor») | `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@` |
+| Board, control centre | Dashboards → Junta directiva · Auditoría y Control → Centro de control | the same |
 | Suppliers | Cuentas por pagar → Maestro de proveedores / Aprobación de proveedores | request `compras@`; validate `revisor@`; approve `logistica@` |
 | Customers | Ventas y Facturación → Clientes / Aprobación de clientes | request `ventas@`; validate `revisorventas@`; approve `comercial@` |
-| Purchase orders | Compras → Operaciones de compra | prepare `compras@`; review `revisor@`; authorise `logistica@` / `admin@` |
-| Supplier invoices | Compras → Facturas de proveedor | record `contador@`; void `finanzas@` |
+| Purchase orders | Compras → Operaciones de compra | prepare `compras@`; up to Q5,000 `revisor@` (one step); up to Q25,000 `logistica@` (one step); above, `revisor@` then `admin@`; cancel `revisor@`, `logistica@`; revision: propose `compras@`, approve as an order of its total |
+| Supplier invoices | Compras → Facturas de proveedor | record and compare again `contador@`; authorise or reject differences `logistica@`; void `finanzas@` |
 | Payables aging | Cuentas por pagar → Saldos y vencimientos | `contador@`, `finanzas@`, `tesoreria@`, `auditor@` |
 | Supplier payments | Cuentas por pagar → Pagos a proveedores | prepare `tesoreria@`; approve and void `finanzas@` |
-| Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; void `finanzas@` |
+| Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; co-sign a price or a discount `comercial@`, `finanzas@`; void `finanzas@` |
+| Price changes at sale | Ventas y Facturación → Cambios de precio | `finanzas@`, `comercial@`, `auditor@`, `admin@` |
 | Quotes | Ventas y Facturación → Cotizaciones | create, change, cancel and convert `ventas@`, `contador@`; read the sales profiles |
 | Receivables aging | Ventas y Facturación → Cuentas por cobrar | sales profiles, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
 | Statements of account | **Estado de cuenta** on an aging row or the partner's page | customers `sale.read` + `receipt.read`; suppliers `supplier_invoice.read` + `payment.read` (e.g. `finanzas@`) |
@@ -767,9 +891,13 @@ The side menu has fourteen groups (the prototype V136's); a group opens on click
 | Products, stock, book | Inventarios de mercadería → Artículos / Existencias / Libro de Inventarios | products and photos `logistica@` |
 | Item catalogue (classes, families) | Inventarios de mercadería → Clases y familias | create and edit nodes `logistica@`, `admin@`; the accounts of a class `admin@` only |
 | Transfers | Inventarios de mercadería → Traslados de mercadería | request `compras@`; authorise `logistica@` |
+| Prices | Fijación de precios → Listas de precios / Márgenes de venta / Historial de cambios (one page, three tabs; button *Configuración de precios*) | read: whoever reads products (margins: cost access); set prices and the associate rate `finanzas@`, `admin@` |
+| Fixed assets | Activos Fijos → Maestro de activos fijos / Existencias por ubicación / Libro de activos fijos (button *Carga inicial*) | read `contador@`, `finanzas@`, `logistica@`, `auditor@`; load, edit, void `contador@`, `admin@`; the book's ledger side needs reports |
 | Dimensions, numbering | Finanzas y Contabilidad → Dimensiones… · Configuración → Series de numeración | edit `admin@` |
 | Users and profiles | Configuración → Usuarios y perfiles | `admin@` |
-| Audit log | Auditoría y Control → Bitácora de auditoría | `admin@`, `auditor@` |
+| Approval plans, segregation of duties | Configuración → Planes de autorización | read `admin@`, `auditor@` |
+| Company profile, FEL establishments | Configuración → Empresa | `admin@` |
+| Audit log | Auditoría y Control → Bitácora de auditoría | read `admin@`, `auditor@`; **Exportar CSV** `admin@` |
 
 ## 22. If something goes wrong
 
@@ -781,6 +909,9 @@ The side menu has fourteen groups (the prototype V136's); a group opens on click
 | "Sin acceso" on a screen | The profile of that user lacks the permission: sign in as the person in §21 |
 | An action button is disabled with a note | Segregation of duties: someone else must do this step |
 | A period error on posting | The month is closed or the year is not opened (§5.4) |
+| December will not close | Documents hold it: the cash close of `CAJ-2026-000002` and the supplier invoices waiting on their order (§5.4, §8.1b); **Centro de control** lists them (§18) |
+| A new product shows "Sin precio" | Products created by `logistica@` start without prices (Q0.00): set them as `finanzas@` in **Fijación de precios** (§16b) |
+| **Fijar precio**, **Exportar CSV**, **Empresa** or **Carga inicial** is missing | The profile lacks the permission: prices `finanzas@`/`admin@`; the export and the company `admin@`; the opening load `contador@`/`admin@` (§21) |
 | The invoice is refused for the credit limit | The seeded suppliers have a Q25,000.00 limit; use `OC-2026-000002` or raise the limit on the supplier page (which sends it back to approval) |
 | "Ya hay una factura registrada con esa autorización del DTE." | The authorisation (UUID) was already used. Type a new one (§8.1) |
 | A cash sale says a session is required | The cashier has no open session at that branch (§12.1) |

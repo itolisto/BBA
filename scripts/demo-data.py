@@ -16,7 +16,11 @@ the result):
     buckets; the purchase orders at every approval level; one stock transfer.
   * The last days: credit sales and their receipts, two quotes (a prospect's left open, and the hotel's converted into
     one of those sales at its quoted prices, so no figure changes), two counter sessions (one closed, one waiting for
-    review), a card settlement's gross, the bank statement of the previous month reconciled and closed.
+    review, with an associate's sale at the associate price), a card settlement's gross, the bank statement of the
+    previous month reconciled and closed.
+  * Slices 12c to 19a: the three seeded opening fixed assets in the opening entry (so the asset book ties to the ledger),
+    an adjustment entry naming a supplier, an entry voided with a later reversal date, a branch price changed, a supplier
+    invoice waiting for the authorisation of its difference, and an order's revision waiting for its review.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
     recorded, and a sample product photo (PNG), for the presenter to import or upload live. No product has a photo
     after the load: the photo is a live act (manual, section 16).
@@ -187,13 +191,15 @@ def main():
     hotel = customers["Corporación Hotelera del Lago, S.A."]["id"]
     fundacion = customers["Fundación Educativa Maya"]["id"]
     consumer = next(c for c in customers.values() if c["nit"] == "CF")["id"]
+    quetzal = customers["Distribuidora El Quetzal, S.A."]["id"]  # an associate (seed 110, BR-SAL-024)
     bi, bac = bank["BI Monetaria principal"], bank["BAC Monetaria quetzales"]
     made = {}  # what the summary prints
 
     # ---- 1. Opening of the books, by hand (the accountant) -----------------------------------------------------------
-    def entry(date, concept, reference, lines, entry_class="DI"):
+    def entry(date, concept, reference, lines, entry_class="DI", partner=None):
         """lines: (account code, debit, credit, extra) with amounts in cents; extra holds branch/cost centre/business line codes.
-        entry_class: DI, AJ or AP (slice 12e, BR-NUM-001); no line names a partner-control account (BR-COA-008), so no partner."""
+        entry_class: DI, AJ or AP (slice 12e, BR-NUM-001). partner: (kind, id), required when a line is on a partner-control
+        account (BR-COA-008, BR-JRN-017; seed 130 gives the kinds), else None."""
         body_lines = []
         for code, debit, credit, extra in lines:
             line = {"accountId": accounts[code], "debit": debit, "credit": credit}
@@ -204,17 +210,29 @@ def main():
             if extra.get("bl"):
                 line["businessLineId"] = lines_of_business[extra["bl"]]
             body_lines.append(line)
-        return contador.post("/journal-entries", {"date": date, "type": entry_class, "concept": concept, "reference": reference,
-                                                  "lines": body_lines})
+        body = {"date": date, "type": entry_class, "concept": concept, "reference": reference, "lines": body_lines}
+        if partner:
+            body["partner"] = {"kind": partner[0], "id": partner[1]}
+        return contador.post("/journal-entries", body)
 
     # The seeded stock posted nothing to the ledger (APERTURA moves stock only), so the books open with its value.
     # Seed 090: sum of quantity x cost over the seven goods of the first company.
     opening_stock = money(4066.40)
     opening_bank, opening_cash = money(80000), money(5000)
+    # Seed 130's three opening fixed assets (slice 19a), cost and accumulated depreciation through December 2025, by class
+    # account, so the asset book ties to the ledger (UC-AST-010): VEH, COMP and MOB.
+    fixed_assets = [("121010108", 28500000, "121010192", 15675000), ("121010103", 4200000, "121010187", 2099790),
+                    ("121010102", 1850000, "121010186", 369996)]
+    asset_cost = sum(cost for _, cost, _, _ in fixed_assets)
+    asset_accumulated = sum(acc for _, _, _, acc in fixed_assets)
+    asset_lines = [line for asset, cost, accumulated_account, acc in fixed_assets
+                   for line in ((asset, cost, 0, {}), (accumulated_account, 0, acc, {}))]
     entry("2026-01-02", "Saldos iniciales del ejercicio 2026", "APERTURA-2026", [
-        ("111020101", opening_bank, 0, {}), ("111010101", opening_cash, 0, {}), ("113010201", opening_stock, 0, {}),
-        ("311010101", 0, opening_bank + opening_cash + opening_stock, {})], entry_class="AP")
-    print("opening entry: bank %s, cash %s, stock %s" % (q(opening_bank), q(opening_cash), q(opening_stock)))
+        ("111020101", opening_bank, 0, {}), ("111010101", opening_cash, 0, {}), ("113010201", opening_stock, 0, {})]
+        + asset_lines
+        + [("311010101", 0, opening_bank + opening_cash + opening_stock + asset_cost - asset_accumulated, {})], entry_class="AP")
+    print("opening entry: bank %s, cash %s, stock %s, fixed assets %s less %s" % (q(opening_bank), q(opening_cash), q(opening_stock),
+                                                                                 q(asset_cost), q(asset_accumulated)))
 
     # ---- 2. Monthly summary entries, January to the month before today ---------------------------------------------
     season = [0.85, 0.88, 0.95, 0.92, 1.00, 1.02, 1.05, 1.04, 1.08, 1.12, 1.20, 1.25]
@@ -252,7 +270,25 @@ def main():
         history.append((month, total))
     print("monthly summaries: %d months, %d entries" % (len(history), 4 * len(history)))
 
+    # Slice 12e: an adjustment (AJ) on a supplier's account names the supplier (BR-JRN-017), and an entry posted twice is voided
+    # by another person with its reversal dated today, in a later open month (ADR-0021; the one who posted cannot void it).
+    adjustment = entry(pm(27), "Flete de noviembre pendiente de factura de La Económica", "AJ-FLETE-%02d" % prev_month,
+                       [("612010121", money(350), 0, {"cc": "01"}), ("211010102", 0, money(350), {})],
+                       entry_class="AJ", partner=("SUPPLIER", sup_economica))
+    twice = entry(pm(26), "Pago de energía eléctrica (registrado dos veces)", "ENERGIA-%02d" % prev_month,
+                  [("612010121", money(480), 0, {"cc": "01"}), ("111020101", 0, money(480), {})])
+    finanzas.act("/journal-entries/%s/void" % twice["id"],
+                 {"reason": "Registrada dos veces: el pago ya está en el resumen de gastos del mes", "reversalDate": TODAY.isoformat()})
+    made["adjustments"] = (adjustment["number"], "AJ La Económica Q350.00", twice["number"], "anulada con reversión de " + TODAY.isoformat())
+    print("adjustments: %s (AJ, partner La Económica), %s voided with its reversal dated today" % (adjustment["number"], twice["number"]))
+
     # ---- 3. The last days: credit sales (stock leaves before any purchase brings it in) ----------------------------
+    # Slice 12d: the finance manager sets a branch price (UC-INV-024; its history row comes with it). AB-009 is not sold below.
+    finanzas.call("PUT", "/products/%s/branch-prices/%s" % (products["AB-009"], branches["0101"]),
+                  {"unitPrice": 3250, "reason": "Precio de temporada en la sucursal Zona 12", "confirmBelowCost": False}, etag="0")
+    made["price_change"] = ("AB-009", "0101", 3250)
+    print("branch price: AB-009 at 0101 %s" % q(3250))
+
     def sale(session, customer, date, lines, condition="CREDITO", received=None, branch="0101", quote=None):
         body = {"customerId": customer, "saleDate": date, "branchId": branches[branch], "costCenterId": cost_centres["02"],
                 "businessLineId": lines_of_business["05"], "condition": condition,
@@ -297,10 +333,13 @@ def main():
     print("quotes: %s" % ", ".join("%s %s %s" % (n, q(t), state) for n, t, state in made["quotes"]))
 
     # ---- 4. Two counter sessions (the cashier) ----------------------------------------------------------------------
-    def counter_session(branch, float_cents, cash_sales, card_sales):
+    def counter_session(branch, float_cents, cash_sales, card_sales, associate_sales=()):
         session = cajero.post("/cash-sessions", {"branchId": branches[branch], "openingFloat": float_cents})
         for lines in cash_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
+        for customer, lines in associate_sales:
+            # At the till an associate's sale takes the associate discount by itself (slice 12d, BR-SAL-024).
+            made["associate_sale"] = sale(cajero, customer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for lines in card_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD"}, branch)
         return session
@@ -320,7 +359,11 @@ def main():
     card_gross = closed["cardSales"]
     made["session1"] = (closed["number"], closed["status"], deposit, card_gross)
 
-    second = counter_session("0201", money(300), [[("AB-001", 5)], [("AB-002", 8)]], [])
+    second = counter_session("0201", money(300), [[("AB-001", 5)], [("AB-002", 8)]], [], [(quetzal, [("AB-001", 3)])])
+    associate = cajero.get("/sales/" + made["associate_sale"]["id"])
+    made["associate_sale"] = (associate["number"], associate["discountKind"], associate["discount"], associate["total"])
+    print("associate sale: %s %s discount %s, total %s" % (made["associate_sale"][0], made["associate_sale"][1],
+                                                           q(made["associate_sale"][2]), q(made["associate_sale"][3])))
     state = cajero.get("/cash-sessions/" + second["id"])
     expected = state["expectedCash"]
     cajero.act("/cash-sessions/%s/close" % second["id"], {"countedCash": expected - money(350), "expectedCash": expected,
@@ -469,6 +512,24 @@ def main():
     made["waiting_invoice"] = (inv_waiting["number"], inv_waiting["status"], o7["number"])
     print("waiting invoice: %s %s on %s" % made["waiting_invoice"])
 
+    # Slice 12c: an order whose invoice billed Q6.40 instead of Q6.00; the logistics manager rejects the difference, and the buyer
+    # proposes the order's revision to the new price (UC-PUR-011), left waiting for the reviewer (live). Once it is approved the
+    # accountant compares the invoice again (UC-PAY-015).
+    o8 = order([("AB-004", 100, 6.00)], notes="Frijol, el proveedor anunció alza")
+    compras.act("/purchase-orders/%s/submit" % o8["id"])
+    revisor.act("/purchase-orders/%s/review" % o8["id"])
+    inv_rejected = invoice(sup_economica, TODAY.isoformat(), [{"kind": "INVENTARIO", "productId": products["AB-004"],
+                                                              "orderLineNo": 1, "quantity": 100000, "unitPrice": money(6.40)}],
+                           authorization=str(uuid.uuid4()), order=o8["id"], notes="Factura con el precio nuevo del proveedor")
+    logistica.act("/supplier-invoices/%s/reject-difference" % inv_rejected["id"],
+                  {"reason": "El precio no es el de la orden; compras propondrá la revisión"})
+    revised = compras.act("/purchase-orders/%s/revisions" % o8["id"], {
+        "invoiceId": inv_rejected["id"], "reason": "El proveedor subió el precio del frijol; se acepta Q6.40 por unidad.",
+        "lines": [{"lineNo": 1, "quantity": 100000, "unitPrice": money(6.40)}]})
+    made["orders"].append(o8["number"])
+    made["revision"] = (o8["number"], revised.get("pendingRevision"), inv_rejected["number"], "DIFERENCIA_RECHAZADA")
+    print("order revision: %s revision %s pending, its invoice %s rejected" % made["revision"][:3])
+
     t = compras.post("/stock-transfers", {"originBranchId": branches["0101"], "destinationBranchId": branches["0301"],
                                          "productId": products["AB-003"], "quantity": 30000})
     logistica.act("/stock-transfers/%s/approve" % t["id"], version=t["version"])  # no read-by-id for transfers
@@ -568,7 +629,8 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "session2", "receipts", "unpaid", "pending_payment", "orders", "story_invoices", "statement"):
+    for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
+                "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement"):
         print(key, "=", made.get(key))
     # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
     nodes = items(admin.get("/item-classes?size=200"))
@@ -580,9 +642,20 @@ def summary(admin, made, today):
         history = items(admin.get("/products/%s/purchases?size=50" % p["id"]))
         print("  %-8s class %-8s purchases %d" % (p["code"], (p.get("itemClass") or {}).get("path", "-"), len(history)))
     receivables = admin.get("/receivables")
-    print("receivables:", json.dumps(receivables)[:600])
+    print("receivables totals:", json.dumps(receivables["totals"]))
+    for row in receivables["items"]:
+        print("  %-45s %s" % (row["customer"]["legalName"], q(row["total"])))
     payables = admin.get("/payables")
-    print("payables:", json.dumps(payables)[:600])
+    print("payables totals:", json.dumps(payables["totals"]))
+    for row in payables["items"]:
+        print("  %-45s %s current %s, 1-30 %s, 31-60 %s, 61-90 %s, over 90 %s" % (
+            row["supplier"]["legalName"], q(row["total"]), q(row["current"]), q(row["due1To30"]), q(row["due31To60"]),
+            q(row["due61To90"]), q(row["dueOver90"])))
+    # Slice 19a: the asset book at today, its ledger side and difference per class (UC-AST-010).
+    book = admin.get("/fixed-assets/book?date=%s" % today.isoformat())
+    print("asset book:", json.dumps(book)[:900])
+    changes = items(admin.get("/price-changes?size=50"))
+    print("price changes: %d" % len(changes))
     print("statement file lines:", made["statement_file"][1], "closing", q(made["statement_file"][2]))
 
 
