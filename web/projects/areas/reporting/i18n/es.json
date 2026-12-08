@@ -452,6 +452,7 @@
         "CUSTOMER": "Clientes en aprobación",
         "PURCHASE_ORDER": "Órdenes de compra en aprobación",
         "PAYMENT": "Pagos por aprobar",
+        "PURCHASE_ORDER_REVISION": "Revisiones de órdenes de compra por aprobar",
         "SUPPLIER_INVOICE": "Facturas de proveedor por autorizar",
         "STOCK_TRANSFER": "Traslados por autorizar"
       },

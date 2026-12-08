@@ -400,6 +400,18 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
         assertEquals("Se registrará de nuevo", discarded.read<String>("$.discardReason"))
         assertEquals(c.idOf(c.accountant).toString(), discarded.read<String>("$.discardedBy.id"))
         assertEquals("CMP-${c.today().year}-000001", discarded.read<String>("$.number"), "it keeps its number")
+        // Its round ends with it, withdrawn by the discarder (W5 of stage 3; ADR-0017, amendment 5).
+        assertEquals("WITHDRAWN", c.round(id)["status"])
+        assertEquals("WITHDRAWN", discarded.read<String>("$.rounds[0].status"))
+        assertEquals(
+            listOf("SUBMIT", "WITHDRAW"),
+            c
+                .query(
+                    "SELECT s.kind FROM approval_step s JOIN approval_round r ON r.id = s.round_id WHERE r.subject_id = ?::uuid " +
+                        "ORDER BY s.occurred_at, s.id",
+                    id,
+                ).map { it["kind"] },
+        )
         // It holds nothing now, and its DTE is recorded again at the order's price.
         assertEquals(
             0,
@@ -432,6 +444,7 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
         discard(id, c.accountant, version = 2).andExpect(status().isOk).also {
             assertEquals("DESCARTADA", it.read<String>("$.status"))
         }
+        assertEquals("REJECTED", c.round(id)["status"], "a rejected invoice's round is already closed")
         assertEquals("APROBADA", c.orderStatus(order))
         // The order with no waiting invoice left can be cancelled again.
         c.po.cancel(order).andExpect(status().isOk)
@@ -571,6 +584,23 @@ class SupplierInvoiceWaitingApiTest : AbstractApiTest() {
         refused(
             "but for its authorised excess",
             "UPDATE supplier_invoice_line SET authorized_excess = 1 WHERE invoice_id = '$posted'",
+        )
+        // W4: an excess written while the invoice still waits never commits; W5: a waiting invoice is not discarded with its
+        // round still open.
+        refused(
+            "only by the authorisation that posts",
+            "UPDATE supplier_invoice_line SET authorized_excess = 1000 WHERE invoice_id = '$quantity'",
+        )
+        refused(
+            "with its round withdrawn",
+            "UPDATE supplier_invoice SET status = 'DESCARTADA', discard_reason = 'x', discarded_at = now(), discarded_by = updated_by, " +
+                "version = version + 1 WHERE id = '$price'",
+        )
+        // Stage 4's W1: nor is its round withdrawn by a step alone, the invoice left waiting with no open round.
+        refused(
+            "withdrawn only by its discard",
+            "INSERT INTO approval_step (id, tenant_id, round_id, kind, actor_id, occurred_at) SELECT '${UUID.randomUUID()}', " +
+                "tenant_id, current_round_id, 'WITHDRAW', created_by, now() FROM supplier_invoice WHERE id = '$price'",
         )
         // The posting's proof: without an approved round, a price or a quantity that differs refuses it.
         refused("price per unit differs", "SELECT supplier_invoice_posting_agrees('$tenant', '$price')")

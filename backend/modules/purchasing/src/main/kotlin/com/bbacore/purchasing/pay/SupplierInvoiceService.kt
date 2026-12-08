@@ -228,6 +228,8 @@ internal class SupplierInvoiceService(
         filter.statuses.distinct().takeIf { it.isNotEmpty() && it.size < InvoiceStatus.entries.size }?.let { statuses ->
             conditions += "status IN (:statuses)"
             params["statuses"] = statuses.map { it.name }
+            // The chip "Por autorizar": a literal predicate, so a generic plan may read `supplier_invoice_waiting_idx` (W2).
+            if (statuses.all { it in WAITING_STATUSES }) conditions += WAITING_CONDITION
         }
         filter.from?.let {
             conditions += "invoice_date >= :from"
@@ -971,6 +973,52 @@ internal class SupplierInvoiceService(
         val stored = lines(id)
         val compared = order?.let { compare(it.id, stored.map { line -> facts(line) }, except = id) }
         sameDifferences(row, compared) // E6
+        val result = postWaiting(row, order, supplier, stored, compared, session, approve = true)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_invoice.authorize",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to InvoiceStatus.CONTABILIZADA.name,
+                        "entry" to result.entryNumber,
+                        "stockDate" to result.stockDate.toString(),
+                        "order" to order?.number,
+                        "orderStatus" to result.orderStatus?.name,
+                        "differences" to (compared?.differences?.size ?: 1),
+                    ),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
+    /** What posting a waiting invoice gave: its entry's number, its stock date and its order's new status. */
+    private class PostedWaiting(
+        val entryNumber: String,
+        val stockDate: LocalDate,
+        val orderStatus: OrderStatus?,
+    )
+
+    /**
+     * UC-PAY-012 steps 4-9 and UC-PAY-014 A1: posts the locked waiting invoice [row], with every check of UC-PAY-003 that can have
+     * changed run again under the locks taken (the invoice, its [order], the [supplier]). [approve]: the caller authorises, so the
+     * round is approved and each line's excess written; a comparison that found no difference posts with its round left rejected
+     * (BR-PAY-023).
+     */
+    private fun postWaiting(
+        row: Row,
+        order: OrderRow?,
+        supplier: SupplierTerms,
+        stored: List<StoredLine>,
+        compared: Compared?,
+        session: CurrentSession,
+        approve: Boolean,
+    ): PostedWaiting {
+        val id = row.id
         // E5: the dimension values shared, as at recording (UC-PAY-003 step 5); one deactivated since refuses.
         val wanted = row.dimensions.mapNotNull { (kind, value) -> value?.let { kind to it } }
         val values = dimensions.findAll(wanted.associate { (kind, value) -> kind to listOf(value) }, forShare = true)
@@ -1005,9 +1053,10 @@ internal class SupplierInvoiceService(
                 )
             }
         }
-        approvals.approve(checkNotNull(row.roundId), session.userId) // E4: the engine's bar
-        // BR-PAY-022: each line's excess over its order line's pending, written once while the invoice still waits.
-        compared?.pending?.let { pending ->
+        if (approve) approvals.approve(checkNotNull(row.roundId), session.userId) // E4: the engine's bar
+        // BR-PAY-022: each line's excess over its order line's pending, written once while the invoice still waits; a comparison
+        // that posts has none to write (UC-PAY-014).
+        compared?.pending?.takeIf { approve }?.let { pending ->
             stored.forEach { line ->
                 val excess = (line.quantity - (pending[checkNotNull(line.orderLineNo)] ?: 0)).coerceAtLeast(0)
                 if (excess > 0) {
@@ -1053,26 +1102,7 @@ internal class SupplierInvoiceService(
         posted(row, entry.id, stockDate, now, session)
         val orderStatus = order?.let { setOrderStatus(it, checkNotNull(compared).statusIfPosted, session) }
         stockIn(id, row.number, header.branchId, stockDate, postLines, session)
-        audit.write(
-            AuditEvent(
-                actor = AuditActor.User(session.userId),
-                action = "supplier_invoice.authorize",
-                entityType = ENTITY,
-                entityId = id,
-                before = mapOf("number" to row.number, "status" to row.status.name),
-                after =
-                    mapOf(
-                        "number" to row.number,
-                        "status" to InvoiceStatus.CONTABILIZADA.name,
-                        "entry" to entry.number,
-                        "stockDate" to stockDate.toString(),
-                        "order" to order?.number,
-                        "orderStatus" to orderStatus?.name,
-                        "differences" to (compared?.differences?.size ?: 1),
-                    ),
-            ),
-        )
-        return get(id, session.permissions)
+        return PostedWaiting(entry.number, stockDate, orderStatus)
     }
 
     /** UC-PAY-013: rejects a waiting invoice's differences with [reason]; it waits for its order's revision (BR-PAY-022, the revision of stage 4). */
@@ -1106,7 +1136,7 @@ internal class SupplierInvoiceService(
 
     /**
      * UC-PAY-015: discards a waiting invoice with [reason] (BR-PAY-023): it keeps its number, frees its DTE and posts nothing. Its
-     * open round, if any, stays open with no subject waiting on it: `WaitingSupplierInvoices` reads the invoices' own status.
+     * open round is withdrawn by the discarder (the invoice's guard checks it); a rejected invoice's round is already closed.
      */
     @Transactional
     fun discard(
@@ -1118,6 +1148,8 @@ internal class SupplierInvoiceService(
         requirePost(session)
         val row = waiting(id, expectedVersion, setOf(InvoiceStatus.PENDIENTE_AUTORIZACION, InvoiceStatus.DIFERENCIA_RECHAZADA))
         row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
+        // BR-PAY-023: a waiting invoice's open round ends with it (ADR-0017, amendment 5: withdrawn); a rejected one's is closed.
+        if (row.status == InvoiceStatus.PENDIENTE_AUTORIZACION) approvals.withdraw(checkNotNull(row.roundId), session.userId)
         val now = clock.instant().toSqlTimestamp()
         transition(
             row,
@@ -1765,6 +1797,10 @@ internal class SupplierInvoiceService(
          * UC-PAY-001's `open`: a recorded invoice whose posted payments, summed through `supplier_payment_line_invoice_idx`, are below
          * its total.
          */
+        private val WAITING_STATUSES = setOf(InvoiceStatus.PENDIENTE_AUTORIZACION, InvoiceStatus.DIFERENCIA_RECHAZADA)
+
+        /** `supplier_invoice_waiting_idx`'s own predicate, written literally (a bound list never matches a partial index). */
+        private const val WAITING_CONDITION = "status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')"
         private const val OPEN_CONDITION =
             "(status = 'CONTABILIZADA' AND total > (SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
                 "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +

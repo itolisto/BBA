@@ -45,7 +45,7 @@ internal data class InvoiceDifference(
 
 @Schema(description = "A step of an invoice's round")
 internal data class InvoiceStepView(
-    @field:Schema(allowableValues = ["SUBMIT", "APPROVE", "REJECT"]) val kind: String,
+    @field:Schema(allowableValues = ["SUBMIT", "APPROVE", "REJECT", "WITHDRAW"]) val kind: String,
     val actor: InvoicePerson,
     val occurredAt: Instant,
     val reason: String?,
@@ -54,7 +54,7 @@ internal data class InvoiceStepView(
 @Schema(description = "A round of the invoice's authorisation (BR-PAY-022), with its steps")
 internal data class InvoiceRoundView(
     val number: Int,
-    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN"]) val status: String,
     val openedAt: Instant,
     val closedAt: Instant?,
     val steps: List<InvoiceStepView>,

@@ -122,6 +122,23 @@ internal class JdbcApprovals(
         return checkNotNull(summaries(listOf(roundId))[roundId])
     }
 
+    override fun withdraw(
+        roundId: UUID,
+        actor: UUID,
+    ): RoundSummary {
+        open(roundId)
+        val type =
+            jdbc
+                .sql("SELECT subject_type FROM approval_round WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", TenantContext.require())
+                .param("id", roundId)
+                .query(String::class.java)
+                .single()
+        check(SubjectType.valueOf(type) in WITHDRAWABLE) { "a $type round is not withdrawn" }
+        insertStep(roundId, StepKind.WITHDRAW, actor, null)
+        return checkNotNull(summaries(listOf(roundId))[roundId])
+    }
+
     override fun summaries(ids: Collection<UUID>): Map<UUID, RoundSummary> {
         if (ids.isEmpty()) return emptyMap()
         return jdbc
@@ -133,7 +150,7 @@ internal class JdbcApprovals(
                     "WHERE s.tenant_id = r.tenant_id AND s.round_id = r.id AND s.kind = 'VALIDATE') AS validated_by, " +
                     "c.actor_id AS closed_by, c.occurred_at AS closed_at, c.reason " +
                     "FROM approval_round r LEFT JOIN approval_step c " +
-                    "ON c.tenant_id = r.tenant_id AND c.round_id = r.id AND c.kind IN ('APPROVE', 'REJECT') " +
+                    "ON c.tenant_id = r.tenant_id AND c.round_id = r.id AND c.kind IN ('APPROVE', 'REJECT', 'WITHDRAW') " +
                     "WHERE r.tenant_id = :tenant AND r.id IN (:ids) ORDER BY r.id",
             ).param("tenant", TenantContext.require())
             .param("ids", ids.toSet())
@@ -329,5 +346,8 @@ internal class JdbcApprovals(
 
     private companion object {
         const val MAX_REASON = 500
+
+        /** The subject types whose rounds may be withdrawn (`approval_round_withdrawn_ck`). */
+        val WITHDRAWABLE = setOf(SubjectType.SUPPLIER_INVOICE, SubjectType.PURCHASE_ORDER_REVISION)
     }
 }

@@ -30,6 +30,12 @@ enum class SubjectType(
      * (BR-PAY-022, amendment 5, slice 12c).
      */
     SUPPLIER_INVOICE(setOf(1)),
+
+    /**
+     * The correction of an approved purchase order after a rejected difference (c-62 b): one or two steps by the revised total's
+     * level, as an order (BR-PUR-010, amendment 5); its count set by purchasing's trigger.
+     */
+    PURCHASE_ORDER_REVISION(setOf(1, 2)),
 }
 
 /** One object under approval. */
@@ -38,9 +44,9 @@ data class Subject(
     val id: UUID,
 )
 
-enum class RoundStatus { OPEN, APPROVED, REJECTED, SUPERSEDED }
+enum class RoundStatus { OPEN, APPROVED, REJECTED, SUPERSEDED, WITHDRAWN }
 
-enum class StepKind { SUBMIT, EDIT, VALIDATE, APPROVE, REJECT }
+enum class StepKind { SUBMIT, EDIT, VALIDATE, APPROVE, REJECT, WITHDRAW }
 
 /**
  * A round as the subject's answers show it: its step count (1 or 2, the database's), who submitted it and who validated it (null
@@ -147,6 +153,15 @@ interface Approvals {
         roundId: UUID,
         actor: UUID,
         reason: String,
+    ): RoundSummary
+
+    /**
+     * Closes the open round [roundId] as WITHDRAWN (ADR-0017, amendment 5 as extended 2026-12-07): the subject ends without a decision.
+     * Only `SUPPLIER_INVOICE` and `PURCHASE_ORDER_REVISION` rounds; segregation does not apply, the subject module decides who.
+     */
+    fun withdraw(
+        roundId: UUID,
+        actor: UUID,
     ): RoundSummary
 
     /** The rounds [ids] as summaries; an unknown id is missing from the answer. */

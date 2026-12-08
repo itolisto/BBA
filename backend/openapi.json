@@ -295,7 +295,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION" ],
             "type" : "string"
           }
         },
@@ -5805,7 +5805,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
           "steps" : {
@@ -5825,7 +5825,7 @@
             "$ref" : "#/components/schemas/InvoicePerson"
           },
           "kind" : {
-            "enum" : [ "SUBMIT", "APPROVE", "REJECT" ],
+            "enum" : [ "SUBMIT", "APPROVE", "REJECT", "WITHDRAW" ],
             "type" : "string"
           },
           "occurredAt" : {
@@ -7725,7 +7725,7 @@
             "type" : [ "string", "null" ]
           },
           "status" : {
-            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
           "stepCount" : {
@@ -7761,7 +7761,7 @@
             "type" : "string"
           },
           "status" : {
-            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED" ],
+            "enum" : [ "OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN" ],
             "type" : "string"
           },
           "stepCount" : {
@@ -7785,7 +7785,7 @@
             "$ref" : "#/components/schemas/OrderPerson"
           },
           "kind" : {
-            "enum" : [ "SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT" ],
+            "enum" : [ "SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT", "WITHDRAW" ],
             "type" : "string"
           },
           "occurredAt" : {

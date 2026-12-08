@@ -90,3 +90,12 @@
 | Related / Conflicts | BR-PUR-004 (the pending), BR-PUR-005 (the match), BR-PUR-008 (the presentation and the base quantity), BR-PAY-021, BR-PAY-022. A remainder filled in units at the order's price per box rounded to the cent (UC-PAY-003's form) differs by the rounding and waits under the exact test |
 | Last reviewed | 2026-12-07 |
 
+### BR-PUR-010: Revising an approved purchase order
+| Field | Value |
+|---|---|
+| Statement | An approved or invoiced purchase order (APROBADA, FACTURADA_PARCIAL, FACTURADA) is revised only while one of its supplier invoices is DIFERENCIA_RECHAZADA (BR-PAY-022), by any holder of `purchase_order.create`, who becomes the revision's submitter. A revision may change the quantity and the price of the order's lines and add lines; it never removes a line, never changes a line's kind, item, description, presentation or units, and never sets a line's quantity below what its posted invoices bill on it. One revision per order is pending (PENDIENTE_REVISION or PENDIENTE_AUTORIZACION) at a time; while one is, the order takes no new supplier invoice nor a comparison again, and is not cancelled. A revision is approved at the level of its revised total, with the steps and bars of the order's own approval (BR-PUR-001, BR-PUR-002, BR-PUR-003, BR-APR-002); its approval applies it to the order in place, which takes its lines, total and quote reference and the revision's number, and its status again from what its posted invoices bill (BR-PUR-004); a rejection, with a reason, or the withdrawal by its proposer leaves the order as it was. Every revision is kept with its round. |
+| Source | User decision c-62 b (a rejected difference is corrected by revising the order, approved again while the invoice waits); the 12c list approved by the user 2026-12-07 (decision 3: any holder of `purchase_order.create` proposes) |
+| Status | Draft |
+| Enforced by | Slice 12c stage 4, in progress: the engine's subject `PURCHASE_ORDER_REVISION` and its withdrawal (ADR-0017, amendment 5; `V20261207220000__apr_round_withdrawal_revision_subject`); the use cases and the database's guards come with the revision's migration |
+| Related / Conflicts | BR-PUR-001, BR-PUR-002, BR-PUR-003, BR-PUR-004, BR-PAY-022, BR-PAY-023, BR-APR-002 |
+| Last reviewed | 2026-12-07 |

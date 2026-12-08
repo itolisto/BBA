@@ -47,7 +47,7 @@ internal data class OrderPerson(
 @Schema(description = "The order's current approval round; null for a draft")
 internal data class OrderRoundSummary(
     val number: Int,
-    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN"]) val status: String,
     @field:Schema(
         description = "1 for a level-1 or level-2 order, 2 for level 3 (ADR-0017, amendment 5); a round opened before keeps its count",
     ) val stepCount: Int,
@@ -132,7 +132,7 @@ internal data class OpenOrderView(
 
 @Schema(description = "A step of an approval round")
 internal data class OrderStepView(
-    @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT"]) val kind: String,
+    @field:Schema(allowableValues = ["SUBMIT", "EDIT", "VALIDATE", "APPROVE", "REJECT", "WITHDRAW"]) val kind: String,
     val actor: OrderPerson,
     val occurredAt: Instant,
     val reason: String?,
@@ -141,7 +141,7 @@ internal data class OrderStepView(
 @Schema(description = "An approval round with its steps (UC-PUR-002)")
 internal data class OrderRoundView(
     val number: Int,
-    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED"]) val status: String,
+    @field:Schema(allowableValues = ["OPEN", "APPROVED", "REJECTED", "SUPERSEDED", "WITHDRAWN"]) val status: String,
     val stepCount: Int,
     val openedAt: Instant,
     val closedAt: Instant?,
