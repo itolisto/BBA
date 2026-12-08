@@ -251,8 +251,10 @@ internal class BudgetExecutionService(
         // Each result account's actual per month, in its own direction (BR-REP-020), and its section.
         val actual = mutableMapOf<UUID, MutableMap<Int, Long>>()
         val sectionOf = mutableMapOf<UUID, IncomeSection>()
+        // The range's months in one read of the year's stored balances (FinData.monthsOfYear), not one read per month (W1).
+        val stored = data.monthsOfYear(year, fromMonth, toMonth)
         for (m in months) {
-            data.balances(year, m, m).forEach { b ->
+            stored[m].orEmpty().forEach { b ->
                 val section = IncomeSection.of(b.account.code) ?: return@forEach
                 if (b.account.carriesAcrossYears) return@forEach
                 sectionOf[b.account.id] = section

@@ -92,11 +92,13 @@ internal class MonthlyResultsService(
         val last = YearMonth.from(asOf)
         // BR-REP-021: the version in force's lines, read in the same snapshot; none without budget.read or an approved version.
         val lines = if (withBudget) budgets.approved(asOf.year).inForce?.let { budgets.lines(it) } else null
+        // The whole months' stored balances in one read (FinData.monthsOfYear, slice 18d W1); a month cut by asOf from its lines.
+        val stored = data.monthsOfYear(asOf.year, 1, last.monthValue)
         val months =
             (1..last.monthValue).map { m ->
                 val month = YearMonth.of(asOf.year, m)
                 val cut = month == last && asOf != month.atEndOfMonth()
-                val balances = if (cut) data.monthLines(asOf) else data.balances(asOf.year, m, m)
+                val balances = if (cut) data.monthLines(asOf) else stored[m].orEmpty()
                 month(month, if (month == last) asOf else month.atEndOfMonth(), balances, accounts)
                     .copy(budget = lines?.let { MonthlyBudget(it.netSales(m..m), it.result(m)) })
             }

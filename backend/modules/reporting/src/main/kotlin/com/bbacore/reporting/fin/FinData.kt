@@ -115,6 +115,31 @@ internal class FinData(
             }.list()
 
     /**
+     * Each month's stored balances (C-001) of [year] from [fromMonth] to [toMonth], by month, in one statement ([MONTHS_OF_YEAR_SQL]):
+     * every posting account with a stored balance in that month, its [PostingBalance.range] the month's debits and credits and its
+     * earlier parts zero. A month is what [balances] gives over that month alone for the income statement's accounts, whose year
+     * opens at zero (BR-FIN-007), without reading the years before (slice 18d, the db-reviewer's W1): the budget against the actual
+     * (UC-REP-016) and the monthly results (UC-REP-007) cut each month with `StatementService.income`, which reads only the range. A
+     * month with no stored balance is absent from the map.
+     */
+    fun monthsOfYear(
+        year: Int,
+        fromMonth: Int,
+        toMonth: Int,
+    ): Map<Int, List<PostingBalance>> =
+        jdbc
+            .sql(MONTHS_OF_YEAR_SQL)
+            .param("tenant", TenantContext.require())
+            .param("year", year)
+            .param("from", fromMonth)
+            .param("to", toMonth)
+            .query { row, _ ->
+                row.getInt("month") to
+                    PostingBalance(row.toAccount(), Sides(), Sides(), Sides(row.getLong("debit"), row.getLong("credit")))
+            }.list()
+            .groupBy({ it.first }, { it.second })
+
+    /**
      * The balances at the end of the day [asOf] (slice 11a-2: the dashboards' key figures, UC-REP-003 and UC-REP-005; UseCase-REP.md,
      * "Entities"), split as [balances] splits them for the range January to [asOf]: [PostingBalance.priorYears] the years before
      * [asOf]'s, [PostingBalance.range] January 1 to [asOf]. The stored balances (C-001) of the whole months before [asOf]'s month,
@@ -261,6 +286,19 @@ internal class FinData(
                 "AND l.entry_date BETWEEN :first AND :asOf) s " +
                 "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +
                 "ORDER BY a.code"
+
+        /**
+         * [monthsOfYear]: the year's periods of the months through `accounting_period`'s unique `(tenant_id, year, month)`, each one's
+         * stored balances through `account_period_balance`'s primary key `(tenant_id, period_id, account_id)` (one row per account and
+         * period, so no sum is needed), the account by its primary key. Ordered by month, then code, then id (unique).
+         */
+        const val MONTHS_OF_YEAR_SQL =
+            "SELECT p.month, a.id, a.code, a.name, a.family, a.level, b.debit, b.credit " +
+                "FROM accounting_period p " +
+                "JOIN account_period_balance b ON b.tenant_id = p.tenant_id AND b.period_id = p.id " +
+                "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
+                "WHERE p.tenant_id = :tenant AND p.year = :year AND p.month BETWEEN :from AND :to " +
+                "ORDER BY p.month, a.code, a.id"
 
         /** The stored part of [balancesBetween]: the years before, the year's months before `:from`, its whole months of the range. */
         const val BALANCES_BETWEEN_SQL =
