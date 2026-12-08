@@ -42,13 +42,14 @@ internal data class MarginAsk(
     val costSource: CostSource,
 )
 
-/** UC-INV-026's filters: [branchId] a branch, or [baseOnly] the base and tier changes. */
+/** UC-INV-026's filters: [branchId] a branch, or [baseOnly] the base and tier changes; [batchNumber] a batch's rows (BR-INV-040). */
 internal class PriceChangeFilter(
     val productId: UUID?,
     val branchId: UUID?,
     val baseOnly: Boolean,
     val from: LocalDate?,
     val to: LocalDate?,
+    val batchNumber: String? = null,
 )
 
 /**
@@ -193,7 +194,7 @@ internal class PricingService(
             } else {
                 // BR-INV-027, BR-INV-028: the last net purchase of the page's goods, read once, and each one's light.
                 val goods = page.filter { it.item.product.kind == ProductKind.PRODUCTO }.map { it.item.product.id }
-                val last = lastPurchases.firstOrNull()?.of(goods).orEmpty()
+                val last = lastPurchases.firstOrNull()?.of(goods, session.permissions).orEmpty()
                 val rules = lights.rules()
                 page.map { row ->
                     val item = row.item
@@ -466,6 +467,11 @@ internal class PricingService(
             params["branch"] = it
         }
         if (filter.baseOnly) conditions += "c.branch_id IS NULL"
+        filter.batchNumber?.let {
+            // The batch's id by its unique number, then its rows by `product_price_change_batch_idx`.
+            conditions += "c.batch_id = (SELECT b.id FROM price_batch b WHERE b.tenant_id = :tenant AND b.number = :batch)"
+            params["batch"] = it
+        }
         filter.from?.let {
             conditions += "c.changed_at >= :from"
             params["from"] = it.atStartOfDay(BusinessDate.ZONE).toInstant().toSqlTimestamp()
@@ -492,8 +498,9 @@ internal class PricingService(
                 .sql(
                     "SELECT c.id, c.product_id, p.code, p.name, p.kind, p.unit, c.branch_id, c.before_prices::text AS before_prices, " +
                         "c.after_prices::text AS after_prices, c.reason, c.below_cost, c.avg_cost, c.method, c.margin_bp, c.cost_source, " +
-                        "c.cost_basis, c.changed_by, c.changed_at " +
+                        "c.cost_basis, c.changed_by, c.changed_at, pb.number AS batch_number " +
                         "FROM product_price_change c JOIN product p ON p.tenant_id = c.tenant_id AND p.id = c.product_id " +
+                        "LEFT JOIN price_batch pb ON pb.tenant_id = c.tenant_id AND pb.id = c.batch_id " +
                         "WHERE ${conditions.joinToString(" AND ")} ORDER BY c.changed_at $direction, c.id $direction " +
                         "LIMIT :limit OFFSET :offset",
                 ).params(params)
@@ -519,6 +526,7 @@ internal class PricingService(
                             marginBp = if (costs) (rs.getObject("margin_bp") as Number?)?.toInt() else null,
                             costSource = rs.getString("cost_source")?.let { CostSource.valueOf(it) },
                             costBasis = if (costs) (rs.getObject("cost_basis") as Number?)?.toLong() else null,
+                            batchNumber = rs.getString("batch_number"),
                             changedBy = PersonRef(rs.getObject("changed_by", UUID::class.java), null),
                             changedAt = checkNotNull(rs.instantOrNull("changed_at")),
                         ),
@@ -606,7 +614,7 @@ internal class PricingService(
     private fun lastPurchase(productId: UUID): Long? =
         lastPurchases
             .firstOrNull()
-            ?.of(listOf(productId))
+            ?.of(listOf(productId), emptySet())
             ?.get(productId)
             ?.unitCost
 
@@ -851,18 +859,21 @@ internal class PricingService(
             averageCost: Long?,
             user: UUID,
             basis: MarginBasis? = null,
+            batchId: UUID? = null,
         ) {
             jdbc
                 .sql(
                     "INSERT INTO product_price_change (id, tenant_id, product_id, branch_id, before_prices, after_prices, reason, " +
-                        "below_cost, avg_cost, changed_by, changed_at, method, margin_bp, cost_source, cost_basis) VALUES (:id, " +
-                        ":tenant, :product, :branch, CAST(:before AS jsonb), CAST(:after AS jsonb), :reason, :below, :cost, :user, " +
-                        ":now, :method, :margin, :source, :basis)",
+                        "below_cost, avg_cost, changed_by, changed_at, method, margin_bp, cost_source, cost_basis, batch_id) " +
+                        "VALUES (:id, :tenant, :product, :branch, CAST(:before AS jsonb), CAST(:after AS jsonb), :reason, :below, :cost, " +
+                        ":user, " +
+                        ":now, :method, :margin, :source, :basis, :batch)",
                 ).param("id", UuidV7.generate(now))
                 .param("method", (if (basis == null) PriceMethod.TYPED else PriceMethod.MARGIN).name)
                 .param("margin", basis?.marginBp)
                 .param("source", basis?.costSource?.name)
                 .param("basis", basis?.costBasis)
+                .param("batch", batchId)
                 .param("tenant", TenantContext.require())
                 .param("product", productId)
                 .param("branch", branchId)

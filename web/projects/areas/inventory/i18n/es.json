@@ -462,6 +462,7 @@
         "lists": "Listas de precios",
         "margins": "Márgenes de venta",
         "history": "Historial de cambios",
+        "batch": "Modificar precios",
         "lights": "Semáforo de márgenes"
       },
       "list": {
@@ -552,7 +553,9 @@
         "belowCost": "Bajo el costo",
         "created": "Precio inicial del producto",
         "tier": "{{quantity}} o más: {{price}}",
-        "noOwnPrice": "Sin precio propio"
+        "noOwnPrice": "Sin precio propio",
+        "onlyBatch": "Solo los cambios del lote {{number}}.",
+        "batch": "Lote"
       },
       "light": {
         "RED": "Rojo",
@@ -612,6 +615,40 @@
         "clearRootTitle": "¿Usar la regla predeterminada en toda la empresa?",
         "clearRootMessage": "La regla de la empresa se elimina y se aplica 20 % / 30 % donde no haya otra regla.",
         "clearedDone": "Se quitó la regla propia."
+      },
+      "batch": {
+        "note": "Elija la lista, los artículos y cómo fijar el precio; revise la propuesta y publíquela con un solo motivo. Se publica todo o nada, hasta 500 artículos por lote.",
+        "list": "Lista",
+        "base": "Precio base (todas las sucursales sin precio propio)",
+        "node": "Clase, familia o subfamilia",
+        "allNodes": "Todas",
+        "preview": "Ver propuesta",
+        "pickSomething": "Elija una clase, familia o subfamilia, o escriba una búsqueda.",
+        "tooMany": "La selección pasa de {{max}} artículos: elija una familia más pequeña o afine la búsqueda.",
+        "idleTitle": "Prepare una propuesta",
+        "idleBody": "Con la lista, los artículos y el método elegidos, «Ver propuesta» muestra el precio actual y el nuevo de cada artículo.",
+        "loading": "Calculando la propuesta…",
+        "noLinesTitle": "No hay artículos que cambiar",
+        "noLinesBody": "Ningún artículo activo y disponible para ventas coincide con la selección.",
+        "summary": "{{lines}} artículos en la propuesta, {{picked}} marcados, {{below}} bajo el costo, {{problems}} con problemas.",
+        "lines": "Propuesta de precios",
+        "pickAll": "Marcar todos",
+        "current": "Precio actual",
+        "proposed": "Precio nuevo",
+        "gain": "Ganancia por unidad",
+        "margin": "Margen",
+        "problem": {
+          "RESOURCE_NOT_FOUND": "No existe",
+          "INV_PRODUCT_NOT_FOR_SALE": "No disponible para ventas",
+          "INV_MARGIN_COST_MISSING": "Sin ese costo base",
+          "VALIDATION_FAILED": "Precio fuera de rango"
+        },
+        "belowBanner": "{{count}} artículos quedan con el precio de asociado bajo el costo promedio.",
+        "confirm": "Confirmo publicar los precios bajo el costo",
+        "edited": "Cambió precios escritos: pulse «Ver propuesta» de nuevo antes de publicar.",
+        "publish": "Publicar precios ({{count}})",
+        "published": "Lote {{number}} publicado: {{count}} precios cambiados.",
+        "lineRefused": "No se publicó nada: {{code}} fue rechazado ({{reason}}). Pulse «Ver propuesta» de nuevo."
       }
     },
     "presentation": {

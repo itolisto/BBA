@@ -209,7 +209,7 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1 and validates a two-step one (level 3; R3), or reject it then (UC-PUR-006, UC-PUR-008); the same for a revision (UC-PUR-012, UC-PUR-014) |
 | `supplier_invoice.approve` | Authorise or reject the price or quantity differences of a waiting supplier invoice (UC-PAY-012, UC-PAY-013; since slice 12c) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), compare a rejected one with its order again (UC-PAY-014), and list a supplier's orders open for invoicing (UC-PUR-010) |
-| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030) |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030); since T-PRICE (security review 2026-12-08), with `stock_cost.read`, the invoice number and supplier of a product's last net purchase on the price list and in a batch's preview (UC-INV-023 A1b, UC-INV-041), `null` without it |
 | `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 

@@ -38,12 +38,13 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';
 import { MarginLights } from './margin-lights';
+import { PriceBatch } from './price-batch';
 import { PriceHistory } from './price-history';
 import { PriceSettingsDialog } from './price-settings-dialog';
 import { PriceTiersDialog, type PriceTiersDialogData } from './price-tiers-dialog';
 import { formatPercent, isId, lightTone, mayPrice } from './pricing-rules';
 
-type View = 'listas' | 'margenes' | 'historial' | 'semaforo';
+type View = 'listas' | 'margenes' | 'historial' | 'semaforo' | 'modificar';
 type Branches =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
@@ -87,6 +88,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     StatusTagComponent,
     PriceHistory,
     MarginLights,
+    PriceBatch,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -114,6 +116,8 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     <bba-tabs [label]="'inventory.pricing.title' | translate" [tabs]="tabs()">
       @if (view() === 'semaforo') {
         <bba-margin-lights />
+      } @else if (view() === 'modificar') {
+        <bba-price-batch [branches]="branchList()" />
       } @else if (view() === 'historial') {
         <bba-price-history
           [branches]="branchList()"
@@ -122,6 +126,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
           [desde]="desde()"
           [hasta]="hasta()"
           [hpagina]="hpagina()"
+          [lote]="lote()"
         />
       } @else {
         @switch (branches().state) {
@@ -214,7 +219,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                           <td class="num cell-nowrap" data-testid="last-purchase">
                             {{ money(item.lastPurchase?.unitCost) }}
                             @if (item.lastPurchase; as last) {
-                              <span class="text-caption text-secondary sub">{{ date(last.date) }} · {{ last.invoiceNumber }}</span>
+                              <span class="text-caption text-secondary sub"
+                                >{{ date(last.date) }}{{ last.invoiceNumber ? ' · ' + last.invoiceNumber : '' }}</span
+                              >
                             }
                           </td>
                           <td class="num cell-nowrap" data-testid="last-purchase-margin">{{ percent(item.lastPurchaseMarginBp) }}</td>
@@ -362,6 +369,8 @@ export class PricingPage implements OnInit {
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly hpagina = input<string | undefined>();
+  /** "Historial de cambios" of one batch (`MP-…`, UC-INV-026), where a published batch opens. */
+  readonly lote = input<string | undefined>();
 
   private readonly api = inject(InvApi);
   private readonly dim = inject(DimApi);
@@ -389,6 +398,8 @@ export class PricingPage implements OnInit {
     const view = this.vista();
     if (view === 'historial') return 'historial';
     if (view === 'semaforo' && this.costs) return 'semaforo';
+    // "Modificar precios" (T-PRICE stage 2): batches need both codes, UC-INV-041 and UC-INV-042.
+    if (view === 'modificar' && this.costs && this.canSet) return 'modificar';
     return view === 'margenes' && this.costs ? 'margenes' : 'listas';
   });
   protected readonly tabs = computed<TabLink[]>(() => {
@@ -413,6 +424,17 @@ export class PricingPage implements OnInit {
         queryParams: { vista: 'historial' },
         active: view === 'historial'
       },
+      ...(this.costs && this.canSet
+        ? [
+            {
+              id: 'batch',
+              label: this.t('inventory.pricing.tabs.batch'),
+              route: ROUTE,
+              queryParams: { vista: 'modificar' },
+              active: view === 'modificar'
+            }
+          ]
+        : []),
       ...(this.costs
         ? [
             {
@@ -468,7 +490,7 @@ export class PricingPage implements OnInit {
       this.q();
       this.sort();
       this.page();
-      const list = this.view() !== 'historial' && this.view() !== 'semaforo';
+      const list = this.view() === 'listas' || this.view() === 'margenes';
       untracked(() => {
         if (id && this.branch.value !== id) this.branch.setValue(id, { emitEvent: false });
         if (id && list) void this.reload();

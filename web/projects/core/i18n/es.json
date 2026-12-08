@@ -73,6 +73,7 @@
       "INV_ITEM_ACCOUNT_NOT_ALLOWED": "Esa cuenta no se puede usar como cuenta del artículo o de la clase: elija una cuenta de movimiento que no sea de otro rol ni de un banco.",
       "INV_MARGIN_COST_MISSING": "No hay costo para calcular el precio por margen: el artículo no tiene existencia o no tiene compras.",
       "INV_MOVEMENT_BEFORE_LAST": "El artículo {{product}} tiene en esa sucursal un movimiento de inventario con fecha posterior a hoy, así que no se puede registrar un movimiento con la fecha de hoy. Consulte al administrador.",
+      "INV_PRICE_BATCH_LINE_REFUSED": "No se publicó el lote: uno de sus artículos fue rechazado.",
       "INV_OPENING_HAS_MOVEMENTS": "El artículo {{product}} (línea {{line}}) ya tiene movimientos en esa sucursal: la carga inicial es solo para artículos sin movimientos.",
       "INV_OPENING_MOVED": "El artículo {{product}} tuvo movimientos después de la carga inicial, así que la carga ya no se puede anular.",
       "INV_OPENING_STATUS_INVALID": "La carga inicial ya está anulada.",

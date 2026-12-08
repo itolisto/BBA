@@ -3,6 +3,7 @@ package com.bbacore.purchasing.pay
 import com.bbacore.inventory.api.LastPurchase
 import com.bbacore.inventory.api.LastPurchases
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.purchasing.pur.PurPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
@@ -24,8 +25,13 @@ import java.util.UUID
 internal class JdbcLastPurchases(
     private val jdbc: JdbcClient,
 ) : LastPurchases {
-    override fun of(productIds: Collection<UUID>): Map<UUID, LastPurchase> {
+    override fun of(
+        productIds: Collection<UUID>,
+        permissions: Set<String>,
+    ): Map<UUID, LastPurchase> {
         if (productIds.isEmpty()) return emptyMap()
+        // The invoice's number and the supplier's name are purchasing's data: shown with UC-INV-015's code only.
+        val reveal = PurPermissions.SUPPLIER_INVOICE_READ in permissions
         require(productIds.size <= MAX_PRODUCTS) { "at most $MAX_PRODUCTS products a read" }
         return jdbc
             .sql(
@@ -41,8 +47,8 @@ internal class JdbcLastPurchases(
                     productId = rs.getObject("product_id", UUID::class.java),
                     unitCost = ProductPurchaseService.unitCost(rs.getLong("base"), rs.getLong("quantity")),
                     date = rs.getObject("invoice_date", LocalDate::class.java),
-                    invoiceNumber = rs.getString("number"),
-                    supplierName = rs.getString("supplier_name"),
+                    invoiceNumber = if (reveal) rs.getString("number") else null,
+                    supplierName = if (reveal) rs.getString("supplier_name") else null,
                 )
             }.list()
             .associateBy { it.productId }

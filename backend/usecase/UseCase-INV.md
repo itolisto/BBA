@@ -37,7 +37,8 @@ Not written yet, with where each belongs:
 | `product` | tenant, RLS (owner `inventory`) | `code` (1 to 30 characters, `^[A-Z0-9][A-Z0-9._-]*$`, unique per tenant, immutable), `name` (1 to 200), `barcode` (null or 1 to 50, unique per tenant when set), `category` (null or 1 to 60, free text), `kind` (`PRODUCTO` or `SERVICIO`; since slice 12a stage 2b it changes only while the product has no history, BR-INV-010 as revised), `unit` (1 to 20, default `unidad`), `minimum` (thousandths, 0 or more; 0 means no minimum; always 0 for a `SERVICIO`), `active`; since slice 12a-2 (designed): `purchasable`, `sellable`, `consumable` (booleans, BR-INV-017; `purchasable` and `consumable` false for a `SERVICIO`: `product_service_flags_ck`, and `product_service_flags_tg` sets them on a service's insert), `origin` (null, `LOCAL` or `IMPORTADO`; null only on products created before 12a-2), `main_supplier_id` (null or a supplier of the company, a composite foreign key to `partners`' `supplier`), `coverage_days` (null or 0 to 999); standard columns Since slice 12a-3 (built 2026-12-04, `V20261204110000__inv_product_photo`): `photo_file_id` and `photo_thumbnail_id` (composite foreign keys to `stored_file`, both `null` or both set, each indexed for the purge's foreign-key check), and the deferred check `product_photo_check_tg` (the files named are the product's own attached upload, parts `photo` and `thumbnail`, whoever writes it); the application releases the former files in the transaction that stops naming them. Since slice 12g (`V20261209000200__inv_product_review_note`): `review_note` (null or 1 to 500 characters of one line, `product_review_note_ck`), written by the item import (UC-INV-036) and written or cleared by a change (UC-INV-005) |
 | `product_price_tier` | tenant, RLS (owner `inventory`) | `product_id`, `from_quantity` (thousandths, 0 or more), `unit_price` (cents, 0 or more); primary key `(tenant_id, product_id, from_quantity)`; replaced as a whole by a change (since slice 12d only by UC-INV-025); every product has the tier from 0 (its base price); at most 10 per product |
 | `product_branch_price` | tenant, RLS (owner `inventory`); since slice 12d (`V20261207120000__inv_sale_price`) | A product's own price at a branch (BR-INV-024): `product_id`, `branch_id` (composite foreign keys to `product` and `branch`, so a branch with a price is never deleted), `unit_price` (cents, IVA included, 1 to 99 999 999 999); standard columns with `version` (inserted at 1, raised by one on each change; the keys and the creation never change); primary key `(tenant_id, product_id, branch_id)`, index `(tenant_id, branch_id, product_id)` for the price list of a branch. Removing a price deletes the row; its history row is the record. No truncate |
-| `product_price_change` | tenant, RLS (owner `inventory`); since slice 12d | The price history (BR-INV-025), append-only (no update, delete or truncate: `product_price_change_guard`, and the application has the `INSERT` grant only): `product_id`, `branch_id` (null for the base and tier prices), `before_prices` and `after_prices` (jsonb arrays `[{fromQuantity, unitPrice}]`; a branch's price is one element from 0; empty before a first price and after a removal), `reason` (5 to 200; null only on a creation's row: no branch and nothing before), `below_cost`, `avg_cost` (cents per unit, null without stock, on a base change or for a service), `changed_by`, `changed_at`. Indexes `(tenant_id, product_id, changed_at DESC, id DESC)`, `(tenant_id, changed_at DESC, id DESC)` and `(tenant_id, branch_id, changed_at DESC, id DESC)` where a branch is set: UC-INV-026's three filters, newest first. The deferred constraint trigger `product_price_change_required` on `product_price_tier` and `product_branch_price` refuses at commit a change with no history row for its product and branch written by the same transaction with the prices as they then stand (the owner role's tiers aside: seeds, fixtures, backfills); `product_price_change_creation` accepts a row with no reason only for a product the same transaction inserted |
+| `product_price_change` | tenant, RLS (owner `inventory`); since slice 12d | The price history (BR-INV-025), append-only (no update, delete or truncate: `product_price_change_guard`, and the application has the `INSERT` grant only): `product_id`, `branch_id` (null for the base and tier prices), `before_prices` and `after_prices` (jsonb arrays `[{fromQuantity, unitPrice}]`; a branch's price is one element from 0; empty before a first price and after a removal), `reason` (5 to 200; null only on a creation's row: no branch and nothing before), `below_cost`, `avg_cost` (cents per unit, null without stock, on a base change or for a service), `changed_by`, `changed_at`. Indexes `(tenant_id, product_id, changed_at DESC, id DESC)`, `(tenant_id, changed_at DESC, id DESC)` and `(tenant_id, branch_id, changed_at DESC, id DESC)` where a branch is set: UC-INV-026's three filters, newest first. The deferred constraint trigger `product_price_change_required` on `product_price_tier` and `product_branch_price` refuses at commit a change with no history row for its product and branch written by the same transaction with the prices as they then stand (the owner role's tiers aside: seeds, fixtures, backfills); `product_price_change_creation` accepts a row with no reason only for a product the same transaction inserted; since T-PRICE stage 2 (`V20261209030100__inv_price_batch`) `batch_id` (null, or the `price_batch` the row belongs to, composite foreign key; `product_price_change_batch_tg` refuses a row into a batch of an earlier transaction), indexed `(tenant_id, batch_id, changed_at DESC, id DESC)` where set |
+| `price_batch` | tenant, RLS (owner `inventory`); since T-PRICE stage 2 (`V20261209030100__inv_price_batch`) | A batch of prices published at once (UC-INV-042, BR-INV-040): `number` (`MP-YYYY-NNNNNN`, BR-NUM-002, unique per tenant), `branch_id` (null for the base list; composite foreign key to `branch`), `reason` (5 to 200), `line_count` (1 or more), `below_cost_count` (0 to `line_count`), `created_by`, `created_at`. Append-only (no update, delete or truncate: `price_batch_refuse`; the application has `SELECT` and the `INSERT` of its columns only). The deferred `price_batch_lines_tg` proves at the commit that its history rows are exactly `line_count`, one per product, of its transaction, branch and reason, and that `below_cost_count` of them carry the mark (BR-INV-040) |
 | `price_setting` | tenant, RLS (owner `inventory`); since slice 12d | The pricing settings, one row per company created by its first change (the `cash_setting` pattern): `associate_discount_bp` (0 to 5 000); standard columns with `version`; unique `tenant_id`. No row means 500 at version 0 (BR-SAL-024). No delete grant, no truncate |
 | `stored_file` | tenant, RLS (owner `platform`, ADR-0019); since slice 12a-3 (built 2026-12-04, `V20261204100000__platform_stored_file`) | One object of the file store: `upload_id` (the parts of one upload share it), `part` (`photo`, `thumbnail`), `purpose` (`product-photo`), `owner_id` (the product), `object_key` (`t/<tenant>/<purpose>/<owner>/<id>`, unique), `content_type` and `size` (declared at the ask), `status` (`PENDING`, `ATTACHED`, `RELEASED`), `expires_at` (a `PENDING` row's, from the clock), `created_by`, `created_at`, `released_at`. Read by `FileStorage` only; `inventory` names the attached rows from `product`. The housekeeping deletes a `RELEASED` or `PENDING` row an hour past its upload's expiry, after its object |
 | `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
@@ -256,6 +257,8 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | UC-INV-025 | Change a product's base and tier prices | `PUT /api/v1/products/{id}/price-tiers` | `sale_price.update` (a good, or a margin: and `stock_cost.read`) | BR-INV-006, BR-INV-024, BR-INV-025, BR-INV-026, BR-INV-028, BR-INV-040, BR-APR-005 |
 | UC-INV-028 | Change the associate rate | `PATCH /api/v1/price-settings` | `sale_price.update` | BR-SAL-024, BR-APR-005 |
 | UC-INV-040 | Set a margin-light rule | `PUT /api/v1/margin-light-rules/{id}` | `sale_price.update` | BR-INV-027, BR-APR-005 |
+| UC-INV-041 | Preview a price batch | `POST /api/v1/price-batches/preview` | `sale_price.update` and `stock_cost.read` | BR-INV-040, BR-INV-026, BR-APR-005 |
+| UC-INV-042 | Publish a price batch | `POST /api/v1/price-batches` | `sale_price.update` and `stock_cost.read` | BR-INV-040, BR-INV-024, BR-INV-025, BR-INV-026, BR-NUM-002, BR-APR-005 |
 | UC-INV-043 | Clear a margin-light rule | `DELETE /api/v1/margin-light-rules/{id}` | `sale_price.update` | BR-INV-027, BR-APR-005 |
 
 ### Purchasing assistant Use Cases
@@ -2349,6 +2352,12 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 |---|---|---|
 | 1 | System | `averageCost`, `publicMarginBp`, `associateMarginBp`, `lastPurchase`, `lastPurchaseMarginBp`, `light` and `lightRule` are `null` (the keys stay) |
 
+**A1b: `stock_cost.read` without `supplier_invoice.read`** (at Step 4; security review of T-PRICE stage 1, 2026-12-08)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `lastPurchase` keeps `unitCost` and `date` (the cost basis, R-13 c), but its `invoiceNumber` and `supplierName` are `null`: they are purchasing's data, shown with the code of a product's purchase history (UC-INV-015, `supplier_invoice.read`). `purchasing` decides it from the session's permissions passed through `inventory.api.LastPurchases`, as `SupplierHolds` does. The same holds for a batch's preview lines (UC-INV-041) |
+
 **A2: No cost, no price, a service** (at Step 4)
 
 | Step | Actor/System | Action |
@@ -2384,7 +2393,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-023-04 | Tenant isolation | Companies A and B | A asks for B's branch; B lists its own | `404`; B sees none of A's products | | api |
 | TC-INV-023-05 | The price list on screen (stage 4) | The administrator of the second demo company | "Fijación de precios", a branch | The products with their list and associate prices, "Sin precio" where 0, the margins tab | | e2e |
 | TC-INV-023-07 | The light of each good from its nearest rule (T-PRICE) | A class AB with a family BEB; goods on BEB at public margins of 55 %, 20 % and on another class at 10.7 %, each with stock; a good without stock; a service; a rule 15 %/25 % on AB | `GET`; then a root rule 5 %/10 %; then a reader without `stock_cost.read` | `GREEN`, `YELLOW` (`NODE`, the class's id), `RED` (`DEFAULT`); no light without stock; none and no rule for the service; the third `GREEN` by `ROOT`; then no light nor rule nor purchase | | api |
-| TC-INV-023-08 | The last net purchase (T-PRICE; in `purchasing`) | A good bought at 10.00 and later at 20.00 net, a later purchase at 30.00 voided; a good never bought | `GET ?q=` each | The average 15.00, the last purchase 20.00 with its date, number and supplier, its margin on the list price; none for the other; none without `stock_cost.read` | | api |
+| TC-INV-023-08 | The last net purchase (T-PRICE; in `purchasing`) | A good bought at 10.00 and later at 20.00 net, a later purchase at 30.00 voided; a good never bought | `GET ?q=` each, as a pricer (`stock_cost.read`) and as one who also holds `supplier_invoice.read` | The average 15.00, the last purchase 20.00 with its date, its margin on the list price; its number and supplier `null` for the pricer and shown with `supplier_invoice.read` (A1b); none for the other; none without `stock_cost.read` | | api |
 
 ### UC-INV-024: Set or remove a product's price at a branch
 
@@ -2669,7 +2678,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `productId` not a UUID, `branchId` neither a UUID nor `BASE`, a date not `YYYY-MM-DD`, `from` after `to`, a filter repeated: `400 QUERY_PARAM_INVALID`; a sort other than `changedAt`: `400 SORT_FIELD_INVALID` |
+| 1 | System | `productId` not a UUID, `branchId` neither a UUID nor `BASE`, a date not `YYYY-MM-DD`, `from` after `to`, `batchNumber` not `MP-YYYY-NNNNNN`, a filter repeated: `400 QUERY_PARAM_INVALID`; a sort other than `changedAt`: `400 SORT_FIELD_INVALID` |
 
 #### Alternative Flows
 
@@ -2681,7 +2690,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 #### API Endpoint
 
-`GET /api/v1/price-changes`: synchronous, offset pages. Filters: `productId`, `branchId` (an id or `BASE`), `from`, `to` (dates, both included). Sort: `changedAt` descending (default) or ascending; the last key is the id. An unknown id in a filter answers an empty page.
+`GET /api/v1/price-changes`: synchronous, offset pages. Filters: `productId`, `branchId` (an id or `BASE`), `from`, `to` (dates, both included), and since T-PRICE stage 2 `batchNumber` (`MP-YYYY-NNNNNN`: the rows of one batch, UC-INV-042). Each row carries `batchNumber`, null for a change made alone. Sort: `changedAt` descending (default) or ascending; the last key is the id. An unknown id in a filter answers an empty page.
 
 **Sample Response** `200`
 
@@ -2689,7 +2698,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 { "items": [ { "id": "…", "product": { "id": "…", "code": "AB-001", "name": "Agua 600 ml", "kind": "PRODUCTO", "unit": "unidad" },
   "branch": { "id": "…", "code": "0101", "name": "Central" }, "before": [ { "fromQuantity": 0, "unitPrice": 1100 } ],
   "after": [ { "fromQuantity": 0, "unitPrice": 1150 } ], "reason": "Ajuste de mercado", "belowCost": false, "averageCost": 800,
-  "method": "TYPED", "marginBp": null, "costSource": null, "costBasis": null,
+  "method": "TYPED", "marginBp": null, "costSource": null, "costBasis": null, "batchNumber": null,
   "changedBy": { "id": "…", "name": "Ana López" }, "changedAt": "2026-12-07T15:04:05Z" } ],
   "page": { "size": 50, "hasNext": false } }
 ```
@@ -2703,6 +2712,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-026-01 | Newest first, the filters | Two products created, then a branch price for each | No filter; the branch; today; tomorrow; `sort=changedAt` with `size=1` | Four rows newest first with the user's name; two at the branch; four; none; the oldest with `hasNext` | | api |
 | TC-INV-026-02 | Faults and isolation | none | `branchId=otra`; `productId=x`; a bad date; `from` after `to`; `sort=reason`; a user with `stock.read` only; another company | `400` four times; `400 SORT_FIELD_INVALID`; `403`; an empty page | | api |
 | TC-INV-026-03 | The history on screen (stage 4) | The administrator of the second demo company, a price set | The tab "Historial de cambios" | The row with Anterior, Nuevo, Usuario and Motivo | | e2e |
+| TC-INV-026-04 | The rows of a batch (T-PRICE stage 2) | A batch of one line; a branch price set alone | `batchNumber` of the batch; the product set alone; a number no batch has | The batch's row only; the single change with `batchNumber` null; an empty page | | api |
 
 ### UC-INV-027: See the pricing settings
 
@@ -3031,6 +3041,227 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-040-03 | Tenant isolation | Companies A and B, a node and a root rule in A | B sets a rule on A's node; B reads | `404`; B sees no root, no node, no record | | api |
 | TC-INV-040-04 | The database's guards | A root rule 1 %/2 % | As the owner: the record updated or deleted; the rule's start moved past its end; its version raised by 2. As the application: the rule changed with no record row, with one whose thresholds after differ, with its matching row; deleted with none, with its row; a root rule inserted with none | Each refused but the two with their matching row | The record's guard `margin_light_rule_history_tg` names BR-INV-027 | api |
 | TC-INV-040-05 | Set and clear a rule on screen | The administrator of the second demo company | "Editar regla" on a family of the demo catalogue, 15 % and 25 %, a reason; then "Usar regla superior" (UC-INV-043) with a reason | The family shows its own rule ("Regla propia") and the change in the record, then no rule of its own | | e2e |
+
+### UC-INV-041: Preview a price batch
+
+**Goal:** The price manager sees, before publishing, what a set of new prices does to each product's margin and light.
+
+**Description:** For one list (the base prices, or one branch) and up to 500 products, picked by ids or by a catalogue node and a search, the server computes each product's proposed price, by one method for the whole batch: typed prices (each line's own, or its current price when none is typed yet) or one margin on one cost source (BR-INV-040). It answers per line the current and the proposed price, the cost the margin is taken on (and the average cost), the proposed price's net of IVA, the gain per unit and the margin over the average cost, the light (BR-INV-027), the below-cost mark (BR-INV-026), and the version the publish must carry (the branch price's for a branch, the product's for the base). A line whose cost is missing for a margin is answered with its problem, not refused. Nothing is written. V231's "Modificar precios" matrix (L24652ff.), without its Excel load (N-3b). T-PRICE stage 2.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Price manager |
+| Trigger | "Modificar precios": the list, the products, the method, "Ver propuesta" |
+
+**Preconditions:** Permissions `sale_price.update` and `stock_cost.read` (the preview shows costs).
+
+**Postconditions (Success):** None (nothing written, no audit event).
+
+**Rules:** BR-INV-040, BR-INV-026, BR-INV-027, BR-INV-028, BR-APR-005
+
+**Prototype:** V231 "Modificar precios" (L24398, L24611ff.: `evaluate`, `targetPrice` L24411-24414).
+
+**Counts:** none: at most 500 lines.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the list (base or a branch), the products (a class, family or subfamily and a search, or the products ticked), the method and, for a margin, the margin and the cost source; "Ver propuesta" |
+| 2 | Web | Sends `POST /api/v1/price-batches/preview` |
+| 3 | System | Checks both permissions; validates the body; reads the branch (any state), the products (active and for sale, by ids or under the node and matching the search, in code order, at most 500) |
+| 4 | System | Per product: the current price of the list, the proposed price (typed, or BR-INV-040 on the chosen cost), the average cost (the branch's, or for the base the average over the branches it applies to with stock), the last net purchase (BR-INV-028), the net, gain, margin, light and below-cost mark of the proposed price, and the version |
+| 5 | System | Answers `200` with the lines in product code order and the totals (lines, below cost, with a problem) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `sale_price.update` or `stock_cost.read` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`method`; `marginBp` and `costSource` for `MARGIN`; a selection: `productIds`, `nodeId` or `q`), `NOT_ALLOWED_VALUE` (`marginBp`, `costSource` with `TYPED`; `prices` with `MARGIN`; `productIds` with `nodeId` or `q`; a product twice), `OUT_OF_RANGE` (`marginBp` outside 0 to 9 999; a typed price outside 1 to 99 999 999 999), `TOO_LONG` (`productIds` or `prices` above 500), `INVALID_FORMAT`, `UNKNOWN_FIELD` |
+
+**E3: Too many products** (at Step 3) `VALIDATION_FAILED` (BR-INV-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A node and search that pick more than 500 products: `400` with `TOO_LONG` on `nodeId` and `params.max` 500 |
+
+**E4: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The branch or the node another company's or unknown: `404`; a product id among `productIds` another company's or unknown: its line answered with `problem` `RESOURCE_NOT_FOUND` |
+
+#### Alternative Flows
+
+**A1: A line with a problem** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A product with no cost of the chosen source: `problem` `INV_MARGIN_COST_MISSING`, no proposed price; inactive or not for sale (picked by id): `problem` `INV_PRODUCT_NOT_FOR_SALE`; a margin whose price passes the highest price: `problem` `VALIDATION_FAILED`. The other lines are answered |
+
+**A2: A service** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No cost, no margin, no light; a margin on it has `problem` `INV_MARGIN_COST_MISSING` |
+
+#### API Endpoint
+
+`POST /api/v1/price-batches/preview`: synchronous, writes nothing (`Idempotency-Key` not used). Body: `branchId` (null or absent: the base list), `method` (`TYPED` or `MARGIN`), `marginBp` and `costSource` (with `MARGIN`), the selection: `productIds` (1 to 500) or `nodeId` and/or `q` (a search on code, name and barcode), and with `TYPED` `prices` (`[{productId, unitPrice}]`, up to 500; a product with none is proposed at its current price).
+
+**Headers Required:** `Content-Type: application/json`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "branchId": "…", "method": "MARGIN", "marginBp": 2500, "costSource": "AVERAGE", "nodeId": "…", "q": null }
+```
+
+**Sample Response** `200`
+
+```json
+{ "branch": { "id": "…", "code": "0101", "name": "Central" }, "vatRateBp": 1200, "method": "MARGIN", "marginBp": 2500,
+  "costSource": "AVERAGE",
+  "lines": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua 600 ml", "kind": "PRODUCTO", "unit": "unidad" },
+    "version": 0, "currentPrice": 1100, "proposedPrice": 1195, "costBasis": 800, "averageCost": 800,
+    "lastPurchase": { "unitCost": 780, "date": "2026-12-01", "invoiceNumber": "CMP-2026-000004", "supplierName": "…" },
+    "netPrice": 1067, "gain": 267, "marginBp": 2502, "light": "GREEN", "belowCost": false, "problem": null } ],
+  "lineCount": 1, "belowCostCount": 0, "problemCount": 0 }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-041-01 | A margin and typed prices | A class with a family; a good in each, one with stock at 8.00 at the branch; a good outside | A margin of 25 % on the average by the class; typed prices by ids for the base list | The class's two goods in code order: 11.95 proposed, cost 8.00, net 10.67, gain 2.67, margin 25.02 %, green; the other with `INV_MARGIN_COST_MISSING` and no price, `problemCount` 1; then 7.00 and the current 5.00, the product's version, 7.00 below cost and red; nothing written | BR-INV-040, BR-INV-026 | api |
+| TC-INV-041-02 | A preview's faults | A good | Fields of the wrong method, a product twice, an unknown field; no selection; prices with a margin; 501 ids; a user without `stock_cost.read`; one without `sale_price.update`; an unknown branch; an unknown node; another company's product | `400` with every field error; `400`; `400`; `400 TOO_LONG`; `403` naming `stock_cost.read`; `403`; `404`; `404`; a line with `RESOURCE_NOT_FOUND` | BR-INV-040, BR-APR-005, ADR-0004 | api |
+
+### UC-INV-042: Publish a price batch
+
+**Goal:** The price manager sets the prices of many products of one list at once, with one reason, all or none.
+
+**Description:** Publishes the lines of a batch for one list (the base prices, or one branch), at most 500: each line a product, its version as previewed (UC-INV-041) and its price, typed or asked as a margin on a cost source (BR-INV-040), with one reason for the whole batch and one confirmation for its lines below cost (BR-INV-026, c-67 a). In one transaction it locks the products in id order, checks every line, takes the batch's number `MP-YYYY-NNNNNN` (BR-NUM-002), writes the batch, each price and one history row per line naming the batch (BR-INV-025), and one audit event. Any line refused refuses the batch, nothing written, and the answer names the first line refused (`INV_PRICE_BATCH_LINE_REFUSED`). A base line changes the base price only (tier 0); the higher tiers stay (UC-INV-025's margin). A batch never removes a price. One person's act, with no approval (c-64 a; V231 L24831). T-PRICE stage 2.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Price manager |
+| Trigger | "Modificar precios": after "Ver propuesta", the reason, the confirmation of the lines below cost, "Publicar precios" |
+
+**Preconditions:** Permissions `sale_price.update` and `stock_cost.read`.
+
+**Postconditions (Success):** One `price_batch` with its number, list, reason, line count and below-cost count; per line the branch price inserted or changed (version + 1), or for the base the product's tier 0 replaced and the product's version + 1; one `product_price_change` per line with the batch, the method, the margin, cost source and basis, the below-cost mark and the average cost at the branch (BR-INV-025); one `audit_event` `price_batch.publish` (INFO), entity type `price_batch`, entity id the batch's, with its number, list, reason, counts and each line's product code, price before and after.
+
+**Rules:** BR-INV-040, BR-INV-024, BR-INV-025, BR-INV-026, BR-NUM-002, BR-APR-005
+
+**Prototype:** V231 "Modificar precios", "Publicar" (L24831; its `MP-000001` without a year, L6959, is replaced by BR-NUM-002's format).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Reviews the proposal, writes the reason, confirms the lines below cost if any, "Publicar precios" |
+| 2 | Web | Sends `POST /api/v1/price-batches` with an `Idempotency-Key` |
+| 3 | System | Checks both permissions; validates the body |
+| 4 | System | In one transaction: locks the products `FOR NO KEY UPDATE` in id order; reads the branch `FOR SHARE` (active, for a branch list); per line in the order sent: the product active and for sale, its version (the branch price's, 0 when none; the product's for the base), the price (typed, or BR-INV-040 on the cost of the chosen source now), the below-cost check at the branch (or at every branch the base applies to) |
+| 5 | System | Takes the number `MP` of today's year; inserts the batch; per line inserts the history row and writes the price; writes the audit event |
+| 6 | System | Answers `201` with the batch: its number, list, reason, counts, and per line the product, the price before and after, the new version and the below-cost mark |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `sale_price.update` or `stock_cost.read` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-024, BR-INV-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer, line fields as `lines[i].field`: `REQUIRED` (`reason`, `lines`; a line's `productId`, `version`; `unitPrice` with `TYPED`; `marginBp` and `costSource` with `MARGIN`), `NOT_ALLOWED_VALUE` (`unitPrice` with `MARGIN`; `marginBp`, `costSource` with `TYPED`; a product twice), `OUT_OF_RANGE` (`marginBp` outside 0 to 9 999; `unitPrice` outside 1 to 99 999 999 999; a negative version), `TOO_SHORT`/`TOO_LONG` (`reason` outside 5 to 200; `lines` empty or above 500), `INVALID_FORMAT`, `UNKNOWN_FIELD` |
+
+**E3: A line refused** (at Step 4) `INV_PRICE_BATCH_LINE_REFUSED` (BR-INV-040)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The first line refused, nothing written, no number taken: `422` with `line` (its position, from 0), `productId`, `reason` and `reasonParams`: `RESOURCE_NOT_FOUND` (another company's or unknown product), `INV_PRODUCT_NOT_FOR_SALE` (inactive or not for sale), `VERSION_CONFLICT` (`current`: someone changed that price since the preview), `INV_MARGIN_COST_MISSING` (`costSource`), `VALIDATION_FAILED` (a margin's price above the highest price) |
+
+**E4: Below cost, not confirmed** (at Step 4) `INV_PRICE_BELOW_COST` (BR-INV-026)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Lines whose associate price net of IVA falls below the average cost, without `confirmBelowCost`: `409` with `params.lines`, each `{line, productId, branches: [{branch, unitPrice, averageCost, netPrice}]}`; nothing written |
+
+**E5: The branch** (at Step 4) `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another company's or unknown branch: `404`; an inactive branch: `400` with `REFERENCE_INACTIVE` on `branchId` |
+
+#### Alternative Flows
+
+**A1: A replay** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same `Idempotency-Key` and body: the stored answer, nothing written again (API_CONVENTIONS.md, section 8) |
+
+**A2: A line that changes nothing** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line at the price it already has is left out: it writes no history row and its version stays (BR-INV-025: a change that changes nothing writes no row); the batch counts only the lines it changes. When every line is at its price already the batch changes nothing: `400` `VALIDATION_FAILED` with `NOT_ALLOWED_VALUE` on `lines`, nothing written, no number taken |
+
+#### API Endpoint
+
+`POST /api/v1/price-batches`: synchronous, one transaction; **`Idempotency-Key` required**. Body: `branchId` (null or absent: the base list), `reason` (5 to 200, one line), `confirmBelowCost` (default false), `lines` (1 to 500): `productId`, `version`, `method` (`TYPED` default, or `MARGIN`), `unitPrice` (with `TYPED`), `marginBp` and `costSource` (with `MARGIN`).
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "branchId": "…", "reason": "Ajuste de márgenes de bebidas", "confirmBelowCost": false,
+  "lines": [ { "productId": "…", "version": 0, "method": "MARGIN", "marginBp": 2500, "costSource": "AVERAGE" },
+             { "productId": "…", "version": 3, "method": "TYPED", "unitPrice": 1500 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/price-changes?batchNumber=MP-2026-000001`
+
+```json
+{ "id": "…", "number": "MP-2026-000001", "branch": { "id": "…", "code": "0101", "name": "Central" },
+  "reason": "Ajuste de márgenes de bebidas", "lineCount": 2, "belowCostCount": 0,
+  "lines": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua 600 ml", "kind": "PRODUCTO", "unit": "unidad" },
+    "before": 1100, "after": 1195, "version": 1, "method": "MARGIN", "belowCost": false } ],
+  "createdBy": { "id": "…", "name": "Ana López" }, "createdAt": "2026-12-08T15:04:05Z" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400; also a missing `Idempotency-Key`), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `INV_PRICE_BATCH_LINE_REFUSED` (422), `INV_PRICE_BELOW_COST` (409), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-042-01 | A branch batch | Two goods, one with stock at 8.00 at the branch, the other with a branch price of 21.00 | A margin line (25 %, average) and a typed line (23.00), an `Idempotency-Key`; the same again; another batch | `201`, `MP-YYYY-000001`, `Location` to the history by number; 11.95 and 23.00, versions 1 and 2; two history rows with the batch's number and reason; the list shows the new prices; one audit event; the replay answers the same batch and writes nothing; the next batch takes `-000002` | BR-INV-040, BR-NUM-002, BR-INV-025 | api |
+| TC-INV-042-02 | A base batch keeps the higher tiers | A good with tiers 15.00 and 13.00 (from 12), stock at 8.00 at one branch | A base margin line of 30 % | 12.80 (ceil of 800 × 11 200 / 7 000); the product's version + 1; tiers 12.80 and 13.00; the history row with the batch and the cost basis | BR-INV-040, BR-INV-024 | api |
+| TC-INV-042-03 | A refused line, below cost, nothing to change | Goods with and without stock, an inactive one | A stale version on the second line; a margin with no cost; an inactive product; an unknown product; a line below cost, without and then with the confirmation; a batch at its prices; a batch with one line at its price | `422 INV_PRICE_BATCH_LINE_REFUSED` with `line`, `productId`, `reason` (`VERSION_CONFLICT` with `current`, `INV_MARGIN_COST_MISSING`, `INV_PRODUCT_NOT_FOR_SALE`, `RESOURCE_NOT_FOUND`), no batch and no `MP` counter; `409 INV_PRICE_BELOW_COST` with `lines`, then `201` with `belowCostCount` 1; `400` on `lines`; `201` with one line | BR-INV-040, BR-INV-026, BR-INV-025 | api |
+| TC-INV-042-04 | A batch's faults | A good | Wrong fields on two lines; no lines; no `Idempotency-Key`; a user without `stock_cost.read`; an unknown branch; an inactive branch; a bad batch number in the history | `400` with every field error (`reason`, `lines[i].…`); `400`; `400`; `403`; `404`; `400 REFERENCE_INACTIVE`; `400 QUERY_PARAM_INVALID` | BR-INV-040, BR-APR-005 | api |
+| TC-INV-042-05 | Tenant isolation | Two companies, a batch in the first | The second company names the first's product; reads the history by the first's number; publishes its own | `422` with `RESOURCE_NOT_FOUND`; no rows; its own batch takes the same number in its own series | ADR-0004, BR-NUM-002 | api |
+| TC-INV-042-06 | The database proves a batch | A published batch | As the owner, change or delete the batch; as the application, a row into an earlier transaction's batch, a batch whose count or a row's reason does not match | Each refused naming BR-INV-040; a matching batch commits | BR-INV-040 | api |
+| TC-INV-042-07 | 500 lines in one transaction | 500 goods with stock at a branch | The preview of the 500 and their publish; a 501st product | Both answered, timed and printed for the report; 500 history rows; the 501st selection `400 TOO_LONG` on `q` | BR-INV-040 | api |
+| TC-INV-042-08 | A batch on screen | The administrator of the second demo company | "Modificar precios": a family, typed prices, "Ver propuesta", a reason, "Publicar precios" | The history opens on the batch's number with its rows | BR-INV-040 | e2e |
 
 ### UC-INV-043: Clear a margin-light rule
 
@@ -4292,11 +4523,13 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-023 | Revision T-PRICE (the last net purchase, the light): backend implemented 2026-12-08 (stage 1, `MarginPricingApiTest` TC-INV-023-07, `LastPurchaseApiTest` TC-INV-023-08; `inventory.api.LastPurchases`, `purchasing`'s `JdbcLastPurchases`); web the same day: "Márgenes de venta" adds "Última compra neta" (with its date and CMP number), "Margen s/ última compra" and "Semáforo" (a status tag: red danger, yellow warning, green success). Implemented (backend 2026-12-07, slice 12d stage 1: `PricingController`, `PricingService`, `PricingApiTest`; web 2026-12-07 (stage 4): "Inventario › Fijación de precios" `/inventario/precios` (menu entries "Listas de precios", "Márgenes de venta" for `stock_cost.read` and "Historial de cambios" in the rail's group Precios, the tab in `?vista=`): the branch picker, the list price, its source, the associate price and, for `stock_cost.read`, the margins; TC-INV-023-05, e2e, not run) |
 | UC-INV-024 | Revision T-PRICE (a margin): backend implemented 2026-12-08 (stage 1, TC-INV-024-06..09); web the same day: "Fijar precio" offers, for `stock_cost.read` and a good, "Cómo fijar el precio": typed, or a margin on the branch's average cost or the last net purchase (each option showing the cost it holds), with the price it gives computed on screen by BR-INV-040's formula before saving (`pricing-rules.ts` `marginPrice`); no e2e of its own yet. Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, `PricingService`, `PricingApiTest`; web 2026-12-07, stage 4: "Fijar precio" for `sale_price.update`, with the reason, the removal of a branch's own price, `If-Match` the row's `branchPriceVersion`, and the below-cost warning with "Guardar de todos modos"; TC-INV-024-05, e2e, not run). Revised 2026-12-07 (user decision): a good's prices need `stock_cost.read` as well (E6 here, E4 in UC-INV-025), and "Listas de precios" offers the price actions on a good's row only then |
 | UC-INV-025 | Revision T-PRICE (a margin on the base): backend implemented 2026-12-08 (stage 1, TC-INV-025-06); not on screen: "Precios por volumen" keeps typed tiers, and the base list's margin comes on screen with stage 2's "Modificar precios". Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, the history guard, `PricingApiTest`; web 2026-12-07, stage 4: "Precios por volumen" for `sale_price.update` on the price list and the product's page, the product dialog without tiers; TC-INV-025-05, e2e, not run) |
-| UC-INV-026 | Revision T-PRICE (the method on each row): backend implemented 2026-12-08 (stage 1, TC-INV-024-06). Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
+| UC-INV-026 | Revision T-PRICE (the method on each row): backend implemented 2026-12-08 (stage 1, TC-INV-024-06). Revision T-PRICE stage 2 (the batch's number, filter and column): backend and web implemented 2026-12-08 (TC-INV-026-04, TC-INV-042-08). Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
 | UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
 | UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
 | UC-INV-029 | Implemented: backend 2026-12-08 (T-PRICE stage 1: migration `inv_margin_pricing`, `MarginLightController`, `MarginLightService`, `MarginPricingApiTest`); web 2026-12-08 (T-PRICE stage 1: the tab "Semáforo de márgenes" of "Fijación de precios", `?vista=semaforo`, for `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `margin-lights.ts`, `light-rule-dialog.ts`; `inventory.pricing-lights.spec.ts`) |
 | UC-INV-040 | Implemented: backend 2026-12-08 (T-PRICE stage 1: migration `inv_margin_pricing`, `MarginLightController`, `MarginLightService`, `MarginPricingApiTest`); web 2026-12-08 (T-PRICE stage 1: the tab "Semáforo de márgenes" of "Fijación de precios", `?vista=semaforo`, for `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `margin-lights.ts`, `light-rule-dialog.ts`; `inventory.pricing-lights.spec.ts`): "Editar regla" on the company and on each node, starting from the rule in force |
+| UC-INV-041 | Implemented: backend 2026-12-08 (T-PRICE stage 2: `PriceBatchController`, `PriceBatchService`, `PriceBatchApiTest`); web 2026-12-08 (T-PRICE stage 2: the tab "Modificar precios" of "Fijación de precios", `?vista=modificar`, for `sale_price.update` with `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `price-batch.ts`) |
+| UC-INV-042 | Implemented: backend 2026-12-08 (T-PRICE stage 2: migration `inv_price_batch`, with UC-INV-041; TC-INV-042-07 measures 500 lines); web 2026-12-08 (T-PRICE stage 2: "Publicar precios" in "Modificar precios", opening the history on the batch's number; `inventory.pricing-batch.spec.ts`) |
 | UC-INV-043 | Implemented: backend 2026-12-08 (T-PRICE stage 1, with UC-INV-040); web 2026-12-08 (T-PRICE stage 1: the tab "Semáforo de márgenes" of "Fijación de precios", `?vista=semaforo`, for `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `margin-lights.ts`, `light-rule-dialog.ts`; `inventory.pricing-lights.spec.ts`): "Usar regla superior" (the company's: "Usar la regla predeterminada") through a confirmation with the reason |
 | UC-INV-019 | Implemented (backend and web) 2026-12-08 (slice 12f stages 2 and 3, `StockOpeningApiTest`, `StockOpeningVoidApiTest`; stage 4 the web: "Inventarios › Carga inicial", `/inventario/carga-inicial` for `stock_cost.read`, the filters in the URL; TC-INV-019-03, e2e, not run) |
 | UC-INV-020 | Implemented (backend and web) 2026-12-08 (slice 12f stages 2 and 3; stage 4 the load's page, `/inventario/carga-inicial/:id`, the entry and its reversal linked for `journal.read`) |
@@ -4315,16 +4548,16 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011, UC-INV-033, UC-INV-034 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..036, UC-INV-040, UC-INV-043 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..036, UC-INV-040, UC-INV-043 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..036, UC-INV-040..043 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..036, UC-INV-040..043 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040..043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `FILE_NOT_UPLOADED` | 422 | UC-INV-017 |
 | `FILE_TOO_LARGE` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_UPLOAD_NOT_FOUND` | 422 | UC-INV-017 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036, UC-INV-032 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036, UC-INV-032 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-042, UC-INV-036, UC-INV-032 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-042, UC-INV-036, UC-INV-032 |
 | `INV_ADJUSTMENT_STATUS_INVALID` | 409 | UC-INV-033, UC-INV-034 |
 | `INV_ADJUSTMENT_VALUE_REQUIRED` | 422 | UC-INV-033 |
 | `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 |
@@ -4344,8 +4577,9 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `JRN_PERIOD_CLOSED` | 409 | UC-INV-021, UC-INV-022, UC-INV-033 (the ledger's, passed through; with UC-INV-021 also its other posting codes, E9, and with UC-INV-033 its E7) |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-INV-022 (a holder's, passed through) |
 | `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 |
-| `INV_MARGIN_COST_MISSING` | 422 | UC-INV-024, UC-INV-025 (T-PRICE) |
-| `INV_PRICE_BELOW_COST` | 409 | UC-INV-024, UC-INV-025 |
+| `INV_MARGIN_COST_MISSING` | 422 | UC-INV-024, UC-INV-025 (T-PRICE); a preview line's `problem` in UC-INV-041 and the `reason` of `INV_PRICE_BATCH_LINE_REFUSED` in UC-INV-042 |
+| `INV_PRICE_BATCH_LINE_REFUSED` | 422 | UC-INV-042 |
+| `INV_PRICE_BELOW_COST` | 409 | UC-INV-024, UC-INV-025, UC-INV-042 |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | raised through `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`) for UC-PAY-003 and UC-SAL-003 |
 | `INV_PRODUCT_NOT_FOR_CONSUMPTION` | 422 | UC-INV-032, UC-INV-033 |
@@ -4355,10 +4589,10 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
 | `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
 | `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027, UC-INV-029, UC-INV-030 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025, UC-INV-040, UC-INV-043, UC-INV-031, UC-INV-033, UC-INV-034 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-036, UC-INV-032, UC-INV-033 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025, UC-INV-040..043, UC-INV-031, UC-INV-033, UC-INV-034 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-042, UC-INV-036, UC-INV-032, UC-INV-033 |
 | `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
-| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
+| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040..043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
 | `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-033, UC-INV-034 |
 | `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-033, UC-INV-034 |
 
@@ -4374,12 +4608,12 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `product.read` | UC-INV-001, UC-INV-002, UC-INV-012, UC-INV-023, UC-INV-026, UC-INV-027; UC-INV-015 with `supplier_invoice.read` | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `product.create` | UC-INV-004 | `ADMIN`, `LOG_GER` |
 | `product.import` | UC-INV-035, UC-INV-036 (slice 12g; creates the families and subfamilies its rows name without `item_class.create`) | `ADMIN`, `LOG_GER` |
-| `sale_price.update` | UC-INV-024, UC-INV-025 (a good's prices, and any margin, with `stock_cost.read` as well, user decision 2026-12-07, BR-INV-040), UC-INV-028, UC-INV-040, UC-INV-043; UC-INV-004 when the body names `priceTiers` (slice 12d, c-64 a) | `ADMIN`, `FIN_GER` |
+| `sale_price.update` | UC-INV-024, UC-INV-025 (a good's prices, and any margin, with `stock_cost.read` as well, user decision 2026-12-07, BR-INV-040), UC-INV-028, UC-INV-040, UC-INV-043; UC-INV-004 when the body names `priceTiers` (slice 12d, c-64 a), UC-INV-041 and UC-INV-042 (both codes) | `ADMIN`, `FIN_GER` |
 | `product.update` | UC-INV-005, UC-INV-016..018 (the photo) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.read` | UC-INV-015 (the endpoint's code; `purchasing`'s), with `product.read` | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier.read` | UC-INV-004, UC-INV-005 (naming a main supplier), UC-INV-002 (seeing it); `partners`' code | as in `PERMISSIONS.md` |
 | `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields), UC-INV-023 (costs and margins), UC-INV-024, UC-INV-025 (with `sale_price.update`, to set a good's prices, user decision 2026-12-07; so `INV_PRICE_BELOW_COST` shows the costs), UC-INV-026 (the cost then, the below-cost mark, a margin and its cost), UC-INV-029 (the endpoint's code), UC-INV-023's last purchase and light, UC-INV-024 and UC-INV-025 for a margin even on a service (BR-INV-040) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields), UC-INV-023 (costs and margins), UC-INV-024, UC-INV-025 (with `sale_price.update`, to set a good's prices, user decision 2026-12-07; so `INV_PRICE_BELOW_COST` shows the costs), UC-INV-026 (the cost then, the below-cost mark, a margin and its cost), UC-INV-029 (the endpoint's code), UC-INV-023's last purchase and light, UC-INV-024 and UC-INV-025 for a margin even on a service (BR-INV-040), UC-INV-041 and UC-INV-042 (both codes) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.create` | UC-INV-009 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX` |
 | `stock_transfer.approve` | UC-INV-010, UC-INV-011 | `ADMIN`, `LOG_GER` |

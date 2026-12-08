@@ -18,8 +18,8 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     await expect(page.locator('tr[data-type="VTA"]')).toContainText('—');
     // Every type of the catalogue (BR-NUM-001), the treasury's IN, EG and TB since increment 6a, purchasing's CO since 6c,
     // the customers' CLI since 7a, the sales' entry type VE since 7b-1, the journal's AP and RV since slice 12e, the quotes' COT
-    // since slice 15a, the depreciation's entry type DEP since slice 19a stage 4, the opening loads of stock INI since slice 12f.
-    await expect(page.locator('tbody tr')).toHaveCount(26);
+    // since slice 15a, the depreciation's entry type DEP since slice 19a stage 4, the opening loads of stock INI since slice 12f, the price batches MP since T-PRICE stage 2.
+    await expect(page.locator('tbody tr')).toHaveCount(27);
     await expect(page.locator('tr[data-type="TB"]')).toContainText('Partida de traslado bancario');
     await expect(page.locator('tr[data-type="VE"]')).toContainText('Partida de ventas');
     await expect(page.locator('tr[data-type="DEP"]')).toContainText('Partida de depreciación');

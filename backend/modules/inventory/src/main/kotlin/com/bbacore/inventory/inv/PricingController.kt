@@ -49,7 +49,7 @@ internal class PricingController(
         ListSpec(
             sortable = setOf(CHANGED_AT),
             defaultSort = listOf(SortKey(CHANGED_AT, descending = true)),
-            filters = setOf(PRODUCT_ID, BRANCH_ID, FROM, TO),
+            filters = setOf(PRODUCT_ID, BRANCH_ID, FROM, TO, BATCH_NUMBER),
         )
 
     @RequiresPermission(InvPermissions.PRODUCT_READ)
@@ -159,6 +159,12 @@ internal class PricingController(
         schema = Schema(type = "string", format = "date"),
     )
     @Parameter(name = TO, `in` = ParameterIn.QUERY, description = "Last day, Guatemala", schema = Schema(type = "string", format = "date"))
+    @Parameter(
+        name = BATCH_NUMBER,
+        `in` = ParameterIn.QUERY,
+        description = "A batch's number, `MP-YYYY-NNNNNN`: its rows only",
+        schema = Schema(type = "string", pattern = "^MP-[0-9]{4}-[0-9]{6,7}$"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -183,7 +189,8 @@ internal class PricingController(
         val from = one(list.filter(FROM), FROM)?.let { date(it, FROM) }
         val to = one(list.filter(TO), TO)?.let { date(it, TO) }
         if (from != null && to != null && from.isAfter(to)) throw invalid(TO)
-        return pricing.history(PriceChangeFilter(product, branch, base, from, to), list, session)
+        val batch = one(list.filter(BATCH_NUMBER), BATCH_NUMBER)?.also { if (!BATCH.matches(it)) throw invalid(BATCH_NUMBER) }
+        return pricing.history(PriceChangeFilter(product, branch, base, from, to, batch), list, session)
     }
 
     @RequiresPermission(InvPermissions.PRODUCT_READ)
@@ -277,6 +284,8 @@ internal class PricingController(
         const val TO = "to"
         const val BASE = "BASE"
         const val CHANGED_AT = "changedAt"
+        const val BATCH_NUMBER = "batchNumber"
+        val BATCH = Regex("^MP-[0-9]{4}-[0-9]{6,7}$")
         const val UNIT_PRICE = "unitPrice"
         const val METHOD = "method"
         const val MARGIN = "MARGIN"

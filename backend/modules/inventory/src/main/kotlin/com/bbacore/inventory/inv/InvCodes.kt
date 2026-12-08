@@ -48,6 +48,12 @@ internal enum class InvErrorCode(
      */
     INV_MARGIN_COST_MISSING(422),
 
+    /**
+     * BR-INV-040 (T-PRICE stage 2): one line of a price batch was refused, so nothing of the batch was written; `params.line` (its
+     * position, from 0), `params.productId`, `params.reason` (the refusing code) and `params.reasonParams` (that code's params).
+     */
+    INV_PRICE_BATCH_LINE_REFUSED(422),
+
     /** BR-INV-009: a movement would be dated before the last one of its product and branch; `params.product`, `params.lastDate`. */
     INV_MOVEMENT_BEFORE_LAST(409),
 
@@ -86,7 +92,8 @@ internal enum class InvErrorCode(
 
     /**
      * BR-INV-026 (slice 12d): the associate price falls below the average cost at one branch or more and the body did not confirm;
-     * `params.branches`, each `{branch, unitPrice, averageCost, netPrice}` (the two figures null without `stock_cost.read`).
+     * `params.branches`, each `{branch, unitPrice, averageCost, netPrice}` (the two figures null without `stock_cost.read`); for a
+     * batch (UC-INV-042) `params.lines`, each `{line, productId, branches}`.
      */
     INV_PRICE_BELOW_COST(409),
 

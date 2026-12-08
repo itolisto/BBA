@@ -12,14 +12,15 @@ enum class CostSource {
 /**
  * A product's last net purchase (BR-INV-028): the latest live supplier-invoice inventory line naming it, from any branch, by
  * invoice date, then number, then line number. [unitCost] is the line's base (the value its stock entered at, BR-INV-011) per base
- * unit, cents, half away from zero.
+ * unit, cents, half away from zero. [invoiceNumber] and [supplierName] are purchasing's data: null unless the asker holds
+ * `supplier_invoice.read`, the code of a product's purchase history (UC-INV-015; security review of T-PRICE stage 1).
  */
 data class LastPurchase(
     val productId: UUID,
     val unitCost: Long,
     val date: LocalDate,
-    val invoiceNumber: String,
-    val supplierName: String,
+    val invoiceNumber: String?,
+    val supplierName: String?,
 )
 
 /**
@@ -28,8 +29,15 @@ data class LastPurchase(
  * It joins the caller's transaction and locks nothing. Never the import landed cost (slice 16), never a typed reference cost.
  */
 interface LastPurchases {
-    /** The last net purchase of each product among [productIds] that has one; one statement. */
-    fun of(productIds: Collection<UUID>): Map<UUID, LastPurchase>
+    /**
+     * The last net purchase of each product among [productIds] that has one; one statement. [permissions] are the asker's: the
+     * implementation decides what it reveals (the invoice's number and the supplier's name for `supplier_invoice.read` only), as
+     * `partners.api.SupplierHolds` does; a caller that needs only the cost passes none.
+     */
+    fun of(
+        productIds: Collection<UUID>,
+        permissions: Set<String>,
+    ): Map<UUID, LastPurchase>
 }
 
 /** BR-INV-040: the price a margin gives on a cost, the one formula every module uses (the batches, the margins per family). */

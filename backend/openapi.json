@@ -1133,6 +1133,22 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchPrice" : {
+        "description" : "A typed price of a preview's line (UC-INV-041)",
+        "properties" : {
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Cents, IVA included, 1 to 99 999 999 999",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "productId", "unitPrice" ],
+        "type" : "object"
+      },
       "BoardKpis" : {
         "description" : "UC-REP-003's results and liquidity at the board's date",
         "properties" : {
@@ -6560,10 +6576,12 @@
             "type" : "string"
           },
           "invoiceNumber" : {
-            "type" : "string"
+            "description" : "The invoice's internal number; null without `supplier_invoice.read` (UC-INV-015's code)",
+            "type" : [ "string", "null" ]
           },
           "supplierName" : {
-            "type" : "string"
+            "description" : "The supplier's name on the invoice; null without `supplier_invoice.read`",
+            "type" : [ "string", "null" ]
           },
           "unitCost" : {
             "description" : "Cents per base unit: the line's base (without IVA when it is credited) per unit",
@@ -6571,7 +6589,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "date", "invoiceNumber", "supplierName", "unitCost" ],
+        "required" : [ "date", "unitCost" ],
         "type" : "object"
       },
       "LedgerAccount" : {
@@ -9533,6 +9551,322 @@
         "required" : [ "date", "lines" ],
         "type" : "object"
       },
+      "PriceBatchLine" : {
+        "description" : "One line of a published batch",
+        "properties" : {
+          "after" : {
+            "description" : "Cents: the price set",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "before" : {
+            "description" : "Cents: the list's price before (the branch's own, else none; the base for the base list)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "belowCost" : {
+            "type" : "boolean"
+          },
+          "method" : {
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/PricedProduct"
+          },
+          "version" : {
+            "description" : "The new version: the branch price's, or the product's for the base list",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "after", "belowCost", "method", "product", "version" ],
+        "type" : "object"
+      },
+      "PriceBatchLineRequest" : {
+        "description" : "One line of UC-INV-042's body",
+        "properties" : {
+          "costSource" : {
+            "description" : "`AVERAGE` or `LAST_PURCHASE`; with `MARGIN` only",
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
+          "marginBp" : {
+            "description" : "Basis points, 0 to 9 999; with `MARGIN` only",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "description" : "`TYPED` (default) or `MARGIN`",
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : [ "string", "null" ]
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Cents, IVA included, 1 to 99 999 999 999; with `TYPED` only",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "description" : "As UC-INV-041 answered it: the branch price's (0 when none), or the product's for the base list",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "productId", "version" ],
+        "type" : "object"
+      },
+      "PriceBatchPreviewLine" : {
+        "description" : "One line of a batch's preview (UC-INV-041)",
+        "properties" : {
+          "averageCost" : {
+            "description" : "Cents per unit: the branch's average cost, or for the base list the average where it applies; null without stock",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "belowCost" : {
+            "description" : "The associate price net of IVA falls below the average cost (BR-INV-026)",
+            "type" : "boolean"
+          },
+          "costBasis" : {
+            "description" : "With `MARGIN`: the cost the margin is taken on, cents per unit",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "currentPrice" : {
+            "description" : "Cents, IVA included: the list's price now (the branch's own, else the base; the base for the base list)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gain" : {
+            "description" : "Cents per unit: the net less the average cost; null without a cost",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "lastPurchase" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/LastPurchaseRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "light" : {
+            "description" : "`RED`, `YELLOW` or `GREEN` for `marginBp` (BR-INV-027)",
+            "enum" : [ "RED", "YELLOW", "GREEN" ],
+            "type" : [ "string", "null" ]
+          },
+          "marginBp" : {
+            "description" : "Basis points: (net − average cost) ÷ net; null without a cost",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "netPrice" : {
+            "description" : "Cents: the proposed price net of IVA (BR-SAL-005)",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "problem" : {
+            "description" : "Why the line has no proposed price: `RESOURCE_NOT_FOUND`, `INV_PRODUCT_NOT_FOR_SALE`, `INV_MARGIN_COST_MISSING`, `VALIDATION_FAILED` (the margin's price above the highest price); null when it has one",
+            "type" : [ "string", "null" ]
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/PricedProduct"
+          },
+          "proposedPrice" : {
+            "description" : "Cents, IVA included; null when the line has a problem",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "version" : {
+            "description" : "What UC-INV-042 checks: the branch price's version (0 when none), or the product's for the base list",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "belowCost", "currentPrice", "product", "version" ],
+        "type" : "object"
+      },
+      "PriceBatchPreviewRequest" : {
+        "description" : "The body of UC-INV-041",
+        "properties" : {
+          "branchId" : {
+            "description" : "The branch whose prices the batch sets; null or absent for the base list",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costSource" : {
+            "description" : "`AVERAGE` or `LAST_PURCHASE`; with `MARGIN` only",
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
+          "marginBp" : {
+            "description" : "Basis points, 0 to 9 999; with `MARGIN` only",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "description" : "`TYPED` or `MARGIN` (BR-INV-040), for every line",
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : "string"
+          },
+          "nodeId" : {
+            "description" : "A class, family or subfamily: its products and those of the nodes under it",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "prices" : {
+            "description" : "With `TYPED`: the prices typed so far, up to 500; a line without one is proposed at its current price",
+            "items" : {
+              "$ref" : "#/components/schemas/BatchPrice"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "productIds" : {
+            "description" : "The products, 1 to 500; not with `nodeId` or `q`",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "q" : {
+            "description" : "Code, name or barcode, up to 50 characters",
+            "maxLength" : 50,
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "method" ],
+        "type" : "object"
+      },
+      "PriceBatchPreviewResponse" : {
+        "description" : "UC-INV-041's answer",
+        "properties" : {
+          "belowCostCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BranchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "costSource" : {
+            "enum" : [ "AVERAGE", "LAST_PURCHASE" ],
+            "type" : [ "string", "null" ]
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "description" : "In product code order",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceBatchPreviewLine"
+            },
+            "type" : "array"
+          },
+          "marginBp" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "method" : {
+            "enum" : [ "TYPED", "MARGIN" ],
+            "type" : "string"
+          },
+          "problemCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "vatRateBp" : {
+            "description" : "The IVA rate in force today, basis points",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "belowCostCount", "lineCount", "lines", "method", "problemCount" ],
+        "type" : "object"
+      },
+      "PriceBatchRequest" : {
+        "description" : "The body of UC-INV-042",
+        "properties" : {
+          "branchId" : {
+            "description" : "The branch whose prices the batch sets; null or absent for the base list",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "confirmBelowCost" : {
+            "description" : "Publish the lines whose associate price falls below the average cost (BR-INV-026); default false",
+            "type" : [ "boolean", "null" ]
+          },
+          "lines" : {
+            "description" : "1 to 500, one per product",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceBatchLineRequest"
+            },
+            "type" : "array"
+          },
+          "reason" : {
+            "description" : "5 to 200 characters, one line; the reason of every line",
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "lines", "reason" ],
+        "type" : "object"
+      },
+      "PriceBatchResponse" : {
+        "description" : "UC-INV-042's answer: the batch as published",
+        "properties" : {
+          "belowCostCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BranchRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "description" : "In the order sent",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceBatchLine"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "description" : "`MP-YYYY-NNNNNN` (BR-NUM-002)",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "belowCostCount", "createdAt", "createdBy", "id", "lineCount", "lines", "number", "reason" ],
+        "type" : "object"
+      },
       "PriceChangeResponse" : {
         "description" : "One row of the price history (UC-INV-026, BR-INV-025)",
         "properties" : {
@@ -9547,6 +9881,10 @@
             "description" : "Cents per unit at the branch then; null without stock, on a base change, or without `stock_cost.read`",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "batchNumber" : {
+            "description" : "The batch the row was published in, `MP-YYYY-NNNNNN` (BR-INV-040); null for a single change",
+            "type" : [ "string", "null" ]
           },
           "before" : {
             "description" : "The prices before; empty when there were none",
@@ -21331,6 +21669,81 @@
         "tags" : [ "PER" ]
       }
     },
+    "/api/v1/price-batches" : {
+      "post" : {
+        "operationId" : "publishPriceBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PriceBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceBatchResponse"
+                }
+              }
+            },
+            "description" : "The batch as published (a replay: as it was committed)",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-INV-042: Publish a price batch: every line's price, one reason, all or none, numbered MP",
+        "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/price-batches/preview" : {
+      "post" : {
+        "operationId" : "previewPriceBatch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PriceBatchPreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PriceBatchPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-041: Preview a price batch: each product's proposed price, margin and light; nothing is written",
+        "tags" : [ "INV" ]
+      }
+    },
     "/api/v1/price-changes" : {
       "get" : {
         "operationId" : "listPriceChanges",
@@ -21362,6 +21775,14 @@
           "name" : "to",
           "schema" : {
             "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A batch's number, `MP-YYYY-NNNNNN`: its rows only",
+          "in" : "query",
+          "name" : "batchNumber",
+          "schema" : {
+            "pattern" : "^MP-[0-9]{4}-[0-9]{6,7}$",
             "type" : "string"
           }
         }, {

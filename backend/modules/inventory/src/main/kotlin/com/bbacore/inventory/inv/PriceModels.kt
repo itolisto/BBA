@@ -125,8 +125,9 @@ internal data class SalePriceItem(
 internal data class LastPurchaseRef(
     @field:Schema(description = "Cents per base unit: the line's base (without IVA when it is credited) per unit") val unitCost: Long,
     val date: LocalDate,
-    val invoiceNumber: String,
-    val supplierName: String,
+    @field:Schema(description = "The invoice's internal number; null without `supplier_invoice.read` (UC-INV-015's code)")
+    val invoiceNumber: String?,
+    @field:Schema(description = "The supplier's name on the invoice; null without `supplier_invoice.read`") val supplierName: String?,
 )
 
 @Schema(description = "UC-INV-023: a branch's price list")
@@ -155,6 +156,8 @@ internal data class PriceChangeResponse(
     @field:Schema(description = "`AVERAGE` or `LAST_PURCHASE`, for `MARGIN`; null otherwise") val costSource: CostSource?,
     @field:Schema(description = "Cents per unit the margin was taken on, for `MARGIN`; null otherwise or without `stock_cost.read`")
     val costBasis: Long?,
+    @field:Schema(description = "The batch the row was published in, `MP-YYYY-NNNNNN` (BR-INV-040); null for a single change")
+    val batchNumber: String?,
     val changedBy: PersonRef,
     val changedAt: Instant,
 )

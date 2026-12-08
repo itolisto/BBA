@@ -32,7 +32,7 @@ class LastPurchaseApiTest : AbstractApiTest() {
     ): String = c.query("SELECT code FROM product WHERE id = ?", product).single()["code"] as String
 
     @Test
-    fun `TC-INV-023-08 the last net purchase beside the average cost, a voided invoice left out`() {
+    fun `TC-INV-023-08 the last net purchase beside the average cost, a voided invoice left out, its invoice for supplier_invoice read`() {
         val c = company()
         val product = c.product()
         // 1 120 with IVA credited is a base of 1 000; 2 240 is 2 000; the voided 3 360 is not a purchase.
@@ -44,9 +44,17 @@ class LastPurchaseApiTest : AbstractApiTest() {
         assertEquals(1500, answer.read<Int>("$.items[0].averageCost"), "the average of the two live purchases")
         assertEquals(2000, answer.read<Int>("$.items[0].lastPurchase.unitCost"))
         assertEquals(c.today().minusDays(1).toString(), answer.read<String>("$.items[0].lastPurchase.date"))
-        assertEquals(number, answer.read<String>("$.items[0].lastPurchase.invoiceNumber"))
+        // The invoice's number and the supplier's name are purchasing's data: shown only with UC-INV-015's `supplier_invoice.read`.
+        assertNull(answer.read<Any?>("$.items[0].lastPurchase.invoiceNumber"))
+        assertNull(answer.read<Any?>("$.items[0].lastPurchase.supplierName"))
+        val buyer =
+            signedIn(c.tenant, "product.read", "stock_cost.read", "supplier_invoice.read")
+                .get("/api/v1/sale-prices", "branchId" to c.b1.toString(), "q" to codeOf(c, product))
+                .andExpect(status().isOk)
+        assertEquals(2000, buyer.read<Int>("$.items[0].lastPurchase.unitCost"))
+        assertEquals(number, buyer.read<String>("$.items[0].lastPurchase.invoiceNumber"))
         val supplier = c.query("SELECT legal_name FROM supplier WHERE id = ?", c.supplier).single()
-        assertEquals(supplier["legal_name"], answer.read<String>("$.items[0].lastPurchase.supplierName"))
+        assertEquals(supplier["legal_name"], buyer.read<String>("$.items[0].lastPurchase.supplierName"))
         // The list price is 100 (89 net): (89 − 2 000) × 10 000 / 89 = −214 719.1, far below the last purchase.
         assertEquals(-214_719, answer.read<Int>("$.items[0].lastPurchaseMarginBp"))
         // Without `stock_cost.read` the purchase is not shown; a product never bought has none.
