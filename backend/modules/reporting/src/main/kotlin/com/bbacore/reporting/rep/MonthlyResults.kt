@@ -1,5 +1,6 @@
 package com.bbacore.reporting.rep
 
+import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.reporting.fin.AccountInfo
@@ -23,6 +24,12 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
+@Schema(description = "UC-REP-007 (slice 18d, BR-REP-021): the budget in force's net sales and result, in cents")
+internal data class MonthlyBudget(
+    @field:Schema(description = "Cents, the lines of family 41 less its contra accounts") val netSales: Long,
+    @field:Schema(description = "Cents, RESULT_BEFORE_TAX of the lines, signed") val result: Long,
+)
+
 @Schema(description = "UC-REP-007: one month of the income statement's sections (BR-FIN-004), in cents")
 internal data class MonthlyResult(
     @field:Schema(description = "YYYY-MM") val month: String,
@@ -34,6 +41,8 @@ internal data class MonthlyResult(
     @field:Schema(description = "Cents, OTHER_INCOME, credit less debit") val otherIncome: Long,
     @field:Schema(description = "Cents, FINANCIAL_INCOME less FINANCIAL_EXPENSES, signed") val financial: Long,
     @field:Schema(description = "Cents, RESULT_BEFORE_TAX, signed") val result: Long,
+    @field:Schema(description = "Slice 18d: the month whole; null without budget.read or an approved version (A3)")
+    val budget: MonthlyBudget?,
 )
 
 @Schema(description = "UC-REP-007: the months' sums, the income statement of January 1 to `asOf`")
@@ -46,6 +55,7 @@ internal data class MonthlyTotals(
     @field:Schema(description = "Cents") val otherIncome: Long,
     @field:Schema(description = "Cents") val financial: Long,
     @field:Schema(description = "Cents") val result: Long,
+    @field:Schema(description = "Slice 18d: the months' sums; null as each month's") val budget: MonthlyBudget?,
 )
 
 @Schema(description = "UC-REP-007: the results month by month, January of `asOf`'s year to `asOf`")
@@ -68,22 +78,27 @@ internal data class MonthlyResultsResponse(
 internal class MonthlyResultsService(
     private val data: FinData,
     private val statements: StatementService,
+    private val budgets: BudgetReads,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun monthlyResults(
         asOf: LocalDate,
         today: LocalDate,
+        withBudget: Boolean,
     ): MonthlyResultsResponse {
         // RepQuery.asOf already refuses a date after today; a caller that skips it gets the same 400, not a generic 500.
         if (asOf.isAfter(today)) throw RepQuery.invalid(RepQuery.AS_OF)
         val accounts = data.accountsByCode()
         val last = YearMonth.from(asOf)
+        // BR-REP-021: the version in force's lines, read in the same snapshot; none without budget.read or an approved version.
+        val lines = if (withBudget) budgets.approved(asOf.year).inForce?.let { budgets.lines(it) } else null
         val months =
             (1..last.monthValue).map { m ->
                 val month = YearMonth.of(asOf.year, m)
                 val cut = month == last && asOf != month.atEndOfMonth()
                 val balances = if (cut) data.monthLines(asOf) else data.balances(asOf.year, m, m)
                 month(month, if (month == last) asOf else month.atEndOfMonth(), balances, accounts)
+                    .copy(budget = lines?.let { MonthlyBudget(it.netSales(m..m), it.result(m)) })
             }
         return MonthlyResultsResponse(
             asOf = asOf,
@@ -100,6 +115,15 @@ internal class MonthlyResultsService(
                     otherIncome = months.sumOf { it.otherIncome },
                     financial = months.sumOf { it.financial },
                     result = months.sumOf { it.result },
+                    budget =
+                        lines?.let {
+                            MonthlyBudget(
+                                months.sumOf { m ->
+                                    checkNotNull(m.budget).netSales
+                                },
+                                months.sumOf { m -> checkNotNull(m.budget).result },
+                            )
+                        },
                 ),
         )
     }
@@ -122,6 +146,7 @@ internal class MonthlyResultsService(
             otherIncome = section.getValue("OTHER_INCOME"),
             financial = section.getValue("FINANCIAL_INCOME") - section.getValue("FINANCIAL_EXPENSES"),
             result = income.result,
+            budget = null,
         )
     }
 }
@@ -142,8 +167,11 @@ internal class MonthlyResultsController(
         description = "YYYY-MM-DD, from 2026-01-01 to today; default today in America/Guatemala",
         schema = Schema(type = "string", format = "date"),
     )
-    fun monthlyResults(request: HttpServletRequest): MonthlyResultsResponse {
+    fun monthlyResults(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): MonthlyResultsResponse {
         val today = BusinessDate.today(clock)
-        return monthly.monthlyResults(RepQuery(request, RepQuery.AS_OF).asOf(today), today)
+        return monthly.monthlyResults(RepQuery(request, RepQuery.AS_OF).asOf(today), today, session.may(Part.BUDGET_FIGURES))
     }
 }

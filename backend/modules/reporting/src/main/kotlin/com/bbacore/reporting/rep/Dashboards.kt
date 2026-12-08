@@ -152,6 +152,12 @@ internal enum class Part(
 
     /** Slice 18c: the budget versions in approval. */
     ROUNDS_BUDGET(setOf(RepPermissions.BUDGET_READ)),
+
+    /**
+     * Slice 18d: the budget beside the actual, the board's `budget` (UC-REP-005) and each month's `budget` (UC-REP-007), whose
+     * endpoints already need `report.read` (BR-REP-008).
+     */
+    BUDGET_FIGURES(setOf(RepPermissions.BUDGET_READ, RepPermissions.REPORT_READ)),
 }
 
 /** The one gate of BR-REP-008: whether [permissions] show [part]. */

@@ -201,6 +201,33 @@ class DashboardGatesApiTest : AbstractApiTest() {
         assertNull(JsonPath.read<Any?>(c.client("report.read").get("/api/v1/reports/controls").json(), "$.periods"))
     }
 
+    /**
+     * Slice 18d (BR-REP-008 as revised): the board's `budget` and each month's `budget` of the monthly results show only to a holder
+     * of `budget.read`, beside the `report.read` both endpoints need; every other code alone with `report.read` gets `null`, and a
+     * year with an approved version is set up so `null` can only mean the gate.
+     */
+    @Test
+    fun `slice 18d - the budget beside the actual needs budget-read`() {
+        val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
+        BudgetSeed.approved(c.tenant, 2026, mapOf(c.id(Dash.SALES) to BudgetSeed.flat(1_000)))
+        for (code in CODES + listOf("budget.read", "budget.prepare", "budget.approve")) {
+            val client = c.client(*setOf("report.read", code).toTypedArray())
+            val shown = code == "budget.read"
+            val board = client.get("/api/v1/reports/board").json()
+            assertEquals(shown, JsonPath.read<Any?>(board, "$.budget") != null, "report.read + $code: the board's budget")
+            val monthly = client.get("/api/v1/reports/monthly-results").json()
+            assertEquals(shown, JsonPath.read<Any?>(monthly, "$.months[0].budget") != null, "report.read + $code: a month's budget")
+            assertEquals(shown, JsonPath.read<Any?>(monthly, "$.totals.budget") != null, "report.read + $code: the totals' budget")
+        }
+        listOf("/api/v1/reports/board", "/api/v1/reports/monthly-results").forEach {
+            c
+                .client("budget.read")
+                .get(it)
+                .andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.params.permission").value("report.read"))
+        }
+    }
+
     private companion object {
         /** Every code a tile, line or section of UC-REP-003, UC-REP-004 or UC-REP-006 names. */
         val CODES =

@@ -3,6 +3,9 @@ package com.bbacore.reporting.fin
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.reporting.rep.BoardService
+import com.bbacore.reporting.rep.BudgetExecutionService
+import com.bbacore.reporting.rep.BudgetReads
+import com.bbacore.reporting.rep.BudgetSeed
 import com.bbacore.reporting.rep.ControlsService
 import com.bbacore.reporting.rep.DashVolume
 import com.bbacore.reporting.rep.DashboardService
@@ -440,7 +443,7 @@ class ReportPlanTest : AbstractApiTest() {
                     timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-15"), today, session(all)) },
                 "UC-REP-004 every code" to timed(busy) { pendingWork.pending(session(all)) },
                 "UC-REP-004 without the DTE codes" to timed(busy) { pendingWork.pending(session(withoutDte)) },
-                "UC-REP-005 the current year" to timed(busy) { boards.board(2026) },
+                "UC-REP-005 the current year" to timed(busy) { boards.board(2026, true) },
                 "UC-REP-006 every code" to timed(busy) { controlCentre.controls(session(all)) },
                 "UC-REP-006 without the DTE codes" to timed(busy) { controlCentre.controls(session(withoutDte)) },
             )
@@ -532,8 +535,8 @@ class ReportPlanTest : AbstractApiTest() {
         val requests =
             listOf(
                 "UC-REP-007 at 2026-12-15 (11 whole months + December's lines)" to
-                    timed(busy) { monthly.monthlyResults(midDecember, today) },
-                "UC-REP-007 at 2026-12-31 (12 whole months)" to timed(busy) { monthly.monthlyResults(today, today) },
+                    timed(busy) { monthly.monthlyResults(midDecember, today, true) },
+                "UC-REP-007 at 2026-12-31 (12 whole months)" to timed(busy) { monthly.monthlyResults(today, today, true) },
             )
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
         requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
@@ -542,6 +545,72 @@ class ReportPlanTest : AbstractApiTest() {
 
         assertTrue(ms(oneMonth) < BUDGET_MS, oneMonth)
         assertTrue(lines.contains("journal_entry_line_account_book_idx") && ms(lines) < BUDGET_MS, lines)
+        requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+    }
+
+    @Autowired private lateinit var budgetExecution: BudgetExecutionService
+
+    /**
+     * UseCase-REP.md, "Slice 18d: what the budget against the actual reads": on 11a-1's busy tenant ([RepVolume], 720 000 lines) with
+     * a 2026 budget in force and its original, each a line on every posting account of families 4 to 6 (written through the guards'
+     * valid path, `BudgetSeed`): UC-REP-016 over January to December (twelve reads of a month's stored balances, the most it reads),
+     * UC-REP-007 with the budget at a mid-December date and at December 31, and the board with its tile. The services timed whole,
+     * warm, [RUNS] runs; the budget of 60 ms asserted on the median, the board recorded only (as in the dashboards' test). The two
+     * new statements are planned. Written to
+     * `build/budget-execution-plans.txt`.
+     */
+    @Test
+    fun `the budget against the actual at three years of a busy tenant`() {
+        clock.setTo(java.time.Instant.parse("2026-12-31T18:00:00Z"))
+        val today = LocalDate.parse("2026-12-31")
+        val busy = TestTenants.create()
+        val dims = RepVolume.load(busy, YEARS, PER_YEAR, INVOICES)
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val results =
+            TestTenants
+                .query(busy, "SELECT id FROM account WHERE role = 'POSTING' AND family IN ('INCOME', 'COST', 'EXPENSE') ORDER BY code")
+                .map { it["id"] as UUID }
+        BudgetSeed.approved(busy, 2026, results.associateWith { BudgetSeed.flat(1_000) })
+        BudgetSeed.approved(busy, 2026, results.associateWith { BudgetSeed.flat(1_100) })
+        val report = StringBuilder("-- ${dims.lines} lines; a version in force and its original of ${results.size} lines each\n\n")
+        val versions =
+            plan(
+                busy,
+                "UC-REP-016, the year's approved versions (BudgetReads.APPROVED_VERSIONS_SQL)",
+                BudgetReads.APPROVED_VERSIONS_SQL,
+                report,
+                "year" to 2026,
+            )
+        val account =
+            plan(
+                busy,
+                "UC-REP-016, the account of accountId (BudgetReads.RESULT_ACCOUNT_SQL)",
+                BudgetReads.RESULT_ACCOUNT_SQL,
+                report,
+                "id" to results.first(),
+            )
+        val requests =
+            listOf(
+                "UC-REP-016 January to December 2026" to timed(busy) { budgetExecution.execution(2026, 1, 12, null) },
+                "UC-REP-016 one account, January to December" to
+                    timed(busy) { budgetExecution.execution(2026, 1, 12, results.first()) },
+                "UC-REP-007 at 2026-12-15 with the budget" to
+                    timed(busy) { monthly.monthlyResults(LocalDate.parse("2026-12-15"), today, true) },
+                "UC-REP-007 at 2026-12-31 with the budget" to timed(busy) { monthly.monthlyResults(today, today, true) },
+            )
+        // The board is recorded, not asserted (UC-REP-002's year read, accepted by the user on 2026-11-30): with and without its tile.
+        val recorded =
+            listOf(
+                "UC-REP-005 2026 with the budget tile (recorded)" to timed(busy) { boards.board(2026, true) },
+                "UC-REP-005 2026 without it (recorded)" to timed(busy) { boards.board(2026, false) },
+            )
+        report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+        (requests + recorded).forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        File("build").mkdirs()
+        File("build/budget-execution-plans.txt").writeText(report.toString())
+
+        assertTrue(versions.contains("budget_version_year_number_uq") && ms(versions) < BUDGET_MS, versions)
+        assertTrue(account.contains("account_tenant_id_uq") && ms(account) < BUDGET_MS, account)
         requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }
 

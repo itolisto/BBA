@@ -265,29 +265,21 @@ internal class StatementService(
     ): IncomeStatementResponse {
         val balances = all.filter { !it.account.carriesAcrossYears }
 
-        fun section(
-            key: String,
-            creditSide: Boolean,
-            belongs: (String) -> Boolean,
-        ): StatementSection =
+        fun section(key: IncomeSection): StatementSection =
             section(
-                key,
-                balances.filter {
-                    belongs(it.account.code)
-                },
+                key.name,
+                balances.filter { IncomeSection.of(it.account.code) == key },
                 accounts,
                 INCOME_DETAIL_LEVEL,
-            ) { if (creditSide) -it.range.net else it.range.net }
+            ) { key.ownDirection(it.range) }
 
-        fun under(vararg prefixes: String): (String) -> Boolean = { code -> prefixes.any(code::startsWith) }
-
-        val grossSales = section("GROSS_SALES", true) { it.startsWith("41") && !under(*SALES_DISCOUNTS)(it) }
-        val discounts = section("SALES_DISCOUNTS", false, under(*SALES_DISCOUNTS))
-        val costOfSales = section("COST_OF_SALES", false) { it.startsWith("5") }
-        val operating = section("OPERATING_EXPENSES", false) { it.startsWith("6") && !under(FINANCIAL_EXPENSES, FINANCIAL_INCOME)(it) }
-        val otherIncome = section("OTHER_INCOME", true) { it.startsWith("4") && !it.startsWith("41") }
-        val financialIncome = section("FINANCIAL_INCOME", true, under(FINANCIAL_INCOME))
-        val financialExpenses = section("FINANCIAL_EXPENSES", false, under(FINANCIAL_EXPENSES))
+        val grossSales = section(IncomeSection.GROSS_SALES)
+        val discounts = section(IncomeSection.SALES_DISCOUNTS)
+        val costOfSales = section(IncomeSection.COST_OF_SALES)
+        val operating = section(IncomeSection.OPERATING_EXPENSES)
+        val otherIncome = section(IncomeSection.OTHER_INCOME)
+        val financialIncome = section(IncomeSection.FINANCIAL_INCOME)
+        val financialExpenses = section(IncomeSection.FINANCIAL_EXPENSES)
         val netSales = grossSales.amount - discounts.amount
         val grossProfit = netSales - costOfSales.amount
         val operatingResult = grossProfit - operating.amount
@@ -483,7 +475,7 @@ internal class StatementService(
          * BR-FIN-004: the discount accounts inside family 41, and the financial accounts inside family 6. The result by dimension
          * (UC-REP-002, `reporting.rep`) cuts its columns with the same two financial prefixes, so its totals stay this statement's.
          */
-        private val SALES_DISCOUNTS = arrayOf("4110105", "4110205")
+        internal val SALES_DISCOUNTS = listOf("4110105", "4110205")
         internal const val FINANCIAL_EXPENSES = "6130101"
         internal const val FINANCIAL_INCOME = "6130102"
 
@@ -525,5 +517,42 @@ internal class StatementService(
             code: String,
             level: Int,
         ): String = code.take(CODE_LENGTHS[level - 1])
+    }
+}
+
+/**
+ * BR-FIN-004's sections of the income statement, the one classifier of a result account (families 4, 5 and 6) by its code: the
+ * income statement ([StatementService.income]) cuts its sections with it, and the budget (slice 18c's `BudgetSection`, slice 18d's
+ * budget against the actual, BR-REP-020) puts each account and each budget line in a section and a direction with it, so the budget
+ * and the books are cut alike. [creditSide]: the account's own direction is credit less debit (BR-REP-014).
+ */
+internal enum class IncomeSection(
+    val creditSide: Boolean,
+) {
+    GROSS_SALES(true),
+    SALES_DISCOUNTS(false),
+    COST_OF_SALES(false),
+    OPERATING_EXPENSES(false),
+    OTHER_INCOME(true),
+    FINANCIAL_INCOME(true),
+    FINANCIAL_EXPENSES(false),
+    ;
+
+    /** [sides] in this section's direction: credit less debit on the credit side, debit less credit otherwise. */
+    fun ownDirection(sides: Sides): Long = if (creditSide) -sides.net else sides.net
+
+    companion object {
+        /** The section of the account [code], or null for an account outside families 4, 5 and 6 (BR-FIN-004). */
+        fun of(code: String): IncomeSection? =
+            when {
+                code.startsWith("41") ->
+                    if (StatementService.SALES_DISCOUNTS.any(code::startsWith)) SALES_DISCOUNTS else GROSS_SALES
+                code.startsWith("4") -> OTHER_INCOME
+                code.startsWith("5") -> COST_OF_SALES
+                code.startsWith(StatementService.FINANCIAL_EXPENSES) -> FINANCIAL_EXPENSES
+                code.startsWith(StatementService.FINANCIAL_INCOME) -> FINANCIAL_INCOME
+                code.startsWith("6") -> OPERATING_EXPENSES
+                else -> null
+            }
     }
 }

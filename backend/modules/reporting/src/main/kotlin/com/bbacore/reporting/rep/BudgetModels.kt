@@ -1,6 +1,6 @@
 package com.bbacore.reporting.rep
 
-import com.bbacore.reporting.fin.StatementService
+import com.bbacore.reporting.fin.IncomeSection
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -14,28 +14,31 @@ internal enum class BudgetStatus { BORRADOR, EN_APROBACION, APROBADA, REEMPLAZAD
 /**
  * BR-FIN-004's sections, by which a version's lines are grouped and ordered (UC-REP-011): family 41 (its discounts included) is
  * NET_SALES, the rest of family 4 OTHER_INCOME, family 5 COST_OF_SALES, the two financial prefixes of family 6 FINANCIAL_ITEMS and the
- * rest of family 6 OPERATING_EXPENSES, the cut of `StatementService.income` and of the result by dimension.
+ * rest of family 6 OPERATING_EXPENSES, the cut of `StatementService.income` ([IncomeSection], its one classifier) and of the result
+ * by dimension. [creditSide]: the section's figures are in the credit direction (net sales, other income, the financial items' net,
+ * BR-REP-020); a line of the other direction inside it (a contra account, a financial expense) is subtracted.
  */
 internal enum class BudgetSection(
     val label: String,
+    val creditSide: Boolean,
 ) {
-    NET_SALES("Ventas netas"),
-    COST_OF_SALES("Costo de ventas"),
-    OPERATING_EXPENSES("Gastos de operación"),
-    OTHER_INCOME("Otros ingresos"),
-    FINANCIAL_ITEMS("Partidas financieras"),
+    NET_SALES("Ventas netas", true),
+    COST_OF_SALES("Costo de ventas", false),
+    OPERATING_EXPENSES("Gastos de operación", false),
+    OTHER_INCOME("Otros ingresos", true),
+    FINANCIAL_ITEMS("Partidas financieras", true),
     ;
 
     companion object {
-        fun of(code: String): BudgetSection =
-            when {
-                code.startsWith("41") -> NET_SALES
-                code.startsWith("4") -> OTHER_INCOME
-                code.startsWith("5") -> COST_OF_SALES
-                code.startsWith(StatementService.FINANCIAL_EXPENSES) || code.startsWith(StatementService.FINANCIAL_INCOME) ->
-                    FINANCIAL_ITEMS
-                code.startsWith("6") -> OPERATING_EXPENSES
-                else -> error("account $code is not of families 4 to 6")
+        fun of(code: String): BudgetSection = of(checkNotNull(IncomeSection.of(code)) { "account $code is not of families 4 to 6" })
+
+        fun of(section: IncomeSection): BudgetSection =
+            when (section) {
+                IncomeSection.GROSS_SALES, IncomeSection.SALES_DISCOUNTS -> NET_SALES
+                IncomeSection.OTHER_INCOME -> OTHER_INCOME
+                IncomeSection.COST_OF_SALES -> COST_OF_SALES
+                IncomeSection.OPERATING_EXPENSES -> OPERATING_EXPENSES
+                IncomeSection.FINANCIAL_INCOME, IncomeSection.FINANCIAL_EXPENSES -> FINANCIAL_ITEMS
             }
     }
 }

@@ -1,5 +1,6 @@
 package com.bbacore.reporting.rep
 
+import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
@@ -39,6 +40,17 @@ internal data class BoardKpis(
     val liquidity: LiquidityTile,
 )
 
+@Schema(description = "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto ingresos\", net sales against net sales")
+internal data class BoardBudget(
+    @field:Schema(description = "The version in force's number; null without an approved version (A3)") val versionNumber: Int?,
+    @field:Schema(description = "Cents, the year's budgeted net sales") val annual: Long?,
+    @field:Schema(description = "Cents, January to `asOf`'s month, that month whole") val toDate: Long?,
+    @field:Schema(description = "Cents, kpis.results.netSales: the year card's net sales") val actual: Long,
+    @field:Schema(description = "Cents, actual - toDate") val variation: Long?,
+    @field:Schema(description = "actual / annual in basis points, half away from zero; null when annual <= 0") val executionBp: Long?,
+    @field:Schema(description = "Cents, the original version's annual; null when it is the version in force") val original: Long?,
+)
+
 @Schema(description = "UC-REP-005: the board view of a year")
 internal data class BoardResponse(
     val year: Int,
@@ -48,6 +60,7 @@ internal data class BoardResponse(
     @field:Schema(description = "UC-REP-002's answer for kind=regions over the year's whole months")
     val regions: ResultsByDimensionResponse,
     val kpis: BoardKpis,
+    @field:Schema(description = "Slice 18d: null without budget.read (BR-REP-008)") val budget: BoardBudget?,
 )
 
 /**
@@ -60,11 +73,15 @@ internal class BoardService(
     private val figures: KeyFigures,
     private val data: FinData,
     private val regions: ResultsByDimensionService,
+    private val budgets: BudgetReads,
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun board(year: Int): BoardResponse {
+    fun board(
+        year: Int,
+        withBudget: Boolean,
+    ): BoardResponse {
         val today = BusinessDate.today(clock)
         val current = year == today.year
         val asOf = if (current) today else LocalDate.of(year, MONTHS, LAST_DAY)
@@ -98,6 +115,29 @@ internal class BoardService(
             years = years,
             regions = regions.results(DimensionKind.REGIONS, YearMonth.of(year, 1), lastMonth),
             kpis = BoardKpis(kpis.tile, figures.liquidity(at)),
+            budget = if (withBudget) budget(year, asOf.monthValue, kpis.tile.netSales) else null,
+        )
+    }
+
+    /** BR-REP-021: Y's budgeted net sales against [actual], the year card's, to [month] whole; read in the board's snapshot. */
+    private fun budget(
+        year: Int,
+        month: Int,
+        actual: Long,
+    ): BoardBudget {
+        val versions = budgets.approved(year)
+        val inForce = versions.inForce ?: return BoardBudget(null, null, null, actual, null, null, null)
+        val lines = budgets.lines(inForce)
+        val annual = lines.netSales(1..MONTHS)
+        val toDate = lines.netSales(1..month)
+        return BoardBudget(
+            versionNumber = inForce.number,
+            annual = annual,
+            toDate = toDate,
+            actual = actual,
+            variation = actual - toDate,
+            executionBp = Threshold.basisPoints(actual, annual),
+            original = versions.original?.let { budgets.lines(it).netSales(1..MONTHS) },
         )
     }
 
@@ -139,5 +179,8 @@ internal class BoardController(
         description = "From 2026 to the current year; default the current year",
         schema = Schema(type = "integer"),
     )
-    fun board(request: HttpServletRequest): BoardResponse = board.board(RepQuery(request, RepQuery.YEAR).boardYear(clock))
+    fun board(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): BoardResponse = board.board(RepQuery(request, RepQuery.YEAR).boardYear(clock), session.may(Part.BUDGET_FIGURES))
 }
