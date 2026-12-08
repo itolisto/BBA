@@ -10,7 +10,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
 /**
- * Slice 12b: a sale credits the customer's own sales account, else the item's, else the role's; its cost entry debits each line's
+ * Slice 12b: a sale credits the item's sales account (since T-PRICE stage 4, R-21 b: its own, its node's for the sale's branch,
+ * its node's), else the customer's own, else the role's (D3 narrowed); its cost entry debits each line's
  * item's cost account and credits its product's fixed inventory account, one pair per line; the lines that name an item carry its
  * business line (UC-SAL-003 "Revision 12b"; BR-SAL-014, BR-SAL-015, BR-INV-015, BR-DIM-002 as revised).
  */
@@ -99,15 +100,16 @@ class ItemPostingSaleApiTest : SaleTestBase() {
             c.lines(sale, "COST"),
         )
 
-        // The customer's own sales account comes first (D3).
+        // T-PRICE stage 4 (R-21 b, D3 narrowed): the item's account (here its class's) comes before the customer's own, which
+        // applies only to an item whose account would be the role's (B, with no class).
         val own = c.customer(sales = Codes.SALES_SIBLING)
-        val second = c.issued(c.body(listOf(c.line(a, 1000), c.line(s, 1000)), customer = own))
+        val second = c.issued(c.body(listOf(c.line(a, 1000), c.line(s, 1000), c.line(b, 1000)), customer = own))
         assertEquals(
-            listOf(Codes.SALES_SIBLING, Codes.SALES_SIBLING),
+            listOf("411010101", "411010101", Codes.SALES_SIBLING),
             c
                 .lines(second, "MAIN")
                 .drop(1)
-                .take(2)
+                .take(3)
                 .map { it[0] },
         )
 
@@ -121,6 +123,26 @@ class ItemPostingSaleApiTest : SaleTestBase() {
         c.role("COST_OF_SALES", null)
         c.issue(c.body(listOf(c.line(b, 1000)))).expectError(422, "SAL_SYSTEM_ACCOUNT_MISSING")
         c.issue(c.body(listOf(c.line(a, 1000)))).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-SAL-003-54 a line credits its node's sales account for the sale's branch`() {
+        val c = company()
+        // The class names 411010101 and, for the sale's branch, 411010206; its family names nothing.
+        val node = c.node("411010101", null, null)
+        val family = c.family(node)
+        c.owner(
+            "INSERT INTO item_class_branch_account (tenant_id, node_id, branch_id, sales_account_id, created_by) VALUES " +
+                "('${c.tenant}', '$node', '${c.b1}', '${c.account("411010206")}', '${UUID.randomUUID()}')",
+        )
+        val s = c.product("SERVICIO", 10_000).also { c.classify(it, family) }
+        val own = c.customer(sales = Codes.SALES_SIBLING)
+        val sale = c.issued(c.body(listOf(c.line(s, 1000)), customer = own))
+        // The node's account for the branch, before the class's own and the customer's own.
+        assertEquals("411010206", c.lines(sale, "MAIN")[1][0])
+        // The family names its own sales account: the nearest node wins, before the class's branch account.
+        c.owner("UPDATE item_class SET sales_account_id = '${c.account("411010101")}', version = version + 1 WHERE id = '$family'")
+        assertEquals("411010101", c.lines(c.issued(c.body(listOf(c.line(s, 1000)))), "MAIN")[1][0])
     }
 
     @Test

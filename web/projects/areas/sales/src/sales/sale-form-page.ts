@@ -409,15 +409,18 @@ export class SaleFormPage implements OnInit {
     const goods = draft.some((line) => line.kind === 'PRODUCTO');
     const flags = (account: PreviewAccount | null) => (account ? (choices?.accounts.get(account.id) ?? null) : null);
     // Slice 12b (BR-SAL-014, BR-SAL-015): each line on its item's accounts as its detail answers them (`effective`, the role's
-    // included), the customer's own sales account first; until the detail is read, the role's.
+    // included); until the detail is read, the role's. T-PRICE stage 4 (D3 narrowed, BR-SAL-014 as revised): the item's own or its
+    // node's sales account first, the customer's own only where the item's is the role's. A node's account for the branch (R-21 b)
+    // is not in the detail: the preview shows the node's own there, and the posting answers the branch's.
     const details = this.details();
     const items = this.lines.controls.map((row) => {
       const id = row.controls.productId.value;
       const effective = id ? details.get(id)?.effective : undefined;
       const good = this.product(id)?.kind === 'PRODUCTO';
+      const itemSales = effective?.salesAccount && effective.salesAccount.source !== 'ROLE' ? effective.salesAccount : null;
       return {
         name: this.product(id)?.name ?? null,
-        sales: named(customer?.salesAccount) ?? named(effective?.salesAccount) ?? role('SALES'),
+        sales: named(itemSales) ?? named(customer?.salesAccount) ?? named(effective?.salesAccount) ?? role('SALES'),
         cost: good ? (named(effective?.costAccount) ?? role('COST_OF_SALES')) : null,
         inventory: good ? (named(effective?.inventoryAccount) ?? role('INVENTORY')) : null,
         businessLine: !!effective?.businessLine

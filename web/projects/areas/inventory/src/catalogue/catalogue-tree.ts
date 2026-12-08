@@ -153,3 +153,16 @@ export function ownIds(node: CatalogueNode): Record<AccountField | 'businessLine
     businessLineId: node.businessLine?.id ?? null
   };
 }
+
+/** T-PRICE stage 4 (R-21 b): a node's sales accounts per branch as branch id to account id. */
+export function branchAccountIds(node: CatalogueNode | null): Record<string, string> {
+  const ids: Record<string, string> = {};
+  for (const row of node?.branchSalesAccounts ?? []) ids[row.branch.id] = row.salesAccount.id;
+  return ids;
+}
+
+/** Whether two branch-to-account maps name the same accounts for the same branches. */
+export function sameBranchAccounts(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}

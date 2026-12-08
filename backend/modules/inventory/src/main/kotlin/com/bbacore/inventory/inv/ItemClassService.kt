@@ -4,6 +4,8 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.kernel.UuidV7
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
@@ -17,6 +19,7 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
@@ -32,6 +35,13 @@ internal class ItemClassFilter(
     val active: Boolean? = null,
 )
 
+/** One branch's sales account in the body (R-21 b); [field] names it in an answer, `branchSalesAccounts[i]`. */
+internal class BranchSalesValue(
+    val field: String,
+    val branchId: UUID,
+    val accountId: UUID,
+)
+
 /** The fields of a create (every one the body had) or of a change (only those sent); an id patch may clear the field. */
 internal class ItemClassValues(
     val code: String? = null,
@@ -42,9 +52,12 @@ internal class ItemClassValues(
     val costAccountId: Patch<UUID>? = null,
     val businessLineId: Patch<UUID>? = null,
     val active: Boolean? = null,
+    /** The whole set of the node's sales accounts per branch (R-21 b), or null when the body does not send it. */
+    val branchSales: List<BranchSalesValue>? = null,
 ) {
     /** True when the body names an account or the business line (a create) or sends one (a change). */
-    val namesAccounts: Boolean get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null }
+    val namesAccounts: Boolean
+        get() = listOf(inventoryAccountId, salesAccountId, costAccountId, businessLineId).any { it != null } || !branchSales.isNullOrEmpty()
 }
 
 /**
@@ -58,6 +71,7 @@ internal class ItemClassService(
     private val jdbc: JdbcClient,
     private val rules: ItemAccountRules,
     private val resolver: ItemAccountResolver,
+    private val dimensions: Dimensions,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -137,12 +151,15 @@ internal class ItemClassService(
             errors += FieldError(CODE, FieldErrorCode.NOT_UNIQUE)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val branchSales = values.branchSales.orEmpty()
+        checkBranches(branchSales)
         rules.check(
             namesOf(
                 values.inventoryAccountId?.value,
                 values.salesAccountId?.value,
                 values.costAccountId?.value,
                 values.businessLineId?.value,
+                branchSales,
             ),
         )
 
@@ -170,6 +187,7 @@ internal class ItemClassService(
             // Two requests at once with one code: the unique (tenant_id, path) decides.
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(CODE, FieldErrorCode.NOT_UNIQUE)))
         }
+        insertBranchSales(id, branchSales, now, session)
         val created = checkNotNull(find(id, lock = false))
         audit.write(
             AuditEvent(
@@ -187,7 +205,7 @@ internal class ItemClassService(
                         "salesAccountId" to values.salesAccountId?.value,
                         "costAccountId" to values.costAccountId?.value,
                         "businessLineId" to values.businessLineId?.value,
-                    ),
+                    ) + branchAudit(branchSales.associate { it.branchId to it.accountId }),
             ),
         )
         return checkNotNull(response(created))
@@ -224,9 +242,15 @@ internal class ItemClassService(
         values.active?.let { change(ACTIVE, "active", row.active, it) }
         val accountsBefore = accountChanges(values, row)
         accountsBefore.forEach { (field, c) -> change(field, c.column, c.old, c.new) }
-        if (sets.isEmpty()) return checkNotNull(response(row)) // A1: nothing changes
+        // R-21 b: the branch accounts the body sends, compared with the stored ones (the node is locked, so they cannot move).
+        val storedBranches = if (values.branchSales == null) emptyMap() else branchSalesOf(listOf(id))[id].orEmpty()
+        val sentBranches = values.branchSales?.associateBy { it.branchId }
+        val removed = sentBranches?.let { sent -> storedBranches.keys.filter { it !in sent } }.orEmpty()
+        val added = sentBranches?.values?.filter { storedBranches[it.branchId] != it.accountId }.orEmpty()
+        val branchesChange = removed.isNotEmpty() || added.isNotEmpty()
+        if (sets.isEmpty() && !branchesChange) return checkNotNull(response(row)) // A1: nothing changes
 
-        requireAccountPermission(accountsBefore.isNotEmpty(), session)
+        requireAccountPermission(accountsBefore.isNotEmpty() || branchesChange, session)
         if (values.active == false && row.active) {
             val children = activeChildren(row.id)
             if (children > 0) throw ApiException(InvErrorCode.INV_CLASS_HAS_ACTIVE_CHILDREN, mapOf("count" to children))
@@ -234,15 +258,35 @@ internal class ItemClassService(
         if (values.active == true && !row.active && row.parentId != null && lockParent(row.parentId)?.active != true) {
             throw ApiException(InvErrorCode.INV_CLASS_PARENT_INACTIVE)
         }
-        if (accountsBefore.values.any { it.new != null }) {
+        checkBranches(added)
+        if (accountsBefore.values.any { it.new != null } || added.isNotEmpty()) {
             rules.check(
                 namesOf(
                     accountsBefore[INVENTORY_ACCOUNT]?.new,
                     accountsBefore[SALES_ACCOUNT]?.new,
                     accountsBefore[COST_ACCOUNT]?.new,
                     accountsBefore[BUSINESS_LINE]?.new,
+                    added,
                 ),
             )
+        }
+        val now = clock.instant()
+        if (branchesChange) {
+            // Only the rows that change: one removed or re-pointed is deleted, one new or re-pointed inserted (the guard then
+            // checks only a newly named account).
+            val gone = removed + added.map { it.branchId }.filter { it in storedBranches }
+            if (gone.isNotEmpty()) {
+                jdbc
+                    .sql(
+                        "DELETE FROM item_class_branch_account WHERE tenant_id = :tenant AND node_id = :node AND branch_id = ANY(:branches)",
+                    ).param("tenant", TenantContext.require())
+                    .param("node", id)
+                    .param("branches", SqlArrayValue("uuid", *gone.sorted().toTypedArray()))
+                    .update()
+            }
+            insertBranchSales(id, added, now, session)
+            before[BRANCH_SALES] = storedBranches.mapKeys { it.key.toString() }
+            after[BRANCH_SALES] = sentBranches.orEmpty().mapValues { it.value.accountId }.mapKeys { it.key.toString() }
         }
         val updated =
             jdbc
@@ -252,7 +296,7 @@ internal class ItemClassService(
                 ).params(
                     params +
                         mapOf(
-                            "updatedAt" to clock.instant().toSqlTimestamp(),
+                            "updatedAt" to now.toSqlTimestamp(),
                             "updatedBy" to session.userId,
                             "tenant" to TenantContext.require(),
                             "id" to id,
@@ -308,6 +352,7 @@ internal class ItemClassService(
         sales: UUID?,
         cost: UUID?,
         businessLine: UUID?,
+        branchSales: List<BranchSalesValue> = emptyList(),
     ) = ItemAccountNames(
         accounts =
             listOfNotNull(
@@ -316,7 +361,72 @@ internal class ItemClassService(
                 cost?.let { ItemAccountKind.COST to it },
             ).toMap(),
         businessLineId = businessLine,
+        branchSales = branchSales.map { "${it.field}.salesAccountId" to it.accountId },
     )
+
+    /**
+     * R-21 b: each branch newly named exists in the company and is active, locked `FOR SHARE` in id order (an inactivation waits):
+     * else `VALIDATION_FAILED` with `REFERENCE_NOT_FOUND` or `REFERENCE_INACTIVE` on `branchSalesAccounts[i].branchId`.
+     */
+    private fun checkBranches(values: List<BranchSalesValue>) {
+        if (values.isEmpty()) return
+        val found = dimensions.find(DimensionKind.BRANCH, values.map { it.branchId }.toSet(), forShare = true)
+        val errors =
+            values.mapNotNull { value ->
+                val branch = found[value.branchId]
+                when {
+                    branch == null -> FieldError("${value.field}.branchId", FieldErrorCode.REFERENCE_NOT_FOUND)
+                    !branch.active -> FieldError("${value.field}.branchId", FieldErrorCode.REFERENCE_INACTIVE)
+                    else -> null
+                }
+            }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+    }
+
+    private fun insertBranchSales(
+        node: UUID,
+        values: List<BranchSalesValue>,
+        now: Instant,
+        session: CurrentSession,
+    ) {
+        values.sortedBy { it.branchId }.forEach { value ->
+            jdbc
+                .sql(
+                    "INSERT INTO item_class_branch_account (tenant_id, node_id, branch_id, sales_account_id, created_at, created_by) " +
+                        "VALUES (:tenant, :node, :branch, :account, :now, :user)",
+                ).param("tenant", TenantContext.require())
+                .param("node", node)
+                .param("branch", value.branchId)
+                .param("account", value.accountId)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .update()
+        }
+    }
+
+    /** The audit's form of a node's branch accounts: branch id to account id, only when there are some. */
+    private fun branchAudit(accounts: Map<UUID, UUID>): Map<String, Any?> =
+        if (accounts.isEmpty()) emptyMap() else mapOf(BRANCH_SALES to accounts.mapKeys { it.key.toString() })
+
+    /** The branch accounts of [nodes]: node to (branch to account), one read by the primary key. */
+    private fun branchSalesOf(nodes: Collection<UUID>): Map<UUID, Map<UUID, UUID>> {
+        if (nodes.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT node_id, branch_id, sales_account_id FROM item_class_branch_account WHERE tenant_id = :tenant " +
+                    "AND node_id = ANY(:nodes) ORDER BY node_id, branch_id",
+            ).param("tenant", TenantContext.require())
+            .param("nodes", SqlArrayValue("uuid", *nodes.distinct().toTypedArray()))
+            .query { rs, _ ->
+                Triple(
+                    rs.getObject("node_id", UUID::class.java),
+                    rs.getObject("branch_id", UUID::class.java),
+                    rs.getObject("sales_account_id", UUID::class.java),
+                )
+            }.list()
+            .groupBy({ it.first }, { it.second to it.third })
+            .mapValues { (_, pairs) -> pairs.toMap() }
+    }
 
     private fun requireAccountPermission(
         needed: Boolean,
@@ -430,7 +540,11 @@ internal class ItemClassService(
     /** The answers for [rows], naming every account and business line in one read each (BR-INV-015, through the resolver). */
     private fun responses(rows: List<Row>): List<ItemClassResponse> {
         if (rows.isEmpty()) return emptyList()
-        val named = resolver.named(rows.flatMap { listOf(it.own, it.parent, it.grandparent) })
+        val branchSales = branchSalesOf(rows.map { it.id })
+        val branchAccounts = branchSales.values.flatMap { it.values }.map { AccountNames(null, it, null, null) }
+        val named = resolver.named(rows.flatMap { listOf(it.own, it.parent, it.grandparent) } + branchAccounts)
+        val branchIds = branchSales.values.flatMap { it.keys }.toSet()
+        val branches = if (branchIds.isEmpty()) emptyMap() else dimensions.find(DimensionKind.BRANCH, branchIds)
         return rows.map { row ->
             ItemClassResponse(
                 id = row.id,
@@ -442,6 +556,13 @@ internal class ItemClassService(
                 active = row.active,
                 inventoryAccount = named.account(row.own.inventory),
                 salesAccount = named.account(row.own.sales),
+                branchSalesAccounts =
+                    branchSales[row.id]
+                        .orEmpty()
+                        .mapNotNull { (branchId, accountId) ->
+                            val branch = branches[branchId] ?: return@mapNotNull null
+                            named.account(accountId)?.let { BranchSalesAccount(NamedRef(branch.id, branch.code, branch.name), it) }
+                        }.sortedWith(compareBy({ it.branch.code }, { it.branch.id })),
                 costAccount = named.account(row.own.cost),
                 businessLine = named.line(row.own.businessLine),
                 effective = named.effective(listOf(Level(NODE, row.own), Level(ANCESTOR, row.parent), Level(ANCESTOR, row.grandparent))),
@@ -466,6 +587,7 @@ internal class ItemClassService(
         const val SALES_ACCOUNT = "salesAccountId"
         const val COST_ACCOUNT = "costAccountId"
         const val BUSINESS_LINE = "businessLineId"
+        const val BRANCH_SALES = "branchSalesAccounts"
         const val MAX_LEVEL = 3
         const val NODE = "NODE"
         const val ANCESTOR = "ANCESTOR"

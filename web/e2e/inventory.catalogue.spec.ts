@@ -133,3 +133,42 @@ test.describe('UC-INV-012..014 The item catalogue', () => {
     }
   });
 });
+
+// T-PRICE stage 4 (R-21 b, provisional): a node's sales account per branch. The first company's Souvenirs class is seeded with
+// nine (db/seeds/120_demo_item_catalogue.sql); the second's names none, and the spec names one on a class of its own.
+test.describe('UC-INV-012, UC-INV-014 The sales accounts per branch', () => {
+  test('TC-INV-014-12 the sales accounts per branch on screen', async ({ page }) => {
+    await signIn(page, USERS.admin);
+    await page.goto('/inventario/clases?clase=SO');
+    await page.getByTestId('catalogue-tree').locator('[data-path="SO"]').click();
+    const seeded = page.getByTestId('class-card').getByTestId('class-branch-accounts');
+    await expect(seeded).toContainText('0101');
+    await expect(seeded).toContainText('411010201');
+    await expect(seeded).toContainText('411010210');
+
+    // The administrator of the second company creates a class and names a sales account for one branch.
+    await page.context().clearCookies();
+    await signIn(page, USERS.admin2);
+    await page.goto('/inventario/clases');
+    const code = freshNodeCode();
+    await page.getByTestId('new-class').click();
+    const dialog = page.locator('mat-dialog-container');
+    await expect(dialog.getByRole('heading', { name: 'Nueva clase' })).toBeVisible();
+    await dialog.getByLabel('Código', { exact: true }).fill(code);
+    await dialog.getByLabel('Nombre').fill(`Recuerdos ${code}`);
+    // One picker per branch, once the branches are read; empty leaves the node's own sales account in force.
+    const box = dialog.getByTestId('branch-accounts').getByRole('combobox', { name: /^0101 / });
+    await expect(box).toHaveValue('');
+    await box.fill('411010206');
+    // The panel of a picker low in the dialog opens past the viewport's edge: the option is chosen by its own click event.
+    const option = page.getByRole('option').filter({ hasText: '411010206' });
+    await expect(option).toHaveCount(1);
+    await option.dispatchEvent('click');
+    await expect(box).toHaveValue(/411010206/);
+    await dialog.getByTestId('save-class').click();
+    await expect(page.getByText('Se creó la clase.')).toBeVisible();
+    const card = page.getByTestId('class-card');
+    await expect(card).toContainText(`Recuerdos ${code}`);
+    await expect(card.getByTestId('class-branch-accounts')).toContainText('411010206');
+  });
+});

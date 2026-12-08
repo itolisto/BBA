@@ -349,7 +349,8 @@
           "3": "Nueva subfamilia"
         },
         "deactivate": "Desactivar",
-        "activate": "Activar"
+        "activate": "Activar",
+        "branchAccounts": "Cuentas de venta por sucursal"
       },
       "dialog": {
         "new": {
@@ -372,7 +373,10 @@
         "conflict": "Otra persona cambió este nodo mientras lo editaba. Se cargó lo guardado; revise y vuelva a guardar.",
         "cancel": "Cancelar",
         "create": "Crear",
-        "save": "Guardar"
+        "save": "Guardar",
+        "branchAccounts": "Cuentas de venta por sucursal",
+        "branchAccountsNote": "Un artículo de este nodo vendido en la sucursal acredita esta cuenta, antes que la cuenta de ventas del nodo y que la del cliente.",
+        "branchAccountHint": "Vacía: se aplica la cuenta de ventas del nodo."
       },
       "accountReason": {
         "NOT_POSTING": "Elija una cuenta de movimiento.",

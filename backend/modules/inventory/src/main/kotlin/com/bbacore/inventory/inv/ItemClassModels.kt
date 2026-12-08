@@ -28,6 +28,18 @@ internal data class EffectiveAccounts(
     @field:Schema(description = "Own or an ancestor's; a business line has no system role") val businessLine: EffectiveRef?,
 )
 
+@Schema(description = "A node's sales account at one branch (T-PRICE stage 4, R-21 b, provisional; BR-INV-015)")
+internal data class BranchSalesAccount(
+    val branch: NamedRef,
+    val salesAccount: NamedRef,
+)
+
+@Schema(description = "One branch's sales account in UC-INV-013/014's body")
+internal data class BranchSalesAccountRequest(
+    @field:Schema(format = "uuid") val branchId: UUID,
+    @field:Schema(format = "uuid") val salesAccountId: UUID,
+)
+
 @Schema(description = "A node of the item catalogue: a class, a family or a subfamily (UC-INV-012..014)")
 internal data class ItemClassResponse(
     val id: UUID,
@@ -39,6 +51,12 @@ internal data class ItemClassResponse(
     val active: Boolean,
     val inventoryAccount: NamedRef?,
     val salesAccount: NamedRef?,
+    @field:Schema(
+        description =
+            "The node's sales account per branch, by branch code (R-21 b): an item under it sold at that branch posts there, " +
+                "before the node's own sales account",
+    )
+    val branchSalesAccounts: List<BranchSalesAccount>,
     val costAccount: NamedRef?,
     val businessLine: NamedRef?,
     val effective: EffectiveAccounts,
@@ -61,4 +79,10 @@ internal data class ItemClassRequest(
     @field:Schema(format = "uuid", nullable = true) val salesAccountId: UUID?,
     @field:Schema(format = "uuid", nullable = true) val costAccountId: UUID?,
     @field:Schema(format = "uuid", nullable = true) val businessLineId: UUID?,
+    @field:Schema(
+        description =
+            "The whole set of the node's sales accounts per branch, at most one per branch (`[]` removes them); absent keeps " +
+                "them. Needs `item_account.update`",
+    )
+    val branchSalesAccounts: List<BranchSalesAccountRequest>?,
 )

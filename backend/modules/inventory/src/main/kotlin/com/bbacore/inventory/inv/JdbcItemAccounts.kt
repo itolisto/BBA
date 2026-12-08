@@ -17,7 +17,8 @@ import java.util.UUID
 
 /**
  * BR-INV-015 for the postings (slice 12b): the order of `ItemAccountResolver` (the product's own, else its nearest node's, else the
- * role's), read in one statement for a document's products. The fix writes the same order through the database's
+ * role's), read in one statement for a document's products; since T-PRICE stage 4 a node's sales account for the branch comes before
+ * its own (`item_class_branch_account`, read by its primary key). The fix writes the same order through the database's
  * `product_effective_inventory_account` (migration `inv_product_inventory_fixed`), which the movement trigger uses too.
  */
 @Component
@@ -27,7 +28,10 @@ internal class JdbcItemAccounts(
     private val systemAccounts: SystemAccounts,
     private val dimensions: Dimensions,
 ) : ItemAccounts {
-    override fun posting(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts> {
+    override fun posting(
+        ids: Collection<UUID>,
+        branchId: UUID?,
+    ): Map<UUID, ItemPostingAccounts> {
         if (ids.isEmpty()) return emptyMap()
         val roles = ItemAccountKind.entries.associateWith { systemAccounts.accountFor(it.role) }
         val found =
@@ -36,16 +40,30 @@ internal class JdbcItemAccounts(
                     "SELECT p.id, p.code, p.kind, p.inventory_account_id AS own_inventory, " +
                         "COALESCE(p.inventory_account_id, c.inventory_account_id, c1.inventory_account_id, c2.inventory_account_id) " +
                         "AS inventory, " +
-                        "COALESCE(p.sales_account_id, c.sales_account_id, c1.sales_account_id, c2.sales_account_id) AS sales, " +
+                        "COALESCE(p.sales_account_id, cb.sales_account_id, c.sales_account_id, " +
+                        "c1b.sales_account_id, c1.sales_account_id, " +
+                        "c2b.sales_account_id, c2.sales_account_id) AS sales, " +
+                        "CASE WHEN p.sales_account_id IS NOT NULL THEN 'ITEM' WHEN cb.sales_account_id IS NOT NULL THEN 'NODE_BRANCH' " +
+                        "WHEN c.sales_account_id IS NOT NULL THEN 'NODE' WHEN c1b.sales_account_id IS NOT NULL THEN 'NODE_BRANCH' " +
+                        "WHEN c1.sales_account_id IS NOT NULL THEN 'NODE' WHEN c2b.sales_account_id IS NOT NULL THEN 'NODE_BRANCH' " +
+                        "WHEN c2.sales_account_id IS NOT NULL THEN 'NODE' ELSE 'ROLE' END AS sales_source, " +
                         "COALESCE(p.cost_account_id, c.cost_account_id, c1.cost_account_id, c2.cost_account_id) AS cost, " +
                         "COALESCE(p.business_line_id, c.business_line_id, c1.business_line_id, c2.business_line_id) AS line " +
                         "FROM product p " +
                         "LEFT JOIN item_class c ON c.tenant_id = p.tenant_id AND c.id = p.class_id " +
                         "LEFT JOIN item_class c1 ON c1.tenant_id = c.tenant_id AND c1.id = c.parent_id " +
                         "LEFT JOIN item_class c2 ON c2.tenant_id = c1.tenant_id AND c2.id = c1.parent_id " +
+                        // R-21 b: each node's account for the branch (none without a branch: `= NULL` matches no row).
+                        "LEFT JOIN item_class_branch_account cb ON cb.tenant_id = c.tenant_id AND cb.node_id = c.id " +
+                        "AND cb.branch_id = :branch " +
+                        "LEFT JOIN item_class_branch_account c1b ON c1b.tenant_id = c1.tenant_id AND c1b.node_id = c1.id " +
+                        "AND c1b.branch_id = :branch " +
+                        "LEFT JOIN item_class_branch_account c2b ON c2b.tenant_id = c2.tenant_id AND c2b.node_id = c2.id " +
+                        "AND c2b.branch_id = :branch " +
                         "WHERE p.tenant_id = :tenant AND p.id = ANY(:ids) ORDER BY p.id",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+                .param("branch", branchId)
                 .query { rs, _ ->
                     val goods = rs.getString("kind") == ProductKind.PRODUCTO.name
                     val own = rs.getObject("own_inventory", UUID::class.java)
@@ -57,6 +75,7 @@ internal class JdbcItemAccounts(
                         inventoryAccountId =
                             if (goods) rs.getObject("inventory", UUID::class.java) ?: roles[ItemAccountKind.INVENTORY] else null,
                         salesAccountId = rs.getObject("sales", UUID::class.java) ?: roles[ItemAccountKind.SALES],
+                        salesAccountSource = rs.getString("sales_source"),
                         costAccountId = if (goods) rs.getObject("cost", UUID::class.java) ?: roles[ItemAccountKind.COST] else null,
                         businessLineId = rs.getObject("line", UUID::class.java),
                         fixed = goods && own != null,
@@ -99,7 +118,7 @@ internal class JdbcItemAccounts(
                 rows.firstOrNull { !it.third }?.let { throw productNotForPurchase(it.first) }
             }
         fix(tenant, array)
-        return posting(ids)
+        return posting(ids, null)
     }
 
     /**
@@ -110,7 +129,7 @@ internal class JdbcItemAccounts(
     fun fixOpening(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts> {
         if (ids.isEmpty()) return emptyMap()
         fix(TenantContext.require(), SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
-        return posting(ids)
+        return posting(ids, null)
     }
 
     /** Writes, for those of the locked products that have none fixed, the account their stock will be posted to (BR-INV-015). */

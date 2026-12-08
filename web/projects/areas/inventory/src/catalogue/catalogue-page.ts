@@ -173,6 +173,10 @@ const ALL = 'todo';
                   <bba-key-value data-testid="class-facts" [items]="facts(node)" />
                   <h3 class="text-section">{{ 'inventory.catalogue.card.applies' | translate }}</h3>
                   <bba-key-value data-testid="class-accounts" [items]="accountItems(node)" />
+                  @if (node.branchSalesAccounts.length > 0) {
+                    <h3 class="text-section">{{ 'inventory.catalogue.card.branchAccounts' | translate }}</h3>
+                    <bba-key-value data-testid="class-branch-accounts" [items]="branchItems(node)" />
+                  }
                   <div class="card-actions">
                     @if (session.can('item_class.update')) {
                       <bba-button
@@ -413,6 +417,15 @@ export class CataloguePage {
       ...ACCOUNT_KINDS.map((kind) => item(kind.key, effective?.[kind.key], 'catalogue.card.noAccount')),
       item('businessLine', effective?.businessLine, 'catalogue.card.noBusinessLine')
     ];
+  }
+
+  /** T-PRICE stage 4 (R-21 b): the node's sales account per branch, by branch code. */
+  protected branchItems(node: CatalogueNode): KeyValueItem[] {
+    return node.branchSalesAccounts.map((row) => ({
+      label: `${row.branch.code} ${row.branch.name}`,
+      value: `${row.salesAccount.code} ${row.salesAccount.name}`,
+      mono: false
+    }));
   }
 
   protected async reload(): Promise<void> {

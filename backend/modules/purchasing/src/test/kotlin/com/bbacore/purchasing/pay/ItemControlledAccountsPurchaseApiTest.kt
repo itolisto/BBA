@@ -123,6 +123,36 @@ class ItemControlledAccountsPurchaseApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-TRE-003-08 a bank account's ledger account is not a node's sales account for a branch`() {
+        val c = company()
+        val node = UUID.randomUUID()
+        c.owner(
+            "INSERT INTO item_class (id, tenant_id, code, name) VALUES ('$node', '${c.tenant}', 'SO', 'Souvenirs')",
+            "INSERT INTO item_class_branch_account (tenant_id, node_id, branch_id, sales_account_id, created_by) VALUES " +
+                "('${c.tenant}', '$node', '${c.b1}', '${c.account("111020105")}', '${UUID.randomUUID()}')",
+        )
+        // T-PRICE stage 4 (R-21 b): the application answers first (`ControlledAccounts.controlledAmong`), the database backs it.
+        // A branch's sales account is an income account (`ItemAccountRules`, NATURE) and a bank's ledger account an asset one
+        // (BR-TRE-002): only the owner names an asset account for a branch, as above, so the refusal checked is BR-INV-015's.
+        val refused =
+            signedIn(c.tenant, "bank.read", "bank_account.create")
+                .post(
+                    "/api/v1/bank-accounts",
+                    """{"name":"Cuenta SO","bankName":"G&T Continental","accountType":"MONETARIA","accountNumber":"77",""" +
+                        """"ledgerAccountId":"${c.account("111020105")}"}""",
+                    key(),
+                ).expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("ledgerAccountId" to "REFERENCE_NOT_ALLOWED"), refused.fieldErrors())
+        val message =
+            c.ownerError(
+                "INSERT INTO bank_account (tenant_id, name, bank_name, account_type, account_number, ledger_account_id) VALUES " +
+                    "('${c.tenant}', 'X', 'Y', 'MONETARIA', '9', '${c.account("111020105")}')",
+            )
+        assertNotNull(message)
+        assertTrue(message!!.contains("BR-INV-015"), message)
+    }
+
+    @Test
     fun `TC-PAY-003-35 an expense line's account is not an item's controlled account`() {
         val c = company()
         listOf("511010101", "112040102").forEach { code ->

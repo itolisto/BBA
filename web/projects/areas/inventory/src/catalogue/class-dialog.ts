@@ -11,8 +11,17 @@ import { IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } fro
 import { ButtonComponent, type ComboOption, ComboboxComponent, FieldComponent } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { ACCOUNT_KINDS, type AccountField, type CatalogueNode, accountOptions, ownIds, parentOptions } from './catalogue-tree';
-import { loadAccounts, loadBusinessLines, loadCatalogue } from './item-account-choices';
+import {
+  ACCOUNT_KINDS,
+  type AccountField,
+  type CatalogueNode,
+  accountOptions,
+  branchAccountIds,
+  ownIds,
+  parentOptions,
+  sameBranchAccounts
+} from './catalogue-tree';
+import { loadAccounts, loadBranches, loadBusinessLines, loadCatalogue } from './item-account-choices';
 
 export interface ClassDialogData {
   /** The node to change, or null to create one. */
@@ -130,6 +139,21 @@ function codeValidator(control: AbstractControl<string>): ValidationErrors | nul
                 <p class="text-secondary">{{ 'inventory.catalogue.dialog.noDimensionRead' | translate }}</p>
               }
             </section>
+            @if (readAccounts && readDimensions && branches().length > 0) {
+              <section class="accounts" aria-labelledby="class-branch-accounts" data-testid="branch-accounts">
+                <h3 class="text-section" id="class-branch-accounts">{{ 'inventory.catalogue.dialog.branchAccounts' | translate }}</h3>
+                <p class="text-secondary note">{{ 'inventory.catalogue.dialog.branchAccountsNote' | translate }}</p>
+                @for (branch of branches(); track branch.id) {
+                  <bba-combobox
+                    [attr.data-branch]="branch.code"
+                    [label]="branch.code + ' ' + branch.name"
+                    [control]="branchControl(branch.id)"
+                    [options]="branchAccountOptions(branch.id)"
+                    [hint]="'inventory.catalogue.dialog.branchAccountHint' | translate"
+                  />
+                }
+              </section>
+            }
           }
         </div>
         @if (failure(); as failure) {
@@ -211,6 +235,12 @@ export class ClassDialog implements OnInit {
   protected readonly parents: ComboOption[] = parentOptions(this.data.nodes);
   private readonly accounts = signal<AccountResponse[]>([]);
   protected readonly businessLines = signal<ComboOption[]>([]);
+  /** T-PRICE stage 4 (R-21 b): the branches a sales account may be named for, and one picker per branch. */
+  protected readonly branches = signal<{ id: string; code: string; name: string }[]>([]);
+  private readonly branchControls = new Map<string, FormControl<string | null>>();
+  protected branchStored: Record<string, string> = branchAccountIds(this.data.node);
+  /** The branches in the order the last request sent them, to put a field error of `branchSalesAccounts[i]` under its picker. */
+  private sentBranches: string[] = [];
 
   protected readonly form = new FormGroup({
     parentId: new FormControl<string | null>(this.data.parent?.id ?? null),
@@ -248,6 +278,21 @@ export class ClassDialog implements OnInit {
     });
     if (this.readAccounts) void this.loadAccounts();
     if (this.readDimensions) void this.loadBusinessLines();
+    if (this.readAccounts && this.readDimensions) void this.loadBranches();
+  }
+
+  /** The income posting accounts a branch picker offers, and the one stored even if no longer offered. */
+  protected branchAccountOptions(branchId: string): ComboOption[] {
+    return accountOptions(this.accounts(), 'INCOME', this.branchStored[branchId] ?? null);
+  }
+
+  protected branchControl(branchId: string): FormControl<string | null> {
+    let control = this.branchControls.get(branchId);
+    if (!control) {
+      control = new FormControl<string | null>(this.branchStored[branchId] ?? null);
+      this.branchControls.set(branchId, control);
+    }
+    return control;
   }
 
   protected title(): string {
@@ -318,13 +363,13 @@ export class ClassDialog implements OnInit {
         // UC-INV-013 E5: the field and the reason come as params; the text goes under that picker.
         const field = String(failure.params['field'] ?? '');
         const text = { key: `inventory.catalogue.accountReason.${String(failure.params['reason'] ?? '')}`, params: {} };
-        const control = this.form.get(field);
+        const control = this.controlFor(field);
         control?.setErrors({ server: text });
         control?.markAsTouched();
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       } else if (failure.fieldErrors.length > 0) {
         for (const field of failure.fieldErrors) {
-          const control = this.form.get(field.field);
+          const control = this.controlFor(field.field);
           control?.setErrors({ server: { key: fieldErrorKey(field.code), params: field.params } });
           control?.markAsTouched();
         }
@@ -344,7 +389,32 @@ export class ClassDialog implements OnInit {
     const body: Record<string, unknown> = { code: v.code.trim(), name: v.name.trim() };
     if (v.parentId) body['parentId'] = v.parentId;
     if (this.canAccounts) for (const field of REF_FIELDS) if (v[field]) body[field] = v[field];
+    const branches = this.readAccounts && this.readDimensions ? this.branchValues() : {};
+    if (Object.keys(branches).length > 0) body['branchSalesAccounts'] = this.branchList(branches);
     return body as ItemClassRequest;
+  }
+
+  /** The branch pickers' values: branch id to account id, the empty ones left out. */
+  private branchValues(): Record<string, string> {
+    const values: Record<string, string> = {};
+    for (const [branch, control] of this.branchControls) if (control.value) values[branch] = control.value;
+    return values;
+  }
+
+  private branchList(values: Record<string, string>): { branchId: string; salesAccountId: string }[] {
+    const order = this.branches().map((b) => b.id);
+    this.sentBranches = Object.keys(values).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return this.sentBranches.map((branchId) => ({ branchId, salesAccountId: values[branchId] }));
+  }
+
+  /** The control a field error names: a form field, or a branch picker for `branchSalesAccounts[i]...`. */
+  private controlFor(field: string): AbstractControl | null {
+    const branch = /^branchSalesAccounts\[(\d+)\]/.exec(field);
+    if (branch) {
+      const id = this.sentBranches[Number(branch[1])];
+      return id ? this.branchControl(id) : null;
+    }
+    return this.form.get(field);
   }
 
   /** UC-INV-014: only what differs from the stored node; an emptied picker is sent as null. */
@@ -359,6 +429,11 @@ export class ClassDialog implements OnInit {
         const readable = field === 'businessLineId' ? this.readDimensions : this.readAccounts;
         if (readable && (v[field] ?? null) !== stored[field]) body[field] = v[field] ?? null;
       }
+      // R-21 b: the whole set when it differs from the stored one (the pickers show only once the branches are read).
+      if (this.readAccounts && this.readDimensions && this.branches().length > 0) {
+        const branches = this.branchValues();
+        if (!sameBranchAccounts(branches, branchAccountIds(current))) body['branchSalesAccounts'] = this.branchList(branches);
+      }
     }
     return body as ItemClassRequest;
   }
@@ -372,6 +447,15 @@ export class ClassDialog implements OnInit {
       this.accounts.set(await loadAccounts(this.coa));
     } catch {
       this.accounts.set([]);
+    }
+  }
+
+  private async loadBranches(): Promise<void> {
+    try {
+      const keep = (this.data.node?.branchSalesAccounts ?? []).map((row) => row.branch);
+      this.branches.set(await loadBranches(this.dim, keep));
+    } catch {
+      this.branches.set([]);
     }
   }
 

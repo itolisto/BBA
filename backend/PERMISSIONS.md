@@ -121,7 +121,7 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 
 | Code | Meaning |
 |---|---|
-| `item_account.update` | Name the inventory, sales or cost account, or the default business line, of a catalogue node or of an item (UC-INV-013, UC-INV-014, UC-INV-004, UC-INV-005): on top of the code that opens the use case, so nobody who can only edit products steers the ledger postings |
+| `item_account.update` | Name the inventory, sales or cost account, or the default business line, of a catalogue node or of an item (UC-INV-013, UC-INV-014, UC-INV-004, UC-INV-005), and since T-PRICE stage 4 a node's sales accounts per branch: on top of the code that opens the use case, so nobody who can only edit products steers the ledger postings |
 | `item_class.create` | Create a class, family or subfamily of the item catalogue (UC-INV-013) |
 | `item_class.update` | Rename, activate or deactivate a catalogue node (UC-INV-014) |
 | `product.create` | Create a product or a service (UC-INV-004) |

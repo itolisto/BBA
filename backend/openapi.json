@@ -1669,6 +1669,34 @@
         "required" : [ "active", "code", "id", "name" ],
         "type" : "object"
       },
+      "BranchSalesAccount" : {
+        "description" : "A node's sales account at one branch (T-PRICE stage 4, R-21 b, provisional; BR-INV-015)",
+        "properties" : {
+          "branch" : {
+            "$ref" : "#/components/schemas/NamedRef"
+          },
+          "salesAccount" : {
+            "$ref" : "#/components/schemas/NamedRef"
+          }
+        },
+        "required" : [ "branch", "salesAccount" ],
+        "type" : "object"
+      },
+      "BranchSalesAccountRequest" : {
+        "description" : "One branch's sales account in UC-INV-013/014's body",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "salesAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "salesAccountId" ],
+        "type" : "object"
+      },
       "BranchStock" : {
         "description" : "A product's stock at one branch",
         "properties" : {
@@ -6341,6 +6369,13 @@
             "description" : "Change only",
             "type" : [ "boolean", "null" ]
           },
+          "branchSalesAccounts" : {
+            "description" : "The whole set of the node's sales accounts per branch, at most one per branch (`[]` removes them); absent keeps them. Needs `item_account.update`",
+            "items" : {
+              "$ref" : "#/components/schemas/BranchSalesAccountRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
           "businessLineId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -6380,6 +6415,13 @@
         "properties" : {
           "active" : {
             "type" : "boolean"
+          },
+          "branchSalesAccounts" : {
+            "description" : "The node's sales account per branch, by branch code (R-21 b): an item under it sold at that branch posts there, before the node's own sales account",
+            "items" : {
+              "$ref" : "#/components/schemas/BranchSalesAccount"
+            },
+            "type" : "array"
           },
           "businessLine" : {
             "oneOf" : [ {
@@ -6468,7 +6510,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "active", "childCount", "code", "createdAt", "effective", "id", "level", "name", "path", "productCount", "updatedAt", "version" ],
+        "required" : [ "active", "branchSalesAccounts", "childCount", "code", "createdAt", "effective", "id", "level", "name", "path", "productCount", "updatedAt", "version" ],
         "type" : "object"
       },
       "JournalBookResponse" : {

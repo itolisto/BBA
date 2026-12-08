@@ -32,7 +32,15 @@ internal enum class ItemAccountKind(
 internal class ItemAccountNames(
     val accounts: Map<ItemAccountKind, UUID> = emptyMap(),
     val businessLineId: UUID? = null,
-)
+    /** T-PRICE stage 4 (R-21 b): a node's sales accounts for branches, each with the field that names it. */
+    val branchSales: List<Pair<String, UUID>> = emptyList(),
+) {
+    /** Every account named: its kind, the field that names it and its id. */
+    val named: List<Triple<ItemAccountKind, String, UUID>>
+        get() =
+            accounts.map { (kind, id) -> Triple(kind, kind.field, id) } +
+                branchSales.map { (field, id) -> Triple(ItemAccountKind.SALES, field, id) }
+}
 
 /**
  * BR-INV-015: what an account (or a business line) named by a catalogue node or a product has to be. It checks what the module
@@ -56,17 +64,17 @@ internal class ItemAccountRules(
      */
     fun check(names: ItemAccountNames) {
         val errors = mutableListOf<FieldError>()
-        val ids = names.accounts.values.toSet()
+        val ids = names.named.map { it.third }.toSet()
         // The accounts shared first, then read again: a statement that waited for the lock reads the roles and groups of its own
         // snapshot, so it would miss a role named by the transaction it waited for (a role's change holds the account FOR NO KEY
         // UPDATE), and the database guard would then refuse with a 500 (db-reviewer 2026-12-02; TC-INV-013-10).
         if (ids.isNotEmpty()) accounts.find(ids, forShare = true)
         val found = if (ids.isEmpty()) emptyMap() else accounts.find(ids)
-        names.accounts.forEach { (kind, id) ->
+        names.named.forEach { (_, field, id) ->
             val account = found[id]
             when {
-                account == null -> errors += FieldError(kind.field, FieldErrorCode.REFERENCE_NOT_FOUND)
-                account.status != ACTIVE -> errors += FieldError(kind.field, FieldErrorCode.REFERENCE_INACTIVE)
+                account == null -> errors += FieldError(field, FieldErrorCode.REFERENCE_NOT_FOUND)
+                account.status != ACTIVE -> errors += FieldError(field, FieldErrorCode.REFERENCE_INACTIVE)
             }
         }
         names.businessLineId?.let { id ->
@@ -80,13 +88,13 @@ internal class ItemAccountRules(
 
         val held = if (found.isEmpty()) emptySet() else holds.flatMapTo(mutableSetOf()) { it.heldAmong(HOLD_ROLE, found.keys) }
         val subledgerParents = subledgerParents()
-        names.accounts.forEach { (kind, id) ->
+        names.named.forEach { (kind, field, id) ->
             val account = checkNotNull(found[id])
             val reason = reason(kind, account, id in held, subledgerParents)
             if (reason != null) {
                 throw ApiException(
                     InvErrorCode.INV_ITEM_ACCOUNT_NOT_ALLOWED,
-                    mapOf("field" to kind.field, "reason" to reason),
+                    mapOf("field" to field, "reason" to reason),
                 )
             }
         }

@@ -8,6 +8,7 @@ import com.bbacore.auth.api.CoSignUse
 import com.bbacore.auth.api.CoSignatureRefused
 import com.bbacore.auth.api.CoSignatures
 import com.bbacore.inventory.api.ItemAccounts
+import com.bbacore.inventory.api.ItemPostingAccounts
 import com.bbacore.inventory.api.Products
 import com.bbacore.inventory.api.StockDocument
 import com.bbacore.inventory.api.StockDocumentType
@@ -450,12 +451,20 @@ internal class SaleService(
                 else -> roleAccount(ROLE_CASH)
             }
         // Slice 12b (BR-SAL-014, BR-SAL-015, BR-INV-015): each line's accounts and business line from its item, read plainly (they
-        // follow the item at each posting); the customer's own sales account first (D3). E10 in the order the roles were asked.
-        val items = itemAccounts.posting(priced.map { it.line.productId }.distinct())
+        // follow the item at each posting), at the sale's branch (T-PRICE stage 4, R-21 b). The item's sales account first (its
+        // own, its node's for the branch, its node's); the customer's own only where the item's would be the role's (D3 narrowed,
+        // BR-SAL-014 as revised); else the role's. E10 in the order the roles were asked.
+        val items = itemAccounts.posting(priced.map { it.line.productId }.distinct(), command.branchId)
 
         fun item(line: Priced) = items.getValue(line.line.productId)
         val salesAccounts =
-            priced.map { customer.salesAccountId ?: item(it).salesAccountId ?: roleAccount(ROLE_SALES) }
+            priced.map {
+                val accounts = item(it)
+                accounts.salesAccountId?.takeIf { accounts.salesAccountSource != ItemPostingAccounts.SOURCE_ROLE }
+                    ?: customer.salesAccountId
+                    ?: accounts.salesAccountId
+                    ?: roleAccount(ROLE_SALES)
+            }
         val vatAccount = if (vatTotal > 0) customer.vatDebitAccountId ?: roleAccount(ROLE_VAT_DEBIT) else null
         priced.filter { it.kind == PRODUCT }.let { goods ->
             if (goods.any { item(it).costAccountId == null }) roleAccount(ROLE_COST_OF_SALES)
@@ -572,7 +581,7 @@ internal class SaleService(
         val costs = goodsLines.withIndex().associate { (position, line) -> line.index to exitValues[position] }
 
         // The inventory accounts the exits fixed, read under the products' locks `saleOut` took.
-        val fixed = itemAccounts.posting(goodsLines.map { it.value.line.productId }.distinct())
+        val fixed = itemAccounts.posting(goodsLines.map { it.value.line.productId }.distinct(), command.branchId)
 
         // Step 11: the cost entry when some cost is above 0 (BR-SAL-015).
         val costEntry =

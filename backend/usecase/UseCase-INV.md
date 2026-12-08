@@ -1623,6 +1623,8 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 }
 ```
 
+**Revision T-PRICE stage 4 (built 2026-12-08; R-21 b, provisional; BR-INV-015 as revised):** each node also carries `branchSalesAccounts`, `[{ branch: { id, code, name }, salesAccount: { id, code, name } }]` by branch code (empty when it names none), read for the page in one statement by `item_class_branch_account`'s primary key. `effective.salesAccount` stays the node's own resolution without a branch; the branch accounts are shown beside it ("Cuentas de venta por sucursal").
+
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
@@ -1735,6 +1737,14 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 
 **Error codes:** `VALIDATION_FAILED` (400), `INV_ITEM_ACCOUNT_NOT_ALLOWED` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
+**Revision T-PRICE stage 4 (built 2026-12-08; R-21 b, provisional; BR-INV-015 as revised):** the body may carry `branchSalesAccounts`, `[{ branchId, salesAccountId }]`, at most 200, one per branch. Step 5 also checks each branch (a branch of the company, active, locked `FOR SHARE`) and each account as a sales account of the node (E5 with `params.field` `branchSalesAccounts[i].salesAccountId`); naming one needs `item_account.update` (E6). Step 6 inserts the rows (`item_class_branch_account`) with the node; the audit's `after` carries `branchSalesAccounts` (branch id to account id).
+
+**E8: A branch not usable** (at Step 5) [api] `VALIDATION_FAILED` (BR-INV-015)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A branch named twice: `NOT_UNIQUE` on the second `branchSalesAccounts[i].branchId`; a branch that is not the company's: `REFERENCE_NOT_FOUND`; an inactive one: `REFERENCE_INACTIVE`. Nothing is saved |
+
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
@@ -1749,6 +1759,8 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 | TC-INV-013-08 | Idempotent replay | none | The same key and body twice; the same key with another body | The stored `201` twice, one node; then `422 IDEMPOTENCY_KEY_REUSED` | One node | api |
 | TC-INV-013-09 | The database refuses a controlled account to a node or a product (E5, slice 12a stage 3) | Roles `RECEIVABLES` 112010102 and `SALES` 411010101; a bank account on 111020104 | As the owner: a node naming 112010101 (beside the receivables account) or 111020104 as inventory; a product naming 411010101 as cost; a product naming it as sales, renamed, then naming 111020104 as inventory; a node naming 112010103 as sales | Refused, but the product naming the sales role's account as sales and its rename | Only a newly named account is checked (`item_account_guard`) | api |
 | TC-INV-013-10 | A role named at the same moment is seen (E5, slice 12a stage 3) | As the owner, a transaction that locks 111010102 `FOR NO KEY UPDATE` (as UC-COA-007 does) and names it for `CASH`, uncommitted | Create a class naming 111010102 as inventory; commit the role once the request waits for the account | `422 INV_ITEM_ACCOUNT_NOT_ALLOWED` with `reason` `OTHER_ROLE` | Not `500`: `ItemAccountRules` reads the account again after its share lock; no node saved | api |
+| TC-INV-013-11 | A node with its sales accounts per branch (T-PRICE stage 4) | Two branches 0901 and 0902 | `POST` with 0902 → 411010203 and 0901 → 411010201; as a user without `item_account.update`; a branch twice; an unknown branch; an inactive one | `201` with `branchSalesAccounts` by branch code, listed by UC-INV-012, the audit carries them; then `403` (`item_account.update`), `400` `NOT_UNIQUE` on `branchSalesAccounts[1].branchId`, `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE` | BR-INV-015 | api |
+| TC-INV-013-12 | The database keeps a branch account controlled (T-PRICE stage 4) | The RECEIVABLES role on 112010102 | As the owner: a branch row naming 112010103; one naming 411010201, then an update of it; the CASH role on 411010201; UC-COA-007 for COST_OF_SALES on it | Refused (`23514`) but 411010201's row; the update refused (`never updated`); the role refused; `422 COA_ACCOUNT_HELD` with `holder` `ITEM_ACCOUNT` | BR-INV-015, BR-COA-007 | api |
 
 ### UC-INV-014: Change a catalogue node
 
@@ -1867,6 +1879,8 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 
 **Error codes:** `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `VALIDATION_FAILED` (400), `INV_CLASS_HAS_ACTIVE_CHILDREN` (409), `INV_CLASS_PARENT_INACTIVE` (409), `INV_ITEM_ACCOUNT_NOT_ALLOWED` (422), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
+**Revision T-PRICE stage 4 (built 2026-12-08; R-21 b, provisional; BR-INV-015 as revised):** the body may carry `branchSalesAccounts`, the whole set (`[]` removes them all; absent keeps them). Step 4 compares it with the stored rows under the node's lock: a row removed or re-pointed is deleted, a new or re-pointed one inserted, a row that stays is not written (the database guard checks only a newly named account); the new branches and accounts are checked as in UC-INV-013 (E8 there, E8 and E9 here). A change of the branch accounts alone raises the node's version and is audited (`branchSalesAccounts` before and after); the same set again is A1.
+
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
@@ -1881,6 +1895,8 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 | TC-INV-014-08 | Permissions | A user with `item_class.update` only | `{ "name": "X" }`; `{ "salesAccountId": <valid> }` | `200`; `403` with `params.permission` `item_account.update` | Nothing saved on the refusal | api |
 | TC-INV-014-09 | The effective accounts follow the change | A class with two items and a family under it, none with its own inventory account | Change the class's inventory account | `200` | `effective` of the class, the family and both items shows the new account with the right `source`; since slice 12b an item of the family with a movement keeps the account its movement fixed (`PRODUCT`), and one without follows the class (`NODE`) | api |
 | TC-INV-014-10 | Not found, nothing changes | Another tenant's node; a node | `PATCH` the other tenant's id; `{}` | `404`; `200` with the same version | No audit event for `{}` | api |
+| TC-INV-014-11 | The sales accounts per branch changed as a set (T-PRICE stage 4) | A node with 0901 → 411010201 and 0902 → 411010203 | The same set again; 0902 → 411010204; 0901 → 112010103; `[]`; a user without `item_account.update` | Version 1 kept (A1); version 2, 0901's row not rewritten, audited; `422 INV_ITEM_ACCOUNT_NOT_ALLOWED` with `field` `branchSalesAccounts[0].salesAccountId`; none left; `403`, while a name change passes | BR-INV-015 | api |
+| TC-INV-014-12 | The sales accounts per branch on screen (T-PRICE stage 4) | The first company's Souvenirs class with its nine; the second company's administrator | The class's card; then "Nueva clase" with 411010206 for 0101 | The card lists 0101 → 411010201 .. 0404 → 411010210; the new class's card lists 0101 → 411010206 | BR-INV-015 | e2e |
 
 ---
 
@@ -4515,9 +4531,9 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-009 | Implemented (backend and web) |
 | UC-INV-010 | Implemented (backend and web) |
 | UC-INV-011 | Implemented (backend and web) |
-| UC-INV-012 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below) |
-| UC-INV-013 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
-| UC-INV-014 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`) |
+| UC-INV-012 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); T-PRICE stage 4 (2026-12-08): the sales accounts per branch (`branchSalesAccounts`, `item_class_branch_account`, `ItemClassBranchAccountApiTest`) |
+| UC-INV-013 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`); T-PRICE stage 4 (2026-12-08): the sales accounts per branch (`branchSalesAccounts`, `item_class_branch_account`, `ItemClassBranchAccountApiTest`) |
+| UC-INV-014 | Implemented (backend and web). Backend 2026-12-01 (slice 12a stage 1: migration `inv_item_class`, `ItemClassController`, `ItemClassService`, `ItemAccountRules`, `ItemClassApiTest`); web 2026-12-02 (stage 4a: "Clases y familias", `/inventario/clases`, `inventory.catalogue.spec.ts`; departures below); the controlled-account guards built 2026-12-02 (slice 12a stage 3: `item_account_guard`, TC-INV-013-09; the other direction through `ledger.api.ControlledAccounts`, `ItemControlledAccounts`); T-PRICE stage 4 (2026-12-08): the sales accounts per branch (`branchSalesAccounts`, `item_class_branch_account`, `ItemClassBranchAccountApiTest`) |
 | UC-INV-015 | Implemented (backend and web), 2026-12-03 (slice 12a-2 stage 3 the backend, served by `purchasing`, `ProductPurchases.kt`, `ProductPurchasesApiTest`; stage 4 the card "Compras" on the product's page, for `supplier_invoice.read`, 20 rows a page with "Cargar más") |
 | UC-INV-016 | Implemented (backend and web) 2026-12-04; backend (slice 12a-3 stage 2: `ProductPhotos.kt`, `ProductPhotoApiTest`; the file store of stage 1, `platform.api.files.FileStorage`, `FileStorageTest`); web stage 3 (the photo dialog, the viewer, `bba-thumbnail`; TC-INV-017-01, TC-INV-018-01) |
 | UC-INV-017 | Implemented (backend and web) 2026-12-04; backend (slice 12a-3 stage 2: migration `inv_product_photo`, `ProductPhotos.kt`, `ProductPhotoApiTest`; the store's refusals and its clean-up in `FileStorageTest`, `FileStoragePurgeFailureTest`, `HousekeepingTest`); web stage 3 (the photo dialog, the viewer, `bba-thumbnail`; TC-INV-017-01, TC-INV-018-01) |

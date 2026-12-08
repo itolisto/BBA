@@ -8,6 +8,7 @@
 -- accountant is built with the manual's values and marked so). Naming them closes 113010101, 113020101, 113020401 and their groups
 -- (same parent) to bank movements and expense lines (BR-INV-015). One family, SO/PRO "Promocionales", is inactive, so the screen
 -- shows that state.
+-- Since T-PRICE stage 4 the Souvenirs class names a sales account per branch (R-21 b, provisional; V231 L21486).
 --
 -- Idempotent and additive: a node whose path exists is left as it is, a class gets an account or a business line only while that
 -- column is empty, and a demo product gets its class only while it has none.
@@ -91,6 +92,33 @@ BEGIN
   FROM (VALUES ('AB', '05'), ('SO', '03')) AS v (path, code)
   JOIN business_line b ON b.tenant_id = t AND b.code = v.code
   WHERE c.tenant_id = t AND c.path = v.path AND c.business_line_id IS NULL;
+
+  -- T-PRICE stage 4 (R-21 b, provisional until the accountant answers): the Souvenirs class's sales account per branch, as V231's
+  -- `ventasSouvenirPorSede` (L21486); 411010202 "Ventas Souv. Terminal" names no branch. Companies 1 and 4 only; a branch
+  -- the class names already is kept.
+  IF which IN (1, 4) THEN
+    INSERT INTO item_class_branch_account (tenant_id, node_id, branch_id, sales_account_id)
+    SELECT t, c.id, br.id, a.id
+    FROM (VALUES ('0101', '411010201'), ('0201', '411010206'), ('0202', '411010207'), ('0301', '411010203'),
+                 ('0302', '411010208'), ('0401', '411010204'), ('0402', '411010205'), ('0403', '411010209'),
+                 ('0404', '411010210')) AS v (branch, code)
+    JOIN item_class c ON c.tenant_id = t AND c.path = 'SO'
+    JOIN branch br ON br.tenant_id = t AND br.code = v.branch
+    JOIN account a ON a.tenant_id = t AND a.code = v.code
+    ORDER BY v.branch
+    ON CONFLICT (tenant_id, node_id, branch_id) DO NOTHING;
+    -- The class, every branch and every account found: one missing from the company would otherwise be skipped silently.
+    IF NOT EXISTS (SELECT 1 FROM item_class c WHERE c.tenant_id = t AND c.path = 'SO') THEN
+      RAISE EXCEPTION 'seed 120: company % lacks the Souvenirs class (SO)', which;
+    END IF;
+    IF (SELECT count(*) FROM (VALUES ('0101', '411010201'), ('0201', '411010206'), ('0202', '411010207'),
+          ('0301', '411010203'), ('0302', '411010208'), ('0401', '411010204'), ('0402', '411010205'), ('0403', '411010209'),
+          ('0404', '411010210')) AS v (branch, code)
+        JOIN branch br ON br.tenant_id = t AND br.code = v.branch
+        JOIN account a ON a.tenant_id = t AND a.code = v.code) <> 9 THEN
+      RAISE EXCEPTION 'seed 120: company % lacks a branch or an account of the Souvenirs branch sales accounts', which;
+    END IF;
+  END IF;
 
   -- The demo products on their families; a product that already has a class keeps it.
   UPDATE product p SET class_id = c.id, version = p.version + 1

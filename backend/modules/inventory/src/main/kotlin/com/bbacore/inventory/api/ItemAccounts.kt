@@ -8,7 +8,10 @@ import java.util.UUID
  * [costAccountId] are the item's own, else its nearest node's, else the system role's; [businessLineId] the item's own, else its
  * nearest node's (no role names one), null when that one is inactive (BR-DIM-002: the line then carries the document's). An
  * account no level and no role names is null; a `SERVICIO` has no inventory and no cost
- * account. [fixed] tells whether [inventoryAccountId] is written on the product.
+ * account. [fixed] tells whether [inventoryAccountId] is written on the product. Since T-PRICE stage 4 (R-21 b, provisional) a node
+ * may name a sales account per branch: walking up from the item's nearest node, a node's account for the posting's branch comes
+ * before its own sales account; [salesAccountSource] tells where [salesAccountId] came from, so a sale puts the customer's own
+ * account only above the role's (BR-SAL-014 as revised, D3 narrowed).
  */
 data class ItemPostingAccounts(
     val productId: UUID,
@@ -16,10 +19,19 @@ data class ItemPostingAccounts(
     val kind: String,
     val inventoryAccountId: UUID?,
     val salesAccountId: UUID?,
+    /** [SOURCE_ITEM], [SOURCE_NODE_BRANCH], [SOURCE_NODE] or [SOURCE_ROLE] (also when no role names one: [salesAccountId] null). */
+    val salesAccountSource: String,
     val costAccountId: UUID?,
     val businessLineId: UUID?,
     val fixed: Boolean,
-)
+) {
+    companion object {
+        const val SOURCE_ITEM = "ITEM"
+        const val SOURCE_NODE_BRANCH = "NODE_BRANCH"
+        const val SOURCE_NODE = "NODE"
+        const val SOURCE_ROLE = "ROLE"
+    }
+}
 
 /**
  * The accounts a module posts an item's lines to (BR-PAY-012, BR-SAL-014, BR-SAL-015), from the resolver inventory owns: the
@@ -31,8 +43,13 @@ interface ItemAccounts {
      * The accounts of the products among [ids], read without a lock (the sales and cost accounts and the business line follow the
      * item at each posting); a product that is not the tenant's is missing from the answer. A caller that posts to the inventory
      * account holds the product's lock first (`StockEntries.saleOut`), so the account read is the one the movement fixed.
+     * [branchId] is the posting's branch (a sale's), whose node accounts apply (R-21 b); null reads none, as a purchase's inventory
+     * lines need no sales account.
      */
-    fun posting(ids: Collection<UUID>): Map<UUID, ItemPostingAccounts>
+    fun posting(
+        ids: Collection<UUID>,
+        branchId: UUID?,
+    ): Map<UUID, ItemPostingAccounts>
 
     /**
      * A purchase's products, before its entry posts: locks them `FOR NO KEY UPDATE` in id order until the end of the caller's

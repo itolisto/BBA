@@ -2,6 +2,8 @@ package com.bbacore.inventory.inv
 
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.http.IfMatch
 import com.bbacore.platform.api.idempotency.Created
@@ -163,11 +165,12 @@ internal class ItemClassController(
     ): ItemClassValues {
         val accepted =
             if (create) {
-                arrayOf(CODE, NAME, PARENT_ID, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE)
+                arrayOf(CODE, NAME, PARENT_ID, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE, BRANCH_SALES_ACCOUNTS)
             } else {
-                arrayOf(NAME, ACTIVE, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE)
+                arrayOf(NAME, ACTIVE, INVENTORY_ACCOUNT, SALES_ACCOUNT, COST_ACCOUNT, BUSINESS_LINE, BRANCH_SALES_ACCOUNTS)
             }
         val fields = JsonBody.of(body, *accepted)
+        val duplicates = mutableListOf<FieldError>()
         val code = if (create) fields.string(CODE, required = true, maxLength = MAX_CODE, pattern = CODE_FORMAT) else null
         val name =
             if (create) {
@@ -194,8 +197,14 @@ internal class ItemClassController(
                 costAccountId = patch(COST_ACCOUNT),
                 businessLineId = patch(BUSINESS_LINE),
                 active = active,
+                branchSales = branchSales(fields, duplicates),
             )
-        fields.validate()
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + duplicates)
+        }
+        if (duplicates.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = duplicates)
         return values
     }
 
@@ -203,6 +212,27 @@ internal class ItemClassController(
         if (values.size > 1) throw invalid(Q)
         return values.singleOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.also {
             if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
+        }
+    }
+
+    /**
+     * T-PRICE stage 4 (R-21 b): `branchSalesAccounts`, the whole set, or null when absent. A branch named twice is `NOT_UNIQUE` on
+     * its second `branchId`; each item's fields are named `branchSalesAccounts[i].branchId` and `.salesAccountId`.
+     */
+    private fun branchSales(
+        fields: JsonBody,
+        duplicates: MutableList<FieldError>,
+    ): List<BranchSalesValue>? {
+        if (!fields.has(BRANCH_SALES_ACCOUNTS)) return null
+        val list = fields.objects(BRANCH_SALES_ACCOUNTS, MAX_BRANCH_ACCOUNTS, BRANCH_ID, SALES_ACCOUNT) ?: return emptyList()
+        val seen = mutableSetOf<UUID>()
+        return list.mapIndexedNotNull { index, item ->
+            val branch = item.uuid(BRANCH_ID)
+            val account = item.uuid(SALES_ACCOUNT)
+            if (branch != null && !seen.add(branch)) {
+                duplicates += FieldError("$BRANCH_SALES_ACCOUNTS[$index].$BRANCH_ID", FieldErrorCode.NOT_UNIQUE)
+            }
+            if (branch != null && account != null) BranchSalesValue("$BRANCH_SALES_ACCOUNTS[$index]", branch, account) else null
         }
     }
 
@@ -222,6 +252,11 @@ internal class ItemClassController(
         const val SALES_ACCOUNT = "salesAccountId"
         const val COST_ACCOUNT = "costAccountId"
         const val BUSINESS_LINE = "businessLineId"
+        const val BRANCH_SALES_ACCOUNTS = "branchSalesAccounts"
+        const val BRANCH_ID = "branchId"
+
+        /** More than a company's branches (tens, ADR-0015). */
+        const val MAX_BRANCH_ACCOUNTS = 200
         const val MAX_Q = 50
         const val MAX_CODE = 6
         const val MAX_NAME = 100

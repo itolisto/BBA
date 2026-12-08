@@ -39,3 +39,19 @@ export async function loadBusinessLines(api: DimApi, keep: { id: string; code: s
   if (keep && !options.some((option) => option.value === keep.id)) options.push({ value: keep.id, code: keep.code, label: keep.name });
   return options;
 }
+
+/**
+ * The branches a node may name a sales account for (T-PRICE stage 4, R-21 b; `dimension.read`): the active ones in code order, and
+ * those the node already names even if no longer active, so the form shows what is stored.
+ */
+export async function loadBranches(
+  api: DimApi,
+  keep: readonly { id: string; code: string; name: string }[]
+): Promise<{ id: string; code: string; name: string }[]> {
+  const values = await allPages((page) =>
+    firstValueFrom(api.listDimensionValues({ path: { kind: 'branches' }, query: { active: true, page, size: PAGE_SIZE } }))
+  );
+  const branches = values.map((value) => ({ id: value.id, code: value.code, name: value.name }));
+  for (const branch of keep) if (!branches.some((b) => b.id === branch.id)) branches.push(branch);
+  return branches.sort((a, b) => a.code.localeCompare(b.code));
+}
