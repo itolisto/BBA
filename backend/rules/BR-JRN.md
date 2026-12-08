@@ -172,3 +172,22 @@ Seeded from prototype V52. The winning `crearPartida` is the override at L2848-2
 | Related / Conflicts | BR-COA-008 (the account's partner kind), BR-JRN-005 (the reversal mirrors it), BR-CLI-005 and BR-PAY-007 (a customer's balance and the payables aging: unchanged, the partner moves no balance), BR-FIN-001 (the books show both entries; the partner in the journal book and the general ledger comes with UC-FIN-002/003, not in slice 12e) |
 | Last reviewed | 2026-12-07 |
 
+### BR-JRN-018: A late document posts in the current month
+| Field | Value |
+|---|---|
+| Statement | A document whose date falls in a closed month posts its entry in the current month, dated the day it is recorded; the document keeps its own date, which its book shows (purchases book, sales book). Which month's book lists it is provisional until the accountant answers card a-73: the month it is recorded. |
+| Source | The user's R1 (2026-12-02, review 4i); the 13 list (its Decision 3, sent to the accountant as a-73); ADR-0023 (Proposed) |
+| Status | Draft |
+| Enforced by | none yet (slice 13b: `ledger.api.Postings` and every module's posting) |
+| Related / Conflicts | BR-PER-006, BR-PER-007, BR-JRN-004, BR-INV-011 (Confirmed: its entry's month follows R1, the user's decision of 2026-12-02, cited, not edited) |
+| Last reviewed | 2026-12-08 |
+
+### BR-JRN-019: A void across a closed month is dated today
+| Field | Value |
+|---|---|
+| Statement | The void of a document whose entry's month is closed creates its reversal dated today, in the current month; the document and its entry keep their dates, and the books show the void in the month it occurs. The stock's return is dated the same day (BR-INV-012, revised with it). A sale after its month is still undone only by a credit note (a-12). |
+| Source | The user's c-75 a (2026-12-07); the 13 list; ADR-0023 (Proposed), widening ADR-0021 |
+| Status | Draft |
+| Enforced by | none yet (slice 13b: `Postings.voidFor`, `Postings.checkVoid` and every module's void) |
+| Related / Conflicts | BR-JRN-005, BR-JRN-008 (to be revised in 13b), BR-PER-007, BR-INV-012 |
+| Last reviewed | 2026-12-08 |

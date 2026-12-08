@@ -18,7 +18,13 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Origen de la cuenta: oficial / propia | `origin`: `OFFICIAL` / `COMPANY` | An account of the official catalogue, or one the company added below it ("cuenta propia"; the prototype's "extensión local", BR-COA-006) |
 | Subcuenta | `subAccount` | An account below another in the chart; "Nueva subcuenta" creates one (UC-COA-005) |
 | Cuenta de mayor (S) / de movimiento (M) | `groupAccount` / `postingAccount` | `rol` S/M |
-| Período contable | `accountingPeriod` | A calendar month of a fiscal year; status codes `OPEN` / `CLOSED` (labels Abierto / Cerrado) |
+| Período contable | `accountingPeriod` | A calendar month of a fiscal year; status codes `FUTURE` / `OPEN` / `CLOSED` (labels Por abrir / Abierto / Cerrado; `FUTURE` since slice 13a, BR-PER-006) |
+| Período por abrir | `FUTURE` (status of `accountingPeriod`) | A month the calendar has not reached: nothing posts into it; it opens on its own when the month starts (BR-PER-006, ADR-0023) |
+| Cierre forzado | `forced` (column of `accounting_period`); `forcedClose` | The close the system does on its own, without waiting for any check: the month two back, a reopening past its limit (BR-PER-007, slice 13b) |
+| Cerrado con pendientes | `closedWithPending` | A month the forced close closed while a blocking check failed; the control centre shows it until its pending items are resolved (BR-PER-007, c-71 a) |
+| Verificaciones del cierre (bloqueante / aviso) | `closeChecks`; `CloseCheck` with `severity` `BLOCKING` / `WARNING` | What each module says about a month before it closes: a blocking check refuses the manual close, a warning asks for confirmation (BR-PER-008, UC-PER-006) |
+| Reapertura (de un período) | `reopenRequest`, table `period_reopen_request`; statuses `PENDIENTE`, `APROBADA`, `RECHAZADA` | A request with a reason to reopen a closed month, approved or rejected by another holder of `period.reopen`; approved, the month is open until `reopenUntil` ("Reabierto hasta"), at most the end of the 7th day (BR-PER-009). Not the bank statement's reopening |
+| Fecha límite de diciembre | `decemberOpenUntil` (company setting, table `period_setting`) | The date until which December stays open for the year-end work; default 31 March of the next year (provisional a-60; read by 13b's forced close) |
 | Debe / Haber | `debit` / `credit` | |
 | Balance de comprobación | `trialBalance` | |
 | Estado de resultados | `incomeStatement` | |
