@@ -696,13 +696,20 @@ internal class JournalService(
      * current month's. Entries in date order, so two checks of one document lock in one order. Then (ADR-0016, amendment 2) the
      * live entries `FOR NO KEY UPDATE` in id order, as [reverse] locks them, and the [voidHolds] asked with them, each with its
      * reversal's date when it is not the entry's own (conflict #14, the user 2026-12-08): a reconciliation's close, which locks its
-     * matched entries `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16).
+     * matched entries `FOR SHARE`, and this check are serialised on the entry's row (UC-SAL-004 E16). With [keepDate] the entry's
+     * own month only, `JRN_PERIOD_CLOSED` once it is closed (a sale, BR-JRN-019, a-12).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun checkVoid(document: DocumentRef) {
+    fun checkVoid(
+        document: DocumentRef,
+        keepDate: Boolean = false,
+    ) {
         val live = liveEntriesOf(document)
         if (live.isEmpty()) return
-        val dates = live.sortedWith(compareBy({ it.date }, { it.id })).associate { it.id to voidPeriod(it).first }
+        val dates =
+            live.sortedWith(compareBy({ it.date }, { it.id })).associate {
+                it.id to if (keepDate) it.date.also { date -> lockPeriod(date) } else voidPeriod(it).first
+            }
         val locked =
             jdbc
                 .sql("SELECT id FROM journal_entry WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE")

@@ -389,11 +389,14 @@ class SupplierInvoiceRecordApiTest : AbstractApiTest() {
         assertTrue(c.query("SELECT id FROM stock_movement").isEmpty())
         assertNull(c.counter("CMP"), "no number taken")
         assertEquals("CMP-${today.year}-000001", c.record(c.body()).created().read<String>("$.number"))
-        // The previous month still closed, the current one open: posted late (BR-JRN-018).
-        val late = UUID.fromString(c.record(c.body(date = previous)).created().read<String>("$.entry.id"))
+        // The previous month still closed, the current one open: posted late (BR-JRN-018), its inventory line's stock entering on the
+        // day it posts, as its entry (BR-INV-011; ADR-0023 amendment 1, point 6).
+        val posted = c.record(c.body(listOf(c.expense(1000), c.inventory(c.p1)), date = previous)).created()
+        val late = UUID.fromString(posted.read<String>("$.entry.id"))
         val dates = c.query("SELECT entry_date::text AS e, document_date::text AS d FROM journal_entry WHERE id = ?", late).single()
         assertEquals(today.toString(), dates["e"])
         assertEquals(previous.toString(), dates["d"])
+        assertEquals(listOf(today), c.movements(posted.read("$.id")).map { (it["movement_date"] as java.sql.Date).toLocalDate() })
     }
 
     @Test

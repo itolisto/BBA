@@ -776,7 +776,8 @@ internal class SaleService(
         if (collected > 0) {
             throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
         }
-        postings.checkVoid(DocumentRef(DocumentType.SALE, id)) // E7, the period held shared to the end of this transaction
+        // E7, the period held shared to the end of this transaction: the entries' own month, a closed one refusing (BR-JRN-019, a-12).
+        postings.checkVoid(DocumentRef(DocumentType.SALE, id), keepDate = true)
         val updated =
             jdbc
                 .sql(

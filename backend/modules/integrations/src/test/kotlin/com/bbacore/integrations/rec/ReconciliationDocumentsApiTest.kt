@@ -346,7 +346,8 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
     @Test
     fun `TC-TRE-013-18 a reconciled document of every module is voided across its closed month, its reversal today's book item`() {
         // Slice 13b (BR-JRN-019; BR-TRE-013 as revised by conflict #14, the user 2026-12-08): the closed month keeps each document
-        // as it matched it; the reversal is dated today and is an unmatched book item of the next reconciliation.
+        // as it matched it; the reversal is dated today and is an unmatched book item of the next reconciliation. A sale's void is
+        // refused instead (a-12: only by a credit note).
         val b = Bank()
         val c = b.c
         val payment = b.payment(10_000, "990101")
@@ -418,7 +419,6 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
                 "BANK_MOVEMENT" to {
                     voider.post("/api/v1/bank-movements/$movement/void", reason, ifMatch(version("bank_movement", movement)))
                 },
-                "SALE" to { voider.post("/api/v1/sales/$sale/void", reason, ifMatch(version("sale", sale)) + key()) },
                 "CARD_SETTLEMENT" to {
                     voider.post("/api/v1/card-settlements/$settlement/void", reason, ifMatch(version("card_settlement", settlement)))
                 },
@@ -426,11 +426,16 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a hold that still refuses shows each path it stops.
         val answers = voids.mapValues { (_, void) -> void().let { it.andReturn().response.status to it.body() } }
         assertEquals(voids.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        runWorkerFor(c) // the sale's cancellation at the certifier, then its reversal
+        // A sale after its closed month is undone only by a credit note (BR-JRN-019, a-12): its period refuses before its match.
+        voider
+            .post("/api/v1/sales/$sale/void", reason, ifMatch(version("sale", sale)) + key())
+            .expectError(409, "JRN_PERIOD_CLOSED")
+            .andExpect(jsonPath("$.params.month").value(11))
+        assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
 
         // Each entry voided by a reversal of today; November's matches and its close stay as they were.
         val reversals =
-            entries.mapValues { (type, entry) ->
+            entries.filterKeys { it != "SALE" }.mapValues { (type, entry) ->
                 val row =
                     c
                         .query(

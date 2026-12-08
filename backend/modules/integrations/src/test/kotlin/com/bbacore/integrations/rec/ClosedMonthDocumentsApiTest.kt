@@ -22,7 +22,8 @@ import java.util.UUID
  * Slice 13b (ADR-0023 amendment 1, accepted by the user 2026-12-08): every module's document across a closed month, here where the
  * documents of `purchasing`, `sales` and `treasury` meet. TC-JRN-001-55: a document dated in a closed month posts today and keeps its
  * own date (BR-JRN-018); one recorded from a bank statement line stays in its month and is refused once it closes (point 1).
- * TC-JRN-004-38: a document's void whose month is closed is reversed today (BR-JRN-019). The reconciled ones: TC-TRE-013-18. A
+ * TC-JRN-004-38: a document's void whose month is closed is reversed today (BR-JRN-019), a sale's refused (a-12: only by a credit
+ * note). The reconciled ones: TC-TRE-013-18. A
  * depreciation run and an opening load of stock are tested in their modules (TC-AST-009-02, TC-INV-022-07); a cash deposit, and a
  * return or a correction recorded without a line, are dated today and cannot be late.
  *
@@ -193,7 +194,6 @@ class ClosedMonthDocumentsApiTest : BankDocumentsTestBase() {
         val documents =
             linkedMapOf(
                 "SUPPLIER_INVOICE" to (invoice to void("/api/v1/supplier-invoices/$invoice/void", "supplier_invoice", invoice)),
-                "SALE" to (sale to void("/api/v1/sales/$sale/void", "sale", sale)),
                 "RECEIPT_RETURN" to (returnOf(returned) to void("$RECEIPTS/$returned/return/void", "receipt", returned)),
                 "RECEIPT_RETURN from a line" to (returnOf(fromLine) to void("$RECEIPTS/$fromLine/return/void", "receipt", fromLine)),
                 "CASH_DEPOSIT_CORRECTION" to (shortage to void("$corrections/$shortage/void", "cash_deposit_correction", shortage)),
@@ -203,12 +203,19 @@ class ClosedMonthDocumentsApiTest : BankDocumentsTestBase() {
         // Every path is tried before any assertion, so a refusal shows each path it stops.
         val answers = documents.mapValues { (_, it) -> it.second().let { a -> a.andReturn().response.status to a.body() } }
         assertEquals(documents.keys.associateWith { 200 }, answers.mapValues { it.value.first }, answers.toString())
-        runWorkerFor(c) // the sale's cancellation at the certifier, then its reversals
+        // A sale after its closed month is undone only by a credit note (BR-JRN-019, a-12): refused, still certified and posted.
+        val saleVoid = void("/api/v1/sales/$sale/void", "sale", sale)()
+        assertEquals(
+            listOf(409, "JRN_PERIOD_CLOSED", 11),
+            listOf(saleVoid.andReturn().response.status, saleVoid.read<String>("$.code"), saleVoid.read<Int>("$.params.month")),
+        )
+        assertEquals("CERTIFICADO", c.query("SELECT fel_status FROM sale WHERE id = ?::uuid", sale).single()["fel_status"])
+        assertEquals(setOf("COST", "MAIN"), c.entriesOf(sale).filterValues { it[2] == "POSTED" && it[3] == null }.keys)
 
         // Each entry keeps its November date and is reversed on December 3.
         documents.forEach { (name, it) ->
             val entries = c.entriesOf(it.first)
-            assertEquals(if (name == "SALE") setOf("COST", "MAIN") else setOf("MAIN"), entries.keys, name)
+            assertEquals(setOf("MAIN"), entries.keys, name)
             entries.forEach { (purpose, row) ->
                 assertEquals(listOf("VOIDED", december3.toString()), row.drop(2), "$name $purpose")
                 assertEquals(true, LocalDate.parse(row[0]!!) < LocalDate.of(2026, 12, 1), "$name $purpose")

@@ -213,9 +213,14 @@ interface Postings {
      * [document] would be reversed in ([voidFor]'s rule) is locked shared until the end of the caller's transaction (a close waits)
      * and must be open, else `JRN_PERIOD_CLOSED` with its `year` and `month`; then the live entries are locked `FOR NO KEY UPDATE` in
      * id order and every [EntryVoidHolds] is asked with them and each reversal's date as [voidFor] asks it (ADR-0016, amendment 2:
-     * `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the document has no live entry.
+     * `TRE_ENTRY_RECONCILED`, UC-SAL-004 E16). Nothing happens when the document has no live entry. With [keepDate] each entry's
+     * own month must be open, `JRN_PERIOD_CLOSED` once it is closed: a sale, undone after its closed month only by a credit note
+     * (BR-JRN-019, a-12; UC-SAL-004 E7), whose cancellation then voids on the entry's date.
      */
-    fun checkVoid(document: DocumentRef)
+    fun checkVoid(
+        document: DocumentRef,
+        keepDate: Boolean = false,
+    )
 
     /**
      * The period of [date], locked shared until the end of the caller's transaction (a close waits) and open, else

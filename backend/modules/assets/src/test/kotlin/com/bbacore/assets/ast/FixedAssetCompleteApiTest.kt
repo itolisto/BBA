@@ -98,6 +98,29 @@ class FixedAssetCompleteApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-004-09 a late invoice's asset keeps the invoice date, its entry today`() {
+        // Slice 13b (BR-JRN-018; ADR-0023 amendment 1, point 6, accepted as built, provisional on card a-77): May is closed, the
+        // invoice dated in May posts on June 15; its asset's acquisition date is the invoice's, so May's asset book lists it.
+        val k = company()
+        k.c.closeMonth(2026, 5)
+        val may20 = LocalDate.of(2026, 5, 20)
+        val invoice = k.invoice(listOf(k.assetLine(1, 100_000)), may20)
+        val entry =
+            TestTenants
+                .query(k.tenant, "SELECT entry_date, document_date FROM journal_entry WHERE document_id = ?", invoice)
+                .single()
+        assertEquals(listOf("2026-06-15", may20.toString()), listOf(entry["entry_date"], entry["document_date"]).map { it.toString() })
+        val created = k.assetsOf(invoice).single()
+        assertEquals(may20, (created["acquisition_date"] as java.sql.Date).toLocalDate())
+        assertEquals("PENDIENTE", created["status"])
+        k.c.admin
+            .get("$assets/book", "date" to "2026-05-31")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.classes[1].class.code").value("COMP"))
+            .andExpect(jsonPath("$.classes[1].assets.length()").value(1))
+    }
+
+    @Test
     fun `TC-AST-004-01 a pending asset completed`() {
         val k = company()
         val invoice = k.invoice(listOf(k.assetLine(1, 560_000)), june10)

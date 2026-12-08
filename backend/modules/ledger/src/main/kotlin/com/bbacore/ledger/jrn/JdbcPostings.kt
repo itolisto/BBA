@@ -60,7 +60,10 @@ internal class JdbcPostings(
     ): List<VoidedEntry> =
         journal.liveEntriesOf(document).map { journal.reverse(it, expectedVersion = null, reason = reason, actor = actor) }
 
-    override fun checkVoid(document: DocumentRef) = journal.checkVoid(document)
+    override fun checkVoid(
+        document: DocumentRef,
+        keepDate: Boolean,
+    ) = journal.checkVoid(document, keepDate)
 
     override fun checkPeriod(date: LocalDate) {
         journal.checkPeriod(date)

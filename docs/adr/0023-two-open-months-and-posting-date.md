@@ -184,4 +184,4 @@ built in stage 2), point 6 as built, provisional until the accountant answers ca
    book at the end of the closed month lists an asset the ledger shows only in the current month. **Accepted** as built: the
    invoice date stays the acquisition date (the asset's first depreciation month follows it, BR-AST-008) and the difference for
    that month is accepted. Provisional until the accountant answers card a-77 (a tax and accounting question: from which date such
-   an asset counts).
+   an asset counts). Tested by TC-AST-004-09 (the asset) and TC-PAY-003-15 (the stock).
