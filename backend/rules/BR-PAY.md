@@ -207,8 +207,8 @@
 | Source | User decisions D4 (2026-12-01), c-34 b, c-61 a, c-62 b, c-72 b; the 12c list approved by the user 2026-12-07 with its decision 1 (a bulk row of a supplier with open orders and no exact match waits, c-63 a) |
 | Status | Draft |
 | Enforced by | UC-REP-004 (`SUPPLIER_INVOICE_AUTHORIZATION`: the invoices `PENDIENTE_AUTORIZACION`; TC-REP-004-09), UC-PAY-003 (A5; TC-PAY-003-40), UC-PAY-001 and UC-PAY-002 (its status and differences), UC-INT-004 (A4), UC-INT-005 (A3), UC-PUR-009 (E7), UC-PER-003 (E7, `SUPPLIER_INVOICE`); database: the invoice's guard (a waiting invoice inserted with no entry, its own open round submitted by its recorder), its checks (`supplier_invoice_posted_ck`, `supplier_invoice_waiting_ck`) and `supplier_balance_write` (the total added when it posts) (`V20261207234400__pay_waiting_invoice`; TC-PAY-003-43); slice 12c stage 3; UC-PAY-005 (a waiting invoice is in no aging) and UC-PUR-002 (`heldQuantity`), slice 12c stage 3 |
-| Related / Conflicts | BR-PUR-009, BR-PAY-022, BR-PAY-023, BR-INV-011 (its stock enters the day it posts), BR-PER-005, BR-PUR-002 (its order is not cancelled), BR-INT-005 |
-| Last reviewed | 2026-12-07 |
+| Related / Conflicts | BR-PUR-009, BR-PAY-022, BR-PAY-023, BR-INV-011 (its stock enters the day it posts), BR-PER-005, BR-PUR-002 (its order is not cancelled), BR-INT-005, BR-SUP-002 (it keeps its supplier from stopping, slice T-SUP; rejected too since the user's decision of 2026-12-08) |
+| Last reviewed | 2026-12-08 (BR-SUP-002 linked) |
 
 ### BR-PAY-022: Authorising or rejecting an invoice's differences
 | Field | Value |
@@ -227,8 +227,8 @@
 | Source | User decisions c-62 b and the 12c list approved by the user 2026-12-07 (its decisions 4: who discards, and 5: compare again by hand); user decision 2026-12-07 (b): after an approved revision, a waiting invoice whose differences changed is compared again as a rejected one is, nobody retyping it |
 | Status | Draft |
 | Enforced by | UC-PAY-015 (E1..E4; TC-PAY-015-01..04), slice 12c stage 3; UC-PAY-014 (the comparison again: E2..E6, A1; TC-PAY-014-01..03), slice 12c stage 4; database: the invoice's guard (to DESCARTADA from a waiting status with its discard fields; from DIFERENCIA_RECHAZADA to CONTABILIZADA only with no difference, `supplier_invoice_posting_agrees`; to PENDIENTE_AUTORIZACION only with a new open round) and the partial unique indexes of BR-PAY-002 (`V20261207234400__pay_waiting_invoice`); user decision 2026-12-07 (b): UC-PAY-014 A2 (TC-PAY-014-05..07) and `V20261207235500__pay_compare_waiting_invoice` (from PENDIENTE_AUTORIZACION to CONTABILIZADA on a round the poster withdrew, proved without a difference at commit; to PENDIENTE_AUTORIZACION again with its old round withdrawn by the same person; a withdrawn invoice round only with its discard or its comparison) |
-| Related / Conflicts | BR-PAY-021, BR-PAY-022, BR-PAY-002, BR-PAY-011 (a posted invoice is voided, a waiting one discarded); the order's revision of stage 4 |
-| Last reviewed | 2026-12-07 |
+| Related / Conflicts | BR-PAY-021, BR-PAY-022, BR-PAY-002, BR-PAY-011 (a posted invoice is voided, a waiting one discarded); the order's revision of stage 4; BR-SUP-002 (a waiting or rejected invoice keeps its supplier from stopping until it posts or is discarded, user decision 2026-12-08) |
+| Last reviewed | 2026-12-08 (BR-SUP-002 linked) |
 
 
 ### BR-PAY-040: A supplier's statement of account
