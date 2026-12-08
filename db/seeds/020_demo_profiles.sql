@@ -46,6 +46,9 @@
 -- The opening-load codes (the user's approved 12f list, 2026-12-07; slice 12f): stock_opening.create and stock_opening.void for
 -- ADMIN and LOG_GER, and account.read for LOG_GER (decision 3, the counter account's picker; UC-INV-021, UC-INV-022).
 -- The item import's code (the approved T-INV list, 2026-12-08; slice 12g): product.import for ADMIN and LOG_GER (UC-INV-035, 036).
+-- The stock adjustment codes (the approved T-INV list, decision 1 of 2026-12-08; slice 17-adj): stock_adjustment.read for ADMIN,
+-- LOG_GER, COMPRAS_AUX, COMPRAS_REV, CAJERO, CONTADOR, FIN_GER and AUDITOR; .create for the same but AUDITOR; .approve for ADMIN,
+-- LOG_GER, FIN_GER and COMPRAS_REV (without stock_cost.read; UC-INV-030..034).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -384,7 +387,27 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('LOG_GER', 'account.read'),
   -- The item import's code (the approved T-INV list, 2026-12-08; slice 12g).
   ('ADMIN', 'product.import'),
-  ('LOG_GER', 'product.import');
+  ('LOG_GER', 'product.import'),
+  -- The stock adjustment codes (the approved T-INV list, 2026-12-08; slice 17-adj).
+  ('ADMIN', 'stock_adjustment.read'),
+  ('ADMIN', 'stock_adjustment.create'),
+  ('ADMIN', 'stock_adjustment.approve'),
+  ('LOG_GER', 'stock_adjustment.read'),
+  ('LOG_GER', 'stock_adjustment.create'),
+  ('LOG_GER', 'stock_adjustment.approve'),
+  ('FIN_GER', 'stock_adjustment.read'),
+  ('FIN_GER', 'stock_adjustment.create'),
+  ('FIN_GER', 'stock_adjustment.approve'),
+  ('COMPRAS_REV', 'stock_adjustment.read'),
+  ('COMPRAS_REV', 'stock_adjustment.create'),
+  ('COMPRAS_REV', 'stock_adjustment.approve'),
+  ('COMPRAS_AUX', 'stock_adjustment.read'),
+  ('COMPRAS_AUX', 'stock_adjustment.create'),
+  ('CAJERO', 'stock_adjustment.read'),
+  ('CAJERO', 'stock_adjustment.create'),
+  ('CONTADOR', 'stock_adjustment.read'),
+  ('CONTADOR', 'stock_adjustment.create'),
+  ('AUDITOR', 'stock_adjustment.read');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

@@ -9,6 +9,12 @@ import org.springframework.stereotype.Component
 internal enum class InvErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
+    /** BR-INV-030 (slice 17-adj, designed): the adjustment is not pending; `params.status`. */
+    INV_ADJUSTMENT_STATUS_INVALID(409),
+
+    /** BR-INV-031 (slice 17-adj, designed): an entry line has no value and the approval sends none; `params.line`. */
+    INV_ADJUSTMENT_VALUE_REQUIRED(422),
+
     /** BR-INV-014: a node with active child nodes is not deactivated; `params.count`. */
     INV_CLASS_HAS_ACTIVE_CHILDREN(409),
 
@@ -60,6 +66,15 @@ internal enum class InvErrorCode(
     /** BR-INV-017: a purchase line names a product not available for purchase; `params.product`, `params.lineNo` when known. */
     INV_PRODUCT_NOT_FOR_PURCHASE(422),
 
+    /** BR-INV-032 (slice 17-adj, designed): a consumption line's product is not for consumption; `params.line`, `params.product`. */
+    INV_PRODUCT_NOT_FOR_CONSUMPTION(422),
+
+    /** BR-INV-032 (slice 17-adj, designed): the consumption account fails the test; `params.reason`. */
+    INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED(422),
+
+    /** BR-COA-007, BR-INV-031 (slice 17-adj, designed): a role the adjustment's entry posts to names no account; `params.role`. */
+    INV_SYSTEM_ACCOUNT_MISSING(422),
+
     /** BR-INV-017: a sale line names a product not available for sale; `params.product`, `params.lineNo` when known. */
     INV_PRODUCT_NOT_FOR_SALE(422),
 
@@ -88,6 +103,9 @@ internal enum class InvPermission(
     PRODUCT_READ(InvPermissions.PRODUCT_READ),
     PRODUCT_UPDATE(InvPermissions.PRODUCT_UPDATE),
     SALE_PRICE_UPDATE(InvPermissions.SALE_PRICE_UPDATE),
+    STOCK_ADJUSTMENT_APPROVE(InvPermissions.STOCK_ADJUSTMENT_APPROVE),
+    STOCK_ADJUSTMENT_CREATE(InvPermissions.STOCK_ADJUSTMENT_CREATE),
+    STOCK_ADJUSTMENT_READ(InvPermissions.STOCK_ADJUSTMENT_READ),
     STOCK_COST_READ(InvPermissions.STOCK_COST_READ),
     STOCK_READ(InvPermissions.STOCK_READ),
     STOCK_OPENING_CREATE(InvPermissions.STOCK_OPENING_CREATE),
@@ -106,6 +124,9 @@ internal object InvPermissions {
     const val PRODUCT_READ = "product.read"
     const val PRODUCT_UPDATE = "product.update"
     const val SALE_PRICE_UPDATE = "sale_price.update"
+    const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
+    const val STOCK_ADJUSTMENT_CREATE = "stock_adjustment.create"
+    const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_COST_READ = "stock_cost.read"
     const val STOCK_READ = "stock.read"
     const val STOCK_OPENING_CREATE = "stock_opening.create"

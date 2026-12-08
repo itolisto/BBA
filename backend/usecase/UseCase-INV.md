@@ -65,7 +65,8 @@ Read by other modules through `inventory.api`: `Products` (a product by id, shar
 | Actor | Description |
 |---|---|
 | Logistics manager | Creates and changes products, authorises or rejects transfers, sees costs (`product.create`, `product.update`, `stock_transfer.approve`, `stock_cost.read`), and since slice 12f records and voids opening loads (`stock_opening.create`, `stock_opening.void`, with `account.read` for the counter account), and since slice 12g imports the item master (`product.import`); profile `LOG_GER` |
-| Purchasing assistant | Requests transfers (`stock_transfer.create`); profile `COMPRAS_AUX` |
+| Purchasing assistant | Requests transfers (`stock_transfer.create`); profile `COMPRAS_AUX`; since slice 17-adj (designed) also requests stock adjustments (`stock_adjustment.create`), as do `CAJERO`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `ADMIN` |
+| Adjustment approver | Since slice 17-adj (designed): approves or rejects stock adjustments it did not request (`stock_adjustment.approve`): `LOG_GER`, `FIN_GER`, `ADMIN` and `COMPRAS_REV` (the user's decision 1 of the T-INV list, 2026-12-08: `COMPRAS_REV` without `stock_cost.read`, seeing an adjustment's values on that document only) |
 | Price manager | Sets the branch prices, the base and tier prices and the associate rate (`sale_price.update`, since slice 12d; c-64 a): `ADMIN` and `FIN_GER` |
 | Reader | Sees products, stock and transfers (`product.read`, `stock.read`, `stock_transfer.read`): `COMPRAS_AUX`, `COMPRAS_REV` (products and stock only), `LOG_GER`, and, with costs, `CONTADOR`, `FIN_GER`, `AUDITOR`; the book needs `report.read` like the other books |
 
@@ -244,6 +245,8 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | UC-INV-022 | Void an opening load | `POST /api/v1/stock-openings/{id}/void` | `stock_opening.void` | BR-INV-022, BR-APR-007, BR-JRN-014, BR-INV-009, BR-APR-005 |
 | UC-INV-035 | Check a chunk of the item import | `POST /api/v1/product-imports/check` | `product.import` | BR-INV-033, BR-INV-014, BR-APR-005 |
 | UC-INV-036 | Import a chunk of the item master | `POST /api/v1/product-imports` | `product.import` | BR-INV-033, BR-INV-014, BR-INV-018, BR-INV-025, BR-APR-005 |
+| UC-INV-033 | Approve a stock adjustment | `POST /api/v1/stock-adjustments/{id}/approve` | `stock_adjustment.approve` | BR-INV-030, BR-INV-031, BR-INV-032, BR-INV-001, BR-INV-002, BR-INV-009, BR-INV-015, BR-APR-002, BR-NUM-001, BR-APR-005 |
+| UC-INV-034 | Reject a stock adjustment | `POST /api/v1/stock-adjustments/{id}/reject` | `stock_adjustment.approve` | BR-INV-030, BR-APR-002, BR-APR-005 |
 
 ### Price manager Use Cases
 
@@ -258,6 +261,7 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-INV-009 | Request a stock transfer | `POST /api/v1/stock-transfers` | `stock_transfer.create` | BR-INV-002, BR-INV-003, BR-INV-005, BR-INV-010, BR-NUM-002, BR-APR-005 |
+| UC-INV-032 | Request a stock adjustment | `POST /api/v1/stock-adjustments` | `stock_adjustment.create` | BR-INV-030, BR-INV-032, BR-INV-017, BR-INV-002, BR-NUM-002, BR-APR-005 |
 
 ### Reader Use Cases
 
@@ -276,6 +280,8 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | UC-INV-008 | List stock transfers | `GET /api/v1/stock-transfers` | `stock_transfer.read` | BR-INV-005, BR-APR-005 |
 | UC-INV-019 | List the opening loads | `GET /api/v1/stock-openings` | `stock_cost.read` | BR-INV-021, BR-APR-005 |
 | UC-INV-020 | See an opening load | `GET /api/v1/stock-openings/{id}` | `stock_cost.read` | BR-INV-021, BR-INV-022, BR-APR-005 |
+| UC-INV-030 | List stock adjustments | `GET /api/v1/stock-adjustments` | `stock_adjustment.read` (values as BR-INV-030) | BR-INV-030, BR-APR-005 |
+| UC-INV-031 | See a stock adjustment | `GET /api/v1/stock-adjustments/{id}` | `stock_adjustment.read` (values as BR-INV-030) | BR-INV-030, BR-INV-031, BR-APR-005 |
 
 ---
 
@@ -514,7 +520,7 @@ Item: the product's shape plus `basePrice` (cents, the tier from 0), `quantity` 
 
 **Goal:** The user follows every movement of a product at one branch with its running balance.
 
-**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. The kinds are `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA`; with increment 6c-1 also `COMPRA` and `ANULACION_COMPRA`, each with `documentType` `SUPPLIER_INVOICE` and `documentNumber` the invoice's CMP number (UC-PAY-003, UC-PAY-004; tested by TC-PAY-003-06 and TC-PAY-004-02); the web labels them "Compra" and "Anulación de compra". **7b-1** (designed with UC-SAL, built with it): also `VENTA` (an outflow at the average cost) and `ANULACION_VENTA` (an inflow of the value its `VENTA` took), each with `documentType` `SALE` and `documentNumber` the sale's VTA number (UC-SAL-003, UC-SAL-004; BR-INV-013; tested by TC-SAL-003-07 and TC-SAL-004-02); labelled "Venta" and "Anulación de venta", the number a link to the sale (UC-SAL-002) for `sale.read`. **Revision 12f** (designed 2026-12-08): an `APERTURA` of an opening load and its `ANULACION_APERTURA` carry `documentType` `STOCK_OPENING` and `documentNumber` the load's INI number; labelled "Carga inicial" and "Anulación de carga inicial", the number a link to the load (UC-INV-020) for `stock_cost.read`; the demo seeds' `APERTURA` keep no document (BR-INV-021).
+**Description:** Returns the movements of one product at one branch, newest first by sequence, with the quantity in and out and the balance; with `stock_cost.read` also the unit cost and the values. The kinds are `APERTURA`, `TRASPASO_SALIDA` and `TRASPASO_ENTRADA`; with increment 6c-1 also `COMPRA` and `ANULACION_COMPRA`, each with `documentType` `SUPPLIER_INVOICE` and `documentNumber` the invoice's CMP number (UC-PAY-003, UC-PAY-004; tested by TC-PAY-003-06 and TC-PAY-004-02); the web labels them "Compra" and "Anulación de compra". **7b-1** (designed with UC-SAL, built with it): also `VENTA` (an outflow at the average cost) and `ANULACION_VENTA` (an inflow of the value its `VENTA` took), each with `documentType` `SALE` and `documentNumber` the sale's VTA number (UC-SAL-003, UC-SAL-004; BR-INV-013; tested by TC-SAL-003-07 and TC-SAL-004-02); labelled "Venta" and "Anulación de venta", the number a link to the sale (UC-SAL-002) for `sale.read`. **Revision 12f** (designed 2026-12-08): an `APERTURA` of an opening load and its `ANULACION_APERTURA` carry `documentType` `STOCK_OPENING` and `documentNumber` the load's INI number; labelled "Carga inicial" and "Anulación de carga inicial", the number a link to the load (UC-INV-020) for `stock_cost.read`; the demo seeds' `APERTURA` keep no document (BR-INV-021). **Revision 17-adj** (designed 2026-12-08): an `AJUSTE_ENTRADA` or `AJUSTE_SALIDA` carries `documentType` `STOCK_ADJUSTMENT` and `documentNumber` the adjustment's AJI number, with its reason (`documentReason`); labelled "Ajuste de inventario: entrada" and "Ajuste de inventario: salida" with the reason's label, the number a link to the adjustment (UC-INV-031) for `stock_adjustment.read`.
 
 | Field | Value |
 |---|---|
@@ -3206,6 +3212,521 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC-INV-022-05 | The database refuses what the service would | Owner role | A load set `ANULADA` by its recorder; an `ANULACION_APERTURA` of a live load; a voided load without its exits; the load's entry voided alone | Each refused | The trigger's refusal | api |
 | TC-INV-022-06 | Void a load on screen (stage 4) | A load recorded by another demo user | "Anular", a reason, confirm | The load "Anulada" with the reversal's number | | e2e |
 
+### The stock adjustments (slice 17-adj, designed 2026-12-08)
+
+One "Ajuste de inventario" (V231 round 6, N-1, accepted by the user 2026-12-08) merges the V136 plan's shrinkage and internal consumption (row 17; c-105 b, c-24 c) with V231's six reasons. A person requests it at one branch, another approves or rejects it through the approval engine (subject `STOCK_ADJUSTMENT`, one step, ADR-0017 amendment 7, Proposed), and the approval moves the stock and posts one entry `AJ` (origin `INVENTORY`, document `STOCK_ADJUSTMENT`) on the approval's business date. There is no void: a mistake is corrected by another adjustment (the user's decision 2 of the T-INV list, 2026-12-08). Physical counts are out of this slice (a count's reasons carry only its reference).
+
+**The reasons** (`reason`), each with its direction and its extras (BR-INV-030):
+
+| Reason | ES | Lines | Extra |
+|---|---|---|---|
+| `REGALIA_PROVEEDOR` | Regalía de proveedor | `ENTRADA` | `supplierId` |
+| `SOBRANTE_CONTEO` | Sobrante de conteo | `ENTRADA` | `countReference` |
+| `PRODUCTO_VENCIDO` | Producto vencido | `SALIDA` | |
+| `PRODUCTO_DANADO` | Producto dañado | `SALIDA` | |
+| `FALTANTE_CONTEO` | Faltante de conteo | `SALIDA` | `countReference` |
+| `CAMBIO_PROVEEDOR` | Cambio con proveedor | both, at least one of each | `supplierId` |
+| `CONSUMO_INTERNO` | Consumo interno | `SALIDA` | `consumptionAccountId` (BR-INV-032) |
+
+**Who sees the values** (the user's decision 1 of the T-INV list, 2026-12-08). An adjustment's line values, its totals and the average cost of its lines' products at its branch are shown on the adjustment's own endpoints (UC-INV-030, UC-INV-031, and the answers of UC-INV-032..034) to a holder of `stock_cost.read`, of `stock_adjustment.approve`, or of `stock_adjustment.create` for an adjustment that person requested; for anyone else the fields are `null`, the key kept. This reaches that one document only: `COMPRAS_REV`, an approver without `stock_cost.read`, gains no cost anywhere else (not the products' list, the stock, the kardex's values, the prices or the margins). Before a request exists, the form's pre-fill of an entry's value reads UC-INV-002's average and so stays behind `stock_cost.read`.
+
+**Entities (designed; their migration comes with the posting stage).**
+
+| Table | Scope | Holds |
+|---|---|---|
+| `stock_adjustment` | tenant, RLS (owner `inventory`) | `number` (`AJI-YYYY-NNNNNN`, BR-NUM-002, the year of `requested_on`; unique), `requested_on` (the business date, Guatemala, of the request), `branch_id`, `cost_center_id` (null or a cost centre), `reason`, `supplier_id` (required for `REGALIA_PROVEEDOR` and `CAMBIO_PROVEEDOR`, else null), `count_reference` (1 to 60, required for `SOBRANTE_CONTEO` and `FALTANTE_CONTEO`, else null), `consumption_account_id` (required for `CONSUMO_INTERNO`, else null), `notes` (null or 1 to 500), `status` (`PENDIENTE`, `APLICADO`, `RECHAZADO`), `current_round_id` (a composite foreign key to `approval_round`), `applied_on` (the approval's business date; set only `APLICADO`), `entry_id` (its `AJ` entry; set only `APLICADO`), `value_in`, `value_out` (cents, set only `APLICADO`), `rejection_reason` (1 to 500, set only `RECHAZADO`); standard columns. Guard (the stock transfer's pattern): an insert is `PENDIENTE` with an `OPEN` round of its own; `APLICADO` needs the round `APPROVED`, `RECHAZADO` needs it `REJECTED`; a decided adjustment stays decided; only the status, the approval's columns and the standard columns change |
+| `stock_adjustment_line` | tenant, RLS (owner `inventory`) | `adjustment_id`, `line_no` (1..100), `product_id` (once per adjustment), `direction` (`ENTRADA`, `SALIDA`), `quantity` (thousandths, above 0), `value` (cents, above 0: an `ENTRADA`'s as requested or set at the approval, a `SALIDA`'s set at the approval at the average, BR-INV-001; null only while `PENDIENTE`). Written with its adjustment; the approval sets each missing value once; never changed after. No standard columns (the adjustment carries them) |
+| `stock_movement` | (as above) | Two kinds: `AJUSTE_ENTRADA` (an inflow at the line's value) and `AJUSTE_SALIDA` (an outflow the trigger values at the average), document type `STOCK_ADJUSTMENT` |
+| `approval_round` | (as above) | Subject type `STOCK_ADJUSTMENT`, one step after the submission: `APPROVE` or `REJECT` (ADR-0017 amendment 7, Proposed) |
+
+**Lock order of the approval** (UC-INV-033): the adjustment (with its `If-Match` version), its round, the products `FOR NO KEY UPDATE` in id order (their inventory accounts fixed, BR-INV-015), the posting (`Postings.post`), then the movements, whose balances the stock trigger locks. A rejection locks the adjustment and its round only. A pending adjustment posts nothing, moves nothing and holds no period close.
+
+**Counts:** the list's total is a plain COUNT under the filters (justified as UC-INV-008's: a company's adjustments are a few hundred a year, filtered by the tenant's indexes and read when a person opens the screen; `db/CLAUDE.md`, "Counters", rule 5).
+
+### UC-INV-030: List stock adjustments
+
+**Goal:** The user follows the company's stock adjustments and finds those waiting for approval.
+
+**Description:** Returns the company's adjustments, newest first by default, with their reason, branch, status, who requested and who decided them. The screen "Ajustes de inventario" shows V231's four tiles (Entradas, Salidas, Autorizaciones, Historial) as filters of one table: entries are the reasons that bring stock in (and `CAMBIO_PROVEEDOR`), exits those that take it out (and `CAMBIO_PROVEEDOR`), authorisations the `PENDIENTE` ones, history every one. A pending row offers "Aprobar" and "Rechazar" to a holder of `stock_adjustment.approve` (disabled with the reason "Usted solicitó este ajuste" for the requester). The screen replaces the rail's greyed placeholder `stock-adjustments` ("Próximamente", Inventarios) under the same id, never a second entry, and is the navy workspace of ADR-0024 ("W", which names the stock adjustments), routed with the rail: the user took only the boards full screen (ADR-0024, 1d a), though V231 opens the adjustments full screen.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens Inventarios, Ajustes de inventario; searches or filters |
+
+**Preconditions:** Permission `stock_adjustment.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-030, BR-APR-005
+
+**Prototype:** V231 "Ajustes de inventario" (its tiles and lists, `astra-inv-adjust` ~L27562). Deliberate differences: the V231 parity notes of the list (the number by year, stock on the approval's date, no self-approval).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Ajustes de inventario" |
+| 2 | Web | Sends `GET /api/v1/stock-adjustments` |
+| 3 | System | Validates the parameters; reads the tenant's adjustments with the filters, ordered, one page plus one row, the count, the branches and people; values only for a caller who may see them (above) |
+| 4 | System | Answers `200` with the page and `total` |
+| 5 | Web | Shows the table (Folio, Fecha, Sucursal, Motivo, Líneas, Estado, Solicitó, Valor); the row actions follow the status and the user's permission |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_adjustment.read` |
+| 2 | Web | The menu entry is hidden for a user without it |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `status`, `reason` or `direction` outside its values, a `branchId` that is not a UUID, a date that does not parse or `from` after `to`, `q` over 50 characters: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`. A `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: Filters** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends any of `q`, `status` (repeatable), `reason` (repeatable), `direction` (`ENTRADA` keeps the reasons with entry lines, `SALIDA` those with exit lines), `branchId`, `from`, `to` (on `requestedOn`) |
+| 2 | System | Keeps the adjustments whose number, count reference or a line's product code or name contain `q` (ignoring case and accents) and that match every other filter |
+
+#### API Endpoint
+
+`GET /api/v1/stock-adjustments`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist as A1. Sortable fields: `number`, `requestedOn`; default `number` descending, the id last (`number` is unique per tenant; `requestedOn` by `(tenant_id, requested_on, id)`; the status filter by `(tenant_id, status, number)`).
+
+Item: `id`, `number`, `requestedOn`, `branch` `{ id, code, name, active }`, `costCenter` `{ id, code, name }` or `null`, `reason`, `supplier` `{ id, code, name }` or `null` (`null` also without `supplier.read`), `countReference`, `lineCount`, `status`, `valueIn`, `valueOut` (cents; `null` while pending and for a caller who may not see values), `requestedBy` `{ id, name }`, `decidedBy` `{ id, name }` (null while pending), `decidedAt`, `appliedOn`, `rejectionReason`, `entry` `{ id, number }` (null unless applied; `null` also without `journal.read`), `version`, `createdAt`, `updatedAt`.
+
+**Sample Response** `200`, shortened to one item
+
+```json
+{ "items": [ { "id": "0193c1a0-2b00-7a10-8c01-000000000a01", "number": "AJI-2026-000001", "requestedOn": "2026-12-09",
+               "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true }, "costCenter": null,
+               "reason": "PRODUCTO_DANADO", "supplier": null, "countReference": null, "lineCount": 2, "status": "PENDIENTE",
+               "valueIn": null, "valueOut": null, "requestedBy": { "id": "…", "name": "Compras Demo" }, "decidedBy": null,
+               "decidedAt": null, "appliedOn": null, "rejectionReason": null, "entry": null, "version": 1 } ],
+  "page": { "size": 50, "hasNext": false, "total": 1 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-030-01 | List on screen | An adjustment the spec requests as the purchasing assistant in the second demo company | Open "Ajustes de inventario" as the logistics manager and as the assistant; "Autorizaciones" | The row "Pendiente"; the manager sees "Aprobar" and "Rechazar" | The assistant (no `stock_adjustment.approve`) sees neither | e2e |
+| TC-INV-030-02 | Filters, sort and invalid parameters | Adjustments of several reasons in the three statuses, two on one date | Each filter of A1; none; `sort=requestedOn`; `sort=-requestedOn`; `sort=value`; `status=X`; `from` after `to`; `size=201` | The matching rows; number descending by default; the date order with the id as tie break; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` twice; `400 PAGE_SIZE_INVALID` | `direction=ENTRADA` and `direction=SALIDA` each keep `CAMBIO_PROVEEDOR` | api |
+| TC-INV-030-03 | Who sees the values | An applied adjustment requested by A; a user B with `stock_adjustment.read` and `.create` only; COMPRAS_REV; CONTADOR | `GET` as A, as B, as COMPRAS_REV, as CONTADOR | `valueIn` and `valueOut` for A (its own request), COMPRAS_REV (`.approve`) and CONTADOR (`stock_cost.read`); `null` for B | The keys are present for B | api |
+| TC-INV-030-04 | Tenant isolation and no permission | Adjustments in tenants A and B; a user without `stock_adjustment.read` | `GET` as a user of B; as the user without it | Only B's; `403 AUTH_FORBIDDEN` with `params.permission` `stock_adjustment.read` | A's numbers do not show | api |
+
+### UC-INV-031: See a stock adjustment
+
+**Goal:** The user sees one adjustment with its lines, its round and its entry, and the approver sees what the approval will move and value.
+
+**Description:** Returns the adjustment with its lines. While it is `PENDIENTE` each line also carries the product's stock at the branch now (`available`) and, for a caller who may see values, its average cost there now (`averageCost`) and, for an exit, the value it would leave at (`estimatedValue`); once applied each line carries the value it moved. The page "Ajuste AJI-…" shows them, the approval round (`bba-stepper`), and, applied, the link to its entry; "Aprobar" and "Rechazar" follow UC-INV-030's rule.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader; the approver |
+| Trigger | Opens an adjustment from the list or from "Por atender" |
+
+**Preconditions:** Permission `stock_adjustment.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-030, BR-INV-031, BR-APR-005
+
+**Prototype:** V231's adjustment detail and approval modal. Deliberate differences: the values are shown to the approver on this document only (the user's decision 1).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the adjustment |
+| 2 | Web | Sends `GET /api/v1/stock-adjustments/{id}` |
+| 3 | System | Reads the adjustment, its lines with their products, its round with its steps, the people; for a pending one the stock balance of each line's product at the branch; values only for a caller who may see them |
+| 4 | System | Answers `200` with the adjustment and its `ETag` |
+| 5 | Web | Shows the page |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_adjustment.read` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404` for an unknown id, another tenant's, or not a UUID |
+
+#### Alternative Flows
+
+**A1: An exit larger than the stock now** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The line's `available` is below its `quantity` (another movement took stock since the request); `estimatedValue` is `null` |
+| 2 | Web | Marks the line: the approval will be refused (UC-INV-033 E4) until stock enters, or the approver rejects it |
+
+#### API Endpoint
+
+`GET /api/v1/stock-adjustments/{id}`: synchronous.
+
+The adjustment of UC-INV-030's shape plus `notes`, `consumptionAccount` `{ id, code, name }` or `null`, `round` `{ number, status, steps: [{ kind, by: { id, name }, at, reason }] }`, `canSeeValues` (whether the caller sees the values, so the web tells "hidden" from "not set"), and `lines`: `[{ lineNo, product: { id, code, name, unit, consumable }, direction, quantity, value, available, averageCost, estimatedValue }]` by `lineNo`; `value`, `averageCost` and `estimatedValue` (cents) are `null` for a caller who may not see values; `available`, `averageCost` and `estimatedValue` are `null` once the adjustment is decided.
+
+**Sample Response** `200`, `ETag: "1"`
+
+```json
+{ "id": "…", "number": "AJI-2026-000001", "status": "PENDIENTE", "reason": "PRODUCTO_DANADO", "canSeeValues": true,
+  "lines": [ { "lineNo": 1, "product": { "id": "…", "code": "AB-001", "name": "Agua pura 600 ml", "unit": "unidad", "consumable": false },
+               "direction": "SALIDA", "quantity": 6000, "value": null, "available": 120000, "averageCost": 240,
+               "estimatedValue": 1440 } ],
+  "round": { "number": 1, "status": "OPEN", "steps": [ { "kind": "SUBMIT", "by": { "id": "…", "name": "Compras Demo" }, "at": "…", "reason": null } ] },
+  "version": 1 }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-031-01 | The page on screen | A pending exit requested by the assistant in the second demo company | The logistics manager opens it | The lines with their stock, average and estimated value; the round with the submission | "Aprobar" and "Rechazar" offered | e2e |
+| TC-INV-031-02 | A pending adjustment's lines | A product with 60 000 at value 12 600 at the branch; a pending exit of 6 000 of it and an entry with no value | `GET` as an approver | `available` 60 000, `averageCost` 210 (per unit, cents), `estimatedValue` 1 260 for the exit; the entry's `value` `null` | The round `OPEN` with its `SUBMIT` | api |
+| TC-INV-031-03 | Who sees the values on the page | The adjustment above; COMPRAS_REV; a user with `stock_adjustment.read` and `.create` who did not request it; the requester without `stock_cost.read` | `GET` as each | COMPRAS_REV and the requester: values and averages, `canSeeValues` true; the other: `null` and `canSeeValues` false | `available` shown to all three | api |
+| TC-INV-031-04 | Not found and no permission | Another tenant's adjustment; a user without `stock_adjustment.read` | `GET` it; a random id; `not-a-uuid`; as the user without it | `404` three times; `403` | | api |
+
+### UC-INV-032: Request a stock adjustment
+
+**Goal:** A person asks to bring stock in, or take it out, of one branch for one reason.
+
+**Description:** Creates the adjustment `PENDIENTE` with the next `AJI` number and opens its approval round with the requester as submitter. Nothing moves and nothing posts until another person approves it (UC-INV-033), which checks everything again. Each exit is checked against the branch's stock now (BR-INV-002); the stock is not reserved. An entry's value may be sent, or left for the approver: a requester who may not see costs sends none.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Requester (cashier, purchasing, logistics, accountant, finance manager) |
+| Trigger | "Nuevo ajuste" on "Ajustes de inventario", fills the form, "Solicitar" |
+
+**Preconditions:** Permissions `stock_adjustment.read` and `stock_adjustment.create`.
+
+**Postconditions (Success):** An adjustment `PENDIENTE` with its number, its lines and its round `OPEN` with the `SUBMIT` step by the requester; an `audit_event` `stock_adjustment.request` with the number, the branch, the reason and the lines (products and quantities; no value). No movement and no entry.
+
+**Rules:** BR-INV-030, BR-INV-032, BR-INV-017, BR-INV-002, BR-NUM-002, BR-APR-005
+
+**Prototype:** V231's adjustment form (reasons, branch, lines with the unit cost). Deliberate differences: V231's four-decimal unit cost and its fixed cost centre CC-03 are not ported; the cost centre is chosen (or none); the value is the line's total in cents.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Nuevo ajuste": branch, reason, the reason's extra, an optional cost centre (offered to holders of `dimension.read`), notes, and 1 to 100 lines (product, direction when the reason is `CAMBIO_PROVEEDOR`, quantity, and for an entry an optional value, pre-filled for a holder of `stock_cost.read` from the product's average at the branch or, with no stock there, its last purchase's net unit cost when the user may read purchases); the form shows each exit's stock at the branch; "Solicitar" |
+| 2 | Web | Sends `POST /api/v1/stock-adjustments` with the body and an `Idempotency-Key` |
+| 3 | System | Validates the body (types, limits, the reason's extras, the lines' directions, a product once; unknown fields refused) |
+| 4 | System | Reads shared: the branch (active, the company's), the cost centre (active), the supplier (the company's), the consumption account (BR-INV-032) and the products (the company's, active, `PRODUCTO`; for `CONSUMO_INTERNO` each for consumption, BR-INV-017) |
+| 5 | System | In one transaction: reads each exit's balance at the branch and refuses one above it; takes the next `AJI` number for the year of today in Guatemala; inserts the adjustment `PENDIENTE` and its lines with its round (`Approvals.submit`, the requester as submitter); inserts the `audit_event` |
+| 6 | System | Answers `201` with the adjustment of UC-INV-031's shape, `Location` and `ETag` |
+| 7 | Web | Opens the adjustment's page with "Se solicitó el ajuste AJI-…." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_adjustment.create` |
+| 2 | Web | A user without it sees no "Nuevo ajuste" |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` (`branchId`, `reason`, `lines`, a line's `productId` and `quantity`; `supplierId` for `REGALIA_PROVEEDOR` and `CAMBIO_PROVEEDOR`; `countReference` for `SOBRANTE_CONTEO` and `FALTANTE_CONTEO`; `consumptionAccountId` for `CONSUMO_INTERNO`; a line's `direction` for `CAMBIO_PROVEEDOR`), `INVALID_FORMAT` (an id that is not a UUID, a `reason` or `direction` outside its values, control characters), `TOO_LONG` (`countReference` over 60, `notes` over 500), `OUT_OF_RANGE` (`lines` empty or over 100, a `quantity` not above 0 or above 999 999 999 999, a `value` not above 0 or above 99 999 999 999 999), `NOT_ALLOWED_VALUE` (an extra the reason does not take; a `direction` other than the reason's; a `value` on an exit; a `CAMBIO_PROVEEDOR` without an entry and an exit, on `lines`), `NOT_UNIQUE` (a product on a second line, on `lines[i].productId`), `UNKNOWN_FIELD` (`status`, `number` or an unknown field) |
+| 2 | Web | Shows each error under its field |
+
+**E3: A reference cannot be used** (at Step 4) `VALIDATION_FAILED` (BR-INV-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not a branch, cost centre, supplier, account or product of the company: `REFERENCE_NOT_FOUND`; an inactive branch, cost centre or product: `REFERENCE_INACTIVE`; a product of kind `SERVICIO`: `REFERENCE_NOT_ALLOWED` on `lines[i].productId` (BR-INV-003) |
+
+**E4: Not for consumption** (at Step 4) `INV_PRODUCT_NOT_FOR_CONSUMPTION` (BR-INV-032, BR-INV-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A line of a `CONSUMO_INTERNO` adjustment names a product not available for internal consumption: `422` with `params.line` (1-based) and `params.product` (the code); nothing is saved |
+
+**E5: Consumption account not allowed** (at Step 4) `INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED` (BR-INV-032)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The consumption account fails BR-INV-032's test: `422` with `params.reason` (`NOT_POSTING`, `INACTIVE`, `NOT_EXPENSE` (not family 6), `SYSTEM_ROLE`, `SUBLEDGER_GROUP`, `BANK_ACCOUNT`, `ITEM_ACCOUNT`) |
+
+**E6: Not enough stock** (at Step 5) `INV_INSUFFICIENT_STOCK` (BR-INV-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An exit's quantity is above the branch's balance of its product (0 when it never moved there): `422` with `params.product`, `params.branch`, `params.available`, `params.requested`; nothing is saved and no number is taken |
+
+**E7: Missing, replayed or reused key; a lock wait** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `SERVICE_UNAVAILABLE` (BR-NUM-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-INV-009 E5 and E6 |
+
+#### Alternative Flows
+
+**A1: An entry with no value** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Saves the line with `value` null; the approver sets it (UC-INV-033 A1) |
+
+#### API Endpoint
+
+`POST /api/v1/stock-adjustments`: synchronous. **`Idempotency-Key` required** (a number is taken). Body: `branchId`, `costCenterId` (optional), `reason`, `supplierId`, `countReference`, `consumptionAccountId` (each as the reason takes it), `notes` (optional), `lines`: `[{ productId, direction (only for CAMBIO_PROVEEDOR), quantity, value (optional, an entry only) }]`.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "branchId": "0193c1a0-2b00-7a10-8c01-000000000b01", "reason": "CONSUMO_INTERNO",
+  "consumptionAccountId": "0193c1a0-2b00-7a10-8c01-000000000c61", "notes": "Agua para la sala de espera",
+  "lines": [ { "productId": "0193c1a0-2b00-7a10-8c01-000000000p01", "quantity": 12000 } ] }
+```
+
+**Sample Response** `201`, `Location: /api/v1/stock-adjustments/{id}`, `ETag: "1"`: UC-INV-031's shape with `number` `AJI-2026-000001`, `status` `PENDIENTE`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_CONSUMPTION` (422), `INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED` (422), `INV_INSUFFICIENT_STOCK` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-032-01 | Request on screen | The purchasing assistant of the second demo company; a product with stock | "Nuevo ajuste", branch, "Producto dañado", one line, "Solicitar" | The notice with the number; the page "Pendiente" | The form showed the stock; no value field on the exit | e2e |
+| TC-INV-032-02 | A request opens a round, takes a number, audits | A product with 60 000 at the branch | One request of each reason with its extra | `201`, `Location`, `ETag: "1"` each | Numbers `AJI-<year>-000001` onward for a new company; `PENDIENTE`; round 1 `OPEN` with one `SUBMIT` by the caller; one `audit_event` `stock_adjustment.request` each, with no value; no movement, no entry, the balance unchanged | api |
+| TC-INV-032-03 | Invalid bodies | none | Each `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE` and `UNKNOWN_FIELD` of E2 | `400 VALIDATION_FAILED` each, every error of one body in one answer | No number taken | api |
+| TC-INV-032-04 | References | An inactive branch, cost centre and product; a service; another tenant's supplier | Each | `400 VALIDATION_FAILED`: `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND` on their fields | | api |
+| TC-INV-032-05 | Internal consumption | A product for consumption and one not; accounts of each refusal of E5 and one of family 6 allowed | A `CONSUMO_INTERNO` request with each | The allowed one `201`; `422 INV_PRODUCT_NOT_FOR_CONSUMPTION` with `params.line`; `422 INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED` with each `params.reason` | No number taken by a refusal | api |
+| TC-INV-032-06 | Not enough stock | A product with 6 000 at the branch; another with no record there | An exit of 6 001; an exit of the other; an entry of the other | `422 INV_INSUFFICIENT_STOCK` twice, `params.available` 6 000 then 0; the entry `201` | Exactly 6 000 succeeds | api |
+| TC-INV-032-07 | Idempotent replay and no permission | A user with `stock_adjustment.read` only | The same key and body twice; the same key with another body; a request as that user | The stored `201` twice, one adjustment; `422 IDEMPOTENCY_KEY_REUSED`; `403` with `params.permission` `stock_adjustment.create` | One number taken | api |
+
+### UC-INV-033: Approve a stock adjustment
+
+**Goal:** Another person approves a requested adjustment; its stock moves and its entry posts.
+
+**Description:** Moves an adjustment from `PENDIENTE` to `APLICADO` when the approver is not its requester (BR-APR-002; one step after the submission, ADR-0017 amendment 7, Proposed). Everything the request checked is checked again. In one transaction, on the approval's business date (Guatemala): each exit takes the branch's average cost (BR-INV-001) and never exceeds the stock (BR-INV-002); each entry takes its line's value, the one requested or the one the approver sends now; one entry `AJ` posts (BR-INV-031); each line moves the stock (`AJUSTE_ENTRADA`, `AJUSTE_SALIDA`) dated that day, so BR-INV-009 never fails it. An entry that is a product's first movement fixes its inventory account (BR-INV-015).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Approver (logistics manager, finance manager, purchasing reviewer, administrator) |
+| Trigger | "Aprobar" on the adjustment, completes any missing entry value, confirms |
+
+**Preconditions:** Permissions `stock_adjustment.read` and `stock_adjustment.approve`; the adjustment is `PENDIENTE`; the role `INVENTORY_ADJUSTMENT` names an account unless the reason is `CONSUMO_INTERNO` (BR-COA-007).
+
+**Postconditions (Success):** The adjustment `APLICADO` with `applied_on`, `value_in`, `value_out` and `entry_id`, each line with its value; the round `APPROVED` with the `APPROVE` step by the approver; one entry `AJ` `POSTED` (origin `INVENTORY`, document `STOCK_ADJUSTMENT`); one movement per line and the balances updated; `version` one higher; an `audit_event` `stock_adjustment.approve` (WARNING) with the number, the entry's number and the values.
+
+**Rules:** BR-INV-030, BR-INV-031, BR-INV-032, BR-INV-001, BR-INV-002, BR-INV-009, BR-INV-015, BR-APR-002, BR-NUM-001, BR-APR-005
+
+**Prototype:** V231's approval of an adjustment. Deliberate differences: the requester never approves (V231's demo master approves its own, bucket 1); the stock is dated on the approval's date, not the request's (N-1.3 a); the difference posts to 612010160, not the item's cost of sales (R-11 a).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Aprobar"; a dialog shows the lines with their values (an entry with none asks for it) and the accounts the entry will post to; confirms |
+| 2 | Web | Sends `POST /api/v1/stock-adjustments/{id}/approve` with `If-Match` and the missing values |
+| 3 | System | Validates the body; locks the adjustment where the id and the version match; checks it is `PENDIENTE` |
+| 4 | System | Adds the `APPROVE` step (`Approvals.approve`, which applies BR-APR-002) |
+| 5 | System | Checks again the branch, cost centre, consumption account and products (BR-INV-030, BR-INV-032), the role's account (`SystemAccounts`, unless `CONSUMO_INTERNO`); locks the products `FOR NO KEY UPDATE` in id order and fixes each entry line's inventory account (`ItemAccounts.fixInventory`, BR-INV-015) |
+| 6 | System | Values each exit from the branch's balance under the product's lock (BR-INV-001; refused above the stock, BR-INV-002) and each entry from its line; posts the `AJ` entry (`Postings.post`, BR-INV-031) dated today in Guatemala |
+| 7 | System | Inserts one movement per line dated today (the trigger values each exit as step 6 did, and the deferred agreement check proves the lines, the movements and the entry agree); sets `APLICADO` and the approval's columns; inserts the `audit_event` |
+| 8 | System | Answers `200` with the adjustment and the new `ETag` |
+| 9 | Web | Shows "Se aprobó el ajuste." and the entry's number |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_adjustment.approve` |
+
+**E2: Wrong status** (at Step 3) `INV_ADJUSTMENT_STATUS_INVALID` (BR-INV-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The adjustment is not `PENDIENTE` (applied or rejected): `409` with `params.status`; nothing changes |
+
+**E3: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The approver requested it: `422` with `params.step` `APPROVE` and `params.role` `SUBMITTER`; nothing changes. The administrator is refused too |
+
+**E4: Not enough stock** (at Step 6) `INV_INSUFFICIENT_STOCK` (BR-INV-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An exit is above the branch's balance now: `422` with its params; the transaction rolls back (no step, no entry, no movement) |
+
+**E5: An entry's value is missing** (at Step 3) `INV_ADJUSTMENT_VALUE_REQUIRED` (BR-INV-031)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An entry line has no value and the body sends none for it: `422` with `params.line`; nothing changes |
+
+**E6: A reference no longer usable** (at Step 5) `VALIDATION_FAILED`, `INV_PRODUCT_NOT_FOR_CONSUMPTION`, `INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED`, `INV_INVENTORY_ACCOUNT_MISSING`, `INV_SYSTEM_ACCOUNT_MISSING` (BR-INV-030, BR-INV-032, BR-INV-015, BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Since the request the branch, cost centre or a product became inactive (`REFERENCE_INACTIVE` on its field), a product left consumption, the consumption account no longer passes, no inventory account resolves for a product, or the role `INVENTORY_ADJUSTMENT` names no account (`params.role`): the matching refusal; nothing changes. The approver rejects the request instead (UC-INV-034), and the requester asks again |
+
+**E7: The ledger refuses** (at Step 6) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_ACCOUNT_NOT_POSTING`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-JRN-004, BR-JRN-009, BR-JRN-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period of today is missing or closed, or an account or a dimension the entry needs fails the ledger's checks (an account that requires a dimension the adjustment did not carry, BR-INV-031): the ledger's code with its params; nothing changes |
+
+**E8: Stale or missing version, not found; a lock wait** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`, `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404`; `503` with `Retry-After: 1`. The lock order of "The stock adjustments" means two approvals never deadlock |
+
+#### Alternative Flows
+
+**A1: The approver sets an entry's value** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The dialog asks for the value of each entry line with none, pre-filled with the product's average at the branch times the quantity when the approver may see values (all approvers may, on this document) |
+| 2 | System | Takes `lines[i].value` for those lines only; a value sent for a line that has one, for an exit or for an unknown line is `NOT_ALLOWED_VALUE` (`VALIDATION_FAILED`) |
+
+**A2: A `CAMBIO_PROVEEDOR` whose entries and exits are worth the same** (at Step 6)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry has no line on `INVENTORY_ADJUSTMENT`, only the inventory accounts' lines (BR-INV-031) |
+
+#### API Endpoint
+
+`POST /api/v1/stock-adjustments/{id}/approve`: synchronous. **`If-Match` required.** `Idempotency-Key` not used (a second call finds the adjustment `APLICADO` and answers `409 INV_ADJUSTMENT_STATUS_INVALID`). Body (optional): `{ "lines": [{ "lineNo", "value" }] }`, the values of the entry lines that have none.
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `{ "lines": [ { "lineNo": 2, "value": 4500 } ] }`
+
+**Sample Response** `200`, `ETag: "2"`: UC-INV-031's shape with `status` `APLICADO`, `appliedOn`, `valueIn`, `valueOut`, `entry` `{ id, number: "AJ-2026-000001" }`, the round `APPROVED`.
+
+**Error codes:** `INV_ADJUSTMENT_STATUS_INVALID` (409), `INV_ADJUSTMENT_VALUE_REQUIRED` (422), `INV_INSUFFICIENT_STOCK` (422), `INV_PRODUCT_NOT_FOR_CONSUMPTION` (422), `INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED` (422), `INV_INVENTORY_ACCOUNT_MISSING` (422), `INV_SYSTEM_ACCOUNT_MISSING` (422), `APR_SEGREGATION_OF_DUTIES` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_ACCOUNT_NOT_POSTING` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-033-01 | Approve on screen | In the second demo company, an exit the spec requests as the assistant | The logistics manager opens it, "Aprobar", confirms | The notice with the entry's number; "Aplicado" | The stock fell on "Existencias"; in `finally` an entry adjustment (requested by the assistant, approved by the manager) puts it back | e2e |
+| TC-INV-033-02 | An exit at the average, its entry and audit | A product with 60 000 at value 12 600; a pending `PRODUCTO_DANADO` exit of 6 000 by A | B approves | `200`, `APLICADO`, `version` +1 | One `AJUSTE_SALIDA` of 6 000 at `valueOut` 1 260 dated today; balance 54 000 / 11 340; line `value` 1 260, `valueOut` 1 260; one entry `AJ` origin `INVENTORY` document `STOCK_ADJUSTMENT`: Dr the `INVENTORY_ADJUSTMENT` account 1 260 / Cr the product's inventory account 1 260, each line with the branch, the cost centre and the item's business line; round `APPROVED`; one `audit_event` `stock_adjustment.approve` WARNING | api |
+| TC-INV-033-03 | Entries, a missing value, the first movement | A pending `REGALIA_PROVEEDOR` with one valued line and one without, the second's product never moved | B approves without a body; then with the value | `422 INV_ADJUSTMENT_VALUE_REQUIRED` with `params.line` 2; then `200` | Two `AJUSTE_ENTRADA` at their values; the second product's inventory account fixed; Dr the inventory accounts / Cr `INVENTORY_ADJUSTMENT` for the total | api |
+| TC-INV-033-04 | Internal consumption and an exchange | A pending `CONSUMO_INTERNO`; a `CAMBIO_PROVEEDOR` whose two sides differ, and one whose sides are equal | B approves each | `200` each | The consumption: Dr the consumption account / Cr inventory; the exchange: the difference on `INVENTORY_ADJUSTMENT`; the equal exchange: no line on it (A2) | api |
+| TC-INV-033-05 | The requester cannot approve | An adjustment requested by the administrator; one by A | The administrator approves; A approves | `422 APR_SEGREGATION_OF_DUTIES` each | Still `PENDIENTE`, round `OPEN`, no entry, no movement | api |
+| TC-INV-033-06 | Checked again at the approval | Pending adjustments; then: the stock lowered below an exit; a product deactivated; a product taken out of consumption; the role's account removed; today's period closed | B approves each | `422 INV_INSUFFICIENT_STOCK`; `400` `REFERENCE_INACTIVE`; `422 INV_PRODUCT_NOT_FOR_CONSUMPTION`; `422 INV_SYSTEM_ACCOUNT_MISSING`; `409 JRN_PERIOD_CLOSED` | Each rolled back whole: no step, no entry, no movement | api |
+| TC-INV-033-07 | Wrong status, bad values, stale version, not found, no permission | An applied adjustment; a rejected one; a pending one at version 1 | Approve each of the first two; a value for an exit and for a valued line; `If-Match: "0"`; no header; another tenant's id; as a user without `.approve` | `409 INV_ADJUSTMENT_STATUS_INVALID` twice; `400 NOT_ALLOWED_VALUE`; `412`; `428`; `404`; `403` | Nothing changed | api |
+| TC-INV-033-08 | The database keeps it | As the owner role | An adjustment `APLICADO` with its round `OPEN`; a line's value changed after the approval; an `AJUSTE_SALIDA` of no adjustment; a movement whose quantity differs from its line; an entry `STOCK_ADJUSTMENT` naming no adjustment; a `VALIDATE` step on a `STOCK_ADJUSTMENT` round; an `APPROVE` by its submitter | The database refuses each | The guard, the deferred agreement check and the engine's step checks hold without the application | api |
+| TC-INV-033-09 | Two approvals at once | Two pending exits of one product at one branch whose sum exceeds the stock | Both approved at the same time by B | One `200`, the other `422 INV_INSUFFICIENT_STOCK` (or both `200` when the stock suffices); no deadlock | The balance equals the sum of the movements | api |
+
+### UC-INV-034: Reject a stock adjustment
+
+**Goal:** Another person rejects a requested adjustment, with a reason.
+
+**Description:** Moves an adjustment from `PENDIENTE` to `RECHAZADO` with its reason, when the person is not its requester (BR-APR-002). Nothing moves and nothing posts. A rejected adjustment keeps its number and is never reopened; the requester asks again.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Approver |
+| Trigger | "Rechazar" on the adjustment, writes the reason, confirms |
+
+**Preconditions:** Permissions `stock_adjustment.read` and `stock_adjustment.approve`; the adjustment is `PENDIENTE`.
+
+**Postconditions (Success):** The adjustment `RECHAZADO` with `rejection_reason`; the round `REJECTED` with the `REJECT` step by that person and its reason; `version` one higher; an `audit_event` `stock_adjustment.reject` (WARNING) with the number and the reason.
+
+**Rules:** BR-INV-030, BR-APR-002, BR-APR-005
+
+**Prototype:** V231's rejection of an adjustment.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Rechazar"; the dialog asks for the reason (1 to 500 characters); confirms |
+| 2 | Web | Sends `POST /api/v1/stock-adjustments/{id}/reject` with `If-Match` |
+| 3 | System | Validates the body; locks the adjustment where the id and version match; checks it is `PENDIENTE` |
+| 4 | System | Adds the `REJECT` step with the reason (`Approvals.reject`, BR-APR-002); sets `RECHAZADO` and the reason; inserts the `audit_event` |
+| 5 | System | Answers `200` with the adjustment and the new `ETag` |
+| 6 | Web | Shows "Se rechazó el ajuste." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `stock_adjustment.approve` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INV-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REQUIRED` (`reason` missing or blank), `TOO_LONG` (over 500), `INVALID_FORMAT` (control characters), `UNKNOWN_FIELD` |
+
+**E3: Wrong status** (at Step 3) `INV_ADJUSTMENT_STATUS_INVALID` (BR-INV-030)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not `PENDIENTE`: `409` with `params.status` |
+
+**E4: Segregation of duties** (at Step 4) `APR_SEGREGATION_OF_DUTIES` (BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The requester rejects their own request: `422` with `params.step` `REJECT` and `params.role` `SUBMITTER`. (A requester who changes their mind waits for another person: an adjustment has no withdrawal, as a transfer has none) |
+
+**E5: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/stock-adjustments/{id}/reject`: synchronous. **`If-Match` required.** Body: `{ "reason": "…" }`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Response** `200`, `ETag: "2"`: UC-INV-031's shape with `status` `RECHAZADO`, `rejectionReason`, the round `REJECTED`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `INV_ADJUSTMENT_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-034-01 | Reject on screen | In the second demo company, an adjustment the spec requests as the assistant | The logistics manager "Rechazar", a reason, confirms | The notice; "Rechazado" with the reason | No stock moved | e2e |
+| TC-INV-034-02 | Reject, round, audit | A pending adjustment by A | B rejects with a reason | `200`, `RECHAZADO`, `version` +1 | `rejectionReason`; round `REJECTED` with `REJECT` by B and the reason; one `audit_event` `stock_adjustment.reject` WARNING; no entry, no movement | api |
+| TC-INV-034-03 | Refusals | A pending adjustment by A; an applied one | A rejects; no reason; 501 characters; reject the applied one; `If-Match: "0"`; as a user without `.approve` | `422 APR_SEGREGATION_OF_DUTIES`; `400` `REQUIRED`; `400` `TOO_LONG`; `409 INV_ADJUSTMENT_STATUS_INVALID`; `412`; `403` | Nothing changed | api |
+
 ### UC-INV-035: Check a chunk of the item import
 
 **Goal:** See, before anything is written, what a chunk of the item master would do: which rows are new, which already exist and which would be refused, and which families and subfamilies would be created.
@@ -3478,6 +3999,11 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-020 | Implemented (backend and web) 2026-12-08 (slice 12f stages 2 and 3; stage 4 the load's page, `/inventario/carga-inicial/:id`, the entry and its reversal linked for `journal.read`) |
 | UC-INV-021 | Implemented (backend and web) 2026-12-08 (slice 12f stages 2 and 3, `StockOpeningApiTest`, TC-INV-021-06 in `StockOpeningVoidApiTest`; stage 4 "Nueva carga", `/inventario/carga-inicial/nueva` for `stock_opening.create`, typed lines or a CSV read in the browser; TC-INV-021-12, e2e, not run) |
 | UC-INV-022 | Implemented (backend and web) 2026-12-08 (slice 12f stage 3, `StockOpeningVoidApiTest`; stage 4 "Anular carga" on the load's page for `stock_opening.void`; TC-INV-022-06, e2e, not run) |
+| UC-INV-030 | Designed 2026-12-08 (slice 17-adj stage 1) |
+| UC-INV-031 | Designed 2026-12-08 (slice 17-adj stage 1) |
+| UC-INV-032 | Designed 2026-12-08 (slice 17-adj stage 1) |
+| UC-INV-033 | Designed 2026-12-08 (slice 17-adj stage 1; posts, so it waits for the posting stage: the ledger's role, type and document, the approval subject, ADR-0017 amendment 7) |
+| UC-INV-034 | Designed 2026-12-08 (slice 17-adj stage 1) |
 | UC-INV-035 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (`ProductImportController`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar artículos" (`ProductImportPage`, `import-rules.ts` with its unit specs) |
 | UC-INV-036 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (migration `inv_product_review_note`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar" by parts on the same page, e2e TC-INV-036-07 (`inventory.import.spec.ts`) |
 
@@ -3485,47 +4011,52 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..028, UC-INV-035, UC-INV-036 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..028, UC-INV-035, UC-INV-036 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-035, UC-INV-036 |
+| `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011, UC-INV-033, UC-INV-034 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..036 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..036 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-035, UC-INV-036, UC-INV-032..034 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `FILE_NOT_UPLOADED` | 422 | UC-INV-017 |
 | `FILE_TOO_LARGE` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | UC-INV-016, UC-INV-017 |
 | `FILE_UPLOAD_NOT_FOUND` | 422 | UC-INV-017 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036, UC-INV-032 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INV-004, UC-INV-009, UC-INV-021, UC-INV-036, UC-INV-032 |
+| `INV_ADJUSTMENT_STATUS_INVALID` | 409 | UC-INV-033, UC-INV-034 |
+| `INV_ADJUSTMENT_VALUE_REQUIRED` | 422 | UC-INV-033 |
 | `INV_CLASS_HAS_ACTIVE_CHILDREN` | 409 | UC-INV-014 |
 | `INV_CLASS_PARENT_INACTIVE` | 409 | UC-INV-014 |
+| `INV_CONSUMPTION_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-032, UC-INV-033 |
 | `INV_IMPORT_BARCODE_TAKEN` | 409 | UC-INV-036 (UC-INV-035 per row) |
 | `INV_IMPORT_CLASS_UNKNOWN` | 422 | UC-INV-036 (UC-INV-035 per row) |
 | `INV_IMPORT_NODE_NAME_MISMATCH` | 409 | UC-INV-036 (UC-INV-035 per row) |
-| `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010 |
+| `INV_INSUFFICIENT_STOCK` | 422 | UC-INV-009, UC-INV-010, UC-INV-032, UC-INV-033 |
 | `INV_INVENTORY_ACCOUNT_FIXED` | 409 | UC-INV-005 (designed) |
-| `INV_INVENTORY_ACCOUNT_MISSING` | 422 | UC-INV-021 |
+| `INV_INVENTORY_ACCOUNT_MISSING` | 422 | UC-INV-021, UC-INV-033 |
 | `INV_MOVEMENT_BEFORE_LAST` | 409 | UC-INV-021 |
 | `INV_OPENING_HAS_MOVEMENTS` | 409 | UC-INV-021 |
 | `INV_OPENING_MOVED` | 409 | UC-INV-022 |
 | `INV_OPENING_STATUS_INVALID` | 409 | UC-INV-022 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-INV-022 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-INV-021, UC-INV-022 (the ledger's, passed through; with UC-INV-021 also its other posting codes, E9) |
+| `JRN_PERIOD_CLOSED` | 409 | UC-INV-021, UC-INV-022, UC-INV-033 (the ledger's, passed through; with UC-INV-021 also its other posting codes, E9, and with UC-INV-033 its E7) |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-INV-022 (a holder's, passed through) |
 | `INV_ITEM_ACCOUNT_NOT_ALLOWED` | 422 | UC-INV-004, UC-INV-005, UC-INV-013, UC-INV-014 |
 | `INV_PRICE_BELOW_COST` | 409 | UC-INV-024, UC-INV-025 |
 | `INV_PRODUCT_HAS_HISTORY` | 409 | UC-INV-005 |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | raised through `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`) for UC-PAY-003 and UC-SAL-003 |
+| `INV_PRODUCT_NOT_FOR_CONSUMPTION` | 422 | UC-INV-032, UC-INV-033 |
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | since slice 12a-2 stage 2, raised through `inventory.api` (`productNotForPurchase`, `ItemAccounts.fixInventory`) for UC-PUR-003, UC-PUR-004, UC-PAY-003 (BR-INV-017) |
 | `INV_PRODUCT_NOT_FOR_SALE` | 422 | since slice 12a-2 stage 2, raised through `inventory.api` (`productNotForSale`, `Products.shareServices`, `StockEntries.saleOut`) for UC-SAL-003 (BR-INV-017) |
+| `INV_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INV-033 |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
-| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026 |
-| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-036 |
-| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026 |
-| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-035, UC-INV-036 |
-| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
-| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027, UC-INV-030 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025, UC-INV-031, UC-INV-033, UC-INV-034 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-036, UC-INV-032, UC-INV-033 |
+| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
+| `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-035, UC-INV-036, UC-INV-032..034 |
+| `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-033, UC-INV-034 |
+| `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-033, UC-INV-034 |
 
 Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`. None is added: "origin and destination must differ" is `NOT_ALLOWED_VALUE` on `destinationBranchId`; slice 12d uses `TOO_SHORT` for a reason under 5 characters.
 
@@ -3550,6 +4081,9 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `stock_transfer.approve` | UC-INV-010, UC-INV-011 | `ADMIN`, `LOG_GER` |
 | `stock_opening.create` | UC-INV-021 (slice 12f) | `ADMIN`, `LOG_GER` |
 | `stock_opening.void` | UC-INV-022 (slice 12f; never the load's recorder, BR-APR-007) | `ADMIN`, `LOG_GER` |
+| `stock_adjustment.read` | UC-INV-030, UC-INV-031 (slice 17-adj, designed) | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CAJERO`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock_adjustment.create` | UC-INV-032; with it the requester sees the values of its own requests (BR-INV-030) | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CAJERO`, `CONTADOR`, `FIN_GER` |
+| `stock_adjustment.approve` | UC-INV-033, UC-INV-034 (never the requester, BR-APR-002); with it the values of every adjustment, on the adjustment only (BR-INV-030) | `ADMIN`, `LOG_GER`, `FIN_GER`, `COMPRAS_REV` |
 | `report.read` | UC-INV-007 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
 Audit actions written by this module: `product.create`, `product.update` (INFO), entity type `product`; since slice 12g `product_import.chunk` (INFO), entity type `product_import`, one per imported chunk; since slice 12d `product.branch_price_update`, `product.price_tiers_update` (INFO), entity type `product`, and `price_setting.update` (INFO), entity type `price_setting`; `stock_transfer.create` (INFO), `stock_transfer.approve`, `stock_transfer.reject` (WARNING), entity type `stock_transfer`; `report.export` (entity type `report`) for the CSV of the book.

@@ -154,7 +154,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | UC | Status |
 |---|---|
-| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07); the plans of slice 12c (a waiting supplier invoice, an order's revision) and the purchase order's R3 tiers added at 12c's merge, 2026-12-07 |
+| UC-APR-001 | Implemented (backend and web; slice 23a stage 4, 2026-12-07); the plans of slice 12c (a waiting supplier invoice, an order's revision) and the purchase order's R3 tiers added at 12c's merge, 2026-12-07; revision 17-adj designed 2026-12-08: `inventory` also declares `STOCK_ADJUSTMENT` (`AdjustmentApprovalPlans`: one step, approve or reject with `stock_adjustment.approve`, the submitter barred), built with the posting stage |
 
 ## Error Codes Used
 
