@@ -21,6 +21,9 @@ the result):
   * Slices 12c to 19a: the three seeded opening fixed assets in the opening entry (so the asset book ties to the ledger),
     an adjustment entry naming a supplier, an entry voided with a later reversal date, a branch price changed, a supplier
     invoice waiting for the authorisation of its difference, and an order's revision waiting for its review.
+  * T-PRICE: after the purchases, a price batch ("Modificar precios", series MP) at Escuintla, 30 % over each Abarrotes
+    good's last net purchase; and in the practice company ("Empresa de práctica", N-4 b) one cash sale at the counter by
+    its cashier, the session left open for the presenter. The segment discount waits for T-AR (stage 5).
   * Slice 12f: one opening load of stock per branch (0201, 0301, 0401) on the goods seed 090 gave no stock there, each
     with its AP entry, recorded by the logistics manager so another person may void one live.
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
@@ -658,6 +661,35 @@ def main():
         f.write(sample_photo())
     print("files: %s, %s, %s" % (statement_path, dte_path, photo_path))
 
+    # ---- 11. T-PRICE: a price batch, and the practice company's first sale ------------------------------------------
+    # UC-INV-041/042: the finance manager previews 30 % over the last net purchase for the Abarrotes class at Escuintla, then
+    # publishes the lines that have one and change a price, none below cost (a product never bought has no cost to price on).
+    classes = {n["path"]: n["id"] for n in items(admin.get("/item-classes?size=200"))}
+    batch_ask = {"branchId": branches["0201"], "method": "MARGIN", "marginBp": 3000, "costSource": "LAST_PURCHASE", "nodeId": classes["AB"]}
+    preview = finanzas.post("/price-batches/preview", batch_ask)
+    batch_lines = [{"productId": line["product"]["id"], "version": line["version"], "method": "MARGIN", "marginBp": 3000,
+                    "costSource": "LAST_PURCHASE"} for line in preview["lines"]
+                   if line.get("problem") is None and not line.get("belowCost") and line.get("proposedPrice") != line.get("currentPrice")]
+    if batch_lines:
+        batch = finanzas.post("/price-batches", {"branchId": branches["0201"], "reason": "Margen de 30 % sobre la última compra en Escuintla",
+                                                 "confirmBelowCost": False, "lines": batch_lines})
+        made["price_batch"] = (batch["number"], len(batch_lines), "0201")
+        print("price batch: %s, %d lines at 0201" % (batch["number"], len(batch_lines)))
+    # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
+    cajero4 = Session("cajero4")
+    p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
+    p_products = {p["code"]: p["id"] for p in items(cajero4.get("/products?size=50"))}
+    p_consumer = next(c for c in items(cajero4.get("/customers?size=50")) if c["nit"] == "CF")["id"]
+    p_centres = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/cost-centers?size=50"))}
+    p_lines = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/business-lines?size=50"))}
+    practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"], "openingFloat": money(200)})
+    practice_sale = cajero4.post("/sales", {"customerId": p_consumer, "saleDate": TODAY.isoformat(), "branchId": p_branches["0101"],
+                                            "costCenterId": p_centres["02"], "businessLineId": p_lines["05"],
+                                            "condition": "CONTADO", "receivedIn": {"kind": "CASH"},
+                                            "lines": [{"productId": p_products["AB-001"], "quantity": 2000}]})
+    made["practice"] = (practice_sale["number"], practice_sale["total"], practice_session["id"])
+    print("practice company: sale %s %s, session left open" % (practice_sale["number"], q(practice_sale["total"])))
+
     summary(admin, made, TODAY)
     print("done")
 
@@ -736,7 +768,8 @@ def summary(admin, made, today):
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
-                "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings"):
+                "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
+                "price_batch", "practice"):
         print(key, "=", made.get(key))
     # The item catalogue and the item card (slices 12a to 12a-3): what manual section 16 quotes.
     nodes = items(admin.get("/item-classes?size=200"))

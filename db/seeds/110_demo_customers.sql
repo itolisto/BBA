@@ -16,7 +16,8 @@ DECLARE
 BEGIN
   FOR t IN SELECT id FROM (VALUES
     ('0193a5c2-7d10-7001-8a00-000000000001'::uuid),
-    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid)) AS demo (id) ORDER BY id
+    ('0193a5c2-7d10-7001-8a00-000000000002'::uuid),
+    ('0193a5c2-7d10-7001-8a00-000000000004'::uuid)) AS demo (id) ORDER BY id
   LOOP
     PERFORM set_config('app.tenant_id', t::text, true);
     PERFORM customer_final_consumer_create(t);

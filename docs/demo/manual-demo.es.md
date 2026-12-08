@@ -47,6 +47,8 @@ Empresa: **Empresa Demo, S.A.** (todos los anteriores excepto `admin2@` y los us
 
 Una tercera empresa, **Asociación Solidarista Demo**, tiene sus propios `admin3@`, `contador3@` y `auditor3@` (desde el slice 23a, §19b): el plan de cuentas V41 con sus cuentas del sistema, los períodos de 2026 y su perfil de empresa, nada más. Se carga solo para la demostración; crear una empresa todavía no es una función (`db/seeds/README.md`, «The Asociación Solidarista»).
 
+Una cuarta, **Empresa de práctica** (T-PRICE), tiene `cajero4@`, `supervisor4@` y `precios4@` y los productos, existencias y precios de la primera empresa, para practicar la caja y los precios (§16d.7; `db/seeds/README.md`, "The practice company").
+
 **Cambiar de persona:** pie del menú lateral → **Salir** → confirmar **Salir** → ingresar de nuevo. No hay cambio de empresa dentro de la aplicación. Cinco contraseñas incorrectas desde este equipo bloquean el ingreso durante 15 minutos, así que digite con cuidado.
 
 **Consejo:** mantenga dos ventanas del navegador, una de ellas privada, con sesión iniciada como dos personas distintas. Varios actos requieren dos personas seguidas (§6, §7, §9, §12), y así se ahorra el cierre de sesión entre ellas.
@@ -70,7 +72,7 @@ Cargados por `db/seeds` (la base) y `scripts/demo-data.py` (la historia, cargada
 | Clientes | 7: *Consumidor Final*, tres activos (*Hotel del Lago* con crédito de Q50,000, *Distribuidora El Quetzal* de contado y **asociado**, *Fundación Educativa Maya* exenta, con crédito de Q15,000), *Constructora Altiplano* en espera de validación (su marca de RTU está apagada), *Farmacia La Salud* (asociada) en espera de aprobación, *Comercial San Andrés* bloqueado |
 | Ventas | Cinco ventas a crédito `VTA-2026-000001..5` (una anulada) y ocho ventas de mostrador, entre ellas `VTA-2026-000013`, una venta de asociado en caja a *Distribuidora El Quetzal* con el descuento de asociado (Q0.68 de descuento, total Q12.82); los libros muestran el DTE de cada una (serie `SIM…`: el certificador simulado, §10) |
 | Cotizaciones | `COT-2026-000001` *Abierta*, Q1,375.00, para el prospecto *Constructora Peñón, S.A.* (dos líneas, un descuento de Q50.00, válida 15 días): el acto en vivo del §10.5; `COT-2026-000002` *Convertida*, la del hotel, Q5,070.00, convertida en `VTA-2026-000005` a sus precios cotizados |
-| Precios | Precios por sucursal: `AB-010` en 0101 (Q38.00), `AB-005` y `AB-003` en 0201 (de la semilla) y `AB-009` en 0101 fijado en **Q32.50** por `finanzas@` en la carga; **Historial de cambios** tiene 4 filas. Descuento de asociado 5 % (el predeterminado) |
+| Precios | Precios por sucursal: `AB-010` en 0101 (Q38.00), `AB-005` y `AB-003` en 0201 (de la semilla) y `AB-009` en 0101 fijado en **Q32.50** por `finanzas@` en la carga; **Historial de cambios** tiene 4 filas, más las líneas del lote de precios en 0201 (§16d.3, escrito desde el código). Descuento de asociado 5 % (el predeterminado). La empresa de práctica tiene una venta de contado de `cajero4@` en 0101, con su sesión abierta (§16d.7) |
 | Antigüedad de cuentas por cobrar | Q6,660.00, todo *Corriente*: Hotel del Lago Q5,070.00 y Fundación Maya Q1,590.00 |
 | Sesiones de caja | `CAJ-2026-000001` (Zona 12) *Cerrada*, depositó Q246.00 en BAC, ventas con tarjeta Q241.00; `CAJ-2026-000002` (Escuintla) **en espera de revisión** (un faltante de Q350.00, por encima del límite de Q100.00; contiene la venta del asociado). Nadie tiene una sesión abierta |
 | Banco | BI Monetaria principal y BAC Monetaria quetzales. **Noviembre de BAC está conciliado y cerrado** (saldo final Q8,500.00: la transferencia recibida y el cheque emitido). **Diciembre de BAC queda para que usted lo importe** (§14) |
@@ -701,7 +703,7 @@ Opcional: no es necesaria para comprar, vender ni facturar. Como `logistica@`: a
 
 **Decir:** "Cada sucursal puede tener su propio precio de lista. El gerente de finanzas lo fija, con un motivo, y cada cambio queda en un historial. Los asociados de la empresa pagan un poco menos en caja, de forma automática. Y un vendedor que vende por debajo o por encima del precio de lista, o que da un descuento, necesita que un supervisor lo autorice ahí mismo, en la pantalla del vendedor, con las credenciales del propio supervisor."
 
-**Dónde:** **Menú lateral → Fijación de precios** (las cinco entradas de V231: *Modificar precios* e *Integración de precios* en gris con *Próximamente*, luego **Bitácora de precios**, **Listas de precios** y **Márgenes de venta**, que abren una página «Fijación de precios» con tres pestañas: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) y **Ventas y Facturación → Cambios de precio**. Todos los que tienen acceso a los productos leen las listas y el historial; **Márgenes de venta** requiere acceso a costos (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); fijar un precio requiere `finanzas@` o `admin@`.
+**Dónde:** **Menú lateral → Fijación de precios** (las cinco entradas de V231: **Modificar precios** (T-PRICE, §16d), *Integración de precios* en gris con *Próximamente*, luego **Bitácora de precios**, **Listas de precios** y **Rentabilidad ABC** (§16d), que abren una página «Fijación de precios»; esta sección usa sus tres primeras pestañas: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) y **Ventas y Facturación → Cambios de precio**. Todos los que tienen acceso a los productos leen las listas y el historial; **Márgenes de venta** requiere acceso a costos (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); fijar un precio requiere `finanzas@` o `admin@`.
 
 ### 16b.1 Precios por sucursal (gerente de finanzas)
 1. Como `finanzas@`: **Fijación de precios → Listas de precios**. Elija la **Sucursal** `0101`. La tabla lista cada producto a la venta con **Precio de lista**, **Origen** (*Sucursal* cuando la sucursal tiene su propio precio, *Escala* cuando se aplican los precios por escala; "Con precios por volumen") y **Precio de asociado**. `AB-009` muestra Q32.50, *Sucursal*: el precio que fijó la carga.
@@ -743,6 +745,41 @@ El mostrador da el descuento al asociado de forma automática; una venta a créd
 **Mostrar la vista de una persona:** como `logistica@` el libro no tiene el lado contable: "La comparación con los saldos contables requiere el permiso de consultar reportes."
 
 **No construido:** la depreciación mensual y su partida, un activo comprado mediante una factura de proveedor, traslados, bajas y ventas de activos (§20).
+
+---
+
+## 16d. El banco de trabajo de precios (T-PRICE; escrito desde el código, no ensayado)
+
+**Decir:** "Los precios ya no se digitan uno por uno. El gerente de finanzas pide un margen sobre el costo, el costo promedio de la sucursal o la última compra neta, y ve el precio que resulta. Un color dice de un vistazo qué artículos se venden por debajo del margen que la empresa quiere. Se puede cambiar el precio de toda una familia a la vez, con un solo motivo y un número para el cambio, todo o nada. Y la misma pantalla responde qué familias y qué artículos dejan el dinero."
+
+**Dónde:** **Fijación de precios**, la misma página del §16b, ahora con ocho pestañas: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**, **Modificar precios** (para fijar precios: `finanzas@`, `admin@`), **Semáforo de márgenes**, **Márgenes por familia** y **Rentabilidad ABC** (con reportes: `contador@`, `finanzas@`, `auditor@`, `admin@`) y **Cédula de fijación**. En el menú lateral, *Modificar precios* y *Rentabilidad ABC* abren sus pestañas.
+
+### 16d.1 Un precio a partir de un margen (gerente de finanzas)
+1. Como `finanzas@`: **Listas de precios**, sucursal `0101`. Cada bien muestra su **Semáforo** (rojo, amarillo, verde) por su margen público sobre el costo promedio de la sucursal, y su última compra neta.
+2. **Fijar precio** en una fila → **Cómo fijar el precio**: *Calcular con un margen sobre el costo*; **Costo base**: *Costo promedio de la sucursal* o *Última compra neta*; **Margen objetivo (%)** `30` → el diálogo muestra "Precio con IVA que resulta: Q …". **Motivo del cambio** → **Guardar**. Un producto que nunca se compró no tiene última compra: el diálogo lo dice y el precio se digita. El historial guarda el método, el margen y el costo que usó.
+3. **Precios por volumen** ofrece el mismo margen para el precio base.
+
+### 16d.2 El semáforo de márgenes
+**Semáforo de márgenes**: la regla de la empresa y una por clase, familia o subfamilia (*Regla propia*, *Regla de la empresa* o *Regla predeterminada (20 % / 30 %)*). **Editar regla** → **Inicio del amarillo (%)**, **Inicio del verde (%)** y un motivo; **Usar regla superior** quita la regla propia de un nodo. Cada cambio queda en **Cambios de las reglas**.
+
+### 16d.3 Cambiar muchos precios a la vez
+1. Como `finanzas@`: **Modificar precios**. **Lista**: *Precio base (todas las sucursales sin precio propio)* o una sucursal; **Clase, familia o subfamilia**, o una búsqueda; el método (un precio digitado o un margen sobre un costo base) → **Ver propuesta**: cada artículo con **Precio actual**, **Precio nuevo**, **Ganancia por unidad** y **Margen**; una línea sin el costo base dice *Sin ese costo base* y queda fuera.
+2. Marque las líneas, escriba el motivo → **Publicar precios (n)** → "Lote MP-2026-00000N publicado: n precios cambiados." Hasta 500 artículos, todo o nada; una línea cuyo precio de asociado queda bajo el costo promedio pide **Confirmo publicar los precios bajo el costo**. Las líneas del lote entran al **Historial de cambios** con su número.
+3. **Después de la carga:** `scripts/demo-data.py` publica un lote en Escuintla (0201): 30 % sobre la última compra neta de los bienes de Abarrotes que se compraron y cuyo precio cambia (su número está en el resumen del script).
+
+### 16d.4 Los reportes y la cédula de fijación
+- **Márgenes por familia** (`contador@` o `finanzas@`): las ventas vigentes del rango por familia, con **Ventas netas**, **Costo**, **Ganancia** y **Margen**; los bienes de una clase sin familia y los que no tienen familia tienen sus propias filas. Un **Margen objetivo (%)** muestra las ventas que la familia habría necesitado con él; **Revisar artículos** abre *Modificar precios* sobre esa familia. **Descargar CSV**, **Imprimir**.
+- **Rentabilidad ABC**: **Agrupar por** *Artículo*, *Clase*, *Familia*, *Línea de negocio* o *Proveedor principal* (este último con acceso a proveedores); la ganancia de cada grupo, su **Participación** y **Acumulado**, y su **Clase ABC** (A, B, C, *Pérdida*, *Sin aporte*, *Sin costo*). El aviso *Sin notas de crédito* es cierto: las notas de crédito y débito no se reparten hasta que se construyan.
+- **Cédula de fijación**: digite los gastos fijos del período, el costo variable por unidad y un precio → las unidades y las ventas que cubren los gastos fijos. No se guarda nada; imprímala.
+
+### 16d.5 La caja cuando cambia un precio de lista
+En el punto de venta (§12.1), si el gerente de finanzas cambia un precio de lista mientras un ticket está abierto, **Emitir factura** se rechaza una vez; la caja lee de nuevo todo el ticket con los precios de hoy y dice "El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q …; nuevo total: Q …". El siguiente **Emitir factura** pregunta «¿Cobrar el nuevo total?» → **Cobrar nuevo total**. Una línea con la cofirma de un supervisor conserva su precio.
+
+### 16d.6 Las líneas de una partida agrupadas por cuenta
+En la página de cualquier partida (§5), **Agrupar por cuenta** suma las líneas de la misma cuenta, lado, dimensiones y socio ("n líneas agrupadas"), en pantalla y en la impresión. Las líneas guardadas no cambian; desactívelo para ver cada una.
+
+### 16d.7 La empresa de práctica
+**Empresa de práctica** es una cuarta empresa de demostración para practicar la caja y los precios lejos de los libros reales: los ocho productos de la primera empresa con sus existencias y precios, sus sucursales y su catálogo, y su propia gente: `cajero4@` (cajera), `supervisor4@` (cofirma un precio fuera de lista) y `precios4@` (fija precios), con la misma contraseña (§1.2). Después de la carga tiene una venta de contado de `cajero4@` en 0101 en una sesión abierta (§1.3). Nada de lo que se haga ahí toca Empresa Demo. Una empresa de práctica en producción se crea al arrancar, no con estas semillas.
 
 ---
 
@@ -901,7 +938,7 @@ El menú lateral tiene quince grupos (los del prototipo V231, ADR-0024; nuestras
 | Productos, existencias, libro | Inventarios de mercadería → Artículos / Existencias / Libro de Inventarios | productos y fotos `logistica@` |
 | Catálogo de artículos (clases, familias) | Inventarios de mercadería → Clases y familias | crean y editan nodos `logistica@`, `admin@`; las cuentas de una clase solo `admin@` |
 | Traslados | Inventarios de mercadería → Traslados de mercadería | solicita `compras@`; autoriza `logistica@` |
-| Precios | Fijación de precios → Bitácora de precios / Listas de precios / Márgenes de venta (una página, tres pestañas; botón *Configuración de precios*) | leer: quien lee productos (márgenes: acceso a costos); fijar precios y la tasa de asociado `finanzas@`, `admin@` |
+| Precios | Fijación de precios → Modificar precios / Bitácora de precios / Listas de precios / Rentabilidad ABC (una página, ocho pestañas; botón *Configuración de precios*; §16b, §16d) | leer: quien lee productos (márgenes y semáforo: acceso a costos; márgenes por familia y ABC: también reportes); fijar precios, lotes, semáforo y la tasa de asociado `finanzas@`, `admin@` |
 | Activos fijos | Activos Fijos → Maestro de activos fijos / Existencias por ubicación / Libro de activos fijos (botón *Carga inicial*) | leen `contador@`, `finanzas@`, `logistica@`, `auditor@`; cargan, editan, anulan `contador@`, `admin@`; el lado contable del libro requiere reportes |
 | Dimensiones, numeración | Finanzas y Contabilidad → Dimensiones… · Configuración → Series de numeración | edita `admin@` |
 | Usuarios y perfiles | Configuración → Usuarios y perfiles | `admin@` |

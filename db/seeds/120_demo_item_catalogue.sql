@@ -100,7 +100,7 @@ BEGIN
     (2, 'E2E-001', 'AB/BEB'), (2, 'E2E-002', 'AB/DES'), (2, 'E2E-003', 'SV/MAN')
   ) AS v (company, code, path)
   JOIN item_class c ON c.tenant_id = t AND c.path = v.path
-  WHERE v.company = which AND p.tenant_id = t AND p.code = v.code AND p.class_id IS NULL;
+  WHERE v.company = CASE WHEN which = 4 THEN 1 ELSE which END AND p.tenant_id = t AND p.code = v.code AND p.class_id IS NULL;
 END
 $$;
 
@@ -110,4 +110,9 @@ COMMIT;
 
 BEGIN;
 SELECT pg_temp.seed_item_catalogue('0193a5c2-7d10-7001-8a00-000000000002', 2);
+COMMIT;
+
+-- The practice company (T-PRICE, N-4 b): the same tree, its products on the first company's families.
+BEGIN;
+SELECT pg_temp.seed_item_catalogue('0193a5c2-7d10-7001-8a00-000000000004', 4);
 COMMIT;

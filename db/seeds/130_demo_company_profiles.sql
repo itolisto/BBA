@@ -21,7 +21,9 @@ INSERT INTO seed_company VALUES
   ('0193a5c2-7d10-7001-8a00-000000000002', 'Otra Empresa Demo, S.A.', NULL, '20000022',
    '10a calle 4-56 zona 1, Ciudad de Guatemala', NULL),
   ('0193a5c2-7d10-7001-8a00-000000000003', 'Asociación Solidarista Demo', 'Solidarista Demo', '30000033',
-   '3a avenida 7-89 zona 9, Ciudad de Guatemala', NULL);
+   '3a avenida 7-89 zona 9, Ciudad de Guatemala', NULL),
+  ('0193a5c2-7d10-7001-8a00-000000000004', 'Empresa de práctica', 'Práctica', '40000044',
+   '1a calle 1-01 zona 1, Ciudad de Guatemala', NULL);
 
 CREATE TEMP TABLE seed_establishment (
   tenant_id uuid NOT NULL, code integer NOT NULL, name text NOT NULL, address text NOT NULL, department text,
@@ -31,7 +33,8 @@ CREATE TEMP TABLE seed_establishment (
 INSERT INTO seed_establishment VALUES
   ('0193a5c2-7d10-7001-8a00-000000000001', 1, 'Casa matriz Zona 12', '6a avenida 1-23 zona 12, Ciudad de Guatemala', 'GUA', '0101'),
   ('0193a5c2-7d10-7001-8a00-000000000001', 2, 'Agencia Escuintla', '4a calle 2-10 zona 1, Escuintla', 'ESC', '0201'),
-  ('0193a5c2-7d10-7001-8a00-000000000002', 1, 'Oficina central', '10a calle 4-56 zona 1, Ciudad de Guatemala', 'GUA', '0101');
+  ('0193a5c2-7d10-7001-8a00-000000000002', 1, 'Oficina central', '10a calle 4-56 zona 1, Ciudad de Guatemala', 'GUA', '0101'),
+  ('0193a5c2-7d10-7001-8a00-000000000004', 1, 'Tienda de práctica', '1a calle 1-01 zona 1, Ciudad de Guatemala', 'GUA', '0101');
 
 DO $$
 DECLARE

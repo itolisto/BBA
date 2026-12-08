@@ -7,19 +7,19 @@ Files run in name order and are idempotent. They only add (or fill a column that
 | File | Loads |
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
-| `010_demo_tenants.sql` | Three demo tenants: the second one for a person with users in two companies (BR-AUTH-005), and since slice 23a the Asociación Solidarista (below) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in the three tenants. Kept in step with that file by hand |
+| `010_demo_tenants.sql` | Four demo tenants: the second one for a person with users in two companies (BR-AUTH-005), since slice 23a the Asociación Solidarista, and since T-PRICE the practice company (both below) |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in the four tenants. Kept in step with that file by hand |
 | `030_demo_users.sql` | The demo people and their users (below) |
-| `040_demo_chart.sql` | The V41 chart of accounts in the three tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
-| `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in the three tenants |
-| `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in both tenants |
-| `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in the three tenants (below) |
+| `040_demo_chart.sql` | The V41 chart of accounts in the four tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
+| `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in the four tenants |
+| `060_demo_dimensions.sql` | The prototype's regions, branches, cost centres and business lines, and the default dimensions of six accounts (below), in the first two tenants and the practice company |
+| `070_demo_system_accounts.sql` | The prototype's system accounts (`MAP41`) in the four tenants (below) |
 | `080_demo_suppliers.sql` | Five suppliers of the first company, in the statuses the screens show: two active, one under review, one awaiting approval, one blocked; each through real approval rounds by the three purchasing users |
 | `090_demo_inventory.sql` | Eight products of the first company (seven goods, one service) with opening stock at three branches and one pending transfer; three products of the second company with the stock its browser tests move |
 | `100_demo_bank_accounts.sql` | Two bank accounts of the first company, on the V41 accounts 111020101 and 111020102 |
 | `110_demo_customers.sql` | The consumer final of each company, and six customers of the first company in the statuses the screens show (below) |
-| `120_demo_item_catalogue.sql` | The item catalogue in both companies (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), each demo product on a family, and since stage 5 the classes' accounts and business lines of V136 (AB, SO, RE, IN; SV none), **provisional** until the accountant answers a-42 (review 4i); they close 113010101, 113020101, 113020401 and their groups to bank movements and expense lines (BR-INV-015). It sets the class of a demo product only while it has none |
-| `130_demo_account_partner_kinds.sql` | The partner kind of the partner-control accounts in both companies (slice 12e, BR-COA-008): SUPPLIER on 211010101..211010105, CUSTOMER on 112010101, 112010102, 112010104, 112010105 and 112010106 (not the card receivables 112010103 nor the provision 112010199). It sets a kind only while the account has none |
+| `120_demo_item_catalogue.sql` | The item catalogue in the first two companies and the practice company (slice 12a): the prototype's five classes and their families (V136 `groups`, L13371; codes ours), one family inactive (SO/PRO), each demo product on a family, and since stage 5 the classes' accounts and business lines of V136 (AB, SO, RE, IN; SV none), **provisional** until the accountant answers a-42 (review 4i); they close 113010101, 113020101, 113020401 and their groups to bank movements and expense lines (BR-INV-015). It sets the class of a demo product only while it has none |
+| `130_demo_account_partner_kinds.sql` | The partner kind of the partner-control accounts in the first two companies and the practice company (slice 12e, BR-COA-008): SUPPLIER on 211010101..211010105, CUSTOMER on 112010101, 112010102, 112010104, 112010105 and 112010106 (not the card receivables 112010103 nor the provision 112010199). It sets a kind only while the account has none |
 | `130_demo_company_profiles.sql` | The company profile of each demo company (slice 23a, UC-ORG): synthetic legal names, NITs (`10000011`, `20000022`, `30000033`, in BR-SUP-007's normal form; made up, though their last digit is what the usual modulo-11 check digit would give (no check digit is validated yet, `docs/domain/guatemala.md`)) and addresses; the first company's legal name is "Empresa Demo, S.A.", which the printed books show and the browser tests read. FEL establishments 1 and 2 in the first company (branches 0101 and 0201 point to them) and 1 in the second (branch 0101); every other branch points to none, as a branch may (BR-ORG-003). A profile or an establishment already there is kept, and a branch is pointed only while it points to none |
 | `130_demo_fixed_asset_classes.sql` | The fixed-asset classes in both companies (slice 19a, UC-AST-001, BR-AST-001): the nine own-property classes of the V41 chart with their asset (121010101-109), accumulated (121010185-193) and expense (612010144-152) accounts at the ISR law's maximum rates (BR-TAX-013), **provisional** until the accountant answers a-69 (answer a assumed), codes ours; and three opening assets of the first company (UC-AST-006's shape: depreciated through December 2025, first month January 2026), numbered from the AF counter of 2026. An asset whose previous code exists is not loaded again |
 | `140_demo_astra_items.sql` | The client's item master in the first company only (slice 12g; the user's decision of 2026-12-08, V231 round 6, N-2): the 2,574 goods of `data/astra_items.csv` on the families and subfamilies of `data/astra_item_nodes.csv` (below), for purchase, not for sale, with no price, cost or stock. Run from this directory: it reads the file by a relative path |
@@ -51,6 +51,7 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `revisorventas@example.test`, `revisorventas2@example.test` | the first, the second | `VENTAS_REV` | Validates or rejects a customer under review (UC-CLI-005, UC-CLI-007) |
 | `comercial@example.test`, `comercial2@example.test` | the first, the second | `COM_GER` | Approves, rejects, stops and reactivates customers (UC-CLI-006..009) |
 | `admin3@example.test`, `contador3@example.test`, `auditor3@example.test` | Asociación Solidarista Demo | `ADMIN`, `CONTADOR`, `AUDITOR` (slice 23a) | The third company's own people, so no user of the first two is asked to choose a company |
+| `cajero4@example.test`, `supervisor4@example.test`, `precios4@example.test` | Empresa de práctica | `CAJERO`, `COM_GER`, `FIN_GER` (T-PRICE, N-4 b) | The practice company's cashier, the supervisor who co-signs a price off the list, and its price manager |
 | `cajero@example.test`, `cajero2@example.test` | the first, the second | `CAJERO` (increment 7d) | Opens, deposits from and closes their own cash sessions; sells for cash or by card and records cash receipts through them (UC-POS-001..005, UC-SAL-003, UC-SAL-009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.
@@ -88,7 +89,7 @@ Not carried over from the prototype, on purpose:
 
 ## Dimensions
 
-`060_demo_dimensions.sql` loads, in both tenants, the values the prototype's dimensions screen seeds on its first run (UC-DIM; prototype `ensure35` L10197):
+`060_demo_dimensions.sql` loads, in the first two tenants and the practice company, the values the prototype's dimensions screen seeds on its first run (UC-DIM; prototype `ensure35` L10197):
 
 - Regions 01 to 04 (`REGION_BASE35` L10177-10182) and their nine branches (`BRANCH_BASE35` L10183-10193). The prototype gives a branch no department; the seed gives each the department its name points to: `0101` ASTRA Zona 12 Guatemala, `0201` Escuintla, `0202` Retalhuleu, `0301` Quetzaltenango, `0302` Huehuetenango, `0401` Teculután Zacapa, `0402` Izabal, `0403` Cobán Alta Verapaz, `0404` Petén.
 - Cost centres 01 to 06 with their owners (`ccBase` L10210-10217) and business lines 01 to 07 with their legacy codes (`blBase` L10218-10226). No project, as in the prototype.
@@ -101,6 +102,20 @@ Not carried over from the prototype, on purpose:
 ## Suppliers
 
 `080_demo_suppliers.sql` gives the first company five synthetic suppliers (made-up names and NITs, not the prototype's), so the list, the tray and the supplier's page have something in each status. Each is requested by `compras@`, validated by `revisor@` and approved by `logistica@`, as segregation of duties needs (BR-APR-002); the codes come from the company's `PRV` series. The second company has none: its browser tests create their own suppliers there, since a supplier is never deleted.
+
+## The practice company
+
+The fourth demo company, "Empresa de práctica" (tenant `…0004`), seeded since T-PRICE at the user's answer N-4 b (2026-12-08): a
+company to practise the counter and the prices in, apart from the real books. The seeds give it what the first company has for
+selling: the profiles, the V41 chart and its system accounts, the 2026 periods, the dimensions (`060`), the consumer final and the
+partner kinds (`110`, `130`), the first company's eight demo products with their stock and branch prices (`090`, read from the
+first company's rows: `which` 4), the item catalogue with each product on its family (`120`), the two bank accounts (`100`: a cash
+session's deposit names one), its company profile with one FEL establishment (`130`) and three users of its own (above). Nothing of
+V231's real item catalogue (round 6, N-2: that is slice 12g's seed, and it joins only without costs or stock). No suppliers, no
+customers besides the consumer final, no documents: `scripts/demo-data.py` adds one cash sale at its counter.
+
+**A demo seed, not a feature.** Seeds never run in production (`000_guard.sql`, ADR-0022): a production practice company is a
+tenant created at go-live, with its own users, never this file.
 
 ## Customers
 

@@ -4,7 +4,8 @@
 -- prototype's POS demo (DEMO_PRODUCTS38, L10766-10779: codes AB-..., price and cost in cents) plus a service; the second
 -- company's three products are the stock the e2e specs move. Synthetic names. Since slice 12d the first company also has three
 -- branch prices (BR-INV-024), each with its history row (BR-INV-025) by the finance manager, on products no e2e spec sells there:
--- the adobada at 0101 below its base price, the oil and the rice at Escuintla (0201).
+-- the adobada at 0101 below its base price, the oil and the rice at Escuintla (0201). The practice company (T-PRICE, N-4 b) gets
+-- the first company's products, stock and branch prices (`which` 4 reads company 1's rows), the prices by its price manager.
 --
 -- The stock enters as APERTURA movements through the real trigger, so balances, sequence and average cost are the database's
 -- (BR-INV-001). The pending transfer goes through a real one-step round (ADR-0017 amended), submitted by the purchasing
@@ -48,7 +49,7 @@ BEGIN
       (2, 'E2E-002', 'Azúcar 2 lb', 'Abarrotes', 'PRODUCTO', 'unidad', 10, 1200, 800, NULL, NULL),
       (2, 'E2E-003', 'Mantenimiento de equipo', 'Servicios', 'SERVICIO', 'servicio', 0, 15000, 0, NULL, NULL)
     ) AS v (company, code, name, category, kind, unit, minimum, price, cost, tier_units, tier_price)
-    WHERE v.company = which ORDER BY v.code
+    WHERE v.company = CASE WHEN which = 4 THEN 1 ELSE which END ORDER BY v.code
     LOOP
       INSERT INTO product (tenant_id, code, name, category, kind, unit, minimum)
       VALUES (t, p.code, p.name, p.category, p.kind, p.unit, p.minimum * 1000)
@@ -74,7 +75,7 @@ BEGIN
       (2, 'E2E-001', '0101', 500, 3000), (2, 'E2E-001', '0201', 100, 3000),
       (2, 'E2E-002', '0101', 300, 800)
     ) AS v (company, code, branch, units, cost)
-    WHERE v.company = which ORDER BY v.code, v.branch
+    WHERE v.company = CASE WHEN which = 4 THEN 1 ELSE which END ORDER BY v.code, v.branch
     LOOP
       SELECT id INTO pid FROM product WHERE tenant_id = t AND code = o.code;
       SELECT id INTO bid FROM branch WHERE tenant_id = t AND code = o.branch;
@@ -85,8 +86,9 @@ BEGIN
 
   -- Slice 12d: branch prices (cents, IVA included), each written with its history row in this transaction (the guard checks both
   -- at commit); a product and branch that already has a price is left as it is.
-  IF which = 1 THEN
-    SELECT u.id INTO manager FROM app_user u WHERE u.tenant_id = t AND u.email = 'finanzas@example.test';
+  IF which IN (1, 4) THEN
+    SELECT u.id INTO manager FROM app_user u
+     WHERE u.tenant_id = t AND u.email = CASE WHEN which = 4 THEN 'precios4@example.test' ELSE 'finanzas@example.test' END;
     IF manager IS NULL THEN
       RAISE EXCEPTION 'seed 090: run 030_demo_users.sql first';
     END IF;
@@ -141,4 +143,8 @@ COMMIT;
 
 BEGIN;
 SELECT pg_temp.seed_inventory('0193a5c2-7d10-7001-8a00-000000000002', 2);
+COMMIT;
+
+BEGIN;
+SELECT pg_temp.seed_inventory('0193a5c2-7d10-7001-8a00-000000000004', 4);
 COMMIT;

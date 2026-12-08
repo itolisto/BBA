@@ -45,6 +45,8 @@ Company: **Empresa Demo, S.A.** (all of the above except `admin2@` and the `…2
 
 A third company, **Asociación Solidarista Demo**, has its own `admin3@`, `contador3@` and `auditor3@` (since slice 23a, §19b): the V41 chart with its system accounts, the 2026 periods and its company profile, nothing else. It is seeded for the demo only; creating a company is not a feature yet (`db/seeds/README.md`, "The Asociación Solidarista").
 
+A fourth, **Empresa de práctica** (T-PRICE), has `cajero4@`, `supervisor4@` and `precios4@` and the first company's products, stock and prices, to practise the till and the prices in (§16d.7; `db/seeds/README.md`, "The practice company").
+
 **Switching people:** side menu foot → **Salir** → confirm **Salir** → sign in again. There is no in-app company switch. Five wrong passwords from this computer lock sign-in for 15 minutes, so type carefully.
 
 **Tip:** keep two browser windows, one of them private, signed in as two different people. Several acts need two people in a row (§6, §7, §9, §12), and this saves the sign-out between them.
@@ -68,7 +70,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Customers | 7: *Consumidor Final*, three active (*Hotel del Lago* Q50,000 credit, *Distribuidora El Quetzal* cash and an **associate**, *Fundación Educativa Maya* exempt, Q15,000 credit), *Constructora Altiplano* waiting for validation (its RTU mark is off), *Farmacia La Salud* (an associate) waiting for approval, *Comercial San Andrés* blocked |
 | Sales | Five credit sales `VTA-2026-000001..5` (one voided) and eight counter sales, among them `VTA-2026-000013`, an associate's sale at the till to *Distribuidora El Quetzal* with the associate discount (Q0.68 off, total Q12.82); the books show the DTE of each (series `SIM…`: the simulated certifier, §10) |
 | Quotes | `COT-2026-000001` *Abierta*, Q1,375.00, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, Q5,070.00, converted into `VTA-2026-000005` at its quoted prices |
-| Prices | Branch prices: `AB-010` at 0101 (Q38.00), `AB-005` and `AB-003` at 0201 (seeded) and `AB-009` at 0101 set to **Q32.50** by `finanzas@` in the load; **Historial de cambios** has 4 rows. Associate discount 5 % (the default) |
+| Prices | Branch prices: `AB-010` at 0101 (Q38.00), `AB-005` and `AB-003` at 0201 (seeded) and `AB-009` at 0101 set to **Q32.50** by `finanzas@` in the load; **Historial de cambios** has 4 rows, plus the lines of the price batch at 0201 (§16d.3, written from the code). Associate discount 5 % (the default). The practice company has one cash sale by `cajero4@` at 0101, its session open (§16d.7) |
 | Receivables aging | Q6,660.00, all *Corriente*: Hotel del Lago Q5,070.00 and Fundación Maya Q1,590.00 |
 | Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC, card sales Q241.00; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit; it holds the associate's sale). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
@@ -702,7 +704,7 @@ Optional: it is not needed to buy, sell or invoice. As `logistica@`: open a prod
 
 **Say:** "Each branch can have its own list price. The finance manager sets it, with a reason, and every change stays in a history. Associates of the company pay a little less at the till, by themselves. And a seller who sells below or above the list price, or gives a discount, needs a supervisor to authorise it right there, on the seller's screen, with the supervisor's own credentials."
 
-**Where:** **Side menu → Fijación de precios** (V231's five entries: *Modificar precios* and *Integración de precios* greyed *Próximamente*, then **Bitácora de precios**, **Listas de precios** and **Márgenes de venta**, which open one page «Fijación de precios» with three tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) and **Ventas y Facturación → Cambios de precio**. Everyone with products reads the lists and the history; **Márgenes de venta** needs cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); setting a price needs `finanzas@` or `admin@`.
+**Where:** **Side menu → Fijación de precios** (V231's five entries: **Modificar precios** (T-PRICE, §16d), *Integración de precios* greyed *Próximamente*, then **Bitácora de precios**, **Listas de precios** and **Rentabilidad ABC** (§16d), which open one page «Fijación de precios»; this section uses its first three tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**) and **Ventas y Facturación → Cambios de precio**. Everyone with products reads the lists and the history; **Márgenes de venta** needs cost access (`logistica@`, `contador@`, `finanzas@`, `auditor@`, `admin@`); setting a price needs `finanzas@` or `admin@`.
 
 ### 16b.1 Branch prices (finance manager)
 1. As `finanzas@`: **Fijación de precios → Listas de precios**. Pick the **Sucursal** `0101`. The table lists each product for sale with **Precio de lista**, **Origen** (*Sucursal* when the branch has its own price, *Escala* when the tier prices apply; "Con precios por volumen") and **Precio de asociado**. `AB-009` shows Q32.50, *Sucursal*: the price the load set.
@@ -744,6 +746,41 @@ The counter gives an associate the discount by itself; a credit sale in **Nueva 
 **Show a person's view:** as `logistica@` the book has no ledger side: "La comparación con los saldos contables requiere el permiso de consultar reportes."
 
 **Not built:** an asset bought through a supplier invoice, transfers, write-offs and sales of assets (§20).
+
+---
+
+## 16d. The pricing workbench (T-PRICE; written from the code, not rehearsed)
+
+**Say:** "Prices are not typed one by one any more. The finance manager asks for a margin over the cost, the average cost of the branch or the last net purchase, and sees the price it gives. A colour tells at a glance which items sell below the margin the company wants. A whole family can be repriced at once, with one reason and one number for the change, all or nothing. And the same screen answers which families and which items earn the money."
+
+**Where:** **Fijación de precios**, the same page as §16b, now with eight tabs: **Listas de precios**, **Márgenes de venta**, **Historial de cambios**, **Modificar precios** (to set prices: `finanzas@`, `admin@`), **Semáforo de márgenes**, **Márgenes por familia** and **Rentabilidad ABC** (with reports: `contador@`, `finanzas@`, `auditor@`, `admin@`) and **Cédula de fijación**. In the side menu, *Modificar precios* and *Rentabilidad ABC* open their tabs.
+
+### 16d.1 A price from a margin (finance manager)
+1. As `finanzas@`: **Listas de precios**, branch `0101`. Each good shows its **Semáforo** (red, yellow, green) by its public margin over the branch's average cost, and its last net purchase.
+2. **Fijar precio** on a row → **Cómo fijar el precio**: *Calcular con un margen sobre el costo*; **Costo base**: *Costo promedio de la sucursal* or *Última compra neta*; **Margen objetivo (%)** `30` → the dialog shows "Precio con IVA que resulta: Q …". **Motivo del cambio** → **Guardar**. A product never bought has no last purchase: the dialog says so and the price is typed instead. The history keeps the method, the margin and the cost it used.
+3. **Precios por volumen** offers the same margin for the base price.
+
+### 16d.2 The margin lights
+**Semáforo de márgenes**: the company's rule and one per class, family or subfamily (*Regla propia*, *Regla de la empresa* or *Regla predeterminada (20 % / 30 %)*). **Editar regla** → **Inicio del amarillo (%)**, **Inicio del verde (%)** and a reason; **Usar regla superior** clears a node's own rule. Every change stays in **Cambios de las reglas**.
+
+### 16d.3 Change many prices at once
+1. As `finanzas@`: **Modificar precios**. **Lista**: *Precio base (todas las sucursales sin precio propio)* or a branch; **Clase, familia o subfamilia**, or a search; the method (a typed price or a margin over a cost base) → **Ver propuesta**: each item with **Precio actual**, **Precio nuevo**, **Ganancia por unidad** and **Margen**; a line without the cost base says *Sin ese costo base* and is left out.
+2. Mark the lines, type the reason → **Publicar precios (n)** → "Lote MP-2026-00000N publicado: n precios cambiados." Up to 500 items, all or nothing; a line whose associate price falls below the average cost needs **Confirmo publicar los precios bajo el costo**. The batch's lines join **Historial de cambios** under its number.
+3. **After the load:** `scripts/demo-data.py` publishes one batch at Escuintla (0201): 30 % over the last net purchase of the Abarrotes goods that were bought and whose price changes (its number is in the script's summary).
+
+### 16d.4 The reports and the break-even sheet
+- **Márgenes por familia** (`contador@` or `finanzas@`): the range's live sales by family, with **Ventas netas**, **Costo**, **Ganancia** and **Margen**; the goods on a class alone and those on no family have rows of their own. A **Margen objetivo (%)** shows the sales the family would have needed at it; **Revisar artículos** opens *Modificar precios* on that family. **Descargar CSV**, **Imprimir**.
+- **Rentabilidad ABC**: **Agrupar por** *Artículo*, *Clase*, *Familia*, *Línea de negocio* or *Proveedor principal* (the last with supplier access); each group's gain, its **Participación** and **Acumulado**, and its **Clase ABC** (A, B, C, *Pérdida*, *Sin aporte*, *Sin costo*). The banner *Sin notas de crédito* is the truth: credit and debit notes are not allocated until they are built.
+- **Cédula de fijación**: type the period's fixed costs, the variable cost per unit and a price → the units and the sales that cover the fixed costs. Nothing is saved; print it.
+
+### 16d.5 The till when a list price moves
+At the counter (§12.1), if the finance manager changes a list price while a ticket is open, **Emitir factura** is refused once; the counter reads the whole ticket again at today's prices and says "El precio de lista cambió. Revise el nuevo total antes de cobrar. Total anterior: Q …; nuevo total: Q …". The next **Emitir factura** asks «¿Cobrar el nuevo total?» → **Cobrar nuevo total**. A line with a supervisor's co-signature keeps its price.
+
+### 16d.6 An entry's lines grouped by account
+On any journal entry's page (§5), **Agrupar por cuenta** sums the lines of the same account, side, dimensions and partner ("n líneas agrupadas"), on screen and in the print. The stored lines do not change; turn it off to see each one.
+
+### 16d.7 The practice company
+**Empresa de práctica** is a fourth demo company for practising the till and the prices away from the real books: the first company's eight products with their stock and prices, its branches and catalogue, and its own people: `cajero4@` (cashier), `supervisor4@` (co-signs a price off the list) and `precios4@` (sets prices), same password (§1.2). After the load it has one cash sale by `cajero4@` at 0101 in an open session (§1.3). Nothing done there touches Empresa Demo. A practice company in production is created at go-live, not from these seeds.
 
 ---
 
@@ -902,7 +939,7 @@ The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V2
 | Products, stock, book | Inventarios de mercadería → Artículos / Existencias / Libro de Inventarios | products and photos `logistica@` |
 | Item catalogue (classes, families) | Inventarios de mercadería → Clases y familias | create and edit nodes `logistica@`, `admin@`; the accounts of a class `admin@` only |
 | Transfers | Inventarios de mercadería → Traslados de mercadería | request `compras@`; authorise `logistica@` |
-| Prices | Fijación de precios → Bitácora de precios / Listas de precios / Márgenes de venta (one page, three tabs; button *Configuración de precios*) | read: whoever reads products (margins: cost access); set prices and the associate rate `finanzas@`, `admin@` |
+| Prices | Fijación de precios → Modificar precios / Bitácora de precios / Listas de precios / Rentabilidad ABC (one page, eight tabs; button *Configuración de precios*; §16b, §16d) | read: whoever reads products (margins and lights: cost access; family margins and ABC: reports too); set prices, batches, lights and the associate rate `finanzas@`, `admin@` |
 | Fixed assets | Activos Fijos → Maestro de activos fijos / Existencias por ubicación / Libro de activos fijos (button *Carga inicial*) | read `contador@`, `finanzas@`, `logistica@`, `auditor@`; load, edit, void `contador@`, `admin@`; the book's ledger side needs reports |
 | Dimensions, numbering | Finanzas y Contabilidad → Dimensiones… · Configuración → Series de numeración | edit `admin@` |
 | Users and profiles | Configuración → Usuarios y perfiles | `admin@` |
