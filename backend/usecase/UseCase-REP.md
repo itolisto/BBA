@@ -377,6 +377,8 @@ Two questions for ASTRA's accountant. They are written here and are not yet on t
 | UC-REP-005 | Board view of a year ("Junta directiva") | `GET /api/v1/reports/board` | `report.read` | BR-REP-006, BR-REP-007, BR-REP-005, BR-FIN-004, BR-FIN-007, BR-APR-005 |
 | UC-REP-006 | Control centre ("Centro de control") | `GET /api/v1/reports/controls` | `report.read` (each section also by its own code, BR-REP-008) | BR-REP-010, BR-REP-008, BR-PER-005, BR-SAL-010, BR-POS-007, BR-TRE-012, BR-INT-004, BR-APR-005 |
 | UC-REP-007 | Results month by month ("Resultados mensuales") | `GET /api/v1/reports/monthly-results` | `report.read` | BR-REP-011, BR-FIN-001, BR-FIN-004, BR-FIN-007, BR-APR-005 |
+| UC-REP-020 | Margins per family ("Márgenes por familia") | `GET /api/v1/reports/family-margins` | `report.read` and `stock_cost.read` | BR-REP-025, BR-SAL-015, BR-JRN-014, BR-APR-005 |
+| UC-REP-021 | ABC profitability ("Rentabilidad ABC") | `GET /api/v1/reports/abc-profitability` | `report.read` and `stock_cost.read` | BR-REP-026, BR-SAL-015, BR-JRN-014, BR-INV-015, BR-APR-005 |
 
 ### Signed-in user Use Cases
 
@@ -1221,6 +1223,168 @@ The api tests live in `reporting`. They post entries through the ledger's API (m
 
 ---
 
+### UC-REP-020: Margins per family ("Márgenes por familia")
+
+**Goal:** The price manager sees, for a range of dates, how much each family of goods sold, what it cost and the margin it left, and what a target margin would make of it.
+
+**Description:** For a range of dates (both included, at most 366 days, from 2026-01-01 to today in `America/Guatemala`) and optionally one branch, the live sales of goods (`PRODUCTO` lines) summed per family of the catalogue (BR-REP-025): the products sold, the quantity, the net sales (the lines' bases after their share of the header discount, net of IVA), the cost (the stock exits' value, BR-SAL-015), the gain and the weighted margin. A live sale is one `EMITIDA`: a voided sale is reversed on its own date (BR-JRN-014), so it counts nowhere, as in the books. The goods on a class with no family form a row of their class; the goods on no node, a last row. The totals add every row. The sales come from `sales.api.SaleLineFacts` (by product), placed on the catalogue by `reporting` ("Entities", T-PRICE stage 3). A target margin per family is the web's: the net sales that would have covered the same cost at it, `ceil(cost × 10 000 ÷ (10 000 − target))`, and the gain at it; "Revisar artículos" opens "Modificar precios" (UC-INV-041) with the family and the margin. Nothing is published here (UC-INV-042). Read only, CSV and print. T-PRICE stage 3.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Price manager |
+| Trigger | The tab "Márgenes por familia" of "Fijación de precios", or a change of the range or the branch |
+
+**Preconditions:** Permissions `report.read` and `stock_cost.read` (a cost is shown).
+
+**Postconditions (Success):** None (read only); a CSV writes `report.export`.
+
+**Rules:** BR-REP-025, BR-SAL-015, BR-JRN-014, BR-APR-005
+
+**Prototype:** V231 "Márgenes por familia" and its `stageFamilyPlan` (L25459-25467). Deliberate differences: the target margin's figures are computed on the family's cost as a whole, not line by line (the price of each line at its own cost differs from it by the rounding up of each price only); the staging goes to UC-INV-041's preview, which computes each product's price.
+
+**Counts:** none: at most one row per family.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the tab, picks the range and the branch |
+| 2 | Web | Sends `GET /api/v1/reports/family-margins?from=&to=&branchId=` |
+| 3 | System | Checks `report.read` and `stock_cost.read`; validates the parameters; in one read-only transaction reads the range's sales by product (`SaleLineFacts.byProduct`), keeps the goods, places each product on its class and family, sums them |
+| 4 | System | Answers `200` with the rows by class code, then family code, and the totals |
+| 5 | Web | Shows the table; a target margin typed on a row shows the net sales and gain at it; "Revisar artículos" opens `?vista=modificar` with the family and the margin |
+
+#### Error Flows
+
+Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
+
+**E1: No `stock_cost.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_cost.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `from` or `to` missing, not `YYYY-MM-DD`, before 2026-01-01 or after today: `params.param` names it; `from` after `to`, or more than 366 days: `from`; `branchId` not a UUID or not a branch of the company: `branchId`; an unknown parameter: its name |
+
+#### Alternative Flows
+
+**A1: No sales** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No rows; the totals at zero with `marginBp` null |
+
+#### API Endpoint
+
+`GET /api/v1/reports/family-margins`: synchronous, read only, not paginated. Parameters: `from`, `to` (required), `branchId`. `Accept: text/csv`: the same rows as a file.
+
+**Sample Response** `200`
+
+```json
+{ "from": "2026-11-01", "to": "2026-11-30", "branch": null,
+  "items": [ { "family": { "id": "…", "code": "AB/BEB", "name": "Bebidas" }, "klass": { "id": "…", "code": "AB", "name": "Abarrotes" },
+    "products": 12, "quantity": 480000, "netSales": 535700, "cost": 384000, "gain": 151700, "marginBp": 2832 } ],
+  "totals": { "family": null, "klass": null, "products": 12, "quantity": 480000, "netSales": 535700, "cost": 384000, "gain": 151700,
+    "marginBp": 2832 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-020-01 | Per family | Goods in two families of one class, one on the class alone, one on no node, a service; sales of each, one voided, one at another branch | The month; then the first branch | A row per family, one for the class alone and one for no node, the service and the voided sale left out; net, cost, gain and margin; the totals; the branch's rows only | BR-REP-025 | api |
+| TC-REP-020-02 | Faults | none | A user without `stock_cost.read`; no `to`; `from` after `to`; 367 days; `to` tomorrow; a bad branch; another company's branch; `sort` | `403`; `400` with the parameter each time | BR-APR-005 | api |
+| TC-REP-020-03 | The CSV | A sale | `Accept: text/csv` | The rows and the totals; one `report.export` | | api |
+
+### UC-REP-021: ABC profitability ("Rentabilidad ABC")
+
+**Goal:** The price manager sees which items, families, classes, business lines or suppliers bring the company's gain, and which bring none or lose.
+
+**Description:** For a range of dates (as UC-REP-020) and optionally one branch, the live sales (goods and services) grouped by item, class, family, business line (the product's, else its nearest node's, BR-INV-015) or main supplier: the quantity, net sales, cost, gain, margin, the share of the positive gain and the class of BR-REP-026 (A, B, C, "Pérdida", "Sin aporte", "Sin costo"). Credit and debit notes are not allocated before slice 15d (none exist): the answer says so (`withoutNotes`) and the screen labels it "Sin notas de crédito". Grouping by the customer's segment waits for T-AR's segments. Read only, CSV and print. T-PRICE stage 3.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Price manager |
+| Trigger | The tab "Rentabilidad ABC" of "Fijación de precios", or a change of the grouping, the range or the branch |
+
+**Preconditions:** Permissions `report.read` and `stock_cost.read`.
+
+**Postconditions (Success):** None (read only); a CSV writes `report.export`.
+
+**Rules:** BR-REP-026, BR-SAL-015, BR-JRN-014, BR-INV-015, BR-APR-005
+
+**Prototype:** V231 "Rentabilidad ABC": the groupings (L25016), the columns (L25309), the classes (L25354-25356), the notes allocated pro rata (L25326-25358). Deliberate differences: no brand (no product has one), no note allocation until 15d.
+
+**Counts:** none: at most one row per product.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the tab, picks the grouping, the range and the branch |
+| 2 | Web | Sends `GET /api/v1/reports/abc-profitability?groupBy=&from=&to=&branchId=` |
+| 3 | System | Checks `report.read` and `stock_cost.read`; validates the parameters; reads the range's sales by product, places each product on its group, sums them, classifies the groups (BR-REP-026) |
+| 4 | System | Answers `200`: A, B and C by gain (largest first), then "Sin costo", "Sin aporte" and "Pérdida", each by code; the totals |
+
+#### Error Flows
+
+**E1: No `stock_cost.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `stock_cost.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-REP-020 E2, and `groupBy` missing or not one of `ITEM`, `CLASS`, `FAMILY`, `BUSINESS_LINE`, `SUPPLIER`: `groupBy` |
+
+**E3: `groupBy=SUPPLIER` without `supplier.read`** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `supplier.read`: the main supplier's code and name are that code's (UC-INV-002 A3); the web offers the grouping only to a holder of it |
+
+#### Alternative Flows
+
+**A1: A product with no group** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Its sales join a group with no id ("Sin asignar" on screen): no class, family, business line or main supplier |
+
+#### API Endpoint
+
+`GET /api/v1/reports/abc-profitability`: synchronous, read only, not paginated. Parameters: `groupBy`, `from`, `to` (required), `branchId`. `Accept: text/csv`: the same rows as a file, headed "SIN NOTAS DE CRÉDITO" before 15d.
+
+**Sample Response** `200`
+
+```json
+{ "from": "2026-11-01", "to": "2026-11-30", "branch": null, "groupBy": "FAMILY", "withoutNotes": true,
+  "items": [ { "group": { "id": "…", "code": "AB/BEB", "name": "Bebidas" }, "quantity": 480000, "netSales": 535700, "cost": 384000,
+    "gain": 151700, "marginBp": 2832, "shareBp": 6100, "cumulativeBp": 6100, "abc": "A" } ],
+  "totals": { "group": { "id": null, "code": null, "name": null }, "quantity": 480000, "netSales": 535700, "cost": 384000,
+    "gain": 151700, "marginBp": 2832, "shareBp": 10000, "cumulativeBp": 10000, "abc": "" } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-021-01 | The classes | Items whose gains are 70 %, 20 %, 6 % and 4 % of the positive gain, one at no gain, one at a loss, one sold at no cost | `groupBy=ITEM` for the range | A, A, B, C in that order (the class goes by the gain before the group) with their shares and cumulative shares; then "Sin costo", "Sin aporte", "Pérdida"; `withoutNotes` true; the totals | BR-REP-026 | api |
+| TC-REP-021-02 | The groupings | Goods in families of a class with a business line on the class, a supplier on one, a service | `CLASS`, `FAMILY`, `BUSINESS_LINE`, `SUPPLIER` | The sums per group, the business line inherited, the products with none in one group without id | BR-INV-015 | api |
+| TC-REP-021-03 | Faults and the CSV | none | `groupBy=MARCA`; no `groupBy`; a user without `stock_cost.read`; `Accept: text/csv` | `400`; `400`; `403`; the file headed "SIN NOTAS DE CRÉDITO", one `report.export` | | api |
+| TC-REP-021-04 | The workbench's reports on screen | A cash sale of the first demo company's snack this month (voided at the end); its administrator | "Márgenes por familia", then "Rentabilidad ABC" by family, then the break-even sheet | The snack's family with its net sales; the ABC table with its totals and "Sin notas de crédito"; the sheet opens | BR-REP-025, BR-REP-026 | e2e |
+
 ## Implementation Status
 
 | UC | Status |
@@ -1232,19 +1396,21 @@ The api tests live in `reporting`. They post entries through the ledger's API (m
 | UC-REP-005 | Implemented (backend and web). Web 2026-12-08 (ADR-0024, V231 stage 4): the board opens full screen in the boards' frame (`web/src/app/boards/board-layout.ts`: the company, the tabs "Inicio ejecutivo" and "Junta directiva", "Menú principal" back to the splash), at `/tableros/junta-directiva`; `/reportes/junta-directiva` redirects. Stage 5b (the user's answer, 2026-12-08): the frame shows the board's title "Junta directiva {año}", the page's only `h1`, and "Imprimir / PDF", which runs the board's own print (A2, the legal name and NIT on paper); the page's own "Imprimir" is gone (one print path), the tag "Preliminar" stays under the frame; e2e "ADR-0024 The boards full screen" clicks it with the print dialog stubbed. Fix round of slice 11b (2026-12-01): the regions chart's empty text writes the range in lowercase mid-sentence ("Sin ingresos en enero a …", parity C4); the monthly card's tag "Preliminar", asserted on screen and in print by TC-REP-005-07 (C5). Slice 11b (designed 2026-12-01): the charts "Ventas y resultado por mes" (UC-REP-007), "Comparación de años" and "Ingresos por región" (step 5; TC-REP-005-07). Built 2026-12-01 (stage 3): "Ingresos por región" beside the regions table from lg (the table the wider, 3 : 2), below it under lg and on paper, a card captioned with the regions' months, `bba-bar-chart` `ranked` in `chart-series-1` over `regions.rows` by `income`, the share at each bar's end ("—" with no share), its empty state "Sin ingresos en {meses}." when the total income is 0; "Ver tabla" with Región, Ingresos, % participación in the chart's order; e2e TC-REP-005-07 now asserts its bands, its table view against the regions table and its print. The month cut by `asOf` reads "dic*" under its column, the caption saying "*dic: hasta el 1" (the full "dic (al 1)" stays in the tooltip, the names and the table; stage 2 had dropped "nov" for it at 768 px and on paper). Built 2026-12-01 (stage 2): "Ventas y resultado por mes" (`bba-monthly-card`, UC-REP-007 at December 31 of a past year or with no `asOf` for the current one, `boardMonthlyAsOf`) after the section "Comparación de años", outside the board's region; "Comparación de años" drawn beside the year cards from lg, a card headed "Ventas netas y resultado por año" with the caption "Cifras al {fecha}", no total row, not drawn when no year is open; both print with the board, each kept whole on a sheet; e2e TC-REP-005-07 in `web/e2e/reporting.board.spec.ts` for these two (the regions' part comes with `bba-bar-chart`). Web 2026-11-30 (slice 11a-2 web stage): `/reportes/junta-directiva` ("Junta directiva" in "Reportes", `report.read`), the year in `?anio=` (written into the URL when the page opens without it; a year the API would refuse falls back to the current one), "Cifras al {fecha}", the year cards oldest first, the regions table "Ingresos por región (ventas netas y otros ingresos), {meses}" with "Sin asignar" last and "GRAN TOTAL" ("100.0 %" only with income), "Indicadores al {fecha}" with each level as a status tag; "Imprimir" through the reports' print layout (company, "Junta directiva {año}", the cut, "PRELIMINAR"), no CSV (`bba-report-header` gained `withCsv`); e2e TC-REP-005-01 in `web/e2e/reporting.board.spec.ts`. As built beyond the text: the cards under a heading "Comparación de años", with "Ningún año abierto hasta {año}." when none is (A1); `kpis` as two cards, "Resultados del {from} al {to}" and "Liquidez al {fecha}", the levels first; the tag "Inactiva" on an inactive region; "Cifras al {fecha}" as the print heading's range. Departure from the test case: the income is one manual entry the spec posts on branches of regions 01 and 02 and voids in `finally`, not sales, so the spec leaves the demo company's figures as it found them. Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.BoardService`, `GET /api/v1/reports/board`; a past year's card from UC-FIN-004's cut over its stored balances, the current year's and `kpis` from UC-REP-003's figures, the regions from `ResultsByDimensionService` itself; api tests TC-REP-005-02..06 in `rep.BoardApiTest`; the year read recorded, not asserted, "Entities"). Designed 2026-11-30 (slice 11a-2) |
 | UC-REP-006 | Implemented (backend and web). Slice 13a: the periods' states `FUTURE`, closed with pending and forced, backend (stage 2) and web (stage 3) implemented. Fix round of slice 11a-2 (2026-11-30, security review L1, L2): `balanceCheck.lastCompleted` beside a failed run and "Última verificación completa" on screen (the user's decision; TC-REP-006-03 extended); the periods' holds gated on `period.read` with `report.read` (`rep.Part.PERIODS`, as the endpoint already required). Web 2026-11-30 (slice 11a-2 web stage): `/reportes/centro-de-control` ("Centro de control" in "Reportes", `report.read`): "Períodos {año}" (each month's state, "Cerrado el {fecha}", "{n} documentos impiden el cierre" linking to `/contabilidad/periodos?anio=`; "—" for an open month with nothing holding it; a year not opened says so), "Verificación semanal de saldos" (its status as a tag, "Última ejecución", "{n} saldos revisados", a warning banner when `stale`, "Aún no se ha ejecutado" when `null`), "Documentos en espera" (each count, "Ninguno" at 0, the oldest date, and the lists of UC-REP-004's lines); each section shown only when the answer has it; "Imprimir" through the reports' print layout (the overview applies the common print to this page; step 5 names no button), no CSV; e2e TC-REP-006-01 in `web/e2e/reporting.controls.spec.ts`. As built beyond the text: "Al {fecha}" as the subtitle and the print range; "Ver períodos" in the periods' head; "La verificación corre cada domingo; todavía no hay una ejecución para la empresa." when the check never ran; the subjects read "Proveedores en aprobación", "Clientes en aprobación", "Órdenes de compra en aprobación", "Pagos por aprobar" and "Traslados por autorizar"; the DTE row counts rows, with "En {n} lotes importados desde el {fecha}" under it; "Documentos en espera" is left out when the answer has none of its sections. Departures: the DTE line links the import list from the window's first day (`?desde=`) and before it (`?hasta=`), not each batch, since `dteBatches` carries counts and no batch ids; each approval subject opens its approval list: suppliers and customers their approvals screen ("Por revisar" first), purchase orders both pending statuses (`?estado=PENDIENTE_REVISION,PENDIENTE_AUTORIZACION`), payments `PENDIENTE_APROBACION`, transfers `PENDIENTE`. The e2e spec patches the real answer with `page.route` for two states the e2e stack cannot reach: a run of the weekly check (it runs only on its Sunday schedule) and a sale pending certification (the simulated certifier certifies every sale at once). Backend implemented (2026-11-30, slice 11a-2 stage 2: `reporting.rep.ControlsService`, `GET /api/v1/reports/controls`; the periods' holds from `ledger.api.PeriodHolds`, the period close's own holders; the last run of `balance_check_run` read directly; the open rounds from `approval.api.Approvals.open`, not cut by segregation; api tests TC-REP-006-02..06 in `rep.ControlsApiTest`, the check's states as stored runs (its ledger half, TC-REP-006-03, is `BalanceDatabaseTest`, stage 1), stale just under and just over eight days; the plan in "Entities"). Designed 2026-11-30 (slice 11a-2); `balance_check_run` built with stage 1 |
 | UC-REP-007 | Implemented (backend and web). Fix round of slice 11b (2026-12-01): step 5's tag "Preliminar" from `preliminary` (parity C5, the coordinator's decision; TC-REP-003-12, TC-REP-005-07); TC-REP-007-05 reads February at its last day, so both months come from their stored balances (parity C1); the service's own guard on a date after today answers `400 QUERY_PARAM_INVALID` like `RepQuery.asOf` (security I3). Web 2026-12-01 (slice 11b stage 2): step 5 is the card of UC-REP-003 and UC-REP-005, `bba-monthly-card` (`web/projects/areas/reporting/src/dashboards/monthly-card.ts`) through `DashboardsApi.monthly`, tested through their pages (TC-REP-003-12, TC-REP-005-07); A1's empty text through the chart's `emptyTitle`; the month cut by `asOf` is "dic*" on the axis with "*dic: hasta el 1" in the caption (stage 3, `axisLabels` of `bba-column-chart`). Backend 2026-12-01 (slice 11b: `reporting.rep.MonthlyResultsService`, `GET /api/v1/reports/monthly-results`; api tests TC-REP-007-01..09 in `rep.MonthlyResultsApiTest`; at volume 31.1 ms at a mid-December date and 33.6 ms at December 31, medians, "Entities", "Slice 11b"; "As built" under the use case). Designed 2026-12-01 (slice 11b, the user's approval of 2026-12-01; the parameter `asOf` the coordinator's call): the income statement's own computation month by month (BR-REP-011); its charts are UC-REP-003's and UC-REP-005's |
+| UC-REP-020 | Implemented: backend 2026-12-08 (T-PRICE stage 3: `sales.api.SaleLineFacts`, `JdbcSaleLineFacts`, `reporting.rep.ProductProfitService`, `ProductProfitApiTest`); web 2026-12-08 (the tab "Márgenes por familia" of "Fijación de precios", `?vista=familias`, `family-margins.ts`; the target margin and "Revisar artículos" to UC-INV-041) |
+| UC-REP-021 | Implemented: backend 2026-12-08 (T-PRICE stage 3, with UC-REP-020); web 2026-12-08 (the tab "Rentabilidad ABC", `?vista=abc`, `abc-profitability.ts`, labelled "Sin notas de crédito"); the grouping by the customer's segment waits for T-AR |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..007 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-020, UC-REP-021 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..007, UC-REP-020, UC-REP-021 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003) |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..007 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..007, UC-REP-020, UC-REP-021 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006) |
 | `PER_DOCUMENTS_PENDING` | 409 | UC-REP-006 (TC-REP-006-02: a period whose `holds` is above 0, raised by UC-PER-003) |
 
@@ -1254,7 +1420,7 @@ No new code: the books' codes serve both; the codes the changes to UC-PAY-003 an
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-REP-020, UC-REP-021 (with `stock_cost.read`, T-PRICE stage 3); UC-REP-001, UC-REP-002, and their CSV downloads; UC-REP-005, UC-REP-006, UC-REP-007 (since slice 11b, the card "Ventas y resultado por mes" of "Inicio ejecutivo" and of the board); the tiles `results` and `liquidity` of UC-REP-003, and in it `cashAndBanks` (with `bank.read`) and `inventory` before today (with `stock.read` and `stock_cost.read`) | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |
 
 The internal number's link to the invoice (UC-REP-001) is shown only for `supplier_invoice.read`, which every seeded profile holding `report.read` holds (`PERMISSIONS.md`, "Seeded profiles"). `report.read` itself shows suppliers' NITs, legal names and invoice numbers (the purchases book) and dimension values' codes and names (the result by dimension) to whoever holds it, even without `supplier_invoice.read`, `supplier.read` or `dimension.read` (the user, 2026-11-30, L3 of the security review of slice 11a-1; `PERMISSIONS.md`). No new permission. Audit actions written: `report.export` (`UseCase-FIN.md`, "Common to every report").

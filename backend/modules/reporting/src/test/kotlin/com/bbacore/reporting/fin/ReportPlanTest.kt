@@ -317,6 +317,8 @@ class ReportPlanTest : AbstractApiTest() {
 
     @Autowired private lateinit var controlCentre: ControlsService
 
+    @Autowired private lateinit var productProfit: com.bbacore.reporting.rep.ProductProfitService
+
     /** [block]'s time in ms, warm: run once first, then [RUNS] times in its own transaction bound to [tenant]; min, median, max. */
     private fun timed(
         tenant: UUID,
@@ -444,6 +446,20 @@ class ReportPlanTest : AbstractApiTest() {
             )
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
         requests.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+        // T-PRICE stage 3 (UC-REP-020, UC-REP-021): the year's sales by product (`sales`' SaleLineFacts) and their products' groups,
+        // the whole request timed; recorded, no budget set yet (UseCase-REP.md, "Volume plan", T-PRICE).
+        val branch = TestTenants.query(busy, "SELECT id FROM branch ORDER BY code LIMIT 1").single()["id"] as UUID
+        val year = LocalDate.parse("2026-01-01")
+        val profits =
+            listOf(
+                "UC-REP-020 the year" to timed(busy) { productProfit.families(year, today, null) },
+                "UC-REP-020 the month" to timed(busy) { productProfit.families(LocalDate.parse("2026-11-01"), today, null) },
+                "UC-REP-021 the year by item" to timed(busy) { productProfit.abc(year, today, null, "ITEM") },
+                "UC-REP-021 the year by family" to timed(busy) { productProfit.abc(year, today, null, "FAMILY") },
+                "UC-REP-021 the year at one branch" to timed(busy) { productProfit.abc(year, today, branch, "ITEM") },
+            )
+        report.append("-- T-PRICE stage 3, whole requests (${DashVolume.SALES + DashVolume.OLDER_SALES} sale lines in 2026)\n")
+        profits.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
         File("build").mkdirs()
         File("build/dash-plans.txt").writeText(report.toString())
 

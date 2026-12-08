@@ -38,13 +38,16 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { BranchPriceDialog, type BranchPriceDialogData } from './branch-price-dialog';
 import { MarginLights } from './margin-lights';
+import { AbcProfitability } from './abc-profitability';
+import { BreakEvenSheet } from './break-even-sheet';
+import { FamilyMargins } from './family-margins';
 import { PriceBatch } from './price-batch';
 import { PriceHistory } from './price-history';
 import { PriceSettingsDialog } from './price-settings-dialog';
 import { PriceTiersDialog, type PriceTiersDialogData } from './price-tiers-dialog';
 import { formatPercent, isId, lightTone, mayPrice } from './pricing-rules';
 
-type View = 'listas' | 'margenes' | 'historial' | 'semaforo' | 'modificar';
+type View = 'listas' | 'margenes' | 'historial' | 'semaforo' | 'modificar' | 'familias' | 'abc' | 'cedula';
 type Branches =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
@@ -89,6 +92,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     PriceHistory,
     MarginLights,
     PriceBatch,
+    FamilyMargins,
+    AbcProfitability,
+    BreakEvenSheet,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -117,7 +123,13 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
       @if (view() === 'semaforo') {
         <bba-margin-lights />
       } @else if (view() === 'modificar') {
-        <bba-price-batch [branches]="branchList()" />
+        <bba-price-batch [branches]="branchList()" [nodo]="nodo()" [margen]="margen()" [lista]="lista()" />
+      } @else if (view() === 'familias') {
+        <bba-family-margins [branches]="branchList()" />
+      } @else if (view() === 'abc') {
+        <bba-abc-profitability [branches]="branchList()" />
+      } @else if (view() === 'cedula') {
+        <bba-break-even-sheet [vatRateBp]="vatRateBp()" />
       } @else if (view() === 'historial') {
         <bba-price-history
           [branches]="branchList()"
@@ -371,6 +383,10 @@ export class PricingPage implements OnInit {
   readonly hpagina = input<string | undefined>();
   /** "Historial de cambios" of one batch (`MP-…`, UC-INV-026), where a published batch opens. */
   readonly lote = input<string | undefined>();
+  /** "Modificar precios" opened from "Márgenes por familia" (UC-REP-020): the family, the margin in basis points and the list. */
+  readonly nodo = input<string | undefined>();
+  readonly margen = input<string | undefined>();
+  readonly lista = input<string | undefined>();
 
   private readonly api = inject(InvApi);
   private readonly dim = inject(DimApi);
@@ -383,6 +399,7 @@ export class PricingPage implements OnInit {
 
   protected readonly canSet = this.session.can('sale_price.update');
   private readonly costs = this.session.can('stock_cost.read');
+  private readonly reports = this.session.can('report.read');
   /** A good's prices only with `stock_cost.read` as well (BR-INV-026, user decision 2026-12-07); a service's with the first alone. */
   protected mayPrice(item: { product: { kind: string } }): boolean {
     return mayPrice(item.product.kind, this.canSet, this.costs);
@@ -400,6 +417,9 @@ export class PricingPage implements OnInit {
     if (view === 'semaforo' && this.costs) return 'semaforo';
     // "Modificar precios" (T-PRICE stage 2): batches need both codes, UC-INV-041 and UC-INV-042.
     if (view === 'modificar' && this.costs && this.canSet) return 'modificar';
+    // T-PRICE stage 3: the workbench's reports need a cost (UC-REP-020, UC-REP-021) and the break-even sheet one too (N-3d).
+    if ((view === 'familias' || view === 'abc') && this.costs && this.reports) return view;
+    if (view === 'cedula' && this.costs) return 'cedula';
     return view === 'margenes' && this.costs ? 'margenes' : 'listas';
   });
   protected readonly tabs = computed<TabLink[]>(() => {
@@ -432,6 +452,35 @@ export class PricingPage implements OnInit {
               route: ROUTE,
               queryParams: { vista: 'modificar' },
               active: view === 'modificar'
+            }
+          ]
+        : []),
+      ...(this.costs && this.reports
+        ? [
+            {
+              id: 'families',
+              label: this.t('inventory.pricing.tabs.families'),
+              route: ROUTE,
+              queryParams: { vista: 'familias' },
+              active: view === 'familias'
+            },
+            {
+              id: 'abc',
+              label: this.t('inventory.pricing.tabs.abc'),
+              route: ROUTE,
+              queryParams: { vista: 'abc' },
+              active: view === 'abc'
+            }
+          ]
+        : []),
+      ...(this.costs
+        ? [
+            {
+              id: 'breakEven',
+              label: this.t('inventory.pricing.tabs.breakEven'),
+              route: ROUTE,
+              queryParams: { vista: 'cedula' },
+              active: view === 'cedula'
             }
           ]
         : []),
@@ -479,6 +528,10 @@ export class PricingPage implements OnInit {
     const load = this.load();
     return load.state === 'ready' ? load.answer.associateDiscountBp : null;
   });
+  protected readonly vatRateBp = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? (load.answer.vatRateBp ?? null) : null;
+  });
   protected readonly vatMissing = computed(() => {
     const load = this.load();
     return load.state === 'ready' && (load.answer.vatRateBp === null || load.answer.vatRateBp === undefined);
@@ -490,7 +543,7 @@ export class PricingPage implements OnInit {
       this.q();
       this.sort();
       this.page();
-      const list = this.view() === 'listas' || this.view() === 'margenes';
+      const list = this.view() === 'listas' || this.view() === 'margenes' || this.view() === 'cedula';
       untracked(() => {
         if (id && this.branch.value !== id) this.branch.setValue(id, { emitEvent: false });
         if (id && list) void this.reload();

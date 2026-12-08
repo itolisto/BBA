@@ -463,7 +463,10 @@
         "margins": "Márgenes de venta",
         "history": "Historial de cambios",
         "batch": "Modificar precios",
-        "lights": "Semáforo de márgenes"
+        "lights": "Semáforo de márgenes",
+        "families": "Márgenes por familia",
+        "abc": "Rentabilidad ABC",
+        "breakEven": "Cédula de fijación"
       },
       "list": {
         "listPrice": "Precio de lista",
@@ -649,6 +652,66 @@
         "publish": "Publicar precios ({{count}})",
         "published": "Lote {{number}} publicado: {{count}} precios cambiados.",
         "lineRefused": "No se publicó nada: {{code}} fue rechazado ({{reason}}). Pulse «Ver propuesta» de nuevo."
+      },
+      "report": {
+        "from": "Desde",
+        "to": "Hasta",
+        "allBranches": "Todas las sucursales",
+        "run": "Consultar",
+        "csv": "Descargar CSV",
+        "print": "Imprimir",
+        "loading": "Calculando…",
+        "rangeInvalid": "Elija un rango válido: la fecha inicial no puede ser posterior a la final.",
+        "emptyTitle": "Sin ventas en el rango",
+        "emptyBody": "Aquí aparecen las ventas vigentes del rango con su costo y su margen.",
+        "family": "Familia",
+        "quantity": "Cantidad",
+        "netSales": "Ventas netas",
+        "cost": "Costo",
+        "gain": "Ganancia",
+        "margin": "Margen",
+        "target": "Margen objetivo (%)",
+        "targetNet": "Ventas al objetivo",
+        "targetGain": "Ganancia al objetivo",
+        "review": "Revisar artículos",
+        "totals": "Totales",
+        "classAlone": "{{klass}} (sin familia)",
+        "noNode": "Sin clasificar"
+      },
+      "abc": {
+        "groupBy": "Agrupar por",
+        "group": {
+          "ITEM": "Artículo",
+          "CLASS": "Clase",
+          "FAMILY": "Familia",
+          "BUSINESS_LINE": "Línea de negocio",
+          "SUPPLIER": "Proveedor principal"
+        },
+        "share": "Participación",
+        "cumulative": "Acumulado",
+        "class": "Clase ABC",
+        "unassigned": "Sin asignar",
+        "withoutNotes": "Sin notas de crédito: las notas de crédito y débito aún no se reparten entre las ventas.",
+        "classes": {
+          "A": "A",
+          "B": "B",
+          "C": "C",
+          "PERDIDA": "Pérdida",
+          "SIN_APORTE": "Sin aporte",
+          "SIN_COSTO": "Sin costo"
+        }
+      },
+      "breakEven": {
+        "note": "Calcule cuántas unidades cubren los gastos fijos del período a un precio. No se guarda: imprímala si la necesita.",
+        "fixed": "Gastos fijos del período",
+        "variable": "Costo variable por unidad",
+        "price": "Precio de venta (con IVA)",
+        "netPrice": "Precio sin IVA",
+        "contribution": "Contribución por unidad",
+        "units": "Unidades para cubrir los gastos fijos",
+        "sales": "Ventas necesarias (con IVA)",
+        "noContribution": "El precio sin IVA no supera el costo variable: ninguna cantidad cubre los gastos fijos.",
+        "fill": "Escriba los gastos fijos, el costo variable y el precio."
       }
     },
     "presentation": {

@@ -1,14 +1,18 @@
 import {
+  abcTone,
   belowCostRows,
+  breakEven,
   formatPercent,
   isoDay,
   lightTone,
   marginPrice,
   mayPrice,
+  netOfVat,
   parsePercent,
   percentText,
   scopeOf,
-  sortedTiers
+  sortedTiers,
+  targetNet
 } from './pricing-rules';
 
 describe('marginPrice', () => {
@@ -131,6 +135,43 @@ describe('the history filters', () => {
     ).toEqual([
       { fromQuantity: 0, unitPrice: 1050 },
       { fromQuantity: 12000, unitPrice: 900 }
+    ]);
+  });
+});
+
+describe('the break-even sheet and the workbench reports (T-PRICE stage 3)', () => {
+  it('nets IVA out of a price as the API does, half up', () => {
+    expect(netOfVat(1120, 1200)).toBe(1000);
+    expect(netOfVat(1000, 1200)).toBe(893);
+  });
+
+  it('gives the units that cover the fixed costs, rounded up, and their sales', () => {
+    // 11.20 with IVA is 10.00 net; less 6.00 variable leaves 4.00; 1 000.00 of fixed costs need 250 units.
+    expect(breakEven(100000, 600, 1120, 1200)).toEqual({ netPrice: 1000, contribution: 400, units: 250, sales: 280000 });
+    expect(breakEven(100001, 600, 1120, 1200)?.units).toBe(251);
+  });
+
+  it('has no units when the price does not cover the variable cost, and nothing for a missing input', () => {
+    expect(breakEven(100000, 1000, 1120, 1200)).toEqual({ netPrice: 1000, contribution: 0, units: null, sales: null });
+    expect(breakEven(null, 600, 1120, 1200)).toBeNull();
+    expect(breakEven(100000, 600, 0, 1200)).toBeNull();
+  });
+
+  it('gives the net sales a target margin needs on a cost, rounded up (BR-REP-025)', () => {
+    expect(targetNet(7000, 3000)).toBe(10000);
+    expect(targetNet(7001, 3000)).toBe(10002);
+    expect(targetNet(7000, null)).toBeNull();
+    expect(targetNet(7000, 10000)).toBeNull();
+  });
+
+  it('tones the ABC classes', () => {
+    expect(['A', 'B', 'C', 'SIN_COSTO', 'SIN_APORTE', 'PERDIDA'].map(abcTone)).toEqual([
+      'success',
+      'info',
+      'neutral',
+      'warning',
+      'neutral',
+      'danger'
     ]);
   });
 });

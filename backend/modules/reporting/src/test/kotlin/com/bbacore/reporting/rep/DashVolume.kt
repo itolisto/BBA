@@ -14,7 +14,8 @@ import java.util.UUID
  * - sales: [SALES] cash sales over the [SALE_DAYS] days before [today] (50 000 a month), [REJECTED] of them rejected by the certifier
  *   within the last 30 days and as many 45 days ago, [FEL_PENDING] pending certification, [VOID_PENDING] with their cancellation
  *   pending; and [OLDER_SALES] certified ones over the [OLDER_DAYS] days before those (the year's history, 2026-01-01 being the
- *   first date a sale takes); each on its own entry of [RepVolume]'s load;
+ *   first date a sale takes); each on its own entry of [RepVolume]'s load; since T-PRICE stage 3 each sale has its one line (a good
+ *   of the [PRODUCTS], cycled; every [NO_COST_EVERY]th at no cost), for the margins per family and the ABC (UC-REP-020, UC-REP-021);
  * - approvals: [ROUNDS] open rounds, a fifth of each subject, a two-step subject's every other round validated;
  * - cash: [SESSIONS] closed sessions and [IN_REVIEW] in review;
  * - received DTEs: [DTE_BATCHES] batches imported in the last 20 days, [DTE_ROWS] rows `PENDIENTE` each (5 000 candidates), their
@@ -40,6 +41,7 @@ internal object DashVolume {
     const val DTE_BATCHES = 20
     const val DTE_ROWS = 250
     const val DTE_SUPPLIERS = 50
+    const val NO_COST_EVERY = 50
 
     fun load(
         tenant: UUID,
@@ -60,6 +62,7 @@ internal object DashVolume {
                 "approval_step",
                 "customer",
                 "sale",
+                "sale_line",
                 "cash_session",
                 "supplier",
                 "dte_import_batch",
@@ -137,6 +140,16 @@ internal object DashVolume {
                         WHEN n % 991 = 0 AND n <= 991 * $FEL_PENDING THEN 'PENDIENTE'
                         WHEN n % 983 = 0 AND n <= 983 * $VOID_PENDING THEN 'ANULACION_PENDIENTE'
                         ELSE 'CERTIFICADO' END AS f) AS fel
+                    """.trimIndent(),
+                )
+                // T-PRICE stage 3: sale n's one line, product n cycled over the products, at its header's amounts.
+                s.execute(
+                    """
+                    INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, product_kind, quantity, list_price, unit_price, discount,
+                      base, vat, cost)
+                    SELECT '$t', md5('$t' || 's' || n)::uuid, 1, md5('$t' || 'p' || (n % $PRODUCTS + 1))::uuid, 'PRODUCTO', 1000, 11200,
+                           11200, 0, 10000, 1200, CASE WHEN n % $NO_COST_EVERY = 0 THEN 0 ELSE 7000 END
+                    FROM generate_series(1, $SALES + $OLDER_SALES) AS n
                     """.trimIndent(),
                 )
                 // ROUNDS open rounds, a fifth of each subject; a two-step subject's every other round validated.

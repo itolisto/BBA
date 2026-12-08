@@ -14,8 +14,9 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     const journal = page.locator('tr[data-type="DI"]');
     await expect(journal).toContainText('Partida de diario');
     await expect(journal).toContainText(entry.number);
-    // A type no document has used yet reads "—".
-    await expect(page.locator('tr[data-type="VTA"]')).toContainText('—');
+    // A type no document has used yet reads "—": the sales' credit notes (NCV), not built until slice 15d. Not VTA: since
+    // T-PRICE stage 3 the workbench's e2e (inventory.pricing.spec.ts, run before this one) issues a sale in this company.
+    await expect(page.locator('tr[data-type="NCV"]')).toContainText('—');
     // Every type of the catalogue (BR-NUM-001), the treasury's IN, EG and TB since increment 6a, purchasing's CO since 6c,
     // the customers' CLI since 7a, the sales' entry type VE since 7b-1, the journal's AP and RV since slice 12e, the quotes' COT
     // since slice 15a, the depreciation's entry type DEP since slice 19a stage 4, the opening loads of stock INI since slice 12f, the price batches MP since T-PRICE stage 2.

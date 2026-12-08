@@ -3,6 +3,8 @@ import { headers } from './support/api';
 import { branchId, createProduct, freshCode } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
+import { SALE_PRODUCT, finalConsumerId, issueSale, voidSales } from './support/sales';
+import { personPage } from './support/suppliers';
 
 // "Fijación de precios" (slice 12d, UC-INV-023..028) in the second company, as its administrator (ADMIN holds `sale_price.update`
 // and `stock_cost.read`). Products are never deleted (BR-INV-010) and the price history is append-only (BR-INV-025): each spec
@@ -193,6 +195,39 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
       );
     } finally {
       await setRate(page, original);
+    }
+  });
+});
+
+test.describe('UC-REP-020, UC-REP-021 The workbench reports', () => {
+  test('TC-REP-021-04 the workbench reports on screen', async ({ page, browser }) => {
+    // A sale of the first company's snack (AB/SNK) this month, voided in `finally`; the reports read live sales, so it shows
+    // until then. The administrator holds `report.read` and `stock_cost.read`.
+    await signIn(page, USERS.sales);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      const sale = await issueSale(page, {
+        customerId: await finalConsumerId(page),
+        condition: 'CONTADO',
+        lines: [{ code: SALE_PRODUCT, units: 1 }]
+      });
+      id = sale.id;
+      const admin = await personPage(browser, USERS.admin);
+      await admin.goto('/inventario/precios?vista=familias');
+      const family = admin.getByTestId('family-margins').locator('tbody tr[data-family$="SNK"]');
+      await expect(family).toHaveCount(1);
+      await expect(family.getByTestId('family-net')).not.toHaveText('—');
+      await expect(admin.getByTestId('csv')).toBeVisible();
+      await admin.goto('/inventario/precios?vista=abc');
+      // By family (the default): "Sin notas de crédito" until slice 15d allocates notes (BR-REP-026).
+      await expect(admin.getByTestId('abc-no-notes')).toBeVisible();
+      await expect(admin.getByTestId('abc-table').locator('tbody tr').first()).toBeVisible();
+      await expect(admin.getByTestId('abc-total-net')).not.toHaveText('—');
+      await admin.goto('/inventario/precios?vista=cedula');
+      await expect(admin).toHaveURL(/vista=cedula/);
+    } finally {
+      await voidSales(finance, [id]);
     }
   });
 });

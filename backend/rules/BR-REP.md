@@ -109,3 +109,23 @@
 | Enforced by | UC-REP-007 (main flow; TC-REP-007-01, TC-REP-007-02, TC-REP-007-03), designed 2026-12-01 (slice 11b), backend built 2026-12-01 (`reporting.rep.MonthlyResultsService`; `rep.MonthlyResultsApiTest`); web 2026-12-01 (slice 11b stage 2: `bba-monthly-card` on "Inicio" and "Junta directiva", its table's "Total" equal to the tiles "Ventas netas" and "Resultado"; TC-REP-003-12, TC-REP-005-07) |
 | Related / Conflicts | Refines BR-FIN-004 (the same sections, month by month) and BR-REP-006 (its "Ventas netas" and "Resultado" from January 1 to `asOf` are the months' sums). BR-FIN-001, BR-FIN-007. BR-REP-005 (the same agreement with the income statement, by dimension). No conflict found (registry searched 2026-12-01 for month, monthly, mensual, income statement, result, net sales) |
 | Last reviewed | 2026-12-01 (fix round of slice 11b, parity C3: Enforced by, the web); 2026-12-01 (slice 11b backend built: Enforced by); 2026-12-01 |
+
+### BR-REP-025: Margins per family
+| Field | Value |
+|---|---|
+| Statement | The margins per family over a range of dates count the live sale lines of goods dated in it (a sale `EMITIDA`; a voided sale is reversed on its own date, BR-JRN-014, and counts nowhere), of one branch when asked, summed by the family of each product's catalogue node (the goods on a class alone by their class, those on no node apart): the net sales are the sum of the lines' bases after their share of the header discount (BR-SAL-005, BR-SAL-006), the cost the sum of their stock exits' value (BR-SAL-015), the gain the net sales less the cost and the weighted margin the gain ÷ the net sales in basis points, half away from zero. A target margin on a family gives the net sales that would have covered the same cost at it, ceil(cost × 10 000 ÷ (10 000 − target)), and the gain at it; it publishes nothing (UC-INV-042 does). |
+| Source | User, 2026-12-08 (V231 parity, round 4, N-3e: the six tools of the workbench now; the T-PRICE list approved). V231 "Márgenes por familia" and `stageFamilyPlan` (L25459-25467). Claude's choices, stated in the use case: the voided sale left out as the books leave it (the list's "a void in its own month" is the books' reading too, since a sale's void is reversed on the sale's date), and the target computed on the family's cost as a whole, not line by line. |
+| Status | Draft |
+| Enforced by | UC-REP-020 (main flow; TC-REP-020-01), T-PRICE stage 3, built 2026-12-08 (`reporting.rep.ProductProfitService`, `sales.api.SaleLineFacts`) |
+| Related / Conflicts | BR-INV-040 (the margin's formula, the same on a cost), BR-REP-026 (the same sales), BR-SAL-015, BR-JRN-014. No conflict found (registry searched for margin, family and profitability, 2026-12-08). |
+| Last reviewed | 2026-12-08 |
+
+### BR-REP-026: ABC profitability
+| Field | Value |
+|---|---|
+| Statement | The ABC profitability over a range of dates counts the live sale lines (goods and services) as BR-REP-025 does, grouped by item, class, family, business line (the product's own, else its nearest node's, BR-INV-015) or main supplier; a product with no such group joins a group of its own. Each group's gain is its net sales less its cost. A group with a goods line sold at no cost (its stock exit took no value, even when the product's other lines had one) is "Sin costo"; of the others, a gain below 0 is "Pérdida" and a gain of 0 "Sin aporte"; the groups with a positive gain, ordered by gain (largest first, ties by code), are A while the positive gain of the groups before them is under 80 % of every positive gain, B while under 95 %, and C after. Before slice 15d credit and debit notes are not allocated (none exist), and the report says so ("Sin notas de crédito"). |
+| Source | User, 2026-12-08 (V231 parity, round 4, N-3f: ABC by product, family, class, business line, main supplier and the customer's segment; ABC's allocation of notes waits for 15d). V231 L25016 (the groupings), L25309 (the columns), L25354-25356 (the classes), L25326-25358 (the notes pro rata, from 15d). |
+| Status | Draft |
+| Enforced by | UC-REP-021 (main flow; TC-REP-021-01, TC-REP-021-02), T-PRICE stage 3, built 2026-12-08 (`reporting.rep.ProductProfitService`) |
+| Related / Conflicts | BR-REP-025 (the same sales), BR-INV-015 (the business line inherited), BR-SAL-015. To be revised with 15d (the notes' allocation, in the note's month) and with T-AR's segments (the grouping by segment). No conflict found (registry searched, 2026-12-08). |
+| Last reviewed | 2026-12-08 |

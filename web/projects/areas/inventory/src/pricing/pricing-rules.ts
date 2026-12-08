@@ -129,3 +129,62 @@ export function lightTone(light: string | null | undefined): 'danger' | 'warning
 export function sortedTiers(tiers: readonly PriceTier[]): PriceTier[] {
   return [...tiers].sort((a, b) => a.fromQuantity - b.fromQuantity);
 }
+
+/** a ÷ b rounded half up, for non-negative integers (BR-SAL-005's rounding of a price net of IVA). */
+function halfUp(a: number, b: number): number {
+  return Math.floor((2 * a + b) / (2 * b));
+}
+
+/** A price with IVA, in cents, net of IVA at a rate in basis points: round half up(price × 10 000 ÷ (10 000 + rate)), as the API's. */
+export function netOfVat(price: number, vatBp: number): number {
+  return halfUp(price * 10000, 10000 + vatBp);
+}
+
+export interface BreakEven {
+  /** Cents: the price net of IVA. */
+  readonly netPrice: number;
+  /** Cents per unit: the net price less the variable cost; at or below 0 nothing covers the fixed costs. */
+  readonly contribution: number;
+  /** Units to sell to cover the fixed costs, ceil(fixed ÷ contribution); null when the contribution is 0 or less. */
+  readonly units: number | null;
+  /** Cents: the sales, with IVA, at those units (units × price); null without units. */
+  readonly sales: number | null;
+}
+
+/**
+ * The break-even sheet ("Cédula de fijación", N-3d, web only: nothing stored): from the period's fixed costs, the variable cost per
+ * unit and a price with IVA, all in integer cents, the contribution per unit and the units that cover the fixed costs (V231
+ * L25280-25288, L25363-25364). Null for an input not given or out of range.
+ */
+export function breakEven(fixed: number | null, variable: number | null, price: number | null, vatBp: number | null): BreakEven | null {
+  if (fixed === null || variable === null || price === null || vatBp === null) return null;
+  if (fixed < 0 || variable < 0 || price <= 0 || vatBp < 0) return null;
+  const netPrice = netOfVat(price, vatBp);
+  const contribution = netPrice - variable;
+  if (contribution <= 0) return { netPrice, contribution, units: null, sales: null };
+  const units = Math.ceil(fixed / contribution);
+  return { netPrice, contribution, units, sales: units * price };
+}
+
+/** BR-REP-025: the net sales that would have covered [cost] at a target margin, ceil(cost × 10 000 ÷ (10 000 − target)); null without one. */
+export function targetNet(cost: number, targetBp: number | null): number | null {
+  if (targetBp === null || targetBp < 0 || targetBp >= 10000 || cost < 0) return null;
+  const rest = 10000 - targetBp;
+  return Math.floor((cost * 10000 + rest - 1) / rest);
+}
+
+/** The tone of a class of BR-REP-026 on screen. */
+export function abcTone(abc: string): 'success' | 'info' | 'neutral' | 'warning' | 'danger' {
+  switch (abc) {
+    case 'A':
+      return 'success';
+    case 'B':
+      return 'info';
+    case 'SIN_COSTO':
+      return 'warning';
+    case 'PERDIDA':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}
