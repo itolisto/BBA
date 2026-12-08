@@ -75,12 +75,12 @@ The V52 asset list was the nine-class one in `controlInit` (V52 L2988-2997); in 
 ### BR-AST-008: The opening load
 | Field | Value |
 |---|---|
-| Statement | An asset owned before the company starts on the system is loaded without an entry, with its class, description, acquisition date, cost, accumulated depreciation (0 to the cost), the month that depreciation covers through (named exactly when it is above 0, not before the start month), start month (not before the acquisition month), rate (BR-AST-002), branch, cost centre, optional business line, serial, custodian, previous code and reference; its first month (the month after the one it is depreciated through, else its start month) is not in a closed period, so no month counts twice. An opening asset loaded by mistake, with no live depreciation, is set `ANULADO` with a reason; an `ANULADO` asset never changes again. |
-| Source | The user's answer c-120 a (2026-12-07: opening load without an entry; the book must agree with the opening balances), the slice 19 list and its decision 9 (approved 2026-12-07) |
+| Statement | An asset owned before the company starts on the system is loaded without an entry, with its class, description, acquisition date, cost, accumulated depreciation (0 to the cost), the month that depreciation covers through (named exactly when it is above 0, not before the start month), start month (not before the acquisition month), rate (BR-AST-002), branch, cost centre, optional business line, serial, custodian, previous code and reference; its first month (the month after the one it is depreciated through, else its start month) is not in a closed period, so no month counts twice. An opening asset loaded by mistake, with no live depreciation, is set `ANULADO` with a reason, by another person than its loader (BR-APR-007); an `ANULADO` asset never changes again. |
+| Source | The user's answer c-120 a (2026-12-07: opening load without an entry; the book must agree with the opening balances), the slice 19 list and its decision 9 (approved 2026-12-07); the user's decision 2026-12-08 (the loader does not void it, ADMIN included, like every other void) |
 | Status | Draft |
-| Enforced by | UC-AST-006 (E2, E3, E6), UC-AST-005 (E4, E7, E8, A2); database: `fixed_asset_opening_ck`, `fixed_asset_start_month_ck`, `fixed_asset_void_ck` and `fixed_asset_guard` (V20261207230000) |
-| Related / Conflicts | BR-AST-012 (the book against the ledger's opening balances), BR-NUM-002 (the AF code). Supersedes BR-AST-004 with BR-AST-005. Setting a mistaken opening asset `ANULADO` is not a void of a document (BR-APR-007): the asset posted nothing, so its loader may correct it |
-| Last reviewed | 2026-12-07 |
+| Enforced by | UC-AST-006 (E2, E3, E6), UC-AST-005 (E4, E7, E8, A2, and E13: the loader's void, `JRN_VOID_BY_AUTHOR`, TC-AST-005-15, TC-AST-005-16); database: `fixed_asset_opening_ck`, `fixed_asset_start_month_ck`, `fixed_asset_void_ck` and `fixed_asset_guard` (V20261207230000), `fixed_asset_void_author_tg` (V20261208160000) |
+| Related / Conflicts | BR-AST-012 (the book against the ledger's opening balances), BR-NUM-002 (the AF code). Supersedes BR-AST-004 with BR-AST-005. Setting a mistaken opening asset `ANULADO` follows BR-APR-007 though the asset posted nothing (the user's decision 2026-12-08, which replaced the reading that its loader may correct it) |
+| Last reviewed | 2026-12-08 (the user's decision: the loader does not void it); 2026-12-07 |
 
 ### BR-AST-009: Generating a month's depreciation
 | Field | Value |

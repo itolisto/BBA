@@ -80,6 +80,7 @@
       "back": "Volver al maestro",
       "edit": "Editar",
       "void": "Anular",
+      "voidBarred": "Usted lo cargó: debe anularlo otra persona.",
       "saved": "Activo actualizado.",
       "voided": "Activo {{code}} anulado.",
       "voidedNote": "Anulado el {{date}} por {{name}}. Motivo: {{reason}}",

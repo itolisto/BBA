@@ -81,7 +81,8 @@ test.describe('UC-AST-005 Change an asset, or void a mistaken opening asset', ()
       await expect(dialog).toHaveCount(0);
       await expect(page.getByText('Activo actualizado.')).toBeVisible();
       await expect(page.getByTestId('asset-data')).toContainText('Recepción e2e');
-      // The accountant may void it (A2); the button is there, the void itself is TC-AST-006-01's in the second company.
+      // The accountant, who did not load it (the seeds name no loader), may void it (A2, E13); the button is there, the void
+      // itself is TC-AST-006-01's in the second company.
       await expect(page.getByTestId('void')).toBeVisible();
     } finally {
       await patchAsset(page, desks.id, { custodian: desks.custodian });

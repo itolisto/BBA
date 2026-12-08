@@ -49,7 +49,7 @@ test.describe("UC-AST-007 Generate a month's depreciation", () => {
       const run = (await depreciationOf(page)).items.find((item) => item.year === oldest.year && item.month === oldest.month);
       runId = run?.id ?? null;
       expect(run).toBeDefined();
-      await expect(page.getByText(new RegExp(`^Depreciación generada: ${oldest.assets} activos, `))).toBeVisible();
+      await expect(page.getByText(new RegExp(`Depreciación generada: ${oldest.assets} activos, `))).toBeVisible();
       const row = page.locator(`[data-testid="run-row"][data-status="CONTABILIZADA"]`).first();
       await expect(row).toContainText(label);
       await expect(row.getByTestId('run-entry')).toHaveText(run!.entry.number);

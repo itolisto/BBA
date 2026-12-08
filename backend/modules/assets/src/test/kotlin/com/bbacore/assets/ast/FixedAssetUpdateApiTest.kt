@@ -236,6 +236,37 @@ class FixedAssetUpdateApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-005-15 the loader does not void what it loaded`() {
+        val c = company()
+        // E13 (BR-APR-007, the user's decision 2026-12-08): the administrator who loaded it, holding every asset permission.
+        val loader = c.idOf(c.admin)
+        val id = c.asset(createdBy = loader)
+        c.admin
+            .patch("$assets/$id", """{"status":"ANULADO","reason":"Cargado dos veces"}""", "\"1\"")
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("JRN_VOID_BY_AUTHOR"))
+            .andExpect(jsonPath("$.params.document").value("FIXED_ASSET"))
+        assertEquals("ACTIVO", c.row(id, "status")["status"])
+        assertEquals(0, auditEvents(c.tenant, "fixed_asset.void").size)
+        // The loader still changes it; the database refuses the loader's void whoever writes it (fixed_asset_void_author_tg).
+        c.admin
+            .patch("$assets/$id", """{"custodian":"Tecnología"}""", "\"1\"")
+            .andExpect(status().isOk)
+        val voided = "status = 'ANULADO', void_reason = 'x', voided_at = now(), version = version + 1"
+        val refused = TestTenants.ownerAttempt(c.tenant, "UPDATE fixed_asset SET $voided, voided_by = '$loader' WHERE id = '$id'")
+        assertTrue(refused != null && refused.contains("does not void it"), refused)
+        assertEquals(
+            null,
+            TestTenants.ownerAttempt(c.tenant, "UPDATE fixed_asset SET $voided, voided_by = '${UUID.randomUUID()}' WHERE id = '$id'"),
+        )
+        // Another holder of fixed_asset.update voids it.
+        signedIn(c.tenant, ASSET_READ, ASSET_UPDATE)
+            .patch("$assets/$id", """{"status":"ANULADO","reason":"Cargado dos veces"}""", "\"2\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("ANULADO"))
+    }
+
+    @Test
     fun `TC-AST-005-12 the asset guard breaks each invariant`() {
         val c = company()
         val id = c.asset("COMP", cost = 1_000_000)

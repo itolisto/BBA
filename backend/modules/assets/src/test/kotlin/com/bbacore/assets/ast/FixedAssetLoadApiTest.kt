@@ -128,8 +128,14 @@ class FixedAssetLoadApiTest : AbstractApiTest() {
         assertTrue(events[1].after!!.contains("\"fileSha256\": \"$sha\""), events[1].after)
         assertTrue(events[1].after!!.contains("\"fileName\": \"activos-iniciales.csv\""), events[1].after)
         assertTrue(events[1].after!!.contains("\"index\": 1"), events[1].after)
-        // The loader may take out what it loaded by mistake: not the void of a posted document (BR-APR-007 does not apply).
+        // UC-AST-005 E13 (BR-APR-007, the user's decision 2026-12-08): the loader does not take out what it loaded; another
+        // holder of fixed_asset.update does.
         c.admin
+            .patch("/api/v1/fixed-assets/$first", """{"status":"ANULADO","reason":"Cargado por error"}""", "\"1\"")
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("JRN_VOID_BY_AUTHOR"))
+            .andExpect(jsonPath("$.params.document").value("FIXED_ASSET"))
+        signedIn(c.tenant, ASSET_READ, ASSET_UPDATE)
             .patch("/api/v1/fixed-assets/$first", """{"status":"ANULADO","reason":"Cargado por error"}""", "\"1\"")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("ANULADO"))

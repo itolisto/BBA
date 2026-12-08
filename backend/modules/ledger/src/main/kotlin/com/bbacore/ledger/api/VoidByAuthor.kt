@@ -24,6 +24,18 @@ fun refuseVoidByAuthor(
     if (author == voider) throw voidByAuthor(document)
 }
 
+/**
+ * [refuseVoidByAuthor] for a record that posts no entry of its own and so has no [DocumentType]: `params.document` is [document]
+ * (`FIXED_ASSET`, a mistaken opening asset's void, UC-AST-005 A2; the user's decision 2026-12-08).
+ */
+fun refuseVoidByAuthor(
+    document: String,
+    author: UUID?,
+    voider: UUID,
+) {
+    if (author == voider) throw ApiException(JrnErrorCode.JRN_VOID_BY_AUTHOR, mapOf("document" to document))
+}
+
 /** The refusal of [refuseVoidByAuthor]. */
 fun voidByAuthor(document: DocumentType?): ApiException =
     ApiException(JrnErrorCode.JRN_VOID_BY_AUTHOR, mapOf("document" to (document?.name ?: MANUAL_JOURNAL_ENTRY)))

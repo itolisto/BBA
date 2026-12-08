@@ -61,6 +61,14 @@ export async function signIn(page: Page, email: string): Promise<void> {
   await expect(page.getByTestId('user-name')).toBeVisible();
 }
 
+/** Signs in a user of several companies (externo@) and chooses [company] by its name on the chooser (UC-AUTH-001 A1). */
+export async function signInTo(page: Page, email: string, company: string): Promise<void> {
+  await page.goto('/ingresar');
+  await fillSignIn(page, email);
+  await page.getByTestId('company-chooser').getByRole('button', { name: company }).click();
+  await expect(page.getByTestId('company-name')).toHaveText(company);
+}
+
 /** Drops the access cookie, as if its 15 minutes were over; the refresh cookie stays (UC-AUTH-002). */
 export async function expireAccessToken(context: BrowserContext): Promise<void> {
   const cookies = await context.cookies();

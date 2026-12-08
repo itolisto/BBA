@@ -294,6 +294,40 @@ class FixedAssetCompleteApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-004-08 the database refuses the void of an invoice whose asset has a live depreciation, whoever writes it`() {
+        val k = company()
+        val invoice = k.invoice(listOf(k.assetLine(1, 560_000)), june10)
+        val id = k.assetsOf(invoice).single()["id"] as UUID
+        k.c.admin
+            .post("$assets/$id/complete", body(k, start = "2026-06"), mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        signedIn(k.tenant, ASSET_READ, DEP_POST)
+            .post("/api/v1/depreciation-runs", """{"year":2026,"month":6}""", key())
+            .andExpect(status().isCreated)
+        val voided = "void_reason = 'X', voided_at = now(), voided_by = '${UUID.randomUUID()}', version = version + 1"
+        // A void that skips purchasing's service: the invoice alone is refused at commit (supplier_invoice_fixed_asset_tg: its asset
+        // still lives); with its asset voided too, the asset's freeze refuses it first (fixed_asset_depreciated_tg). Either way no
+        // path voids an invoice whose asset has a live depreciation (BR-AST-013).
+        val alone =
+            TestTenants.ownerAttempt(
+                k.tenant,
+                "SET CONSTRAINTS ALL DEFERRED",
+                "SET CONSTRAINTS supplier_invoice_fixed_asset_tg IMMEDIATE",
+                "UPDATE supplier_invoice SET status = 'ANULADA', $voided WHERE id = '$invoice'",
+            )
+        assertTrue(alone != null && alone.contains("a voided invoice has no live fixed asset"), alone)
+        val withAsset =
+            TestTenants.ownerAttempt(
+                k.tenant,
+                "UPDATE fixed_asset SET status = 'ANULADO', $voided WHERE invoice_id = '$invoice'",
+                "UPDATE supplier_invoice SET status = 'ANULADA', $voided WHERE id = '$invoice'",
+            )
+        assertTrue(withAsset != null && withAsset.contains("keeps its figures and is not voided"), withAsset)
+        // The manual journal void refuses a document's entry (JRN_ENTRY_BELONGS_TO_DOCUMENT), so the service is the one way in.
+        assertEquals("ACTIVO", k.assetsOf(invoice).single()["status"])
+    }
+
+    @Test
     fun `TC-AST-004-05 the database keeps an invoice asset in step with its line`() {
         val k = company()
         val invoice = k.invoice(listOf(k.expenseLine(11_200), k.assetLine(2, 560_000)), june10)

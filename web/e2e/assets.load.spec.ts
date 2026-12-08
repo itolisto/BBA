@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { voidAssets } from './support/assets';
 import { todayGT } from './support/purchase-orders';
-import { USERS, signIn } from './support/session';
+import { USERS, signIn, signInTo } from './support/session';
 
 // UC-AST-006, the opening load, as the second demo company's administrator (admin2@), whose register the specs may change: an asset
-// is never deleted, so the two loaded here are voided in `finally` (UC-AST-005 A2) by the ids of the 201 answer. The rows hold no
-// period: one is fully depreciated, the other starts next month (UC-AST-006 A1, A2), so the second company's periods do not matter.
+// is never deleted, so the two loaded here are voided in `finally` (UC-AST-005 A2) by the ids of the 201 answer, by the external
+// accountant (externo@, ADMIN of that company): the loader does not void what it loaded (UC-AST-005 E13, BR-APR-007; the user's
+// decision 2026-12-08), and the loader's page shows "Anular" disabled with the reason. The rows hold no period: one is fully
+// depreciated, the other starts next month (UC-AST-006 A1, A2), so the second company's periods do not matter.
 
 const HEADER =
   'clase,descripcion,serie,custodio,codigo_anterior,referencia,fecha_adquisicion,costo,depreciacion_acumulada,depreciado_hasta,mes_inicio,tasa,sucursal,centro_costo,linea_negocio';
@@ -20,7 +22,7 @@ function file(name: string, lines: string[]): { name: string; mimeType: string; 
 }
 
 test.describe('UC-AST-006 Load existing assets', () => {
-  test('TC-AST-006-01 load a CSV on screen', async ({ page }) => {
+  test('TC-AST-006-01 and TC-AST-005-16 load a CSV on screen; the loader may not void it', async ({ page, browser }) => {
     await signIn(page, USERS.admin2);
     const run = `E2E-${Date.now()}`;
     const today = todayGT();
@@ -60,8 +62,20 @@ test.describe('UC-AST-006 Load existing assets', () => {
 
       await page.getByTestId('asset-search').getByRole('searchbox').fill(run.toLowerCase());
       await expect(page.getByTestId('asset-row')).toHaveCount(2);
+
+      // TC-AST-005-16: the loader sees "Anular" disabled with the reason.
+      await page.goto(`/activos-fijos/maestro/${loaded[0]}`);
+      await expect(page.getByTestId('void').getByRole('button')).toBeDisabled();
+      await expect(page.getByTestId('void-barred')).toHaveText('Usted lo cargó: debe anularlo otra persona.');
     } finally {
-      await voidAssets(page, loaded);
+      const context = await browser.newContext();
+      const other = await context.newPage();
+      try {
+        await signInTo(other, USERS.external, 'Otra Empresa Demo, S.A.');
+        await voidAssets(other, loaded);
+      } finally {
+        await context.close();
+      }
     }
   });
 });

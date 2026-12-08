@@ -92,18 +92,20 @@ internal class AssetCompany(
         custodian: String? = null,
         previousCode: String? = null,
         reference: String? = null,
+        createdBy: UUID? = null,
+        code: String = "AF-2026-%06d".format(codes + 1),
     ): UUID {
         val id = UUID.randomUUID()
         val classId = classes.getValue(classCode)
         val row = CLASSES.first { it[0] == classCode }
-        val code = "AF-2026-%06d".format(++codes)
+        codes++
         TestTenants.asOwner(tenant) { connection ->
             connection
                 .prepareStatement(
                     "INSERT INTO fixed_asset (id, tenant_id, code, previous_code, description, serial, custodian, origin, reference, " +
                         "acquisition_date, cost, asset_account_id, class_id, rate_bp, branch_id, cost_center_id, business_line_id, " +
-                        "start_month, opening_accumulated, depreciated_through) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, 'CARGA_INICIAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "start_month, opening_accumulated, depreciated_through, created_by) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, 'CARGA_INICIAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 ).use {
                     it.setObject(1, id)
                     it.setObject(2, tenant)
@@ -124,11 +126,15 @@ internal class AssetCompany(
                     it.setObject(17, LocalDate.parse("$start-01"))
                     it.setLong(18, accumulated)
                     it.setObject(19, through?.let { m -> LocalDate.parse("$m-01") })
+                    it.setObject(20, createdBy)
                     it.executeUpdate()
                 }
         }
         return id
     }
+
+    /** The user id of [client] (who loaded an asset, UC-AST-005 E13). */
+    fun idOf(client: TestClient): UUID = UUID.fromString(client.get("/api/v1/me").read("$.user.id"))
 
     /** Statements run as the owner with the tenant bound (fixtures: an account's required dimension, a closed month). */
     fun owner(vararg sql: String) {

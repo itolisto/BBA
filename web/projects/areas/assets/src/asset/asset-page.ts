@@ -25,7 +25,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, assetTone, monthText, rateText, yearMonthText } from '../asset-rules';
+import { LIMITS, assetTone, assetVoidState, monthText, rateText, yearMonthText } from '../asset-rules';
 import { AssetDialog, type AssetDialogData } from './asset-dialog';
 import { CompleteDialog, type CompleteDialogData } from './complete-dialog';
 
@@ -37,8 +37,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * invoice asset (stage 2) names its supplier invoice, linked for who reads invoices. For who holds `fixed_asset.update`: on a
  * `PENDIENTE` asset "Completar" (UC-AST-004, which also needs the dimensions to choose from, `dimension.read`); on an `ACTIVO` one
  * "Editar" (UC-AST-005, the fields a live depreciation freezes shown disabled) and, on an opening asset with no live depreciation,
- * "Anular" with a reason (A2, decision 9: loaded by mistake, it posted nothing, so whoever loaded it may void it; an invoice asset is
- * voided only with its invoice, E11, and a depreciated one only after its runs, E12). Once voided, the reason, who and when.
+ * "Anular" with a reason (A2, decision 9: loaded by mistake), shown disabled with the reason to whoever loaded it (E13, BR-APR-007:
+ * the user's decision 2026-12-08); an invoice asset is voided only with its invoice, E11, and a depreciated one only after its runs,
+ * E12. Once voided, the reason, who and when.
  */
 @Component({
   selector: 'bba-asset-page',
@@ -95,15 +96,28 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   [label]="'assets.asset.edit' | translate"
                   (clicked)="edit()"
                 />
-                @if (a.origin === 'CARGA_INICIAL' && a.depreciation.length === 0) {
-                  <bba-button
-                    variant="outlined"
-                    tone="warn"
-                    icon="block"
-                    data-testid="void"
-                    [label]="'assets.asset.void' | translate"
-                    (clicked)="voidAsset()"
-                  />
+                @switch (voidState(a)) {
+                  @case ('allowed') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="block"
+                      data-testid="void"
+                      [label]="'assets.asset.void' | translate"
+                      (clicked)="voidAsset()"
+                    />
+                  }
+                  @case ('author') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="block"
+                      data-testid="void"
+                      [label]="'assets.asset.void' | translate"
+                      [disabled]="true"
+                    />
+                    <span class="barred" data-testid="void-barred">{{ 'assets.asset.voidBarred' | translate }}</span>
+                  }
                 }
               }
             </div>
@@ -190,6 +204,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
+    }
+    .barred {
+      align-self: center;
+      color: var(--text-secondary);
     }
     .invoice {
       margin: var(--space-3) 0 0;
@@ -279,6 +297,10 @@ export class AssetPage {
 
   protected money(cents: number): string {
     return formatMoney(cents);
+  }
+
+  protected voidState(asset: FixedAssetResponse): 'hidden' | 'author' | 'allowed' {
+    return assetVoidState(asset, this.session.can('fixed_asset.update'), this.session.me()?.user.id ?? null);
   }
 
   protected tone(status: string): 'success' | 'warning' | 'neutral' {

@@ -14,6 +14,7 @@ import {
   rateText,
   readLoadFile,
   runVoidState,
+  assetVoidState,
   uuidOrNull,
   withApiIssues
 } from './asset-rules';
@@ -187,5 +188,16 @@ describe('the depreciation helpers (slice 19a stages 2 and 4)', () => {
     expect(runVoidState(run, true, 'u1')).toBe('author');
     expect(runVoidState(run, false, 'u2')).toBe('hidden');
     expect(runVoidState({ status: 'ANULADA', createdBy: 'u1' }, true, 'u2')).toBe('hidden');
+  });
+
+  it("offers an opening asset's void to another person, never its loader (UC-AST-005 E13)", () => {
+    const asset = { status: 'ACTIVO', origin: 'CARGA_INICIAL', createdBy: 'u1', depreciation: [] };
+    expect(assetVoidState(asset, true, 'u2')).toBe('allowed');
+    expect(assetVoidState(asset, true, 'u1')).toBe('author');
+    expect(assetVoidState(asset, false, 'u2')).toBe('hidden');
+    expect(assetVoidState({ ...asset, origin: 'FACTURA' }, true, 'u2')).toBe('hidden');
+    expect(assetVoidState({ ...asset, status: 'ANULADO' }, true, 'u2')).toBe('hidden');
+    expect(assetVoidState({ ...asset, depreciation: [{}] }, true, 'u2')).toBe('hidden');
+    expect(assetVoidState({ ...asset, createdBy: null }, true, 'u2')).toBe('allowed');
   });
 });

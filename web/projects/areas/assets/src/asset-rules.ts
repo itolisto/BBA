@@ -122,6 +122,25 @@ export function runVoidState(
   return me !== null && run.createdBy === me ? 'author' : 'allowed';
 }
 
+/**
+ * Whether an asset's "Anular" is offered to this user (UC-AST-005 A2): an `ACTIVO` opening asset with no depreciation, for a holder
+ * of `fixed_asset.update`; shown disabled with the reason to whoever loaded it (E13, BR-APR-007: the user's decision 2026-12-08).
+ * An invoice asset is voided only with its invoice (E11), a depreciated one only after its runs (E12).
+ */
+export function assetVoidState(
+  asset: {
+    readonly status: string;
+    readonly origin: string;
+    readonly createdBy?: string | null;
+    readonly depreciation: readonly unknown[];
+  },
+  canUpdate: boolean,
+  me: string | null
+): 'hidden' | 'author' | 'allowed' {
+  if (!canUpdate || asset.status !== 'ACTIVO' || asset.origin !== 'CARGA_INICIAL' || asset.depreciation.length > 0) return 'hidden';
+  return me !== null && asset.createdBy === me ? 'author' : 'allowed';
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The opening load's file (UC-AST-006)
 

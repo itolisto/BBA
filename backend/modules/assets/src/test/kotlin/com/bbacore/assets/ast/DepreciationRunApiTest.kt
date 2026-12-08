@@ -350,6 +350,123 @@ class DepreciationRunApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-009-05 a month's run voided while the next month's lives, and what then waits`() {
+        val k = Company()
+        // An opening computer with its last Q10.00 left for May, and a new one starting in June.
+        val last =
+            k.c.asset(
+                "COMP",
+                acquired = LocalDate.of(2023, 1, 5),
+                cost = 100_000,
+                accumulated = 99_000,
+                through = "2026-04",
+                start = "2023-01",
+            )
+        val fresh = k.c.asset("COMP", acquired = june1, cost = 1_200_000, start = "2026-06")
+        val may = k.runId(5)
+        val june = k.runId(6)
+        assertEquals(listOf(last), k.query("SELECT asset_id FROM depreciation_line WHERE run_id = ?", may).map { it["asset_id"] })
+        assertEquals(listOf(fresh), k.query("SELECT asset_id FROM depreciation_line WHERE run_id = ?", june).map { it["asset_id"] })
+        // E5 is per asset: none of May's assets has a live June line (the old one was done in May), so May's run is voided while
+        // June's lives.
+        k.void(may).andExpect(status().isOk)
+        // "Meses por depreciar" then offers May and June for the old asset, May first; June's generation waits for May's (E4).
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.waiting.length()").value(2))
+            .andExpect(jsonPath("$.waiting[0].month").value(5))
+            .andExpect(jsonPath("$.waiting[0].assets").value(1))
+            .andExpect(jsonPath("$.waiting[1].month").value(6))
+            .andExpect(jsonPath("$.waiting[1].assets").value(1))
+        k
+            .generate(6)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_EARLIER_MONTH_WAITING"))
+            .andExpect(jsonPath("$.params.month").value(5))
+        // May generated again takes the same last Q10.00; then nothing waits, and the old asset is depreciated exactly to its cost.
+        k.generate(5).andExpect(status().isCreated).andExpect(jsonPath("$.total").value(1_000))
+        k.c.admin
+            .get(runs)
+            .andExpect(jsonPath("$.waiting.length()").value(0))
+        k.c.admin
+            .get("$assets/$last")
+            .andExpect(jsonPath("$.accumulated").value(100_000))
+            .andExpect(jsonPath("$.bookValue").value(0))
+        k.generate(6).andExpect(status().isConflict).andExpect(jsonPath("$.code").value("AST_NOTHING_TO_DEPRECIATE"))
+    }
+
+    @Test
+    fun `TC-AST-009-06 a run's void reverses the dimensions it posted, not the asset's current ones`() {
+        val k = Company()
+        val asset = k.c.asset("COMP", acquired = june1, cost = 1_200_000, start = "2026-06")
+        val run = k.runId(6)
+        assertEquals(
+            listOf(k.c.b1),
+            k.query("SELECT branch_id FROM depreciation_line WHERE run_id = ?", run).map { it["branch_id"] },
+        )
+        // A transfer of slice 19b, simulated: the asset moved to another branch and cost centre after its run posted. The guard
+        // refuses that move today (an ACTIVO asset keeps its branch), so the fixture lifts it for its one statement.
+        k.c.owner(
+            "ALTER TABLE fixed_asset DISABLE TRIGGER fixed_asset_guard_tg",
+            "UPDATE fixed_asset SET branch_id = '${k.c.b2}', cost_center_id = '${k.c.cc03}', version = version + 1 WHERE id = '$asset'",
+            "ALTER TABLE fixed_asset ENABLE TRIGGER fixed_asset_guard_tg",
+        )
+        // The run's lines keep what posted; its void and the agreement at commit read them, so the void passes and its reversal
+        // mirrors the entry's own branch.
+        k.void(run).andExpect(status().isOk).andExpect(jsonPath("$.entry.status").value("VOIDED"))
+        val reversal =
+            k.query(
+                "SELECT DISTINCT l.branch_id, l.cost_center_id FROM journal_entry e " +
+                    "JOIN depreciation_run r ON e.reversal_of = r.entry_id " +
+                    "JOIN journal_entry_line l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id WHERE r.id = ?",
+                run,
+            )
+        assertEquals(listOf(k.c.b1 to k.c.cc01), reversal.map { it["branch_id"] to it["cost_center_id"] })
+        // The next generation posts on the asset's new location.
+        val again = k.runId(6)
+        assertEquals(
+            listOf(k.c.b2 to k.c.cc03),
+            k.query("SELECT branch_id, cost_center_id FROM depreciation_line WHERE run_id = ?", again).map {
+                it["branch_id"] to it["cost_center_id"]
+            },
+        )
+    }
+
+    @Test
+    fun `TC-AST-007-08 a second live line of one asset and month is refused by the database's unique index`() {
+        val k = Company()
+        val asset = k.c.asset("COMP", acquired = june1, cost = 1_200_000, start = "2026-06")
+        val june = k.runId(6)
+        // A complement run for another asset, voided: its reversal is an entry no run names, for the probe's run.
+        k.c.asset("MOB", acquired = june1, cost = 500_000, start = "2026-06")
+        val complement = k.runId(6)
+        k.void(complement).andExpect(status().isOk)
+        val reversal =
+            k
+                .query(
+                    "SELECT e.id FROM journal_entry e JOIN depreciation_run r ON e.reversal_of = r.entry_id WHERE r.id = ?",
+                    complement,
+                ).single()["id"]
+        val by = UUID.randomUUID()
+        val computers = k.c.classes.getValue("COMP")
+        // A second run of June with the first asset's quota again: the line guard passes it (its quota is still 33 330 cents, and
+        // no later month is live), and depreciation_line_live_uq refuses it.
+        val error =
+            TestTenants.ownerAttempt(
+                k.tenant,
+                "INSERT INTO depreciation_run (id, tenant_id, year, month, entry_id, asset_count, total, created_by) VALUES " +
+                    "('${UUID.randomUUID()}', '${k.tenant}', 2026, 6, '$reversal', 1, 33330, '$by')",
+                "INSERT INTO depreciation_line (tenant_id, run_id, asset_id, year, month, amount, expense_account_id, " +
+                    "accumulated_account_id, branch_id, cost_center_id, created_by) SELECT '${k.tenant}', r.id, '$asset', 2026, 6, " +
+                    "33330, c.expense_account_id, c.accumulated_account_id, '${k.c.b1}', '${k.c.cc01}', '$by' " +
+                    "FROM depreciation_run r, fixed_asset_class c WHERE r.tenant_id = '${k.tenant}' AND r.created_by = '$by' " +
+                    "AND c.id = '$computers'",
+            )
+        assertTrue(error!!.contains("depreciation_line_live_uq"), error)
+        assertNotNull(june)
+    }
+
+    @Test
     fun `TC-AST-005-14 a live depreciation freezes the asset's figures and its void`() {
         val k = Company()
         val id = k.c.asset("COMP", acquired = june1, cost = 1_200_000, start = "2026-06")

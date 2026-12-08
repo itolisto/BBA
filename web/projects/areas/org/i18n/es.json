@@ -22,6 +22,7 @@
         "COT": "Cotización",
         "CMP": "Compra",
         "CO": "Partida de compras",
+        "DEP": "Partida de depreciación",
         "DI": "Partida de diario",
         "EG": "Partida de egresos",
         "GAS": "Gasto",

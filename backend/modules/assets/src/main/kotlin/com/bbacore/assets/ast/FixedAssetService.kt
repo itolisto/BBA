@@ -6,6 +6,7 @@ import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
 import com.bbacore.platform.api.error.ApiException
@@ -378,12 +379,16 @@ internal class FixedAssetService(
         return checkNotNull(find(row.id))
     }
 
-    /** A2: a mistaken opening asset set `ANULADO` (BR-AST-008; decision 9 of the 19 list). */
+    /**
+     * A2: a mistaken opening asset set `ANULADO` (BR-AST-008; decision 9 of the 19 list), never by whoever loaded it (E13, BR-APR-007:
+     * the user's decision 2026-12-08; the database's `fixed_asset_void_author_tg` refuses it too).
+     */
     private fun void(
         row: Locked,
         reason: String,
         session: CurrentSession,
     ): FixedAssetResponse {
+        refuseVoidByAuthor(VOID_DOCUMENT, row.createdBy, session.userId) // E13
         // E12 (slice 19a stage 4): an asset with a live depreciation is not voided (its run is voided first, UC-AST-009).
         if (depreciated(row.id)) throw ApiException(AstErrorCode.AST_ASSET_DEPRECIATED, mapOf("code" to row.code))
         val now = clock.instant().toSqlTimestamp()
@@ -453,6 +458,7 @@ internal class FixedAssetService(
         val openingAccumulated: Long,
         val depreciatedThrough: YearMonth?,
         val startMonth: YearMonth?,
+        val createdBy: UUID?,
         val version: Long,
     ) {
         fun amounts() = AssetAmounts(acquisitionDate, cost, openingAccumulated, depreciatedThrough, checkNotNull(startMonth))
@@ -463,8 +469,8 @@ internal class FixedAssetService(
             .sql(
                 "SELECT id, code, origin, status, description, serial, custodian, previous_code, reference, class_id, asset_account_id, " +
                     "rate_bp, " +
-                    "business_line_id, acquisition_date, cost, opening_accumulated, depreciated_through, start_month, version " +
-                    "FROM fixed_asset WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
+                    "business_line_id, acquisition_date, cost, opening_accumulated, depreciated_through, start_month, created_by, " +
+                    "version FROM fixed_asset WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
@@ -487,6 +493,7 @@ internal class FixedAssetService(
                     openingAccumulated = rs.getLong("opening_accumulated"),
                     depreciatedThrough = rs.getObject("depreciated_through", LocalDate::class.java)?.let(YearMonth::from),
                     startMonth = rs.getObject("start_month", LocalDate::class.java)?.let(YearMonth::from),
+                    createdBy = rs.getObject("created_by", UUID::class.java),
                     version = rs.getLong("version"),
                 )
             }.optional()
@@ -664,6 +671,9 @@ internal class FixedAssetService(
         const val ACTIVO = "ACTIVO"
         const val ANULADO = "ANULADO"
         const val PENDIENTE = "PENDIENTE"
+
+        /** `params.document` of `JRN_VOID_BY_AUTHOR` for an opening asset's void (UC-AST-005 E13). */
+        const val VOID_DOCUMENT = "FIXED_ASSET"
         const val FACTURA = "FACTURA"
         const val DESCRIPTION = "description"
         const val SERIAL = "serial"
