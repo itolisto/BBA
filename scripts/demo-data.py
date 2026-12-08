@@ -133,6 +133,14 @@ def items(data):
     return data["items"] if isinstance(data, dict) and "items" in data else data
 
 
+def demo_products(session):
+    """090's products of the first company (AB-0nn, SV-0nn), found by code among the catalogue the 140 seed adds."""
+    found = []
+    for prefix in ("AB-0", "SV-0"):
+        found += [p for p in items(session.get("/products?q=%s&size=50" % prefix)) if p["code"].startswith(prefix)]
+    return sorted(found, key=lambda p: p["code"])
+
+
 def ago(days):
     return (TODAY - datetime.timedelta(days=days)).isoformat()
 
@@ -187,7 +195,9 @@ def main():
     bank = {b["name"]: b["id"] for b in items(admin.get("/bank-accounts?size=50"))}
     suppliers = {s["nit"]: s for s in items(admin.get("/suppliers?size=50"))}
     customers = {c["legalName"]: c for c in items(admin.get("/customers?size=50"))}
-    products = {p["code"]: p["id"] for p in items(admin.get("/products?size=50"))}
+    # The demo's own products (090's AB-0nn and SV-0nn), looked up by code: since slice 12g the first company also holds the
+    # client's item master (140), whose codes sort before them, so the list's first page no longer has them.
+    products = {p["code"]: p["id"] for p in demo_products(admin)}
     sup_economica = suppliers["45871236"]["id"]
     sup_estudiante = suppliers["1234567K"]["id"]
     hotel = customers["Corporación Hotelera del Lago, S.A."]["id"]
@@ -656,8 +666,8 @@ def summary(admin, made, today):
     nodes = items(admin.get("/item-classes?size=200"))
     print("catalogue: %d nodes, %d classes, %d inactive" % (len(nodes), sum(1 for n in nodes if "/" not in n["path"]),
                                                             sum(1 for n in nodes if not n["active"])))
-    products = items(admin.get("/products?size=50"))
-    print("products: %d, with a photo: %d" % (len(products), sum(1 for p in products if p.get("photo"))))
+    products = demo_products(admin)
+    print("demo products: %d, with a photo: %d" % (len(products), sum(1 for p in products if p.get("photo"))))
     for p in products:
         history = items(admin.get("/products/%s/purchases?size=50" % p["id"]))
         print("  %-8s class %-8s purchases %d" % (p["code"], (p.get("itemClass") or {}).get("path", "-"), len(history)))

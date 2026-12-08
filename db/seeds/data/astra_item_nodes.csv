@@ -1,0 +1,125 @@
+clase,familia_codigo,familia,subfamilia_codigo,subfamilia,articulos,origen_familia
+AB,ALI,Alimentos y carnes,ALI,Alimentos preparados y comidas,8,120
+AB,ALI,Alimentos y carnes,CAR,Carnes y embutidos,2,120
+AB,ALI,Alimentos y carnes,HUE,Huevos,2,120
+AB,BEB,Bebidas,AGU,Aguas puras y minerales,11,120
+AB,BEB,Bebidas,AGS,Aguas saborizadas y bebidas naturales,19,120
+AB,BEB,Bebidas,BEB,Bebidas carbonatadas,61,120
+AB,BEB,Bebidas,BED,Bebidas deportivas e isotónicas,24,120
+AB,BEB,Bebidas,BEE,Bebidas energéticas,11,120
+AB,BEB,Bebidas,BEV,Bebidas vegetales y nutricionales,7,120
+AB,BEB,Bebidas,CER,Cerveza y otras bebidas alcohólicas,1,120
+AB,BEB,Bebidas,JUG,"Jugos, néctares y bebidas de fruta",66,120
+AB,BEB,Bebidas,SUE,Sueros y electrolitos,3,120
+AB,BEB,Bebidas,TES,Tés listos para beber,20,120
+AB,DES,Despensa,ADE,Aderezos y condimentos,1,120
+AB,DES,Despensa,CAF,"Café, cocoa y preparaciones",1,120
+AB,DES,Despensa,CER,"Cereales, avenas y granolas",12,120
+AB,DES,Despensa,CON,Conservas de pescado,3,120
+AB,DES,Despensa,SOP,Sopas instantáneas,9,120
+AB,DES,Despensa,VIV,Víveres y otros alimentos,3,120
+AB,SNK,Golosinas y snacks,BAR,Barras de cereal y snacks dulces,14,120
+AB,SNK,Golosinas y snacks,BOQ,Boquitas de maíz y tortilla,43,120
+AB,SNK,Golosinas y snacks,BOS,Boquitas saladas y mezclas,56,120
+AB,SNK,Golosinas y snacks,CAR,Caramelos y mentas,14,120
+AB,SNK,Golosinas y snacks,CAO,Caramelos y otros dulces,17,120
+AB,SNK,Golosinas y snacks,CHI,Chicharrones,20,120
+AB,SNK,Golosinas y snacks,CHG,Chicles y gomas de mascar,45,120
+AB,SNK,Golosinas y snacks,CHP,Chips de plátano y yuca,12,120
+AB,SNK,Golosinas y snacks,CHO,Chocolates y confitería de cacao,46,120
+AB,SNK,Golosinas y snacks,FRU,Frutas y snacks dulces,2,120
+AB,SNK,Golosinas y snacks,FRS,Frutos secos y semillas,43,120
+AB,SNK,Golosinas y snacks,GAL,Galletas dulces y wafers,112,120
+AB,SNK,Golosinas y snacks,GAS,Galletas saladas y crackers,12,120
+AB,SNK,Golosinas y snacks,GA2,Galletas y snacks de chocolate,5,120
+AB,SNK,Golosinas y snacks,GOM,Gomitas y gelificados,22,120
+AB,SNK,Golosinas y snacks,PAL,Paletas y bombones,11,120
+AB,SNK,Golosinas y snacks,PAM,Palomitas de maíz,8,120
+AB,SNK,Golosinas y snacks,PAP,Papas y chips,40,120
+AB,HEL,Helados y congelados,HEL,Helados y postres congelados,47,propuesto
+AB,HEL,Helados y congelados,PAL,Paletas y helados individuales,16,propuesto
+AB,LAC,Lácteos y refrigerados,LEC,Leches y bebidas lácteas,25,propuesto
+AB,LAC,Lácteos y refrigerados,POS,Postres refrigerados,2,propuesto
+AB,LAC,Lácteos y refrigerados,QUE,Quesos,1,propuesto
+AB,LAC,Lácteos y refrigerados,YOG,Yogures y bebidas de yogur,20,propuesto
+AB,LIM,Limpieza y cuidado personal,AFE,Afeitado,2,120
+AB,LIM,Limpieza y cuidado personal,CUI,Cuidado capilar,5,120
+AB,LIM,Limpieza y cuidado personal,CUP,Cuidado de la piel y uñas,2,120
+AB,LIM,Limpieza y cuidado personal,DES,Desodorantes,12,120
+AB,LIM,Limpieza y cuidado personal,HIG,Higiene bucal,5,120
+AB,LIM,Limpieza y cuidado personal,HIF,Higiene femenina,5,120
+AB,LIM,Limpieza y cuidado personal,JAB,Jabones corporales,10,120
+AB,LIM,Limpieza y cuidado personal,LIM,Limpieza del hogar,2,120
+AB,OTR,Otros,ART,Artículos de uso general,4,120
+AB,OTR,Otros,DES,Desechables y servicio de alimentos,11,120
+AB,OTR,Otros,EMP,Empaques y decoración de regalo,2,120
+AB,OTR,Otros,PAP,Papelería y adhesivos,3,120
+AB,OTR,Otros,PIL,Pilas y baterías,3,120
+AB,PAN,Panadería,PAS,Pastelería y pan dulce,67,120
+AB,SAL,Salud y farmacia,MED,Medicamentos,26,propuesto
+AB,SAL,Salud y farmacia,PRI,Primeros auxilios,1,propuesto
+AB,SAL,Salud y farmacia,PRO,Productos tópicos,3,propuesto
+RE,LUB,Lubricantes,ACE,Aceites de motor y lubricantes,19,propuesto
+RE,LUB,Lubricantes,ACH,Aceites hidráulicos,3,propuesto
+RE,LUB,Lubricantes,FLU,Fluidos de transmisión,5,propuesto
+RE,LUB,Lubricantes,GRA,Grasas lubricantes,3,propuesto
+RE,LUB,Lubricantes,REF,Refrigerantes y fluidos,2,propuesto
+RE,OTR,Otros,ELE,Elementos de protección,2,120
+RE,REP,Repuestos,BAT,Baterías automotrices,5,120
+RE,REP,Repuestos,SEL,"Sellos, filtros y repuestos varios",4,120
+SO,ACC,Accesorios,ACC,Accesorios diversos,11,120
+SO,ACC,Accesorios,CIN,Cinchos y cinturones,2,120
+SO,ACC,Accesorios,CIH,Cinchos y hebillas,11,120
+SO,ACC,Accesorios,LLA,Llaveros,38,120
+SO,ACC,Accesorios,SOM,Sombrillas y protección solar,3,120
+SO,BOL,Bolsos y equipaje,BIL,Billeteras,7,propuesto
+SO,BOL,Bolsos y equipaje,BOL,Bolsos,28,propuesto
+SO,BOL,Bolsos y equipaje,CAN,Cangureras,6,propuesto
+SO,BOL,Bolsos y equipaje,HIE,Hieleras y bolsos térmicos,6,propuesto
+SO,BOL,Bolsos y equipaje,MAL,Maletas y maletines,8,propuesto
+SO,BOL,Bolsos y equipaje,MOC,Mochilas y mochilas urbanas,48,propuesto
+SO,CAL,Calzado,BOT,Botas,10,propuesto
+SO,CAL,Calzado,CAL,Calzado casual,28,propuesto
+SO,CAL,Calzado,ZAP,Zapatos y calzado de trabajo,67,propuesto
+SO,COL,Coleccionables y juguetes,CAM,Camiones a escala,23,propuesto
+SO,COL,Coleccionables y juguetes,CAR,Cargadores a escala,20,propuesto
+SO,COL,Coleccionables y juguetes,EXC,Excavadoras y retroexcavadoras a escala,26,propuesto
+SO,COL,Coleccionables y juguetes,JUG,Juguetes y vehículos,29,propuesto
+SO,COL,Coleccionables y juguetes,MAQ,Maquinaria a escala diversa,33,propuesto
+SO,COL,Coleccionables y juguetes,MOT,Motoniveladoras a escala,7,propuesto
+SO,COL,Coleccionables y juguetes,PEL,Peluches,1,propuesto
+SO,COL,Coleccionables y juguetes,ROM,Rompecabezas,2,propuesto
+SO,COL,Coleccionables y juguetes,TRA,Tractores y bulldozers a escala,18,propuesto
+SO,GOR,Gorras,GOR,Gorras generales,271,120
+SO,GOR,Gorras,GOI,Gorras infantiles,13,120
+SO,GOR,Gorras,GOD,Gorras para dama,26,120
+SO,GOR,Gorras,SOM,Sombreros y gorros,37,120
+SO,HER,Herramientas y protección,GUA,Guantes,14,propuesto
+SO,HER,Herramientas y protección,HER,Herramientas manuales y linternas,22,propuesto
+SO,OPT,Óptica,LEN,Lentes de protección,2,propuesto
+SO,OPT,Óptica,LEA,Lentes y accesorios ópticos,2,propuesto
+SO,OPT,Óptica,LEG,Lentes y gafas,97,propuesto
+SO,PAP,Papelería y oficina,ALF,Alfombrillas y accesorios de escritorio,3,propuesto
+SO,PAP,Papelería y oficina,ESC,Escritura y artículos de oficina,22,propuesto
+SO,PAP,Papelería y oficina,IDE,Identificación y portagafetes,9,propuesto
+SO,PRO,Promocionales,COM,Combos promocionales,5,120
+SO,PRO,Promocionales,TEX,Textiles promocionales,2,120
+SO,REL,Relojería,COR,Correas y accesorios de reloj,1,propuesto
+SO,REL,Relojería,REL,Relojes de pulsera,249,propuesto
+SO,ROP,Ropa,CAM,Camisas,14,120
+SO,ROP,Ropa,CHA,Chalecos,3,120
+SO,ROP,Ropa,CHS,"Chaquetas, suéteres y sudaderas",13,120
+SO,ROP,Ropa,OTR,Otras prendas,1,120
+SO,ROP,Ropa,PAN,Pantalones y conjuntos,5,120
+SO,ROP,Ropa,PLA,Playeras tipo polo,9,120
+SO,ROP,Ropa,PLC,Playeras y camisetas,52,120
+SO,TEC,Tecnología,ACC,Accesorios informáticos y carga,17,propuesto
+SO,TEC,Tecnología,AUD,Audio y accesorios,10,propuesto
+SO,TEC,Tecnología,FUN,Fundas y protección móvil,10,propuesto
+SO,TEC,Tecnología,PEQ,Pequeños electrodomésticos,1,propuesto
+SO,TEC,Tecnología,REL,Relojes y pulseras inteligentes,5,propuesto
+SO,TEC,Tecnología,TEL,Teléfonos móviles y kits,46,propuesto
+SO,VAS,Vasos y termos,BOT,Botellas y pachones,10,propuesto
+SO,VAS,Vasos y termos,TAZ,Tazas,16,propuesto
+SO,VAS,Vasos y termos,TER,Termos,7,propuesto
+SO,VAS,Vasos y termos,VAS,Vasos y tarros,45,propuesto

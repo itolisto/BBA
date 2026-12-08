@@ -28,15 +28,21 @@ test.describe('UC-INV-006 Stock of every branch', () => {
     // One column per branch of the company, in code order.
     await expect(matrix.locator('thead th[data-branch="0101"]')).toContainText('ASTRA Zona 12');
     await expect(matrix.locator('thead th[data-branch="0201"]')).toContainText('Escuintla');
-    // The low flag is on the cell, never on the total (BR-INV-004, c-09 a).
+    // The low flag is on the cell, never on the total (BR-INV-004, c-09 a). Since slice 12g the first company also holds the
+    // client's catalogue (seed 140), whose codes sort first: the demo's own products are found by a search.
+    await page.getByLabel('Buscar producto').fill('agua pura 600');
+    await expect(matrix.locator('tbody tr')).toHaveCount(1);
     const water = matrix.locator('tr[data-code="AB-001"]');
     await expect(water.locator('td[data-branch="0301"]').getByTestId('low-tag')).toHaveText('Bajo');
     await expect(water.locator('td[data-branch="0101"]').getByTestId('low-tag')).toHaveCount(0);
     await expect(water.getByTestId('row-total').getByTestId('low-tag')).toHaveCount(0);
-    // No service row (BR-INV-003); the value of the inventory in the footer.
-    await expect(matrix.locator('tr[data-code="SV-001"]')).toHaveCount(0);
+    // The value of the inventory in the footer; no service row (BR-INV-003).
     await expect(page.getByTestId('total-value')).toContainText('Valor total del inventario');
     await expect(page.getByTestId('value-summary')).toContainText('Valor total del inventario');
+    await page.getByLabel('Buscar producto').fill('SV-001');
+    await expect(page).toHaveURL(/q=SV-001/);
+    await expect(matrix.locator('tr[data-code="AB-001"]')).toHaveCount(0);
+    await expect(matrix.locator('tr[data-code="SV-001"]')).toHaveCount(0);
 
     await page.getByLabel('Buscar producto').fill('arroz');
     await expect(matrix.locator('tbody tr')).toHaveCount(1);

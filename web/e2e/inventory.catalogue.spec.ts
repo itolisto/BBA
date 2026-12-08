@@ -53,7 +53,8 @@ test.describe('UC-INV-012..014 The item catalogue', () => {
     const family = tree.locator('[role="treeitem"]', { has: page.locator('[data-path="AB/BEB"]') });
     await expect(family).toHaveAttribute('aria-level', '2');
     await expect(family).toContainText('Bebidas');
-    await expect(family).toContainText('1 artículo');
+    // Its items: the demo's own and, since slice 12g, the client's catalogue on its subfamilies (seed 140).
+    await expect(family).toContainText(/\d[\d,.]* artículos?/);
 
     // Its card: the accounts that apply, inherited from its class (the seeded provisional accounts, a-42).
     await family.click();

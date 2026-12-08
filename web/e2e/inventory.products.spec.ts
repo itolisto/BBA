@@ -18,18 +18,20 @@ test.describe('UC-INV-001 and UC-INV-002 Products and their page', () => {
     await openMenuEntry(page, 'products');
     await expect(page.getByRole('heading', { name: 'Artículos / Productos', level: 1 })).toBeVisible();
     const rows = page.getByTestId('products').locator('tbody tr');
-    await expect(rows.filter({ hasText: 'AB-001' })).toHaveCount(1);
+    // Since slice 12g the first company also holds the client's catalogue (seed 140), whose codes sort first: the demo's own
+    // products are found by their code.
+    await page.getByLabel('Buscar producto').fill('V-001');
+    await expect(rows.filter({ hasText: 'SV-001' })).toHaveCount(1);
 
     // The service: a "Servicio" tag and no stock.
     const service = page.locator('tr[data-code="SV-001"]');
     await expect(service.getByTestId('service-tag')).toHaveText('Servicio');
     await expect(service.getByTestId('product-stock')).toHaveText('—');
     // A product low at one branch says so on its total (BR-INV-004).
-    await expect(page.locator('tr[data-code="AB-001"]').getByTestId('low-tag')).toHaveText('Bajo en 1 sucursal');
-
-    await page.getByLabel('Buscar producto').fill('agua');
+    await page.getByLabel('Buscar producto').fill('agua pura 600');
     await expect(rows).toHaveCount(1);
     await expect(page).toHaveURL(/q=agua/);
+    await expect(page.locator('tr[data-code="AB-001"]').getByTestId('low-tag')).toHaveText('Bajo en 1 sucursal');
     await page.getByTestId('product-link').click();
     await expect(page.getByRole('heading', { name: 'Agua pura 600 ml', level: 1 })).toBeVisible();
   });
