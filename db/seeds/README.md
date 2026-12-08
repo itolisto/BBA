@@ -121,7 +121,7 @@ Not carried over from the prototype, on purpose:
 
 `140_demo_astra_items.sql` creates the missing families and subfamilies under 120's active classes, then each good (`ON CONFLICT DO NOTHING` on its code or barcode) with its tier from 0 at 0 ("Sin precio", BR-INV-024), as UC-INV-036 creates it: for purchase, not for sale, not for consumption, minimum 0, presentation `UNIDAD` of 1, its review note; a blank unit becomes `unidad` (19 rows). It stops when a node of the table exists under another name, and leaves out the rows under an inactive node: the 7 goods of SO "Promocionales" and its 2 subfamilies, which 120 seeds inactive (a notice counts them). On a fresh database it creates 13 families, 122 subfamilies and 2,567 goods with as many tiers (its notice, 2026-12-08). The second and third companies get nothing, so the e2e specs that change data keep their small lists.
 
-Exposure, for the user to weigh (flagged with slice 12g, 2026-12-08; N-2 decided the seed, not its hosting): the AWS demo (ADR-0022, plain HTTP) loads every seed, so it shows these item names to whoever reaches it.
+Exposure: the AWS demo (ADR-0022, plain HTTP) loads every seed, so it shows these item names to whoever reaches it. N-2 decided the seed, not its hosting; since 2026-12-08 the user is asked before every redeploy of the demo (flagged with slice 12g).
 
 ## Bank accounts
 

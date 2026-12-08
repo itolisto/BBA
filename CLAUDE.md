@@ -71,7 +71,7 @@ Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`
 
 - V231 is 4.6 MB in 242 blocks (V136: 2.8 MB, about 55 layered patches; V52: 1.9 MB, about 50): **the last definition in the file wins**. Never read any of them whole; use the `prototype-scout` agent.
 - All contain plaintext demo passwords. Never copy them into any file.
-- V231 also embeds real personal data (the 183 associates' names and SAP codes from the client's November payroll) and the client's real item master (2,641 items). The file is committed as is (user, 2026-12-08). Never copy an associate's name or SAP code into any other file, seed, demo, test or card: counts only. The catalogue's item rows may seed the demo, without costs or stock (user, 2026-12-08, V231 round 6, N-2: slice 12g's seed); never its synthetic reference cost or its source price, and no other file copies its rows.
+- V231 also embeds real personal data (the 183 associates' names and SAP codes from the client's November payroll) and the client's real item master (2,641 items). The file is committed as is (user, 2026-12-08). Never copy an associate's name or SAP code into any other file, seed, demo, test or card: counts only. The catalogue's item rows may seed the demo, without costs or stock (user, 2026-12-08, V231 round 6, N-2): they do, through `db/seeds/140_demo_astra_items.sql` (slice 12g), whose data files `scripts/catalogue-seed.py` writes from the prototype's catalogue alone (provenance and counts: `db/seeds/README.md`); never its synthetic reference cost or its source price, and no other file copies its rows.
 - Port only the official V41 chart of accounts (9-digit); the 4-digit legacy codes are dead.
 
 ## Docs that drift

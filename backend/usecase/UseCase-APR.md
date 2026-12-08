@@ -145,7 +145,7 @@ Segregation codes (`approval.api.SegregationBar`): `SUBMITTER_NOT_VALIDATE`, `ED
 
 | V136 | Ours | Kind |
 |---|---|---|
-| Eight three-level text plans (`PLANS27` L7225-7234) that no code reads | UC-APR-001 | deliberate: the seven plans the engine runs, with their real steps, permissions and amounts |
+| Eight three-level text plans (`PLANS27` L7225-7234) that no code reads | UC-APR-001 | deliberate: the eight plans the engine runs, with their real steps, permissions and amounts |
 | "Tesorería ejecuta" as a step of the payment plan | UC-APR-001 | deliberate: not a step; a payment is approved or rejected in one step after its preparation (BR-PAY-017) |
 | "Segregación de funciones" (`sod27` L7253), including "Contabilidad: captura ≠ aprobación sensible" and "SAT/FEL: importación ≠ posteo de excepciones" | UC-APR-001 A1 | deliberate: only what is enforced; a manual entry posts on save (BR-JRN-006) and an import records invoices (BR-INT-005), so those two are not shown |
 | The profile matrix (L7251) | none | deferred: with the company's own profiles, slice 23b |

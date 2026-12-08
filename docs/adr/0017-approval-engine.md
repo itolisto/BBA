@@ -135,9 +135,9 @@ or rejects it (BR-APR-001 as revised by the 13 list's Decision 1, BR-APR-002, BR
 list (`approval_round_subject_type_ck`), `approval_round_step_count_ck` and `approval_subject_steps()`, restated from main's live text
 by `V20261209000000__apr_period_reopen_subject` (slice 13a, renumbered at its merge). A `PERIOD_REOPEN` round is never withdrawn.
 
-## Amendment 7 (2026-12-08, Proposed)
+## Amendment 8 (2026-12-08)
 
-**Proposed**, not yet accepted: written by Claude while designing slice 17-adj (track T-INV, stage 1) for the user's acceptance with the posting stage. Its number follows amendment 6 (`PERIOD_REOPEN`, slice 13a, merged 2026-12-08); slice 19b (an asset write-off) may add a subject in parallel, so the number may move when it is merged. It applies the first amendment's consequence, "a new subject type adds its row (its step count) and its migration", to a ninth subject (after `SUPPLIER`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `PAYMENT`, `CUSTOMER`, `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION` and `PERIOD_REOPEN`, the closed list of `V20261209000000__apr_period_reopen_subject`).
+Status stays Accepted. **Accepted by the user on 2026-12-08**; written by Claude while designing slice 17-adj (track T-INV, stage 1), built with its posting stage. Its number was assigned on 2026-12-08, whatever the merge order: amendment 7 is `BUDGET` (slice 18c) and amendment 9 `THIRD_PARTY` (track T-SUP), so this branch may carry 8 before 7. It applies the first amendment's consequence, "a new subject type adds its row (its step count) and its migration", to one more subject beside the eight of `V20261209000000__apr_period_reopen_subject` (`SUPPLIER`, `STOCK_TRANSFER`, `PURCHASE_ORDER`, `PAYMENT`, `CUSTOMER`, `SUPPLIER_INVOICE`, `PURCHASE_ORDER_REVISION`, `PERIOD_REOPEN`) and whichever of `BUDGET` and `THIRD_PARTY` merge first.
 
 **`STOCK_ADJUSTMENT` allows {1}.** A stock adjustment (BR-INV-030) is requested (the `SUBMIT` step, by the requester, with `stock_adjustment.create`) and approved or rejected straight after by another person with `stock_adjustment.approve` (BR-APR-002), as a stock transfer (amendment of 2026-11-21).
 
