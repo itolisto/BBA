@@ -62,12 +62,39 @@ describe('budget rules (UC-REP-011, UC-REP-013)', () => {
   });
 
   it('adds up a section', () => {
-    const totals = sectionTotals([
-      { accountId: 'a', annual: 1_200, months: spread(1_200)! },
-      { accountId: 'b', annual: 2_400, months: empty() }
+    const totals = sectionTotals('OPERATING_EXPENSES', [
+      { accountId: 'a', annual: 1_200, months: spread(1_200)!, creditSide: false },
+      { accountId: 'b', annual: 2_400, months: empty(), creditSide: false }
     ]);
     expect(totals.annual).toBe(3_600);
     expect(totals.months[0]).toBe(100);
+  });
+
+  it('subtracts the discounts from net sales (BR-REP-014, BR-REP-020)', () => {
+    const totals = sectionTotals('NET_SALES', [
+      { accountId: 'sales', annual: 12_000, months: spread(12_000)!, creditSide: true },
+      { accountId: 'discount', annual: 1_200, months: spread(1_200)!, creditSide: false }
+    ]);
+    expect(totals.annual).toBe(10_800);
+    expect(totals.months[0]).toBe(900);
+    expect(totals.months[11]).toBe(900);
+  });
+
+  it('nets the financial items as income less expenses (BR-REP-020)', () => {
+    const totals = sectionTotals('FINANCIAL_ITEMS', [
+      { accountId: 'expense', annual: 6_000, months: spread(6_000)!, creditSide: false },
+      { accountId: 'income', annual: 2_400, months: spread(2_400)!, creditSide: true }
+    ]);
+    expect(totals.annual).toBe(-3_600);
+    expect(totals.months[0]).toBe(-300);
+  });
+
+  it('leaves out a line whose direction the save has not answered yet (UC-REP-011 A3)', () => {
+    const totals = sectionTotals('NET_SALES', [
+      { accountId: 'sales', annual: 12_000, months: spread(12_000)!, creditSide: true },
+      { accountId: 'new', annual: 1_200, months: empty(), creditSide: null }
+    ]);
+    expect(totals.annual).toBe(12_000);
   });
 
   it('places an account in its section of the income statement (BR-FIN-004)', () => {

@@ -148,6 +148,11 @@ class BudgetExecutionApiTest : AbstractApiTest() {
                 .long("actual"),
         )
         assertEquals(4_000L - 10_000L, body.section("FINANCIAL_ITEMS").month("2026-02").long("actual"))
+        // Each row's account carries its own direction (BR-FIN-004): the discount and the financial expense on the debit side.
+        assertEquals(true, body.section("NET_SALES").row(SALES)["account"]["creditSide"].asBoolean())
+        assertEquals(false, body.section("NET_SALES").row(DISCOUNT)["account"]["creditSide"].asBoolean())
+        assertEquals(true, body.section("FINANCIAL_ITEMS").row(FINANCIAL_INCOME)["account"]["creditSide"].asBoolean())
+        assertEquals(false, body.section("FINANCIAL_ITEMS").row(FINANCIAL)["account"]["creditSide"].asBoolean())
         // The unbudgeted commission is "Sin presupuesto"; the voided expense and its reversal net to zero; 2025 counts nowhere.
         val operating = body.section("OPERATING_EXPENSES")
         assertEquals(listOf(SALARIES, null), operating.codes())

@@ -94,6 +94,8 @@ class BudgetRoundApiTest : BudgetApiBase() {
         assertEquals(0L, page.read<Number>("$.lines[1].original.annual").toLong(), "the new account's zeros")
         assertEquals(twelve(0), page.read<List<Number>>("$.lines[1].original.months").map { it.toLong() })
         assertEquals(24_000L, page.read<Number>("$.lines[2].original.annual").toLong())
+        // Each line's account carries its own direction (BR-FIN-004): the sales on the credit side, the cost and salaries on the debit.
+        assertEquals(listOf(true, false, false), page.read<List<Boolean>>("$.lines[*].account.creditSide"))
 
         // The original itself: no original anywhere.
         val original = u.client.get("$PATH/$v1").ok()

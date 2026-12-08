@@ -164,6 +164,12 @@ internal data class BudgetExecutionAccount(
     val code: String,
     val name: String,
     @field:Schema(description = "ACTIVE or INACTIVE") val status: String,
+    @field:Schema(
+        description =
+            "The account's own direction (BR-FIN-004): true on the credit side, false on the debit side (a contra account, a cost, " +
+                "an expense, a financial expense); its figures are in this direction",
+    )
+    val creditSide: Boolean,
 )
 
 @Schema(description = "UC-REP-016: an account's row, or \"Sin presupuesto\" when `account` is null")
@@ -270,7 +276,14 @@ internal class BudgetExecutionService(
             BudgetSection.entries.associateWith { section ->
                 if (only != null) {
                     if (BudgetSection.of(checkNotNull(IncomeSection.of(only.code))) != section) return@associateWith emptyList()
-                    val account = BudgetExecutionAccount(only.id, only.code, only.name, only.status)
+                    val account =
+                        BudgetExecutionAccount(
+                            only.id,
+                            only.code,
+                            only.name,
+                            only.status,
+                            checkNotNull(IncomeSection.of(only.code)).creditSide,
+                        )
                     return@associateWith listOf(account to months.associateWith { amounts(only.id, it) })
                 }
                 val lines =
@@ -279,7 +292,8 @@ internal class BudgetExecutionService(
                         .sortedBy { it.account.code }
                         .map { line ->
                             val a = line.account
-                            BudgetExecutionAccount(a.id, a.code, a.name, a.status) to months.associateWith { amounts(a.id, it) }
+                            BudgetExecutionAccount(a.id, a.code, a.name, a.status, line.income.creditSide) to
+                                months.associateWith { amounts(a.id, it) }
                         }
                 // "Sin presupuesto": the section's accounts with a line in neither version, in the section's direction.
                 val unbudgeted =

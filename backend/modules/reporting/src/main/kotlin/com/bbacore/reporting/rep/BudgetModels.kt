@@ -114,6 +114,13 @@ internal data class BudgetLineAccount(
     @field:Schema(description = "ACTIVE or INACTIVE") val status: String,
     val budgetable: Boolean,
     val section: BudgetSection,
+    @field:Schema(
+        description =
+            "The account's own direction in the income statement (BR-FIN-004): true for a credit-side account (gross sales, other " +
+                "income, a financial income), false for a debit-side one (a contra account of net sales, a cost, an expense, a " +
+                "financial expense). A line whose direction differs from its section's is subtracted from the section's totals",
+    )
+    val creditSide: Boolean,
 )
 
 @Schema(description = "UC-REP-011: the original version's amounts of a line's account (zeros when it did not carry it)")

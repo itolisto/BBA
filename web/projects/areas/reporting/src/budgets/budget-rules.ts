@@ -118,11 +118,31 @@ export function lockedMonths(closedMonths: readonly number[], modification: bool
   return modification ? new Set(closedMonths) : new Set();
 }
 
-/** Each section's totals over its lines: the annual amount and the twelve months, in cents. */
-export function sectionTotals(lines: readonly GridLine[]): { annual: number; months: number[] } {
+/**
+ * The sections whose figures are in the credit direction (BR-REP-020, the server's `BudgetSection.creditSide`): net sales, other
+ * income and the financial items' net. Cost of sales and operating expenses are on the debit side.
+ */
+export const CREDIT_SECTIONS: ReadonlySet<BudgetSection> = new Set<BudgetSection>(['NET_SALES', 'OTHER_INCOME', 'FINANCIAL_ITEMS']);
+
+/** A grid line with its account's own direction as the server answers it (`account.creditSide`), null until a save answers it. */
+export interface SectionLine extends GridLine {
+  readonly creditSide: boolean | null;
+}
+
+/**
+ * A section's totals over its lines, the annual amount and the twelve months in cents, in the section's direction (BR-REP-014,
+ * BR-REP-020, as the income statement cuts it, `reporting.fin.IncomeSection`): a line whose own direction differs from the
+ * section's is subtracted (net sales less its contra accounts, the financial items' income less their expenses). A line whose
+ * direction is not known yet (added on screen, not saved) is left out until the save answers it (UC-REP-011 A3).
+ */
+export function sectionTotals(section: BudgetSection, lines: readonly SectionLine[]): { annual: number; months: number[] } {
+  const credit = CREDIT_SECTIONS.has(section);
+  const counted = lines.filter((line) => line.creditSide !== null);
+  const signed = (line: SectionLine, amount: number | null): number | null =>
+    amount === null || line.creditSide === credit ? amount : -amount;
   return {
-    annual: sum(lines.map((line) => line.annual)),
-    months: Array.from({ length: MONTHS }, (_, index) => sum(lines.map((line) => line.months[index] ?? null)))
+    annual: sum(counted.map((line) => signed(line, line.annual))),
+    months: Array.from({ length: MONTHS }, (_, index) => sum(counted.map((line) => signed(line, line.months[index] ?? null))))
   };
 }
 

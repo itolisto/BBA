@@ -57,6 +57,8 @@ interface Row {
   readonly code: string;
   readonly name: string;
   readonly section: BudgetSection;
+  /** The account's own direction as the server answers it; null for a line added on screen until the save answers (UC-REP-011 A3). */
+  readonly creditSide: boolean | null;
   readonly annual: FormControl<number | null>;
   readonly months: readonly FormControl<number | null>[];
   readonly original: BudgetLineAmounts | null;
@@ -166,7 +168,14 @@ export class BudgetVersionPage {
     const rows = this.rows();
     return SECTIONS.map((section) => {
       const lines = rows.filter((row) => row.section === section).sort((a, b) => a.code.localeCompare(b.code));
-      return { section, lines, totals: sectionTotals(lines.map((row) => this.gridLine(row))) };
+      return {
+        section,
+        lines,
+        totals: sectionTotals(
+          section,
+          lines.map((row) => ({ ...this.gridLine(row), creditSide: row.creditSide }))
+        )
+      };
     }).filter((group) => group.lines.length > 0);
   });
   protected readonly addOptions = computed(() => {
@@ -259,6 +268,7 @@ export class BudgetVersionPage {
           line.account.code,
           line.account.name,
           line.account.section,
+          line.account.creditSide,
           line.annual,
           line.months,
           line.original ?? null
@@ -276,6 +286,7 @@ export class BudgetVersionPage {
     code: string,
     name: string,
     section: BudgetSection,
+    creditSide: boolean | null,
     annual: number | null,
     months: readonly (number | null)[],
     original: BudgetLineAmounts | null
@@ -286,6 +297,7 @@ export class BudgetVersionPage {
       code,
       name,
       section,
+      creditSide,
       annual: new FormControl<number | null>(annual),
       months: MONTH_NUMBERS.map((month) => new FormControl<number | null>(months[month - 1] ?? null)),
       original
@@ -353,7 +365,7 @@ export class BudgetVersionPage {
     if (!option || this.rows().length >= MAX_LINES) return;
     const code = option.code ?? '';
     const months = MONTH_NUMBERS.map((month) => (this.locked().has(month) ? 0 : null));
-    this.rows.update((rows) => [...rows, this.row(option.value, code, option.label, sectionOf(code), null, months, null)]);
+    this.rows.update((rows) => [...rows, this.row(option.value, code, option.label, sectionOf(code), null, null, months, null)]);
     this.addControl.setValue(null);
     this.dirty.set(true);
     this.edits.update((n) => n + 1);

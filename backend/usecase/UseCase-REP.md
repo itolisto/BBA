@@ -1597,7 +1597,7 @@ With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2
 
 **Goal:** Whoever reads the budget sees one version: its lines with their twelve months, the original beside it, and its approval rounds; prints it or downloads it.
 
-**Description:** The version's page (`/reportes/presupuestos/{id}`). The lines are embedded, unpaged: they are bounded by the chart's budgetable posting accounts of families 4, 5 and 6 (at most a few hundred of V41's 364 accounts). Each line carries the account's section of the income statement (BR-FIN-004), by which the page groups them. When the version is not the year's original, each line carries the original's amounts too (BR-REP-017). The rounds come from `approval.api.Approvals`. `closedMonths` lists the months of the year whose period is closed, so the page locks those cells of a modification (BR-REP-018).
+**Description:** The version's page (`/reportes/presupuestos/{id}`). The lines are embedded, unpaged: they are bounded by the chart's budgetable posting accounts of families 4, 5 and 6 (at most a few hundred of V41's 364 accounts). Each line carries the account's section of the income statement (BR-FIN-004), by which the page groups them, and its own direction, `creditSide`, from the income statement's classifier (`reporting.fin.IncomeSection`): a section's totals on the page subtract a line whose direction differs from the section's (BR-REP-014, BR-REP-020: net sales less its contra accounts under 4110105 and 4110205, the financial items' income under 6130102 less their expenses under 6130101; the web takes the direction from the answer, never from the code; slice 18c fix, 2026-12-08). When the version is not the year's original, each line carries the original's amounts too (BR-REP-017). The rounds come from `approval.api.Approvals`. `closedMonths` lists the months of the year whose period is closed, so the page locks those cells of a modification (BR-REP-018).
 
 | Field | Value |
 |---|---|
@@ -1617,7 +1617,7 @@ With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/budget-versions/{id}` |
-| 2 | System | In one read-only transaction reads the version, its lines with their accounts (code, name, status, budgetable flag, section), the year's original and its lines when it is another version, its rounds, and the year's closed periods |
+| 2 | System | In one read-only transaction reads the version, its lines with their accounts (code, name, status, budgetable flag, section, direction), the year's original and its lines when it is another version, its rounds, and the year's closed periods |
 | 3 | System | Answers `200` with the version and its `ETag` |
 | 4 | Web | Shows the header (year, number, status tag, "Basada en versión n", reason, who and when), the grid by section ("Cuenta" code · name, "Anual", "Ene" … "Dic", and "Original" when it differs), each section's totals, and the rounds as `bba-stepper`. A draft's creator with `budget.prepare` edits the grid (UC-REP-013); "Aprobar" and "Rechazar" show for `budget.approve` on a version in approval, disabled with the reason ("Usted envió esta versión") for its submitter (BR-APR-002) |
 
@@ -1633,6 +1633,8 @@ With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2
 
 **A2: Print** (at Step 4): the books' print layout, "Presupuesto {año} · versión n" and its status, the original's column when it differs.
 
+**A3: A line not yet saved** (at Step 4): a line added with "Agregar cuenta" (UC-REP-013) has no `creditSide` until the save answers, because the picker reads the chart of accounts (UC-COA-001), which carries no direction. The page shows the line in its section at once, by its code, but counts it in the section's totals only from the save's answer.
+
 #### API Endpoint
 
 `GET /api/v1/budget-versions/{id}`: synchronous, read-only; `ETag` with the version. Lines in a fixed order: the section's order of BR-FIN-004 (net sales, cost of sales, operating expenses, other income, financial items), then the account's code.
@@ -1644,14 +1646,14 @@ With `accountId`: `"account": { "id": "0193…", "inForce": { "versionNumber": 2
   "createdBy": { "id": "0193…", "name": "Contador Demo" }, "createdAt": "2026-02-20T15:00:00Z", "approvedAt": "2026-03-02T16:10:00Z",
   "original": { "id": "0193…", "number": 1 }, "closedMonths": [1, 2],
   "lines": [
-    { "account": { "id": "0193…", "code": "411010101", "name": "Ventas locales", "status": "ACTIVE", "budgetable": true, "section": "NET_SALES" },
+    { "account": { "id": "0193…", "code": "411010101", "name": "Ventas locales", "status": "ACTIVE", "budgetable": true, "section": "NET_SALES", "creditSide": true },
       "annual": 12000000, "months": [1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000],
       "original": { "annual": 11000000, "months": [916666, …, 916674] } } ],
   "rounds": [ { "id": "0193…", "number": 1, "status": "APPROVED", "stepCount": 1, "submittedBy": "0193…", "closedBy": "0193…", "closedAt": "2026-03-02T16:10:00Z", "reason": null } ],
   "version": 4 }
 ```
 
-A line's `original` is `null` on the original itself, and `{ "annual": 0, "months": [0, …] }` for an account the original did not carry.
+A line's `original` is `null` on the original itself, and `{ "annual": 0, "months": [0, …] }` for an account the original did not carry. `account.creditSide` is `true` for a credit-side account (gross sales, other income, a financial income under 6130102) and `false` for a debit-side one (a contra account of net sales, a cost, an expense, a financial expense under 6130101); the sections `NET_SALES`, `OTHER_INCOME` and `FINANCIAL_ITEMS` are on the credit side, the other two on the debit side.
 
 **Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
 
@@ -1659,7 +1661,7 @@ A line's `original` is `null` on the original itself, and `{ "annual": 0, "month
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-REP-011-01 | A version with its original | Versions 1 and 2 approved; 2 adds an account and changes another | `GET` version 2 | `200` | Lines by section, then code; each `original` as version 1 carries it, the new account's zeros; the rounds; `closedMonths` the closed periods of the year | api |
+| TC-REP-011-01 | A version with its original | Versions 1 and 2 approved; 2 adds an account and changes another | `GET` version 2 | `200` | Lines by section, then code; each `original` as version 1 carries it, the new account's zeros; each line's `account.creditSide` (the sales `true`, the cost and the salaries `false`); the rounds; `closedMonths` the closed periods of the year | api |
 | TC-REP-011-02 | The original itself; a rejected round | Version 1 in force; a draft rejected once and resubmitted | `GET` each | Version 1: every `original` `null`, `original` `null`; the draft: two rounds, the first `REJECTED` with its reason | | api |
 | TC-REP-011-03 | CSV | Version 2 | `Accept: text/csv` | A file of the lines | Byte order mark; amounts as decimal text; one `report.export` audit event naming the version | api |
 | TC-REP-011-04 | Tenant isolation and permission | A version in tenant A | `GET` A's id as a user of B; as a user of A without `budget.read` | `404`; `403` | | api |
@@ -2035,7 +2037,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 - **Parameters:** `year` (optional, integer, default the current fiscal year, from 2026 to the next one), `fromMonth` (optional, 1..12, default 1), `toMonth` (optional, 1..12, default the current month for the current year and 12 for any other), `accountId` (optional, UUID). **Filter whitelist:** those four. No sort.
 - **Answer:** `year`, `fromMonth`, `toMonth`, `preliminary`, `version` (`{ id, number, approvedAt }` or `null`), `original` (`{ id, number }`, `null` when it is the version in force or there is none), `sections`, `result`.
   - A **figure:** `{ original, budget, actual, variation, variationBp, favourable }`, amounts in cents (signed integers), `original`, `variationBp` and `favourable` nullable. A **month:** a figure with `month` (`YYYY-MM`).
-  - `sections`: `[{ key, rows, months, range }]`, `key` one of `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES`, `OTHER_INCOME`, `FINANCIAL_ITEMS`; `rows`: `[{ account: { id, code, name, status } | null, months, range }]`; `months` the range's months in calendar order; `range` the figure over the whole range.
+  - `sections`: `[{ key, rows, months, range }]`, `key` one of `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES`, `OTHER_INCOME`, `FINANCIAL_ITEMS`; `rows`: `[{ account: { id, code, name, status, creditSide } | null, months, range }]` (`creditSide` the account's own direction, as UC-REP-011's lines carry it: the row's figures are in it); `months` the range's months in calendar order; `range` the figure over the whole range.
   - `result`: `{ months, range }`, `null` with `accountId` (A2).
 - **Counts:** none. The actual is sums of the stored balances (C-001) of at most twelve months, the budget the lines of two versions ("Entities", "Slice 18d").
 
@@ -2048,7 +2050,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
   "sections": [
     { "key": "NET_SALES",
       "rows": [
-        { "account": { "id": "0193…", "code": "411010101", "name": "Ventas de servicios", "status": "ACTIVE" },
+        { "account": { "id": "0193…", "code": "411010101", "name": "Ventas de servicios", "status": "ACTIVE", "creditSide": true },
           "months": [ { "month": "2026-01", "original": 1000000, "budget": 1100000, "actual": 1210000, "variation": 110000, "variationBp": 1000, "favourable": true },
                       { "month": "2026-02", "original": 1000000, "budget": 1100000, "actual": 990000, "variation": -110000, "variationBp": -1000, "favourable": false } ],
           "range": { "original": 2000000, "budget": 2200000, "actual": 2200000, "variation": 0, "variationBp": 0, "favourable": true } },
@@ -2068,7 +2070,7 @@ The api tests live in `reporting` (`rep.BudgetExecutionApiTest`). They post manu
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-REP-016-01 | The report on screen | The demo company's 2026 budget in force (version 2, a modification of version 1) and sales and expenses in several months; signed in as `FIN_GER` | Open "Presupuesto y ejecución"; open a row's months; print; download the CSV | The sections with their accounts, "Original" beside "Presupuesto", the variations in their tones, "Sin presupuesto" in italics, the result | The year and the months in the URL; the tag "Preliminar"; the print shows the company, the year and "PRELIMINAR"; the CSV downloads | e2e |
-| TC-REP-016-02 | Agreement with the income statement | 2026: entries in January, February and April on an account of each of the seven sections of UC-FIN-004 (a sale, a sales discount under 4110105, a cost of sales, an operating expense, other income of family 42, a financial expense under 6130101, a financial income under 6130102), and a second operating expense on an account with no budget line; an expense entry voided; a version in force with lines on the seven first accounts; an entry of 2025 | `year=2026&fromMonth=1&toMonth=4`; then UC-FIN-004 for January to April and for each month alone | `200` | For every month and for the range: `NET_SALES`' actual equals UC-FIN-004's `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES` and `OTHER_INCOME` theirs, `FINANCIAL_ITEMS` its `FINANCIAL_INCOME` − `FINANCIAL_EXPENSES`, the result its `result`, to the cent; the discount's row positive and subtracted in `NET_SALES`; the financial income's row credit less debit; the voided entry and its reversal net to zero; 2025's entry in no figure | api |
+| TC-REP-016-02 | Agreement with the income statement | 2026: entries in January, February and April on an account of each of the seven sections of UC-FIN-004 (a sale, a sales discount under 4110105, a cost of sales, an operating expense, other income of family 42, a financial expense under 6130101, a financial income under 6130102), and a second operating expense on an account with no budget line; an expense entry voided; a version in force with lines on the seven first accounts; an entry of 2025 | `year=2026&fromMonth=1&toMonth=4`; then UC-FIN-004 for January to April and for each month alone | `200` | For every month and for the range: `NET_SALES`' actual equals UC-FIN-004's `NET_SALES`, `COST_OF_SALES`, `OPERATING_EXPENSES` and `OTHER_INCOME` theirs, `FINANCIAL_ITEMS` its `FINANCIAL_INCOME` − `FINANCIAL_EXPENSES`, the result its `result`, to the cent; the discount's row positive and subtracted in `NET_SALES`; the financial income's row credit less debit; each row's `account.creditSide` (sales and financial income `true`, the discount and the financial expense `false`); the voided entry and its reversal net to zero; 2025's entry in no figure | api |
 | TC-REP-016-03 | The rows, the original and a modification | Version 1 approved with lines A and B; version 2 approved replacing it, with A changed, B removed and C added; actual on A, B, C and D (no line in either) | `GET` for the year | `200` | `version` 2 and `original` 1; rows A, B, C by code then "Sin presupuesto" holding D's actual; B's `budget` 0 and its `original` version 1's; A's `original` and `budget` differ month by month; in another company with version 1 alone in force, `original` `null` and every figure's `original` `null` | api |
 | TC-REP-016-04 | Variation, basis points and favourable | A sales line of 1 000.00 a month and actual 1 100.00; a cost line of 500.00 and actual 550.00; an expense line with a month at 0 and actual 10.00 in it; a discount line of 100.00 and actual 80.00 | `GET` | `200` | Sales: variation 100.00, `variationBp` 1000, favourable; cost: 50.00, 1000, not favourable; the month at 0: `variationBp` `null`, `favourable` false; discount: −20.00, −2000, favourable (a contra account is a cost); a variation of 2 over a budget of 3 rounds to 6667 (half away from zero) | api |
 | TC-REP-016-05 | No approved version | 2026 with a draft only, and actual in January; then 2027 (no periods) | `year=2026`; `year=2027` | `200` | `version` and `original` `null`; each section only its "Sin presupuesto" row with the actual; every `budget` 0, every `variationBp` and `favourable` `null`; 2027 all at zero, January to December | api |

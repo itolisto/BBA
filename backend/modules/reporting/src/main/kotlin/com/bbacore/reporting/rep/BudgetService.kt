@@ -21,6 +21,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.reporting.fin.IncomeSection
 import com.bbacore.reporting.fin.RepPermissions
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
@@ -657,6 +658,7 @@ internal class BudgetService(
                         status = rs.getString("status"),
                         budgetable = rs.getBoolean("budgetable"),
                         section = BudgetSection.of(code),
+                        creditSide = checkNotNull(IncomeSection.of(code)) { "account $code is not of families 4 to 6" }.creditSide,
                     ),
                     amounts(rs),
                 )
