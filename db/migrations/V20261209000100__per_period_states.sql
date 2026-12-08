@@ -9,7 +9,7 @@
 -- 2. New columns: closed_with_pending, forced and pending_snapshot (a forced close, written by 13b), reopen_until and
 --    reopen_request_id (an approved reopening, while open). accounting_period_closed_ck is restated (a forced close has no
 --    closed_by and ties the forced and pending flags to CLOSED), and accounting_period_reopen_ck ties the reopening to OPEN.
--- 3. period_reopen_request: a request with its reason, its PERIOD_REOPEN round (subject id: the request's id; V20261208100000),
+-- 3. period_reopen_request: a request with its reason, its PERIOD_REOPEN round (subject id: the request's id; V20261209000000),
 --    the period's version when it was asked (period_version), and its decision. One PENDIENTE request per period
 --    (period_reopen_request_pending_uq). Never deleted.
 -- 4. period_setting: the company's December limit (provisional a-60), read by 13b's forced close; no row means the default

@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-PER-002-14: slice 13a's migration (`V20261208100100__per_period_states`) makes the open months after the current one with no
+ * TC-PER-002-14: slice 13a's migration (`V20261209000100__per_period_states`) makes the open months after the current one with no
  * entry `FUTURE`, in every company, and leaves the others as they were; then FORCE is back on `accounting_period` and
  * `journal_entry` and the period's guard is enabled again. On a scratch database migrated to the version before (db/CLAUDE.md).
  */
@@ -83,7 +83,7 @@ class PeriodStatesMigrationTest {
         }
 
     private companion object {
-        const val BEFORE = "20261208100000"
-        const val AFTER = "20261208100100"
+        const val BEFORE = "20261209000000"
+        const val AFTER = "20261209000100"
     }
 }
