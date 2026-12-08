@@ -167,6 +167,13 @@ internal data class BookItemResponse(
     val description: String?,
     @field:Schema(description = "Signed cents: debit less credit") val amount: Long,
     @field:Schema(allowableValues = ["POSTED", "VOIDED"]) val entryStatus: String,
+    @field:Schema(
+        description =
+            "A voided entry's reversal, or a reversal's original; null for any other entry. A voided entry is a book item only when its " +
+                "reversal is dated after it, and then so is the reversal; the entry and its own reversal alone are one chain " +
+                "(BR-TRE-011, UC-TRE-011 A5)",
+    )
+    val counterpartEntryId: UUID?,
     val match: LineMatchRef?,
 )
 

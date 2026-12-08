@@ -146,12 +146,13 @@ object LedgerSeed {
                 // Bulk load with the user triggers off (they are tested elsewhere); the DDL is transactional.
                 statement.execute("ALTER TABLE journal_entry DISABLE TRIGGER USER")
                 statement.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
-                // Entry n of year y: every 100th is voided by entry n+1, its reversal (type RV). Ids are derived from n.
+                // Entry n of year y: every 100th is voided by entry n+1, its reversal (type RV), each with the other's date as its
+                // counterpart_date (V20261207110000). Ids are derived from n.
                 statement.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,
-                      total, line_count, reference, reversal_of, reversed_by, void_reason, created_at, created_by, updated_at, updated_by,
-                      posting_seq)
+                      total, line_count, reference, reversal_of, reversed_by, void_reason, counterpart_date, created_at, created_by,
+                      updated_at, updated_by, posting_seq)
                     SELECT md5('$tenant' || n)::uuid, '$tenant',
                            CASE WHEN n % 100 = 1 AND n > 1 THEN 'RV' ELSE 'DI' END || '-' || y || '-' || lpad(n::text, 6, '0'),
                            CASE WHEN n % 100 = 1 AND n > 1 THEN 'RV' ELSE 'DI' END,
@@ -163,6 +164,8 @@ object LedgerSeed {
                            CASE WHEN n % 100 = 1 AND n > 1 THEN md5('$tenant' || (n - 1))::uuid END,
                            CASE WHEN n % 100 = 0 AND n < $entries THEN md5('$tenant' || (n + 1))::uuid END,
                            CASE WHEN n % 100 = 0 AND n < $entries THEN 'prueba' END,
+                           CASE WHEN n % 100 = 0 AND n < $entries THEN make_date($firstYear + n / $perYear, 1, 1) + ((n + 1) % 365)
+                                WHEN n % 100 = 1 AND n > 1 THEN make_date($firstYear + (n - 2) / $perYear, 1, 1) + ((n - 1) % 365) END,
                            now(), gen_random_uuid(), now(), gen_random_uuid(), nextval('journal_entry_posting_seq')
                     FROM generate_series(1, $entries) AS n
                     CROSS JOIN LATERAL (SELECT $firstYear + (n - 1) / $perYear AS y) AS year

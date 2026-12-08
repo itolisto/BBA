@@ -32,19 +32,44 @@ data class BookLine(
     val documentId: UUID?,
     val reference: String?,
     val concept: String?,
-)
+    /** A voided entry's reversal, or a reversal's original (ADR-0021); null for any other entry. */
+    val counterpartEntryId: UUID? = null,
+    /** The date of [counterpartEntryId]. */
+    val counterpartDate: LocalDate? = null,
+) {
+    /**
+     * Whether the line is a book item of its account (BR-TRE-011 as revised, user decision 2026-12-07, conflict #13): a posted entry
+     * that is not a reversal; a voided entry whose reversal is dated after it; a reversal dated after its original. A voided entry
+     * and its reversal of one date cancel out on that date and are neither.
+     */
+    val bookItem: Boolean
+        get() =
+            when {
+                origin == ORIGIN_REVERSAL -> counterpartDate != null && counterpartDate < date
+                entryStatus == STATUS_VOIDED -> counterpartDate != null && counterpartDate > date
+                else -> true
+            }
+
+    private companion object {
+        const val ORIGIN_REVERSAL = "REVERSAL"
+        const val STATUS_VOIDED = "VOIDED"
+    }
+}
 
 /**
  * The lines of one account of the chart as the bank reconciliation reads them (UseCase-TRE.md, "What 10a asks of the ledger"). It
  * joins the caller's transaction and reads under the request's tenant. Besides these calls, the ledger publishes the database
- * function `account_book_lines(p_account, p_through)` (migration `jrn_reconciliation`): security invoker, bound to the request's
- * tenant, the lines of the account whose entry is `POSTED` and not a reversal, dated up to `p_through`, with the fields of
- * [BookLine] but the status; the one way an upper module's SQL reads the ledger's lines, so it can anti-join its own tables.
+ * function `account_book_lines(p_account, p_through)` (migrations `jrn_reconciliation` and, since slice 12e, `jrn_later_reversal_book_lines`):
+ * security invoker, bound to the request's tenant, the book items of the account dated up to `p_through` ([BookLine.bookItem]: the
+ * lines of `POSTED` entries that are not reversals, and of a voided entry and its reversal when the reversal is dated after it), with
+ * the fields of [BookLine], its status and its counterpart; the one way an upper module's SQL reads the ledger's lines, so it can
+ * anti-join its own tables.
  */
 interface AccountLines {
     /**
      * The debits less the credits of every line of [accountId] dated up to [through] (every date when null), as the trial balance
-     * counts them: a voided entry and its reversal cancel out, so both stay in.
+     * counts them: a voided entry and its reversal both stay in, each on its own date, so they cancel out from the reversal's date
+     * on (a manual entry's reversal may be later, ADR-0021). It equals the sum of the book items of `account_book_lines`.
      */
     fun balance(
         accountId: UUID,

@@ -125,6 +125,8 @@ internal class BookRow(
     val concept: String?,
     val entryStatus: String = POSTED,
     val matchId: UUID? = null,
+    /** A voided entry's reversal, or a reversal's original (BR-TRE-011 as revised: the pair is one chain). */
+    val counterpartEntryId: UUID? = null,
 ) {
     val amount: Long get() = debit - credit
 
@@ -432,7 +434,8 @@ internal class StatementReads(
         jdbc
             .sql(
                 "SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, b.entry_number, " +
-                    "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept " +
+                    "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept, b.entry_status, " +
+                    "b.counterpart_entry_id " +
                     "FROM account_book_lines(:ledger, :through) b WHERE $UNMATCHED ORDER BY b.entry_date, b.posting_seq, b.line_no",
             ).param("tenant", TenantContext.require())
             .param("ledger", ledgerAccountId)
@@ -444,8 +447,9 @@ internal class StatementReads(
      * UC-TRE-013 (security review LOW-1): the ledger account's book balance at [through] and its unmatched book items up to it, read
      * in ONE statement, so both are of one moment of the books (a posting committing meanwhile is in both or in neither; the close
      * does not hold the account's postings). The balance is the sum of `account_book_lines`, which equals the account's balance
-     * (`AccountLines.balance`): the lines it leaves out are a voided entry's and its reversal's, which the ledger dates alike and
-     * which cancel out (BR-JRN-005, BR-TRE-011). One row of the books always comes back (`n = 1`, matched or not), so the balance
+     * (`AccountLines.balance`): the only lines it leaves out are a voided entry's and its reversal's when both have one date, so
+     * they cancel out; a reversal dated after its entry (ADR-0021) is a book item, and so is that entry (BR-TRE-011 as revised, user
+     * decision 2026-12-07, conflict #13). One row of the books always comes back (`n = 1`, matched or not), so the balance
      * is there with no outstanding item; with no book line at all the balance is 0.
      */
     fun bookFigures(
@@ -456,7 +460,8 @@ internal class StatementReads(
             jdbc
                 .sql(
                     "SELECT x.* FROM (SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, " +
-                        "b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept, " +
+                        "b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept, b.entry_status, " +
+                        "b.counterpart_entry_id, " +
                         "sum(b.debit - b.credit) OVER () AS book_balance, $UNMATCHED AS outstanding, row_number() OVER () AS n " +
                         "FROM account_book_lines(:ledger, :through) b) x WHERE x.outstanding OR x.n = 1 " +
                         "ORDER BY x.entry_date, x.posting_seq, x.line_no",
@@ -581,6 +586,8 @@ internal class StatementReads(
             documentId = rs.getObject("document_id", UUID::class.java),
             reference = rs.getString("reference"),
             concept = rs.getString("concept"),
+            entryStatus = rs.getString("entry_status"),
+            counterpartEntryId = rs.getObject("counterpart_entry_id", UUID::class.java),
         )
 
     /** What each document's module says of the documents of [rows] (`treasury.api.BookItemDetails`). */
@@ -637,6 +644,7 @@ internal class StatementReads(
                 description = row.description,
                 amount = row.amount,
                 entryStatus = row.entryStatus,
+                counterpartEntryId = row.counterpartEntryId,
                 match = row.matchId?.let { matches[it] },
             )
         }

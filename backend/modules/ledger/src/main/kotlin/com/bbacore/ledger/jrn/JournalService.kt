@@ -359,7 +359,7 @@ internal class JournalService(
         }
         // ADR-0016, amendment 2 (UC-JRN-004 E12 and every document's void, BR-TRE-013): with the entry locked, each holder may refuse
         // it with its own code; nothing is written yet and no number is taken.
-        voidHolds.forEach { it.check(listOf(id)) }
+        voidHolds.forEach { it.check(listOf(id), reversalDate) }
 
         val number = numbers.next(TYPE_REVERSAL, date.year)
         val reversalId =

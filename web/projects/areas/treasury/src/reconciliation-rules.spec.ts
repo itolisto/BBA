@@ -80,6 +80,28 @@ describe('oneChain (UC-TRE-011 A5)', () => {
       ])
     ).toBe(true);
   });
+  it('takes an entry and its own reversal, and nothing more (user decision 2026-12-07, conflict #13)', () => {
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: null, counterpartEntryId: 'r1' },
+        { entryId: 'r1', chain: null, counterpartEntryId: 'e1' },
+        { entryId: 'e1', chain: null, counterpartEntryId: 'r1' }
+      ])
+    ).toBe(true);
+    expect(
+      oneChain([
+        { entryId: 'r1', chain: null, counterpartEntryId: 'e1' },
+        { entryId: 'r2', chain: null, counterpartEntryId: 'e2' }
+      ])
+    ).toBe(false);
+    expect(
+      oneChain([
+        { entryId: 'e1', chain: null, counterpartEntryId: 'r1' },
+        { entryId: 'r1', chain: null, counterpartEntryId: 'e1' },
+        { entryId: 'e3', chain: null, counterpartEntryId: null }
+      ])
+    ).toBe(false);
+  });
   it('refuses two heads, or an item without a chain among other entries', () => {
     expect(
       oneChain([

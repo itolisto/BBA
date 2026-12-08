@@ -41,8 +41,16 @@ closed cannot be voided at all, since the reversal would fall into the closed mo
   `account_book_lines`). A manual entry on a bank's ledger account voided with a later date breaks a reconciliation whose month falls
   between the two dates (conflict #13). The user decided it on 2026-12-07, as relayed by the orchestrator, with option (a): a
   voided entry stays a book item until its reversal's date, and a reversal dated later than its original is a book item of its own.
-  Not built yet: the rules, the conflicts table and `account_book_lines` are revised in slice 12e stage 1b.
+  The user also decided that the entry and its own reversal alone are one chain (a free match), and that a match of a month
+  before the reversal stays valid, closed or not, while a match of the reversal's own month is removed first. Built in slice 12e
+  stage 1b: BR-TRE-011, BR-TRE-012 and BR-TRE-013 revised, the conflict moved out of the open table, `account_book_lines`
+  (`V20261207110000`, with a new column `journal_entry.counterpart_date` set by the trigger `journal_entry_counterpart_date_tg`, the
+  counterpart's date, which tells a pair dated apart without leaving the book items' plan) and treasury's match, close and void
+  checks (`V20261207110100`) replaced, and `ledger.api.EntryVoidHolds`
+  given the reversal date.
 - **[beyond A]** Rules: BR-JRN-005, BR-JRN-008 and BR-NUM-001 revised, BR-JRN-017 and BR-COA-008 new; `backend/usecase/UseCase-JRN.md`
   (UC-JRN-001..004) revised.
 - **[beyond A]** Also stale until revised at the merge: the root `CLAUDE.md` built list and `backend/CLAUDE.md`'s "What a module
-  offers" paragraph (`ledger.api.PartnerDirectory`, implemented by `partners`).
+  offers" paragraph (`ledger.api.PartnerDirectory`, implemented by `partners`; since stage 1b also `ledger.api.EntryVoidHolds.check`
+  with the reversal date and `account_book_lines`' wider book items with their two new columns), and
+  `docs/architecture/arquitectura-tecnica.md` section 3.6 (the same).

@@ -1,5 +1,6 @@
 package com.bbacore.ledger.api
 
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -12,6 +13,12 @@ interface EntryVoidHolds {
     /**
      * Refuses the void of [entryIds] by throwing an `ApiException` with the implementation's own code (`TRE_ENTRY_RECONCILED`), or
      * returns when nothing holds them. The void then changes nothing and keeps no number (the transaction rolls back).
+     * [reversalDate] is the date of the reversal a manual void chose (ADR-0021; BR-TRE-013 as revised, user decision 2026-12-07,
+     * conflict #13: a closed month before that date keeps the entry as it matched it); null when each reversal takes its entry's
+     * own date, as every document's void does.
      */
-    fun check(entryIds: Collection<UUID>)
+    fun check(
+        entryIds: Collection<UUID>,
+        reversalDate: LocalDate? = null,
+    )
 }

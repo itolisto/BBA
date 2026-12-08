@@ -94,18 +94,33 @@ internal class CloseService(
         val refs =
             jdbc
                 .sql(
-                    "SELECT i.entry_id, i.line_no FROM bank_match_item i JOIN bank_match m ON m.tenant_id = i.tenant_id AND " +
-                        "m.id = i.match_id " +
+                    "SELECT i.match_id, i.entry_id, i.line_no FROM bank_match_item i JOIN bank_match m ON m.tenant_id = i.tenant_id " +
+                        "AND m.id = i.match_id " +
                         "WHERE m.tenant_id = :tenant AND m.statement_id = :id AND m.status = 'ACTIVA' ORDER BY i.entry_id, i.line_no",
                 ).param("tenant", tenant)
                 .param("id", row.id)
-                .query { rs, _ -> BookLineRef(rs.getObject("entry_id", UUID::class.java), rs.getInt("line_no")) }
-                .list()
-        val matched = accountLines.lock(refs)
+                .query { rs, _ ->
+                    BookLineRef(rs.getObject("entry_id", UUID::class.java), rs.getInt("line_no")) to
+                        rs.getObject("match_id", UUID::class.java)
+                }.list()
+        val matched = accountLines.lock(refs.map { it.first })
+        // BR-TRE-013 as revised (user decision 2026-12-07, conflict #13): a voided entry stays a valid item of a match when its reversal
+        // is dated after the month, or when the same match holds its reversal (the pair matched together); a reversal in the month
+        // of a match that holds the entry alone: the match is removed first, as before.
+        val entriesOf = refs.groupBy({ it.second }, { it.first.entryId }).mapValues { it.value.toSet() }
         val voided =
-            matched.values
-                .filter { it.entryStatus != BookRow.POSTED }
-                .map { it.entryNumber }
+            refs
+                .mapNotNull { (ref, matchId) -> matched[ref]?.let { it to matchId } }
+                .filter { (line, matchId) ->
+                    line.entryStatus != BookRow.POSTED &&
+                        !(
+                            line.bookItem &&
+                                (
+                                    line.counterpartDate?.isAfter(row.monthEnd) == true ||
+                                        line.counterpartEntryId in entriesOf.getValue(matchId)
+                                )
+                        )
+                }.map { it.first.entryNumber }
                 .distinct()
                 .sorted()
         if (voided.isNotEmpty()) throw ApiException(TreErrorCode.TRE_RECONCILIATION_MATCH_VOIDED, mapOf("entries" to voided))

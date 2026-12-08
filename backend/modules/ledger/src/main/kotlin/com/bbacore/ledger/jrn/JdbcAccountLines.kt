@@ -31,6 +31,8 @@ internal class JdbcAccountLines(
         val documentId: UUID?,
         val reference: String?,
         val concept: String?,
+        val counterpartId: UUID?,
+        val counterpartDate: LocalDate?,
     )
 
     override fun balance(
@@ -66,8 +68,10 @@ internal class JdbcAccountLines(
         val entries =
             jdbc
                 .sql(
-                    "SELECT id, number, status, origin, type, document_type, document_id, reference, concept FROM journal_entry " +
-                        "WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" + if (lock) " FOR SHARE" else "",
+                    "SELECT e.id, e.number, e.status, e.origin, e.type, e.document_type, e.document_id, e.reference, e.concept, " +
+                        "c.id AS counterpart_id, c.entry_date AS counterpart_date FROM journal_entry e " +
+                        "LEFT JOIN journal_entry c ON c.tenant_id = e.tenant_id AND c.id = coalesce(e.reversal_of, e.reversed_by) " +
+                        "WHERE e.tenant_id = :tenant AND e.id = ANY(:ids) ORDER BY e.id" + if (lock) " FOR SHARE OF e" else "",
                 ).param("tenant", tenant)
                 .param("ids", SqlArrayValue("uuid", *refs.map { it.entryId }.distinct().toTypedArray()))
                 .query { rs, _ ->
@@ -81,6 +85,8 @@ internal class JdbcAccountLines(
                             documentId = rs.getObject("document_id", UUID::class.java),
                             reference = rs.getString("reference"),
                             concept = rs.getString("concept"),
+                            counterpartId = rs.getObject("counterpart_id", UUID::class.java),
+                            counterpartDate = rs.getObject("counterpart_date", LocalDate::class.java),
                         )
                 }.list()
                 .toMap()
@@ -115,6 +121,8 @@ internal class JdbcAccountLines(
                     documentId = entry.documentId,
                     reference = entry.reference,
                     concept = entry.concept,
+                    counterpartEntryId = entry.counterpartId,
+                    counterpartDate = entry.counterpartDate,
                 )
             }.list()
             .associateBy { BookLineRef(it.entryId, it.lineNo) }

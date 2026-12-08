@@ -116,6 +116,39 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
                     FROM journal_entry e CROSS JOIN generate_series(1, 2) AS l(n) WHERE e.tenant_id = '$tenant'
                     """.trimIndent(),
                 )
+                // Slice 12e stage 1b (db-reviewer 2026-12-07, warning 1): one entry in twenty voided, its reversal three days later
+                // (one in forty on its own date), so account_book_lines' branch for the pairs dated apart is planned and run.
+                s.execute(
+                    """
+                    INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
+                      line_count, reference, reversal_of, created_at, created_by, updated_at, updated_by, posting_seq)
+                    SELECT md5('r' || e.id)::uuid, e.tenant_id, 'RV-2026-' || right(e.number, 6), 'RV', 'REVERSAL', d.day, p.id,
+                           'Reversión de ' || e.number, 'POSTED', 'GTQ', e.total, 2, e.number, e.id, now(), gen_random_uuid(), now(),
+                           gen_random_uuid(), nextval('journal_entry_posting_seq')
+                    FROM journal_entry e
+                    CROSS JOIN LATERAL (SELECT e.entry_date + CASE WHEN right(e.number, 6)::int % 40 = 0 THEN 0 ELSE 3 END AS day) d
+                    JOIN accounting_period p ON p.tenant_id = e.tenant_id AND p.year = 2026 AND p.month = extract(month FROM d.day)::int
+                    WHERE e.tenant_id = '$tenant' AND right(e.number, 6)::int % 20 = 0
+                    """.trimIndent(),
+                )
+                s.execute(
+                    """
+                    INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, entry_date, period_id, entry_number,
+                      posting_seq)
+                    SELECT r.tenant_id, r.id, l.line_no, l.account_id, l.credit, l.debit, r.entry_date, r.period_id, r.number, r.posting_seq
+                    FROM journal_entry r JOIN journal_entry_line l ON l.tenant_id = r.tenant_id AND l.entry_id = r.reversal_of
+                    WHERE r.tenant_id = '$tenant' AND r.origin = 'REVERSAL'
+                    """.trimIndent(),
+                )
+                s.execute(
+                    "UPDATE journal_entry e SET status = 'VOIDED', reversed_by = r.id, void_reason = 'x', version = 2, " +
+                        "counterpart_date = r.entry_date FROM journal_entry r " +
+                        "WHERE e.tenant_id = '$tenant' AND r.tenant_id = e.tenant_id AND r.reversal_of = e.id",
+                )
+                s.execute(
+                    "UPDATE journal_entry r SET counterpart_date = o.entry_date FROM journal_entry o " +
+                        "WHERE r.tenant_id = '$tenant' AND o.tenant_id = r.tenant_id AND o.id = r.reversal_of",
+                )
                 s.execute(
                     "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
                         "VALUES ('$statement', '$tenant', '$bank', 2026, 11, true, 0)",
@@ -556,6 +589,9 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         for (p in listOf(page, deep, amount, totals, suggestions)) assertTrue(!p.contains("Function Scan"), p)
         // A page reads the account's lines in order; an aggregate over half the tenant's lines may read them whole (hash joins).
         for (p in listOf(page, deep, amount)) assertTrue(p.contains("journal_entry_line_account_book_idx"), p)
+        // Slice 12e stage 1b: a pair dated apart is told by the entry's own counterpart_date, so the book items keep their plan and
+        // cost class and no plan of them pays for JIT (db-reviewer 2026-12-07, blocker 1).
+        for (p in listOf(page, deep, totals)) assertTrue(!p.contains("JIT:"), p)
         assertTrue(page.contains("bank_match_item_line_") && ms(page) < BUDGET_MS, page)
         assertTrue(ms(deep) < BUDGET_MS && ms(totals) < BUDGET_MS && ms(suggestions) < BUDGET_MS, "$deep\n$totals\n$suggestions")
         assertTrue(ms(balance) < BUDGET_MS, balance)

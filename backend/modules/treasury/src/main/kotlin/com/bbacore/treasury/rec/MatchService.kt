@@ -85,7 +85,8 @@ internal class MatchService(
         if (unknown.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = unknown)
         lineIds.forEach { checkLine(row, lines.getValue(it)) } // E4
         val matched = liveItems(items)
-        items.forEach { checkItem(row, bank, books.getValue(it), it in matched) } // E5
+        val entries = books.values.map { it.entryId }.toSet()
+        items.forEach { checkItem(row, bank, books.getValue(it), it in matched, entries) } // E5
         // E7: the same cents on both sides.
         val linesTotal = lineIds.sumOf { lines.getValue(it).amount }
         val itemsTotal = items.sumOf { books.getValue(it).let { line -> line.debit - line.credit } }
@@ -113,10 +114,17 @@ internal class MatchService(
      * UC-TRE-011 A5: whether every one of [items] belongs to one document chain: all of one entry, or all of documents whose module
      * names one head (`treasury.api.BookItemChains`: a deposit and its corrections, a receipt and its returns). A document no module
      * answers (treasury's own, a manual entry) has no chain beyond its entry: no durable link ties a manual entry to the entry it
-     * corrects (its reference is free text).
+     * corrects (its reference is free text). An entry and its own reversal, and nothing else, are one chain too, whatever posted the
+     * entry (BR-TRE-011 as revised, user decision 2026-12-07, conflict #13): the ledger vouches for the pair (`reversal_of` and
+     * `reversed_by`, read with the items under their lock), since a reversal carries no document.
      */
     internal fun oneChain(items: List<BookLine>): Boolean {
-        if (items.map { it.entryId }.distinct().size == 1) return true
+        val entries = items.associateBy { it.entryId }
+        if (entries.size == 1) return true
+        if (entries.size == 2) {
+            val (first, second) = entries.values.toList()
+            if (first.counterpartEntryId == second.entryId && second.counterpartEntryId == first.entryId) return true
+        }
         val documents = items.map { StatementReads.documentOf(it.documentType, it.documentId) }
         if (documents.any { it == null }) return false
         val heads = reads.chainsOf(documents.filterNotNull())
@@ -427,18 +435,25 @@ internal class MatchService(
         ),
     )
 
-    /** UC-TRE-011 E5: a line of the bank's ledger account, of a posted entry that is not a reversal, in the month, unmatched. */
+    /**
+     * UC-TRE-011 E5: a book item of the bank's ledger account ([BookLine.bookItem]), in the month, unmatched. BR-TRE-011 and
+     * BR-TRE-013 as revised (user decision 2026-12-07, conflict #13): a voided entry whose reversal is dated after it is an item; in
+     * a month its reversal also falls in, only together with that reversal ([entries], the entries of the match's items).
+     */
     internal fun checkItem(
         row: StatementRow,
         bank: StatementBank,
         item: BookLine,
         matched: Boolean,
+        entries: Set<UUID> = emptySet(),
     ) {
+        val reversalInMonth = item.counterpartDate?.let { !it.isAfter(row.monthEnd) } == true
         val reason =
             when {
                 item.accountId != bank.ledgerAccountId -> "NOT_BANK_ACCOUNT"
-                item.origin == ORIGIN_REVERSAL -> "REVERSAL"
-                item.entryStatus != BookRow.POSTED -> "VOIDED"
+                item.origin == ORIGIN_REVERSAL && !item.bookItem -> "REVERSAL"
+                item.entryStatus != BookRow.POSTED && !item.bookItem -> "VOIDED"
+                item.entryStatus != BookRow.POSTED && reversalInMonth && item.counterpartEntryId !in entries -> "VOIDED"
                 item.date.isAfter(row.monthEnd) -> "AFTER_MONTH"
                 matched -> "MATCHED"
                 else -> return

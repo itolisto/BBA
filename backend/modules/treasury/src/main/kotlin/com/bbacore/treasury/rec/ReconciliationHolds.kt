@@ -13,6 +13,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -28,8 +29,14 @@ import java.util.UUID
 internal class ReconciliationVoidHolds(
     private val jdbc: JdbcClient,
 ) : EntryVoidHolds {
-    override fun check(entryIds: Collection<UUID>) {
+    override fun check(
+        entryIds: Collection<UUID>,
+        reversalDate: LocalDate?,
+    ) {
         if (entryIds.isEmpty()) return
+        // BR-TRE-013 as revised (user decision 2026-12-07, conflict #13): a closed month whose end is before the reversal's date keeps
+        // the entry as it matched it, so only a closed month the reversal would fall in holds the void. With no date chosen the
+        // reversal takes the entry's own date, which a month that matched the entry always contains.
         val held =
             jdbc
                 .sql(
@@ -37,9 +44,12 @@ internal class ReconciliationVoidHolds(
                         "JOIN bank_match m ON m.tenant_id = i.tenant_id AND m.id = i.match_id " +
                         "JOIN bank_statement s ON s.tenant_id = m.tenant_id AND s.id = m.statement_id " +
                         "WHERE i.tenant_id = :tenant AND i.entry_id = ANY(:ids) AND i.active AND s.status = 'CERRADO' " +
+                        "AND coalesce(CAST(:reversal AS date), i.entry_date) <= " +
+                        "(make_date(s.year, s.month, 1) + interval '1 month' - interval '1 day')::date " +
                         "ORDER BY s.year, s.month, s.id LIMIT 1",
                 ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *entryIds.distinct().toTypedArray()))
+                .param("reversal", reversalDate)
                 .query { rs, _ ->
                     linkedMapOf<String, Any>(
                         "bankAccountId" to rs.getObject("bank_account_id", UUID::class.java).toString(),

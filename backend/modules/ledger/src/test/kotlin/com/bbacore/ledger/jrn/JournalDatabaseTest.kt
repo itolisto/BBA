@@ -6,6 +6,7 @@ import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -914,6 +915,93 @@ class JournalDatabaseTest : AbstractApiTest() {
                 )
             }.contains("POSTED to VOIDED"),
         )
+    }
+
+    @Test
+    fun `TC-JRN-004-32 a void names a reversal of its partner, dated on or after it, even past the insert guard`() {
+        // The void's own check (journal_entry_void_only, slice 12e) holds without the reversal's insert guard: as the owner, the
+        // guard disabled inside the attempt's transaction only, a reversal dated before its original, or of another partner, is
+        // written, and the void naming it is still refused (db-reviewer 2026-12-07, optional note on stage 1).
+        val w = World()
+        val partner = "SUPPLIER" to UUID.randomUUID()
+        val original =
+            w.asApp {
+                w.insertEntry(partner = partner).also {
+                    w.insertLine(it, 1, w.suppliers, 12500, 0)
+                    w.insertLine(it, 2, w.cash, 0, 12500)
+                }
+            }
+        val number = w.rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"]
+
+        fun voidSql(
+            date: String,
+            partnerSql: String,
+        ): Array<String> {
+            val reversal = UUID.randomUUID()
+            val user = UUID.randomUUID()
+            return arrayOf(
+                "ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_insert_guard_tg",
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('${w.tenant}', 'RV', 2026, 1) " +
+                    "ON CONFLICT (tenant_id, type, year) DO UPDATE SET last_value = number_sequence.last_value + 1",
+                "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, " +
+                    "line_count, reference, reversal_of, partner_kind, partner_id, created_at, created_by, updated_at, updated_by) " +
+                    "SELECT '$reversal', tenant_id, 'RV-2026-000001', 'RV', 'REVERSAL', DATE '$date', " +
+                    "(SELECT id FROM accounting_period WHERE year = 2026 AND month = 3), 'POSTED', 'GTQ', total, line_count, " +
+                    "number, id, $partnerSql, now(), '$user', now(), '$user' FROM journal_entry WHERE id = '$original'",
+                // Not enabled again here (the insert's deferred checks are pending): the attempt's rollback restores it.
+                "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit) SELECT tenant_id, " +
+                    "'$reversal', line_no, account_id, credit, debit FROM journal_entry_line WHERE entry_id = '$original'",
+                "UPDATE journal_entry SET status = 'VOIDED', void_reason = 'x', reversed_by = '$reversal', updated_by = '$user', " +
+                    "version = version + 1 WHERE id = '$original'",
+            )
+        }
+        val partnerOk = "'${partner.first}', '${partner.second}'"
+        val earlier = TestTenants.ownerAttempt(w.tenant, *voidSql("2026-03-09", partnerOk))
+        assertTrue(earlier.orEmpty().contains("must be this entry's reversal"), earlier)
+        val otherPartner = TestTenants.ownerAttempt(w.tenant, *voidSql("2026-03-12", "'SUPPLIER', gen_random_uuid()"))
+        assertTrue(otherPartner.orEmpty().contains("must be this entry's reversal"), otherPartner)
+        val noPartner = TestTenants.ownerAttempt(w.tenant, *voidSql("2026-03-12", "NULL, NULL"))
+        assertTrue(noPartner.orEmpty().contains("must be this entry's reversal"), noPartner)
+        // The same statements with a later date and the original's partner pass (the attempt rolls back), so the refusals above are
+        // the void's own check.
+        assertNull(TestTenants.ownerAttempt(w.tenant, *voidSql("2026-03-12", partnerOk)))
+        assertEquals("POSTED", w.rows("SELECT status FROM journal_entry WHERE id = ?", original).single()["status"])
+        assertEquals(number, w.rows("SELECT number FROM journal_entry WHERE id = ?", original).single()["number"])
+        assertEquals(
+            "O",
+            w.rows("SELECT tgenabled::text AS e FROM pg_trigger WHERE tgname = 'journal_entry_insert_guard_tg'").single()["e"],
+            "the guard is enabled again by each attempt's rollback",
+        )
+    }
+
+    @Test
+    fun `TC-JRN-004-33 the counterpart date is the database's, set at the reversal and the void, never by the caller`() {
+        // journal_entry.counterpart_date (slice 12e stage 1b, V20261207110000) tells account_book_lines a pair dated apart.
+        val w = World()
+        val original = w.asApp { w.post(date = LocalDate.of(2026, 3, 10)) }
+        val reversal = w.asApp { w.reverse(original, date = LocalDate.of(2026, 3, 12)) }
+        val dates =
+            w
+                .rows("SELECT id, counterpart_date::text AS d FROM journal_entry WHERE id IN (?, ?)", original, reversal)
+                .associate { it["id"] to it["d"] }
+        assertEquals("2026-03-12", dates[original], "the voided entry carries its reversal's date")
+        assertEquals("2026-03-10", dates[reversal], "the reversal carries its original's date")
+        // An entry with no counterpart has none, and even the owner's update of it (the void-only guard disabled inside the
+        // attempt, rolled back) keeps the old value.
+        val plain = w.asApp { w.post(date = LocalDate.of(2026, 3, 11)) }
+        assertNull(w.rows("SELECT counterpart_date FROM journal_entry WHERE id = ?", plain).single()["counterpart_date"])
+        val kept =
+            TestTenants.ownerAttempt(
+                w.tenant,
+                "ALTER TABLE journal_entry DISABLE TRIGGER journal_entry_void_only_tg",
+                "UPDATE journal_entry SET counterpart_date = DATE '2026-03-01' WHERE id = '$plain'",
+                "DO \$\$ BEGIN IF (SELECT counterpart_date FROM journal_entry WHERE id = '$plain') IS NOT NULL THEN " +
+                    "RAISE EXCEPTION 'counterpart_date changed'; END IF; END \$\$",
+            )
+        assertNull(kept, kept)
+        // The application cannot update it at all (its column-level UPDATE grant does not name it).
+        val refused = failure { w.run("UPDATE journal_entry SET counterpart_date = DATE '2026-03-01' WHERE id = :id", "id" to plain) }
+        assertTrue(refused.contains("permission denied"), refused)
     }
 
     private companion object {

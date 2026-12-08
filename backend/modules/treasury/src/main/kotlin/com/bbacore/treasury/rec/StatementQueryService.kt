@@ -211,7 +211,8 @@ internal class StatementQueryService(
             jdbc
                 .sql(
                     "SELECT b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, b.description, b.entry_number, " +
-                        "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept " +
+                        "b.entry_type, b.origin, b.document_type, b.document_id, b.reference, b.concept, b.entry_status, " +
+                        "b.counterpart_entry_id " +
                         "FROM account_book_lines(:ledger, :through) b WHERE ${conditions.joinToString(" AND ")} " +
                         "ORDER BY ${bookOrder(request.sort)} LIMIT :limit OFFSET :offset",
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
@@ -265,6 +266,7 @@ internal class StatementQueryService(
                         concept = line.concept,
                         entryStatus = line.entryStatus,
                         matchId = refs[BookLineRef(line.entryId, line.lineNo)],
+                        counterpartEntryId = line.counterpartEntryId,
                     )
                 }.filter { item ->
                     (filter.from == null || !item.date.isBefore(filter.from)) &&
@@ -341,6 +343,8 @@ internal class StatementQueryService(
                             documentId = rs.getObject("document_id", UUID::class.java),
                             reference = rs.getString("item_reference"),
                             concept = rs.getString("concept"),
+                            entryStatus = rs.getString("entry_status"),
+                            counterpartEntryId = rs.getObject("counterpart_entry_id", UUID::class.java),
                         )
                 }.list()
                 .filterNotNull()
@@ -499,7 +503,7 @@ internal class StatementQueryService(
                 "ORDER BY k.at_date, k.at_batch, k.at_position, k.line_id, k.line_rank LIMIT :limit) " +
                 "SELECT f.left_out, $lineColumns, b.entry_id, b.line_no, b.entry_date, b.posting_seq, b.debit, b.credit, " +
                 "b.description AS item_description, b.entry_number, b.entry_type, b.origin, b.document_type, b.document_id, " +
-                "b.reference AS item_reference, b.concept FROM flag f LEFT JOIN (kept k " +
+                "b.reference AS item_reference, b.concept, b.entry_status, b.counterpart_entry_id FROM flag f LEFT JOIN (kept k " +
                 "JOIN bank_statement_line l ON l.tenant_id = :tenant AND l.id = k.line_id " +
                 "JOIN account_book_lines(:ledger, :through) b ON b.entry_id = k.item_entry AND b.line_no = k.item_line) ON true " +
                 "ORDER BY k.at_date, k.at_batch, k.at_position, k.line_id, k.line_rank"

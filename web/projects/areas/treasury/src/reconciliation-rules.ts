@@ -234,9 +234,18 @@ export function selectionOf(
  * UC-TRE-011 A5 (BR-TRE-011 as revised, the user's decision of 2026-11-27): whether book items belong to one document chain, as the
  * server decides it: all lines of one entry, or all of documents whose `chain` (UC-TRE-021: a deposit for itself and its corrections,
  * a receipt for itself and its returns) is the same. An item without a chain (a bank movement, a manual entry) chains only its entry.
+ * An entry and its own reversal, and nothing else, are one chain too (BR-TRE-011 as revised, user decision 2026-12-07, conflict #13).
  */
-export function oneChain(items: readonly Pick<BookItemResponse, 'entryId' | 'chain'>[]): boolean {
-  if (new Set(items.map((item) => item.entryId)).size <= 1) return true;
+export function oneChain(
+  items: readonly (Pick<BookItemResponse, 'entryId' | 'chain'> & { readonly counterpartEntryId?: string | null })[]
+): boolean {
+  const entries = new Set(items.map((item) => item.entryId));
+  if (entries.size <= 1) return true;
+  if (entries.size === 2) {
+    const [first, second] = [...entries];
+    const counterpart = (entry: string) => items.find((item) => item.entryId === entry)?.counterpartEntryId;
+    if (counterpart(first) === second && counterpart(second) === first) return true;
+  }
   const keys = items.map((item) => (item.chain ? `${item.chain.type}:${item.chain.id}` : null));
   return keys.every((key) => key !== null) && new Set(keys).size === 1;
 }
