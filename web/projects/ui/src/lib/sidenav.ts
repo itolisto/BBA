@@ -13,7 +13,8 @@ export interface ActiveEntry {
 }
 
 /**
- * The side navigation (components.md, "Navigation"; ADR-0020): V136's rail. A brand card with the tenant's company name, a search
+ * The side navigation (components.md, "Navigation"; ADR-0020): V136's rail. A brand card (a link to the landing, `/`) with the
+ * tenant's company name, a search
  * over the menu, the groups as an accordion (one open at a time; the active entry's group opens on every navigation), one
  * active entry (gradient, `aria-current`) and `[footer]` for the user and sign-out, on V231's navy (ADR-0024); the group titles in
  * Open Sans 800 (ADR-0024). An entry of a screen not built yet is greyed
@@ -25,10 +26,10 @@ export interface ActiveEntry {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="brand">
-      <div class="card">
+      <a class="card" routerLink="/" data-testid="brand-home" [attr.aria-label]="'ui.sidenav.brandHome' | translate">
         <span class="chip">{{ 'ui.sidenav.brandChip' | translate }}</span>
         <span class="product">{{ 'ui.sidenav.brand' | translate }}</span>
-      </div>
+      </a>
       <div class="company">
         <span class="text-overline">{{ 'ui.sidenav.company' | translate }}</span>
         <span class="name" data-testid="company-name">{{ company() }}</span>
@@ -110,6 +111,7 @@ export interface ActiveEntry {
     .brand {
       padding: var(--space-4) var(--space-3) var(--space-3);
     }
+    // The brand card opens the landing, V231's splash (ADR-0024).
     .card {
       display: flex;
       align-items: center;
@@ -117,6 +119,8 @@ export interface ActiveEntry {
       padding: var(--space-3) var(--space-4);
       background: var(--bg-surface);
       border-radius: var(--radius-card) var(--radius-card) 0 0;
+      color: inherit;
+      text-decoration: none;
     }
     .chip {
       padding: var(--space-1) var(--space-2);

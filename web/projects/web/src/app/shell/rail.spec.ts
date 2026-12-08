@@ -34,11 +34,15 @@ describe('buildRail', () => {
     expect(ids(buildRail(menu, only('sale.create', 'cash.operate'), true), 'sales')).toContain('counter');
   });
 
-  it('shows "Inicio" and "Mi cuenta" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
+  it('shows "Por atender" and "Mi cuenta" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
     const rail = buildRail(menu, () => false, false);
     expect(rail.map((g) => g.id)).toEqual(['dashboards', 'settings']);
-    expect(ids(rail, 'dashboards')).toEqual(['home']);
+    expect(ids(rail, 'dashboards')).toEqual(['pending']);
     expect(ids(rail, 'settings')).toEqual(['my-account']);
+  });
+
+  it('puts "Por atender" first and "Inicio ejecutivo" second for a user with a permission (ADR-0024)', () => {
+    expect(ids(buildRail(menu, only('account.read'), true), 'dashboards').slice(0, 2)).toEqual(['pending', 'executive-home']);
   });
 
   it('puts "Mi cuenta" last in Configuración, after the built screens (ADR-0024)', () => {
@@ -99,7 +103,7 @@ describe('the rail catalogue against the real menu', () => {
     expect(declared.filter((entry) => !shown.has(entry.id)).map((entry) => entry.id)).toEqual([]);
   });
 
-  it('gives every listed id a screen: declared, "Próximamente" or "Inicio"', () => {
+  it('gives every listed id a screen: declared, "Próximamente" or one every user has', () => {
     const known = new Set([...declared.map((entry) => entry.id), ...Object.keys(COMING_SOON), ...Object.keys(ALWAYS)]);
     expect([...listed].filter((id) => !known.has(id))).toEqual([]);
   });

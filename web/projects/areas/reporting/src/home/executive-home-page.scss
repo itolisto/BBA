@@ -2,14 +2,6 @@
 
 @include dashboard.page;
 
-// The welcome and the session card read best at a line's width; the tiles take the whole page.
-bba-card[data-testid='session-card'],
-bba-pending-card,
-bba-banner {
-  box-sizing: border-box;
-  max-width: 45rem;
-}
-
 // "Ver también": the other dashboards for a reader of reports, one row of links that wraps on a phone.
 .see-also {
   display: flex;

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { PendingResponse } from '@bba/api';
 import { CardComponent, ErrorStateComponent, SpinnerComponent, formatCount, formatDate, formatInstant } from '@bba/ui';
@@ -10,7 +10,8 @@ import { batchLink, olderBatchesLink, othersWaiting, pendingLink, shownLines } f
 import { Loader } from '../shared/loader';
 
 /**
- * The card "Por atender" of the home page (UC-REP-004): each line the person can act on whose count is above 0, its count and the
+ * The card "Por atender" (UC-REP-004), the body of its own page since ADR-0024 (whose title names it, so there the card has no
+ * heading): each line the person can act on whose count is above 0, its count and the
  * list it opens; "{n} esperan a otra persona" when segregation of duties keeps some from them; the received DTEs' batches one by one
  * with the import list for the batches before the 90-day window. Loaded by its own request, so it never holds up the tiles.
  */
@@ -19,7 +20,7 @@ import { Loader } from '../shared/loader';
   imports: [CardComponent, SpinnerComponent, ErrorStateComponent, RouterLink, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-card data-testid="pending" [heading]="'reporting.pending.heading' | translate">
+    <bba-card data-testid="pending" [heading]="showHeading() ? ('reporting.pending.heading' | translate) : null">
       @switch (loader.load().state) {
         @case ('loading') {
           <bba-spinner [compact]="true" [label]="'reporting.pending.loading' | translate" />
@@ -132,6 +133,7 @@ import { Loader } from '../shared/loader';
   `
 })
 export class PendingCardComponent {
+  readonly showHeading = input(true);
   private readonly api = inject(DashboardsApi);
 
   protected readonly loader = new Loader<PendingResponse>();

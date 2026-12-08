@@ -23,11 +23,16 @@ export const routes: Routes = [
     component: ShellLayout,
     canActivate: [signedIn],
     children: [
-      // "Inicio" is the reporting area's home page (UC-REP-003; UseCase-REP.md, "Web of slice 11a-2"): the one root path an area serves.
+      // The landing is V231's splash (ADR-0024, 1a): figure-free, the shell's own.
+      { path: '', pathMatch: 'full', loadComponent: () => import('./splash/splash-page').then((page) => page.SplashPage) },
+      // "Por atender" (UC-REP-004) and "Inicio ejecutivo" (UC-REP-003): reporting's pages on paths of their own (ADR-0024).
       {
-        path: '',
-        pathMatch: 'full',
-        loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.HomePage))
+        path: 'por-atender',
+        loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.PendingPage))
+      },
+      {
+        path: 'tableros/inicio-ejecutivo',
+        loadComponent: withNamespace('areas/reporting', () => import('@bba/reporting').then((area) => area.ExecutiveHomePage))
       },
       { path: 'sin-acceso', loadComponent: () => import('./no-access/no-access-page').then((page) => page.NoAccessPage) },
       // "Mi cuenta" (ADR-0024, 1c): every signed-in user's, no permission; the password change, the theme and the version.

@@ -21,13 +21,19 @@
     }
   </mat-sidenav>
   <mat-sidenav-content>
-    <header class="topbar">
-      @if (narrow()) {
-        <bba-button variant="icon" icon="menu" [ariaLabel]="'web.shell.openMenu' | translate" (clicked)="toggleMenu()" />
-      }
-      <span class="product">BBA CORE</span>
-    </header>
-    <main>
+    <!-- No top bar (ADR-0024, 1f): at a narrow width only the button that opens the menu, floating at the page's corner. -->
+    @if (narrow()) {
+      <div class="menu-button">
+        <bba-button
+          variant="icon"
+          icon="menu"
+          data-testid="open-menu"
+          [ariaLabel]="'web.shell.openMenu' | translate"
+          (clicked)="toggleMenu()"
+        />
+      </div>
+    }
+    <main [class.splash]="atSplash()">
       <router-outlet />
     </main>
   </mat-sidenav-content>

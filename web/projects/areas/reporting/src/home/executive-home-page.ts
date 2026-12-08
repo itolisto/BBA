@@ -5,13 +5,10 @@ import { Router, RouterLink } from '@angular/router';
 import type { DashboardResponse, Figure } from '@bba/api';
 import { SessionStore } from '@bba/core';
 import {
-  BannerComponent,
-  CardComponent,
   DateInputComponent,
   ErrorStateComponent,
-  KeyValueComponent,
-  HeroComponent,
   KpiTileComponent,
+  PageHeaderComponent,
   SpinnerComponent,
   StatusTagComponent,
   formatDate,
@@ -26,7 +23,6 @@ import { MonthlyCardComponent } from '../dashboards/monthly-card';
 import { FIRST_DATE, asOfOf, dashboardQuery, showTodayOnly } from '../dashboards/params';
 import { isIsoDate } from '../shared/months';
 import { Loader } from '../shared/loader';
-import { PendingCardComponent } from './pending-card';
 
 /** One tile of the home page: its label, its formatted value and, for a margin or a ratio, its level. */
 interface Tile {
@@ -37,33 +33,29 @@ interface Tile {
 }
 
 /**
- * "Inicio", the landing after sign-in (UC-REP-003, with the card "Por atender" of UC-REP-004). Loaded by the shell's root route from
- * `@bba/reporting` (UseCase-REP.md, "Web of slice 11a-2"). The welcome, the warning for a profile with no permission and "Su sesión"
- * moved here from the shell's retired home page. The date is in the URL (`?fecha=`, today by default); the tiles and the card are two
- * requests, each with its own state. A tile the API did not send is not shown (BR-REP-008); the margins and ratios carry their level.
+ * "Inicio ejecutivo" (UC-REP-003), a board since ADR-0024 (1a): what the home page "Inicio" showed until V231's splash became the
+ * landing, its full content being round 7's (slice T-DASH). "Por atender" (UC-REP-004) is a page of its own, "Su sesión" is on "Mi
+ * cuenta", the warning for a profile with no permission on "Por atender". The date is in the URL (`?fecha=`, today by default). A tile
+ * the API did not send is not shown (BR-REP-008); the margins and ratios carry their level.
  */
 @Component({
-  selector: 'bba-home-page',
+  selector: 'bba-executive-home-page',
   imports: [
-    HeroComponent,
-    BannerComponent,
-    CardComponent,
-    KeyValueComponent,
+    PageHeaderComponent,
     KpiTileComponent,
     StatusTagComponent,
     SpinnerComponent,
     ErrorStateComponent,
     DateInputComponent,
-    PendingCardComponent,
     MonthlyCardComponent,
     RouterLink,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  templateUrl: './home-page.html',
-  styleUrl: './home-page.scss'
+  templateUrl: './executive-home-page.html',
+  styleUrl: './executive-home-page.scss'
 })
-export class HomePage implements OnInit {
+export class ExecutiveHomePage implements OnInit {
   readonly fecha = input<string | undefined>();
 
   private readonly api = inject(DashboardsApi);
@@ -74,18 +66,11 @@ export class HomePage implements OnInit {
 
   protected readonly today = todayInGuatemala();
   protected readonly firstDate = FIRST_DATE;
-  protected readonly me = this.store.me;
-  /** The hero's pills: the company and the day (the date of the figures is the filter below, not this one). */
-  protected readonly pills = computed(() => {
-    const company = this.me()?.tenant.name;
-    return [...(company ? [company] : []), formatDate(this.today)];
-  });
-  protected readonly noAccess = computed(() => this.store.permissions().size === 0);
   protected readonly asOf = computed(() => asOfOf(this.fecha(), this.today));
   protected readonly dateControl = new FormControl('', { nonNullable: true });
   protected readonly loader = new Loader<DashboardResponse>();
   protected readonly answer = computed(() => this.loader.data);
-  /** Whether any tile came back: with none, the page is the welcome, "Por atender" and "Su sesión" (UC-REP-003 A1). */
+  /** Whether any tile came back: with none, the board says the profile reads none of its figures (UC-REP-003 A1). */
   protected readonly anyTile = computed(() => {
     const a = this.answer();
     return !!a && [a.results, a.liquidity, a.cashAndBanks, a.receivables, a.payables, a.inventory].some((tile) => !!tile);
@@ -125,16 +110,6 @@ export class HomePage implements OnInit {
       this.money('currentLiabilities', liquidity.currentLiabilities),
       this.figure('currentRatio', liquidity.currentRatio, ratioText),
       this.figure('quickRatio', liquidity.quickRatio, ratioText)
-    ];
-  });
-  protected readonly facts = computed(() => {
-    const me = this.me();
-    const t = (key: string) => this.translate.instant(key) as string;
-    return [
-      { label: t('reporting.home.company'), value: me?.tenant.name ?? null },
-      { label: t('reporting.home.user'), value: me?.user.name ?? null },
-      { label: t('reporting.home.email'), value: me?.user.email ?? null },
-      { label: t('reporting.home.profile'), value: me?.profile?.name ?? null }
     ];
   });
 

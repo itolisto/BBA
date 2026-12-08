@@ -292,8 +292,8 @@
       "quickRatio": "Prueba ácida"
     },
     "home": {
-      "title": "Inicio",
-      "welcome": "Le damos la bienvenida, {{name}}",
+      "title": "Inicio ejecutivo",
+      "noFigures": "Su perfil no lee ninguna de las cifras de este tablero.",
       "noAccess": "Todavía no tiene accesos asignados en esta empresa. Pida a un administrador que le asigne un perfil.",
       "date": "Fecha",
       "todayOnly": "Algunas cifras solo se muestran a la fecha de hoy.",
@@ -320,12 +320,7 @@
       "seeStock": "Ver existencias",
       "seeAlso": "Ver también",
       "board": "Junta directiva",
-      "controlCentre": "Centro de control",
-      "sessionHeading": "Su sesión",
-      "company": "Empresa",
-      "user": "Usuario",
-      "email": "Correo",
-      "profile": "Perfil"
+      "controlCentre": "Centro de control"
     },
     "monthly": {
       "heading": "Ventas y resultado por mes",
@@ -338,6 +333,7 @@
     },
     "pending": {
       "heading": "Por atender",
+      "subtitle": "Lo que espera a que usted actúe, con el enlace a la lista donde se atiende.",
       "loading": "Cargando lo pendiente…",
       "nothing": "Nada por atender.",
       "othersWaiting": {

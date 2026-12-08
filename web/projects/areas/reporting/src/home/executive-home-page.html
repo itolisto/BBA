@@ -1,12 +1,4 @@
-<bba-hero
-  [title]="'reporting.home.title' | translate"
-  [subtitle]="'reporting.home.welcome' | translate: { name: me()?.user?.name }"
-  [pills]="pills()"
-/>
-
-@if (noAccess()) {
-  <bba-banner tone="warning" data-testid="no-access-notice">{{ 'reporting.home.noAccess' | translate }}</bba-banner>
-}
+<bba-page-header [title]="'reporting.home.title' | translate" />
 
 @if (showDate()) {
   <div class="filters" role="search">
@@ -26,8 +18,6 @@
   <p class="note" data-testid="today-only">{{ 'reporting.home.todayOnly' | translate }}</p>
 }
 
-<bba-pending-card />
-
 @switch (loader.load().state) {
   @case ('loading') {
     <bba-spinner data-testid="tiles-loading" [label]="'reporting.home.loading' | translate" />
@@ -36,6 +26,9 @@
     <bba-error-state data-testid="tiles-error" [error]="$any(loader.load()).error" (retry)="reload()" />
   }
   @case ('ready') {
+    @if (!anyTile() && !todayOnly()) {
+      <p class="note" data-testid="no-figures">{{ 'reporting.home.noFigures' | translate }}</p>
+    }
     @if (answer(); as a) {
       @if (a.results; as results) {
         <section class="section" data-testid="results" aria-labelledby="results-heading">
@@ -186,7 +179,3 @@
     </ul>
   </nav>
 }
-
-<bba-card data-testid="session-card" [heading]="'reporting.home.sessionHeading' | translate">
-  <bba-key-value [items]="facts()" />
-</bba-card>

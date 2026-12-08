@@ -245,7 +245,7 @@ test.describe('UC-PUR-011..013 The revision of an order on screen', () => {
 });
 
 test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"', () => {
-  test('TC-REP-004-11 the logistics manager is sent to both from the home page', async ({ page, browser }) => {
+  test('TC-REP-004-11 the logistics manager is sent to both from "Por atender"', async ({ page, browser }) => {
     await signIn(page, USERS.contador);
     const people = await team(browser, page);
     let orderId: string | null = null;
@@ -265,7 +265,7 @@ test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"'
       // The invoice waits for the authorisation of its difference: the card counts it and opens the list of invoices waiting.
       const invoices = await pending('SUPPLIER_INVOICE_AUTHORIZATION');
       expect(invoices?.count ?? 0).toBeGreaterThanOrEqual(1);
-      await logistics.goto('/');
+      await logistics.goto('/por-atender');
       const card = logistics.getByTestId('pending');
       const invoiceLine = card.locator('li[data-kind="SUPPLIER_INVOICE_AUTHORIZATION"]');
       await expect(invoiceLine.getByTestId('pending-link')).toHaveText('Facturas de proveedor por autorizar');
@@ -291,7 +291,7 @@ test.describe('UC-REP-004 The waiting invoice and the revision on "Por atender"'
       expect(proposed.status()).toBe(201);
       const revisions = await pending('PURCHASE_ORDER_REVISION');
       expect(revisions?.count ?? 0).toBeGreaterThanOrEqual(1);
-      await logistics.goto('/');
+      await logistics.goto('/por-atender');
       const revisionLine = card.locator('li[data-kind="PURCHASE_ORDER_REVISION"]');
       await expect(revisionLine.getByTestId('pending-link')).toHaveText('Revisiones de órdenes por aprobar');
       await expect(revisionLine.getByTestId('pending-count')).toHaveText(String(revisions!.count));

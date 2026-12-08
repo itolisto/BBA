@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { CLOSE_YEAR, type EntryJson, decideReopen, ensureYear, periodsOf, requestReopen, setPeriod, today, voidEntry } from './support/api';
 import { postIncome } from './support/income';
 import { amount, bands, focusCategory, tableView } from './support/charts';
+import { openMenuEntry } from './support/menu';
 import { USERS, fillSignIn, signIn } from './support/session';
 import { WEB_URL } from './support/stack';
 import { personPage } from './support/suppliers';
@@ -33,6 +34,9 @@ interface PendingJson {
 const LEVEL = { GOOD: 'Sano', WARNING: 'Atención', BAD: 'Riesgo' } as const;
 
 const display = (iso: string): string => iso.split('-').reverse().join('/');
+
+/** "Inicio ejecutivo", the board the home page's figures moved to (ADR-0024, 1a). */
+const EXECUTIVE_HOME = '/tableros/inicio-ejecutivo';
 
 /** "Q 1,234.56", the home page's tiles' money (es-GT grouping, integer cents). */
 const quetzales = (cents: number): string => {
@@ -79,8 +83,8 @@ async function expectLevel(page: Page, tile: string, figure: FigureJson): Promis
 // demo company. TC-REP-003-01 has the accountant post one income entry today, so the year has net sales and the margins carry a
 // level the tiles show; the finance manager voids it in `finally` (support/income.ts). The other tests only read.
 
-test.describe('UC-REP-003 Home page with the company key figures', () => {
-  test('TC-REP-003-01 home page on screen', async ({ page, browser }) => {
+test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => {
+  test('TC-REP-003-01 Inicio ejecutivo on screen', async ({ page, browser }) => {
     const accountant = await personPage(browser, USERS.contador);
     const finance = await personPage(browser, USERS.finance);
     const entries: EntryJson[] = [];
@@ -88,15 +92,18 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       entries.push(await postIncome(accountant, `e2e inicio ${Date.now()}`, [{ branchId: null, cents: 75_000 }]));
       await page.goto('/ingresar');
       await fillSignIn(page, USERS.admin);
-      // The landing after sign-in is "Inicio" (UC-REP-003 step 1).
-      await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+      // The landing after sign-in is the splash (ADR-0024); "Inicio ejecutivo" is opened from the menu (UC-REP-003 step 1).
+      await expect(page.getByTestId('splash')).toBeVisible();
       await expect(page).toHaveURL(/\/$/);
-      await expect(page.getByText('Le damos la bienvenida, Administradora Demo')).toBeVisible();
-      await expect(page.getByTestId('no-access-notice')).toHaveCount(0);
+      await openMenuEntry(page, 'executive-home');
+      await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${EXECUTIVE_HOME}$`));
+      // "Por atender" and "Su sesión" are pages of their own now.
+      await expect(page.getByTestId('pending')).toHaveCount(0);
+      await expect(page.getByTestId('session-card')).toHaveCount(0);
 
       const answer = await dashboardOf(page);
       expect(answer.asOf).toBe(today());
-      await expect(page.getByTestId('pending').getByRole('heading', { name: 'Por atender' })).toBeVisible();
       const results = page.getByTestId('results');
       await expect(results.getByRole('heading', { name: 'Resultado del año' })).toBeVisible();
       await expect(results.getByTestId('preliminary')).toHaveText('Preliminar');
@@ -122,10 +129,6 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       await expect(seeAlso).toContainText('Ver también');
       await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', '/reportes/junta-directiva');
       await expect(seeAlso.getByTestId('see-control-centre')).toHaveAttribute('href', '/reportes/centro-de-control');
-      // "Su sesión" stays the last card.
-      const session = page.getByTestId('session-card');
-      await expect(session).toContainText('Su sesión');
-      await expect(session).toContainText('admin@example.test');
 
       // An earlier date (UC-REP-003 A3): in the URL, every tile at it, the agings' tiles say so.
       const [year, month, day] = today().split('-').map(Number);
@@ -158,39 +161,39 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
     }
   });
 
-  test('UC-REP-003 A1 a cashier sees only the tiles of their codes, and a user with no profile only the welcome', async ({
-    page,
-    browser
-  }) => {
+  test('UC-REP-003 A1 a cashier sees only the tiles of their codes, and a user with no profile no figure', async ({ page, browser }) => {
     // CAJERO holds sale.read: the receivables tile only, no ledger section and no date picker beyond it (BR-REP-008).
     await signIn(page, USERS.cashier);
     const answer = await dashboardOf(page);
-    await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
-    await expect(page.getByTestId('pending')).toBeVisible();
+    await openMenuEntry(page, 'executive-home');
+    await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
     await expect(page.getByTestId('results')).toHaveCount(0);
     await expect(page.getByTestId('liquidity')).toHaveCount(0);
     for (const tile of ['cashAndBanks', 'receivables', 'payables', 'inventory'] as const) {
       await expect(page.locator(`[data-tile="${tile}"]`)).toHaveCount(answer[tile] ? 1 : 0);
     }
-    await expect(page.getByTestId('session-card')).toBeVisible();
-    await expect(page.getByTestId('no-access-notice')).toHaveCount(0);
     await expect(page.getByTestId('see-also')).toHaveCount(0);
 
-    // A user with no profile: every tile null and no line, so the welcome, the warning, "Nada por atender." and "Su sesión".
+    // A user with no profile: no "Inicio ejecutivo" in the menu; opened by its address, every tile null, so it says so. The warning
+    // and "Nada por atender." are on "Por atender" (ADR-0024).
     const nobody = await (await browser.newContext()).newPage();
     try {
       await signIn(nobody, USERS.noProfile);
-      await expect(nobody.getByTestId('no-access-notice')).toBeVisible();
-      await expect(nobody.getByTestId('pending-nothing')).toHaveText('Nada por atender.');
-      await expect(nobody.getByTestId('session-card')).toContainText('sinperfil@example.test');
+      await expect(nobody.locator('[data-group-head][data-entries~="executive-home"]')).toHaveCount(0);
+      await nobody.goto(EXECUTIVE_HOME);
+      await expect(nobody.getByTestId('no-figures')).toBeVisible();
       await expect(nobody.getByTestId('as-of')).toHaveCount(0);
       await expect(nobody.locator('[data-tile]')).toHaveCount(0);
+      await openMenuEntry(nobody, 'pending');
+      await expect(nobody.getByRole('heading', { level: 1, name: 'Por atender' })).toBeVisible();
+      await expect(nobody.getByTestId('no-access-notice')).toBeVisible();
+      await expect(nobody.getByTestId('pending-nothing')).toHaveText('Nada por atender.');
     } finally {
       await nobody.context().close();
     }
   });
 
-  test('TC-REP-003-12 the monthly chart on the home page', async ({ page, browser }) => {
+  test('TC-REP-003-12 the monthly chart on Inicio ejecutivo', async ({ page, browser }) => {
     // The accountant posts one income entry today and one on the earlier date the spec moves to, so both cuts have net sales and a
     // result to draw; the finance manager (FIN_GER, report.read) reads the chart and voids both in `finally`. The chart is compared with the API's answers for the same session.
     const accountant = await personPage(browser, USERS.contador);
@@ -203,6 +206,7 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       if (earlier)
         entries.push(await postIncome(accountant, `e2e meses antes ${Date.now()}`, [{ branchId: null, cents: 21_000 }], earlier));
       await signIn(page, USERS.finance);
+      await page.goto(EXECUTIVE_HOME);
       const answer = await monthlyOf(page);
       const dashboard = await dashboardOf(page);
       const month = Number(today().slice(5, 7));
@@ -276,7 +280,7 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
       await page.route('**/api/v1/reports/monthly-results**', (route) =>
         route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', traceId: 'e2e-monthly' } })
       );
-      await page.goto('/');
+      await page.goto(EXECUTIVE_HOME);
       await expect(card.getByRole('button', { name: 'Reintentar' })).toBeVisible();
       await expect(page.locator('[data-tile="netSales"]')).toBeVisible();
       await page.unroute('**/api/v1/reports/monthly-results**');
@@ -291,8 +295,8 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
           if (request.url().includes('/api/v1/reports/monthly-results')) asked.push(request.url());
         });
         await signIn(cashier, USERS.cashier);
-        await expect(cashier.getByTestId('pending')).toBeVisible();
-        await expect(cashier.getByTestId('session-card')).toBeVisible();
+        await cashier.goto(EXECUTIVE_HOME);
+        await expect(cashier.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
         await expect(cashier.getByTestId('monthly')).toHaveCount(0);
         expect(asked).toEqual([]);
       } finally {
@@ -307,13 +311,18 @@ test.describe('UC-REP-003 Home page with the company key figures', () => {
 });
 
 test.describe('UC-REP-004 The work waiting for me', () => {
-  test('TC-REP-004-01 the card on the home page', async ({ page, browser }) => {
+  test('TC-REP-004-01 the page "Por atender"', async ({ page, browser }) => {
     // The demo company's seeded supplier "Servicios de Limpieza Brillante, S.A." was requested by COMPRAS_AUX and waits for its
     // review (db/seeds/080_demo_suppliers.sql), so the purchasing reviewer COMPRAS_REV has it to review: nothing is written. The
     // count is the API's, so a supplier another spec left in review in this company is counted too. COMPRAS_REV holds no sale code,
     // so the sale pending certification of the use case's preconditions would not be on this card: it is not created (and the
     // simulated certifier of the e2e stack certifies every sale at once).
     await signIn(page, USERS.reviewer);
+    // A page of its own, first in the menu (ADR-0024, 1a).
+    await openMenuEntry(page, 'pending');
+    await expect(page).toHaveURL(/\/por-atender$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Por atender' })).toBeVisible();
+    await expect(page.getByTestId('no-access-notice')).toHaveCount(0);
     const pending = await pendingOf(page);
     const review = pending.lines.find((line) => line.kind === 'SUPPLIER_VALIDATION');
     expect(review?.count ?? 0).toBeGreaterThanOrEqual(1);
@@ -336,6 +345,7 @@ test.describe('UC-REP-004 The work waiting for me', () => {
     const auditor = await (await browser.newContext()).newPage();
     try {
       await signIn(auditor, USERS.auditor);
+      await auditor.goto('/por-atender');
       expect((await pendingOf(auditor)).lines.filter((item) => item.count > 0)).toEqual([]);
       await expect(auditor.getByTestId('pending-nothing')).toHaveText('Nada por atender.');
     } finally {

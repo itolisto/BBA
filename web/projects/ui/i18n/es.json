@@ -26,8 +26,8 @@
     "sidenav": {
       "brand": "BBA CORE",
       "brandChip": "ERP",
+      "brandHome": "BBA CORE, ir a la portada",
       "company": "Empresa",
-      "home": "Inicio",
       "label": "Menú principal",
       "noResults": "Ningún módulo o reporte coincide con la búsqueda.",
       "search": "Buscar módulo o reporte...",

@@ -5,14 +5,15 @@ import { menuIds } from './support/menu';
 
 test.describe('UC-AUTH-001 Sign in', () => {
   test('TC-AUTH-001-01 sign in and land on home', async ({ page }) => {
-    // Since slice 11a-2 the landing "Inicio" is the reporting area's home page (UC-REP-003); its h1 is still "Inicio".
+    // The landing is V231's splash (ADR-0024, 1a), whose h1 is the product's name.
     await page.goto('/');
     await expect(page).toHaveURL(/\/ingresar/);
     await expect(page.getByLabel('Correo electrónico')).toHaveValue('');
     await expect(page.getByLabel('Contraseña')).toHaveValue('');
     await expect(page.getByTestId('app-version')).toHaveText(`Versión ${version}`);
     await fillSignIn(page, USERS.admin);
-    await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+    await expect(page.getByTestId('splash')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'BBA CORE' })).toBeVisible();
     await expect(page.getByTestId('company-chooser')).toHaveCount(0);
     await expect(page.getByTestId('user-name')).toHaveText('Administradora Demo');
     await expect(page.getByTestId('user-profile')).toHaveText('Administrador');
@@ -138,5 +139,5 @@ async function storedText(page: import('@playwright/test').Page): Promise<string
 test('UC-AUTH-001 a signed-in user opening the sign-in screen goes home', async ({ page }) => {
   await signIn(page, USERS.admin);
   await page.goto('/ingresar');
-  await expect(page.getByRole('heading', { level: 1, name: 'Inicio' })).toBeVisible();
+  await expect(page.getByTestId('splash')).toBeVisible();
 });

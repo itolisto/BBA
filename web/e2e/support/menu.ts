@@ -12,10 +12,11 @@ export async function openMenuEntry(page: Page, id: string): Promise<void> {
 }
 
 /** The entries every signed-in user has, with no permission (`rail.ts`, `ALWAYS`): left out of `menuIds`. */
-const ALWAYS_IDS = ['home', 'my-account'];
+const ALWAYS_IDS = ['pending', 'executive-home', 'my-account'];
 
 /**
- * The ids of every screen the user's menu offers, open group or not, without "Inicio" and "Mi cuenta" (every user has them): read from the groups'
+ * The ids of every screen the user's menu offers, open group or not, without "Por atender", "Inicio ejecutivo" and "Mi cuenta" (`rail.ts`,
+ * `ALWAYS`): read from the groups'
  * headings, which list their built entries. "Próximamente" entries are not among them.
  */
 export async function menuIds(page: Page): Promise<string[]> {

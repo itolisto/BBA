@@ -9,7 +9,8 @@ import type { MenuGroup, RailGroup, RailGroupId, RailLink, RailSoon } from '@bba
  * `rail.spec.ts` checks the whole against the real menu, so an entry can never be dropped without a failing test.
  *
  * Not listed on purpose (not ported, `docs/prototype-map.md`): Configuración de proveedores, Configuración de clientes, Centro de
- * reportería, Organización y centros (the tab "Estructura" of Dimensiones). Panel de control and Gerencia are the page "Inicio".
+ * reportería, Organización y centros (the tab "Estructura" of Dimensiones). Panel de control and Gerencia are "Inicio ejecutivo" for
+ * now (round 7). The landing, V231's splash, is no entry: the rail's brand card opens it (ADR-0024).
  */
 interface RailGroupDefinition {
   readonly id: RailGroupId;
@@ -28,9 +29,17 @@ interface AlwaysEntry {
   readonly withPermission?: boolean;
 }
 
-/** Entries every signed-in user has, with no permission: the page "Inicio" and "Mi cuenta" (ADR-0024, 1c), the last of Configuración. */
+/**
+ * Entries every signed-in user has, with no permission (ADR-0024): "Por atender" first (1a), "Inicio ejecutivo" (UC-REP-003, its
+ * tiles each by its own code, so only a user who holds some permission gets the entry) and "Mi cuenta", the last of Configuración (1c).
+ */
 export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
-  home: { link: { kind: 'link', id: 'home', label: 'ui.sidenav.home', icon: 'home', route: '/' }, group: 'dashboards' },
+  pending: { link: { kind: 'link', id: 'pending', label: 'web.menu.pending', icon: 'inbox', route: '/por-atender' }, group: 'dashboards' },
+  'executive-home': {
+    link: { kind: 'link', id: 'executive-home', label: 'web.menu.executiveHome', icon: 'home', route: '/tableros/inicio-ejecutivo' },
+    group: 'dashboards',
+    withPermission: true
+  },
   'my-account': {
     link: { kind: 'link', id: 'my-account', label: 'web.menu.myAccount', icon: 'key', route: '/mi-cuenta' },
     group: 'settings'
@@ -38,7 +47,12 @@ export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
 };
 
 export const RAIL: readonly RailGroupDefinition[] = [
-  { id: 'dashboards', label: 'web.menu.group.dashboards', icon: 'dashboard', entries: ['home', 'board', 'customer-profitability'] },
+  {
+    id: 'dashboards',
+    label: 'web.menu.group.dashboards',
+    icon: 'dashboard',
+    entries: ['pending', 'executive-home', 'board', 'customer-profitability']
+  },
   {
     id: 'finance',
     label: 'web.menu.group.finance',

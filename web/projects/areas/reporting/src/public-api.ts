@@ -1,3 +1,5 @@
 export { REPORTING_ROUTES } from './reporting.routes';
-// The home page "Inicio" (UC-REP-003, UC-REP-004): the shell's root route loads it, since an area cannot own the root path.
-export { HomePage } from './home/home-page';
+// "Por atender" (UC-REP-004) and "Inicio ejecutivo" (UC-REP-003): the shell's own paths load them (ADR-0024), since an area cannot
+// own a root path.
+export { PendingPage } from './home/pending-page';
+export { ExecutiveHomePage } from './home/executive-home-page';

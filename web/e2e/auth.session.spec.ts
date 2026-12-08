@@ -120,6 +120,8 @@ test.describe('UC-AUTH-004 Get the current user and permissions', () => {
 
   test('UC-AUTH-001 A4 user without a profile sees the no-access notice', async ({ page }) => {
     await signIn(page, USERS.noProfile);
+    // The notice is on "Por atender" since the landing became the splash (ADR-0024).
+    await page.goto('/por-atender');
     await expect(page.getByTestId('no-access-notice')).toBeVisible();
     expect(await menuIds(page)).toEqual([]);
   });

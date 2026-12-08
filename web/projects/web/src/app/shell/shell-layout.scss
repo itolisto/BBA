@@ -28,29 +28,29 @@
   font-size: var(--font-size-caption);
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
+// No top bar (ADR-0024, 1f): below md the menu button floats at the page's corner, on a surface so it reads on any page.
+.menu-button {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
   z-index: var(--z-header);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--content-padding);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+}
+
+main {
+  padding: var(--content-padding);
+  @include bp.down(sm) {
+    // Room for the floating menu button above the page's title.
+    padding-top: calc(var(--space-12) + var(--space-2));
+  }
   @include bp.down(xs) {
     padding-inline: var(--space-4);
   }
 }
 
-.product {
-  flex: 1;
-  font-weight: var(--font-weight-semibold);
-}
-
-main {
-  padding: var(--content-padding);
-  @include bp.down(xs) {
-    padding: var(--space-4);
-  }
+// The splash fills the content area edge to edge (it has its own padding).
+main.splash {
+  padding: 0;
 }

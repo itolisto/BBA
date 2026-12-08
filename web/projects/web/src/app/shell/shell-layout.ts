@@ -14,8 +14,8 @@ import { buildRail } from './rail';
 
 /**
  * The signed-in frame: the side menu filtered by permissions with the user and "Cerrar sesión" at its navy foot (UC-AUTH-004 step 5,
- * UC-AUTH-003; ADR-0024), a top bar with the menu button below md, and the content area. The password change, the theme switch
- * and the version are on "Mi cuenta" (ADR-0024, 1c).
+ * UC-AUTH-003; ADR-0024) and the content area. No top bar (ADR-0024, 1f): below md a floating button opens the menu. The landing,
+ * V231's splash, fills the content area edge to edge. The password change, the theme switch and the version are on "Mi cuenta" (1c).
  */
 @Component({
   selector: 'bba-shell-layout',
@@ -32,7 +32,7 @@ export class ShellLayout {
   protected readonly me = this.store.me;
   protected readonly menu = computed(() => {
     const permissions = this.store.permissions();
-    // "Próximamente" entries show once the user holds any permission; a user with none sees only "Inicio".
+    // "Próximamente" entries show once the user holds any permission; a user with none sees only "Por atender" and "Mi cuenta".
     return buildRail(MENU, (permission) => permissions.has(permission), permissions.size > 0);
   });
   protected readonly narrow = toSignal(
@@ -47,17 +47,25 @@ export class ShellLayout {
   /** The sign-out confirmation is loading or open: a second click while its chunk loads opens no second dialog. */
   private dialogOpen = false;
   private readonly drawer = viewChild.required(MatSidenav);
+  private readonly router = inject(Router);
+  /** The splash, the landing (`/`), takes the content area without its padding. */
+  protected readonly atSplash = signal(this.isSplash(this.router.url));
 
   constructor() {
     // Below md the menu is an overlay: it closes once the user has chosen.
-    inject(Router)
-      .events.pipe(
+    this.router.events
+      .pipe(
         filter((event) => event instanceof NavigationEnd),
         takeUntilDestroyed(inject(DestroyRef))
       )
-      .subscribe(() => {
+      .subscribe((event) => {
+        this.atSplash.set(this.isSplash(event.urlAfterRedirects));
         if (this.narrow()) void this.drawer().close();
       });
+  }
+
+  private isSplash(url: string): boolean {
+    return url.split(/[?#]/)[0] === '/';
   }
 
   protected toggleMenu(): void {

@@ -71,9 +71,12 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(head(page, 'integrations')).toBeFocused();
   });
 
-  test('UC-AUTH-004 the menu of every user holds "Inicio", and "Próximamente" only for one with a permission', async ({ page }) => {
+  test('UC-AUTH-004 the menu of every user holds "Por atender", and "Próximamente" only for one with a permission', async ({ page }) => {
     await signIn(page, USERS.noProfile);
-    await expect(page.locator('[data-menu="home"]')).toBeVisible();
+    // "Inicio ejecutivo" is for a user who holds some permission (ADR-0024): this one has "Por atender" alone in Tableros.
+    await expect(head(page, 'dashboards')).toHaveAttribute('data-entries', 'pending');
+    await head(page, 'dashboards').click();
+    await expect(page.locator('[data-menu="pending"]')).toBeVisible();
     await expect(page.locator('[data-soon]')).toHaveCount(0);
     expect(await menuIds(page)).toEqual([]);
   });
