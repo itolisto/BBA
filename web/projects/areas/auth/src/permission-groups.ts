@@ -17,7 +17,8 @@ export const RESOURCES = [
   'sat',
   'dte_import',
   'customer',
-  'sale'
+  'sale',
+  'fixed_asset'
 ] as const;
 
 /** The verbs, in the order a group lists them: reading first, then the steps a record goes through. */
@@ -36,7 +37,8 @@ export const ACTIONS = [
   'block',
   'open',
   'close',
-  'reopen'
+  'reopen',
+  'move'
 ] as const;
 
 export interface PermissionGroup {

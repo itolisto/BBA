@@ -843,7 +843,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Revision 12c (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-004 as revised):** the order a voided invoice bills takes its status from what its posted invoices still bill: `APROBADA` when none, `FACTURADA` when every line's posted quantity reaches its quantity (an authorised excess elsewhere may cover it), else `FACTURADA_PARCIAL` (TC-PAY-012-01, TC-PAY-012-02). The stock exit and the entry's reversal are unchanged; an invoice posted at its authorisation is voided as any other.
 
-**Revision 19a stage 2 (the 19 list approved by the user 2026-12-07; BR-AST-013, widening BR-PAY-011):** after the supplier's lock, the invoice's live assets are locked `FOR NO KEY UPDATE` in id order (`purchasing.api.FixedAssetIntake.checkVoid`), and after the entry's void they are set `ANULADO` with the invoice's reason, the voider and the time, one `audit_event` `fixed_asset.void` (WARNING) each (`FixedAssetIntake.voided`), pending and completed alike (UC-AST-004's TC-AST-004-04). Since stage 4 (built 2026-12-08) `checkVoid` refuses while one of them has a live depreciation (`409 AST_ASSET_DEPRECIATED`, E14); its runs are voided first (UC-AST-009). An invoice without asset lines voids as before.
+**Revision 19a stage 2 (the 19 list approved by the user 2026-12-07; BR-AST-013, widening BR-PAY-011):** after the supplier's lock, the invoice's live assets are locked `FOR NO KEY UPDATE` in id order (`purchasing.api.FixedAssetIntake.checkVoid`), and after the entry's void they are set `ANULADO` with the invoice's reason, the voider and the time, one `audit_event` `fixed_asset.void` (WARNING) each (`FixedAssetIntake.voided`), pending and completed alike (UC-AST-004's TC-AST-004-04). Since stage 4 (built 2026-12-08) `checkVoid` refuses while one of them has a live depreciation (`409 AST_ASSET_DEPRECIATED`, E14); its runs are voided first (UC-AST-009). Since slice 19b stage 1 (built 2026-12-08) it also refuses while a movement of one of them waits (`409 AST_MOVEMENT_PENDING`, E16); the movement is decided first (UC-AST-013, UC-AST-014). An invoice without asset lines voids as before.
 
 **Rules:** BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007, BR-AST-013
 
@@ -956,6 +956,18 @@ The test cases of the changes this increment makes to built use cases are writte
 |---|---|---|
 | 1 | System | One of the invoice's live assets has a live depreciation: `409` with `params.code` the first such asset's code; nothing changes. The runs that depreciated it are voided first (UC-AST-009), latest month first |
 
+**E16: A movement of one of the invoice's assets waits** (at Step 4, under the assets' locks, after E14) `AST_MOVEMENT_PENDING` (BR-AST-013; slice 19b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | One of the invoice's live assets has a `PENDIENTE` movement (UC-AST-011): `409` with `params.movementId` and `params.code` (the first by code); nothing changes. The movement is approved or rejected first. The database refuses the assets' void too (`fixed_asset_guard`) |
+
+**E17: One of the invoice's assets is written off** (at Step 4, under the assets' locks, after E16) `AST_ASSET_DISPOSED` (BR-AST-013; slice 19b stage 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | One of the invoice's assets is `BAJA` (UC-AST-013): `409` with `params.code` (the first by code); nothing changes. Its write-off is voided first (UC-AST-015). The database refuses the assets' void too (`fixed_asset_guard`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -984,7 +996,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "2"`: the invoice with `"status": "ANULADA"`, `balance` 0, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "RV-2026-000007" }`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `AST_ASSET_DEPRECIATED` (409, slice 19a stage 4), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `AST_ASSET_DEPRECIATED` (409, slice 19a stage 4), `AST_MOVEMENT_PENDING` (409, slice 19b), `AST_ASSET_DISPOSED` (409, slice 19b stage 2), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1008,6 +1020,8 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-004-16 | A void mirrors the item's accounts and business line (revision 12b) | An invoice whose inventory line posted on its class's 113020101 with BL1; then the class names neither | Void it | `200`; the reversal's first line credits 113020101 with BL1, the amount debited | The product stays fixed on 113020101 | api |
 | TC-PAY-004-17 | The invoice's assets (revision 19a stage 2, BR-AST-013) | An invoice with an asset line of two units, one asset completed | Void it as the finance user | `200`; both assets `ANULADO` with the invoice's reason | Covered by TC-AST-004-04 (assets' tests, the real intake) | api |
 | TC-PAY-004-18 | An asset with a live depreciation (E14, slice 19a stage 4) | An invoice whose asset was completed and depreciated for June | Void it; void June's run (another person); void it again | `409 AST_ASSET_DEPRECIATED` with the asset's code; `200`; `200`, the asset `ANULADO` | Covered by TC-AST-004-07 (assets' tests, the real intake) | api |
+| TC-PAY-004-19 | An asset with a movement waiting (E16, slice 19b) | An invoice whose asset was completed and its transfer requested | Void it; reject the transfer (another person); void it again | `409 AST_MOVEMENT_PENDING` with the movement's id and code; `200`; `200`, the asset `ANULADO` | Covered by TC-AST-004-10 (assets' tests, the real intake) | api |
+| TC-PAY-004-20 | An asset written off (E17, slice 19b stage 2) | An invoice whose asset was completed from July and written off | Void it | `409 AST_ASSET_DISPOSED` with the asset's code | The invoice `CONTABILIZADA`; tested in `assets` (`AssetWriteOffApiTest`) | api |
 
 ### UC-PAY-005: See the payables aged by supplier
 
@@ -2528,6 +2542,7 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-PAY-009, UC-PAY-011, UC-PAY-012, UC-PAY-013 |
 | `AST_ASSET_DEPRECIATED` | 409 | UC-PAY-004 (E14, slice 19a stage 4; raised by `assets` through `FixedAssetIntake.checkVoid`) |
+| `AST_MOVEMENT_PENDING` | 409 | UC-PAY-004 (E16, slice 19b; raised by `assets` through `FixedAssetIntake.checkVoid`) |
 | `AUTH_FORBIDDEN` | 403 | UC-PAY-001..011, UC-PAY-030 (also with `payment.read`) |
 | `AUTH_UNAUTHENTICATED` | 401 | UC-PAY-001..011, UC-PAY-030 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-PAY-003, UC-PAY-004, UC-PAY-008..011 |

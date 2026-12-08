@@ -81,6 +81,7 @@ internal class FixedAssetService(
     private val dimensions: Dimensions,
     private val checks: AssetChecks,
     private val postings: Postings,
+    private val movements: AssetMovementReader,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -119,7 +120,10 @@ internal class FixedAssetService(
 
     /** UC-AST-003. */
     @Transactional(readOnly = true)
-    fun get(id: UUID): FixedAssetResponse = find(id) ?: throw notFound()
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): FixedAssetResponse = find(id, session) ?: throw notFound()
 
     /** UC-AST-005. [change] holds the fields the body sent. */
     @Transactional
@@ -258,7 +262,7 @@ internal class FixedAssetService(
                     },
             ),
         )
-        return checkNotNull(find(row.id))
+        return checkNotNull(find(row.id, session))
     }
 
     private fun change(
@@ -350,7 +354,7 @@ internal class FixedAssetService(
             amounts.depreciatedThrough,
             amounts.depreciatedThrough?.atDay(1),
         )
-        if (sets.isEmpty()) return checkNotNull(find(row.id)) // A1: nothing changes
+        if (sets.isEmpty()) return checkNotNull(find(row.id, session)) // A1: nothing changes
 
         // E12 (slice 19a stage 4): a live depreciation freezes the asset's figures (BR-AST-006; the database refuses it too).
         val frozen = after.keys.filter { it in FROZEN }.sorted()
@@ -376,7 +380,7 @@ internal class FixedAssetService(
                 after = mapOf("code" to row.code) + after,
             ),
         )
-        return checkNotNull(find(row.id))
+        return checkNotNull(find(row.id, session))
     }
 
     /**
@@ -389,6 +393,10 @@ internal class FixedAssetService(
         session: CurrentSession,
     ): FixedAssetResponse {
         refuseVoidByAuthor(VOID_DOCUMENT, row.createdBy, session.userId) // E13
+        // E14 (slice 19b, BR-AST-016): not while a movement of it waits (the database's fixed_asset_guard refuses it too).
+        movements.pendingOf(row.id)?.let {
+            throw ApiException(AstErrorCode.AST_MOVEMENT_PENDING, mapOf("movementId" to it.id.toString(), "code" to it.code))
+        }
         // E12 (slice 19a stage 4): an asset with a live depreciation is not voided (its run is voided first, UC-AST-009).
         if (depreciated(row.id)) throw ApiException(AstErrorCode.AST_ASSET_DEPRECIATED, mapOf("code" to row.code))
         val now = clock.instant().toSqlTimestamp()
@@ -409,7 +417,7 @@ internal class FixedAssetService(
                 severity = AuditSeverity.WARNING,
             ),
         )
-        return checkNotNull(find(row.id))
+        return checkNotNull(find(row.id, session))
     }
 
     private fun write(
@@ -499,8 +507,11 @@ internal class FixedAssetService(
             }.optional()
             .orElse(null)
 
-    /** The asset in full (UC-AST-003), or null. */
-    fun find(id: UUID): FixedAssetResponse? {
+    /** The asset in full (UC-AST-003), with its movements as [session] sees them (slice 19b), or null. */
+    fun find(
+        id: UUID,
+        session: CurrentSession,
+    ): FixedAssetResponse? {
         val row =
             jdbc
                 .sql("SELECT $SUMMARY, $DETAIL FROM fixed_asset a $JOINS $ACCOUNT_JOINS WHERE a.tenant_id = :tenant AND a.id = :id")
@@ -514,6 +525,7 @@ internal class FixedAssetService(
             createdByName = row.createdBy?.let(names::get),
             voidedByName = row.voidedBy?.let(names::get),
             depreciation = months(id),
+            movements = movements.ofAsset(id, session),
         )
     }
 
@@ -604,6 +616,9 @@ internal class FixedAssetService(
             cost = rs.getLong("cost"),
             accumulated = rs.getLong("accumulated"),
             bookValue = rs.getLong("cost") - rs.getLong("accumulated"),
+            pendingMovement =
+                rs.getObject("pm_id", UUID::class.java)?.let { PendingMovementRef(it, rs.getString("pm_code"), rs.getString("pm_kind")) },
+            disposedOn = rs.getObject("disposed_on", LocalDate::class.java),
             version = rs.getLong("version"),
         )
 
@@ -650,7 +665,10 @@ internal class FixedAssetService(
             firstMonth = if (amounts == null || s.accumulated >= s.cost) null else amounts.firstMonth.toString(),
             accumulated = s.accumulated,
             bookValue = s.bookValue,
+            pendingMovement = s.pendingMovement,
+            disposedOn = s.disposedOn,
             depreciation = emptyList(),
+            movements = emptyList(),
             voidReason = getString("void_reason"),
             voidedAt = getTimestamp("voided_at")?.toInstant(),
             voidedBy = getObject("voided_by", UUID::class.java),
@@ -711,16 +729,18 @@ internal class FixedAssetService(
             setOf(CLASS_ID, RATE_BP, BUSINESS_LINE_ID, START_MONTH, ACQUISITION_DATE, COST, OPENING_ACCUMULATED, DEPRECIATED_THROUGH)
 
         const val SUMMARY =
-            "a.id, a.code, a.previous_code, a.description, a.serial, a.custodian, a.origin, a.status, " +
+            "a.id, a.code, a.previous_code, a.description, a.serial, a.custodian, a.origin, a.status, a.disposed_on, " +
                 "k.id AS k_id, k.code AS k_code, k.name AS k_name, k.rate_bp AS k_rate_bp, " +
                 "b.id AS b_id, b.code AS b_code, b.name AS b_name, cc.id AS cc_id, cc.code AS cc_code, cc.name AS cc_name, " +
                 "bl.id AS bl_id, bl.code AS bl_code, bl.name AS bl_name, " +
-                "a.acquisition_date, a.cost, $ACCUMULATED AS accumulated, a.version"
+                "a.acquisition_date, a.cost, $ACCUMULATED AS accumulated, pm.id AS pm_id, pm.code AS pm_code, pm.kind AS pm_kind, a.version"
         const val JOINS =
             "JOIN fixed_asset_class k ON k.tenant_id = a.tenant_id AND k.id = a.class_id " +
                 "LEFT JOIN branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id " +
                 "LEFT JOIN cost_center cc ON cc.tenant_id = a.tenant_id AND cc.id = a.cost_center_id " +
-                "LEFT JOIN business_line bl ON bl.tenant_id = a.tenant_id AND bl.id = a.business_line_id"
+                "LEFT JOIN business_line bl ON bl.tenant_id = a.tenant_id AND bl.id = a.business_line_id " +
+                // BR-AST-016 (slice 19b): the asset's waiting movement, at most one (fixed_asset_movement_pending_uq).
+                "LEFT JOIN fixed_asset_movement pm ON pm.tenant_id = a.tenant_id AND pm.asset_id = a.id AND pm.status = 'PENDIENTE'"
         const val DETAIL =
             "a.reference, a.invoice_id, a.invoice_line_no, si.number AS si_number, si.dte_series AS si_dte_series, " +
                 "si.dte_number AS si_dte_number, si.supplier_name AS si_supplier_name, a.rate_bp, a.start_month, a.opening_accumulated, " +

@@ -158,3 +158,20 @@ Status stays Accepted. **Accepted by the user on 2026-12-08**; written by Claude
 - **The subject's guard ties the status to the round**, as for suppliers: `authorised_third_party_guard` lets `ACTIVO` be reached only from `PENDIENTE_APROBACION` with the current round `APPROVED`, `RECHAZADO` only with it `REJECTED`, and `INACTIVO` only from `ACTIVO`; the party's data never changes after the insert (a correction is a new request), and its proof changes only while it is pending. A party has one round: it is never resubmitted.
 - **Unchanged.** The engine's calls (`submit` at the request, `approve`, `reject`); no `recordEdit` (attaching the proof is part of the request, by its requester, who is already barred). The permissions stay with `partners`.
 - **Proof.** TC-SUP-029-06 breaks it as the owner role (a party `ACTIVO` with its round `OPEN`, a `THIRD_PARTY` round with `step_count` 2); TC-SUP-029-02 refuses the requester, an administrator included.
+
+## Amendment 10 (2026-12-08)
+
+Status stays Accepted. Written with slice 19b stage 1 (track `assets-19b-c`) under the user's approval of the 19b list on 2026-12-08
+(Decision 1: one permission, `fixed_asset.move`, for ADMIN, CONTADOR and FIN_GER; the requester never decides); numbered 10 by the coordinator
+(2026-12-08: 7 is BUDGET, 8 STOCK_ADJUSTMENT, 9 THIRD_PARTY). A new subject type, `FIXED_ASSET_MOVEMENT`, with the single count {1}: a holder of `fixed_asset.move` requests an
+asset's movement (since stage 1 a transfer; stage 2 adds the write-off and slice 19c the sale's authorisation) and another holder
+approves or rejects it (BR-APR-001, BR-APR-002, BR-AST-016). One round per movement (`approval_round_fixed_asset_movement_one_ck`:
+its `number` is 1), never resubmitted (a rejected movement is requested again as a new one) and never withdrawn. Kept as the earlier
+types are: the closed list (`approval_round_subject_type_ck`), `approval_round_step_count_ck` and `approval_subject_steps()`, restated
+from main's live text by `V20261209060000__apr_fixed_asset_movement_subject`. The subject's guard (`fixed_asset_movement_guard`,
+`V20261209060100__ast_fixed_asset_movement`) ties the movement's status to its round, as a supplier's does: inserted with its own open
+round submitted by the requester; `APROBADO` only with the round `APPROVED` and `RECHAZADO` only with it `REJECTED`, by the person
+whose step closed it. No assets trigger on `approval_round` (as for `PERIOD_REOPEN`): a round closed by a direct step leaves its
+movement `PENDIENTE`, and the application decides both in one transaction. The engine is unchanged; the plan is `assets`'
+`AssetMovementApprovalPlans` (UC-APR-001). Proof: TC-AST-011-10 and TC-AST-013-06 (the breaks as the owner role), TC-AST-013-02
+(the requester barred).

@@ -295,7 +295,8 @@
         "CASH_DIFFERENCE": "Cuenta del sistema: Diferencias de caja",
         "CARD_RECEIVABLES": "Cuenta del sistema: Clientes tarjetas de crédito",
         "CARD_FEES": "Cuenta del sistema: Comisiones por tarjetas",
-        "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar"
+        "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar",
+        "ASSET_WRITE_OFF": "Cuenta del sistema: Pérdida por baja de activos"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

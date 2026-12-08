@@ -342,9 +342,13 @@ class CashSessionOpenApiTest : SaleTestBase() {
         val admin = signedIn(c.tenant, "account.read", "account.update", "account.create")
         val list = admin.get("/api/v1/system-accounts").andExpect(status().isOk)
         val roles = list.read<List<String>>("$.items[*].role")
-        // Fourteen since 10a (CARD_FEES, UC-TRE-015), fifteen since slice T-SUP (SUPPLIERS_FOREIGN).
-        assertEquals(15, roles.size)
-        assertEquals(listOf("COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD"), roles.takeLast(5))
+        // Fourteen since 10a (CARD_FEES, UC-TRE-015), fifteen since slice T-SUP (SUPPLIERS_FOREIGN), sixteen since slice 19b stage 2
+        // (ASSET_WRITE_OFF, UC-AST-013).
+        assertEquals(16, roles.size)
+        assertEquals(
+            listOf("COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF"),
+            roles.takeLast(6),
+        )
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CASH_DIFFERENCE')].account"))
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CARD_RECEIVABLES')].account"))
         admin

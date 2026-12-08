@@ -42,6 +42,12 @@ enum class SubjectType(
      * list's Decision 1, BR-APR-001 revised; slice 13a).
      */
     PERIOD_REOPEN(setOf(1)),
+
+    /**
+     * An asset's movement: its transfer, its write-off (slice 19b) or the authorisation of its sale (slice 19c); one step, approved or
+     * rejected by another holder of `fixed_asset.move` (BR-AST-016, BR-APR-001 revised; one round per movement, never withdrawn).
+     */
+    FIXED_ASSET_MOVEMENT(setOf(1)),
 }
 
 /** One object under approval. */

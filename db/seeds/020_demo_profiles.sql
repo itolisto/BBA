@@ -44,7 +44,8 @@
 -- the supplier's tab "DTE SAT recibidos", and slice 14b's picker; without purchase_order.read its rows show no orders).
 -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a): fixed_asset.read for ADMIN, CONTADOR,
 -- FIN_GER, LOG_GER and AUDITOR; fixed_asset.update and fixed_asset.import for ADMIN and CONTADOR (UC-AST-001..003, 005, 006, 010);
--- since stage 4 depreciation.post for ADMIN and CONTADOR, depreciation.void for ADMIN and FIN_GER (UC-AST-007, UC-AST-009).
+-- since stage 4 depreciation.post for ADMIN and CONTADOR, depreciation.void for ADMIN and FIN_GER (UC-AST-007, UC-AST-009);
+-- since slice 19b fixed_asset.move for ADMIN, CONTADOR and FIN_GER (the 19b list, decision 1; UC-AST-011, 013, 014).
 -- The opening-load codes (the user's approved 12f list, 2026-12-07; slice 12f): stock_opening.create and stock_opening.void for
 -- ADMIN and LOG_GER, and account.read for LOG_GER (decision 3, the counter account's picker; UC-INV-021, UC-INV-022).
 -- The item import's code (the approved T-INV list, 2026-12-08; slice 12g): product.import for ADMIN and LOG_GER (UC-INV-035, 036).
@@ -382,6 +383,10 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'depreciation.void'),
   ('CONTADOR', 'depreciation.post'),
   ('FIN_GER', 'depreciation.void'),
+  -- The movement's code (the user's approved 19b list, decision 1, 2026-12-08; slice 19b).
+  ('ADMIN', 'fixed_asset.move'),
+  ('CONTADOR', 'fixed_asset.move'),
+  ('FIN_GER', 'fixed_asset.move'),
   -- The opening-load codes (the user's approved 12f list, 2026-12-07; slice 12f).
   ('ADMIN', 'stock_opening.create'),
   ('ADMIN', 'stock_opening.void'),

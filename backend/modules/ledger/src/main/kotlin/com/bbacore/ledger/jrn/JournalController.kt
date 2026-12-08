@@ -119,7 +119,7 @@ internal class JournalController(
         name = TYPE,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP"])),
+        array = ArraySchema(schema = Schema(allowableValues = ["DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ"])),
     )
     @Parameter(
         name = ACCOUNT_ID,
@@ -346,7 +346,7 @@ internal class JournalController(
         const val MAX_SEARCH_DAYS = 365L
         const val MAX_AMOUNT = 1_000_000_000_000L
         val STATUSES = setOf("POSTED", "VOIDED")
-        val TYPES = setOf("DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP")
+        val TYPES = setOf("DI", "AJ", "AP", "RV", "IN", "EG", "TB", "CO", "VE", "DEP", "BAJ")
 
         /** The classes of a manual entry (UC-JRN-001; D1): diario, ajuste, apertura. */
         val MANUAL_TYPES = listOf("DI", "AJ", "AP")

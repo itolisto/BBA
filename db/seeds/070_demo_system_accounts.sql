@@ -18,6 +18,8 @@
 -- (origin COMPANY, as 613010108; not in the official V41 file) pending the accountant's answer. 112010101 and 112010102 stay in the
 -- chart for the customers that name them (BR-CLI-012) and for the entries already posted there; no entry is moved. A database seeded
 -- before keeps RECEIVABLES on 112010102 (the seed only adds) until someone names 112010107 on "Cuentas del sistema" (UC-COA-007).
+-- Since slice 19b stage 2 (2026-12-08): ASSET_WRITE_OFF names V41's 613010106 "Perdida en venta de Activos fijos" (group 6130101),
+-- the account an asset's write-off debits with its book value (BR-AST-015), provisional until the accountant answers a-70 a (README.md).
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -60,7 +62,8 @@ BEGIN
       ('CASH', '111010101'), ('BANK', '111020101'), ('RECEIVABLES', '112010107'), ('VAT_CREDIT', '112020101'),
       ('INVENTORY', '113010201'), ('SUPPLIERS', '211010101'), ('VAT_DEBIT', '211020201'), ('SALES', '411010101'),
       ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101'), ('CARD_RECEIVABLES', '112010103'),
-      ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105')
+      ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105'),
+      ('ASSET_WRITE_OFF', '613010106')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

@@ -33,7 +33,8 @@
     "status": {
       "PENDIENTE": "Por completar",
       "ACTIVO": "Activo",
-      "ANULADO": "Anulado"
+      "ANULADO": "Anulado",
+      "BAJA": "Baja"
     },
     "origin": {
       "CARGA_INICIAL": "Carga inicial",

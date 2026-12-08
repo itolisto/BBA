@@ -92,6 +92,7 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('PAYMENT')).toEqual({ route: '/compras/pagos', query: { estado: 'PENDIENTE_APROBACION' } });
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });
+    expect(approvalLink('FIXED_ASSET_MOVEMENT')).toEqual({ route: '/activos-fijos/movimientos', query: { estado: 'PENDIENTE' } });
     expect(openStatementsLink()).toEqual({ route: '/tesoreria/conciliacion', query: { estado: 'ABIERTO' } });
     expect(periodsLink(2026)).toEqual({ route: '/contabilidad/periodos', query: { anio: '2026' } });
   });

@@ -9,7 +9,7 @@ enum class PostingOrigin {
     PURCHASING,
     SALES,
 
-    /** The fixed assets' monthly depreciation (slice 19a stage 4; entry type `DEP`, BR-NUM-001). */
+    /** The fixed assets' monthly depreciation (slice 19a stage 4; entry type `DEP`) and write-offs (slice 19b; `BAJ`), BR-NUM-001. */
     ASSETS,
 
     /** Since slice 12f (ADR-0016, amendment 4): an opening load of stock. */
@@ -78,6 +78,13 @@ enum class DocumentType(
      * inventory account and credits the load's counter account (BR-INV-021).
      */
     STOCK_OPENING(PostingOrigin.INVENTORY),
+
+    /**
+     * An asset's approved write-off (UC-AST-013, slice 19b stage 2): its entry `BAJ`, dated the approval's business date, debits the
+     * class's accumulated depreciation and the `ASSET_WRITE_OFF` account for the book value, and credits the asset's account for its
+     * cost, with the asset's dimensions (BR-AST-015; the proof is the migration `ast_fixed_asset_write_off`). Voided by UC-AST-015.
+     */
+    FIXED_ASSET_MOVEMENT(PostingOrigin.ASSETS),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

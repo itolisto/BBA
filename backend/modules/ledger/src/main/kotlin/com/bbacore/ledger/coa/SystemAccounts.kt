@@ -67,6 +67,9 @@ internal enum class SystemRole {
     /** What a card settlement debits with the processor's commission (BR-TRE-014, increment 10a; the account is a-33). */
     CARD_FEES,
     ISR_WITHHELD,
+
+    /** What an asset's write-off debits with its book value (BR-AST-015, slice 19b; provisional, a-70 a: 613010106). */
+    ASSET_WRITE_OFF,
 }
 
 /** The account a role names, as the list shows it. */

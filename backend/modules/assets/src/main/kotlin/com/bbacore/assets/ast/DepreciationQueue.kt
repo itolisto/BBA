@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 /** An open month with the assets still waiting for its depreciation (UC-AST-008). */
 internal data class WaitingMonth(
@@ -57,6 +58,27 @@ internal class DepreciationQueue(
             .query { rs, _ -> WaitingMonth(rs.getInt("year"), rs.getInt("month"), rs.getInt("assets")) }
             .list()
             .filter { it.assets > 0 }
+
+    /**
+     * BR-AST-018 (slice 19b, provisional): the first open month at or before [through] for which the asset [assetId] waits, as
+     * (year, month), or null. An asset leaves (a write-off, a sale) only when none does. A `FUTURE` month (slice 13a) counts as open:
+     * the current month may not be opened yet, and the leaving entry's own posting would open it undepreciated.
+     */
+    fun firstWaiting(
+        assetId: UUID,
+        through: YearMonth,
+    ): Pair<Int, Int>? =
+        jdbc
+            .sql(
+                "SELECT p.year, p.month FROM accounting_period p JOIN fixed_asset a ON a.tenant_id = p.tenant_id AND a.id = :asset " +
+                    "WHERE p.tenant_id = :tenant AND p.status IN ('OPEN', 'FUTURE') AND p.starts_on <= :through " +
+                    "AND ${waiting("p.starts_on")} ORDER BY p.year, p.month LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("asset", assetId)
+            .param("through", through.atDay(1))
+            .query { rs, _ -> rs.getInt("year") to rs.getInt("month") }
+            .optional()
+            .orElse(null)
 
     companion object {
         /** The month an asset first depreciates: the month after the opening amount's, else its start month (BR-AST-008). */

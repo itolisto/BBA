@@ -87,7 +87,8 @@
       "supplier": "Proveedores",
       "supplier_invoice": "Facturas de proveedor",
       "user": "Usuarios",
-      "stock_transfer": "Traslados"
+      "stock_transfer": "Traslados",
+      "fixed_asset": "Activos fijos"
     },
     "actions": {
       "approve": "Aprobar",
@@ -104,7 +105,8 @@
       "review": "Revisar",
       "update": "Editar",
       "void": "Anular",
-      "approve_unlimited": "Aprobar sin límite"
+      "approve_unlimited": "Aprobar sin límite",
+      "move": "Solicitar y autorizar movimientos"
     },
     "plans": {
       "loading": "Cargando los planes…",
@@ -119,7 +121,8 @@
         "PURCHASE_ORDER_REVISION": "Revisión de una orden de compra aprobada (nuevo total con IVA)",
         "PAYMENT": "Pago a proveedor",
         "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
-        "PERIOD_REOPEN": "Reapertura de un período contable cerrado"
+        "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
+        "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja"
       },
       "tier": {
         "any": "Cualquier monto",

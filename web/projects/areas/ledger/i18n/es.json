@@ -162,6 +162,7 @@
       "VE": "Ventas",
       "DEP": "Depreciación",
       "AP": "Apertura",
+      "BAJ": "Baja de activo fijo",
       "RV": "Reversión"
     },
     "family": {
@@ -388,6 +389,10 @@
         "ISR_WITHHELD": {
           "name": "ISR retenido por pagar",
           "use": "Retenciones de ISR a proveedores, por pagar a SAT"
+        },
+        "ASSET_WRITE_OFF": {
+          "name": "Pérdida por baja de activos",
+          "use": "Valor en libros de un activo fijo dado de baja por robo, extravío u otra causa"
         }
       }
     },
@@ -413,7 +418,8 @@
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
       "RECEIPT_RETURN": "Cheque devuelto",
       "DEPRECIATION_RUN": "Depreciación mensual",
-      "STOCK_OPENING": "Carga inicial de inventario"
+      "STOCK_OPENING": "Carga inicial de inventario",
+      "FIXED_ASSET_MOVEMENT": "Baja de activo fijo"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",

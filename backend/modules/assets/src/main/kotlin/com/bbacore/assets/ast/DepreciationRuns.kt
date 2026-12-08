@@ -269,6 +269,16 @@ internal class DepreciationRunService(
             .param("run", id)
             .query(UUID::class.java)
             .list()
+        // E8 (slice 19b, BR-AST-011 as revised): none of its assets is written off; the write-off is voided first (UC-AST-015).
+        jdbc
+            .sql(
+                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.status = 'BAJA' AND a.id IN (SELECT l.asset_id " +
+                    "FROM depreciation_line l WHERE l.tenant_id = :tenant AND l.run_id = :run) ORDER BY a.code LIMIT 1",
+            ).param("tenant", tenant)
+            .param("run", id)
+            .query(String::class.java)
+            .optional()
+            .ifPresent { throw ApiException(AstErrorCode.AST_ASSET_DISPOSED, mapOf("code" to it)) }
         jdbc
             .sql(
                 "SELECT l.year, l.month FROM depreciation_line l JOIN depreciation_line m ON m.tenant_id = l.tenant_id " +
@@ -392,13 +402,7 @@ internal class DepreciationRunService(
     }
 
     /** The company's depreciation, one writer at a time, until the end of the transaction. */
-    private fun lock() {
-        jdbc
-            .sql("SELECT pg_advisory_xact_lock(hashtextextended('assets.depreciation:' || CAST(:tenant AS text), 0))")
-            .param("tenant", TenantContext.require())
-            .query { _, _ -> 1 }
-            .single()
-    }
+    private fun lock() = lockDepreciation(jdbc)
 
     /** BR-AST-009: one debit per expense account and one credit per accumulated account, per branch, cost centre and business line. */
     private fun lines(waiting: List<WaitingAsset>): List<PostingLine> {
@@ -614,4 +618,16 @@ internal class DepreciationRunController(
         const val REASON = "reason"
         val STATUSES = setOf("CONTABILIZADA", "ANULADA")
     }
+}
+
+/**
+ * The company's depreciation, one writer at a time, until the end of the transaction: a run's generation and void, and a write-off's
+ * approval (slice 19b, BR-AST-018), which reads the asset's depreciation. Taken before any asset's lock.
+ */
+internal fun lockDepreciation(jdbc: JdbcClient) {
+    jdbc
+        .sql("SELECT pg_advisory_xact_lock(hashtextextended('assets.depreciation:' || CAST(:tenant AS text), 0))")
+        .param("tenant", TenantContext.require())
+        .query { _, _ -> 1 }
+        .single()
 }

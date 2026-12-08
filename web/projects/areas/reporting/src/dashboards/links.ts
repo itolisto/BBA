@@ -107,6 +107,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/inventario/traslados', { estado: 'PENDIENTE' });
     case 'PERIOD_REOPEN':
       return link('/contabilidad/periodos');
+    case 'FIXED_ASSET_MOVEMENT':
+      // Slice 19b: "Traslados y bajas", its tab "Por autorizar" (the screen comes with stage 3).
+      return link('/activos-fijos/movimientos', { estado: 'PENDIENTE' });
   }
 }
 

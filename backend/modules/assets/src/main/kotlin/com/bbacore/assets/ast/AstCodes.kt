@@ -38,6 +38,33 @@ internal enum class AstErrorCode(
 
     /** BR-AST-011: only a `CONTABILIZADA` run is voided (UC-AST-009); `params.status`. */
     AST_RUN_STATUS_INVALID(409),
+
+    /**
+     * BR-AST-016 (slice 19b): the asset already has a movement waiting, so it is not moved again nor voided (UC-AST-011, UC-AST-005,
+     * UC-PAY-004); `params.movementId`, `params.code`.
+     */
+    AST_MOVEMENT_PENDING(409),
+
+    /** BR-AST-016 (slice 19b): the movement is no longer `PENDIENTE` (UC-AST-013, UC-AST-014); `params.status`. */
+    AST_MOVEMENT_STATUS_INVALID(409),
+
+    /** BR-AST-014 (slice 19b): a transfer's destination is the branch and cost centre where the asset already is (UC-AST-011). */
+    AST_TRANSFER_SAME_LOCATION(422),
+
+    /**
+     * BR-AST-018 (slice 19b, provisional): an open month that needs the asset's depreciation has none live, so it does not leave yet
+     * (UC-AST-013); `params.year`, `params.month`. Not 13a's close check `AST_DEPRECIATION_MISSING`.
+     */
+    AST_DEPRECIATION_INCOMPLETE(409),
+
+    /**
+     * BR-AST-011, BR-AST-013 (slice 19b): the asset is written off (`BAJA`), so its run and its invoice are not voided until its
+     * write-off is (UC-AST-009, UC-PAY-004, UC-AST-015); `params.code`.
+     */
+    AST_ASSET_DISPOSED(409),
+
+    /** BR-AST-015 (slice 19b): the system role a write-off posts to names no account (UC-AST-013, UC-COA-007); `params.role`. */
+    AST_SYSTEM_ACCOUNT_MISSING(422),
     ;
 
     override val code: String get() = name
@@ -52,6 +79,7 @@ internal enum class AstPermission(
     FIXED_ASSET_UPDATE(AstPermissions.FIXED_ASSET_UPDATE),
     DEPRECIATION_POST(AstPermissions.DEPRECIATION_POST),
     DEPRECIATION_VOID(AstPermissions.DEPRECIATION_VOID),
+    FIXED_ASSET_MOVE(AstPermissions.FIXED_ASSET_MOVE),
 }
 
 internal object AstPermissions {
@@ -60,6 +88,12 @@ internal object AstPermissions {
     const val FIXED_ASSET_UPDATE = "fixed_asset.update"
     const val DEPRECIATION_POST = "depreciation.post"
     const val DEPRECIATION_VOID = "depreciation.void"
+
+    /**
+     * Slice 19b (the 19b list's Decision 1): request, approve and reject an asset's movement, every kind (BR-AST-016), and void an
+     * approved write-off (UC-AST-015).
+     */
+    const val FIXED_ASSET_MOVE = "fixed_asset.move"
 
     /** The book's ledger side, the class accounts' balances and the differences, needs it too (UC-AST-010, user 2026-12-07). */
     const val REPORT_READ = "report.read"

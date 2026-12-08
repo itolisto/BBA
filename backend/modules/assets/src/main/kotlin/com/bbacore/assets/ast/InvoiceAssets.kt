@@ -125,11 +125,36 @@ internal class InvoiceAssets(
 
     /**
      * UC-PAY-004 E14 (BR-AST-013): the invoice's live assets locked in id order; one with a live depreciation refuses the void,
-     * `AST_ASSET_DEPRECIATED` with its code (slice 19a stage 4; its runs are voided first, UC-AST-009).
+     * `AST_ASSET_DEPRECIATED` with its code (slice 19a stage 4; its runs are voided first, UC-AST-009); one with a movement waiting,
+     * `AST_MOVEMENT_PENDING` (UC-PAY-004 E16, slice 19b); one written off, `AST_ASSET_DISPOSED` (E17, slice 19b stage 2).
      */
     override fun checkVoid(invoiceId: UUID) {
         val ids = lockLive(invoiceId).map { it.first }
         if (ids.isEmpty()) return
+        // UC-PAY-004 E16 (slice 19b, BR-AST-013 as revised, BR-AST-016): not while a movement of one of them waits; its movement is
+        // decided first.
+        jdbc
+            .sql(
+                "SELECT m.id, m.code FROM fixed_asset_movement m WHERE m.tenant_id = :tenant AND m.asset_id IN (:ids) " +
+                    "AND m.status = 'PENDIENTE' ORDER BY m.code LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("ids", ids)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("code") }
+            .optional()
+            .ifPresent { (id, code) ->
+                throw ApiException(AstErrorCode.AST_MOVEMENT_PENDING, mapOf("movementId" to id.toString(), "code" to code))
+            }
+        // UC-PAY-004 E17 (slice 19b stage 2, BR-AST-013 as revised): not while one of them is written off; its write-off is voided
+        // first (UC-AST-015).
+        jdbc
+            .sql(
+                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND a.status = 'BAJA' " +
+                    "ORDER BY a.code LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("ids", ids)
+            .query(String::class.java)
+            .optional()
+            .ifPresent { throw ApiException(AstErrorCode.AST_ASSET_DISPOSED, mapOf("code" to it)) }
         jdbc
             .sql(
                 "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND EXISTS (SELECT 1 FROM " +
