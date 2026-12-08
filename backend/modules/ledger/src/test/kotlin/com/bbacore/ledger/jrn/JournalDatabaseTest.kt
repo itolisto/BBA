@@ -976,7 +976,7 @@ class JournalDatabaseTest : AbstractApiTest() {
 
     @Test
     fun `TC-JRN-004-33 the counterpart date is the database's, set at the reversal and the void, never by the caller`() {
-        // journal_entry.counterpart_date (slice 12e stage 1b, V20261207110000) tells account_book_lines a pair dated apart.
+        // journal_entry.counterpart_date (slice 12e stage 1b, V20261207150300) tells account_book_lines a pair dated apart.
         val w = World()
         val original = w.asApp { w.post(date = LocalDate.of(2026, 3, 10)) }
         val reversal = w.asApp { w.reverse(original, date = LocalDate.of(2026, 3, 12)) }

@@ -47,7 +47,7 @@
 --    joins as the first block does, over the statement's inserted lines; the join drops every entry that is not MANUAL at once.
 --    Like blocks 1 and 2 it reads `account` without a lock: a change of the kind by direct SQL racing a posting can pass both; the
 --    application's path holds the accounts `FOR SHARE` (db-reviewer note, 2026-12-07). The kinds `CUSTOMER`, `SUPPLIER` are
---    listed here and in `account_partner_kind_ck` (V20261207100000); `EMPLOYEE` (14b) widens both together.
+--    listed here and in `account_partner_kind_ck` (V20261207150000); `EMPLOYEE` (14b) widens both together.
 -- 6. `journal_entry_partner_idx (tenant_id, partner_id, entry_date DESC, number DESC) WHERE partner_id IS NOT NULL`: the register
 --    filtered by partner (UC-JRN-002), in the register's own order; small, since only manual entries and their reversals carry a
 --    partner. Its plan is measured by `JournalIndexPlanTest`. The lines' index the 12e list names for the general ledger by partner

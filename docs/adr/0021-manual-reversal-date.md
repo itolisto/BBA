@@ -25,7 +25,7 @@ closed cannot be voided at all, since the reversal would fall into the closed mo
 - A document's entry keeps the original's date until 13b, whose ADR widens the rule to every document whose month is closed.
 - The guards `journal_entry_insert_guard` and `journal_entry_void_only` accept a later date only for a MANUAL original. The reversal's
   period is its own date's.
-- **[beyond A]** `Postings.voidFor` passes no date; the guards are replaced by the migration `V20261207100200__jrn_entry_partner`.
+- **[beyond A]** `Postings.voidFor` passes no date; the guards are replaced by the migration `V20261207150200__jrn_entry_partner`.
 - **[beyond A]** The original's own period may be closed by then: nothing is written in it, since the original's status is not a
   figure of its period.
 
@@ -44,9 +44,9 @@ closed cannot be voided at all, since the reversal would fall into the closed mo
   The user also decided that the entry and its own reversal alone are one chain (a free match), and that a match of a month
   before the reversal stays valid, closed or not, while a match of the reversal's own month is removed first. Built in slice 12e
   stage 1b: BR-TRE-011, BR-TRE-012 and BR-TRE-013 revised, the conflict moved out of the open table, `account_book_lines`
-  (`V20261207110000`, with a new column `journal_entry.counterpart_date` set by the trigger `journal_entry_counterpart_date_tg`, the
+  (`V20261207150300`, with a new column `journal_entry.counterpart_date` set by the trigger `journal_entry_counterpart_date_tg`, the
   counterpart's date, which tells a pair dated apart without leaving the book items' plan) and treasury's match, close and void
-  checks (`V20261207110100`) replaced, and `ledger.api.EntryVoidHolds`
+  checks (`V20261207150400`) replaced, and `ledger.api.EntryVoidHolds`
   given the reversal date.
 - **[beyond A]** Rules: BR-JRN-005, BR-JRN-008 and BR-NUM-001 revised, BR-JRN-017 and BR-COA-008 new; `backend/usecase/UseCase-JRN.md`
   (UC-JRN-001..004) revised.

@@ -76,7 +76,7 @@
 | Statement | A posting account may say which kind of partner a manual entry's line on it names: customer or supplier (employee with slice 14b), or none. A grouping account says none. The setting binds only manual entries posted after it is set: it can change while the account has lines, and an entry posted before, or a reversal of one, is never refused for it. Module postings (ADR-0016) are not bound by it. |
 | Source | User, 2026-12-07 (the 12e list approved with its recommendations, plan §5f): c-68 a (the account names the partner kind), a-56 b (receivables, payables and the advance accounts are flagged by the seeds, slice 12e stage 3); `account.update` sets it (decision 3) |
 | Status | Draft |
-| Enforced by | UC-COA-004 (`partnerKind`, E1 a grouping account, E4 a value that is not a kind; TC-COA-004-21, TC-COA-004-22), UC-COA-002 and UC-COA-003 (shown); database: `account_partner_kind_ck` (`V20261207100000__coa_account_partner_kind`); UC-JRN-001 (read under the accounts' shared lock, BR-JRN-017) |
+| Enforced by | UC-COA-004 (`partnerKind`, E1 a grouping account, E4 a value that is not a kind; TC-COA-004-21, TC-COA-004-22), UC-COA-002 and UC-COA-003 (shown); database: `account_partner_kind_ck` (`V20261207150000__coa_account_partner_kind`); UC-JRN-001 (read under the accounts' shared lock, BR-JRN-017) |
 | Related / Conflicts | BR-JRN-017, BR-COA-004 (the other control settings, on posting accounts only) |
 | Last reviewed | 2026-12-07 |
 

@@ -2,7 +2,7 @@
 -- 2026-12-07, conflict #13, option (a); BR-TRE-011 as revised; UC-TRE-011, UC-TRE-013, UC-TRE-019, UC-TRE-021, UC-JRN-004).
 --
 -- account_book_lines(p_account, p_through), replaced. Until now it left out every voided entry and every reversal, because the pair
--- shared one date and cancelled out. A reversal may now be dated later than its original (V20261207100200__jrn_entry_partner), so
+-- shared one date and cancelled out. A reversal may now be dated later than its original (V20261207150200__jrn_entry_partner), so
 -- a reconciliation whose month falls between the two dates no longer tied: the account's balance held the original's line and the
 -- book items held neither. Now:
 --   - a POSTED entry that is not a reversal is a book item, as before;
@@ -44,7 +44,7 @@
 -- document's reversal keeps its date today, and slice 13b, which may date it later, needs no change here.
 --
 -- Backfill: every reversal and every voided entry gets its counterpart's date (no production data; the demo and seeds are loaded
--- again, as V20261207100100 says). The table is under forced RLS, so FORCE is lifted for the statement and restored; the void-only
+-- again, as V20261207150100 says). The table is under forced RLS, so FORCE is lifted for the statement and restored; the void-only
 -- guard refuses any other update, so it is disabled by name for the statement and enabled again at once; nothing else fires (the
 -- reconciled guard and the documents' deferred checks fire on UPDATE OF status). Flyway runs the file in one transaction as the
 -- owner: nobody else sees the steps, and an error rolls every one back, the trigger state included. `version`, `updated_at` and

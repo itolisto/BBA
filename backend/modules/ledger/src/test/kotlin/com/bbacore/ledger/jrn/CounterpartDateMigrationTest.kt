@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-JRN-004-34: slice 12e stage 1b's migration (`V20261207110000__jrn_later_reversal_book_lines`) gives every voided entry its
+ * TC-JRN-004-34: slice 12e stage 1b's migration (`V20261207150300__jrn_later_reversal_book_lines`) gives every voided entry its
  * reversal's date and every reversal its original's, in every company, and leaves every other entry without one; then FORCE is back
  * on `journal_entry`, the void-only guard it disabled is enabled again, and the new trigger is in place. On a scratch database
  * migrated to the version before, as db/CLAUDE.md asks of a backfill (db-reviewer 2026-12-07).
@@ -101,7 +101,7 @@ class CounterpartDateMigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261207100200"
-        const val AFTER = "20261207110000"
+        const val BEFORE = "20261207150200"
+        const val AFTER = "20261207150300"
     }
 }

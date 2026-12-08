@@ -8,7 +8,7 @@
 -- widening of one does not have to restate the other (the whole-constraint hazard of plan §5c).
 --
 -- It binds only new manual entries (the ledger's line guard reads it at the insert of a manual entry's lines, migration
--- V20261207100200__jrn_entry_partner); it can change while the account has lines, so no trigger freezes it. Module postings (ADR-0016)
+-- V20261207150200__jrn_entry_partner); it can change while the account has lines, so no trigger freezes it. Module postings (ADR-0016)
 -- carry no partner and are never checked against it (D2). The application changes it through UC-COA-004 only, audited
 -- (`account.update`), so `bba_app` gains UPDATE on this one column.
 --

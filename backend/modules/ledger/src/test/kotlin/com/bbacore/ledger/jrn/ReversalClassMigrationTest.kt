@@ -7,7 +7,7 @@ import java.sql.Connection
 import java.util.UUID
 
 /**
- * TC-JRN-004-28: slice 12e's D1 migration (`V20261207100100__jrn_reversal_class`) renames every reversal of every company from `AJ`
+ * TC-JRN-004-28: slice 12e's D1 migration (`V20261207150100__jrn_reversal_class`) renames every reversal of every company from `AJ`
  * to `RV` (its type, its number, the number its lines copy) and moves the `AJ` counters to `RV` with their last value, leaving manual
  * entries and other counters as they were; then FORCE is back on the three tables and the three triggers it disabled are enabled
  * again. On a scratch database migrated to the version before, as db/CLAUDE.md asks of a backfill.
@@ -149,7 +149,7 @@ class ReversalClassMigrationTest {
     )
 
     private companion object {
-        const val BEFORE = "20261207100000"
-        const val AFTER = "20261207100100"
+        const val BEFORE = "20261207150000"
+        const val AFTER = "20261207150100"
     }
 }

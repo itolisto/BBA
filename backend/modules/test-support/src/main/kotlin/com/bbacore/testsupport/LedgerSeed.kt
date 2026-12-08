@@ -147,7 +147,7 @@ object LedgerSeed {
                 statement.execute("ALTER TABLE journal_entry DISABLE TRIGGER USER")
                 statement.execute("ALTER TABLE journal_entry_line DISABLE TRIGGER USER")
                 // Entry n of year y: every 100th is voided by entry n+1, its reversal (type RV), each with the other's date as its
-                // counterpart_date (V20261207110000). Ids are derived from n.
+                // counterpart_date (V20261207150300). Ids are derived from n.
                 statement.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency,

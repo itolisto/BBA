@@ -1,4 +1,5 @@
-import { CliApi, SupApi } from '@bba/api';
+import { CliApi } from '@bba/api/cli';
+import { SupApi } from '@bba/api/sup';
 import type { SessionStore } from '@bba/core';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';

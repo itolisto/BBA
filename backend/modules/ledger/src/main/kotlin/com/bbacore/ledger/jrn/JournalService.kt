@@ -842,7 +842,7 @@ internal class JournalService(
         /** The default class of a manual entry (UC-JRN-001); AJ and AP are the others (D1). */
         const val TYPE_MANUAL = "DI"
 
-        /** Every reversal's class since slice 12e (D1; until then AJ, renamed by V20261207100100__jrn_reversal_class). */
+        /** Every reversal's class since slice 12e (D1; until then AJ, renamed by V20261207150100__jrn_reversal_class). */
         private const val TYPE_REVERSAL = "RV"
         const val ORIGIN_MANUAL = "MANUAL"
         const val ORIGIN_REVERSAL = "REVERSAL"

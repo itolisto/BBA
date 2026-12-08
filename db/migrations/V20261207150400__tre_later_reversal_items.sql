@@ -1,6 +1,6 @@
 -- Slice 12e stage 1b: the bank reconciliation with a manual entry's reversal dated after it (ADR-0021; user decision 2026-12-07,
 -- conflict #13, option (a); BR-TRE-011 and BR-TRE-013 as revised; UC-TRE-011, UC-TRE-013, UC-JRN-004). The ledger's account_book_lines now answers a voided entry whose
--- reversal is dated after it, and that reversal, as book items (V20261207110000__jrn_later_reversal_book_lines). Three treasury
+-- reversal is dated after it, and that reversal, as book items (V20261207150300__jrn_later_reversal_book_lines). Three treasury
 -- functions follow, each replaced by CREATE OR REPLACE from its only definition (V20261126130100__tre_bank_statement), its trigger
 -- and grants kept; every other line is unchanged.
 --
