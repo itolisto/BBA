@@ -289,6 +289,7 @@ class SalePriceCoSignApiTest : SaleTestBase() {
         val id = UUID.fromString(sale.read("$.id"))
         val row = c.query("SELECT cash_session_id, received_in, condition FROM sale WHERE id = ?", id).single()
         assertEquals(c.openSessionOf(c.accountant)!!["id"], row["cash_session_id"]?.toString())
+        assertEquals(row["cash_session_id"]?.toString(), sale.read<String>("$.cashSession.id"))
         assertNull(row["received_in"])
         // It is the customer's debt, not cash in the session: no figure of the session moves, and the session lists it.
         assertEquals(9_509L, c.balance(credited))
@@ -304,9 +305,21 @@ class SalePriceCoSignApiTest : SaleTestBase() {
         assertNotNull(
             c.query("SELECT cash_session_id FROM sale WHERE id = ?", UUID.fromString(none.read("$.id"))).single()["cash_session_id"],
         )
-        // Its void, by another person, reverses it as any credit sale's.
+        // Its void, by another person, reverses it as any credit sale's: while the session is open, and after it is closed.
         val certified = c.issued(c.body(listOf(line), customer = credited))
         c.void(certified).andExpect(status().isOk)
+        val late = c.issued(c.body(listOf(line), customer = credited))
+        val sessionId = c.openSessionOf(c.accountant)!!["id"] as String
+        val version = reader.get("$CASH_SESSIONS/$sessionId").read<Number>("$.version").toLong()
+        c.accountant
+            .post("$CASH_SESSIONS/$sessionId/close", """{"countedCash":0,"expectedCash":0}""", ifMatch(version) + key())
+            .andExpect(status().isOk)
+        c.void(late).andExpect(status().isOk)
+        val closed = reader.get("$CASH_SESSIONS/$sessionId")
+        assertEquals(0, closed.read<Number>("$.cashSales").toInt())
+        assertEquals(0, closed.read<Number>("$.expectedCash").toInt())
+        assertEquals(listOf(true), closed.read<List<Boolean>>("$.sales[?(@.id=='$late')].voidedAfterClose"))
+        assertEquals(listOf(false), closed.read<List<Boolean>>("$.sales[?(@.id=='${sale.read<String>("$.id")}')].voidedAfterClose"))
     }
 
     @Test
@@ -403,6 +416,37 @@ class SalePriceCoSignApiTest : SaleTestBase() {
         refused(*copy("discount, 'NONE', 'INSTITUCIONAL', 1000"), expect = "sale_discount_shape_ck")
         refused(*copy("discount, 'SEGMENT', 'PUBLICO', 1000"), expect = "its customer's segment")
         refused(*copy("(subtotal * 5001 + 5000) / 10000, 'SEGMENT', 'INSTITUCIONAL', 5001"), expect = "sale_segment_rate_ck")
+        // A SOCIO's sale on credit with no session, and a SOCIO's or an EMPLEADO's segment discount with none (the owner role).
+        val socio = c.customer(associate = true)
+        val socioSale = c.issued(c.body(customer = socio))
+        refused(
+            "ALTER TABLE sale DISABLE TRIGGER sale_check_tg",
+            "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, due_date, " +
+                "stock_date, branch_id, condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, total, base_total, " +
+                "vat_total, goods_base, services_base, line_count, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, " +
+                "'VTA-${c.today().year}-96${(1_000..9_999).random()}', customer_id, receiver_nit, receiver_id_kind, receiver_name, " +
+                "sale_date, due_date, stock_date, branch_id, condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, " +
+                "total, base_total, vat_total, goods_base, services_base, line_count, entry_id, created_by FROM sale WHERE id = '$socioSale'",
+            expect = "a credit sale to a SOCIO names",
+        )
+        for (segment in listOf("SOCIO", "EMPLEADO")) {
+            val who = c.customer(limit = 0, segment = segment)
+            val cashSale = c.issued(c.cash(listOf(c.line(c.service, 1_000, 10_000)), customer = who))
+            refused(
+                "ALTER TABLE sale DISABLE TRIGGER sale_check_tg",
+                "ALTER TABLE sale DISABLE TRIGGER sale_insert_check_tg",
+                "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, " +
+                    "due_date, stock_date, branch_id, condition, received_in, debit_account_id, vat_exempt, vat_rate_bp, " +
+                    "subtotal, discount, discount_kind, discount_segment, segment_rate_bp, total, base_total, vat_total, goods_base, " +
+                    "services_base, " +
+                    "line_count, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, " +
+                    "'VTA-${c.today().year}-95${(1_000..9_999).random()}', customer_id, receiver_nit, receiver_id_kind, receiver_name, " +
+                    "sale_date, due_date, stock_date, branch_id, condition, received_in, debit_account_id, vat_exempt, vat_rate_bp, " +
+                    "subtotal, discount, 'SEGMENT', '$segment', segment_rate_bp, total, base_total, vat_total, goods_base, " +
+                    "services_base, line_count, entry_id, created_by FROM sale WHERE id = '$cashSale'",
+                expect = "sale_discount_shape_ck",
+            )
+        }
         // The ledger of the segment's discount is the sale's own: the proof that the figures agree still holds.
         c.owner("SELECT sale_cosignatures_agree('$t', '$sale')")
     }

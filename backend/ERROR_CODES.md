@@ -274,7 +274,7 @@ The codes of UC-POS-001..011 (cash sessions; UC-POS-007..009 with the fix round 
 | `POS_SESSION_NOT_IN_REVIEW` | 409 | The session's close does not wait for review: it is open or closed (fix round of 7d, 2026-11-26) | `status` | BR-POS-007 | UC-POS-007 |
 | `POS_SESSION_NOT_OPEN` | 409 | The cash session is closed, or its close waits for review | `status` (`CERRADA`, `EN_REVISION`) | BR-POS-001, BR-POS-002, BR-POS-007 | UC-POS-004, UC-POS-005, UC-POS-006 |
 | `POS_SESSION_NOT_OWN` | 403 | Only the session's cashier deposits from it or closes it, but a supervisor's close of an orphaned session (answered to who may read the session; others get `404`) | `cashier` (name) | BR-POS-001, BR-POS-008 | UC-POS-004, UC-POS-005 |
-| `POS_SESSION_REQUIRED` | 409 | A cash sale in Caja or by card, or a cash receipt, needs its author's open cash session at the branch it names (a session in review is not open) | `branch` (code) | BR-POS-004 | UC-SAL-003, UC-SAL-009 (from 7d) |
+| `POS_SESSION_REQUIRED` | 409 | A cash sale in Caja or by card, a cash receipt, or (T-PRICE stage 5) a credit sale to a SOCIO needs its author's open cash session at the branch it names (a session in review is not open) | `branch` (code) | BR-POS-004 | UC-SAL-003, UC-SAL-009 (from 7d) |
 
 ### PUR
 

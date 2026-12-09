@@ -108,7 +108,8 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(receivables.locator('[data-menu="customers"]')).toHaveText(/Maestro de clientes/);
     await expect(receivables.locator('[data-menu="receivables"]')).toHaveText(/Saldos y vencimientos/);
     await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
-    await expect(receivables.locator('[data-soon="segment-discounts"]')).toContainText('Descuentos por segmento');
+    // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
+    await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);
     // Ours, with no V231 entry, closes the group.
     await expect(receivables.locator('[data-menu], [data-soon]').last()).toHaveAttribute('data-menu', 'receipts');
 
