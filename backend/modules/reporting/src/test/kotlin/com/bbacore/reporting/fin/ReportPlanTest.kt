@@ -12,7 +12,6 @@ import com.bbacore.reporting.rep.ControlsService
 import com.bbacore.reporting.rep.DashVolume
 import com.bbacore.reporting.rep.DashboardService
 import com.bbacore.reporting.rep.DimensionKind
-import com.bbacore.reporting.rep.KeyFigures
 import com.bbacore.reporting.rep.ManagementService
 import com.bbacore.reporting.rep.MonthlyResultsService
 import com.bbacore.reporting.rep.PanelService
@@ -23,6 +22,7 @@ import com.bbacore.reporting.rep.ResultsByDimensionService
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestTenants
+import com.bbacore.treasury.api.CashAccounts
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -382,7 +382,7 @@ class ReportPlanTest : AbstractApiTest() {
                         report,
                         *month,
                     ),
-                "UC-REP-003, the cash accounts" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
+                "UC-REP-003, the cash accounts" to plan(busy, "Cash accounts", CashAccounts.SQL, report),
                 "UC-REP-004/006, the sales pending" to plan(busy, "Sales pending", PendingService.SALES_OPEN_SQL, report),
                 "UC-REP-004/006, the sales rejected in 30 days" to
                     plan(busy, "Sales rejected", PendingService.SALES_REJECTED_SQL, report, "since" to today.minusDays(30)),
@@ -667,7 +667,7 @@ class ReportPlanTest : AbstractApiTest() {
         val statements =
             listOf(
                 "UC-REP-018, the business lines" to plan(busy, "Business lines", BusinessLineMatrixService.BUSINESS_LINES_SQL, report),
-                "UC-REP-008/009, the cash accounts (all of 111)" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
+                "UC-REP-008/009, the cash accounts (all of 111)" to plan(busy, "Cash accounts", CashAccounts.SQL, report),
                 "UC-REP-008, the stock's value at today" to plan(busy, "Stock value", DashboardService.STOCK_VALUE_SQL, report),
                 "UC-REP-008, the entries of a month" to
                     plan(busy, "Entries", PanelService.ENTRIES_SQL, report, "from" to month.from, "to" to month.to),

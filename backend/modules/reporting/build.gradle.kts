@@ -18,6 +18,9 @@ dependencies {
     implementation(project(":modules:purchasing"))
     implementation(project(":modules:sales"))
     implementation(project(":modules:integrations"))
+    // Slice 18e (F-1 b): the company's cash, `treasury.api.CashAccounts`, one definition for the home page, the boards and the
+    // cash-flow statement (UC-FIN-011); and the statement's map of accounts to rubros, `treasury.api.CashFlowMap`.
+    implementation(project(":modules:treasury"))
 
     testImplementation(project(":modules:test-support"))
     // The reports are tested on entries posted through the API, so the ledger runs in the test application.

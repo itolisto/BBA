@@ -80,6 +80,13 @@ internal enum class TrePermission(
     BANK_MOVEMENT_CREATE(TrePermissions.BANK_MOVEMENT_CREATE),
     BANK_MOVEMENT_VOID(TrePermissions.BANK_MOVEMENT_VOID),
     CASH_FLOW_MAP_UPDATE(TrePermissions.CASH_FLOW_MAP_UPDATE),
+
+    /**
+     * `report.read` is registered under REP (PERMISSIONS.md) and declared there by `reporting`, which treasury cannot depend on. It
+     * is named here too because UC-TRE-026 and UC-TRE-027 ask for it and the application of this module's own tests must start
+     * (an endpoint cannot ask for a code no catalog on its classpath declares); the registry keeps it as one row.
+     */
+    REPORT_READ(TrePermissions.REPORT_READ),
 }
 
 internal object TrePermissions {

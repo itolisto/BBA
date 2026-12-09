@@ -10,6 +10,7 @@ import com.bbacore.reporting.fin.PostingBalance
 import com.bbacore.reporting.fin.RepPermissions
 import com.bbacore.reporting.fin.StatementService
 import com.bbacore.sales.api.ReceivablesTotal
+import com.bbacore.treasury.api.CashAccounts
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
@@ -28,7 +29,6 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock
 import java.time.LocalDate
-import java.util.UUID
 
 // ---- who sees what (BR-REP-008, BR-REP-009) ------------------------------------------------------------------------
 
@@ -267,7 +267,7 @@ internal data class LiquidityTile(
 @Component
 internal class KeyFigures(
     private val statements: StatementService,
-    private val jdbc: JdbcClient,
+    private val cashAccounts: CashAccounts,
 ) {
     /** UC-FIN-005's groups 11, 113 and 21 at the end of [balances]' range, dated [asOf] (also the boards', slice 18b). */
     fun liquidity(
@@ -292,17 +292,12 @@ internal class KeyFigures(
 
     /**
      * "Caja y bancos" (F-1 b, the 18b list's decision 1, 2026-12-08; provisional for the accountant, 11a-2-A(4)): every posting
-     * account under group 111, active or not, petty cash included ([CASH_ACCOUNTS_SQL]), at the end of [balances]' range, debit less
+     * account under group 111, active or not, petty cash included (`treasury.api.CashAccounts`, slice 18e), at the end of [balances]' range, debit less
      * credit; `accounts` is how many such accounts the chart has. Until slice 18b the account the role `CASH` names and every bank
      * account's ledger account.
      */
     fun cashAndBanks(balances: List<PostingBalance>): CashAndBanksTile {
-        val ids =
-            jdbc
-                .sql(CASH_ACCOUNTS_SQL)
-                .param("tenant", TenantContext.require())
-                .query { rs, _ -> rs.getObject(1, UUID::class.java) }
-                .set()
+        val ids = cashAccounts.all().map { it.id }.toSet()
         val amount =
             balances
                 .filter { it.account.id in ids }
@@ -314,10 +309,6 @@ internal class KeyFigures(
         /** The balance sheet's rows at level 3, where group 113 (Inventarios) is a row of CURRENT_ASSETS. */
         private const val GROUP_LEVEL = 3
         private const val INVENTORIES = "113"
-
-        /** `account_tenant_code_uq (tenant_id, code)`: the tenant's chart, a few hundred rows, of which the posting accounts under 111. */
-        const val CASH_ACCOUNTS_SQL =
-            "SELECT id FROM account WHERE tenant_id = :tenant AND code LIKE '111%' AND role = 'POSTING' ORDER BY id"
     }
 }
 

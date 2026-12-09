@@ -42,7 +42,7 @@ Checks and indexes: `currency = 'GTQ'`; unique `(tenant_id, ledger_account_id) W
 | Table | Scope | Holds |
 |---|---|---|
 | `cash_flow_rubro` | tenant, RLS (owner `treasury`) | `code` (2 to 30, `A-Z`, digits, `_`, from a letter; unique per tenant), `name` (1 to 80; unique per tenant whatever the case), `activity` (`OPERACION`, `INVERSION`, `FINANCIAMIENTO`), `active`, and the standard columns with `version`. Never deleted; the application changes `name`, `activity`, `active` only |
-| `account_cash_flow_rubro` | tenant, RLS (owner `treasury`) | `account_id` (a composite foreign key to `account`; the primary key with `tenant_id`: one rubro at most per account), `rubro_id` (a composite foreign key to `cash_flow_rubro`), the creation and update columns and `version`; no id of its own (a row is its account's). A trigger refuses an account coded `111` or under it (BR-TRE-017, behind the service's check). Rows are deleted by UC-TRE-031 (the audit event keeps what was there). The index `(tenant_id, rubro_id)` serves the foreign key and the rubro's count of accounts |
+| `account_cash_flow_rubro` | tenant, RLS (owner `treasury`) | `id`, `account_id` (a composite foreign key to `account`, unique with `tenant_id`: one rubro at most per account), `rubro_id` (a composite foreign key to `cash_flow_rubro`), the creation and update columns and `version`. A trigger refuses an account coded `111` or under it, and a row inserted or moved to an inactive rubro (BR-TRE-017, behind the service's checks). Rows are deleted by UC-TRE-031 (the audit event keeps what was there). The index `(tenant_id, rubro_id)` serves the foreign key and the rubro's count of accounts |
 
 The statement reads these through `treasury.api.CashFlowMap` and the cash through `treasury.api.CashAccounts`; it stores nothing. The map has a few dozen rows per company (a rubro on a grouping account maps its whole subtree) and the chart a few hundred.
 
@@ -3150,6 +3150,7 @@ Designed 2026-12-08 with slice 18e (the user's approved list: the map lives in `
 | TC-TRE-030-05 | Stale or missing version, same value | A mapped account | The old `If-Match`; none; the rubro it has | `412`; `428`; `200` with no new version | No audit event for the last | api |
 | TC-TRE-030-06 | The database refuses a cash account | none | An insert of a mapping to an account under 111 as the owner | A check violation | | api |
 | TC-TRE-030-07 | Another company's account or rubro, permission | Tenant B has its own | B's account id; B's rubro id; no permission | `404`; `REFERENCE_NOT_FOUND`; `403` | | api |
+| TC-TRE-030-08 | The database keeps the invariants | A rubro, an inactive rubro, an account with a rubro | Owner statements: change a rubro's code, skip a version, move an account, point a row at an inactive or another company's rubro, break the code, activity or name checks, a name twice whatever the case | Each refused with its own error; an account keeps the inactive rubro it already has | The guards of `cash_flow_rubro` and `account_cash_flow_rubro` (BR-TRE-017) | api |
 
 ### UC-TRE-031: Clear an account's rubro
 
@@ -3241,12 +3242,12 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-023 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). The generated web client tags its `If-Match` with the statement's id (the path's `id`), so the screen passes the match's version itself (1, a live match's) |
 | UC-TRE-024 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Reabrir conciliación" for `bank.approve`, disabled for its closer with the reason |
 | UC-TRE-025 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Descartar líneas" for the lines picked and "Descartar estado de cuenta" (`all`); a whole batch (`batch`) is not offered on screen: API only, as the correction of a first statement's opening (UC-TRE-009 A2) |
-| UC-TRE-026 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-TRE-027 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-TRE-028 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-TRE-029 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-TRE-030 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-TRE-031 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-026 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-027 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-028 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-029 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-030 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-031 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
 
 ## Error Codes Used
 
