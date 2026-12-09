@@ -6,6 +6,7 @@ export const RESOURCES = [
   'numbering',
   'report',
   'budget',
+  'cash_flow_map',
   'audit',
   'user',
   'profile',

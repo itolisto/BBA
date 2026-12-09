@@ -54,6 +54,8 @@
 -- LOG_GER, FIN_GER and COMPRAS_REV (without stock_cost.read; UC-INV-030..034).
 -- The budget codes (the user's approved 18c list, 2026-12-08; slice 18c): budget.read for ADMIN, CONTADOR, FIN_GER and AUDITOR;
 -- budget.prepare for ADMIN and CONTADOR; budget.approve for ADMIN and FIN_GER (UC-REP-010..015, BR-REP-016).
+-- The cash-flow map code (the user's approved 18e list, 2026-12-08; slice 18e): cash_flow_map.update for ADMIN, CONTADOR and FIN_GER
+-- (UC-TRE-028..031, BR-TRE-017).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -426,7 +428,12 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'budget.read'),
   ('FIN_GER', 'budget.approve'),
   ('FIN_GER', 'budget.read'),
-  ('AUDITOR', 'budget.read');
+  ('AUDITOR', 'budget.read'),
+  -- The cash-flow map (the user's approved 18e list, 2026-12-08; slice 18e stage 1): cash_flow_map.update for ADMIN, CONTADOR and
+  -- FIN_GER (UC-TRE-028..031, BR-TRE-017); the reads need report.read, which they hold.
+  ('ADMIN', 'cash_flow_map.update'),
+  ('CONTADOR', 'cash_flow_map.update'),
+  ('FIN_GER', 'cash_flow_map.update');
 
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$

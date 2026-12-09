@@ -82,6 +82,7 @@
       "purchase_order": "Órdenes de compra",
       "report": "Reportes y estados financieros",
       "budget": "Presupuestos",
+      "cash_flow_map": "Rubros del flujo de efectivo",
       "sale": "Ventas",
       "sat": "Documentos SAT y FEL",
       "dte_import": "DTE recibidos (SAT)",

@@ -8,11 +8,13 @@ Written 2026-11-21 (roadmap increment 5, approved by the user: "continue with re
 
 **Increment 10a in short.** A bank statement (estado de cuenta) holds the bank's lines of one month, imported from the bank's CSV through a column mapping kept per bank account, or typed in, each line once (BR-TRE-009, BR-TRE-010). Its lines are matched, one to one, one to many or many to one, with the book items: the journal lines on the bank account's ledger account, whatever posted them (BR-TRE-011). A line the books lack is recorded from the line as a bank movement or a card settlement, matched at once (BR-TRE-015). The month closes when the bank's final balance equals its opening plus its lines, and equals the book balance less the outstanding book items plus the outstanding bank lines (BR-TRE-012); from then on a matched item cannot be voided by any module until another person reopens the month (BR-TRE-013). A card settlement posts the processor's payout: the net to the bank, the commission to the new role `CARD_FEES`, the gross out of `CARD_RECEIVABLES` (BR-TRE-014). The approved list's endpoints were split one per use case (the contract check maps one endpoint to one use case id): UC-TRE-009..014 keep the approved meaning (UC-TRE-010 the list, UC-TRE-011 the match, UC-TRE-013 the close) and UC-TRE-019..025 carry the second endpoints and the screen's reads.
 
+**Slice 18e in short** (designed 2026-12-08): the cash-flow statement of `reporting` (UC-FIN-011, UC-FIN-012) classifies each cash movement by its counterpart account through a chain **account, rubro, activity** whose home is here: a catalogue of rubros of cash flow and a map of the chart's accounts to them (UC-TRE-026..031, package `treasury.flow`, BR-TRE-017), plus `treasury.api.CashAccounts`, the one definition of the cash (the posting accounts under group 111). Treasury's planning (slice 14g) reads the same chain.
+
 Not written yet, with where each belongs:
 
 - Withdrawals and cheques other than supplier payments, and the ISR to SAT: UC-PAY (the ISR to SAT later). Supplier payments are UC-PAY-006..011 (increment 6c-2, built 2026-11-23, backend and web): they post to the bank account's ledger account and so show in its balance and its general ledger, not in this module's movement list (BR-TRE-004), and a posted one counts as a movement of the account for the freeze of its ledger account (BR-TRE-008). A cheque register and cheque printing come later.
 - A bank fee's IVA: a debit note posts its whole amount to the account picked; whether the IVA on bank fees is credited is a question for the accountant, and such a fee can be recorded as a supplier expense with 6b.
-- Bank reconciliation: built with increment 10a (UC-TRE-009..014, UC-TRE-019..025). Not in 10a: automatic matching without confirmation, a tolerance for amounts that differ, a bank's own file formats other than CSV (OFX, MT940), a bank connection, and statements in dollars (with the USD accounts, increment 10c). The cash-flow statement: deferred by the user on 2026-11-28, with no slice yet (BR-TRE-001; `UseCase-REP.md`, "Not written yet").
+- Bank reconciliation: built with increment 10a (UC-TRE-009..014, UC-TRE-019..025). Not in 10a: automatic matching without confirmation, a tolerance for amounts that differ, a bank's own file formats other than CSV (OFX, MT940), a bank connection, and statements in dollars (with the USD accounts, increment 10c). The cash-flow statement: designed with slice 18e (2026-12-08): UC-FIN-011, UC-FIN-012 and, here, the map of UC-TRE-026..031 (BR-TRE-001 revised, BR-TRE-017).
 - Card settlements: built with increment 10a (UC-TRE-015..018). Not in 10a: the IVA of the commission split out (accountant's question a-31), the processor's withholdings (accountant's question a-34), and a link of each settlement to the card sales it clears.
 - Foreign-currency accounts (USD): increment 10, with the exchange-rate lookup; until then a bank account is in quetzales only (BR-TRE-002).
 - Choosing a bank account in a payment: the supplier payment picks one of this module's bank accounts (UC-PAY-008, increment 6c-2, through `treasury.api.BankAccounts`); the ISR to SAT later. The supplier's `paymentAccount` stays a ledger account, which the payment's page uses only to propose the bank account that names it.
@@ -34,6 +36,15 @@ Not written yet, with where each belongs:
 Checks and indexes: `currency = 'GTQ'`; unique `(tenant_id, ledger_account_id) WHERE active OR has_movements` (BR-TRE-002: no two active bank accounts name one ledger account, and one with movements keeps its own) with a plain index for the foreign key; unique `(tenant_id, lower(bank_name), translate(account_number, ' -', '')) WHERE active` (BR-TRE-002: the number is unique per bank among the active accounts, whatever the case of the bank's name and the spaces and dashes of the number). A closed account frees both, so the e2e specs can deactivate what they create and run again; `(tenant_id, name, id)` serves the default sort and `(tenant_id, bank_name, name, id)` the other. No delete grant on `bank_account` for the application role (BR-TRE-003). A company has a handful of bank accounts. The posting-active-asset condition on the ledger account is checked by the application when the account is set (reading the account shared, as UC-SUP does for its accounts); a guard trigger checks again that it is a posting asset account, and keeps the currency and the id unchanged. EXPLAIN evidence: the migration `tre_bank_account`.
 
 `bank_movement`: the kind decides which of the two references is set (a check); the amount and the reference by checks; a guard trigger lets only the void's columns change, and only from `REGISTRADO` to `ANULADO`; a deferred constraint trigger checks at commit that a `REGISTRADO` movement's entry is `POSTED` and names the movement as its document (`BANK_MOVEMENT`, `MAIN`), that an `ANULADO` one's entry is `VOIDED`, that line 1 of the entry is the bank account's ledger account on the movement's side, and that its bank accounts have `has_movements` (set by the application, with the row locked, in the transaction of the account's first movement); a second deferred constraint trigger, on `journal_entry`, runs the same check when an entry of a bank movement changes state, so the entry cannot be voided without its movement. No delete grant. Indexes: `(tenant_id, movement_date, id)` for the default sort and the date range, `(tenant_id, amount, id)` for the amount sort, `(tenant_id, bank_account_id, movement_date, id)` and `(tenant_id, destination_bank_account_id, movement_date, id) WHERE destination_bank_account_id IS NOT NULL` for the account filter (and the foreign keys), the unique `(tenant_id, entry_id)`, and partial indexes for the foreign keys of the other account and the dimension values. EXPLAIN evidence: the migration `tre_bank_movement`. Since the fix round of 10a (`V20261127100000__tre_movement_statement_line`): a movement recorded from a line locks that line at its insert and is refused unless the line is a movement line of its bank account with its signed amount and no registered card settlement names it; the card settlement's guard refuses a line a live movement names (BR-TRE-016); indexes `bank_movement_line_uq` (`WHERE status = 'REGISTRADO'`, UC-TRE-012 E9, UC-TRE-015 E8) and `bank_movement_line_idx` (the foreign key).
+
+**Slice 18e** (designed 2026-12-08; owner `treasury`, package `com.bbacore.treasury.flow`; migration `tre_cash_flow_map`):
+
+| Table | Scope | Holds |
+|---|---|---|
+| `cash_flow_rubro` | tenant, RLS (owner `treasury`) | `code` (2 to 30, `A-Z`, digits, `_`, from a letter; unique per tenant), `name` (1 to 80; unique per tenant whatever the case), `activity` (`OPERACION`, `INVERSION`, `FINANCIAMIENTO`), `active`, and the standard columns with `version`. Never deleted; the application changes `name`, `activity`, `active` only |
+| `account_cash_flow_rubro` | tenant, RLS (owner `treasury`) | `account_id` (a composite foreign key to `account`; the primary key with `tenant_id`: one rubro at most per account), `rubro_id` (a composite foreign key to `cash_flow_rubro`), the creation and update columns and `version`; no id of its own (a row is its account's). A trigger refuses an account coded `111` or under it (BR-TRE-017, behind the service's check). Rows are deleted by UC-TRE-031 (the audit event keeps what was there). The index `(tenant_id, rubro_id)` serves the foreign key and the rubro's count of accounts |
+
+The statement reads these through `treasury.api.CashFlowMap` and the cash through `treasury.api.CashAccounts`; it stores nothing. The map has a few dozen rows per company (a rubro on a grouping account maps its whole subtree) and the chart a few hundred.
 
 **Increment 10a** (designed 2026-11-26, built 2026-11-26 backend and 2026-11-27 web; owner `treasury`, package `com.bbacore.treasury.rec` for the statements and their reconciliation, `com.bbacore.treasury.card` for the card settlements; one migration each, `tre_bank_statement` and `tre_card_settlement`, after the ledger's `jrn_reconciliation` and `coa_card_fees_role`):
 
@@ -119,6 +130,7 @@ Read by other modules through `treasury.api`: since increment 6c-2, `treasury.ap
 | Reader | Sees the bank accounts (`bank.read`): `TESORERIA`, `FIN_GER`, `AUDITOR`, `ADMIN` |
 | Treasurer, as reconciler | Imports statements, matches, discards, closes a month (`bank.reconcile`): `TESORERIA`, `ADMIN`; records movements and card settlements from lines (`bank_movement.create` too) |
 | Finance manager, as approver | Reopens a closed month (`bank.approve`): `FIN_GER`, `ADMIN`; voids card settlements (`bank_movement.void`) |
+| Accountant | Keeps the cash-flow rubros and the map of accounts to them (`cash_flow_map.update`, slice 18e): `CONTADOR`, `FIN_GER`, `ADMIN`; reads them with `report.read` |
 
 ## Prototype parity
 
@@ -132,7 +144,7 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | Supplier payment: PAG number, method, reference, "Cuenta bancaria" picked by name, posts D PROVEEDORES / H bank, no balance check (`s18PayBank` L5835, `S.pagosProveedores` L5837) | UC-PAY-008, UC-PAY-009 | deliberate: built with increment 6c-2: a bank account of this master, credited on its ledger account at the approval; no balance check, as the prototype (`UseCase-PAY.md`, "Prototype parity", "Payments") |
 | ISR payment to SAT picks the bank by the same filter (L5935) | none | deferred: UC-PAY (ISR withholding, after 6c-2) |
 | Bank reconciliation sketch (`reconciliation` L5332-5348, registered as `VISTAS.bbaConciliacion` L5375): see the table "Conciliación bancaria" below | UC-TRE-009..014, UC-TRE-019..025 | deliberate: sketch, designed (increment 10a) |
-| Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes) | none | deferred: the cash flow statement, by the user (2026-11-28, no slice; BR-TRE-001) |
+| Cash flow (`cashFlowRender` L3829, `cashBalance` L2628, legacy codes; V231 `cashFlowRender` L11837-11839 over the same legacy accounts, `categories113` L27005 the thirteen rubros with their activity) | UC-FIN-011, UC-FIN-012, UC-TRE-026..031 | deliberate: classified by the counterpart through a map of accounts to rubros, over the cash of group 111 (BR-TRE-001 revised, BR-TRE-017; slice 18e, provisional on a-67); the rubros are V231's thirteen plus "Otros cobros y pagos de operación"; Treasury's planning (V231 `astra-v109-treasury` L26117) stays slice 14g's, on the same map |
 | Customer receipt `registrarCobro` L1049: orphaned in the winning UI | UC-SAL-009 | built 2026-11-25 (increment 7b-2): a receipt into a bank account is in its balance and sets `hasMovements` (UC-TRE-002, UC-TRE-004) |
 | POS till `S.caja` L1976 and shifts L10990-10994 (deposits with no entry); petty cash: no module | UC-POS-001..006 | built with 7d (`UseCase-POS.md`); petty cash not planned |
 | Currency: GTQ only; FX table and Banguat fetch L7195-7212 (sales only) | UC-TRE-003 | deliberate: quetzales only (BR-TRE-002); exchange rates are UC-INT and increment 10 |
@@ -192,6 +204,15 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC-TRE-023 | Remove a match | `DELETE /api/v1/bank-statements/{id}/matches/{matchId}` | `bank.reconcile` | BR-TRE-011, BR-APR-005 |
 | UC-TRE-025 | Discard statement lines | `POST /api/v1/bank-statements/{id}/discard` | `bank.reconcile` | BR-TRE-009, BR-APR-005 |
 
+### Accountant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-TRE-028 | Create a cash-flow rubro | `POST /api/v1/cash-flow-rubros` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
+| UC-TRE-029 | Change a cash-flow rubro | `PATCH /api/v1/cash-flow-rubros/{id}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
+| UC-TRE-030 | Set an account's rubro | `PUT /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
+| UC-TRE-031 | Clear an account's rubro | `DELETE /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
+
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
@@ -207,6 +228,8 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC-TRE-019 | See a bank statement | `GET /api/v1/bank-statements/{id}` | `bank.read` | BR-TRE-009, BR-TRE-012, BR-APR-005 |
 | UC-TRE-020 | List a statement's lines | `GET /api/v1/bank-statements/{id}/lines` | `bank.read` | BR-TRE-009, BR-APR-005 |
 | UC-TRE-021 | List a statement's book items | `GET /api/v1/bank-statements/{id}/book-items` | `bank.read` | BR-TRE-011, BR-APR-005 |
+| UC-TRE-026 | List the cash-flow rubros | `GET /api/v1/cash-flow-rubros` | `report.read` | BR-TRE-017, BR-APR-005 |
+| UC-TRE-027 | The account map | `GET /api/v1/cash-flow-map` | `report.read` | BR-TRE-017, BR-FIN-014, BR-APR-005 |
 
 ---
 
@@ -2797,6 +2820,384 @@ none.
 | TC-TRE-025-03 | Refusals | A matched line; a discarded line; the opening line of a first statement; a closed statement; a first statement with a later one | Discard each; `all` on the one with a later statement | `409 TRE_LINE_STATUS_INVALID` with `MATCHED`, `DISCARDED` and `OPENING`; `409 TRE_STATEMENT_STATUS_INVALID`; `200` with the movement lines discarded, the opening line kept and the statement still `ABIERTO` | | api |
 | TC-TRE-025-04 | Body, versions, isolation, permission | A statement of tenant A | `lineIds` and `all` together; none; an unknown batch; `If-Match` stale; none; as B; as the auditor | `400` (the field codes of E2); `412`; `428`; `404`; `403` with `bank.reconcile` | | api |
 
+### The cash-flow rubros and the account map (slice 18e)
+
+Designed 2026-12-08 with slice 18e (the user's approved list: the map lives in `treasury`, built by 18e; `report.read` to read, `cash_flow_map.update` to write; the default map seeded provisional, to the accountant with a-67). Package `treasury.flow`; one chain, **account, rubro, activity** (BR-TRE-017), read by the cash-flow statement (UC-FIN-011) and, later, by Treasury's planning (slice 14g): so the two cannot classify the same cash two ways. Two things `treasury.api` offers the others: `CashAccounts`, the posting accounts under group 111 in any status (the one definition of the cash, F-1 b: "Caja y bancos" of `reporting` reads it since this slice, UC-REP-003), and `CashFlowMap`, the catalogue of rubros and each account's effective rubro (its own or its nearest mapped ancestor's, BR-TRE-017).
+
+**The rubro's shape** (`CashFlowRubroResponse`):
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `code` | 2 to 30 characters, `A-Z`, digits and `_`, starting with a letter; once per company; never changes |
+| `name` | 1 to 80 characters, once per company whatever the case |
+| `activity` | `OPERACION`, `INVERSION` or `FINANCIAMIENTO` |
+| `active` | Boolean: an inactive rubro takes no new account and keeps those it has (BR-TRE-017) |
+| `mappedAccounts` | How many accounts name it as their own rubro |
+
+**The map's rows** (`CashFlowMapRow`): one per account of the chart, by code: `accountId`, `code`, `name`, `role` (`GROUP`, `POSTING`), `level`, `status`, `parentId`, `cash` (true for the account coded `111` and every account under it), `own` (`{ rubroId, version }` or `null`), `effective` (`{ rubroId, code, name, activity, inheritedFrom }` or `null`; `inheritedFrom` is the code of the ancestor that holds the rubro, `null` when the account's own).
+
+**What a new company gets:** nothing until its accountant maps it (every cash movement then falls to "Sin clasificar", BR-FIN-014); the demo companies are seeded with V231's thirteen rubros plus "Otros cobros y pagos de operación" and the provisional default map of the V41 groups (`db/seeds/150_demo_cash_flow_map.sql`), which the accountant reviews with a-67 (`UseCase-FIN.md`, "Questions for the accountant (slice 18e)").
+
+**Audit:** every write inserts an `audit_event` in its transaction (ADR-0010): `cash_flow_rubro.create`, `cash_flow_rubro.update` (entity `cash_flow_rubro`) and `cash_flow_map.set`, `cash_flow_map.clear` (entity `cash_flow_map`, the id the account's), with the rubro's code and the changed fields.
+
+### UC-TRE-026: List the cash-flow rubros
+
+**Goal:** The user sees the catalogue of rubros the cash-flow statement classifies under.
+
+**Description:** Every rubro of the company, with how many accounts name it. Fixed order: activity (`OPERACION`, `INVERSION`, `FINANCIAMIENTO`), then code, then id. Not paged: a catalogue of a dozen rows.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (`report.read`) |
+| Trigger | Opens "Rubros de flujo de caja", or chooses a rubro in the map |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-017, BR-APR-005
+
+**Prototype:** V231 `categories113` L27005 (the thirteen rubros, with their activity `OP`, `INV` or `FIN`), `planCategory113` L27007.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page of rubros |
+| 2 | Web | Sends `GET /api/v1/cash-flow-rubros` |
+| 3 | System | Reads the company's rubros and the count of accounts each one is mapped to |
+| 4 | System | Answers `200` with every rubro in the fixed order |
+
+#### Error Flows
+
+**E1: Unknown parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): any parameter but `active` answers `400` with `params.param`; `active` other than `true` or `false` too.
+
+#### API Endpoint
+
+`GET /api/v1/cash-flow-rubros`: synchronous, **not paged**, no sort parameter (a fixed order, E1). Filter: `active` (`true`, `false`). No `If-Match`, no `Idempotency-Key`.
+
+**Counts:** COUNT (justified: the rows are tens, the table's own; `mappedAccounts` counts the map's rows by rubro, under a hundred per rubro on a chart of a few hundred accounts).
+
+**Sample Response** `200`
+
+```json
+{
+  "items": [
+    { "id": "0193a5c2-7d10-7001-8a00-0000000c0001", "code": "NOMINA", "name": "Salarios y prestaciones", "activity": "OPERACION",
+      "active": true, "mappedAccounts": 0, "version": 1, "createdAt": "2026-12-08T10:00:00Z", "createdBy": null,
+      "updatedAt": "2026-12-08T10:00:00Z", "updatedBy": null }
+  ]
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-026-01 | The catalogue in its fixed order | Three rubros, one per activity, two of them with accounts mapped | `GET` | Operating first, then investing, then financing, each by code | `mappedAccounts` right; the order has a tie broken by id | api |
+| TC-TRE-026-02 | The `active` filter | One inactive rubro | `?active=false`, `?active=maybe` | The inactive one; `400` for the second | | api |
+| TC-TRE-026-03 | Unknown parameter, permission, tenant | Tenant B has its own rubros | `?sort=name`; no `report.read`; B's session | `400`; `403`; B's rubros only, never A's | | api |
+
+### UC-TRE-027: The account map
+
+**Goal:** The user sees which rubro each account of the chart takes, and which it takes by inheritance.
+
+**Description:** The whole chart, by code, with each account's own rubro, its effective rubro (its own or its nearest mapped ancestor's, BR-TRE-017) and whether it is cash (group 111, which takes none). The accountant reads it to see what falls to "Sin clasificar" (BR-FIN-014). Not paged: a chart of a few hundred rows.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (`report.read`) |
+| Trigger | Opens the map ("Rubros de flujo de caja", the map tab), or follows the link of the statement's warning |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-017, BR-FIN-014, BR-APR-005
+
+**Prototype:** none: V231's planning classifies by a regex on origin and concept (L26307), never by account.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the map |
+| 2 | Web | Sends `GET /api/v1/cash-flow-map` |
+| 3 | System | Reads the chart and the map's rows, and walks each account up its parents to its effective rubro |
+| 4 | System | Answers `200` with a row per account, by code |
+| 5 | Web | Shows the tree with the own rubro and, in grey, the inherited one |
+
+#### Error Flows
+
+**E1: Unknown parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): any query parameter answers `400`.
+
+#### API Endpoint
+
+`GET /api/v1/cash-flow-map`: synchronous, **not paged**, no filter or sort (a fixed order, by code: the chart's pre-order). No `If-Match`.
+
+**Counts:** none (the chart's rows, a few hundred per tenant, `account_tenant_code_uq`).
+
+**Sample Response** `200` (one row)
+
+```json
+{
+  "items": [
+    { "accountId": "0193a5c2-7d10-7001-8a00-0000000a0001", "code": "211010101", "name": "Proveedores Locales", "role": "POSTING",
+      "level": 6, "status": "ACTIVE", "parentId": "0193a5c2-7d10-7001-8a00-0000000a0002", "cash": false,
+      "own": null,
+      "effective": { "rubroId": "0193a5c2-7d10-7001-8a00-0000000c0006", "code": "PROVEEDORES", "name": "Proveedores / compras",
+        "activity": "OPERACION", "inheritedFrom": "21101" } }
+  ]
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-027-01 | The map on screen | A rubro on a grouping account | Open the map, set a rubro on another account | The own rubro shows in the row, the inherited one in grey in the descendants | | e2e |
+| TC-TRE-027-02 | Own and effective | A rubro on a group, another on one of its posting accounts | `GET` | The posting account's own wins; its siblings inherit the group's with `inheritedFrom` | The ancestor's code | api |
+| TC-TRE-027-03 | The cash takes none | A rubro on group `11` (above 111) | `GET` | The accounts coded `111` and under it show `cash: true`, no effective rubro | The group above does not reach them | api |
+| TC-TRE-027-04 | A company with no map | A new tenant | `GET` | Every row has `own` and `effective` null | | api |
+| TC-TRE-027-05 | Unknown parameter, permission, tenant | Tenant B has a map | `?q=a`; no `report.read`; B's session | `400`; `403`; B's accounts and mappings only | | api |
+
+### UC-TRE-028: Create a cash-flow rubro
+
+**Goal:** The accountant adds a rubro to the catalogue.
+
+**Description:** A code, a name and an activity. The code never changes after.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`cash_flow_map.update`) |
+| Trigger | "Nuevo rubro" |
+
+**Preconditions:** Permission `cash_flow_map.update`.
+
+**Postconditions (Success):** a rubro, active, with no account mapped; an audit event `cash_flow_rubro.create`.
+
+**Rules:** BR-TRE-017, BR-APR-005
+
+**Prototype:** none (V231's rubros are a constant, `categories113`, L27005).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills code, name and activity |
+| 2 | Web | Sends `POST /api/v1/cash-flow-rubros` with an `Idempotency-Key` |
+| 3 | System | Checks the fields, the unique code and name |
+| 4 | System | Inserts the rubro and the audit event in one transaction |
+| 5 | System | Answers `201` with the rubro, its `ETag` and `Location` |
+
+#### Error Flows
+
+**E1: Invalid body** [api] `VALIDATION_FAILED` (BR-TRE-017): an unknown field (`UNKNOWN_FIELD`), a missing field (`REQUIRED`), a code or name out of its shape (`INVALID_FORMAT`, `TOO_LONG`), an activity outside the three (`NOT_ALLOWED_VALUE` with `params.allowed`).
+
+**E2: Code taken** `VALIDATION_FAILED` with `NOT_UNIQUE` on `code` (BR-TRE-017).
+
+**E3: Name taken** `VALIDATION_FAILED` with `NOT_UNIQUE` on `name`, whatever the case (BR-TRE-017).
+
+#### API Endpoint
+
+`POST /api/v1/cash-flow-rubros`: synchronous. **`Idempotency-Key` required.** Body: `code`, `name`, `activity`. Answers `201`.
+
+**Sample Request**
+
+```json
+{ "code": "SEGUROS", "name": "Seguros y fianzas", "activity": "OPERACION" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `IDEMPOTENCY_IN_PROGRESS` (409), `IDEMPOTENCY_KEY_REUSED` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-028-01 | Create | none | A valid body | `201`, active, `mappedAccounts` 0 | The `audit_event` `cash_flow_rubro.create` with the actor and the code | api |
+| TC-TRE-028-02 | Code and name taken | A rubro `SEGUROS` named "Seguros y fianzas" | The same code; the name in capitals | `NOT_UNIQUE` on `code`; on `name` | | api |
+| TC-TRE-028-03 | Invalid body | none | Unknown field; no activity; activity `OTRA`; a lowercase code | `VALIDATION_FAILED` with each field's code | | api |
+| TC-TRE-028-04 | Replayed key, permission, tenant | Tenant B has the same code | The same key twice; no permission; B's session | The same response; `403`; B's rubros never collide with A's | | api |
+
+### UC-TRE-029: Change a cash-flow rubro
+
+**Goal:** The accountant renames a rubro, moves it to another activity or deactivates it.
+
+**Description:** Changes the name, the activity or the active flag (the code never changes). A change of activity restates every statement, past ones too, since nothing is stored (BR-TRE-017). Deactivating a rubro keeps the accounts mapped to it classifying under it; only a new mapping to it is refused (UC-TRE-030 E4).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`cash_flow_map.update`) |
+| Trigger | Edits a rubro, or its "Activo" switch |
+
+**Preconditions:** Permission `cash_flow_map.update`; the rubro's version as `If-Match`.
+
+**Postconditions (Success):** the rubro changed, its version up; an audit event `cash_flow_rubro.update` with the old and new values.
+
+**Rules:** BR-TRE-017, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Changes fields |
+| 2 | Web | Sends `PATCH /api/v1/cash-flow-rubros/{id}` with `If-Match` |
+| 3 | System | Locks the rubro, compares the version, checks the fields |
+| 4 | System | Updates it conditionally on the version and writes the audit event |
+| 5 | System | Answers `200` with the rubro and its new `ETag` |
+
+#### Error Flows
+
+**E1: Not found** `RESOURCE_NOT_FOUND` (404): an unknown id, or another company's (ADR-0004).
+
+**E2: Stale version** `VERSION_CONFLICT` (412) with `params.current`; no `If-Match` answers `VERSION_REQUIRED` (428).
+
+**E3: Invalid body** [api] `VALIDATION_FAILED`: as UC-TRE-028 E1; `code` is an unknown field here.
+
+**E4: Name taken** `VALIDATION_FAILED` with `NOT_UNIQUE` on `name` (BR-TRE-017).
+
+#### Alternative Flows
+
+**A1: Nothing changes:** the body sends the values the rubro has: `200`, no write, no audit event.
+
+#### API Endpoint
+
+`PATCH /api/v1/cash-flow-rubros/{id}`: synchronous. **`If-Match` required.** No `Idempotency-Key`. Body: any of `name`, `activity`, `active` (merge patch).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-029-01 | Rename and move | A rubro with an account mapped | A new name and activity | `200`, version up | The `audit_event` `cash_flow_rubro.update` with the old and new values | api |
+| TC-TRE-029-02 | Deactivate | A rubro with an account mapped | `active: false` | `200`; the account's effective rubro is unchanged | A new mapping to it is refused (TC-TRE-030-04) | api |
+| TC-TRE-029-03 | Stale or missing version | The rubro changed since | The old `If-Match`; none | `412` `VERSION_CONFLICT`; `428` | | api |
+| TC-TRE-029-04 | Invalid body, nothing changes | none | `code`; an activity `OTRA`; the same values | `VALIDATION_FAILED`; `200` with no new version | No audit event for the last | api |
+| TC-TRE-029-05 | Another company's rubro, permission | Tenant B has a rubro | B's id; no permission | `404`; `403` | | api |
+
+### UC-TRE-030: Set an account's rubro
+
+**Goal:** The accountant says which rubro an account's cash movements are classified under.
+
+**Description:** Sets the rubro of an account of the chart, a grouping account included (all its descendants without a rubro of their own then take it). The cash, the account coded `111` and every account under it, takes none (BR-TRE-017). Setting an account that already has a rubro replaces it.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`cash_flow_map.update`) |
+| Trigger | Chooses a rubro for an account in the map |
+
+**Preconditions:** Permission `cash_flow_map.update`; the account's version as `If-Match`, `"0"` when it has no rubro of its own.
+
+**Postconditions (Success):** the account's row is created or changed; an audit event `cash_flow_map.set`. No statement is stored, so every statement reads the new map at once.
+
+**Rules:** BR-TRE-017, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks an account and a rubro |
+| 2 | Web | Sends `PUT /api/v1/cash-flow-map/{accountId}` with `If-Match` |
+| 3 | System | Reads the account and the rubro, checks that the account is not cash and the rubro is active |
+| 4 | System | Locks the account's row (or inserts it for the first time), compares the version |
+| 5 | System | Writes the row and the audit event in one transaction |
+| 6 | System | Answers `200` with the account's map row and its new `ETag` |
+
+#### Error Flows
+
+**E1: Account not found** `RESOURCE_NOT_FOUND` (404): an unknown id, or another company's (ADR-0004).
+
+**E2: Stale version** `VERSION_CONFLICT` (412) with `params.current` (0 for an account with no row); no `If-Match` answers `VERSION_REQUIRED` (428). Two first settings at once: the second waits, then answers the real version.
+
+**E3: A cash account** `TRE_CASH_FLOW_ACCOUNT_IS_CASH` (422) with `params.accountId` and `params.code` (BR-TRE-017): the account is coded `111` or lies under it. The database refuses it too, behind this check. An account's code and parent never change after its creation (the application role has no `UPDATE` on them), so no mapped account can move under 111.
+
+**E4: Rubro not usable** `VALIDATION_FAILED` on `rubroId`: `REQUIRED`, `REFERENCE_NOT_FOUND` (an unknown rubro, or another company's), `REFERENCE_INACTIVE` (BR-TRE-017).
+
+#### Alternative Flows
+
+**A1: Nothing changes:** the account already has that rubro of its own: `200`, no write, no audit event, the version unchanged.
+
+#### API Endpoint
+
+`PUT /api/v1/cash-flow-map/{accountId}`: synchronous. **`If-Match` required.** No `Idempotency-Key` (a PUT of the whole state). Body: `rubroId`.
+
+**Sample Request**
+
+```json
+{ "rubroId": "0193a5c2-7d10-7001-8a00-0000000c0006" }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `TRE_CASH_FLOW_ACCOUNT_IS_CASH` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-030-01 | Set, then replace | An account with no row | `If-Match: "0"` with a rubro; then the next version with another | `200` each, version 1 then 2 | The `audit_event` `cash_flow_map.set` with the account's code and the rubros' | api |
+| TC-TRE-030-02 | A group maps its descendants | A group with posting children, one with a rubro of its own | Set the group | The children without one take the group's in UC-TRE-027, the other keeps its own | | api |
+| TC-TRE-030-03 | The cash is refused | none | The account `111`, `111020101`, the petty-cash fund | `422` `TRE_CASH_FLOW_ACCOUNT_IS_CASH` with the account's code | A group above 111 is accepted and does not reach the cash | api |
+| TC-TRE-030-04 | Rubro not usable | An inactive rubro | An inactive rubro; an unknown id; none | `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`, `REQUIRED` on `rubroId` | | api |
+| TC-TRE-030-05 | Stale or missing version, same value | A mapped account | The old `If-Match`; none; the rubro it has | `412`; `428`; `200` with no new version | No audit event for the last | api |
+| TC-TRE-030-06 | The database refuses a cash account | none | An insert of a mapping to an account under 111 as the owner | A check violation | | api |
+| TC-TRE-030-07 | Another company's account or rubro, permission | Tenant B has its own | B's account id; B's rubro id; no permission | `404`; `REFERENCE_NOT_FOUND`; `403` | | api |
+
+### UC-TRE-031: Clear an account's rubro
+
+**Goal:** The accountant removes an account's own rubro, so it takes its nearest ancestor's or none.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`cash_flow_map.update`) |
+| Trigger | "Quitar rubro" on an account |
+
+**Preconditions:** Permission `cash_flow_map.update`; the account's version as `If-Match`.
+
+**Postconditions (Success):** the account's row deleted; an audit event `cash_flow_map.clear` with the rubro it had.
+
+**Rules:** BR-TRE-017, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clears the account's own rubro |
+| 2 | Web | Sends `DELETE /api/v1/cash-flow-map/{accountId}` with `If-Match` |
+| 3 | System | Locks the row, compares the version |
+| 4 | System | Deletes it and writes the audit event |
+| 5 | System | Answers `204` |
+
+#### Error Flows
+
+**E1: Nothing to clear** `RESOURCE_NOT_FOUND` (404): an unknown or another company's account, or an account with no rubro of its own (BR-TRE-017).
+
+**E2: Stale version** `VERSION_CONFLICT` (412) with `params.current`; no `If-Match` answers `VERSION_REQUIRED` (428).
+
+#### API Endpoint
+
+`DELETE /api/v1/cash-flow-map/{accountId}`: synchronous. **`If-Match` required.** No `Idempotency-Key`. Answers `204` with no body.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-031-01 | Clear | An account with a rubro, its ancestor with another | `DELETE` with its version | `204`; the account then inherits its ancestor's in UC-TRE-027 | The `audit_event` `cash_flow_map.clear` with the old rubro's code | api |
+| TC-TRE-031-02 | Nothing to clear | An account with no rubro; an unknown id | `DELETE` | `404` | | api |
+| TC-TRE-031-03 | Stale or missing version, permission, tenant | A mapped account; tenant B's account | The old `If-Match`; none; no permission; B's account | `412`; `428`; `403`; `404` | | api |
+
 ---
 
 ## Implementation Status
@@ -2840,16 +3241,22 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-023 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). The generated web client tags its `If-Match` with the statement's id (the path's `id`), so the screen passes the match's version itself (1, a live match's) |
 | UC-TRE-024 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Reabrir conciliación" for `bank.approve`, disabled for its closer with the reason |
 | UC-TRE-025 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Descartar líneas" for the lines picked and "Descartar estado de cuenta" (`all`); a whole batch (`batch`) is not offered on screen: API only, as the correction of a first statement's opening (UC-TRE-009 A2) |
+| UC-TRE-026 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-027 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-028 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-029 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-030 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-TRE-031 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..025 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..025 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015 |
+| `AUTH_FORBIDDEN` | 403 | UC-TRE-001..031 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-TRE-001..031 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..031 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-TRE-003, UC-TRE-007, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-028 |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
@@ -2857,14 +3264,15 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `JRN_PERIOD_MISSING` | 409 | UC-TRE-007, UC-TRE-012, UC-TRE-015 |
 | `JRN_VOID_BY_AUTHOR` | 422 | UC-TRE-008, UC-TRE-018 (BR-APR-007) |
 | `PAGE_SIZE_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
-| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-022 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008, UC-TRE-009, UC-TRE-011..015, UC-TRE-017..025 |
+| `QUERY_PARAM_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-014, UC-TRE-016, UC-TRE-020, UC-TRE-021, UC-TRE-022, UC-TRE-026, UC-TRE-027 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-TRE-002, UC-TRE-004, UC-TRE-006, UC-TRE-008, UC-TRE-009, UC-TRE-011..015, UC-TRE-017..025, UC-TRE-029..031 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018 |
 | `SORT_FIELD_INVALID` | 400 | UC-TRE-001, UC-TRE-005, UC-TRE-010, UC-TRE-016, UC-TRE-020, UC-TRE-021 |
 | `TRE_BANK_ACCOUNT_HAS_MOVEMENTS` | 409 | UC-TRE-004 |
 | `TRE_BANK_ACCOUNT_INACTIVE` | 409 | UC-TRE-009 |
 | `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | UC-TRE-015 |
 | `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | UC-TRE-018 |
+| `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | UC-TRE-030 |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-TRE-012, UC-TRE-015 |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-015, UC-TRE-025 |
@@ -2886,9 +3294,9 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015 |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
 | `TRE_SYSTEM_ACCOUNT_MISSING` | 422 | UC-TRE-015 |
-| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
-| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
-| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025 |
+| `VALIDATION_FAILED` | 400 | UC-TRE-003, UC-TRE-004, UC-TRE-007, UC-TRE-008, UC-TRE-009, UC-TRE-011, UC-TRE-012, UC-TRE-013, UC-TRE-015, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-028..030 |
+| `VERSION_CONFLICT` | 412 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031 |
+| `VERSION_REQUIRED` | 428 | UC-TRE-004, UC-TRE-008, UC-TRE-013, UC-TRE-018, UC-TRE-023, UC-TRE-024, UC-TRE-025, UC-TRE-029..031 |
 
 The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`, `OUT_OF_RANGE`, `NOT_ALLOWED_VALUE`, `NOT_UNIQUE`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`, `REFERENCE_NOT_FOUND`, `UNKNOWN_FIELD`).
 
@@ -2903,5 +3311,7 @@ The field errors are the generic ones (`REQUIRED`, `INVALID_FORMAT`, `TOO_LONG`,
 | `bank_account.update` | UC-TRE-004 | `ADMIN`, `FIN_GER` |
 | `bank_movement.create` | UC-TRE-007, UC-TRE-012, UC-TRE-015 | `ADMIN`, `TESORERIA`, `FIN_GER` |
 | `bank_movement.void` | UC-TRE-008, UC-TRE-018 | `ADMIN`, `FIN_GER` |
+| `cash_flow_map.update` | UC-TRE-028..031 | `ADMIN`, `CONTADOR`, `FIN_GER` |
+| `report.read` | UC-TRE-026, UC-TRE-027 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
 Audit actions written by this module: `bank_account.create`, `bank_account.update` (INFO), entity type `bank_account`; `bank_movement.create`, `bank_movement.void` (INFO), entity type `bank_movement`. Built with increment 10a (stage 1 and, for the settlements and the report, stage 2): `bank_statement.import`, `bank_statement.discard` (INFO), `bank_statement.close`, `bank_statement.reopen` (WARNING), entity type `bank_statement`; `bank_match.create`, `bank_match.remove` (INFO), entity type `bank_match`; `card_settlement.create`, `card_settlement.void` (INFO), entity type `card_settlement`; `report.export` for the reconciliation's CSV (UC-TRE-014). The ledger writes `journal_entry.post` and `journal_entry.void` for the entries (UC-JRN).

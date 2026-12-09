@@ -79,6 +79,7 @@ internal enum class TrePermission(
     BANK_ACCOUNT_UPDATE(TrePermissions.BANK_ACCOUNT_UPDATE),
     BANK_MOVEMENT_CREATE(TrePermissions.BANK_MOVEMENT_CREATE),
     BANK_MOVEMENT_VOID(TrePermissions.BANK_MOVEMENT_VOID),
+    CASH_FLOW_MAP_UPDATE(TrePermissions.CASH_FLOW_MAP_UPDATE),
 }
 
 internal object TrePermissions {
@@ -89,6 +90,12 @@ internal object TrePermissions {
     const val BANK_ACCOUNT_UPDATE = "bank_account.update"
     const val BANK_MOVEMENT_CREATE = "bank_movement.create"
     const val BANK_MOVEMENT_VOID = "bank_movement.void"
+
+    /** Slice 18e (UC-TRE-028..031, BR-TRE-017): the rubros of cash flow and the map of accounts to them. */
+    const val CASH_FLOW_MAP_UPDATE = "cash_flow_map.update"
+
+    /** Declared by `reporting`; the reads of the map (UC-TRE-026, UC-TRE-027) need it as the statement does. */
+    const val REPORT_READ = "report.read"
 }
 
 /** Registry: ERROR_CODES.md, "TRE". */
@@ -106,6 +113,9 @@ internal enum class TreErrorCode(
 
     /** BR-TRE-014: the card settlement is not REGISTRADA (UC-TRE-018). */
     TRE_CARD_SETTLEMENT_STATUS_INVALID(409),
+
+    /** BR-TRE-017: the account is the cash (group 111) or lies under it: it takes no rubro of cash flow (UC-TRE-030). */
+    TRE_CASH_FLOW_ACCOUNT_IS_CASH(422),
 
     /**
      * BR-TRE-013: the entry to void has a line matched in a closed reconciliation (every void, through ledger.api.EntryVoidHolds,

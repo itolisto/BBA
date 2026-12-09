@@ -21,7 +21,7 @@ Not written yet, with where each belongs:
 
 - A year-end closing entry: not needed by these reports (BR-FIN-007); if the accountant wants one in the books it is a new use case here.
 - The legal books in the format SAT authorises (folios, authorised sheets): a later reporting slice, after the law is researched (`docs/domain/guatemala.md`; BR-REP-001, BR-REP-002; `UseCase-REP.md`, "Not written yet").
-- Cash flow statement and budgets: increment 18 of the V136 parity plan, slices 18e (cash flow) and 18c, 18d (budgets); `UseCase-REP.md`, "Not written yet". The comparisons between periods are written with slice 18a (UC-FIN-004, UC-FIN-005; BR-FIN-010): until 2027 the default comparative reads "Sin datos" (no data before 2026-01-01).
+- Cash flow statement (slice 18e, designed 2026-12-08: UC-FIN-011, UC-FIN-012, with the map in `UseCase-TRE.md`, UC-TRE-026..031) and budgets (slices 18c, 18d, `UseCase-REP.md`): written; see the Implementation Status. The comparisons between periods are written with slice 18a (UC-FIN-004, UC-FIN-005; BR-FIN-010): until 2027 the default comparative reads "Sin datos" (no data before 2026-01-01).
 - Filters by dimension (region, agency, branch, cost centre, business line): the prototype's changes in equity has them and they change its figures (`equityView` L3823, `getFinalFilters` L3692). Lines carry dimensions since 2026-11-20 (ADR-0015); how a statement is answered by dimension (P8) is decided with the first report that needs it, in increment 11 (approved 2026-11-20), and a line with no value there needs an "unassigned" row (BR-DIM-002). That report is UC-REP-002, the result by dimension (designed 2026-11-28 and built 2026-11-30, slice 11a-1; read from the lines with no new index, the plan measured, BR-REP-005); the balance sheet and the changes in equity by dimension were moved to slice 11a-2 (user, 2026-11-28) and deferred again by the user when it was designed (2026-11-30): balance-sheet lines rarely carry a dimension, and they wait for the accountant's answer to question 11a-2-B (`UseCase-REP.md`).
 - Dimensions on the books: the winning journal book and general ledger show none (`diaryViewV6` L5228, `renderMayor41` L11763, also `renderDI` L12239 and `renderMA` L12267), so none here. The only export with a branch, cost centre and business line, `ledgerExportDaily` L2888, belongs to a chain the winning views replaced. The entry's detail shows them (UC-JRN-003).
 - Server-made PDF: not chosen (2026-11-18); the browser prints the print layout.
@@ -96,7 +96,8 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | Balance sheet groups 11; 12 and 13; 21; 22 and 23; 3 (L12790); "Resultado del ejercicio no trasladado al patrimonio" (L12803); "TOTAL ACTIVO", "TOTAL PASIVO + PATRIMONIO + RESULTADO", "DIFERENCIA DE CUADRE" (L12804-12807) | UC-FIN-005 | same; deliberate: the result of earlier years is its own line of equity |
 | Changes in equity: "Saldo patrimonial inicial", "Aportes, retiros y movimientos directos", "Resultado integral del período", "PATRIMONIO AL CIERRE" (V52 L3826-3827) | UC-FIN-006 | same; deliberate: earlier years' results are in the opening |
 | Changes in equity filters by company, region, agency, branch, cost centre and business line (V52 L3823, L3689-3692) | UC-REP-002 (the result by dimension) | deliberate: the period result by dimension is UC-REP-002 (built 2026-11-30, slice 11a-1, review P8); deferred: the changes in equity by dimension, by the user (2026-11-28, again 2026-11-30 with slice 11a-2: the accountant's question 11a-2-B; `UseCase-REP.md`, "Not written yet") |
-| Cash flow by activity and month (V52 L3829-3836) | none | deferred: the cash flow statement, slice 18e (UC-REP) |
+| Cash flow by activity and month (V52 L3829-3836; V231 `cashFlowView` L11834, `cashFlowRender` L11837-11839) | UC-FIN-011, UC-FIN-012 | deliberate: the cash is group 111 (F-1 b), not the legacy 110101..110104; each movement is classified by its counterpart through the map of accounts to rubros (BR-TRE-001 revised, BR-TRE-017, BR-FIN-013; provisional on a-67), where the prototype classified by document type, origin and concept; an opening entry apart ("Saldos de apertura"), never financing; "Sin clasificar" apart (BR-FIN-014); a column per month and the figures open the entries behind them |
+| V231 menu "Flujo de caja histórico y proyectado" and the report centre's card "Flujo de Efectivo" (L14399, L13303, `VISTAS.flujo` L27050: Treasury's dashboard) | none | deliberate (c-114 a): the statement is its own screen among the statements; the planning is slice 14g's, on the same map |
 
 ---
 
@@ -113,6 +114,8 @@ One prototype screen holds the books and two statements: the IIFE of V136 L12660
 | UC-FIN-005 | Balance sheet with a comparative | `GET /api/v1/reports/balance-sheet` | `report.read` | BR-FIN-005, BR-FIN-007, BR-FIN-010, BR-APR-005 |
 | UC-FIN-006 | Changes in equity | `GET /api/v1/reports/equity-changes` | `report.read` | BR-FIN-006, BR-FIN-007, BR-APR-005 |
 | UC-FIN-010 | General ledger of every account or a range of codes ("Mayor general") | `GET /api/v1/reports/general-ledger-book` | `report.read` | BR-FIN-011, BR-FIN-001, BR-FIN-002, BR-FIN-007, BR-APR-005 |
+| UC-FIN-011 | Cash-flow statement | `GET /api/v1/reports/cash-flow` | `report.read` | BR-FIN-012, BR-FIN-013, BR-FIN-014, BR-TRE-001, BR-TRE-017, BR-FIN-001, BR-FIN-007, BR-APR-005 |
+| UC-FIN-012 | The cash movements behind a figure | `GET /api/v1/reports/cash-flow/lines` | `report.read` | BR-FIN-013, BR-FIN-014, BR-FIN-012, BR-TRE-017, BR-APR-005 |
 
 ---
 
@@ -817,6 +820,175 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | TC-FIN-006-04 | Invalid parameters, permission, tenant | none | Two years; no permission; tenant B | `400`, `403`, B's figures only | | api |
 | TC-FIN-006-05 | CSV | Entries this year | `Accept: text/csv` | The four parts and the movements | `report.export` written | api |
 
+### UC-FIN-011: Cash-flow statement ("Estado de flujo de efectivo")
+
+**Goal:** The user sees where the company's cash came from and went, month by month, by activity and rubro.
+
+**Description:** The direct method (BR-TRE-001, provisional on the accountant's a-67): for each month of a range of one fiscal year, the opening cash, the inflows and outflows of the operating, investing and financing activities, each by rubro, the cash with no rubro ("Sin clasificar"), the cash of opening entries ("Saldos de apertura"), the net change and the closing cash (BR-FIN-012). A cash movement is classified by its counterpart accounts' rubros (BR-FIN-013, BR-TRE-017), gross by line. The cash is every posting account under group 111, in any status (`treasury.api.CashAccounts`, F-1 b). Nothing is stored: the statement reads the stored balances (C-001) for the opening and the closing, and the journal's lines for the classification, so a change of the map restates every statement. Preliminary.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens Reportes, "Flujo de efectivo", or changes the year or the months |
+
+**Preconditions:** Permission `report.read` (list 18e, decision 2: as the balance sheet, which shows the cash to the same permission).
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-FIN-012, BR-FIN-013, BR-FIN-014, BR-TRE-001, BR-TRE-017, BR-FIN-001, BR-FIN-007, BR-APR-005
+
+**Prototype:** V231 `cashFlowView` L11834, `cashFlowRender` L11837-11839 (the legacy cash accounts 110101..110104; AF or ACTIVOS investing, AP, CI, "capital" or "préstamo" financing). Deliberate differences: the cash of group 111, classified by the counterpart through the map; the AP opening apart, never financing.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the statement; the range is January to the current month of the current year |
+| 2 | Web | Sends `GET /api/v1/reports/cash-flow?year=2026&fromMonth=1&toMonth=11` |
+| 3 | System | Reads the cash accounts and the map, the cash's stored balances up to the range (the opening of each month) and, in one statement, the other lines of every entry with cash lines in the range, summed by month, opening flag and account |
+| 4 | System | Classifies each account's sums by its effective rubro and activity, adds the months up, and checks opening plus net change against the stored closing |
+| 5 | System | Answers `200` |
+| 6 | Web | Shows the months as columns, the activities with their rubros folded, "Sin clasificar" and "Saldos de apertura", the opening and the closing rows, and the check "Cuadra con Caja y bancos"; each figure opens UC-FIN-012 |
+
+#### Error Flows
+
+**E1: Invalid parameters** [api] `QUERY_PARAM_INVALID` (BR-FIN-012): an unknown parameter, a parameter twice, a `year` that is not a whole number from 2000 to 2100, a month outside 1 to 12, or `fromMonth` after `toMonth` answers `400` with `params.param`.
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 2): with `Accept: text/csv`, a file of rows `Mes, Línea, Actividad, Rubro, Entradas, Salidas, Neto`: for each month its opening row, each rubro's row under its activity, the activity's net, "Sin clasificar", "Saldos de apertura", the net change and the closing; the title row names "Estado de flujo de efectivo (método directo) · PRELIMINAR". Writes `report.export`.
+
+**A2: Defaults:** without `year` the current year (Guatemala date), without `fromMonth` January, without `toMonth` the current month of the current year (December of any other year).
+
+**A3: Print:** the web prints the screen through its print layout: the title, the method, the company, the range and "PRELIMINAR".
+
+#### API Endpoint
+
+`GET /api/v1/reports/cash-flow`: synchronous, not paginated. Parameters: `year`, `fromMonth`, `toMonth` (all optional, A2). One snapshot (`REPEATABLE READ`), so the opening, the lines and the closing agree.
+
+**Counts:** stored balances (C-001) for the opening and the closing; the classification reads the cash accounts' lines through `journal_entry_line_account_book_idx` and their entries' other lines through `journal_entry_line_entry_uq`, measured on the 720 000-line volume (`ReportPlanTest`).
+
+**Sample Response** `200` (one month)
+
+```json
+{
+  "year": 2026, "fromMonth": 11, "toMonth": 11, "preliminary": true, "method": "DIRECT",
+  "cashAccounts": [ { "id": "0193a5c2-7d10-7001-8a00-0000000a0101", "code": "111010101", "name": "Caja general" } ],
+  "months": [
+    {
+      "month": 11, "opening": 1000000,
+      "activities": [
+        { "activity": "OPERACION", "inflow": 500000, "outflow": 350000, "net": 150000,
+          "rubros": [ { "rubroId": "0193a5c2-7d10-7001-8a00-0000000c0011", "code": "COBROS", "name": "Cobros previstos",
+                        "inflow": 500000, "outflow": 0, "net": 500000 } ] },
+        { "activity": "INVERSION", "inflow": 0, "outflow": 0, "net": 0, "rubros": [] },
+        { "activity": "FINANCIAMIENTO", "inflow": 0, "outflow": 0, "net": 0, "rubros": [] }
+      ],
+      "unclassified": { "inflow": 0, "outflow": 20000, "net": -20000 },
+      "openingEntries": { "inflow": 0, "outflow": 0, "net": 0 },
+      "netChange": 130000, "closing": 1130000, "balanced": true
+    }
+  ],
+  "totals": { "opening": 1000000, "activities": [], "unclassified": { "inflow": 0, "outflow": 20000, "net": -20000 },
+              "openingEntries": { "inflow": 0, "outflow": 0, "net": 0 }, "netChange": 130000, "closing": 1130000 }
+}
+```
+
+Amounts are cents; an inflow and an outflow are never negative (`net` is inflow less outflow). `balanced` is opening plus net change equal to the closing read from the stored balances, which the trial balance and "Caja y bancos" show; it is `false` only when the books and the lines disagree, which the weekly balance check also looks for. `totals.opening` is the first month's, `totals.closing` the last month's, and `totals.activities` merges the months' rubros.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-FIN-011-01 | The statement on screen | Cash sales, a supplier payment and a loan in the year | Open "Flujo de efectivo" | The months with the three activities, the check "Cuadra con Caja y bancos", a "Preliminar" tag | Print layout | e2e |
+| TC-FIN-011-02 | It agrees with the trial balance and "Inicio" | Entries in three months across a year end | `year`, `fromMonth`, `toMonth` over them | Each month's closing equals the cash accounts' balance in the trial balance at the month's end and the tile at that date | Opening plus net change is the closing; `balanced` true; every account under 111 counted, a petty-cash fund and a bank account outside the `CASH` and bank roles included | api |
+| TC-FIN-011-03 | Opening entries apart | An AP entry with cash, voided in a later month | The range | The AP's cash in `openingEntries` in its month, its reversal's in its own month, also there | Neither in the three activities; the totals still agree | api |
+| TC-FIN-011-04 | What is left out | A transfer from a bank to the petty-cash fund; an entry with no cash line; a mixed entry whose cash nets to zero | The range | None of them in any figure | The closing agrees | api |
+| TC-FIN-011-05 | Unclassified | A company with no map; a map that leaves one account out | The range | The cash of the unmapped accounts in `unclassified`; the rest by rubro | The net change includes it | api |
+| TC-FIN-011-06 | Gross by line | A payment of 1,000 with 100 withheld: debit to the supplier, credit 900 to the bank, credit 100 to the tax withheld | The range | An outflow of 1,000 under the supplier's rubro and an inflow of 100 under the tax's, the activity net 900 out | Nothing prorated | api |
+| TC-FIN-011-07 | A change of the map restates | A month classified; the map then changed | The same range | The new rubros and activity, the same net change | | api |
+| TC-FIN-011-08 | The posting date, not the document's | A document dated in a closed month, posted today | The range | The cash in the month of the entry's date | The closing agrees | api |
+| TC-FIN-011-09 | Invalid parameters, permission, tenant | Tenant B has cash | A month 13; `fromMonth` after `toMonth`; no `report.read`; B's session | `400`; `403`; B's figures only | | api |
+| TC-FIN-011-10 | CSV | Entries this year | `Accept: text/csv` | The rows of A1 | `report.export` written | api |
+
+### UC-FIN-012: The cash movements behind a figure
+
+**Goal:** The user opens a figure of the cash-flow statement and sees the entries that make it up.
+
+**Description:** The entries of one month whose cash lines net to something and whose counterpart lines fall in one bucket of the statement: an activity, "Sin clasificar" or "Saldos de apertura", optionally one rubro and one direction. Each entry shows its date, number, concept, its cash amount and its counterpart lines with their rubro, and the amount it contributes to the figure. The totals are the figure itself.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Clicks a figure of the statement; opens "Sin clasificar" from the map's warning |
+
+**Preconditions:** Permission `report.read`.
+
+**Postconditions (Success):** none; a read (a CSV download writes `report.export`).
+
+**Rules:** BR-FIN-013, BR-FIN-014, BR-FIN-012, BR-TRE-017, BR-APR-005
+
+**Prototype:** none: the prototype's statement shows no entries behind a figure.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks a figure |
+| 2 | Web | Sends `GET /api/v1/reports/cash-flow/lines?year=2026&month=11&bucket=OPERACION&rubroId=...&direction=IN` |
+| 3 | System | Finds the accounts of the bucket (and rubro) through the map, and the month's entries with cash whose lines on those accounts qualify |
+| 4 | System | Answers a page of entries in date and posting order, with the figure's totals |
+| 5 | Web | Shows them in a side panel, with a link to each entry |
+
+#### Error Flows
+
+**E1: Invalid parameters** [api] `QUERY_PARAM_INVALID` (BR-FIN-013): an unknown or repeated parameter, a missing `year`, `month` or `bucket`, a `bucket` outside `OPERACION`, `INVERSION`, `FINANCIAMIENTO`, `SIN_CLASIFICAR`, `SALDOS_APERTURA`, a `rubroId` that is not a UUID or is given with `SIN_CLASIFICAR` or `SALDOS_APERTURA`, a `direction` outside `IN`, `OUT`; a `size` over 200 answers `PAGE_SIZE_INVALID`; a cursor not from this query `CURSOR_INVALID`.
+
+**E2: Too large for a CSV** `FIN_EXPORT_TOO_LARGE` (422) with `params.max` (50 000 lines): as the books.
+
+#### Alternative Flows
+
+**A1: CSV** (at Step 2): with `Accept: text/csv`, one row per counterpart line of every entry (`Fecha, Partida, Concepto, Monto de caja, Código, Cuenta, Rubro, Entrada, Salida`); writes `report.export`.
+
+#### API Endpoint
+
+`GET /api/v1/reports/cash-flow/lines`: synchronous. **Pagination: cursor**, default `size` 50, at most 200; sorted by entry date, posting order and entry id (a fixed order, no sort parameter). Filters: `bucket` (required), `rubroId`, `direction` (`IN` an inflow, `OUT` an outflow). Parameters `year` and `month` required.
+
+**Counts:** none (`hasNext`); the totals are the figure's own aggregate.
+
+**Sample Response** `200`
+
+```json
+{
+  "year": 2026, "month": 11, "bucket": "OPERACION", "rubroId": null, "direction": null,
+  "totals": { "entries": 1, "inflow": 100000, "outflow": 0, "net": 100000 },
+  "items": [
+    { "entryId": "0193a5c2-7d10-7001-8a00-0000000e0001", "number": "IN-2026-000012", "type": "IN", "date": "2026-11-03",
+      "concept": "Cobro de factura", "status": "POSTED", "cashAmount": 100000, "amount": 100000,
+      "counterparts": [ { "lineNo": 2, "accountId": "0193a5c2-7d10-7001-8a00-0000000a0201", "code": "112010107",
+                          "name": "Clientes locales (provisional)", "rubro": { "id": "0193a5c2-7d10-7001-8a00-0000000c0011",
+                          "code": "COBROS", "name": "Cobros previstos" }, "inflow": 100000, "outflow": 0, "inBucket": true } ] }
+  ],
+  "page": { "size": 50, "hasNext": false, "next": null }
+}
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400), `CURSOR_INVALID` (400), `FIN_EXPORT_TOO_LARGE` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-FIN-012-01 | The entries behind a figure | A month with receipts and payments under two rubros | A rubro of an activity, then `direction` | The entries with a counterpart line of that rubro; each counterpart's `inBucket` | `totals` equal the statement's figure for the rubro and direction to the cent | api |
+| TC-FIN-012-02 | The opening bucket | An AP entry and its later void | `bucket=SALDOS_APERTURA` | Both entries, each in its own month | The reversal follows its original | api |
+| TC-FIN-012-03 | Sin clasificar | One counterpart with no rubro | `bucket=SIN_CLASIFICAR` | The entry, its unmapped line `inBucket`, its rubro null | The statement's `unclassified` | api |
+| TC-FIN-012-04 | Pages and order | More entries than a page, two on one date | `size=2` and the cursor | Date, posting order; no entry repeated or skipped | A cursor of another query: `CURSOR_INVALID`; the default order has a tie | api |
+| TC-FIN-012-05 | Invalid parameters | none | A bucket `OTRO`; `rubroId` with `SIN_CLASIFICAR`; `direction=X`; `size=500`; a month 0 | `QUERY_PARAM_INVALID`; `PAGE_SIZE_INVALID` | | api |
+| TC-FIN-012-06 | CSV and its size | Entries in the month | `Accept: text/csv`; a limit forced low | The rows of A1; `FIN_EXPORT_TOO_LARGE` | `report.export` written | api |
+| TC-FIN-012-07 | Permission and tenant | Tenant B has cash | No `report.read`; B's session | `403`; B's entries only | | api |
+
 ---
 
 ## Implementation Status
@@ -830,6 +1002,8 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 | UC-FIN-005 | Implemented (backend and web) |
 | UC-FIN-006 | Implemented (backend and web) |
 | UC-FIN-010 | Implemented (backend and web) |
+| UC-FIN-011 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-FIN-012 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
 
 Slice 18a (designed and built 2026-12-07): UC-FIN-001 revised for any dates of one fiscal year, and UC-FIN-004 and UC-FIN-005 revised with their comparative, have their backend since stage 2 (the trial balance takes dates; the ledger's chart, the bank accounts' balances and the demo script ask for dates too). UC-FIN-010 has its backend since stage 3 (`GeneralLedgerBookService`). The screens came with stage 4: the trial balance's quick choices ("Este mes", "Del año a la fecha", a month) and its dates, a link in the old month form read as the days of its months; "Comparar con" on the income statement and the balance sheet (`?comparar=`, absent for the default, `no` to remove it) with the columns Comparativo, Variación and Var. %; and the general ledger's scope "Una cuenta", "Todas las cuentas" or "Rango de cuentas" (`?alcance=todas|rango&codigoDesde=&codigoHasta=`). Their e2e specs (TC-FIN-001-01, TC-FIN-004-01, TC-FIN-005-01 revised, TC-FIN-010-01 new) are written and were not run in the slice's build.
 
@@ -839,18 +1013,40 @@ The web (area `reporting`, routes under `/reportes`) keeps every filter in the U
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-FIN-001..006, UC-FIN-010 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-FIN-001..006, UC-FIN-010 |
-| `CURSOR_INVALID` | 400 | UC-FIN-002, UC-FIN-003, UC-FIN-010 |
-| `FIN_EXPORT_TOO_LARGE` | 422 | UC-FIN-002, UC-FIN-003, UC-FIN-010 |
-| `PAGE_SIZE_INVALID` | 400 | UC-FIN-002, UC-FIN-003, UC-FIN-010 |
-| `QUERY_PARAM_INVALID` | 400 | UC-FIN-001..006, UC-FIN-010 |
+| `AUTH_FORBIDDEN` | 403 | UC-FIN-001..006, UC-FIN-010..012 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-FIN-001..006, UC-FIN-010..012 |
+| `CURSOR_INVALID` | 400 | UC-FIN-002, UC-FIN-003, UC-FIN-010, UC-FIN-012 |
+| `FIN_EXPORT_TOO_LARGE` | 422 | UC-FIN-002, UC-FIN-003, UC-FIN-010, UC-FIN-012 |
+| `PAGE_SIZE_INVALID` | 400 | UC-FIN-002, UC-FIN-003, UC-FIN-010, UC-FIN-012 |
+| `QUERY_PARAM_INVALID` | 400 | UC-FIN-001..006, UC-FIN-010..012 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-FIN-003 |
 
 ## Permissions Summary
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `report.read` | UC-FIN-001..006, UC-FIN-010, and their CSV downloads | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `report.read` | UC-FIN-001..006, UC-FIN-010..012, and their CSV downloads | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 
 Audit actions written by this module (ADR-0010): `report.export`.
+
+## Questions for the accountant (slice 18e)
+
+One card for ASTRA's accountant, a-67 (the user's answer on the 18e list: seeded provisional, sent with a-67 as one card; the orchestrator numbers the question on the answer page). The statement, its map and its default are provisional until it is answered (BR-TRE-001, BR-TRE-017).
+
+- **The method and the map** (BR-TRE-001, BR-TRE-017, BR-FIN-013). The cash-flow statement is built by the direct method: each cash movement is classified by the account on the other side of the entry, through a rubro that has one activity (operating, investing, financing). Do you agree with the method, and with the default map the demo companies start from?
+
+  | Account (V41) | Rubro (V231's wording) | Activity |
+  |---|---|---|
+  | 11201 Clientes | Cobros previstos | operating |
+  | 21101 Proveedores | Proveedores / compras | operating |
+  | 2110202 Impuestos por pagar (withholdings included) | Impuestos | operating |
+  | 12, 13 non-current assets | Inversión prevista | investing |
+  | 221 Pasivo no corriente (loans) | Capital de préstamo | financing |
+  | 613010101 Intereses sobre Préstamos | Intereses de financiamiento | financing (V231 L27005) |
+  | 3 Patrimonio | Financiamiento previsto | financing |
+  | 4, 5, 6 otherwise | Otros cobros y pagos de operación | operating |
+
+  Left unmapped on purpose, so that they show in "Sin clasificar" for you to decide: 113 Inventarios, 11202 Impuestos por cobrar, 11203 Empresas relacionadas, 11204 Otras cuentas por cobrar, 2110201 Cuentas por pagar (IGSS included), 2110203 Empresas relacionadas, 21103 Pasivos laborales and 23 Pasivo diferido. The rubros are the ones of the prototype's cash-flow planning, with its wording ("... previstos" fits a plan better than a statement of what happened: which names do you want?). Is interest paid financing (as the prototype has it) or operating?
+- **The payables weakness** (BR-FIN-013). A payment to a supplier reads as operating even when the invoice bought a fixed asset, because the account on the other side is the supplier's. Two remedies, for you to choose later: a separate payables account for the suppliers of fixed assets (mapped as investing), or looking through the payment to the lines of the invoice it paid.
+- **The transfer test and the cash** (BR-FIN-013, F-1 b). The cash is every posting account of group 111, petty-cash funds and "Depósitos en tránsito" included; so a transfer from a bank to a petty-cash fund nets to zero and is left out of the statement, and a bank account whose ledger account lies outside 111 is a counterpart, not cash. Is that what you want (it is also the answer to 11a-2-A(4), "Caja y bancos")?
+- **Opening entries** (BR-FIN-013). The cash of an opening entry (class AP) and of its reversal is shown apart as "Saldos de apertura", never in financing, as the prototype's classifier did. Agree?

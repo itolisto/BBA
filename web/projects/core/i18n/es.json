@@ -220,6 +220,7 @@
       "REP_BUDGET_YEAR_INVALID": "Solo se trabaja el presupuesto del ejercicio actual o del siguiente.",
       "TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE": "El monto bruto (Q {{gross}}) supera lo pendiente de liquidar en ventas con tarjeta (Q {{available}}).",
       "TRE_CARD_SETTLEMENT_STATUS_INVALID": "La liquidación de tarjetas ya está anulada.",
+      "TRE_CASH_FLOW_ACCOUNT_IS_CASH": "La cuenta {{code}} es de caja y bancos (grupo 111): no lleva rubro de flujo de efectivo.",
       "TRE_ENTRY_RECONCILED": "No se puede anular: la partida está conciliada en la conciliación bancaria cerrada de {{month}}/{{year}}. Quien tenga permiso de aprobar en bancos debe reabrir ese mes primero.",
       "TRE_LINE_AMOUNT_MISMATCH": "El monto no corresponde a la línea del estado de cuenta (Q {{lineAmount}}).",
       "TRE_LINE_STATUS_INVALID": "Una línea del estado de cuenta ya está conciliada, descartada o no corresponde a esta conciliación.",
