@@ -485,7 +485,10 @@ class ReportPlanTest : AbstractApiTest() {
             .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
         assertTrue(ms(stockBefore) > 0)
         salesBook.forEach { text ->
-            assertTrue(text.contains("sale_book_date_idx") && !text.contains("Seq Scan on sale ") && ms(text) < BUDGET_MS, text)
+            // No JIT: the summary's estimate once crossed jit_inline_above_cost (a sublink costed for every booked sale) and 217 of
+            // its 227 ms were compilation, as V20261207150300's test asserts for the book items.
+            val indexed = text.contains("sale_book_date_idx") && !text.contains("Seq Scan on sale ")
+            assertTrue(indexed && !text.contains("JIT:") && ms(text) < BUDGET_MS, text)
         }
     }
 

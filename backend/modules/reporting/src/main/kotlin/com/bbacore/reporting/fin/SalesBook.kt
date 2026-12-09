@@ -209,21 +209,39 @@ internal class SalesBookService(
          * the month (`sale.book_date`, written at the certification: the entry's date while its month was open, else the day
          * certified), through `sale_book_date_idx`. 2. The reversal rows: a DTE booked in an earlier month and cancelled in this one
          * (BR-JRN-019, ADR-0023 amendment 2), through `journal_entry_reversal_idx`. A sale with no DTE (pending, rejected) has no
-         * `book_date` and is in neither. Within its book month a cancelled DTE is a row at 0, as before. This is branch 1.
+         * `book_date` and is in neither. Within its book month a cancelled DTE is a row at 0, as before. This is the booked part of [BOOK]
+         * (the paged read uses it as it is; [BOOKED_UNCANCELLED] and [BOOKED_CANCELLED] are it split for the whole-month reads).
          */
         private const val BOOKED =
             "SELECT $COLUMNS, s.book_date AS booked_on, false AS reversal, $CANCELLED AS cancelled FROM sale s " +
                 "WHERE s.tenant_id = :tenant AND s.book_date IS NOT NULL AND s.book_date BETWEEN :first AND :last"
 
-        /** [BOOK]'s second branch: the reversal rows of the month (few). */
+        /**
+         * [BOOKED] read whole (the summary, the count, the unpaged book), split by the DTE's status so that [CANCELLED]'s `EXISTS` is
+         * costed only for the cancelled DTEs, which are few: left in one branch, the planner costs that sublink for every booked sale,
+         * the estimate of a busy month crossed `jit_inline_above_cost` and the summary went from 10 ms to 227 ms, 217 of them JIT
+         * (ReportPlanTest; the same reading as V20261207150300's). The rows are those of [BOOKED]: a DTE not cancelled has
+         * `cancelled` false, which is all [CANCELLED] answers for it.
+         */
+        private const val BOOKED_UNCANCELLED =
+            "SELECT $COLUMNS, s.book_date AS booked_on, false AS reversal, false AS cancelled FROM sale s " +
+                "WHERE s.tenant_id = :tenant AND s.book_date IS NOT NULL AND s.book_date BETWEEN :first AND :last " +
+                "AND s.fel_status IS DISTINCT FROM 'ANULADO'"
+
+        private const val BOOKED_CANCELLED =
+            "SELECT $COLUMNS, s.book_date, false, $CANCELLED FROM sale s " +
+                "WHERE s.tenant_id = :tenant AND s.book_date IS NOT NULL AND s.book_date BETWEEN :first AND :last " +
+                "AND s.fel_status = 'ANULADO'"
+
+        /** [BOOK]'s last branch: the reversal rows of the month (few). */
         private const val REVERSALS =
             "SELECT $COLUMNS, r.entry_date, true, false FROM journal_entry r " +
                 "JOIN sale s ON s.tenant_id = r.tenant_id AND s.entry_id = r.reversal_of " +
                 "WHERE r.tenant_id = :tenant AND r.type = 'RV' AND r.entry_date BETWEEN :first AND :last " +
                 "AND s.tenant_id = :tenant AND s.fel_status = 'ANULADO' AND s.book_date < :first"
 
-        /** The month's rows: [BOOKED], then [REVERSALS] (the KDoc above them). */
-        const val BOOK = "$BOOKED UNION ALL $REVERSALS"
+        /** The month's rows: [BOOKED] (as [BOOKED_UNCANCELLED] and [BOOKED_CANCELLED]), then [REVERSALS] (the KDoc above them). */
+        const val BOOK = "$BOOKED_UNCANCELLED UNION ALL $BOOKED_CANCELLED UNION ALL $REVERSALS"
 
         /**
          * The book's order: the day booked, then the DTE's series and number, then the id; `sale_book_date_idx`'s, so a page reads
