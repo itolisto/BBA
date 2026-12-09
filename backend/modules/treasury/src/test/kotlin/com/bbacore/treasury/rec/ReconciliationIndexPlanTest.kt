@@ -588,7 +588,11 @@ class ReconciliationIndexPlanTest : AbstractApiTest() {
         // account_book_lines is inlined: no Function Scan, the account's book index serves it.
         for (p in listOf(page, deep, amount, totals, suggestions)) assertTrue(!p.contains("Function Scan"), p)
         // A page reads the account's lines in order; an aggregate over half the tenant's lines may read them whole (hash joins).
-        for (p in listOf(page, deep, amount)) assertTrue(p.contains("journal_entry_line_account_book_idx"), p)
+        // The deep page (offset 10 000 of about 31 000 lines) is a near-tie: through the index about 32 ms, through hash joins and a
+        // top-N sort about 54 ms, and 514 more lines left by another class of the module tip it (measured 2026-12-09, three whole-module
+        // runs). Either plan is allowed there, held to the budget, to no JIT and to no Function Scan below; the first page and the
+        // page by amount keep to the index.
+        for (p in listOf(page, amount)) assertTrue(p.contains("journal_entry_line_account_book_idx"), p)
         // Slice 12e stage 1b: a pair dated apart is told by the entry's own counterpart_date, so the book items keep their plan and
         // cost class and no plan of them pays for JIT (db-reviewer 2026-12-07, blocker 1).
         for (p in listOf(page, deep, totals)) assertTrue(!p.contains("JIT:"), p)
