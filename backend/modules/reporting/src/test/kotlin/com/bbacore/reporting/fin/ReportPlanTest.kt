@@ -950,6 +950,216 @@ class ReportPlanTest : AbstractApiTest() {
         requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }
 
+    @Autowired private lateinit var cashFlow: CashFlowService
+
+    /**
+     * Slice 18e (UseCase-FIN.md, UC-FIN-011 and UC-FIN-012, "Counts"): the cash-flow statement on a busy tenant of the books' test
+     * ([LedgerSeed.volume], 720 000 lines), in two loads. In the first the frequent account that line 2 of every entry credits is the
+     * chart's first posting account by id, which happens to be no cash account: about a tenth of the entries have a line on the
+     * cash (the fourteen accounts under 111 are among the fifty common ones), the shape of a company that mostly sells on credit.
+     * In the second it is the till, `111010101` (`frequentCode`): every entry has a line on the cash, the worst case. A map of four
+     * rubros over the groups 11, 12, 21 and 22 in both. The statements of [CashFlowService] and the cash accounts' ([CashAccounts.SQL],
+     * relocated from the dashboards' plans) are planned, and the requests timed whole, warm, [RUNS] runs: the year, one month and the
+     * three kinds of movements page, each as the table of this test plans them and with sequential scans off, the plan of a table that
+     * holds many tenants. Correctness is asserted for both (every month `balanced` against the stored balances). The budget is asserted
+     * for the first load's month and pages with sequential scans off; the year's read, and everything of the second load, are recorded
+     * (UseCase-FIN.md, "Counts": a stored sum is not the answer). Written to `build/cash-flow-plans.txt`.
+     */
+    @Test
+    fun `the cash-flow statement at three years of a busy tenant`() {
+        clock.setTo(java.time.Instant.parse("2026-12-31T18:00:00Z"))
+        repeat(SMALL_TENANTS) { LedgerSeed.openYear(TestTenants.create(), YEARS.last()) }
+        val report = StringBuilder()
+        val cashPlan = StringBuilder()
+        listOf(
+            null to "a tenth of the entries have a line on the cash",
+            "111010101" to "every entry has a line on the cash (the worst case)",
+        ).forEachIndexed { index, (frequent, label) ->
+            val busy = TestTenants.create()
+            LedgerSeed.volume(busy, YEARS, PER_YEAR, COMMON, frequentCode = frequent)
+            val cash =
+                TestTenants.query(busy, "SELECT id FROM account WHERE code LIKE '111%' AND role = 'POSTING' ORDER BY code").map {
+                    it["id"] as UUID
+                }
+            val rubros =
+                mapOf(
+                    "COBROS" to "OPERACION",
+                    "ACTIVOS" to "INVERSION",
+                    "PROVEEDORES" to "OPERACION",
+                    "PRESTAMOS" to "FINANCIAMIENTO",
+                )
+            val mapped = mapOf("11" to "COBROS", "12" to "ACTIVOS", "21" to "PROVEEDORES", "22" to "PRESTAMOS")
+            TestTenants.asOwner(busy) { connection ->
+                connection.createStatement().use { statement ->
+                    rubros.forEach { (code, activity) ->
+                        statement.execute(
+                            "INSERT INTO cash_flow_rubro (tenant_id, code, name, activity) " +
+                                "VALUES ('$busy', '$code', 'Rubro $code', '$activity')",
+                        )
+                    }
+                    mapped.forEach { (account, rubro) ->
+                        statement.execute(
+                            "INSERT INTO account_cash_flow_rubro (tenant_id, account_id, rubro_id) " +
+                                "SELECT '$busy', a.id, r.id FROM account a " +
+                                "JOIN cash_flow_rubro r ON r.tenant_id = a.tenant_id AND r.code = '$rubro' " +
+                                "WHERE a.tenant_id = '$busy' AND a.code = '$account'",
+                        )
+                    }
+                }
+            }
+            report.append("-- Load ${index + 1}: $label; ${cash.size} cash accounts, 720 000 lines\n\n")
+            val array = SqlArrayValue("uuid", *cash.toTypedArray())
+            val year =
+                arrayOf<Pair<String, Any?>>(
+                    "cash" to array,
+                    "first" to LocalDate.parse("2026-01-01"),
+                    "last" to LocalDate.parse("2026-12-31"),
+                )
+            val november =
+                arrayOf<Pair<String, Any?>>(
+                    "cash" to array,
+                    "first" to LocalDate.parse("2026-11-01"),
+                    "last" to LocalDate.parse("2026-11-30"),
+                )
+            if (index == 0) {
+                cashPlan.append(plan(busy, "UC-FIN-011, the cash accounts (CashAccounts.SQL)", CashAccounts.SQL, report))
+            }
+            val stored =
+                plan(
+                    busy,
+                    "UC-FIN-011, the cash accounts' stored nets up to December (STORED_NETS_SQL)",
+                    CashFlowService.STORED_NETS_SQL,
+                    report,
+                    "cash" to array,
+                    "year" to 2026,
+                    "to" to 12,
+                )
+            val counterpartsYear =
+                plan(
+                    busy,
+                    "UC-FIN-011, the counterpart lines of a year (COUNTERPARTS_SQL)",
+                    CashFlowService.COUNTERPARTS_SQL,
+                    report,
+                    *year,
+                )
+            // The table of a real database holds many tenants, where a sequential scan of journal_entry is not the plan: measured with them off.
+            withoutSeqScan = true
+            val manyYear =
+                plan(busy, "UC-FIN-011, a year, seq scans off (COUNTERPARTS_SQL)", CashFlowService.COUNTERPARTS_SQL, report, *year)
+            val manyMonth =
+                plan(busy, "UC-FIN-011, one month, seq scans off (COUNTERPARTS_SQL)", CashFlowService.COUNTERPARTS_SQL, report, *november)
+            // The movements' statements (UC-FIN-012): a page of the operating figure, of "Sin clasificar" after a cursor, the figure's totals
+            // and the counterpart lines of a page, in November, with the accounts the map takes as the operating ones.
+            val operatingIds =
+                SqlArrayValue(
+                    "uuid",
+                    *TestTenants
+                        .query(
+                            busy,
+                            "SELECT id FROM account WHERE role = 'POSTING' AND (code LIKE '11%' OR code LIKE '21%') AND code NOT LIKE '111%'",
+                        ).map { it["id"] as UUID }
+                        .toTypedArray(),
+                )
+            val page = arrayOf<Pair<String, Any?>>("opening" to false, "limit" to 51, "ids" to operatingIds)
+            val operatingBucket = CashFlowBucket("OPERACION", null, null)
+            val unclassifiedBucket = CashFlowBucket(CashFlowService.SIN_CLASIFICAR, null, null)
+            val firstEntries =
+                SqlArrayValue(
+                    "uuid",
+                    *TestTenants
+                        .query(
+                            busy,
+                            "SELECT id FROM journal_entry WHERE entry_date >= '2026-11-01' ORDER BY entry_date, posting_seq LIMIT 50",
+                        ).map { it["id"] as UUID }
+                        .toTypedArray(),
+                )
+            val entriesPlan =
+                plan(
+                    busy,
+                    "UC-FIN-012, a page of the operating figure (ENTRIES_HEAD_SQL, seq scans off)",
+                    CashFlowService.entriesSql(operatingBucket, false),
+                    report,
+                    *november,
+                    *page,
+                )
+            plan(
+                busy,
+                "UC-FIN-012, a page of Sin clasificar after a cursor (ENTRIES_HEAD_SQL, seq scans off)",
+                CashFlowService.entriesSql(unclassifiedBucket, true),
+                report,
+                *november,
+                *page,
+                "afterDate" to LocalDate.parse("2026-11-10"),
+                "afterSeq" to 0L,
+                "afterId" to UUID(0, 0),
+            )
+            val totalsPlan =
+                plan(
+                    busy,
+                    "UC-FIN-012, the figure's totals (TOTALS_HEAD_SQL, seq scans off)",
+                    CashFlowService.totalsSql(operatingBucket),
+                    report,
+                    *november,
+                    "opening" to false,
+                    "ids" to operatingIds,
+                )
+            val linesPlan =
+                plan(
+                    busy,
+                    "UC-FIN-012, the counterpart lines of a page (COUNTERPART_LINES_SQL, seq scans off)",
+                    CashFlowService.COUNTERPART_LINES_SQL,
+                    report,
+                    "cash" to array,
+                    "entries" to firstEntries,
+                    "limit" to 25_000,
+                )
+            withoutSeqScan = false
+
+            val operating = CashFlowBucket("OPERACION", null, null)
+            val unclassified = CashFlowBucket(CashFlowService.SIN_CLASIFICAR, null, null)
+            val opening = CashFlowBucket(CashFlowService.SALDOS_APERTURA, null, null)
+
+            /** [block] with sequential scans off, as the plan of a table that holds many tenants. */
+            fun manyTenants(block: () -> Any?): () -> Any? =
+                {
+                    jdbc.sql("SET LOCAL enable_seqscan = off").update()
+                    block()
+                }
+
+            val requests =
+                listOf<Pair<String, () -> Any?>>(
+                    "UC-FIN-011 January to December 2026" to { cashFlow.statement(2026, 1, 12) },
+                    "UC-FIN-011 November 2026" to { cashFlow.statement(2026, 11, 11) },
+                    "UC-FIN-012 November, operating, a page of 50" to { cashFlow.lines(2026, 11, operating, null, 50) },
+                    "UC-FIN-012 November, Sin clasificar, a page of 50" to { cashFlow.lines(2026, 11, unclassified, null, 50) },
+                    "UC-FIN-012 November, Saldos de apertura, a page of 50" to { cashFlow.lines(2026, 11, opening, null, 50) },
+                )
+            val asPlanned = requests.map { (title, block) -> title to timed(busy, block) }
+            val many = requests.map { (title, block) -> title to timed(busy, manyTenants(block)) }
+            report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
+            asPlanned.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+            report.append("-- The same with sequential scans off (the plan of a table with many tenants)\n")
+            many.forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
+            report.append("\n")
+
+            val statement = tenantTransaction.execute(busy) { cashFlow.statement(2026, 1, 12) }
+            assertTrue(statement.months.all { it.balanced }, "every month agrees with the stored balances")
+            assertTrue(statement.totals.netChange != 0L)
+            assertTrue(ms(stored) < BUDGET_MS, stored)
+            assertTrue(counterpartsYear.contains("journal_entry_line_account_book_idx"), counterpartsYear)
+            assertTrue(ms(manyYear) > 0)
+            assertTrue(ms(linesPlan) < PAGE_BUDGET_MS, linesPlan)
+            if (index == 0) {
+                assertTrue(ms(manyMonth) < BUDGET_MS && manyMonth.contains("journal_entry_line_account_book_idx"), manyMonth)
+                assertTrue(ms(entriesPlan) < BUDGET_MS && ms(totalsPlan) < BUDGET_MS, entriesPlan + totalsPlan)
+                many.filter { it.first.contains("November") }.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
+            }
+        }
+        File("build").mkdirs()
+        File("build/cash-flow-plans.txt").writeText(report.toString())
+        assertTrue(ms(cashPlan.toString()) < PAGE_BUDGET_MS, cashPlan.toString())
+    }
+
     private companion object {
         /** Slice 18b: the busy tenant's audit events, three years of about 330 a day. */
         const val AUDIT_EVENTS = 360_000

@@ -3316,6 +3316,88 @@
         "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
+      "CashFlowAccount" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "CashFlowActivityFigure" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "OPERACION", "INVERSION", "FINANCIAMIENTO" ],
+            "type" : "string"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rubros" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowRubroFigure"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "activity", "inflow", "net", "outflow", "rubros" ],
+        "type" : "object"
+      },
+      "CashFlowCounterpart" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "inBucket" : {
+            "type" : "boolean"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rubro" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashFlowRubroRefResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "accountId", "code", "inBucket", "inflow", "lineNo", "name", "outflow" ],
+        "type" : "object"
+      },
       "CashFlowEffective" : {
         "properties" : {
           "activity" : {
@@ -3338,6 +3420,122 @@
           }
         },
         "required" : [ "activity", "code", "name", "rubroId" ],
+        "type" : "object"
+      },
+      "CashFlowEntry" : {
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cashAmount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "concept" : {
+            "type" : [ "string", "null" ]
+          },
+          "counterparts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowCounterpart"
+            },
+            "type" : "array"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "cashAmount", "counterparts", "date", "entryId", "number", "status", "type" ],
+        "type" : "object"
+      },
+      "CashFlowFigure" : {
+        "properties" : {
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "inflow", "net", "outflow" ],
+        "type" : "object"
+      },
+      "CashFlowLinesResponse" : {
+        "properties" : {
+          "bucket" : {
+            "type" : "string"
+          },
+          "direction" : {
+            "type" : [ "string", "null" ]
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowEntry"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "rubroId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/CashFlowLinesTotals"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bucket", "items", "month", "page", "totals", "year" ],
+        "type" : "object"
+      },
+      "CashFlowLinesTotals" : {
+        "properties" : {
+          "entries" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "entries", "inflow", "net", "outflow" ],
         "type" : "object"
       },
       "CashFlowMapRow" : {
@@ -3400,6 +3598,43 @@
         "required" : [ "rubroId" ],
         "type" : "object"
       },
+      "CashFlowMonth" : {
+        "properties" : {
+          "activities" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowActivityFigure"
+            },
+            "type" : "array"
+          },
+          "balanced" : {
+            "type" : "boolean"
+          },
+          "closing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "netChange" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingEntries" : {
+            "$ref" : "#/components/schemas/CashFlowFigure"
+          },
+          "unclassified" : {
+            "$ref" : "#/components/schemas/CashFlowFigure"
+          }
+        },
+        "required" : [ "activities", "balanced", "closing", "month", "netChange", "opening", "openingEntries", "unclassified" ],
+        "type" : "object"
+      },
       "CashFlowOwn" : {
         "properties" : {
           "rubroId" : {
@@ -3412,6 +3647,45 @@
           }
         },
         "required" : [ "rubroId", "version" ],
+        "type" : "object"
+      },
+      "CashFlowResponse" : {
+        "properties" : {
+          "cashAccounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowAccount"
+            },
+            "type" : "array"
+          },
+          "fromMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "months" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowMonth"
+            },
+            "type" : "array"
+          },
+          "preliminary" : {
+            "type" : "boolean"
+          },
+          "toMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/CashFlowTotals"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cashAccounts", "fromMonth", "method", "months", "preliminary", "toMonth", "totals", "year" ],
         "type" : "object"
       },
       "CashFlowRubroCreateRequest" : {
@@ -3432,6 +3706,34 @@
         "required" : [ "activity", "code", "name" ],
         "type" : "object"
       },
+      "CashFlowRubroFigure" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rubroId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "inflow", "name", "net", "outflow", "rubroId" ],
+        "type" : "object"
+      },
       "CashFlowRubroPatchRequest" : {
         "properties" : {
           "active" : {
@@ -3445,6 +3747,22 @@
             "type" : [ "string", "null" ]
           }
         },
+        "type" : "object"
+      },
+      "CashFlowRubroRefResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
       "CashFlowRubroResponse" : {
@@ -3493,6 +3811,36 @@
           }
         },
         "required" : [ "active", "activity", "code", "id", "mappedAccounts", "name", "version" ],
+        "type" : "object"
+      },
+      "CashFlowTotals" : {
+        "properties" : {
+          "activities" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashFlowActivityFigure"
+            },
+            "type" : "array"
+          },
+          "closing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "netChange" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opening" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openingEntries" : {
+            "$ref" : "#/components/schemas/CashFlowFigure"
+          },
+          "unclassified" : {
+            "$ref" : "#/components/schemas/CashFlowFigure"
+          }
+        },
+        "required" : [ "activities", "closing", "netChange", "opening", "openingEntries", "unclassified" ],
         "type" : "object"
       },
       "CashPerson" : {
@@ -28525,6 +28873,130 @@
         },
         "summary" : "UC-REP-018: Business-line matrix (\"Rentabilidad por línea de negocio\")",
         "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/reports/cash-flow" : {
+      "get" : {
+        "operationId" : "getCashFlow",
+        "parameters" : [ {
+          "description" : "2000 to 2100; the current year when absent",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "fromMonth",
+          "schema" : {
+            "default" : 1,
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The current month of the current year, else December",
+          "in" : "query",
+          "name" : "toMonth",
+          "schema" : {
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashFlowResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-011: Cash-flow statement of a range of months of one year",
+        "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/cash-flow/lines" : {
+      "get" : {
+        "operationId" : "getCashFlowLines",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "year",
+          "required" : true,
+          "schema" : {
+            "maximum" : 2100,
+            "minimum" : 2000,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "maximum" : 12,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bucket",
+          "required" : true,
+          "schema" : {
+            "enum" : [ "OPERACION", "INVERSION", "FINANCIAMIENTO", "SIN_CLASIFICAR", "SALDOS_APERTURA" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only with an activity as the bucket",
+          "in" : "query",
+          "name" : "rubroId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`IN` an inflow, `OUT` an outflow",
+          "in" : "query",
+          "name" : "direction",
+          "schema" : {
+            "enum" : [ "IN", "OUT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashFlowLinesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-FIN-012: The cash movements behind a figure of the cash-flow statement",
+        "tags" : [ "FIN" ]
       }
     },
     "/api/v1/reports/controls" : {

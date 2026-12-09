@@ -866,7 +866,7 @@ A page takes the accounts by code from the cursor and counts each by the stored 
 
 `GET /api/v1/reports/cash-flow`: synchronous, not paginated. Parameters: `year`, `fromMonth`, `toMonth` (all optional, A2). One snapshot (`REPEATABLE READ`), so the opening, the lines and the closing agree.
 
-**Counts:** stored balances (C-001) for the opening and the closing; the classification reads the cash accounts' lines through `journal_entry_line_account_book_idx` and their entries' other lines through `journal_entry_line_entry_uq`, measured on the 720 000-line volume (`ReportPlanTest`).
+**Counts:** stored balances (C-001) for the opening and the closing; the classification reads the cash accounts' lines through `journal_entry_line_account_book_idx` and their entries' other lines through `journal_entry_line_entry_uq`, measured on the 720 000-line volume (`ReportPlanTest`, `build/cash-flow-plans.txt`, 2026-12-09, warm, median of five). With a tenth of the entries on the cash, a year (UC-FIN-011, January to December) takes 57-63 ms (at the 60 ms budget), a month 7 ms and a page of movements (UC-FIN-012, its entries and its totals) 8-13 ms, the plan the same with sequential scans off. With every entry on the cash (the worst case, 120 000 cash entries a year) the year takes about 410-425 ms, a month 35-43 ms, a page of movements of an activity or of "Sin clasificar" 70-78 ms and one of "Saldos de apertura" 35 ms: the year and those two pages are over the budget, recorded and not fixed with a stored sum (the slice brief); the cost is the 120 000 entries' counterpart lines read once each (`journal_entry_line_entry_uq`, one lookup an entry), and, for a page, the entries and the figure's totals each reading them. The entries are bounded to the range (`journal_entry_book_uq`), so the cost follows the range's cash entries, not the company's total. The stored opening and closing (`account_period_balance`) take 0.1 ms.
 
 **Sample Response** `200` (one month)
 
@@ -909,7 +909,7 @@ Amounts are cents; an inflow and an outflow are never negative (`net` is inflow 
 | TC-FIN-011-05 | Unclassified | A company with no map; a map that leaves one account out | The range | The cash of the unmapped accounts in `unclassified`; the rest by rubro | The net change includes it | api |
 | TC-FIN-011-06 | Gross by line | A payment of 1,000 with 100 withheld: debit to the supplier, credit 900 to the bank, credit 100 to the tax withheld | The range | An outflow of 1,000 under the supplier's rubro and an inflow of 100 under the tax's, the activity net 900 out | Nothing prorated | api |
 | TC-FIN-011-07 | A change of the map restates | A month classified; the map then changed | The same range | The new rubros and activity, the same net change | | api |
-| TC-FIN-011-08 | The posting date, not the document's | A document dated in a closed month, posted today | The range | The cash in the month of the entry's date | The closing agrees | api |
+| TC-FIN-011-08 | The month of the entry's own date | An entry on the last day of a month and one on the first of the next | The range | Each in the month of its date (a document posted late keeps the entry's date the ledger gave it, BR-JRN-018) | The opening of the second month is the closing of the first; the closing agrees | api |
 | TC-FIN-011-09 | Invalid parameters, permission, tenant | Tenant B has cash | A month 13; `fromMonth` after `toMonth`; no `report.read`; B's session | `400`; `403`; B's figures only | | api |
 | TC-FIN-011-10 | CSV | Entries this year | `Accept: text/csv` | The rows of A1 | `report.export` written | api |
 
@@ -971,7 +971,7 @@ Amounts are cents; an inflow and an outflow are never negative (`net` is inflow 
                           "name": "Clientes locales (provisional)", "rubro": { "id": "0193a5c2-7d10-7001-8a00-0000000c0011",
                           "code": "COBROS", "name": "Cobros previstos" }, "inflow": 100000, "outflow": 0, "inBucket": true } ] }
   ],
-  "page": { "size": 50, "hasNext": false, "next": null }
+  "page": { "size": 50, "hasNext": false, "nextCursor": null }
 }
 ```
 
@@ -1002,8 +1002,8 @@ Amounts are cents; an inflow and an outflow are never negative (`net` is inflow 
 | UC-FIN-005 | Implemented (backend and web) |
 | UC-FIN-006 | Implemented (backend and web) |
 | UC-FIN-010 | Implemented (backend and web) |
-| UC-FIN-011 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
-| UC-FIN-012 | Designed 2026-12-08 (slice 18e stage 1); backend and web not built |
+| UC-FIN-011 | Backend implemented 2026-12-09 (slice 18e stage 3, package `reporting.fin`, `CashFlowService`); web pending (stage 4) |
+| UC-FIN-012 | Backend implemented 2026-12-09 (slice 18e stage 3, package `reporting.fin`, `CashFlowService`); web pending (stage 4) |
 
 Slice 18a (designed and built 2026-12-07): UC-FIN-001 revised for any dates of one fiscal year, and UC-FIN-004 and UC-FIN-005 revised with their comparative, have their backend since stage 2 (the trial balance takes dates; the ledger's chart, the bank accounts' balances and the demo script ask for dates too). UC-FIN-010 has its backend since stage 3 (`GeneralLedgerBookService`). The screens came with stage 4: the trial balance's quick choices ("Este mes", "Del año a la fecha", a month) and its dates, a link in the old month form read as the days of its months; "Comparar con" on the income statement and the balance sheet (`?comparar=`, absent for the default, `no` to remove it) with the columns Comparativo, Variación and Var. %; and the general ledger's scope "Una cuenta", "Todas las cuentas" or "Rango de cuentas" (`?alcance=todas|rango&codigoDesde=&codigoHasta=`). Their e2e specs (TC-FIN-001-01, TC-FIN-004-01, TC-FIN-005-01 revised, TC-FIN-010-01 new) are written and were not run in the slice's build.
 

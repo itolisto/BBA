@@ -124,7 +124,8 @@ object LedgerSeed {
      * A busy tenant for the plan tests: the chart, [years] opened, [perYear] two-line entries a year spread over its days, every
      * 100th voided by the next one (its reversal, type RV). Line 1 debits one of [common] accounts (every 1 000th entry the rare
      * one), line 2 credits the frequent one. Loaded in bulk with the user triggers off, then the stored balances are filled from the
-     * lines and the tables analysed.
+     * lines and the tables analysed. [frequentCode] names the account line 2 credits instead of the first posting account by id (the
+     * cash-flow statement's plan test credits a till on every entry).
      */
     fun volume(
         tenant: UUID,
@@ -132,13 +133,24 @@ object LedgerSeed {
         perYear: Int,
         common: Int,
         dimensions: VolumeDimensions? = null,
+        frequentCode: String? = null,
     ): VolumeAccounts {
         val entries = perYear * years.size
         val firstYear = years.first()
         val chart = chart(tenant)
         years.forEach { openYear(tenant, it) }
         val posting = chart.filterKeys { it.length == 9 }.values.sorted()
-        val accounts = VolumeAccounts(frequent = posting[0], sometimes = posting[1], rare = posting[common + 1], posting = posting)
+        val accounts =
+            VolumeAccounts(
+                frequent = frequentCode?.let { chart.getValue(it) } ?: posting[0],
+                sometimes = posting[1],
+                rare =
+                    posting[
+                        common +
+                            1,
+                    ],
+                posting = posting,
+            )
         val commonIds = posting.take(common).joinToString(",") { "'$it'" }
         TestTenants.asOwner(tenant) { connection ->
             connection.autoCommit = false

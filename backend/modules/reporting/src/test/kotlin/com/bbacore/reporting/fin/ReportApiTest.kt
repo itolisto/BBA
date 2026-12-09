@@ -62,9 +62,13 @@ abstract class ReportApiTest : AbstractApiTest() {
             return UUID.fromString(JsonPath.read<String>(answer, "$.id"))
         }
 
-        fun void(entry: UUID) {
+        fun void(
+            entry: UUID,
+            reversalDate: String? = null,
+        ) {
+            val date = reversalDate?.let { ""","reversalDate":"$it"""" } ?: ""
             voider
-                .post("/api/v1/journal-entries/$entry/void", """{"reason":"prueba"}""", mapOf("If-Match" to "\"1\""))
+                .post("/api/v1/journal-entries/$entry/void", """{"reason":"prueba"$date}""", mapOf("If-Match" to "\"1\""))
                 .andExpect(status().isOk)
         }
 
