@@ -353,9 +353,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <div>
                 <dt>
                   {{
-                    s.discountKind === 'ASSOCIATE'
-                      ? ('sales.totals.discountAssociate' | translate: { rate: rateBp(s.associateRate) })
-                      : ('sales.totals.discount' | translate)
+                    s.discountKind === 'SEGMENT' && s.discountSegment
+                      ? ('sales.totals.discountSegment.' + s.discountSegment | translate: { rate: rateBp(s.segmentRate) })
+                      : s.discountKind === 'ASSOCIATE'
+                        ? ('sales.totals.discountAssociate' | translate: { rate: rateBp(s.associateRate) })
+                        : ('sales.totals.discount' | translate)
                   }}
                 </dt>
                 <dd data-testid="total-discount">Q {{ money(s.discount) }}</dd>

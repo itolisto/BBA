@@ -2,7 +2,8 @@ import {
   counterCreditAllowed,
   counterCustomers,
   PROOF_REUSE_MS,
-  associateDiscount,
+  segmentDiscount,
+  segmentDiscountOf,
   availableCredit,
   dimensionField,
   discountProofKey,
@@ -356,11 +357,31 @@ describe('listPriceOf (BR-INV-024, slice 12d)', () => {
   });
 });
 
-describe('associateDiscount (BR-SAL-024, TC-SAL-003-38)', () => {
+describe('segmentDiscount (BR-SAL-024, TC-SAL-003-38)', () => {
   it('is the subtotal at the rate, rounded half up', () => {
-    expect(associateDiscount(10_010, 500)).toBe(501); // 500.5 → 501
-    expect(associateDiscount(10_010, 1_000)).toBe(1_001);
-    expect(associateDiscount(0, 500)).toBe(0);
+    expect(segmentDiscount(10_010, 500)).toBe(501); // 500.5 → 501
+    expect(segmentDiscount(10_010, 1_000)).toBe(1_001);
+    expect(segmentDiscount(0, 500)).toBe(0);
+  });
+});
+
+describe('segmentDiscountOf (BR-SAL-024, TC-SAL-003-58, TC-SAL-003-60)', () => {
+  const rates = { socioBp: 500, empleadoBp: 1_500, institucionalBp: 2_000 };
+  it('gives a SOCIO and an EMPLEADO their rate only on a sale counted in the session', () => {
+    expect(segmentDiscountOf('SOCIO', true, rates)).toEqual({ segment: 'SOCIO', rateBp: 500 });
+    expect(segmentDiscountOf('EMPLEADO', true, rates)).toEqual({ segment: 'EMPLEADO', rateBp: 1_500 });
+    expect(segmentDiscountOf('SOCIO', false, rates)).toBeNull();
+    expect(segmentDiscountOf('EMPLEADO', false, rates)).toBeNull();
+  });
+  it('gives an INSTITUCIONAL its rate on any sale', () => {
+    expect(segmentDiscountOf('INSTITUCIONAL', false, rates)).toEqual({ segment: 'INSTITUCIONAL', rateBp: 2_000 });
+    expect(segmentDiscountOf('INSTITUCIONAL', true, rates)).toEqual({ segment: 'INSTITUCIONAL', rateBp: 2_000 });
+  });
+  it('gives PUBLICO and ANTERIOR none, nor a segment with a rate of 0, nor unknown rates', () => {
+    expect(segmentDiscountOf('PUBLICO', true, rates)).toBeNull();
+    expect(segmentDiscountOf('ANTERIOR', true, rates)).toBeNull();
+    expect(segmentDiscountOf('SOCIO', true, { ...rates, socioBp: 0 })).toBeNull();
+    expect(segmentDiscountOf('SOCIO', true, null)).toBeNull();
   });
 });
 

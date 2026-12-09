@@ -219,10 +219,11 @@
 
       <div class="closing">
         <div class="closing-fields">
-          @if (associateAtTill()) {
-            <p class="associate" data-testid="associate-discount">
+          @if (segmentSaving(); as saving) {
+            <p class="associate" data-testid="segment-discount">
               {{
-                'sales.form.associateDiscount' | translate: { rate: associateRateText(), amount: formatMoney(summary().totals.discount) }
+                'sales.form.segmentDiscount.' + saving.segment
+                  | translate: { rate: savingRateText(), amount: formatMoney(summary().totals.discount) }
               }}
             </p>
           } @else {

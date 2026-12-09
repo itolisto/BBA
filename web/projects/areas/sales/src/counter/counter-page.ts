@@ -54,7 +54,9 @@ import {
   type DimensionField,
   MAX_SALE_LINES,
   type PreviewAccount,
-  associateDiscount,
+  segmentDiscount,
+  segmentDiscountOf,
+  type SegmentRates,
   counterCreditAllowed,
   counterCustomers,
   idFilterOf,
@@ -104,7 +106,7 @@ interface TicketProof {
  * endpoint of its own (A11). The header shows the cashier's open session at the branch (its number, the branch, "Efectivo esperado")
  * with a link to it; with none, "Abrir caja" and nothing else; with sessions at several branches, "Sucursal" chooses (`?sucursal=`).
  * The customer is the consumer final by default, or one of the active customers but an INSTITUCIONAL (T-AR, BR-CLI-013); the condition
- * is Contado, or Crédito for an associate with credit (T-AR, UC-SAL-003 A4: not counted in the session). "Buscar producto"
+ * is Contado, or Crédito for an associate with credit (T-AR, UC-SAL-003 A4; counted in the cashier's session since T-PRICE stage 5). "Buscar producto"
  * by code or name adds the product as it is chosen (a barcode reader types the code and Enter); a product added again adds to its
  * line, re-priced at the summed quantity's tier (BR-INV-006). "Cobrar" opens the payment: Efectivo (default) with "Efectivo recibido"
  * and "Vuelto", Tarjeta, or Transferencia for `bank.read`; "Emitir factura" is disabled while the cash received is below the total.
@@ -176,8 +178,8 @@ export class CounterPage implements OnInit {
    * read again; the next "Emitir factura" asks the cashier to charge the new total first (UC-SAL-003 A11, step 4).
    */
   private readonly repriced = signal<{ before: number; after: number } | null>(null);
-  /** BR-SAL-024: the company's associate rate (UC-INV-027), basis points; null until read. */
-  protected readonly associateRate = signal<number | null>(null);
+  /** BR-SAL-024: the company's discount rate of each segment (UC-INV-027); null until read (or without `product.read`). */
+  private readonly rates = signal<SegmentRates | null>(null);
   /**
    * BR-SAL-023: the supervisor's proof of a ticket line priced off its list price, by product; good only while the line keeps the
    * quantity and the price it was given for (adding more of the product puts the list price back).
@@ -243,12 +245,9 @@ export class CounterPage implements OnInit {
     }));
     const exempt = this.customer()?.vatExempt ?? false;
     const plain = saleTotals(draft, 0, exempt, rate);
-    // BR-SAL-024: "Ahorro asociado" for an associate paying in Caja or by card (a sale counted in the session); the server computes it.
-    const associateRate = this.associateRate();
-    const totals =
-      this.associateSale() && associateRate !== null
-        ? saleTotals(draft, associateDiscount(plain.subtotal, associateRate), exempt, rate)
-        : plain;
+    // BR-SAL-024: "Ahorro socio" or "Ahorro empleado" on a sale counted in the session; the server computes it.
+    const saving = this.segmentSaving();
+    const totals = saving ? saleTotals(draft, segmentDiscount(plain.subtotal, saving.rateBp), exempt, rate) : plain;
     return {
       totals,
       rate,
@@ -265,16 +264,22 @@ export class CounterPage implements OnInit {
   protected readonly total = computed(() => this.summary().totals.total);
   /**
    * T-AR (BR-SAL-004 as revised, BR-CLI-013): "Crédito" at the counter only for an associate (`SOCIO`) with credit enabled, as V231's
-   * till; an ordinary credit sale, not counted in the session (as "Transferencia"), collected by receipt.
+   * till; a credit sale counted in the cashier's session (T-PRICE stage 5, BR-POS-004), collected by receipt.
    */
   protected readonly creditOffered = computed(() => counterCreditAllowed(this.customer()));
-  /** BR-SAL-024: the associate discount applies to a sale counted in the session (Caja or card) whose customer is an associate. */
-  protected readonly associateSale = computed(
-    () => (this.customer()?.associate ?? false) && this.methodValue() !== 'BANK_ACCOUNT' && this.methodValue() !== 'CREDIT'
-  );
-  protected associateRateText(): string {
-    const rate = this.associateRate();
-    return rate === null ? '—' : formatQuantity(rate * 10);
+  /**
+   * BR-SAL-024, BR-POS-004 (T-PRICE stage 5): the segment discount of this sale, from its customer's segment and how it is paid: a
+   * SOCIO's or an EMPLEADO's in Caja or by card, and a SOCIO's credit sale (counted in the session too). The counter offers no
+   * INSTITUCIONAL customer, whose discount is on any sale (the Ventas invoice, `sale-form-page`).
+   */
+  protected readonly segmentSaving = computed(() => {
+    const method = this.methodValue();
+    const counted = method === 'CASH' || method === 'CARD' || method === 'CREDIT';
+    return segmentDiscountOf(this.customer()?.segment, counted, this.rates());
+  });
+  protected savingRateText(): string {
+    const saving = this.segmentSaving();
+    return saving === null ? '—' : formatQuantity(saving.rateBp * 10);
   }
   protected readonly cashMethod = computed(() => this.methodValue() === 'CASH');
   protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
@@ -320,7 +325,7 @@ export class CounterPage implements OnInit {
         this.canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
       ]);
       if (this.store.can('product.read')) {
-        this.associateRate.set((await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null))?.socioBp ?? null);
+        this.rates.set(await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null));
       }
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
@@ -436,7 +441,6 @@ export class CounterPage implements OnInit {
       try {
         const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
         const item = list.items.find((entry) => entry.product.id === id);
-        this.associateRate.set(list.storeDiscountBp);
         this.branchPrices.set(key, item?.source === 'BRANCH' ? item.listPrice : null);
       } catch {
         return null;

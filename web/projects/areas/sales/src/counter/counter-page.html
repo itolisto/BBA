@@ -166,9 +166,11 @@
                 <dt>{{ 'sales.counter.total' | translate }}</dt>
                 <dd data-testid="counter-total">Q {{ money(total()) }}</dd>
               </div>
-              @if (associateSale()) {
+              @if (segmentSaving(); as saving) {
                 <div>
-                  <dt class="associate">{{ 'sales.counter.associateSaving' | translate: { rate: associateRateText() } }}</dt>
+                  <dt class="associate">
+                    {{ 'sales.counter.saving.' + saving.segment | translate: { rate: savingRateText() } }}
+                  </dt>
                   <dd class="associate" data-testid="counter-associate">− Q {{ money(summary().totals.discount) }}</dd>
                 </div>
               }

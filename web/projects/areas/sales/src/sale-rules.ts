@@ -182,9 +182,34 @@ export function listPriceOf(
   return tierPrice(tiers, quantity) ?? basePrice ?? null;
 }
 
-/** BR-SAL-024: the associate discount of a subtotal at a rate in basis points, round half up, as the server computes it. */
-export function associateDiscount(subtotal: number, rateBp: number): number {
+/** BR-SAL-024: the segment discount of a subtotal at a rate in basis points, round half up, as the server computes it. */
+export function segmentDiscount(subtotal: number, rateBp: number): number {
   return mulDivHalfUp(subtotal, rateBp, 10_000);
+}
+
+/** The company's discount rate of each segment, in basis points (UC-INV-027). */
+export interface SegmentRates {
+  readonly socioBp: number;
+  readonly empleadoBp: number;
+  readonly institucionalBp: number;
+}
+
+/**
+ * BR-SAL-024 (T-PRICE stage 5): the discount a customer's segment takes on a sale, as the server decides it (`segmentDiscountOf`):
+ * a SOCIO and an EMPLEADO only on a sale `counted` in the cash session, an INSTITUCIONAL on any sale, and only with a rate above 0.
+ * Null when the segment takes none or the rates are not known; the server's figure is the one that counts.
+ */
+export function segmentDiscountOf(
+  segment: string | null | undefined,
+  counted: boolean,
+  rates: SegmentRates | null
+): { readonly segment: 'SOCIO' | 'EMPLEADO' | 'INSTITUCIONAL'; readonly rateBp: number } | null {
+  if (!rates) return null;
+  if (segment === 'INSTITUCIONAL') return rates.institucionalBp > 0 ? { segment, rateBp: rates.institucionalBp } : null;
+  if (!counted) return null;
+  if (segment === 'SOCIO') return rates.socioBp > 0 ? { segment, rateBp: rates.socioBp } : null;
+  if (segment === 'EMPLEADO') return rates.empleadoBp > 0 ? { segment, rateBp: rates.empleadoBp } : null;
+  return null;
 }
 
 /** A co-signature the page holds (BR-AUTH-011): the proof, the values it was given, when it was given and who gave it. */

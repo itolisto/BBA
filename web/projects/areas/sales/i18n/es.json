@@ -121,7 +121,12 @@
       "vat": "IVA {{rate}} %",
       "vatExempt": "IVA · Cliente exento",
       "total": "Total",
-      "discountAssociate": "Descuento de asociado ({{rate}} %)"
+      "discountAssociate": "Descuento de asociado ({{rate}} %)",
+      "discountSegment": {
+        "SOCIO": "Descuento de socio ({{rate}} %)",
+        "EMPLEADO": "Descuento de empleado ({{rate}} %)",
+        "INSTITUCIONAL": "Descuento institucional ({{rate}} %)"
+      }
     },
     "dte": {
       "type": "Tipo de DTE",
@@ -241,7 +246,11 @@
       "change": "Vuelto: Q {{change}}",
       "tenderedBelow": "El efectivo recibido no puede ser menor que el total (Q {{total}}).",
       "offList": "Precio de lista Q {{price}}: requiere autorización del supervisor",
-      "associateDiscount": "Descuento de asociado ({{rate}} %): Q {{amount}}. No admite otro descuento.",
+      "segmentDiscount": {
+        "SOCIO": "Descuento de socio ({{rate}} %): Q {{amount}}. No admite otro descuento.",
+        "EMPLEADO": "Descuento de empleado ({{rate}} %): Q {{amount}}. No admite otro descuento.",
+        "INSTITUCIONAL": "Descuento institucional ({{rate}} %): Q {{amount}}. No admite otro descuento."
+      },
       "quoteNotOpen": "La cotización {{number}} ya no puede convertirse en venta.",
       "fromQuote": "Desde la cotización {{number}}: sus precios valen hasta el {{until}}; después se usa el precio del día.",
       "fromProspect": "Es de un prospecto ({{name}}, NIT {{nit}}): elija un cliente activo o el consumidor final.",
@@ -660,7 +669,8 @@
       },
       "saleForm": {
         "CASH": "Efectivo",
-        "CARD": "Tarjeta"
+        "CARD": "Tarjeta",
+        "CREDIT": "Crédito (socio)"
       },
       "receiptVoidedOn": "Anulado el {{when}}: su dinero se devolvió de la caja.",
       "receiptVoidedAfter": "Anulado después del cierre ({{when}}): su devolución se pagó fuera de la caja.",
@@ -840,7 +850,11 @@
         "branchId": "Sucursal",
         "bankAccountId": "Cuenta bancaria"
       },
-      "associateSaving": "Ahorro asociado ({{rate}} %)",
+      "saving": {
+        "SOCIO": "Ahorro socio ({{rate}} %)",
+        "EMPLEADO": "Ahorro empleado ({{rate}} %)",
+        "INSTITUCIONAL": "Descuento institucional ({{rate}} %)"
+      },
       "authorizedBy": "Autorizado por {{name}}",
       "changePrice": "Cambiar precio de {{product}}",
       "changePriceSummary": "{{product}} · cantidad {{quantity}} · precio de lista Q {{list}}",
@@ -848,7 +862,7 @@
       "repricedTitle": "¿Cobrar el nuevo total?",
       "repricedMessage": "Con los precios de lista de hoy, el total pasó de Q {{before}} a Q {{after}}. Confirme el nuevo total con el cliente.",
       "repricedConfirm": "Cobrar nuevo total",
-      "creditNote": "Venta al crédito del asociado: queda como cuenta por cobrar, con su vencimiento, y no forma parte del efectivo de la caja."
+      "creditNote": "Venta al crédito del asociado: queda como cuenta por cobrar, con su vencimiento; se anota en su caja abierta, pero no suma al efectivo ni a las tarjetas."
     },
     "returnStatus": {
       "REGISTRADA": "Registrada",

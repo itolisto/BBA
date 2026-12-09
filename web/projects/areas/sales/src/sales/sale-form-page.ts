@@ -71,7 +71,9 @@ import {
   SALE_DESCRIPTION_LENGTH,
   SALE_NOTES_LENGTH,
   type SaleCondition,
-  associateDiscount,
+  segmentDiscount,
+  segmentDiscountOf,
+  type SegmentRates,
   availableCredit,
   dimensionField,
   discountProofKey,
@@ -216,8 +218,8 @@ export class SaleFormPage implements OnInit {
   private readonly details = signal<ReadonlyMap<string, ProductResponse>>(new Map());
   /** Slice 12d (UC-INV-023): each product's list price at a branch, by `branch|product`; null when the branch list has none. */
   private readonly branchPrices = signal<ReadonlyMap<string, BranchListPrice | null>>(new Map());
-  /** BR-SAL-024: the company's associate rate (UC-INV-027), basis points; null until read. */
-  private readonly associateRate = signal<number | null>(null);
+  /** BR-SAL-024: the company's discount rate of each segment (UC-INV-027); null until read (or without `product.read`). */
+  private readonly rates = signal<SegmentRates | null>(null);
   /** BR-AUTH-011: the supervisor's proofs the page holds, per line and for the discount, reused while their values hold. */
   private readonly lineProofs = new Map<Line, HeldProof>();
   private discountProof: HeldProof | null = null;
@@ -332,10 +334,14 @@ export class SaleFormPage implements OnInit {
     return banks ? this.t('form.bankOnly') : this.t('form.noCashForm');
   });
 
-  /** "Caja" or "Tarjeta" chosen on a cash sale: the sale is counted in a cash session (BR-POS-004). */
+  /**
+   * "Caja" or "Tarjeta" chosen on a cash sale, or a credit sale to an associate (SOCIO, T-PRICE stage 5): the sale is counted in a
+   * cash session (BR-POS-004).
+   */
   protected readonly counted = computed(() => {
     this.formChanges();
-    return this.condition.value !== 'CREDITO' && (this.receivedIn.value === CASH || this.receivedIn.value === CARD);
+    if (this.condition.value === 'CREDITO') return this.customer()?.segment === 'SOCIO';
+    return this.receivedIn.value === CASH || this.receivedIn.value === CARD;
   });
 
   /** 7d (E18): the user's open session at the chosen branch, or null; "Caja" and "Tarjeta" need it. */
@@ -360,11 +366,12 @@ export class SaleFormPage implements OnInit {
     return this.receivedIn.value === CASH ? changeOf(this.cashTendered.value, this.summary().totals.total) : null;
   });
 
-  /** BR-SAL-024: a sale counted in a cash session whose customer is an associate (the server's own test, A12). */
-  protected readonly associateAtTill = computed(() => this.counted() && (this.customer()?.associate ?? false));
-  protected associateRateText(): string {
-    const rate = this.associateRate();
-    return rate === null ? '—' : formatQuantity(rate * 10);
+  /** BR-SAL-024: the discount of the customer's segment on this sale (the server's own test, `segmentDiscountOf`, A12). */
+  protected readonly segmentSaving = computed(() => segmentDiscountOf(this.customer()?.segment, this.counted(), this.rates()));
+  protected readonly segmentAtTill = computed(() => this.segmentSaving() !== null);
+  protected savingRateText(): string {
+    const saving = this.segmentSaving();
+    return saving === null ? '—' : formatQuantity(saving.rateBp * 10);
   }
 
   protected readonly cash = computed(() => {
@@ -384,14 +391,10 @@ export class SaleFormPage implements OnInit {
       quantity: row.controls.quantity.value,
       unitPrice: row.controls.unitPrice.value
     }));
-    // BR-SAL-024: an associate's sale at the till takes the associate discount the server computes, never a typed one.
-    const associate = this.associateAtTill();
-    const firstTotals = saleTotals(draft, associate ? 0 : (this.discount.value ?? 0), exempt, rate);
-    const associateRate = this.associateRate();
-    const totals =
-      associate && associateRate !== null
-        ? saleTotals(draft, associateDiscount(firstTotals.subtotal, associateRate), exempt, rate)
-        : firstTotals;
+    // BR-SAL-024: a sale that takes its segment's discount takes the one the server computes, never a typed one.
+    const saving = this.segmentSaving();
+    const firstTotals = saleTotals(draft, saving ? 0 : (this.discount.value ?? 0), exempt, rate);
+    const totals = saving ? saleTotals(draft, segmentDiscount(firstTotals.subtotal, saving.rateBp), exempt, rate) : firstTotals;
     const credit = this.condition.value === 'CREDITO';
     const role = (name: string) => choices?.roles.get(name) ?? null;
     const named = (ref: { id: string; code: string; name: string } | null | undefined): PreviewAccount | null =>
@@ -449,7 +452,7 @@ export class SaleFormPage implements OnInit {
   protected readonly overLimit = computed(() => this.finalConsumer() && this.summary().totals.total >= FINAL_CONSUMER_LIMIT);
   protected readonly discountTooHigh = computed(() => {
     this.formChanges();
-    return !this.associateAtTill() && (this.discount.value ?? 0) > this.summary().totals.subtotal;
+    return !this.segmentAtTill() && (this.discount.value ?? 0) > this.summary().totals.subtotal;
   });
 
   ngOnInit(): void {
@@ -486,7 +489,7 @@ export class SaleFormPage implements OnInit {
         this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([]),
         canProducts ? firstValueFrom(this.inventory.getPriceSettings()).catch(() => null) : Promise.resolve(null)
       ]);
-      this.associateRate.set(settings?.socioBp ?? null);
+      this.rates.set(settings);
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
         if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
@@ -661,7 +664,6 @@ export class SaleFormPage implements OnInit {
     try {
       const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
       const item = list.items.find((entry) => entry.product.id === productId);
-      this.associateRate.set(list.storeDiscountBp);
       this.branchPrices.update((map) => new Map(map).set(key, item ? { source: item.source, listPrice: item.listPrice } : null));
     } catch {
       // The tiers stand in; the server answers with the list price if it differs (E21).
@@ -819,8 +821,8 @@ export class SaleFormPage implements OnInit {
         bankAccountId: value.receivedIn && value.receivedIn !== CASH && value.receivedIn !== CARD ? value.receivedIn : null,
         card: value.receivedIn === CARD,
         cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
-        discount: this.associateAtTill() ? 0 : (value.discount ?? 0),
-        discountCosignatureId: this.associateAtTill() ? null : (this.discountProof?.id ?? null),
+        discount: this.segmentAtTill() ? 0 : (value.discount ?? 0),
+        discountCosignatureId: this.segmentAtTill() ? null : (this.discountProof?.id ?? null),
         notes: value.notes,
         quoteId: this.quote()?.id ?? null
       },
@@ -884,7 +886,7 @@ export class SaleFormPage implements OnInit {
       this.lineProofs.set(row, { id: answer.id, key, at: now, cosigner: answer.cosigner.name });
     }
     const discount = this.discount.value ?? 0;
-    if (this.associateAtTill() || discount <= 0) {
+    if (this.segmentAtTill() || discount <= 0) {
       this.discountProof = null;
       return true;
     }

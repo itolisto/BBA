@@ -102,7 +102,7 @@ test.describe('UC-SAL-003 Issue a sale invoice (slice 12d)', () => {
     }
   });
 
-  test('TC-SAL-003-41 the counter: the associate discount and a price with the supervisor', async ({ page, browser }) => {
+  test('TC-SAL-003-41 the counter: the segment discount and a price with the supervisor', async ({ page, browser }) => {
     await signIn(page, USERS.cashier);
     const finance = await personPage(browser, USERS.finance);
     const ids: string[] = [];
@@ -133,7 +133,7 @@ test.describe('UC-SAL-003 Issue a sale invoice (slice 12d)', () => {
       expect(created.status()).toBe(201);
       const sale = (await created.json()) as Awaited<ReturnType<typeof saleOf>> & { discountKind: string };
       ids.push(sale.id);
-      expect(sale.discountKind).toBe('ASSOCIATE');
+      expect(sale.discountKind).toBe('SEGMENT');
       // 5 % of Q35.00.
       expect(sale.discount).toBe(175);
     } finally {
@@ -161,13 +161,14 @@ test.describe('UC-SAL-003 Issue a sale invoice (T-AR)', () => {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('listbox')).toHaveCount(0);
 
-      // An associate with credit (seed 110): "Crédito", a credit sale outside the session, with no associate discount.
+      // An associate with credit (seed 110): "Crédito", a credit sale counted in the cashier's session (T-PRICE stage 5), with the
+      // SOCIO's discount: 5 % of Q38.00, Q1.90.
       await pick(page, page.getByTestId('counter-customer'), 'Cliente', ASSOCIATE);
       await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
       await page.getByRole('option', { name: 'Crédito' }).click();
       await expect(page.getByTestId('counter-credit-note')).toBeVisible();
-      await expect(page.getByTestId('counter-associate')).toHaveCount(0);
-      await expect(page.getByTestId('counter-total')).toHaveText('Q 38.00');
+      await expect(page.getByTestId('counter-associate')).toHaveText('− Q 1.90');
+      await expect(page.getByTestId('counter-total')).toHaveText('Q 36.10');
       const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
       await page.getByTestId('counter-issue').getByRole('button').click();
       const created = await issued;
@@ -175,9 +176,9 @@ test.describe('UC-SAL-003 Issue a sale invoice (T-AR)', () => {
       const sale = (await created.json()) as { id: string; condition: string; cashSession: unknown; discount: number; balance: number };
       ids.push(sale.id);
       expect(sale.condition).toBe('CREDITO');
-      expect(sale.cashSession ?? null).toBeNull();
-      expect(sale.discount).toBe(0);
-      expect(sale.balance).toBe(3_800);
+      expect(sale.cashSession ?? null).not.toBeNull();
+      expect(sale.discount).toBe(190);
+      expect(sale.balance).toBe(3_610);
     } finally {
       await voidSales(finance, ids);
       await closeOpenSessions(page);
