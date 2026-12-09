@@ -39,6 +39,7 @@ To narrow who may reach the web: `-var 'allowed_cidrs=["203.0.113.0/24"]'`.
 ```sh
 infra/aws-demo/scripts/deploy.sh --seed        # first time: build, bootstrap the database, migrate, seed, start (periods' jobs held)
 infra/aws-demo/scripts/deploy.sh               # later: a new build, migrations only, restart (periods' jobs on)
+infra/aws-demo/scripts/deploy.sh --hold-jobs    # a corrected release before the story is loaded: jobs held as with --seed, no seeds
 ```
 
 The deploy builds the jar and the web on your machine, uploads a bundle to the artifacts bucket and runs
@@ -61,6 +62,9 @@ BBA_API=http://<elastic-ip>/api/v1 BBA_WEB_ORIGIN=http://<elastic-ip> python3 -I
 ```
 
 It runs once on a fresh database (a second run adds a second story) and only in July to December 2026.
+
+If the release has to be replaced after the seeds and before the story (a wrong jar, a fix), deploy it with `--hold-jobs`: a plain
+deploy turns the jobs on, and the start-up pass would close months by force on the bare seeds.
 
 Then deploy once more without `--seed`: it turns the periods' jobs on (the nightly forced close and the warning emails,
 UC-PER-003 A3 and A4). The seeding deploy holds them, so its start does not close the bare seeds' months by force before the
