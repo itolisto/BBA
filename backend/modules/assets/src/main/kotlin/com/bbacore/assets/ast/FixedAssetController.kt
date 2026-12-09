@@ -65,7 +65,7 @@ internal class FixedAssetController(
         name = STATUS,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA"])),
+        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA", "VENDIDO"])),
     )
     @Parameter(name = CLASS_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = BRANCH_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
@@ -319,7 +319,7 @@ internal class FixedAssetController(
 
         /** Q 1 000 000 000 000.00: the database's bound on an asset's cost (`fixed_asset_cost_ck`). */
         const val MAX_AMOUNT = 100_000_000_000_000L
-        val STATUSES = setOf("PENDIENTE", "ACTIVO", ANULADO, "BAJA")
+        val STATUSES = setOf("PENDIENTE", "ACTIVO", ANULADO, "BAJA", "VENDIDO")
         val ACCEPTED =
             arrayOf(
                 DESCRIPTION,

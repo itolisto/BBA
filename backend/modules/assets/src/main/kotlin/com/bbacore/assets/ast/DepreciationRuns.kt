@@ -269,11 +269,12 @@ internal class DepreciationRunService(
             .param("run", id)
             .query(UUID::class.java)
             .list()
-        // E8 (slice 19b, BR-AST-011 as revised): none of its assets is written off; the write-off is voided first (UC-AST-015).
+        // E8 (slice 19b, BR-AST-011 as revised): none of its assets is written off, nor (slice 19c) sold; the write-off or the sale is
+        // voided first (UC-AST-015, UC-SAL-004).
         jdbc
             .sql(
-                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.status = 'BAJA' AND a.id IN (SELECT l.asset_id " +
-                    "FROM depreciation_line l WHERE l.tenant_id = :tenant AND l.run_id = :run) ORDER BY a.code LIMIT 1",
+                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.status IN ('BAJA', 'VENDIDO') " +
+                    "AND a.id IN (SELECT l.asset_id FROM depreciation_line l WHERE l.tenant_id = :tenant AND l.run_id = :run) ORDER BY a.code LIMIT 1",
             ).param("tenant", tenant)
             .param("run", id)
             .query(String::class.java)

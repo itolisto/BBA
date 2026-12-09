@@ -26,8 +26,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // 7d (UC-COA-006): CASH_DIFFERENCE (since the 7d fix round on the seeded provisional 613010108, pending a-32) and
     // CARD_RECEIVABLES (112010103); 10a stage 2: fourteen roles; since the fix round of 10a CARD_FEES on V41's 613010104 (a-33);
     // slice T-SUP: fifteen, SUPPLIERS_FOREIGN; slice 19b stage 2: sixteen, ASSET_WRITE_OFF on V41's 613010106 (a-70 a);
-    // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a).
-    await expect(table.locator('tbody tr')).toHaveCount(17);
+    // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a); slice 19c: nineteen, ASSET_SALE_REVENUE and ASSET_SALE_COST (a-70 a).
+    await expect(table.locator('tbody tr')).toHaveCount(19);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
@@ -38,6 +38,9 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tr[data-role="SUPPLIERS_FOREIGN"]').getByTestId('role-account')).toContainText('211010105');
     // Slice 17-adj: an approved adjustment's counterpart on the provisional 612010160 (seed 070, R-11 a, c-53 a).
     await expect(table.locator('tr[data-role="INVENTORY_ADJUSTMENT"]').getByTestId('role-account')).toContainText('612010160');
+    // Slice 19c: a sold asset's price and its book value, on V41's 421010101 and 511020801 (seed 070, provisional on a-70 a).
+    await expect(table.locator('tr[data-role="ASSET_SALE_REVENUE"]').getByTestId('role-account')).toContainText('421010101');
+    await expect(table.locator('tr[data-role="ASSET_SALE_COST"]').getByTestId('role-account')).toContainText('511020801');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {

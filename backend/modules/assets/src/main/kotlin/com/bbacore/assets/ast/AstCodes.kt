@@ -58,13 +58,23 @@ internal enum class AstErrorCode(
     AST_DEPRECIATION_INCOMPLETE(409),
 
     /**
-     * BR-AST-011, BR-AST-013 (slice 19b): the asset is written off (`BAJA`), so its run and its invoice are not voided until its
-     * write-off is (UC-AST-009, UC-PAY-004, UC-AST-015); `params.code`.
+     * BR-AST-011, BR-AST-013 (slice 19b, slice 19c): the asset is written off (`BAJA`) or sold (`VENDIDO`), so its run and its invoice
+     * are not voided until its write-off or its sale is (UC-AST-009, UC-PAY-004, UC-AST-015, UC-SAL-004); `params.code`.
      */
     AST_ASSET_DISPOSED(409),
 
-    /** BR-AST-015 (slice 19b): the system role a write-off posts to names no account (UC-AST-013, UC-COA-007); `params.role`. */
+    /**
+     * BR-AST-015 (slice 19b), BR-AST-017 (slice 19c): the system role a write-off (`ASSET_WRITE_OFF`) or a sale's disposal
+     * (`ASSET_SALE_COST`) posts to names no account (UC-AST-013, UC-SAL-003, UC-COA-007); `params.role`.
+     */
     AST_SYSTEM_ACCOUNT_MISSING(422),
+
+    /**
+     * BR-AST-017 (slice 19c): the sale of an asset has no authorisation to use: none approved and unused in force on the sale's date
+     * (`params.reason` `NONE`), or the line's unit price is below the authorised minimum (`params.reason` `PRICE`, with `params.minimum`,
+     * cents); `params.assetId`, `params.code` (UC-SAL-003, UC-AST-011).
+     */
+    AST_SALE_NOT_AUTHORIZED(409),
     ;
 
     override val code: String get() = name

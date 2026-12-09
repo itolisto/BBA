@@ -405,6 +405,14 @@
         "INVENTORY_ADJUSTMENT": {
           "name": "Ajuste de inventario",
           "use": "Contrapartida de los ajustes de inventario aprobados, salvo el consumo interno"
+        },
+        "ASSET_SALE_REVENUE": {
+          "name": "Venta de activos fijos",
+          "use": "Precio de venta de un activo fijo en una factura de venta, con IVA aparte"
+        },
+        "ASSET_SALE_COST": {
+          "name": "Costo en venta de activos",
+          "use": "Valor en libros de un activo fijo vendido, en el asiento de su salida"
         }
       }
     },

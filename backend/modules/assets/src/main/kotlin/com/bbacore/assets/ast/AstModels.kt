@@ -44,7 +44,7 @@ internal data class FixedAssetSummary(
     val serial: String?,
     val custodian: String?,
     @field:Schema(allowableValues = ["CARGA_INICIAL", "FACTURA"]) val origin: String,
-    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA"]) val status: String,
+    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA", "VENDIDO"]) val status: String,
     @field:JsonProperty("class") val assetClass: AssetClassRef,
     @field:Schema(description = "Null while the asset is `PENDIENTE` (BR-AST-006)") val branch: AstRef?,
     @field:Schema(description = "Null while the asset is `PENDIENTE` (BR-AST-006)") val costCenter: AstRef?,
@@ -54,7 +54,9 @@ internal data class FixedAssetSummary(
     @field:Schema(description = "Cents: the opening amount and the live depreciation (BR-AST-012)") val accumulated: Long,
     @field:Schema(description = "Cents: cost less accumulated") val bookValue: Long,
     @field:Schema(description = "The asset's waiting movement, if any (BR-AST-016, slice 19b)") val pendingMovement: PendingMovementRef?,
-    @field:Schema(description = "A `BAJA` asset's write-off date (BR-AST-015, slice 19b)") val disposedOn: LocalDate?,
+    @field:Schema(
+        description = "The date a `BAJA` or `VENDIDO` asset left (its write-off's or its sale's, BR-AST-015, BR-AST-017)",
+    ) val disposedOn: LocalDate?,
     val version: Long,
 )
 
@@ -100,7 +102,7 @@ internal data class FixedAssetResponse(
     @field:Schema(description = "An opening asset's document of reference") val reference: String?,
     @field:Schema(description = "An invoice asset's supplier invoice and line (BR-AST-005); null for an opening asset")
     val invoice: AssetInvoiceRef?,
-    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA"]) val status: String,
+    @field:Schema(allowableValues = ["PENDIENTE", "ACTIVO", "ANULADO", "BAJA", "VENDIDO"]) val status: String,
     @field:JsonProperty("class") val assetClass: AssetClassRef,
     @field:Schema(description = "The asset's own annual rate in basis points, at most its class's (BR-AST-002)") val rateBp: Int,
     val assetAccount: AstRef,
@@ -118,7 +120,9 @@ internal data class FixedAssetResponse(
     @field:Schema(description = "Cents") val accumulated: Long,
     @field:Schema(description = "Cents") val bookValue: Long,
     @field:Schema(description = "The asset's waiting movement, if any (BR-AST-016, slice 19b)") val pendingMovement: PendingMovementRef?,
-    @field:Schema(description = "A `BAJA` asset's write-off date (BR-AST-015, slice 19b)") val disposedOn: LocalDate?,
+    @field:Schema(
+        description = "The date a `BAJA` or `VENDIDO` asset left (its write-off's or its sale's, BR-AST-015, BR-AST-017)",
+    ) val disposedOn: LocalDate?,
     @field:Schema(description = "The live depreciation by month, oldest first; empty until slice 19a stage 4")
     val depreciation: List<DepreciationMonth>,
     @field:Schema(description = "The asset's movements, newest first (UC-AST-012's rows; slice 19b)")

@@ -20,6 +20,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.request.Patched
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -106,7 +107,7 @@ internal class FixedAssetService(
         val rows =
             jdbc
                 .sql("SELECT $SUMMARY FROM fixed_asset a $JOINS WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
-                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset, "today" to BusinessDate.today(clock)))
                 .query { rs, _ -> summary(rs) }
                 .list()
         val total =
@@ -394,7 +395,7 @@ internal class FixedAssetService(
     ): FixedAssetResponse {
         refuseVoidByAuthor(VOID_DOCUMENT, row.createdBy, session.userId) // E13
         // E14 (slice 19b, BR-AST-016): not while a movement of it waits (the database's fixed_asset_guard refuses it too).
-        movements.pendingOf(row.id)?.let {
+        movements.pendingOf(row.id, BusinessDate.today(clock))?.let {
             throw ApiException(AstErrorCode.AST_MOVEMENT_PENDING, mapOf("movementId" to it.id.toString(), "code" to it.code))
         }
         // E12 (slice 19a stage 4): an asset with a live depreciation is not voided (its run is voided first, UC-AST-009).
@@ -517,6 +518,7 @@ internal class FixedAssetService(
                 .sql("SELECT $SUMMARY, $DETAIL FROM fixed_asset a $JOINS $ACCOUNT_JOINS WHERE a.tenant_id = :tenant AND a.id = :id")
                 .param("tenant", TenantContext.require())
                 .param("id", id)
+                .param("today", BusinessDate.today(clock))
                 .query { rs, _ -> rs.detail() }
                 .optional()
                 .orElse(null) ?: return null
@@ -739,8 +741,10 @@ internal class FixedAssetService(
                 "LEFT JOIN branch b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id " +
                 "LEFT JOIN cost_center cc ON cc.tenant_id = a.tenant_id AND cc.id = a.cost_center_id " +
                 "LEFT JOIN business_line bl ON bl.tenant_id = a.tenant_id AND bl.id = a.business_line_id " +
-                // BR-AST-016 (slice 19b): the asset's waiting movement, at most one (fixed_asset_movement_pending_uq).
-                "LEFT JOIN fixed_asset_movement pm ON pm.tenant_id = a.tenant_id AND pm.asset_id = a.id AND pm.status = 'PENDIENTE'"
+                // BR-AST-016 (slice 19b): the asset's waiting movement, at most one (fixed_asset_movement_pending_uq), or its
+                // authorisation of a sale in force on :today (slice 19c, BR-AST-017); the two never coexist.
+                "LEFT JOIN fixed_asset_movement pm ON pm.tenant_id = a.tenant_id AND pm.asset_id = a.id AND " +
+                "(pm.status = 'PENDIENTE' OR (pm.kind = 'VENTA' AND pm.status = 'APROBADO' AND pm.authorized_until >= :today))"
         const val DETAIL =
             "a.reference, a.invoice_id, a.invoice_line_no, si.number AS si_number, si.dte_series AS si_dte_series, " +
                 "si.dte_number AS si_dte_number, si.supplier_name AS si_supplier_name, a.rate_bp, a.start_month, a.opening_accumulated, " +

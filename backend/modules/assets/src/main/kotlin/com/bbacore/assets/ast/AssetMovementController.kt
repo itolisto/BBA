@@ -90,13 +90,16 @@ internal class AssetMovementController(
         name = KIND,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["TRASLADO", "BAJA"])),
+        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["TRASLADO", "BAJA", "VENTA"])),
     )
     @Parameter(
         name = STATUS,
         `in` = ParameterIn.QUERY,
         description = "Repeatable",
-        array = ArraySchema(schema = Schema(type = "string", allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO"])),
+        array =
+            ArraySchema(
+                schema = Schema(type = "string", allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO"]),
+            ),
     )
     @Parameter(name = ASSET_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(
@@ -236,11 +239,23 @@ internal class AssetMovementController(
 
     /**
      * UC-AST-011 E2: every fault of the body in one answer. A transfer takes its destination, a write-off its cause, its day and its
-     * evidence reference; a field of the other kind is `UNKNOWN_FIELD`.
+     * evidence reference, a sale authorisation (slice 19c) its lowest unit price; a field of another kind is `UNKNOWN_FIELD`.
      */
     private fun read(body: JsonNode?): MovementInput {
         val fields =
-            JsonBody.of(body, ASSET_ID, KIND, REASON, TO_BRANCH_ID, TO_COST_CENTER_ID, TO_CUSTODIAN, CAUSE, OCCURRED_ON, EVIDENCE_REFERENCE)
+            JsonBody.of(
+                body,
+                ASSET_ID,
+                KIND,
+                REASON,
+                TO_BRANCH_ID,
+                TO_COST_CENTER_ID,
+                TO_CUSTODIAN,
+                CAUSE,
+                OCCURRED_ON,
+                EVIDENCE_REFERENCE,
+                PRICE,
+            )
         val extra = mutableListOf<FieldError>()
         val assetId = fields.uuid(ASSET_ID)
         val kind = fields.string(KIND, required = true, maxLength = 20)
@@ -248,13 +263,13 @@ internal class AssetMovementController(
         val reason = fields.string(REASON, required = true, maxLength = 500, trim = true)
         val transfer = kind == TRASLADO
         val writeOff = kind == BAJA
+        val sale = kind == VENTA
         val foreign =
-            if (transfer) {
-                WRITE_OFF_FIELDS
-            } else if (writeOff) {
-                TRANSFER_FIELDS
-            } else {
-                emptyList()
+            when {
+                transfer -> WRITE_OFF_FIELDS + PRICE
+                writeOff -> TRANSFER_FIELDS + PRICE
+                sale -> TRANSFER_FIELDS + WRITE_OFF_FIELDS
+                else -> emptyList()
             }
         foreign.filter(fields::has).forEach { extra += FieldError(it, FieldErrorCode.UNKNOWN_FIELD) }
         val toBranchId = if (transfer) fields.uuid(TO_BRANCH_ID) else null
@@ -271,6 +286,8 @@ internal class AssetMovementController(
             } else {
                 null
             }
+        // BR-AST-017: the lowest unit price the sale may ask, cents, IVA included.
+        val price = if (sale) fields.integer(PRICE, 1, MAX_PRICE) else null
         try {
             fields.validate()
         } catch (e: ApiException) {
@@ -287,6 +304,7 @@ internal class AssetMovementController(
             cause = cause,
             occurredOn = occurredOn,
             evidenceReference = evidence,
+            price = price,
         )
     }
 
@@ -337,10 +355,13 @@ internal class AssetMovementController(
         const val CAUSE = "cause"
         const val OCCURRED_ON = "occurredOn"
         const val EVIDENCE_REFERENCE = "evidenceReference"
+        const val PRICE = "price"
+        const val MAX_PRICE = 1_000_000_000_000L
         const val TRASLADO = "TRASLADO"
         const val BAJA = "BAJA"
-        val KINDS = setOf(TRASLADO, BAJA)
-        val STATUSES = setOf("PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO")
+        const val VENTA = "VENTA"
+        val KINDS = setOf(TRASLADO, BAJA, VENTA)
+        val STATUSES = setOf("PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO")
         val CAUSES = setOf("ROBO", "EXTRAVIO", "INSERVIBLE", "OTRO")
         val EVIDENCE_CAUSES = setOf("ROBO", "EXTRAVIO")
         val TRANSFER_FIELDS = listOf(TO_BRANCH_ID, TO_COST_CENTER_ID, TO_CUSTODIAN)

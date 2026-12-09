@@ -72,12 +72,14 @@ internal data class FixedAssetMovementResponse(
     val id: UUID,
     @field:Schema(description = "`MAF-YYYY-NNNNNN` (BR-NUM-002)") val code: String,
     val asset: MovementAsset,
-    @field:Schema(allowableValues = ["TRASLADO", "BAJA"]) val kind: String,
-    @field:Schema(allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO"]) val status: String,
+    @field:Schema(allowableValues = ["TRASLADO", "BAJA", "VENTA"]) val kind: String,
+    @field:Schema(allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO"]) val status: String,
     val reason: String,
     @field:Schema(description = "The asset's location and custodian when the movement was requested") val from: MovementLocation,
     @field:Schema(description = "A transfer's destination") val to: MovementLocation?,
     @field:Schema(description = "A write-off's cause, its day and its amounts (BR-AST-015)") val writeOff: MovementWriteOff?,
+    @field:Schema(description = "A sale authorisation's price, its last day, and the sale that used it (BR-AST-017, slice 19c)")
+    val sale: MovementSale?,
     val requestedBy: UUID,
     val requestedByName: String?,
     val requestedAt: Instant,
@@ -121,17 +123,36 @@ internal data class MovementWriteOff(
     val entry: MovementEntryRef?,
 )
 
+@Schema(
+    description =
+        "A sale authorisation (BR-AST-017): the lowest unit price it allows (cents, IVA included), its last day once approved, and " +
+            "once a sale invoice has used it the sale, the amounts of the disposal and its entry",
+)
+internal data class MovementSale(
+    @field:Schema(description = "Cents, IVA included: the lowest unit price the sale may ask") val price: Long,
+    @field:Schema(description = "Once approved: the last day of the month after the approval, the last day a sale may use it")
+    val authorizedUntil: LocalDate?,
+    val saleId: UUID?,
+    @field:Schema(description = "`VTA-YYYY-NNNNNN` of the sale that used it") val saleNumber: String?,
+    val saleDate: LocalDate?,
+    @field:Schema(description = "The sale's line that sold the asset") val saleLineNo: Int?,
+    @field:Schema(description = "Cents; null until a sale uses it") val cost: Long?,
+    @field:Schema(description = "Cents: the opening amount plus the live depreciation; null until a sale uses it") val accumulated: Long?,
+    @field:Schema(description = "Cents: cost - accumulated; null until a sale uses it") val bookValue: Long?,
+    @field:Schema(description = "The disposal entry `BAJ`; null until a sale uses it") val entry: MovementEntryRef?,
+)
+
 @Schema(description = "A movement as UC-AST-002 and UC-AST-003 mark a waiting one: its id, code and kind")
 internal data class PendingMovementRef(
     val id: UUID,
     val code: String,
-    @field:Schema(allowableValues = ["TRASLADO", "BAJA"]) val kind: String,
+    @field:Schema(allowableValues = ["TRASLADO", "BAJA", "VENTA"]) val kind: String,
 )
 
 @Schema(description = "The body of UC-AST-011: a movement requested")
 internal data class FixedAssetMovementRequest(
     @field:Schema(format = "uuid") val assetId: UUID,
-    @field:Schema(allowableValues = ["TRASLADO", "BAJA"]) val kind: String,
+    @field:Schema(allowableValues = ["TRASLADO", "BAJA", "VENTA"]) val kind: String,
     @field:Schema(maxLength = 500) val reason: String,
     @field:Schema(format = "uuid", description = "A transfer's branch") val toBranchId: UUID?,
     @field:Schema(format = "uuid", description = "A transfer's cost centre") val toCostCenterId: UUID?,
@@ -139,6 +160,7 @@ internal data class FixedAssetMovementRequest(
     @field:Schema(allowableValues = ["ROBO", "EXTRAVIO", "INSERVIBLE", "OTRO"], description = "A write-off's") val cause: String?,
     @field:Schema(description = "A write-off's: the day it occurred, not after today") val occurredOn: LocalDate?,
     @field:Schema(maxLength = 100, description = "A write-off's; required for ROBO and EXTRAVIO") val evidenceReference: String?,
+    @field:Schema(description = "A sale authorisation's: the lowest unit price, cents, IVA included") val price: Long?,
 )
 
 @Schema(description = "The body of UC-AST-015: the void's reason")
@@ -162,6 +184,7 @@ internal class MovementInput(
     val cause: String? = null,
     val occurredOn: LocalDate? = null,
     val evidenceReference: String? = null,
+    val price: Long? = null,
 )
 
 /** UC-AST-012's filters. */
@@ -178,7 +201,8 @@ internal class MovementFilter(
  * UC-AST-011..015 (BR-AST-014..016, BR-AST-018; slice 19b): an asset's movement, requested by a holder of `fixed_asset.move` and
  * approved or rejected in one step by another (a `FIXED_ASSET_MOVEMENT` round; the engine bars the requester, BR-APR-002). A transfer
  * moves the asset; a write-off posts its entry `BAJ` and sets the asset `BAJA`, and is voided by another person than its requester
- * (UC-AST-015, BR-APR-007). Plain SQL over `fixed_asset_movement` (`V20261209002000__ast_fixed_asset_movement.sql`,
+ * (UC-AST-015, BR-APR-007); a sale authorisation (slice 19c, `VENTA`) moves nothing and posts nothing when approved, a sale invoice
+ * uses it through [AssetSales] (BR-AST-017). Plain SQL over `fixed_asset_movement` (`V20261209002000__ast_fixed_asset_movement.sql`,
  * `V20261209002200__ast_fixed_asset_write_off.sql`), whose guards refuse what this class refuses first. Lock order: for a write-off's
  * approval the depreciation's advisory lock first (as a run's generation and void take it); then the asset `FOR NO KEY UPDATE`, then
  * the movement `FOR UPDATE`, then the dimension values `FOR SHARE` or the ledger's posting (UseCase-AST.md, "Lock order").
@@ -204,8 +228,8 @@ internal class AssetMovementService(
     ): FixedAssetMovementResponse {
         val asset = lockAsset(input.assetId) ?: throw notFound() // E3
         if (asset.status != ACTIVO) throw ApiException(AstErrorCode.AST_ASSET_STATUS_INVALID, mapOf("status" to asset.status)) // E4
-        reader.pendingOf(asset.id)?.let { throw pending(it) } // E5
         val today = BusinessDate.today(clock)
+        reader.pendingOf(asset.id, today)?.let { throw pending(it) } // E5 (BR-AST-016: an authorisation of a sale in force counts)
         if (input.kind == TRASLADO) {
             val toBranch = checkNotNull(input.toBranchId)
             val toCenter = checkNotNull(input.toCostCenterId)
@@ -213,7 +237,7 @@ internal class AssetMovementService(
             checkDestination(toBranch, toCenter)
             // E7 (BR-AST-014): somewhere other than where the asset is.
             if (toBranch == asset.branchId && toCenter == asset.costCenterId) throw ApiException(AstErrorCode.AST_TRANSFER_SAME_LOCATION)
-        } else if (checkNotNull(input.occurredOn).isAfter(today)) {
+        } else if (input.kind == BAJA && checkNotNull(input.occurredOn).isAfter(today)) {
             // E8 (BR-AST-015): a write-off occurred on or before the day it is requested.
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -230,9 +254,10 @@ internal class AssetMovementService(
                 .sql(
                     "INSERT INTO fixed_asset_movement (id, tenant_id, code, asset_id, kind, reason, round_id, requested_by, " +
                         "requested_at, from_branch_id, from_cost_center_id, from_custodian, to_branch_id, to_cost_center_id, " +
-                        "to_custodian, cause, occurred_on, evidence_reference, created_at, created_by, updated_at, updated_by) " +
+                        "to_custodian, cause, occurred_on, evidence_reference, price, created_at, created_by, updated_at, updated_by) " +
                         "VALUES (:id, :tenant, :code, :asset, :kind, :reason, :round, :user, :now, :fromBranch, :fromCenter, " +
-                        ":fromCustodian, :toBranch, :toCenter, :toCustodian, :cause, :occurredOn, :evidence, :now, :user, :now, :user)",
+                        ":fromCustodian, :toBranch, :toCenter, :toCustodian, :cause, :occurredOn, :evidence, :price, :now, :user, " +
+                        ":now, :user)",
                 ).param("id", id)
                 .param("tenant", TenantContext.require())
                 .param("code", code)
@@ -251,10 +276,11 @@ internal class AssetMovementService(
                 .param("cause", input.cause)
                 .param("occurredOn", input.occurredOn)
                 .param("evidence", input.evidenceReference)
+                .param("price", input.price)
                 .update()
         } catch (_: DuplicateKeyException) {
             // The asset's lock orders two requests, so this is a backstop: fixed_asset_movement_pending_uq.
-            throw pending(checkNotNull(reader.pendingOf(asset.id)))
+            throw pending(checkNotNull(reader.pendingOf(asset.id, today)))
         }
         audit.write(
             AuditEvent(
@@ -277,6 +303,7 @@ internal class AssetMovementService(
                         input.cause?.let { put("cause", it) }
                         input.occurredOn?.let { put("occurredOn", it.toString()) }
                         input.evidenceReference?.let { put("evidenceReference", it) }
+                        input.price?.let { put("price", it) }
                     },
             ),
         )
@@ -296,6 +323,7 @@ internal class AssetMovementService(
         val (movement, asset) = lockBoth(id, expectedVersion, PENDIENTE)
         approvals.approve(movement.roundId, session.userId) // E5
         if (movement.kind == BAJA) return writeOff(id, movement, asset, session)
+        if (movement.kind == VENTA) return authorizeSale(id, movement, asset, session)
         // E6: the destination still active, read shared until the commit.
         checkDestination(checkNotNull(movement.toBranchId), checkNotNull(movement.toCostCenterId))
         val now = clock.instant()
@@ -347,6 +375,57 @@ internal class AssetMovementService(
                         put("effectiveDate", today.toString())
                         put("requestedBy", movement.requestedBy.toString())
                     },
+            ),
+        )
+        return reader.get(id, session)
+    }
+
+    /**
+     * UC-AST-013 for a sale authorisation (BR-AST-017, slice 19c): decided `APROBADO` with the business date of the approval, in
+     * force through the last day of the month after it (`authorized_until`, stored, never read from the clock again). It moves
+     * nothing and posts nothing: the asset stays `ACTIVO` and keeps depreciating until a sale invoice uses the authorisation
+     * (`FixedAssetSales.sold`).
+     */
+    private fun authorizeSale(
+        id: UUID,
+        movement: LockedMovement,
+        asset: LockedAsset,
+        session: CurrentSession,
+    ): FixedAssetMovementResponse {
+        val now = clock.instant()
+        val today = BusinessDate.today(clock)
+        val until = YearMonth.from(today).plusMonths(1).atEndOfMonth()
+        jdbc
+            .sql(
+                "UPDATE fixed_asset_movement SET status = 'APROBADO', decided_by = :user, decided_at = :now, effective_date = :today, " +
+                    "authorized_until = :until, updated_at = :now, updated_by = :user, version = version + 1 " +
+                    "WHERE tenant_id = :tenant AND id = :id",
+            ).param("user", session.userId)
+            .param("now", now.toSqlTimestamp())
+            .param("today", today)
+            .param("until", until)
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .update()
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "fixed_asset_movement.approve",
+                entityType = ENTITY,
+                entityId = id,
+                severity = AuditSeverity.WARNING,
+                before = mapOf("code" to movement.code, "status" to PENDIENTE),
+                after =
+                    mapOf(
+                        "code" to movement.code,
+                        "status" to APROBADO,
+                        "kind" to VENTA,
+                        "assetId" to asset.id.toString(),
+                        "assetCode" to asset.code,
+                        "effectiveDate" to today.toString(),
+                        "authorizedUntil" to until.toString(),
+                        "requestedBy" to movement.requestedBy.toString(),
+                    ),
             ),
         )
         return reader.get(id, session)
@@ -747,6 +826,7 @@ internal class AssetMovementService(
         const val ANULADO = "ANULADO"
         const val TRASLADO = "TRASLADO"
         const val BAJA = "BAJA"
+        const val VENTA = "VENTA"
         const val TO_BRANCH_ID = "toBranchId"
         const val TO_COST_CENTER_ID = "toCostCenterId"
         const val OCCURRED_ON = "occurredOn"
@@ -860,13 +940,22 @@ internal class AssetMovementReader(
                 .list(),
         )
 
-    /** The asset's waiting movement (BR-AST-016: at most one), through `fixed_asset_movement_pending_uq`. */
-    fun pendingOf(assetId: UUID): PendingMovementRef? =
+    /**
+     * The asset's waiting movement (BR-AST-016: at most one), through `fixed_asset_movement_pending_uq`, or its authorisation of a
+     * sale in force on [today] (approved, unused, its last day not passed: BR-AST-017 counts it as waiting).
+     */
+    fun pendingOf(
+        assetId: UUID,
+        today: LocalDate,
+    ): PendingMovementRef? =
         jdbc
             .sql(
-                "SELECT id, code, kind FROM fixed_asset_movement WHERE tenant_id = :tenant AND asset_id = :asset AND status = 'PENDIENTE'",
+                "SELECT id, code, kind FROM fixed_asset_movement WHERE tenant_id = :tenant AND asset_id = :asset AND " +
+                    "(status = 'PENDIENTE' OR (kind = 'VENTA' AND status = 'APROBADO' AND authorized_until >= :today)) " +
+                    "ORDER BY id LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("asset", assetId)
+            .param("today", today)
             .query { rs, _ -> PendingMovementRef(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getString("kind")) }
             .optional()
             .orElse(null)
@@ -890,6 +979,7 @@ internal class AssetMovementReader(
                 voidedByName = m.voidedBy?.let(names::get),
                 writeOff =
                     m.writeOff?.copy(entry = row.entryId?.let { entryRef(entries.getValue(it)) }),
+                sale = m.sale?.copy(entry = row.entryId?.let { entryRef(entries.getValue(it)) }),
             )
         }
     }
@@ -935,6 +1025,21 @@ internal class AssetMovementReader(
                             entry = null,
                         )
                     },
+                sale =
+                    longOrNull("price")?.let { price ->
+                        MovementSale(
+                            price = price,
+                            authorizedUntil = getObject("authorized_until", LocalDate::class.java),
+                            saleId = getObject("sale_id", UUID::class.java),
+                            saleNumber = getString("sale_number"),
+                            saleDate = getObject("sale_date", LocalDate::class.java),
+                            saleLineNo = getInt("sale_line_no").takeUnless { wasNull() },
+                            cost = longOrNull("cost"),
+                            accumulated = longOrNull("accumulated"),
+                            bookValue = longOrNull("book_value"),
+                            entry = null,
+                        )
+                    },
                 requestedBy = requestedBy,
                 requestedByName = null,
                 requestedAt = instant("requested_at"),
@@ -969,6 +1074,7 @@ internal class AssetMovementReader(
                 "m.from_custodian, tb.id AS tb_id, tb.code AS tb_code, tb.name AS tb_name, tc.id AS tc_id, tc.code AS tc_code, " +
                 "tc.name AS tc_name, m.to_custodian, m.requested_by, m.requested_at, m.decided_by, m.decided_at, m.reject_reason, " +
                 "m.effective_date, m.cause, m.occurred_on, m.evidence_reference, m.cost, m.accumulated, m.book_value, m.entry_id, " +
+                "m.price, m.authorized_until, m.sale_id, m.sale_number, m.sale_date, m.sale_line_no, " +
                 "m.void_reason, m.voided_at, m.voided_by, m.version"
         const val JOINS =
             "JOIN fixed_asset a ON a.tenant_id = m.tenant_id AND a.id = m.asset_id " +

@@ -136,19 +136,21 @@ internal class InvoiceAssets(
         jdbc
             .sql(
                 "SELECT m.id, m.code FROM fixed_asset_movement m WHERE m.tenant_id = :tenant AND m.asset_id IN (:ids) " +
-                    "AND m.status = 'PENDIENTE' ORDER BY m.code LIMIT 1",
+                    "AND (m.status = 'PENDIENTE' OR (m.kind = 'VENTA' AND m.status = 'APROBADO' AND m.authorized_until >= :today)) " +
+                    "ORDER BY m.code LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("ids", ids)
+            .param("today", BusinessDate.today(clock))
             .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("code") }
             .optional()
             .ifPresent { (id, code) ->
                 throw ApiException(AstErrorCode.AST_MOVEMENT_PENDING, mapOf("movementId" to id.toString(), "code" to code))
             }
-        // UC-PAY-004 E17 (slice 19b stage 2, BR-AST-013 as revised): not while one of them is written off; its write-off is voided
-        // first (UC-AST-015).
+        // UC-PAY-004 E17 (slice 19b stage 2, slice 19c, BR-AST-013 as revised): not while one of them is written off or sold; its
+        // write-off or its sale is voided first (UC-AST-015, UC-SAL-004).
         jdbc
             .sql(
-                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND a.status = 'BAJA' " +
+                "SELECT a.code FROM fixed_asset a WHERE a.tenant_id = :tenant AND a.id IN (:ids) AND a.status IN ('BAJA', 'VENDIDO') " +
                     "ORDER BY a.code LIMIT 1",
             ).param("tenant", TenantContext.require())
             .param("ids", ids)

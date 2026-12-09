@@ -76,6 +76,18 @@ internal enum class SystemRole {
      * R-11 a: 612010160, provisional until the accountant answers).
      */
     INVENTORY_ADJUSTMENT,
+
+    /**
+     * What a sale of a fixed asset credits with its price, gross (BR-AST-017, slice 19c; provisional on a-70 a: V41's 421010101
+     * "Venta de activos fijos").
+     */
+    ASSET_SALE_REVENUE,
+
+    /**
+     * What a sale of a fixed asset's disposal entry debits with the asset's book value (BR-AST-017, slice 19c; provisional on a-70 a:
+     * V41's 511020801 "Costo en venta de activos").
+     */
+    ASSET_SALE_COST,
 }
 
 /** The account a role names, as the list shows it. */

@@ -297,7 +297,9 @@
         "CARD_FEES": "Cuenta del sistema: Comisiones por tarjetas",
         "ISR_WITHHELD": "Cuenta del sistema: ISR retenido por pagar",
         "ASSET_WRITE_OFF": "Cuenta del sistema: Pérdida por baja de activos",
-        "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario"
+        "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario",
+        "ASSET_SALE_REVENUE": "Cuenta del sistema: Venta de activos fijos",
+        "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
