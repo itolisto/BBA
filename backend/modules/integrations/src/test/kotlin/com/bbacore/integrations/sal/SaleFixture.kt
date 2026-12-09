@@ -262,6 +262,7 @@ internal class SalesCompany(
         segment: String = if (associate) "SOCIO" else "INSTITUCIONAL",
     ): UUID {
         val id = UUID.randomUUID()
+        if (segment == "SOCIO") socios += id
         val round = UUID.randomUUID()
         val n = ++codes
         val credit = limit > 0
@@ -369,6 +370,25 @@ internal class SalesCompany(
     var autoSession = true
     private val opened = mutableSetOf<Pair<TestClient, UUID>>()
 
+    /** T-PRICE stage 5 (BR-POS-004): the customers of the segment SOCIO this company made, whose credit sales a session counts. */
+    private val socios = mutableSetOf<UUID>()
+
+    /**
+     * BR-SAL-024: the company's discount rates, as the owner role (no history row: the setting's history is UC-INV-028's own test).
+     * The row is made at version 1 and raised by one on each change.
+     */
+    fun rates(
+        socio: Int = 500,
+        empleado: Int = 0,
+        institucional: Int = 0,
+    ) = owner(
+        "INSERT INTO price_setting (id, tenant_id, socio_bp, empleado_bp, institucional_bp, created_by, updated_by) " +
+            "VALUES ('${UUID.randomUUID()}', '$tenant', $socio, $empleado, $institucional, " +
+            "'${UUID.randomUUID()}', '${UUID.randomUUID()}') " +
+            "ON CONFLICT (tenant_id) DO UPDATE SET socio_bp = $socio, empleado_bp = $empleado, institucional_bp = $institucional, " +
+            "version = price_setting.version + 1",
+    )
+
     /** UC-POS-003 as [by]: a session at [branch] with [float]. */
     fun openSession(
         by: TestClient,
@@ -390,13 +410,22 @@ internal class SalesCompany(
         check(status == 201 || status == 409 || status == 403) { "opening a cash session answered $status" }
     }
 
-    /** The branch of a body that a session counts (CONTADO in CASH or CARD), or null; a body that is not JSON counts nothing. */
+    /**
+     * The branch of a body that a session counts (CONTADO in CASH or CARD, and since T-PRICE stage 5 a credit sale to a SOCIO), or
+     * null; a body that is not JSON counts nothing.
+     */
     private fun countedBranch(body: String): UUID? =
         runCatching {
             val json = JsonPath.parse(body)
             val condition = runCatching { json.read<String>("$.condition") }.getOrNull()
             val kind = runCatching { json.read<String?>("$.receivedIn.kind") }.getOrNull() ?: "CASH"
-            if (condition == "CONTADO" && kind in setOf("CASH", "CARD")) UUID.fromString(json.read<String>("$.branchId")) else null
+            val socioCredit =
+                condition == "CREDITO" && UUID.fromString(json.read<String>("$.customerId")) in socios
+            if (socioCredit || (condition == "CONTADO" && kind in setOf("CASH", "CARD"))) {
+                UUID.fromString(json.read<String>("$.branchId"))
+            } else {
+                null
+            }
         }.getOrNull()
 
     /** The open session of [by] at [branch] as UC-POS-001 answers it (`mine=true&status=ABIERTA`), or null. */

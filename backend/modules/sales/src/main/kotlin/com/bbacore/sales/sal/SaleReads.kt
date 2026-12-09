@@ -46,9 +46,11 @@ internal class SaleRow(
     val currency: String,
     val subtotal: Long,
     val discount: Long,
-    /** Slice 12d: `NONE`, `MANUAL` or `ASSOCIATE`; null on a sale issued before. */
+    /** `NONE`, `MANUAL`, `ASSOCIATE` (before T-PRICE stage 5) or `SEGMENT`; null on a sale issued before slice 12d. */
     val storedDiscountKind: String?,
     val associateRateBp: Int?,
+    val discountSegment: String?,
+    val segmentRateBp: Int?,
     val discountCosignatureId: UUID?,
     val total: Long,
     val baseTotal: Long,
@@ -277,6 +279,8 @@ internal class SaleReads(
                 discount = row.discount,
                 discountKind = row.discountKind,
                 associateRate = row.associateRateBp,
+                discountSegment = row.discountSegment,
+                segmentRate = row.segmentRateBp,
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
@@ -354,6 +358,8 @@ internal class SaleReads(
             discount = rs.getLong("discount"),
             storedDiscountKind = rs.getString("discount_kind"),
             associateRateBp = rs.getObject("associate_rate_bp", Integer::class.java)?.toInt(),
+            discountSegment = rs.getString("discount_segment"),
+            segmentRateBp = rs.getObject("segment_rate_bp", Integer::class.java)?.toInt(),
             discountCosignatureId = rs.getObject("discount_cosignature_id", UUID::class.java),
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
@@ -403,7 +409,7 @@ internal class SaleReads(
                 "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
                 "debit_account_id, vat_exempt, " +
                 "exemption_document, vat_rate_bp, currency, subtotal, discount, discount_kind, associate_rate_bp, " +
-                "discount_cosignature_id, " +
+                "discount_segment, segment_rate_bp, discount_cosignature_id, " +
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +

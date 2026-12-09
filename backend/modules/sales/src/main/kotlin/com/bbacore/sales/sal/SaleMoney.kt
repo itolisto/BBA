@@ -20,10 +20,10 @@ internal object SaleMoney {
     ): BigDecimal = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitPrice)).divide(THOUSAND, 0, RoundingMode.HALF_UP)
 
     /**
-     * BR-SAL-024 (slice 12d): the associate discount of a [subtotal] (cents) at [rateBp], round half up(subtotal x rate / 10 000),
-     * exact; the database's `sale_discount_shape_ck` computes the same.
+     * BR-SAL-024 (T-PRICE stage 5; the associate's of slice 12d before it): the segment discount of a [subtotal] (cents) at
+     * [rateBp], round half up(subtotal x rate / 10 000), exact; the database's `sale_discount_shape_ck` computes the same.
      */
-    fun associateDiscount(
+    fun segmentDiscount(
         subtotal: Long,
         rateBp: Int,
     ): Long =

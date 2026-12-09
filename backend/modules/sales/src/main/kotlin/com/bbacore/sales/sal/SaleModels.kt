@@ -245,11 +245,18 @@ internal data class SaleResponse(
     @field:Schema(description = "Cents") val subtotal: Long,
     @field:Schema(description = "Cents") val discount: Long,
     @field:Schema(
-        description = "Slice 12d (BR-SAL-006): the discount's kind; a sale issued before reads MANUAL with a discount, else NONE",
-        allowableValues = ["NONE", "MANUAL", "ASSOCIATE"],
+        description = "BR-SAL-006: the discount's kind; a sale issued before slice 12d reads MANUAL with a discount, else NONE",
+        allowableValues = ["NONE", "MANUAL", "ASSOCIATE", "SEGMENT"],
     )
     val discountKind: String,
-    @field:Schema(description = "ASSOCIATE only: the associate rate in basis points (BR-SAL-024)") val associateRate: Int?,
+    @field:Schema(description = "ASSOCIATE only (a sale issued before T-PRICE stage 5): the associate rate in basis points")
+    val associateRate: Int?,
+    @field:Schema(
+        description = "SEGMENT only (T-PRICE stage 5, BR-SAL-024): the customer's segment whose discount the sale took",
+        allowableValues = ["SOCIO", "EMPLEADO", "INSTITUCIONAL"],
+    )
+    val discountSegment: String?,
+    @field:Schema(description = "SEGMENT only: the segment's rate in basis points when the sale was issued") val segmentRate: Int?,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,

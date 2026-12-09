@@ -104,7 +104,10 @@ internal data class CashSessionSale(
     val number: String,
     val createdAt: Instant,
     val receiverName: String,
-    @field:Schema(allowableValues = ["CASH", "CARD"])
+    @field:Schema(
+        allowableValues = ["CASH", "CARD", "CREDIT"],
+        description = "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
+    )
     val receivedIn: String,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents; null when not sent") val cashTendered: Long?,

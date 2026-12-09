@@ -16,14 +16,17 @@ the result):
     buckets; the purchase orders at every approval level; one stock transfer.
   * The last days: credit sales and their receipts, two quotes (a prospect's left open, and the hotel's converted into
     one of those sales at its quoted prices, so no figure changes), two counter sessions (one closed, one waiting for
-    review, with an associate's sale at the associate price), a card settlement's gross, the bank statement of the
+    review, with a sale to each customer segment at its discount, T-PRICE stage 5), a card settlement's gross, the bank statement of the
     previous month reconciled and closed.
   * Slices 12c to 19a: the three seeded opening fixed assets in the opening entry (so the asset book ties to the ledger),
     an adjustment entry naming a supplier, an entry voided with a later reversal date, a branch price changed, a supplier
     invoice waiting for the authorisation of its difference, and an order's revision waiting for its review.
   * T-PRICE: after the purchases, a price batch ("Modificar precios", series MP) at Escuintla, 30 % over each Abarrotes
     good's last net purchase; and in the practice company ("Empresa de práctica", N-4 b) one cash sale at the counter by
-    its cashier, the session left open for the presenter. The segment discount waits for T-AR (stage 5).
+    its cashier, the session left open for the presenter.
+  * T-PRICE stage 5: the segment discounts set after the story's credit sales (EMPLEADO 10 %, INSTITUCIONAL 3 %, SOCIO 5 % as
+    it comes), then one sale per segment: a SOCIO's at the counter and on credit (counted in the cashier's session), an
+    EMPLEADO's at the counter, an institutional customer's invoice, and the consumer final's (PUBLICO, no discount).
   * Slice 19b: the seeded pick-up transferred to Quetzaltenango, and a laptop bought today written off (stolen), its loss
     posted (BAJ); both requested by the accountant and approved by the finance manager.
   * Slice 12f: one opening load of stock per branch (0201, 0301, 0401) on the goods seed 090 gave no stock there, each
@@ -373,6 +376,15 @@ def main():
     print("quotes: %s" % ", ".join("%s %s %s" % (n, q(t), state) for n, t, state in made["quotes"]))
 
     # ---- 4. Two counter sessions (the cashier) ----------------------------------------------------------------------
+    # T-PRICE stage 5 (UC-INV-028): the discount of each segment, set after the credit sales above (an institutional customer's
+    # sale now takes its discount, so the story's figures before it stay as they were). SOCIO keeps its default, 5 %.
+    for segment, rate in (("EMPLEADO", 1000), ("INSTITUCIONAL", 300)):
+        current = admin.get("/price-settings")
+        admin.call("PATCH", "/price-settings", {"segment": segment, "rateBp": rate, "reason": "Tasa de la demostración"},
+                   etag=str(current["version"]))
+    made["segment_rates"] = {k: v for k, v in admin.get("/price-settings").items() if k.endswith("Bp")}
+    print("segment discounts: %s" % json.dumps(made["segment_rates"], sort_keys=True))
+
     def counter_session(branch, float_cents, cash_sales, card_sales, associate_sales=()):
         session = cajero.post("/cash-sessions", {"branchId": branches[branch], "openingFloat": float_cents})
         for lines in cash_sales:
@@ -404,6 +416,21 @@ def main():
     made["associate_sale"] = (associate["number"], associate["discountKind"], associate["discount"], associate["total"])
     print("associate sale: %s %s discount %s, total %s" % (made["associate_sale"][0], made["associate_sale"][1],
                                                            q(made["associate_sale"][2]), q(made["associate_sale"][3])))
+    # One sale per segment (T-PRICE stage 5, the user's answer of 2026-12-08): the SOCIO's above, at the counter; the same
+    # associate's on credit, counted in the cashier's open session (BR-POS-004); an EMPLEADO's at the counter; an institutional
+    # customer's invoice; the consumer final's (PUBLICO), which takes none.
+    employee = customers["Jorge Castillo Ejemplo"]["id"]
+    segment_sales = {
+        "SOCIO credit": sale(cajero, quetzal, TODAY.isoformat(), [("AB-002", 2)], "CREDITO", None, "0201"),
+        "EMPLEADO": sale(cajero, employee, TODAY.isoformat(), [("AB-001", 2)], "CONTADO", {"kind": "CASH"}, "0201"),
+        "INSTITUCIONAL": sale(ventas, fundacion, TODAY.isoformat(), [("AB-001", 4)]),
+        "PUBLICO": sale(cajero, consumer, TODAY.isoformat(), [("AB-005", 1)], "CONTADO", {"kind": "CASH"}, "0201"),
+    }
+    made["segment_sales"] = [("SOCIO", made["associate_sale"][0], made["associate_sale"][1], "SOCIO", made["associate_sale"][2])]
+    for name, made_sale in segment_sales.items():
+        shown = cajero.get("/sales/" + made_sale["id"])
+        made["segment_sales"].append((name, shown["number"], shown["discountKind"], shown.get("discountSegment"), shown["discount"]))
+    print("segment sales: %s" % "; ".join("%s %s %s %s %s" % (n, num, kind, seg, q(d)) for n, num, kind, seg, d in made["segment_sales"]))
     state = cajero.get("/cash-sessions/" + second["id"])
     expected = state["expectedCash"]
     cajero.act("/cash-sessions/%s/close" % second["id"], {"countedCash": expected - money(350), "expectedCash": expected,
@@ -850,7 +877,7 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "session2", "associate_sale", "receipts", "unpaid", "pending_payment", "orders",
+    for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "budget"):
         print(key, "=", made.get(key))

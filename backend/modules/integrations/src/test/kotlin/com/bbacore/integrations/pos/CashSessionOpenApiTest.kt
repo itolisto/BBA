@@ -197,14 +197,16 @@ class CashSessionOpenApiTest : SaleTestBase() {
                 insert.substring(select).replace("debit_account_id, vat_exempt", "'${c.account(Codes.BANK)}', vat_exempt")
         val l6 = c.ownerError(wrongDebit)
         assertTrue(l6!!.contains("debits the account the CASH role names"), l6)
-        // A credit sale names no session and no cash tendered (db-reviewer 2026-11-26, W1).
+        // A credit sale names no session unless its customer is a SOCIO, and no cash tendered (db-reviewer 2026-11-26, W1).
         val creditSale = c.query("SELECT id FROM sale WHERE condition = 'CREDITO' ORDER BY created_at LIMIT 1").single()["id"]
         val onCredit =
             forged(
                 other,
                 createdBy = "'${c.idOf(t.cashier2)}'",
             ).replace("FROM sale WHERE id = '$counted'", "FROM sale WHERE id = '$creditSale'")
-        assertTrue(c.ownerError(onCredit)!!.contains("sale_cash_session_ck"))
+        // T-PRICE stage 5: a credit sale may name a session now, but only a SOCIO's does (`sale_insert_check`, BR-POS-004); this one is
+        // an institutional customer's, so the insert is refused.
+        assertTrue(c.ownerError(onCredit)!!.contains("a credit sale to a SOCIO names"))
     }
 
     @Test

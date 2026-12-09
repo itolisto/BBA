@@ -3731,7 +3731,8 @@
             "type" : "string"
           },
           "receivedIn" : {
-            "enum" : [ "CASH", "CARD" ],
+            "description" : "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
+            "enum" : [ "CASH", "CARD", "CREDIT" ],
             "type" : "string"
           },
           "receiverName" : {
@@ -15809,7 +15810,7 @@
       "SaleResponse" : {
         "properties" : {
           "associateRate" : {
-            "description" : "ASSOCIATE only: the associate rate in basis points (BR-SAL-024)",
+            "description" : "ASSOCIATE only (a sale issued before T-PRICE stage 5): the associate rate in basis points",
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
@@ -15902,9 +15903,14 @@
             } ]
           },
           "discountKind" : {
-            "description" : "Slice 12d (BR-SAL-006): the discount's kind; a sale issued before reads MANUAL with a discount, else NONE",
-            "enum" : [ "NONE", "MANUAL", "ASSOCIATE" ],
+            "description" : "BR-SAL-006: the discount's kind; a sale issued before slice 12d reads MANUAL with a discount, else NONE",
+            "enum" : [ "NONE", "MANUAL", "ASSOCIATE", "SEGMENT" ],
             "type" : "string"
+          },
+          "discountSegment" : {
+            "description" : "SEGMENT only (T-PRICE stage 5, BR-SAL-024): the customer's segment whose discount the sale took",
+            "enum" : [ "SOCIO", "EMPLEADO", "INSTITUCIONAL" ],
+            "type" : [ "string", "null" ]
           },
           "dueDate" : {
             "format" : "date",
@@ -15993,6 +15999,11 @@
           "saleDate" : {
             "format" : "date",
             "type" : "string"
+          },
+          "segmentRate" : {
+            "description" : "SEGMENT only: the segment's rate in basis points when the sale was issued",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "servicesBase" : {
             "description" : "Cents: the bases of the SERVICIO lines",

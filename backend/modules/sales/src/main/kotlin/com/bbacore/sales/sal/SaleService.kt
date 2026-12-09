@@ -236,11 +236,10 @@ internal class SaleService(
         }
         val credit = command.condition == SaleCondition.CREDITO
         // E18 (fix round of 7d, L1, BR-POS-004): a sale counted in a cash session needs its issuer to hold cash.operate now, so a
-        // person whose permission was removed with a session still open cannot keep counting in it.
-        if (!credit &&
-            (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card) &&
-            PosPermissions.CASH_OPERATE !in session.permissions
-        ) {
+        // person whose permission was removed with a session still open cannot keep counting in it. A SOCIO's credit sale is counted
+        // in one too (T-PRICE stage 5), so it asks the same once the customer is read (step 4, below).
+        val countedInCash = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
+        if (countedInCash && PosPermissions.CASH_OPERATE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
 
@@ -261,6 +260,12 @@ internal class SaleService(
             // E6 (T-AR, BR-SAL-004 as revised): a segment that buys on cash only (BR-CLI-013), or a customer without credit.
             val reason = if (customer.segment in CASH_ONLY_SEGMENTS) CREDIT_REFUSED_SEGMENT else CREDIT_REFUSED_NO_CREDIT
             throw ApiException(SalErrorCode.SAL_CREDIT_NOT_ALLOWED, mapOf("customer" to customer.code, "reason" to reason)) // E6
+        }
+        // T-PRICE stage 5 (BR-POS-004 as revised, user decision 2026-12-08): a SOCIO's credit sale is counted in its issuer's open
+        // cash session whatever its discount, so its issuer holds cash.operate now (E18, the same test as a sale in Caja).
+        val socioCredit = credit && customer.segment == SEGMENT_SOCIO
+        if (socioCredit && PosPermissions.CASH_OPERATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
         val validUntil = customer.exemptionValidUntil
         if (customer.vatExempt && validUntil != null && validUntil.isBefore(command.saleDate)) {
@@ -337,19 +342,20 @@ internal class SaleService(
                 priceErrors += FieldError("$LINES[$index].$PRICE_COSIGNATURE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
             }
         }
-        // BR-SAL-024 (slice 12d): a sale counted in a cash session (Caja, or card with the issuer's session) to an associate takes
-        // the associate discount, which the server computes; a manual discount on it is refused (the list's decision 3).
-        val counted = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
-        val associate = counted && customer.associate
-        if (associate) {
+        // BR-SAL-024 (T-PRICE stage 5): the discount of the customer's segment, which the server computes from what it holds (the
+        // customer's segment, the sale's form and condition, the rate in force) and never from a flag the screen sends; a manual
+        // discount on it is refused (the slice 12d list's decision 3). The session counts a sale in Caja or by card and a SOCIO's
+        // credit sale (BR-POS-004).
+        val counted = countedInCash || socioCredit
+        val segmentDiscount = segmentDiscountOf(customer.segment, counted, listPrices.rates)
+        if (segmentDiscount != null) {
             if (command.discount > 0) priceErrors += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
             if (command.discountCosignatureId != null) priceErrors += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
         if (priceErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = priceErrors)
         val amounts = command.lines.mapIndexed { index, line -> SaleMoney.amountOf(line.quantity, prices[index].second).toLong() }
         val subtotal = amounts.sum()
-        val associateRate = if (associate) listPrices.rates.socioBp else null
-        val discount = associateRate?.let { SaleMoney.associateDiscount(subtotal, it) } ?: command.discount
+        val discount = segmentDiscount?.let { SaleMoney.segmentDiscount(subtotal, it.rateBp) } ?: command.discount
         if (discount > subtotal) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
@@ -370,12 +376,12 @@ internal class SaleService(
                 throw ApiException(SalErrorCode.SAL_PRICE_COSIGNATURE_REQUIRED, mapOf("lineNo" to index + 1, "listPrice" to list))
             }
         }
-        if (!associate && discount > 0 && command.discountCosignatureId == null) {
+        if (segmentDiscount == null && discount > 0 && command.discountCosignatureId == null) {
             throw ApiException(SalErrorCode.SAL_PRICE_COSIGNATURE_REQUIRED, mapOf("field" to DISCOUNT))
         }
         val discountKind =
             when {
-                associate -> DISCOUNT_ASSOCIATE
+                segmentDiscount != null -> DISCOUNT_SEGMENT
                 discount > 0 -> DISCOUNT_MANUAL
                 else -> DISCOUNT_NONE
             }
@@ -625,14 +631,15 @@ internal class SaleService(
                     "due_date, stock_date, " +
                     "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
                     "cash_tendered, debit_account_id, vat_exempt, " +
-                    "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, associate_rate_bp, discount_cosignature_id, " +
+                    "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
+                    "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
                     "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
-                    ":rate, :subtotal, :discount, :discountKind, :associateRate, :discountProof, :total, " +
+                    ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :now, :user, :now, :user)",
             ).params(
                 mapOf(
@@ -669,7 +676,8 @@ internal class SaleService(
                     "subtotal" to subtotal,
                     "discount" to discount,
                     "discountKind" to discountKind,
-                    "associateRate" to associateRate,
+                    "discountSegment" to segmentDiscount?.segment,
+                    "segmentRate" to segmentDiscount?.rateBp,
                     "discountProof" to command.discountCosignatureId,
                     "total" to total,
                     "base" to baseTotal,
@@ -730,7 +738,8 @@ internal class SaleService(
                         "total" to total,
                         "discount" to discount,
                         "discountKind" to discountKind,
-                        "associateRate" to associateRate,
+                        "discountSegment" to segmentDiscount?.segment,
+                        "segmentRate" to segmentDiscount?.rateBp,
                         "cosignedLines" to priced.count { it.line.priceCosignatureId != null },
                         "base" to baseTotal,
                         "vat" to vatTotal,
@@ -922,6 +931,8 @@ internal class SaleService(
         const val DISCOUNT_NONE = "NONE"
         const val DISCOUNT_MANUAL = "MANUAL"
         const val DISCOUNT_ASSOCIATE = "ASSOCIATE"
+        const val DISCOUNT_SEGMENT = "SEGMENT"
+        const val SEGMENT_SOCIO = "SOCIO"
         const val MAX_QUANTITY = 1_000_000_000L
         const val MAX_UNIT_PRICE = 1_000_000_000_000L
         const val MAX_TOTAL = 50_000_000_000_000L

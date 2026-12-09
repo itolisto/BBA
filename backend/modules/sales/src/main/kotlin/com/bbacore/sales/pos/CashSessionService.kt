@@ -939,7 +939,7 @@ internal class CashSessionService(
                             number = rs.getString("number"),
                             createdAt = checkNotNull(rs.instantOrNull("created_at")),
                             receiverName = rs.getString("receiver_name"),
-                            receivedIn = rs.getString("received_in"),
+                            receivedIn = rs.getString("received_in") ?: RECEIVED_CREDIT,
                             total = rs.getLong("total"),
                             cashTendered = rs.getObject("cash_tendered", java.lang.Long::class.java)?.toLong(),
                             status = SaleStatus.valueOf(rs.getString("status")),
@@ -1257,6 +1257,9 @@ internal class CashSessionService(
     }
 
     companion object {
+        /** A credit sale counted in the session (a SOCIO's, BR-POS-004): its `received_in` is null, shown as this. */
+        const val RECEIVED_CREDIT = "CREDIT"
+
         /** BR-POS-009: what a deposit of [amount] still credits its own bank account, given its [corrections]. */
         fun credited(
             amount: Long,
