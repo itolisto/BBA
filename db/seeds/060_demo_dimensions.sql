@@ -47,12 +47,14 @@ BEGIN
     ORDER BY code
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
-    -- blBase (L10218-10226). No project is seeded, as in the prototype.
+    -- blBase (L10218-10226) and, from slice 18b, Corporativo. No project is seeded, as in the prototype.
     INSERT INTO business_line (tenant_id, code, name, legacy_code)
     SELECT t, code, name, legacy_code FROM (VALUES
       ('01', 'Transporte', 'LN-TRANS'), ('02', 'Mensajería', 'LN-MEN'), ('03', 'Souvenirs', 'LN-SOU'),
       ('04', 'Lavandería', 'LN-LAV'), ('05', 'Abarrotes', 'LN-TIE'), ('06', 'Rentas de Equipos y Maq.', 'LN-REQM'),
-      ('07', 'Rentas Vehículos', 'LN-RVEH')
+      ('07', 'Rentas Vehículos', 'LN-RVEH'),
+      -- Slice 18b stage 3 (user, 2026-12-09): V231's matrix has a Corporativo column for the administrative cost no line owns.
+      ('08', 'Corporativo', 'LN-CORP')
     ) AS v (code, name, legacy_code)
     ORDER BY code
     ON CONFLICT (tenant_id, code) DO NOTHING;

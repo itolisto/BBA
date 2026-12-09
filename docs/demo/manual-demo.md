@@ -112,7 +112,7 @@ docker compose --profile seed up -d && docker compose wait seed
 BBA_DEMO_PASSWORD=<from db/seeds/README.md> python3 -I scripts/demo-data.py
 ```
 
-The script drives the real API as the demo users, so the approvals, numbering and postings are the system's own. It prints a summary at the end: copy new figures from it if the manual's numbers differ. It adds a second story if you run it twice; do not. It also rewrites the two files in `docs/demo/out/` (new authorisations each time).
+Since slice 18b the script posts the administrative expenses on the business line `08` "Corporativo", which `db/seeds/060_demo_dimensions.sql` adds; a database seeded before that needs the seed run again (it is idempotent) before the script. The script drives the real API as the demo users, so the approvals, numbering and postings are the system's own. It prints a summary at the end: copy new figures from it if the manual's numbers differ. It adds a second story if you run it twice; do not. It also rewrites the two files in `docs/demo/out/` (new authorisations each time).
 
 **Limits to say honestly if asked**
 - Sales cannot be dated more than five days back, so every receivable is *Corriente*; the older buckets show only on the payables.
@@ -840,7 +840,7 @@ Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial 
 2. The table by section (*Ventas netas*, *Costo de ventas*, *Gastos de operación*, *Otros ingresos*, *Partidas financieras*): each budgeted account, then *Sin presupuesto* in italics (the actual of the section's accounts with no line), the section's total, and **Resultado** at the foot. **Variación** is the actual less the budget, **Var. %** its share of the budget, and **Evaluación** says *A favor* or *En contra* (an income at or above its budget, a cost or expense at or below it).
 3. **Ver meses** on `411020105` opens its months from the same answer; December carries the Q10,000.00 of version 2 against version 1's twelfth.
 4. Change the months (for instance *Desde* Diciembre, *Hasta* Diciembre): the URL keeps them (`?anio=2026&de=12&a=12`). **Descargar CSV** and **Imprimir** (the heading names the company, the year and *PRELIMINAR*).
-5. **Junta directiva** (as `finanzas@`): the card **Presupuesto de ventas netas** in *Indicadores*: *Presupuesto anual*, *Ejecución* (the year's net sales over the annual amount), *Ventas netas reales*, *Presupuesto a {mes}* and *Variación a {mes}* with *A favor* or *En contra*, and *Original* while a modification is in force. Net sales on both sides: other income counts on neither. As `tesoreria@` the card is not there.
+5. **Junta directiva** (as `finanzas@`): the card **Presupuesto de ventas netas** beside *Ventas netas*, *Resultado operativo* and *Margen operativo*: *Presupuesto anual*, *Ejecución* (the year's net sales over the annual amount), *Ventas netas reales*, *Presupuesto a {mes}* and *Variación a {mes}* with *A favor* or *En contra*, and *Original* while a modification is in force; choose a month in **Período** and the card shows that month's budget alone against that month's net sales (*Presupuesto del mes*). Net sales on both sides: other income counts on neither. As `tesoreria@` the card is not there.
 6. **Inicio ejecutivo** and **Junta directiva**, the card *Ventas y resultado por mes*: beside each month's net sales an outlined column of the budgeted net sales, and a dashed line of the budgeted result beside the result's line; **Ver tabla** adds *Presupuesto ventas* and *Presupuesto resultado*. A month cut by the date still shows its whole month's budget. As `tesoreria@` the card draws the actual alone.
 
 ---
@@ -850,20 +850,17 @@ Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial 
 **Say:** "The first screen answers 'what is waiting for me' and 'how is the company doing'. Each number is read from the same books, only the people who may see a number see it, and a yellow *Preliminar* tag reminds that the accountant has not closed the period."
 
 **Do** (as `admin@`; the profile table below says who sees what)
-1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you; since 2026-12-07 also the supplier invoices to authorise and the orders' revisions, §1.3); **Resultado del año** (on the load date: Ventas netas Q521,038.22, Resultado Q58,594.55, Margen bruto 42.65 %, Margen neto 11.25 %, both tagged as healthy); the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Liquidez** (Liquidez corriente and Prueba ácida with levels); **Saldos** (Caja y bancos, Cuentas por cobrar, Cuentas por pagar, Inventario valorizado, each with its own permission). Change **Fecha** to show an earlier cut.
-2. **Dashboards → Junta directiva**: «Comparación de años», the monthly chart, **«Ingresos por región»** (table and ranked bars) and «Indicadores al {fecha}». **Imprimir** for the board's print layout.
+1. **Inicio**: the card **Por atender** (a line only when its count is above zero, each a link to its screen; "{n} esperan a otra persona" when segregation keeps some items from you; since 2026-12-07 also the supplier invoices to authorise and the orders' revisions, §1.3); **Resultado del período** (on the load date: Ventas netas Q521,038.22, Resultado Q58,594.55, Margen bruto 42.65 %, Margen neto 11.25 %, both tagged as healthy); the chart **Ventas y resultado por mes** (January to the current month, "dic*" when the month is cut short); **Resultado por línea de negocio** (each line's name opens the matrix; Corporativo carries the administrative expenses); **Saldos** (Cuentas por cobrar and Cuentas por pagar, each with its own permission); **Ver también** with the other four boards. Since slice 18b the filter **Ejercicio** and **Período** (all the year or one month, `?anio=`, `?mes=`) heads every board and the tabs carry it along; Liquidez, Caja y bancos and Inventario valorizado moved to **Gerencia** and **Panel de control**.
+2. **Dashboards → Junta directiva**: the cards, «Desempeño por línea de negocio», «Comparación de años» (net sales and operating result), the monthly chart and **«Ventas netas por región»** (table and ranked bars). **Imprimir / PDF** in the frame prints it landscape. The other tabs of the frame: **Panel de control** (net sales, receivables, inventory, cash, activity by line, the month-by-month table and «Control operativo»), **Gerencia** (ratios with their reading, cash, result before tax, position) and **Rentabilidad por línea de negocio** (the matrix of 13 rows by line, with **Descargar CSV**).
 3. **Auditoría y Control → Centro de control**: «Períodos 2026» (January to October *Cerrado*, November and December *Abierto*, each open month with how many items hold its close since slice 13a: at least the three assets waiting for their depreciation and BI's reconciliation (§5.4), and in December also the cash close waiting for review, `CAJ-2026-000002` (§12.2), and the two supplier invoices that wait on their order, `CMP-2026-000014` and `CMP-2026-000015` (§8.1b)), «Verificación semanal de saldos», and «Documentos en espera» (sales by FEL state, cash closes, open bank statements, DTE alerts, and approvals per subject, among them «Facturas de proveedor por autorizar» and «Revisiones de órdenes de compra por aprobar»).
 4. **Show a person's view:** sign in as `compras@`: only the **Cuentas por pagar** tile and low stock; as `cajero@`: only **Cuentas por cobrar**; as `tesoreria@`: the same as `contador@` minus Inventario valorizado.
 
-**Tiles per profile**
+**Parts of Inicio ejecutivo per profile** (since slice 18b: Resultado del período and Resultado por línea de negocio with `report.read`; Cuentas por cobrar with `sale.read`; Cuentas por pagar with `supplier_invoice.read`)
 
-| Profile | Tiles shown |
+| Profile | Parts shown |
 |---|---|
-| `ADMIN`, `FIN_GER`, `AUDITOR` | all six cards |
-| `CONTADOR` | all but Caja y bancos (no bank permission) |
-| `TESORERIA` | all but Inventario valorizado |
-| `COMPRAS_AUX`, `COMPRAS_REV` | Cuentas por pagar only |
-| `LOG_GER` | Cuentas por pagar and Inventario valorizado |
+| `ADMIN`, `FIN_GER`, `AUDITOR`, `CONTADOR`, `TESORERIA` | Resultado del período, Resultado por línea de negocio, Cuentas por cobrar and Cuentas por pagar |
+| `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER` | Cuentas por pagar only |
 | `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CAJERO` | Cuentas por cobrar only |
 
 **Expect:** the figures move as you do the acts: after §8.1 and §8.1b the payables rise (Q12,000.00 for OC 2, Q1,260.00 for `CMP-2026-000014`, Q640.00 for `CMP-2026-000015`), after §8.4 they fall; after §12.2 the cash review line disappears and December's holds drop by one, and so on for each invoice of §8.1b that posts or is discarded (a waiting DTE of §15 adds one); after §14 the open statements count is zero.

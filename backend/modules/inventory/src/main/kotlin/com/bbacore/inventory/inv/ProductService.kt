@@ -547,7 +547,9 @@ internal class ProductService(
         filter: ProductFilter,
         session: CurrentSession,
     ): StockResponse {
-        val stockFilter = ProductFilter(filter.text, setOf(ProductKind.PRODUCTO), null, filter.low, filter.branchId)
+        // The low list leaves out an inactive product, as the "Por atender" count does (BR-INV-004).
+        val active = if (filter.low) true else null
+        val stockFilter = ProductFilter(filter.text, setOf(ProductKind.PRODUCTO), active, filter.low, filter.branchId)
         val (where, params) = where(stockFilter)
         val products =
             jdbc

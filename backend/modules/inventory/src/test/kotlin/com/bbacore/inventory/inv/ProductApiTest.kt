@@ -361,6 +361,20 @@ class ProductApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-INV-006-06 the low list leaves out an inactive product, the whole list keeps it`() {
+        val c = company()
+        val active = c.product(""""minimum":20000""", code = "LOW-ACTIVE")
+        val inactive = c.product(""""minimum":20000""", code = "LOW-INACTIVE")
+        c.opening(active, c.b1, 18, 1)
+        c.opening(inactive, c.b1, 18, 1)
+        c.admin.patch("$path/$inactive", """{"active":false}""", "\"${c.version(inactive)}\"").andExpect(status().isOk)
+        val low = c.admin.get("/api/v1/stock", "low" to "true").andExpect(status().isOk)
+        assertEquals(listOf("LOW-ACTIVE"), low.read<List<String>>("$.items[*].product.code"), "BR-INV-004 as revised, user 2026-12-08")
+        val all = c.admin.get("/api/v1/stock").andExpect(status().isOk)
+        assertEquals(listOf("LOW-ACTIVE", "LOW-INACTIVE"), all.read<List<String>>("$.items[*].product.code"))
+    }
+
+    @Test
     fun `TC-INV-006-04 value hidden without stock_cost read, TC-INV-006-05 tenant isolation`() {
         val a = company()
         val b = company()

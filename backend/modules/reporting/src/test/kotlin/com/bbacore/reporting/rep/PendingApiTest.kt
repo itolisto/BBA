@@ -269,7 +269,8 @@ class PendingApiTest : AbstractApiTest() {
                 "$.page.total",
             )
         assertEquals(5L, buyer.count("LOW_STOCK").first)
-        assertEquals(stockList.toLong() - 1, buyer.count("LOW_STOCK").first, "UC-INV-006's total with low=true, less the inactive one")
+        // UC-INV-006's total with low=true: the inactive product is in neither (user 2026-12-09).
+        assertEquals(stockList.toLong(), buyer.count("LOW_STOCK").first)
     }
 
     @Test

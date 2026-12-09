@@ -303,8 +303,9 @@ def main():
         services = money(1250 + 40 * month)
         entry(date, "Gastos de operación de %s" % name, "RES-GAS-%02d" % month,
               [("612010125", money(4500), 0, {"branch": "0101", "cc": "01"}),
-               ("612010101", money(8200), 0, {"cc": "01"}),
-               ("612010121", services, 0, {"cc": "01"}),
+               # Slice 18b stage 3: the administrative cost no line owns goes to business line 08 Corporativo, so the matrix shows it.
+               ("612010101", money(8200), 0, {"cc": "01", "bl": "08"}),
+               ("612010121", services, 0, {"cc": "01", "bl": "08"}),
                ("111020101", 0, money(4500) + money(8200) + services, {})])
         history.append((month, total))
     print("monthly summaries: %d months, %d entries" % (len(history), 4 * len(history)))

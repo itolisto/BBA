@@ -1033,7 +1033,7 @@ From revision 12a-2 the same answer also carries: `REQUIRED` on `origin`, and on
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `q` (code, name, barcode, category, accents ignored) and `low=true` |
-| 2 | System | Keeps the products that match and, with `low`, the ones that are low at a branch shown (BR-INV-004); `totalValue` follows the same filters |
+| 2 | System | Keeps the products that match and, with `low`, the active ones that are low at a branch shown (BR-INV-004; an inactive product is left out so that "Por atender"'s count and this list agree, user 2026-12-09); `totalValue` follows the same filters |
 
 **A3: No `stock_cost.read`** (at Step 3)
 
@@ -1043,7 +1043,7 @@ From revision 12a-2 the same answer also carries: `REQUIRED` on `origin`, and on
 
 #### API Endpoint
 
-`GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
+`GET /api/v1/stock`: synchronous. **Offset pagination** (`page`, `size` up to 200). Filter whitelist: `q` (at most 50 characters), `branchId`, `low` (`true`; it leaves out inactive products, user 2026-12-09). Sort: product `code` ascending, fixed (no `sort` parameter), served by the unique `(tenant_id, code)`.
 
 Answer: `branches` `[{ id, code, name, active }]` (every active branch of the company in code order, plus an inactive one that holds stock; only the requested one with `branchId`), `items` `[{ product: { id, code, name, unit, minimum }, cells: [{ branchId, quantity, low }], quantity, value }]` (a branch with no stock record has `quantity` 0 and `low` false; `quantity` is the total of the cells shown; `value` needs `stock_cost.read`), `totalValue` (cents; needs `stock_cost.read`; over every matching product, not only the page) and `page`.
 
@@ -1069,6 +1069,7 @@ Answer: `branches` `[{ id, code, name, active }]` (every active branch of the co
 | TC-INV-006-03 | Low per branch, not on the total | A product with minimum 20 000: 18 000 at one branch, 60 000 at another (total 78 000) | `GET /stock`; `low=true` | The first cell low, the second not | No flag on the total (c-09); with a minimum of 0 never low; a branch with no record is not low; `low=true` keeps the row | api |
 | TC-INV-006-04 | Value hidden without `stock_cost.read` | A caller with `stock.read` only | `GET /stock` | `200` | `value` and `totalValue` are `null`; quantities present | api |
 | TC-INV-006-05 | Tenant isolation | Stock in tenants A and B | `GET /stock` as a user of B | Only B's products, branches and totals | A's codes and values do not show | api |
+| TC-INV-006-06 | The low list leaves out an inactive product | Two products low at a branch, one then deactivated | `GET /stock?low=true`; then `GET /stock` | `200` | Only the active one with `low=true`; both without it (BR-INV-004, user 2026-12-09) | api |
 
 ### UC-INV-007: See the inventory book at a date
 
