@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs ON the instance, as root, from the unpacked release: scripts/deploy.sh sends it through SSM.
 #
-#   box-install.sh <release> [--seed]
+#   box-install.sh <release> [--seed | --hold-jobs]
 #
 # Order: database first (bootstrap once, migrate, seed once), then the release is switched and the API restarted, so a
 # failed migration leaves the previous release running. Every secret comes from SSM Parameter Store into the environment
@@ -98,9 +98,10 @@ echo "== 4. configuration"
 # The periods' jobs (the forced close and the warning emails, UC-PER-003 A3, A4; ADR-0023 amendment 2, point 5) run on the demo, as
 # in production. Only the seeding deploy holds them: its API starts before scripts/demo-data.py posts the year's history, and the
 # start-up pass would close January to two months back by force on the bare seeds. The story closes those months by a person; the
-# next plain deploy turns the jobs on. Any deploy without --seed writes true, so a forgotten step never leaves them off.
+# next plain deploy turns the jobs on. Any deploy without --seed or --hold-jobs writes true, so a forgotten step never leaves
+# them off. --hold-jobs (no seeds) is for a release put on a database whose story is not loaded yet.
 PERIOD_JOBS=true
-if [ "$SEED" = "--seed" ]; then PERIOD_JOBS=false; fi
+if [ "$SEED" = "--seed" ] || [ "$SEED" = "--hold-jobs" ]; then PERIOD_JOBS=false; fi
 if [ ! -f /etc/bba/jwt.pem ]; then
   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /etc/bba/jwt.pem
 fi

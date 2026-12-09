@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # From the laptop: build the API and the web, send them to the demo instance, run the database steps and restart.
 #
-#   infra/aws-demo/scripts/deploy.sh [--seed] [--allow-dirty]
+#   infra/aws-demo/scripts/deploy.sh [--seed | --hold-jobs] [--allow-dirty]
 #
 #   --seed         also load db/seeds (once; the box refuses a second time)
+#   --hold-jobs    a new release on a database the story has not loaded yet: the periods' jobs stay off, as with --seed, but no seeds run
 #   --allow-dirty  deploy a tree with uncommitted changes (the release name says so)
 #
 # Only the AWS CLI profile "bba" is used, and only in the account Terraform created the environment in.
@@ -15,6 +16,7 @@ DIRTY_OK=0
 for a in "$@"; do
   case "$a" in
     --seed) SEED="--seed" ;;
+    --hold-jobs) [ -n "$SEED" ] || SEED="--hold-jobs" ;;
     --allow-dirty) DIRTY_OK=1 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
@@ -55,8 +57,10 @@ JAVA_HOME_DIR="${BBA_JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk
   export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$PWD/.gradle-user-home}"
   ./gradlew --offline -Dorg.gradle.java.installations.paths="$JAVA_HOME_DIR" :app:bootJar
 )
-JAR="$(ls backend/app/build/libs/app-*.jar | grep -v -- '-plain' | head -n 1)"
-[ -f "$JAR" ] || { echo "no boot jar found in backend/app/build/libs" >&2; exit 1; }
+# The jar of the version just built, never the first one in the directory: an older build left there would be sent instead.
+BACKEND_VERSION="$(sed -n 's/^[[:space:]]*version = "\(.*\)"[[:space:]]*$/\1/p' backend/build.gradle.kts | head -n 1)"
+JAR="backend/app/build/libs/app-$BACKEND_VERSION.jar"
+[ -n "$BACKEND_VERSION" ] && [ -f "$JAR" ] || { echo "no boot jar $JAR (version of backend/build.gradle.kts) after the build" >&2; exit 1; }
 cp "$JAR" "$STAGE/app.jar"
 
 echo "== build the web"
