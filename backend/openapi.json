@@ -1917,7 +1917,7 @@
         "description" : "The body of UC-INV-024",
         "properties" : {
           "confirmBelowCost" : {
-            "description" : "Save a price whose associate price falls below the average cost (BR-INV-026); default false",
+            "description" : "Save a price whose store-segment price falls below the average cost (BR-INV-026); default false",
             "type" : [ "boolean", "null" ]
           },
           "costSource" : {
@@ -12080,7 +12080,7 @@
             "type" : [ "integer", "null" ]
           },
           "belowCost" : {
-            "description" : "The associate price net of IVA falls below the average cost (BR-INV-026)",
+            "description" : "The store-segment price net of IVA falls below the average cost (BR-INV-026)",
             "type" : "boolean"
           },
           "costBasis" : {
@@ -12252,7 +12252,7 @@
             "type" : [ "string", "null" ]
           },
           "confirmBelowCost" : {
-            "description" : "Publish the lines whose associate price falls below the average cost (BR-INV-026); default false",
+            "description" : "Publish the lines whose store-segment price falls below the average cost (BR-INV-026); default false",
             "type" : [ "boolean", "null" ]
           },
           "lines" : {
@@ -12398,25 +12398,86 @@
         "required" : [ "after", "before", "changedAt", "changedBy", "id", "method", "product" ],
         "type" : "object"
       },
-      "PriceSettingsRequest" : {
-        "description" : "The body of UC-INV-028",
+      "PriceSettingChangeResponse" : {
+        "description" : "One change of a segment's rate (UC-INV-027)",
         "properties" : {
-          "associateDiscountBp" : {
+          "afterBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "beforeBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "changedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "changedBy" : {
+            "$ref" : "#/components/schemas/PersonRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "segment" : {
+            "enum" : [ "SOCIO", "EMPLEADO", "INSTITUCIONAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "afterBp", "beforeBp", "changedAt", "changedBy", "id", "reason", "segment" ],
+        "type" : "object"
+      },
+      "PriceSettingsRequest" : {
+        "description" : "The body of UC-INV-028: one segment's rate",
+        "properties" : {
+          "rateBp" : {
             "description" : "Basis points, 0 to 5 000",
             "format" : "int32",
             "maximum" : 5000,
             "minimum" : 0,
             "type" : "integer"
+          },
+          "reason" : {
+            "description" : "5 to 200 characters",
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          },
+          "segment" : {
+            "description" : "`SOCIO`, `EMPLEADO` or `INSTITUCIONAL`",
+            "enum" : [ "SOCIO", "EMPLEADO", "INSTITUCIONAL" ],
+            "type" : "string"
           }
         },
-        "required" : [ "associateDiscountBp" ],
+        "required" : [ "rateBp", "reason", "segment" ],
         "type" : "object"
       },
       "PriceSettingsResponse" : {
-        "description" : "UC-INV-027: the pricing settings",
+        "description" : "UC-INV-027: the pricing settings, one discount rate per segment (BR-SAL-024)",
         "properties" : {
-          "associateDiscountBp" : {
-            "description" : "Basis points, 0 to 5 000; 500 until changed (BR-SAL-024)",
+          "changes" : {
+            "description" : "The latest changes of the rates, newest first (at most 50)",
+            "items" : {
+              "$ref" : "#/components/schemas/PriceSettingChangeResponse"
+            },
+            "type" : "array"
+          },
+          "empleadoBp" : {
+            "description" : "EMPLEADO, basis points, 0 to 5 000; 0 until changed",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "institucionalBp" : {
+            "description" : "INSTITUCIONAL, basis points, 0 to 5 000; 0 until changed",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "socioBp" : {
+            "description" : "SOCIO, basis points, 0 to 5 000; 500 until changed",
             "format" : "int32",
             "type" : "integer"
           },
@@ -12429,12 +12490,12 @@
             "type" : [ "string", "null" ]
           },
           "version" : {
-            "description" : "0 until the first change",
+            "description" : "0 until the first change; any segment's change raises it",
             "format" : "int64",
             "type" : "integer"
           }
         },
-        "required" : [ "associateDiscountBp", "version" ],
+        "required" : [ "changes", "empleadoBp", "institucionalBp", "socioBp", "version" ],
         "type" : "object"
       },
       "PriceTier" : {
@@ -12458,7 +12519,7 @@
         "description" : "The body of UC-INV-025",
         "properties" : {
           "confirmBelowCost" : {
-            "description" : "Save tiers whose associate price falls below a branch's average cost (BR-INV-026); default false",
+            "description" : "Save tiers whose store-segment price falls below a branch's average cost (BR-INV-026); default false",
             "type" : [ "boolean", "null" ]
           },
           "costSource" : {
@@ -15463,16 +15524,6 @@
       "SalePriceItem" : {
         "description" : "One product of a branch's price list (UC-INV-023)",
         "properties" : {
-          "associateMarginBp" : {
-            "description" : "Basis points, as `publicMarginBp` for the associate price",
-            "format" : "int64",
-            "type" : [ "integer", "null" ]
-          },
-          "associatePrice" : {
-            "description" : "Cents: round half up(listPrice × (10 000 − rate) / 10 000) (BR-SAL-024)",
-            "format" : "int64",
-            "type" : "integer"
-          },
           "averageCost" : {
             "description" : "Cents per unit at the branch; null without stock there, for a service, or without `stock_cost.read`",
             "format" : "int64",
@@ -15525,22 +15576,27 @@
             "enum" : [ "BRANCH", "TIER" ],
             "type" : "string"
           },
+          "storeMarginBp" : {
+            "description" : "Basis points, as `publicMarginBp` for the store-segment price",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "storePrice" : {
+            "description" : "Cents: round half up(listPrice × (10 000 − rate) / 10 000) at the store rate (BR-INV-026, 4-L a)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "tiered" : {
             "description" : "True when the product has tiers above the base; they apply where the branch has no price",
             "type" : "boolean"
           }
         },
-        "required" : [ "associatePrice", "branchPriceVersion", "listPrice", "product", "source", "tiered" ],
+        "required" : [ "branchPriceVersion", "listPrice", "product", "source", "storePrice", "tiered" ],
         "type" : "object"
       },
       "SalePriceListResponse" : {
         "description" : "UC-INV-023: a branch's price list",
         "properties" : {
-          "associateDiscountBp" : {
-            "description" : "The associate rate in basis points (BR-SAL-024)",
-            "format" : "int32",
-            "type" : "integer"
-          },
           "branch" : {
             "$ref" : "#/components/schemas/BranchRef"
           },
@@ -15553,13 +15609,18 @@
           "page" : {
             "$ref" : "#/components/schemas/PageInfo"
           },
+          "storeDiscountBp" : {
+            "description" : "The store rate in basis points: the higher of the SOCIO's and the EMPLEADO's (BR-INV-026, BR-SAL-024)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "vatRateBp" : {
             "description" : "The IVA rate in force today, basis points; null before the first rate (no margins then)",
             "format" : "int32",
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "associateDiscountBp", "branch", "items", "page" ],
+        "required" : [ "branch", "items", "page", "storeDiscountBp" ],
         "type" : "object"
       },
       "SaleProductRef" : {
@@ -25691,7 +25752,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-INV-028: Change the associate rate",
+        "summary" : "UC-INV-028: Change one segment's discount rate",
         "tags" : [ "INV" ]
       }
     },

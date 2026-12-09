@@ -87,7 +87,7 @@ interface Products {
      * BR-INV-024 (slice 12d, replacing `tierPrices`): the list price (cents, IVA included) of each of [quantities] at [branchId]:
      * the product's branch price when one is set there, else the tier the quantity reaches (the last whose `fromQuantity` is at or
      * below it; every product has the tier from 0, BR-INV-006), in the order of [quantities]; null for a product that is not the
-     * tenant's. With them the company's associate rate (BR-SAL-024). Read without locks. Caller `sales` (UC-SAL-003: the default
+     * tenant's. With them the company's rate of each segment (BR-SAL-024). Read without locks. Caller `sales` (UC-SAL-003: the default
      * price and `list_price`).
      */
     fun salePrices(
@@ -105,8 +105,28 @@ data class SalePrice(
     val source: PriceSource,
 )
 
-/** [Products.salePrices]' answer: [lines] in the order asked, and the associate rate in basis points (BR-SAL-024). */
+/** [Products.salePrices]' answer: [lines] in the order asked, and the company's rate of each segment (BR-SAL-024). */
 data class SalePrices(
     val lines: List<SalePrice?>,
-    val associateRateBp: Int,
+    val rates: SegmentRates,
 )
+
+/** The customer segments that carry a discount rate (BR-SAL-024, T-PRICE stage 5); PUBLICO and ANTERIOR have none. */
+enum class DiscountSegment { SOCIO, EMPLEADO, INSTITUCIONAL }
+
+/** The company's discount rate of each segment, in basis points, 0 to 5 000 (UC-INV-027). */
+data class SegmentRates(
+    val socioBp: Int,
+    val empleadoBp: Int,
+    val institucionalBp: Int,
+) {
+    fun of(segment: DiscountSegment): Int =
+        when (segment) {
+            DiscountSegment.SOCIO -> socioBp
+            DiscountSegment.EMPLEADO -> empleadoBp
+            DiscountSegment.INSTITUCIONAL -> institucionalBp
+        }
+
+    /** BR-INV-026 (4-L a): the highest rate a store customer takes on its own, the SOCIO's or the EMPLEADO's. */
+    fun store(): Int = maxOf(socioBp, empleadoBp)
+}

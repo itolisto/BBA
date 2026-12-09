@@ -58,7 +58,7 @@ internal data class PriceBatchPreviewLine(
     @field:Schema(description = "Cents per unit: the net less the average cost; null without a cost") val gain: Long?,
     @field:Schema(description = "Basis points: (net − average cost) ÷ net; null without a cost") val marginBp: Long?,
     @field:Schema(description = "`RED`, `YELLOW` or `GREEN` for `marginBp` (BR-INV-027)") val light: MarginLight?,
-    @field:Schema(description = "The associate price net of IVA falls below the average cost (BR-INV-026)") val belowCost: Boolean,
+    @field:Schema(description = "The store-segment price net of IVA falls below the average cost (BR-INV-026)") val belowCost: Boolean,
     @field:Schema(
         description =
             "Why the line has no proposed price: `RESOURCE_NOT_FOUND`, `INV_PRODUCT_NOT_FOR_SALE`, `INV_MARGIN_COST_MISSING`, " +
@@ -97,7 +97,7 @@ internal data class PriceBatchRequest(
     val branchId: UUID?,
     @field:Schema(description = "5 to 200 characters, one line; the reason of every line", minLength = 5, maxLength = 200)
     val reason: String,
-    @field:Schema(description = "Publish the lines whose associate price falls below the average cost (BR-INV-026); default false")
+    @field:Schema(description = "Publish the lines whose store-segment price falls below the average cost (BR-INV-026); default false")
     val confirmBelowCost: Boolean?,
     @field:Schema(description = "1 to 500, one per product") val lines: List<PriceBatchLineRequest>,
 )

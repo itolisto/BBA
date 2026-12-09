@@ -5,7 +5,6 @@ import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestDimensions
 import com.bbacore.testsupport.TestTenants
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -48,15 +47,15 @@ class PricingApiTest : AbstractApiTest() {
             .andExpect(status().isOk)
         val page = c.admin.get(list, "branchId" to c.b1.toString()).andExpect(status().isOk)
         assertEquals(listOf("A-1", "B-1", "S-1"), page.read<List<String>>("$.items[*].product.code"))
-        assertEquals(500, page.read<Int>("$.associateDiscountBp"))
+        assertEquals(500, page.read<Int>("$.storeDiscountBp"))
         assertEquals(1200, page.read<Int>("$.vatRateBp"))
         // A-1: 1 120 with IVA is 1 000 net; cost 800 gives 20 %; the associate price 1 064 is 950 net, (950 − 800) / 950 = 15.79 %.
         assertEquals(1120, page.read<Int>("$.items[0].listPrice"))
         assertEquals("TIER", page.read<String>("$.items[0].source"))
-        assertEquals(1064, page.read<Int>("$.items[0].associatePrice"))
+        assertEquals(1064, page.read<Int>("$.items[0].storePrice"))
         assertEquals(800, page.read<Int>("$.items[0].averageCost"))
         assertEquals(2000, page.read<Int>("$.items[0].publicMarginBp"))
-        assertEquals(1579, page.read<Int>("$.items[0].associateMarginBp"))
+        assertEquals(1579, page.read<Int>("$.items[0].storeMarginBp"))
         assertEquals(0, page.read<Int>("$.items[0].branchPriceVersion"))
         // B-1: the branch's own price replaces its tiers there.
         assertEquals(2240, page.read<Int>("$.items[1].listPrice"))
@@ -87,8 +86,8 @@ class PricingApiTest : AbstractApiTest() {
         assertEquals(listOf("A-1"), page.read<List<String>>("$.items[*].product.code"))
         assertNull(page.read<Any?>("$.items[0].averageCost"))
         assertNull(page.read<Any?>("$.items[0].publicMarginBp"))
-        assertNull(page.read<Any?>("$.items[0].associateMarginBp"))
-        assertEquals(1064, page.read<Int>("$.items[0].associatePrice"))
+        assertNull(page.read<Any?>("$.items[0].storeMarginBp"))
+        assertEquals(1064, page.read<Int>("$.items[0].storePrice"))
     }
 
     @Test
@@ -532,8 +531,14 @@ class PricingApiTest : AbstractApiTest() {
 
     // ---- UC-INV-027, UC-INV-028 -------------------------------------------------------------------------------------------------
 
+    private fun change(
+        segment: String,
+        rate: Int,
+        reason: String = "Acuerdo de la gerencia",
+    ) = """{"segment":"$segment","rateBp":$rate,"reason":"$reason"}"""
+
     @Test
-    fun `TC-INV-027-01 the default rate, TC-INV-028-01 changed with its version and audit, the list follows`() {
+    fun `TC-INV-027-01 the default rates, TC-INV-028-01 a segment changed with its version, history and audit, the list follows`() {
         val c = company()
         val p = c.product(base(1000))
         val first =
@@ -541,36 +546,110 @@ class PricingApiTest : AbstractApiTest() {
                 .get(settings)
                 .andExpect(status().isOk)
                 .andExpect(header().string("ETag", "\"0\""))
-        assertEquals(500, first.read<Int>("$.associateDiscountBp"))
+        assertEquals(500, first.read<Int>("$.socioBp"))
+        assertEquals(0, first.read<Int>("$.empleadoBp"))
+        assertEquals(0, first.read<Int>("$.institucionalBp"))
+        assertEquals(emptyList<Any>(), first.read<List<Any>>("$.changes"))
         c.admin
-            .patch(settings, """{"associateDiscountBp":1000}""", "\"0\"")
+            .patch(settings, change("SOCIO", 1000), "\"0\"")
             .andExpect(status().isOk)
             .andExpect(header().string("ETag", "\"1\""))
         c.admin
-            .patch(settings, """{"associateDiscountBp":750}""", "\"1\"")
+            .patch(settings, change("SOCIO", 750), "\"1\"")
             .andExpect(header().string("ETag", "\"2\""))
-        assertEquals(750, c.admin.get(settings).read<Int>("$.associateDiscountBp"))
-        val row = c.admin.get(list, "branchId" to c.b1.toString()).read<List<Int>>("$.items[?(@.product.id == '$p')].associatePrice")
+        val saved = c.admin.get(settings)
+        assertEquals(750, saved.read<Int>("$.socioBp"))
+        // The list shows the store price at the higher of SOCIO's and EMPLEADO's rates (BR-INV-026, 4-L a).
+        val row = c.admin.get(list, "branchId" to c.b1.toString()).read<List<Int>>("$.items[?(@.product.id == '$p')].storePrice")
         assertEquals(listOf(925), row)
-        assertEquals(2, auditEvents(c.tenant, "price_setting.update").size)
-        // The same rate changes nothing (A1).
-        c.admin.patch(settings, """{"associateDiscountBp":750}""", "\"2\"").andExpect(header().string("ETag", "\"2\""))
-        assertEquals(2, auditEvents(c.tenant, "price_setting.update").size)
+        c.admin.patch(settings, change("EMPLEADO", 1200), "\"2\"").andExpect(header().string("ETag", "\"3\""))
+        assertEquals(
+            listOf(880),
+            c.admin.get(list, "branchId" to c.b1.toString()).read<List<Int>>("$.items[?(@.product.id == '$p')].storePrice"),
+        )
+        assertEquals(1200, c.admin.get(list, "branchId" to c.b1.toString()).read<Int>("$.storeDiscountBp"))
+        // The history: newest first, each with its segment, rates, reason and author.
+        val history = c.admin.get(settings)
+        assertEquals(listOf("EMPLEADO", "SOCIO", "SOCIO"), history.read<List<String>>("$.changes[*].segment"))
+        assertEquals(listOf(0, 1000, 500), history.read<List<Int>>("$.changes[*].beforeBp"))
+        assertEquals(listOf(1200, 750, 1000), history.read<List<Int>>("$.changes[*].afterBp"))
+        assertEquals("Acuerdo de la gerencia", history.read<String>("$.changes[0].reason"))
+        assertEquals(3, auditEvents(c.tenant, "price_setting.update").size)
+        // The same rate changes nothing (A1): no version, no history row.
+        c.admin.patch(settings, change("SOCIO", 750), "\"3\"").andExpect(header().string("ETag", "\"3\""))
+        assertEquals(3, auditEvents(c.tenant, "price_setting.update").size)
+        assertEquals(
+            3,
+            c.admin
+                .get(settings)
+                .read<List<Any>>("$.changes")
+                .size,
+        )
     }
 
     @Test
-    fun `TC-INV-028-02 out of range, stale version, permission, another company untouched`() {
+    fun `TC-INV-028-02 out of range, a missing reason or segment, stale version, permission, another company untouched`() {
         val c = company()
-        val range = c.admin.patch(settings, """{"associateDiscountBp":5001}""", "\"0\"").expectError(400, "VALIDATION_FAILED")
-        assertEquals(listOf("associateDiscountBp"), range.fieldNames())
-        c.admin.patch(settings, """{"associateDiscountBp":300}""", "\"3\"").expectError(412, "VERSION_CONFLICT")
+        val range = c.admin.patch(settings, change("SOCIO", 5001), "\"0\"").expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("rateBp"), range.fieldNames())
+        val bad = c.admin.patch(settings, change("PUBLICO", 100, "no"), "\"0\"").expectError(400, "VALIDATION_FAILED")
+        assertEquals(listOf("reason", "segment"), bad.fieldNames().sorted())
+        c.admin.patch(settings, """{"segment":"SOCIO","rateBp":100}""", "\"0\"").expectError(400, "VALIDATION_FAILED")
+        c.admin.patch(settings, change("SOCIO", 300), "\"3\"").expectError(412, "VERSION_CONFLICT")
         signedIn(
             c.tenant,
             PRODUCT_READ,
             PRODUCT_UPDATE,
-        ).patch(settings, """{"associateDiscountBp":300}""", "\"0\"").expectError(403, "AUTH_FORBIDDEN")
-        c.admin.patch(settings, """{"associateDiscountBp":0}""", "\"0\"").andExpect(status().isOk)
-        assertEquals(500, company().admin.get(settings).read<Int>("$.associateDiscountBp"))
-        assertFalse(c.admin.get(settings).read<Int>("$.associateDiscountBp") == 500)
+        ).patch(settings, change("SOCIO", 300), "\"0\"").expectError(403, "AUTH_FORBIDDEN")
+        c.admin.patch(settings, change("INSTITUCIONAL", 0), "\"0\"").andExpect(header().string("ETag", "\"0\"")) // already 0: A1
+        c.admin.patch(settings, change("SOCIO", 0), "\"0\"").andExpect(status().isOk)
+        assertEquals(500, company().admin.get(settings).read<Int>("$.socioBp"))
+        assertEquals(0, c.admin.get(settings).read<Int>("$.socioBp"))
+        assertEquals(
+            1,
+            c.admin
+                .get(settings)
+                .read<List<Any>>("$.changes")
+                .size,
+        )
+    }
+
+    @Test
+    fun `TC-INV-028-03 the database proves each change has its history row and never edits one`() {
+        val c = company()
+        c.admin.patch(settings, change("EMPLEADO", 800), "\"0\"").andExpect(status().isOk)
+        // The application role: a rate changed with no history row of the transaction is refused at commit.
+        val unrecorded =
+            assertThrows<Exception> {
+                asApp(
+                    c.tenant,
+                    "UPDATE price_setting SET institucional_bp = 300, updated_by = gen_random_uuid(), version = version + 1 " +
+                        "WHERE tenant_id = '${c.tenant}'",
+                )
+            }
+        assertTrue(generateSequence<Throwable>(unrecorded) { it.cause }.any { "without its history row" in (it.message ?: "") })
+        // A history row of another change does not serve: it must record this very change.
+        val wrongRow =
+            assertThrows<Exception> {
+                asApp(
+                    c.tenant,
+                    "INSERT INTO price_setting_change (id, tenant_id, segment, before_bp, after_bp, reason, changed_by, changed_at) " +
+                        "VALUES (gen_random_uuid(), '${c.tenant}', 'INSTITUCIONAL', 0, 400, 'Otra cifra', gen_random_uuid(), now())",
+                    "UPDATE price_setting SET institucional_bp = 300, updated_by = gen_random_uuid(), version = version + 1 " +
+                        "WHERE tenant_id = '${c.tenant}'",
+                )
+            }
+        assertTrue(generateSequence<Throwable>(wrongRow) { it.cause }.any { "without its history row" in (it.message ?: "") })
+        asApp(
+            c.tenant,
+            "INSERT INTO price_setting_change (id, tenant_id, segment, before_bp, after_bp, reason, changed_by, changed_at) " +
+                "VALUES (gen_random_uuid(), '${c.tenant}', 'INSTITUCIONAL', 0, 300, 'La cifra exacta', gen_random_uuid(), now())",
+            "UPDATE price_setting SET institucional_bp = 300, updated_by = gen_random_uuid(), version = version + 1 " +
+                "WHERE tenant_id = '${c.tenant}'",
+        )
+        assertEquals(300, c.admin.get(settings).read<Int>("$.institucionalBp"))
+        // A history row is never changed or deleted, the owner included.
+        assertTrue(TestTenants.ownerAttempt(c.tenant, "UPDATE price_setting_change SET reason = 'otra razon'")!!.contains("never changed"))
+        assertTrue(TestTenants.ownerAttempt(c.tenant, "DELETE FROM price_setting_change")!!.contains("never changed"))
     }
 }

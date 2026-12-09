@@ -1,7 +1,9 @@
 package com.bbacore.inventory.inv
 
 import com.bbacore.inventory.api.CostSource
+import com.bbacore.inventory.api.DiscountSegment
 import com.bbacore.inventory.api.PriceSource
+import com.bbacore.inventory.api.SegmentRates
 import com.bbacore.platform.api.list.PageInfo
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -59,7 +61,7 @@ internal data class BranchPriceRequest(
     @field:Schema(description = "Basis points, 0 to 9 999; with `MARGIN` only") val marginBp: Int?,
     @field:Schema(description = "`AVERAGE` (the branch's average cost) or `LAST_PURCHASE`; with `MARGIN` only") val costSource: CostSource?,
     @field:Schema(description = "5 to 200 characters", minLength = 5, maxLength = 200) val reason: String,
-    @field:Schema(description = "Save a price whose associate price falls below the average cost (BR-INV-026); default false")
+    @field:Schema(description = "Save a price whose store-segment price falls below the average cost (BR-INV-026); default false")
     val confirmBelowCost: Boolean?,
 )
 
@@ -80,7 +82,7 @@ internal data class PriceTiersRequest(
     )
     val costSource: CostSource?,
     @field:Schema(description = "5 to 200 characters", minLength = 5, maxLength = 200) val reason: String,
-    @field:Schema(description = "Save tiers whose associate price falls below a branch's average cost (BR-INV-026); default false")
+    @field:Schema(description = "Save tiers whose store-segment price falls below a branch's average cost (BR-INV-026); default false")
     val confirmBelowCost: Boolean?,
 )
 
@@ -103,14 +105,15 @@ internal data class SalePriceItem(
     @field:Schema(
         description = "The branch price's version for UC-INV-024's `If-Match`; 0 when the branch has none",
     ) val branchPriceVersion: Long,
-    @field:Schema(description = "Cents: round half up(listPrice × (10 000 − rate) / 10 000) (BR-SAL-024)") val associatePrice: Long,
+    @field:Schema(description = "Cents: round half up(listPrice × (10 000 − rate) / 10 000) at the store rate (BR-INV-026, 4-L a)")
+    val storePrice: Long,
     @field:Schema(description = "Cents per unit at the branch; null without stock there, for a service, or without `stock_cost.read`")
     val averageCost: Long?,
     @field:Schema(
         description = "Basis points: (net − cost) ÷ net, net of IVA; null without a cost, without a price or without `stock_cost.read`",
     )
     val publicMarginBp: Long?,
-    @field:Schema(description = "Basis points, as `publicMarginBp` for the associate price") val associateMarginBp: Long?,
+    @field:Schema(description = "Basis points, as `publicMarginBp` for the store-segment price") val storeMarginBp: Long?,
     @field:Schema(description = "The last net purchase (BR-INV-028), any branch; null without one or without `stock_cost.read`")
     val lastPurchase: LastPurchaseRef?,
     @field:Schema(description = "Basis points: the public margin on the last net purchase; null as `publicMarginBp` or without one")
@@ -133,7 +136,8 @@ internal data class LastPurchaseRef(
 @Schema(description = "UC-INV-023: a branch's price list")
 internal data class SalePriceListResponse(
     val branch: BranchRef,
-    @field:Schema(description = "The associate rate in basis points (BR-SAL-024)") val associateDiscountBp: Int,
+    @field:Schema(description = "The store rate in basis points: the higher of the SOCIO's and the EMPLEADO's (BR-INV-026, BR-SAL-024)")
+    val storeDiscountBp: Int,
     @field:Schema(description = "The IVA rate in force today, basis points; null before the first rate (no margins then)") val vatRateBp:
         Int?,
     val items: List<SalePriceItem>,
@@ -162,15 +166,34 @@ internal data class PriceChangeResponse(
     val changedAt: Instant,
 )
 
-@Schema(description = "UC-INV-027: the pricing settings")
+@Schema(description = "UC-INV-027: the pricing settings, one discount rate per segment (BR-SAL-024)")
 internal data class PriceSettingsResponse(
-    @field:Schema(description = "Basis points, 0 to 5 000; 500 until changed (BR-SAL-024)") val associateDiscountBp: Int,
-    @field:Schema(description = "0 until the first change") val version: Long,
+    @field:Schema(description = "SOCIO, basis points, 0 to 5 000; 500 until changed") val socioBp: Int,
+    @field:Schema(description = "EMPLEADO, basis points, 0 to 5 000; 0 until changed") val empleadoBp: Int,
+    @field:Schema(description = "INSTITUCIONAL, basis points, 0 to 5 000; 0 until changed") val institucionalBp: Int,
+    @field:Schema(description = "0 until the first change; any segment's change raises it") val version: Long,
     val updatedAt: Instant?,
     val updatedBy: UUID?,
+    @field:Schema(description = "The latest changes of the rates, newest first (at most 50)") val changes: List<PriceSettingChangeResponse>,
+) {
+    fun rates() = SegmentRates(socioBp, empleadoBp, institucionalBp)
+}
+
+@Schema(description = "One change of a segment's rate (UC-INV-027)")
+internal data class PriceSettingChangeResponse(
+    val id: UUID,
+    val segment: DiscountSegment,
+    val beforeBp: Int,
+    val afterBp: Int,
+    val reason: String,
+    val changedBy: PersonRef,
+    val changedAt: Instant,
 )
 
-@Schema(description = "The body of UC-INV-028")
+@Schema(description = "The body of UC-INV-028: one segment's rate")
 internal data class PriceSettingsRequest(
-    @field:Schema(description = "Basis points, 0 to 5 000", minimum = "0", maximum = "5000") val associateDiscountBp: Int,
+    @field:Schema(description = "`SOCIO`, `EMPLEADO` or `INSTITUCIONAL`", allowableValues = ["SOCIO", "EMPLEADO", "INSTITUCIONAL"])
+    val segment: String,
+    @field:Schema(description = "Basis points, 0 to 5 000", minimum = "0", maximum = "5000") val rateBp: Int,
+    @field:Schema(description = "5 to 200 characters", minLength = 5, maxLength = 200) val reason: String,
 )

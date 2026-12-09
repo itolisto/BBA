@@ -5,9 +5,11 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditWriter
 import com.bbacore.inventory.api.CostSource
+import com.bbacore.inventory.api.DiscountSegment
 import com.bbacore.inventory.api.LastPurchases
 import com.bbacore.inventory.api.MarginPricing
 import com.bbacore.inventory.api.PriceSource
+import com.bbacore.inventory.api.SegmentRates
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
@@ -104,7 +106,7 @@ internal class PricingService(
     ): SalePriceListResponse {
         val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId))[branchId] ?: throw notFound()
         val costs = InvPermissions.STOCK_COST_READ in session.permissions
-        val rate = associateRate(jdbc)
+        val rate = storeRate(jdbc)
         val vat = taxRates.vatRateBp(today())
         val order =
             request.sort.joinToString { key ->
@@ -148,7 +150,7 @@ internal class PricingService(
                     val kind = ProductKind.valueOf(rs.getString("kind"))
                     val branchPrice = rs.getObject("branch_price") as Number?
                     val list = branchPrice?.toLong() ?: rs.getLong("base_price")
-                    val associate = associatePrice(list, rate)
+                    val store = storePrice(list, rate)
                     val cost =
                         if (costs && kind == ProductKind.PRODUCTO) {
                             ProductService.averageCost(rs.getLong("value"), rs.getLong("quantity"))
@@ -169,10 +171,10 @@ internal class PricingService(
                             source = if (branchPrice != null) PriceSource.BRANCH else PriceSource.TIER,
                             tiered = rs.getBoolean("tiered"),
                             branchPriceVersion = (rs.getObject("branch_version") as Number?)?.toLong() ?: 0,
-                            associatePrice = associate,
+                            storePrice = store,
                             averageCost = cost,
                             publicMarginBp = vat?.let { margin(netOf(list, it), cost) },
-                            associateMarginBp = vat?.let { margin(netOf(associate, it), cost) },
+                            storeMarginBp = vat?.let { margin(netOf(store, it), cost) },
                             lastPurchase = null,
                             lastPurchaseMarginBp = null,
                             light = null,
@@ -211,7 +213,7 @@ internal class PricingService(
             }
         return SalePriceListResponse(
             branch = branch.ref(),
-            associateDiscountBp = rate,
+            storeDiscountBp = rate,
             vatRateBp = vat,
             items = items,
             page = PageInfo(size = request.size, hasNext = rows.size > request.size),
@@ -266,7 +268,7 @@ internal class PricingService(
         val averageCost = if (product.kind == ProductKind.PRODUCTO) costsAt(productId, listOf(branchId))[branchId] else null
         val check =
             if (unitPrice != null && averageCost != null) {
-                Check(branch, averageCost, unitPrice, netOf(associatePrice(unitPrice, associateRate(jdbc)), vatToday()))
+                Check(branch, averageCost, unitPrice, netOf(storePrice(unitPrice, storeRate(jdbc)), vatToday()))
             } else {
                 null
             }
@@ -391,12 +393,12 @@ internal class PricingService(
             if (product.kind == ProductKind.PRODUCTO) {
                 val costs = costsAt(productId, null)
                 val branches = dimensions.find(DimensionKind.BRANCH, costs.keys)
-                val rate = associateRate(jdbc)
+                val rate = storeRate(jdbc)
                 val vat = vatToday()
                 val lowest = wanted.minOf { it.unitPrice }
                 costs.entries
                     .sortedBy { branches[it.key]?.code }
-                    .map { (branchId, cost) -> Check(branches.getValue(branchId), cost, lowest, netOf(associatePrice(lowest, rate), vat)) }
+                    .map { (branchId, cost) -> Check(branches.getValue(branchId), cost, lowest, netOf(storePrice(lowest, rate), vat)) }
             } else {
                 emptyList()
             }
@@ -550,31 +552,64 @@ internal class PricingService(
     // ---- UC-INV-027, UC-INV-028 ------------------------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
-    fun settings(): PriceSettingsResponse = settingRow(lock = false)?.second ?: DEFAULT_SETTINGS
+    fun settings(): PriceSettingsResponse {
+        val found = settingRow(lock = false)?.second ?: DEFAULT_SETTINGS
+        return found.copy(changes = settingChanges())
+    }
 
+    /**
+     * UC-INV-028 (stage 5, R-14 b): one segment's rate changed, with a reason; the history row is written in the same transaction
+     * (`price_setting_change`, proved at commit). The version is the whole row's: a change of any segment raises it.
+     */
     @Transactional
     fun changeSettings(
         expectedVersion: Long,
+        segment: DiscountSegment,
         rate: Int,
+        reason: String,
         session: CurrentSession,
     ): PriceSettingsResponse {
         val current = settingRow(lock = true)
         val version = current?.second?.version ?: 0
         if (version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to version)) // E2
-        val before = current?.second?.associateDiscountBp ?: DEFAULT_RATE
-        if (before == rate) return current?.second ?: DEFAULT_SETTINGS // A1
+        val rates = current?.second?.rates() ?: DEFAULT_RATES
+        val before = rates.of(segment)
+        if (before == rate) return settings() // A1: nothing changes, no history row
+        val after =
+            when (segment) {
+                DiscountSegment.SOCIO -> rates.copy(socioBp = rate)
+                DiscountSegment.EMPLEADO -> rates.copy(empleadoBp = rate)
+                DiscountSegment.INSTITUCIONAL -> rates.copy(institucionalBp = rate)
+            }
         val now = clock.instant()
         val id = current?.first ?: UuidV7.generate(now)
+        // The history row first: the deferred check of the setting's row reads it at commit.
+        jdbc
+            .sql(
+                "INSERT INTO price_setting_change (id, tenant_id, segment, before_bp, after_bp, reason, changed_by, changed_at) " +
+                    "VALUES (:id, :tenant, :segment, :before, :after, :reason, :user, :now)",
+            ).param("id", UuidV7.generate(now))
+            .param("tenant", TenantContext.require())
+            .param("segment", segment.name)
+            .param("before", before)
+            .param("after", rate)
+            .param("reason", reason)
+            .param("user", session.userId)
+            .param("now", now.toSqlTimestamp())
+            .update()
         if (current == null) {
             // Two first changes at once: the second waits on the unique tenant key, inserts nothing and answers the real version.
             val inserted =
                 jdbc
                     .sql(
-                        "INSERT INTO price_setting (id, tenant_id, associate_discount_bp, created_at, created_by, updated_at, " +
-                            "updated_by) VALUES (:id, :tenant, :rate, :now, :user, :now, :user) ON CONFLICT (tenant_id) DO NOTHING",
+                        "INSERT INTO price_setting (id, tenant_id, socio_bp, empleado_bp, institucional_bp, created_at, created_by, " +
+                            "updated_at, updated_by) VALUES (:id, :tenant, :socio, :empleado, :institucional, :now, :user, :now, :user) " +
+                            "ON CONFLICT (tenant_id) DO NOTHING",
                     ).param("id", id)
                     .param("tenant", TenantContext.require())
-                    .param("rate", rate)
+                    .param("socio", after.socioBp)
+                    .param("empleado", after.empleadoBp)
+                    .param("institucional", after.institucionalBp)
                     .param("now", now.toSqlTimestamp())
                     .param("user", session.userId)
                     .update()
@@ -584,9 +619,12 @@ internal class PricingService(
         } else {
             jdbc
                 .sql(
-                    "UPDATE price_setting SET associate_discount_bp = :rate, updated_at = :now, updated_by = :user, " +
-                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
-                ).param("rate", rate)
+                    "UPDATE price_setting SET socio_bp = :socio, empleado_bp = :empleado, institucional_bp = :institucional, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).param("socio", after.socioBp)
+                .param("empleado", after.empleadoBp)
+                .param("institucional", after.institucionalBp)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
                 .param("tenant", TenantContext.require())
@@ -601,11 +639,35 @@ internal class PricingService(
                 action = "price_setting.update",
                 entityType = SETTING_ENTITY,
                 entityId = id,
-                before = mapOf("associateDiscountBp" to before),
-                after = mapOf("associateDiscountBp" to rate),
+                before = mapOf("segment" to segment.name, "rateBp" to before),
+                after = mapOf("segment" to segment.name, "rateBp" to rate, "reason" to reason),
             ),
         )
-        return checkNotNull(settingRow(lock = false)).second
+        return settings()
+    }
+
+    /** The latest [HISTORY_SIZE] changes of the segments' rates, newest first (UC-INV-027). */
+    private fun settingChanges(): List<PriceSettingChangeResponse> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT id, segment, before_bp, after_bp, reason, changed_by, changed_at FROM price_setting_change " +
+                        "WHERE tenant_id = :tenant ORDER BY changed_at DESC, id DESC LIMIT :limit",
+                ).param("tenant", TenantContext.require())
+                .param("limit", HISTORY_SIZE)
+                .query { rs, _ ->
+                    PriceSettingChangeResponse(
+                        id = rs.getObject("id", UUID::class.java),
+                        segment = DiscountSegment.valueOf(rs.getString("segment")),
+                        beforeBp = rs.getInt("before_bp"),
+                        afterBp = rs.getInt("after_bp"),
+                        reason = rs.getString("reason"),
+                        changedBy = PersonRef(rs.getObject("changed_by", UUID::class.java), null),
+                        changedAt = checkNotNull(rs.instantOrNull("changed_at")),
+                    )
+                }.list()
+        val names = actors.namesOf(rows.map { it.changedBy.id }.distinct())
+        return rows.map { it.copy(changedBy = PersonRef(it.changedBy.id, names[it.changedBy.id])) }
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------------------
@@ -771,16 +833,19 @@ internal class PricingService(
     private fun settingRow(lock: Boolean): Pair<UUID, PriceSettingsResponse>? =
         jdbc
             .sql(
-                "SELECT id, associate_discount_bp, version, updated_at, updated_by FROM price_setting WHERE tenant_id = :tenant" +
-                    if (lock) " FOR UPDATE" else "",
+                "SELECT id, socio_bp, empleado_bp, institucional_bp, version, updated_at, updated_by FROM price_setting " +
+                    "WHERE tenant_id = :tenant" + if (lock) " FOR UPDATE" else "",
             ).param("tenant", TenantContext.require())
             .query { rs, _ ->
                 rs.getObject("id", UUID::class.java) to
                     PriceSettingsResponse(
-                        rs.getInt("associate_discount_bp"),
+                        rs.getInt("socio_bp"),
+                        rs.getInt("empleado_bp"),
+                        rs.getInt("institucional_bp"),
                         rs.getLong("version"),
                         rs.instantOrNull("updated_at"),
                         rs.getObject("updated_by", UUID::class.java),
+                        emptyList(),
                     )
             }.optional()
             .orElse(null)
@@ -800,25 +865,32 @@ internal class PricingService(
         /** The highest price a branch or a tier may hold, cents (UC-INV-024 E2). */
         const val MAX_PRICE = 99_999_999_999L
 
-        /** BR-SAL-024: 5 % until the company changes it (D5). */
+        /** BR-SAL-024: the SOCIO's 5 % until the company changes it (D5); EMPLEADO and INSTITUCIONAL 0. */
         const val DEFAULT_RATE = 500
         const val MAX_RATE = 5000
         const val BP = 10_000L
-        val DEFAULT_SETTINGS = PriceSettingsResponse(DEFAULT_RATE, 0, null, null)
+
+        /** How many changes UC-INV-027 lists. */
+        const val HISTORY_SIZE = 50
+        val DEFAULT_RATES = SegmentRates(DEFAULT_RATE, 0, 0)
+        val DEFAULT_SETTINGS = PriceSettingsResponse(DEFAULT_RATE, 0, 0, 0, null, null, emptyList())
 
         private val mapper = JsonMapper.builder().build()
 
-        /** BR-SAL-024: the company's associate rate, the default without a row. */
-        fun associateRate(jdbc: JdbcClient): Int =
+        /** BR-SAL-024: the company's rate of each segment, the defaults without a row. */
+        fun rates(jdbc: JdbcClient): SegmentRates =
             jdbc
-                .sql("SELECT associate_discount_bp FROM price_setting WHERE tenant_id = :tenant")
+                .sql("SELECT socio_bp, empleado_bp, institucional_bp FROM price_setting WHERE tenant_id = :tenant")
                 .param("tenant", TenantContext.require())
-                .query(Int::class.java)
+                .query { rs, _ -> SegmentRates(rs.getInt("socio_bp"), rs.getInt("empleado_bp"), rs.getInt("institucional_bp")) }
                 .optional()
-                .orElse(DEFAULT_RATE)
+                .orElse(DEFAULT_RATES)
 
-        /** BR-SAL-024: round half up(price × (10 000 − rate) / 10 000). */
-        fun associatePrice(
+        /** BR-INV-026 (4-L a): the highest rate a store customer can take on its own, the SOCIO's or the EMPLEADO's. */
+        fun storeRate(jdbc: JdbcClient): Int = rates(jdbc).store()
+
+        /** BR-INV-026: the store-segment price, round half up(price × (10 000 − rate) / 10 000). */
+        fun storePrice(
             price: Long,
             rateBp: Int,
         ): Long = halfUp(price * (BP - rateBp), BP)

@@ -68,7 +68,7 @@ internal class JdbcProducts(
         branchId: UUID,
         quantities: List<Pair<UUID, Long>>,
     ): SalePrices {
-        val rate = PricingService.associateRate(jdbc)
+        val rate = PricingService.rates(jdbc)
         if (quantities.isEmpty()) return SalePrices(emptyList(), rate)
         val tenant = TenantContext.require()
         val ids = quantities.map { it.first }.toSet()

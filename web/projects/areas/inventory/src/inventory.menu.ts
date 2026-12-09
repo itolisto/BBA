@@ -61,6 +61,14 @@ export const INVENTORY_MENU: MenuGroup = {
       permission: 'product.read',
       alsoRequires: ['stock_cost.read']
     },
+    // T-PRICE stage 5 (UC-INV-027, UC-INV-028): replaces the rail's "Próximamente" of the same id in "Cuentas por cobrar" (ADR-0024 1g).
+    {
+      id: 'segment-discounts',
+      label: 'inventory.menu.segmentDiscounts',
+      icon: 'savings',
+      route: '/inventario/descuentos',
+      permission: 'product.read'
+    },
     {
       id: 'stock',
       label: 'inventory.menu.stock',

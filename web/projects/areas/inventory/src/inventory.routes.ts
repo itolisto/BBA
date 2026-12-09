@@ -8,6 +8,7 @@ import { OpeningFormPage } from './openings/opening-form-page';
 import { OpeningPage } from './openings/opening-page';
 import { OpeningsPage } from './openings/openings-page';
 import { PricingPage } from './pricing/pricing-page';
+import { SegmentDiscountsPage } from './pricing/segment-discounts-page';
 import { ProductImportPage } from './imports/product-import-page';
 import { CataloguePage } from './catalogue/catalogue-page';
 import { ProductPage } from './products/product-page';
@@ -23,6 +24,8 @@ export const INVENTORY_ROUTES: Routes = [
   { path: 'clases', component: CataloguePage, canActivate: [requirePermission('product.read')] },
   { path: 'articulos/:id', component: ProductPage, canActivate: [requirePermission('product.read')] },
   { path: 'precios', component: PricingPage, canActivate: [requirePermission('product.read')] },
+  // T-PRICE stage 5 (UC-INV-027, UC-INV-028): the discount rate of each customer segment, with its history.
+  { path: 'descuentos', component: SegmentDiscountsPage, canActivate: [requirePermission('product.read')] },
   { path: 'existencias', component: StockPage, canActivate: [requirePermission('stock.read')] },
   { path: 'libro', component: InventoryBookPage, canActivate: [requirePermission('report.read')] },
   { path: 'traslados', component: TransfersPage, canActivate: [requirePermission('stock_transfer.read')] },

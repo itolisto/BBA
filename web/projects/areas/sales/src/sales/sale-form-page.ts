@@ -486,7 +486,7 @@ export class SaleFormPage implements OnInit {
         this.canCash ? myOpenSessions(this.pos).catch(() => []) : Promise.resolve([]),
         canProducts ? firstValueFrom(this.inventory.getPriceSettings()).catch(() => null) : Promise.resolve(null)
       ]);
-      this.associateRate.set(settings?.associateDiscountBp ?? null);
+      this.associateRate.set(settings?.socioBp ?? null);
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
         if (item.account) roleAccounts.set(item.role, { id: item.account.id, code: item.account.code, name: item.account.name });
@@ -661,7 +661,7 @@ export class SaleFormPage implements OnInit {
     try {
       const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
       const item = list.items.find((entry) => entry.product.id === productId);
-      this.associateRate.set(list.associateDiscountBp);
+      this.associateRate.set(list.storeDiscountBp);
       this.branchPrices.update((map) => new Map(map).set(key, item ? { source: item.source, listPrice: item.listPrice } : null));
     } catch {
       // The tiers stand in; the server answers with the list price if it differs (E21).

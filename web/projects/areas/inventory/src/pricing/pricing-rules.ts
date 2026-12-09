@@ -26,7 +26,7 @@ export function mayPrice(kind: string, canSet: boolean, costs: boolean): boolean
 export const MAX_UNIT_PRICE = 99_999_999_999;
 
 /** The associate rate's range in basis points (BR-SAL-024, UC-INV-028 E3). */
-export const MAX_ASSOCIATE_BP = 5000;
+export const MAX_RATE_BP = 5000;
 
 /** The history's filter by branch: every row (null), the base and tier changes (`BASE`) or one branch's id (UC-INV-026). */
 export const BASE_SCOPE = 'BASE';

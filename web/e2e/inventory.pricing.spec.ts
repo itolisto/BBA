@@ -9,17 +9,19 @@ import { personPage } from './support/suppliers';
 // "Fijación de precios" (slice 12d, UC-INV-023..028) in the second company, as its administrator (ADMIN holds `sale_price.update`
 // and `stock_cost.read`). Products are never deleted (BR-INV-010) and the price history is append-only (BR-INV-025): each spec
 // prices a product of its own, made with a fresh code, and puts back in `finally` what it changed that others read (a branch's
-// price, the tiers, the company's associate rate). The history rows a spec writes stay: nothing may remove them.
+// price, the tiers, the company's segment rates). The history rows a spec writes stay: nothing may remove them.
 
 const BRANCH = '0101';
 
 interface SettingsJson {
-  associateDiscountBp: number;
+  socioBp: number;
+  empleadoBp: number;
+  institucionalBp: number;
   version: number;
 }
 
-/** The associate price of a list price at a rate, as the API computes it: round half up (BR-SAL-024). */
-const associatePrice = (cents: number, bp: number): number => Math.floor((cents * (10000 - bp) + 5000) / 10000);
+/** The store-segment price of a list price at a rate, as the API computes it: round half up (BR-INV-026, 4-L a). */
+const storePrice = (cents: number, bp: number): number => Math.floor((cents * (10000 - bp) + 5000) / 10000);
 
 /** Integer cents as the screen writes them (es-GT, no currency): 1150 → "11.50". */
 const money = (cents: number): string => `${Math.floor(cents / 100).toLocaleString('en-US')}.${String(cents % 100).padStart(2, '0')}`;
@@ -28,15 +30,16 @@ async function settings(page: Page): Promise<SettingsJson> {
   return (await (await page.request.get('/api/v1/price-settings')).json()) as SettingsJson;
 }
 
-/** Sets the company's associate rate through the API with its current version as `If-Match`. */
-async function setRate(page: Page, bp: number): Promise<void> {
+/** Sets one segment's rate through the API with the settings' current version as `If-Match` (the change goes to the history). */
+async function setRate(page: Page, segment: 'SOCIO' | 'EMPLEADO' | 'INSTITUCIONAL', bp: number): Promise<void> {
   const current = await settings(page);
-  if (current.associateDiscountBp === bp) return;
+  const now = segment === 'SOCIO' ? current.socioBp : segment === 'EMPLEADO' ? current.empleadoBp : current.institucionalBp;
+  if (now === bp) return;
   const answer = await page.request.patch('/api/v1/price-settings', {
-    data: { associateDiscountBp: bp },
+    data: { segment, rateBp: bp, reason: 'e2e: tasa de prueba' },
     headers: await headers(page, { 'If-Match': `"${current.version}"` })
   });
-  if (!answer.ok()) throw new Error(`restoring the associate rate answered ${answer.status()}: ${await answer.text()}`);
+  if (!answer.ok()) throw new Error(`restoring the ${segment} rate answered ${answer.status()}: ${await answer.text()}`);
 }
 
 /** The branch-price version of a product at a branch, from the price list (0 when the branch has none). */
@@ -64,7 +67,8 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
     const base = freshCode();
     await createProduct(page, { code: `${base}A`, name: `Con precio ${base}`, priceTiers: [{ fromQuantity: 0, unitPrice: 1120 }] });
     await createProduct(page, { code: `${base}B`, name: `Sin precio ${base}` });
-    const rate = (await settings(page)).associateDiscountBp;
+    const current = await settings(page);
+    const rate = Math.max(current.socioBp, current.empleadoBp);
 
     await openMenuEntry(page, 'price-lists');
     await expect(page.getByRole('heading', { name: 'Fijación de precios', level: 1 })).toBeVisible();
@@ -74,10 +78,10 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
     const priced = page.getByTestId('price-list').locator(`tr[data-code="${base}A"]`);
     await expect(priced.getByTestId('list-price')).toHaveText(money(1120));
     await expect(priced.getByTestId('price-source')).toContainText('Escala');
-    await expect(priced.getByTestId('associate-price')).toHaveText(money(associatePrice(1120, rate)));
+    await expect(priced.getByTestId('store-price')).toHaveText(money(storePrice(1120, rate)));
     const unpriced = page.getByTestId('price-list').locator(`tr[data-code="${base}B"]`);
     await expect(unpriced.getByTestId('list-price')).toHaveText('Sin precio');
-    await expect(unpriced.getByTestId('associate-price')).toHaveText('—');
+    await expect(unpriced.getByTestId('store-price')).toHaveText('—');
 
     // The margins tab (for `stock_cost.read`): no stock at the branch, so no cost and no margin (UC-INV-023 A2).
     await page.getByTestId('tab-margins').click();
@@ -174,27 +178,38 @@ test.describe('UC-INV-023 to UC-INV-028 Price setting', () => {
     }
   });
 
-  test('TC-INV-028-03 change the rate on screen', async ({ page }) => {
+  test('TC-INV-028-04 change a segment rate on screen', async ({ page }) => {
     await signIn(page, USERS.admin2);
-    const original = (await settings(page)).associateDiscountBp;
+    const original = (await settings(page)).socioBp;
     const code = freshCode();
-    await createProduct(page, { code, name: `Tasa asociado ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 1000 }] });
+    await createProduct(page, { code, name: `Tasa de tienda ${code}`, priceTiers: [{ fromQuantity: 0, unitPrice: 1000 }] });
+    const typed = original === 750 ? '8' : '7.5';
+    const bp = original === 750 ? 800 : 750;
     try {
       // The till reads this rate (UC-SAL-003 A12): it goes back to what it was in finally.
       await page.goto(`/inventario/precios?q=${code}`);
       await page.getByTestId('open-price-settings').click();
+      await expect(page).toHaveURL(/inventario\/descuentos/);
+      await expect(page.getByRole('heading', { name: 'Descuentos por segmento', level: 1 })).toBeVisible();
+      await page.locator('tr[data-segment="SOCIO"]').getByTestId('change-segment-rate').click();
       const dialog = page.locator('mat-dialog-container');
-      await dialog.getByLabel('Descuento de asociado (%)').fill(original === 750 ? '8' : '7.5');
+      await dialog.getByLabel('Tasa del segmento (%)').fill(typed);
+      await dialog.getByLabel('Motivo del cambio').fill('Acuerdo de la gerencia');
       await dialog.getByTestId('save-settings').click();
 
       await expect(page.getByText('Se guardó la configuración de precios.')).toBeVisible();
-      const bp = original === 750 ? 800 : 750;
-      await expect(page.getByTestId('associate-rate-meta')).toContainText(original === 750 ? '8 %' : '7.5 %');
-      await expect(page.getByTestId('price-list').locator(`tr[data-code="${code}"]`).getByTestId('associate-price')).toHaveText(
-        money(associatePrice(1000, bp))
+      await expect(page.locator('tr[data-segment="SOCIO"]').getByTestId('segment-rate-value')).toContainText(
+        original === 750 ? '8' : '7.5'
+      );
+      await expect(page.getByTestId('segment-history')).toContainText('Acuerdo de la gerencia');
+      // The list shows the store-segment price at the higher of the SOCIO's and the EMPLEADO's rates.
+      const higher = Math.max(bp, (await settings(page)).empleadoBp);
+      await page.goto(`/inventario/precios?q=${code}`);
+      await expect(page.getByTestId('price-list').locator(`tr[data-code="${code}"]`).getByTestId('store-price')).toHaveText(
+        money(storePrice(1000, higher))
       );
     } finally {
-      await setRate(page, original);
+      await setRate(page, 'SOCIO', original);
     }
   });
 });

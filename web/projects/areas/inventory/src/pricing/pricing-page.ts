@@ -3,14 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import type {
-  BranchPriceResponse,
-  BranchRef,
-  PriceSettingsResponse,
-  ProductResponse,
-  SalePriceItem,
-  SalePriceListResponse
-} from '@bba/api';
+import type { BranchPriceResponse, BranchRef, ProductResponse, SalePriceItem, SalePriceListResponse } from '@bba/api';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
 import { type ApiError, SessionStore, errorKey, toApiError } from '@bba/core';
@@ -43,7 +36,6 @@ import { BreakEvenSheet } from './break-even-sheet';
 import { FamilyMargins } from './family-margins';
 import { PriceBatch } from './price-batch';
 import { PriceHistory } from './price-history';
-import { PriceSettingsDialog } from './price-settings-dialog';
 import { PriceTiersDialog, type PriceTiersDialogData } from './price-tiers-dialog';
 import { formatPercent, isId, lightTone, mayPrice } from './pricing-rules';
 
@@ -63,11 +55,12 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
 /**
  * "Fijación de precios" (V136 `PRICE67`; UC-INV-023..028), behind `product.read`. A branch picker (the branches of the stock
  * answer, else of the dimensions; `?sucursal=<id>`, the first active branch by default) and three tabs in `?vista=`:
- * "Listas de precios" (UC-INV-023: the list price at the branch, its source "Sucursal" or "Escala", the associate price, "Sin precio"
+ * "Listas de precios" (UC-INV-023: the list price at the branch, its source "Sucursal" or "Escala", the store-segment price, "Sin precio"
  * at 0; for `sale_price.update` "Fijar precio", UC-INV-024, and "Precios por volumen", UC-INV-025), "Márgenes de venta" (the same
- * list with the average cost and the public and associate margins, for `stock_cost.read` only) and "Historial de cambios"
- * (UC-INV-026, its own filters). Search, sort and page in the URL (`?q=&orden=name&pagina=2`). "Configuración de precios" shows
- * the associate rate (UC-INV-027) and changes it for `sale_price.update` (UC-INV-028).
+ * list with the average cost and the public and store-segment margins, for `stock_cost.read` only) and "Historial de cambios"
+ * (UC-INV-026, its own filters). Search, sort and page in the URL (`?q=&orden=name&pagina=2`). "Descuentos por segmento" (stage 5,
+ * UC-INV-027, UC-INV-028) is its own page, linked from here; the list shows the store-segment price at the higher of the SOCIO's and
+ * the EMPLEADO's rates (BR-INV-026).
  * T-PRICE stage 1 (V231's workbench): "Márgenes de venta" adds the last net purchase with its margin (BR-INV-028) and the light of
  * the public margin (BR-INV-027); a fourth tab, "Semáforo de márgenes" (`?vista=semaforo`, `stock_cost.read`), shows and sets the
  * light rules (UC-INV-029, UC-INV-040, UC-INV-043); "Fijar precio" may ask a price as a margin on a cost (BR-INV-040). The menu
@@ -102,7 +95,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
     <bba-page-header [title]="'inventory.pricing.title' | translate" [subtitle]="'inventory.pricing.subtitle' | translate">
       <div meta>
         @if (rate() !== null) {
-          <span class="text-secondary" data-testid="associate-rate-meta">{{
+          <span class="text-secondary" data-testid="store-rate-meta">{{
             'inventory.pricing.rateMeta' | translate: { rate: percent(rate()) }
           }}</span>
         }
@@ -110,10 +103,9 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
       <div actions>
         <bba-button
           variant="outlined"
-          icon="settings"
+          icon="savings"
           data-testid="open-price-settings"
           [label]="'inventory.pricing.settings.title' | translate"
-          [loading]="openingSettings()"
           (clicked)="openSettings()"
         />
       </div>
@@ -209,10 +201,10 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                         <th bba-sort-header="code" [label]="'inventory.common.code' | translate"></th>
                         <th bba-sort-header="name" [label]="'inventory.common.product' | translate"></th>
                         <th scope="col" class="num">{{ 'inventory.pricing.list.listPrice' | translate }}</th>
-                        <th scope="col" class="num">{{ 'inventory.pricing.list.associatePrice' | translate }}</th>
+                        <th scope="col" class="num">{{ 'inventory.pricing.list.storePrice' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.common.averageCost' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.pricing.margins.public' | translate }}</th>
-                        <th scope="col" class="num">{{ 'inventory.pricing.margins.associate' | translate }}</th>
+                        <th scope="col" class="num">{{ 'inventory.pricing.margins.store' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.pricing.margins.lastPurchase' | translate }}</th>
                         <th scope="col" class="num">{{ 'inventory.pricing.margins.lastPurchaseMargin' | translate }}</th>
                         <th scope="col">{{ 'inventory.pricing.margins.light' | translate }}</th>
@@ -224,10 +216,10 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                           <td class="mono cell-nowrap">{{ item.product.code }}</td>
                           <th scope="row">{{ item.product.name }}</th>
                           <td class="num cell-nowrap" data-testid="list-price">{{ price(item.listPrice) }}</td>
-                          <td class="num cell-nowrap" data-testid="associate-price">{{ associate(item) }}</td>
+                          <td class="num cell-nowrap" data-testid="store-price">{{ store(item) }}</td>
                           <td class="num cell-nowrap" data-testid="average-cost">{{ money(item.averageCost) }}</td>
                           <td class="num cell-nowrap" data-testid="public-margin">{{ percent(item.publicMarginBp) }}</td>
-                          <td class="num cell-nowrap" data-testid="associate-margin">{{ percent(item.associateMarginBp) }}</td>
+                          <td class="num cell-nowrap" data-testid="store-margin">{{ percent(item.storeMarginBp) }}</td>
                           <td class="num cell-nowrap" data-testid="last-purchase">
                             {{ money(item.lastPurchase?.unitCost) }}
                             @if (item.lastPurchase; as last) {
@@ -265,7 +257,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                         <th bba-sort-header="name" [label]="'inventory.common.product' | translate"></th>
                         <th scope="col" class="num">{{ 'inventory.pricing.list.listPrice' | translate }}</th>
                         <th scope="col">{{ 'inventory.pricing.list.source' | translate }}</th>
-                        <th scope="col" class="num">{{ 'inventory.pricing.list.associatePrice' | translate }}</th>
+                        <th scope="col" class="num">{{ 'inventory.pricing.list.storePrice' | translate }}</th>
                         @if (canSet) {
                           <th scope="col">
                             <span class="sr-only">{{ 'inventory.pricing.list.actions' | translate }}</span>
@@ -292,7 +284,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
                               <span class="text-caption text-secondary tiered">{{ 'inventory.pricing.list.tiered' | translate }}</span>
                             }
                           </td>
-                          <td class="num cell-nowrap" data-testid="associate-price">{{ associate(item) }}</td>
+                          <td class="num cell-nowrap" data-testid="store-price">{{ store(item) }}</td>
                           @if (canSet) {
                             <td>
                               @if (mayPrice(item)) {
@@ -407,7 +399,6 @@ export class PricingPage implements OnInit {
   protected readonly branches = signal<Branches>({ state: 'loading' });
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly branch = new FormControl<string | null>(null);
-  protected readonly openingSettings = signal(false);
   private generation = 0;
 
   /** The margins and the lights' tabs only for who sees costs (the margins and the rules need `stock_cost.read`). */
@@ -526,7 +517,7 @@ export class PricingPage implements OnInit {
   });
   protected readonly rate = computed(() => {
     const load = this.load();
-    return load.state === 'ready' ? load.answer.associateDiscountBp : null;
+    return load.state === 'ready' ? load.answer.storeDiscountBp : null;
   });
   protected readonly vatRateBp = computed(() => {
     const load = this.load();
@@ -562,9 +553,9 @@ export class PricingPage implements OnInit {
     return cents === 0 ? this.t('inventory.pricing.noPrice') : formatMoney(cents);
   }
 
-  /** The associate price; none while the product has no price ("Sin precio" says it on the list price). */
-  protected associate(item: SalePriceItem): string {
-    return item.listPrice === 0 ? '—' : formatMoney(item.associatePrice);
+  /** The store-segment price; none while the product has no price ("Sin precio" says it on the list price). */
+  protected store(item: SalePriceItem): string {
+    return item.listPrice === 0 ? '—' : formatMoney(item.storePrice);
   }
 
   protected money(cents: number | null | undefined): string {
@@ -635,31 +626,9 @@ export class PricingPage implements OnInit {
     void this.reload();
   }
 
-  /** UC-INV-027 and UC-INV-028: the settings are read first, so the dialog saves with the version they carry. */
-  protected async openSettings(): Promise<void> {
-    if (this.openingSettings()) return;
-    this.openingSettings.set(true);
-    let settings: PriceSettingsResponse;
-    try {
-      settings = await firstValueFrom(this.api.getPriceSettings());
-    } catch (error) {
-      this.toast.error(errorKey(toApiError(error).code));
-      return;
-    } finally {
-      this.openingSettings.set(false);
-    }
-    const saved = await firstValueFrom(
-      this.dialog
-        .open<PriceSettingsDialog, PriceSettingsResponse, PriceSettingsResponse>(PriceSettingsDialog, {
-          ...dialogSize('sm'),
-          data: settings,
-          autoFocus: 'first-tabbable'
-        })
-        .afterClosed()
-    );
-    if (!saved) return;
-    this.toast.success('inventory.pricing.done.settings');
-    if (this.view() === 'listas' || this.view() === 'margenes') void this.reload();
+  /** "Descuentos por segmento" (UC-INV-027, UC-INV-028), its own page since stage 5. */
+  protected openSettings(): void {
+    void this.router.navigate(['/inventario/descuentos']);
   }
 
   /** The branches to pick from: the stock answer's (`stock.read`), else the dimension's (`dimension.read`). */

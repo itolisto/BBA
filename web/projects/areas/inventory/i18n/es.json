@@ -11,7 +11,8 @@
       "abcProfitability": "Rentabilidad ABC",
       "priceHistory": "Bitácora de precios",
       "openings": "Carga inicial",
-      "adjustments": "Ajustes de inventario"
+      "adjustments": "Ajustes de inventario",
+      "segmentDiscounts": "Descuentos por segmento"
     },
     "kind": {
       "PRODUCTO": "Producto",
@@ -457,7 +458,7 @@
     "pricing": {
       "title": "Fijación de precios",
       "subtitle": "Precio de lista por sucursal, precio de asociado y márgenes de venta.",
-      "rateMeta": "Descuento de asociado: {{rate}}",
+      "rateMeta": "Descuento de tienda: {{rate}}",
       "loadingBranches": "Cargando sucursales…",
       "noBranchesTitle": "No hay sucursales para elegir",
       "noBranchesBody": "Sus permisos no incluyen ver las existencias ni las sucursales, o la empresa aún no tiene sucursales.",
@@ -479,7 +480,7 @@
       "list": {
         "listPrice": "Precio de lista",
         "source": "Origen",
-        "associatePrice": "Precio de asociado",
+        "storePrice": "Precio de tienda",
         "actions": "Acciones",
         "tiered": "Con precios por volumen",
         "setPrice": "Fijar precio",
@@ -491,7 +492,7 @@
       },
       "margins": {
         "public": "Margen público",
-        "associate": "Margen asociado",
+        "store": "Margen de tienda",
         "noVat": "Aún no hay una tasa de IVA vigente: los márgenes no se pueden calcular.",
         "lastPurchase": "Última compra neta",
         "lastPurchaseMargin": "Margen s/ última compra",
@@ -504,10 +505,10 @@
         "settings": "Se guardó la configuración de precios."
       },
       "belowCost": {
-        "question": "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?",
+        "question": "El precio de tienda queda por debajo del costo promedio. ¿Guardar de todos modos?",
         "table": "Sucursales por debajo del costo",
         "price": "Precio",
-        "net": "Precio de asociado sin IVA",
+        "net": "Precio de tienda sin IVA",
         "confirm": "Guardar de todos modos"
       },
       "dialog": {
@@ -531,16 +532,42 @@
         "conflict": "Otra persona cambió este producto. Se cargó su versión actual; revise los precios y guarde de nuevo."
       },
       "settings": {
-        "title": "Configuración de precios",
-        "rate": "Descuento de asociado (%)",
+        "title": "Descuentos por segmento",
+        "segmentRate": "Tasa del segmento (%)",
         "rateHint": "De 0 a {{max}} %, con hasta dos decimales.",
-        "note": "El precio de asociado de cada lista se calcula con este descuento; una venta ya emitida conserva el que tenía.",
-        "close": "Cerrar",
+        "reason": "Motivo del cambio",
+        "reasonHint": "De {{min}} a {{max}} caracteres; queda en el historial.",
+        "note": "El descuento de cada segmento se aplica a las próximas facturas; una venta ya emitida conserva el que tenía. El precio de tienda de las listas usa la tasa más alta entre socio y empleado.",
+        "intro": "Cada segmento de clientes tiene su tasa; el público y los clientes por clasificar no reciben descuento.",
+        "segment": "Segmento",
+        "rate": "Tasa",
+        "where": "Dónde se aplica",
+        "change": "Cambiar tasa",
+        "changeTitle": "Tasa de {{segment}}",
         "updatedAt": "Último cambio",
-        "never": "Nunca se ha cambiado (5 % por defecto)",
+        "never": "Nunca se ha cambiado",
+        "historyTitle": "Historial de cambios",
+        "historyEmpty": "Todavía no hay cambios registrados.",
+        "when": "Fecha",
+        "before": "Antes",
+        "after": "Después",
+        "by": "Quién",
+        "close": "Cerrar",
         "rateInvalid": "Escriba un porcentaje, por ejemplo 7.5.",
         "rateRange": "El descuento admite como máximo {{max}} %.",
-        "conflict": "Otra persona cambió la configuración: el descuento ahora es {{rate}}. Revise y guarde de nuevo."
+        "reasonLength": "Escriba de {{min}} a {{max}} caracteres.",
+        "conflict": "Otra persona cambió los descuentos. Se cargaron las tasas actuales; revise y guarde de nuevo.",
+        "loading": "Cargando los descuentos…",
+        "segments": {
+          "SOCIO": "Socio",
+          "EMPLEADO": "Empleado",
+          "INSTITUCIONAL": "Institucional"
+        },
+        "wheres": {
+          "SOCIO": "En el punto de venta, al contado o a crédito (con la sesión de caja de quien vende), nunca por transferencia",
+          "EMPLEADO": "En el punto de venta, al contado (con la sesión de caja de quien vende)",
+          "INSTITUCIONAL": "En cualquier venta, en caja o en una factura de Ventas"
+        }
       },
       "history": {
         "scope": "Sucursal o lista",

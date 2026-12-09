@@ -91,7 +91,7 @@ internal enum class InvErrorCode(
     INV_PRODUCT_NOT_FOR_SALE(422),
 
     /**
-     * BR-INV-026 (slice 12d): the associate price falls below the average cost at one branch or more and the body did not confirm;
+     * BR-INV-026 (slice 12d): the store-segment price falls below the average cost at one branch or more and the body did not confirm;
      * `params.branches`, each `{branch, unitPrice, averageCost, netPrice}` (the two figures null without `stock_cost.read`); for a
      * batch (UC-INV-042) `params.lines`, each `{line, productId, branches}`.
      */

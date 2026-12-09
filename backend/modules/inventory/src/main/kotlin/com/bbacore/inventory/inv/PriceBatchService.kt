@@ -114,7 +114,7 @@ internal class PriceBatchService(
         val state = listState(items.filter { it.forSale }.map { it.id }, branchId, lock = false)
         val vatRate = taxRates.vatRateBp(today())
         val vat = vatRate ?: 0
-        val rate = PricingService.associateRate(jdbc)
+        val rate = PricingService.storeRate(jdbc)
         val rules = lights.rules()
         val last = lastPurchases.firstOrNull()?.of(items.filter { it.goods && it.forSale }.map { it.id }, session.permissions).orEmpty()
         val known = items.map { it.id }.toSet()
@@ -198,7 +198,7 @@ internal class PriceBatchService(
         }
         val state = listState(items.keys.toList(), branchId, lock = true)
         val vat = vatToday()
-        val rate = PricingService.associateRate(jdbc)
+        val rate = PricingService.storeRate(jdbc)
         val needsLast = asked.any { it.ask?.costSource == CostSource.LAST_PURCHASE }
         val last = if (needsLast) lastPurchases.firstOrNull()?.of(items.keys, emptySet()).orEmpty() else emptyMap()
 
@@ -669,7 +669,7 @@ internal class PriceBatchService(
         if (!item.goods || price < 1) return emptyList()
         if (branchId != null) {
             val cost = state.averageCosts[item.id] ?: return emptyList()
-            return listOf(Check(branchId, cost, price, PricingService.netOf(PricingService.associatePrice(price, rate), vat)))
+            return listOf(Check(branchId, cost, price, PricingService.netOf(PricingService.storePrice(price, rate), vat)))
         }
         val lowest =
             (
@@ -678,7 +678,7 @@ internal class PriceBatchService(
                     .filter { it.fromQuantity > 0 }
                     .map { it.unitPrice } + price
             ).min()
-        val net = PricingService.netOf(PricingService.associatePrice(lowest, rate), vat)
+        val net = PricingService.netOf(PricingService.storePrice(lowest, rate), vat)
         return state.baseBranchCosts[item.id].orEmpty().map { (branch, cost) -> Check(branch, cost, lowest, net) }
     }
 

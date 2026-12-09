@@ -348,7 +348,7 @@ internal class SaleService(
         if (priceErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = priceErrors)
         val amounts = command.lines.mapIndexed { index, line -> SaleMoney.amountOf(line.quantity, prices[index].second).toLong() }
         val subtotal = amounts.sum()
-        val associateRate = if (associate) listPrices.associateRateBp else null
+        val associateRate = if (associate) listPrices.rates.socioBp else null
         val discount = associateRate?.let { SaleMoney.associateDiscount(subtotal, it) } ?: command.discount
         if (discount > subtotal) {
             throw ApiException(

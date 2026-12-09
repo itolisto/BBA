@@ -253,7 +253,7 @@ class SalePriceCoSignApiTest : SaleTestBase() {
         assertNull(sale.read<Any?>("$.discountAuthorization"))
         // The rate in force (UC-INV-028), stored on the sale.
         c.owner(
-            "INSERT INTO price_setting (id, tenant_id, associate_discount_bp, created_by, updated_by) " +
+            "INSERT INTO price_setting (id, tenant_id, socio_bp, created_by, updated_by) " +
                 "VALUES ('${UUID.randomUUID()}', '${c.tenant}', 1000, '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )
         val tenPercent = c.issue(c.cash(listOf(c.line(c.service, 1_000, 10_010)), customer = member)).andExpect(status().isCreated)

@@ -320,7 +320,7 @@ export class CounterPage implements OnInit {
         this.canBanks ? loadBankAccounts(this.treasury).catch(() => []) : Promise.resolve([])
       ]);
       if (this.store.can('product.read')) {
-        this.associateRate.set((await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null))?.associateDiscountBp ?? null);
+        this.associateRate.set((await firstValueFrom(this.inventory.getPriceSettings()).catch(() => null))?.socioBp ?? null);
       }
       const roleAccounts = new Map<string, PreviewAccount>();
       for (const item of roles.items) {
@@ -436,7 +436,7 @@ export class CounterPage implements OnInit {
       try {
         const list = await firstValueFrom(this.inventory.listSalePrices({ query: { branchId, q: code, size: 20 } }));
         const item = list.items.find((entry) => entry.product.id === id);
-        this.associateRate.set(list.associateDiscountBp);
+        this.associateRate.set(list.storeDiscountBp);
         this.branchPrices.set(key, item?.source === 'BRANCH' ? item.listPrice : null);
       } catch {
         return null;

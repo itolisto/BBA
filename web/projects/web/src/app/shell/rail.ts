@@ -171,7 +171,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
-  'segment-discounts': { label: 'web.menu.soon.segmentDiscounts', icon: 'savings' },
   'cash-flow': { label: 'web.menu.soon.cashFlow', icon: 'trending_up' },
   'price-integration': { label: 'web.menu.soon.priceIntegration', icon: 'data_table', permissions: ['product.read', 'stock_cost.read'] },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },

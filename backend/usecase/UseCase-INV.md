@@ -39,7 +39,8 @@ Not written yet, with where each belongs:
 | `product_branch_price` | tenant, RLS (owner `inventory`); since slice 12d (`V20261207120000__inv_sale_price`) | A product's own price at a branch (BR-INV-024): `product_id`, `branch_id` (composite foreign keys to `product` and `branch`, so a branch with a price is never deleted), `unit_price` (cents, IVA included, 1 to 99 999 999 999); standard columns with `version` (inserted at 1, raised by one on each change; the keys and the creation never change); primary key `(tenant_id, product_id, branch_id)`, index `(tenant_id, branch_id, product_id)` for the price list of a branch. Removing a price deletes the row; its history row is the record. No truncate |
 | `product_price_change` | tenant, RLS (owner `inventory`); since slice 12d | The price history (BR-INV-025), append-only (no update, delete or truncate: `product_price_change_guard`, and the application has the `INSERT` grant only): `product_id`, `branch_id` (null for the base and tier prices), `before_prices` and `after_prices` (jsonb arrays `[{fromQuantity, unitPrice}]`; a branch's price is one element from 0; empty before a first price and after a removal), `reason` (5 to 200; null only on a creation's row: no branch and nothing before), `below_cost`, `avg_cost` (cents per unit, null without stock, on a base change or for a service), `changed_by`, `changed_at`. Indexes `(tenant_id, product_id, changed_at DESC, id DESC)`, `(tenant_id, changed_at DESC, id DESC)` and `(tenant_id, branch_id, changed_at DESC, id DESC)` where a branch is set: UC-INV-026's three filters, newest first. The deferred constraint trigger `product_price_change_required` on `product_price_tier` and `product_branch_price` refuses at commit a change with no history row for its product and branch written by the same transaction with the prices as they then stand (the owner role's tiers aside: seeds, fixtures, backfills); `product_price_change_creation` accepts a row with no reason only for a product the same transaction inserted; since T-PRICE stage 2 (`V20261209001300__inv_price_batch`) `batch_id` (null, or the `price_batch` the row belongs to, composite foreign key; `product_price_change_batch_tg` refuses a row into a batch of an earlier transaction), indexed `(tenant_id, batch_id, changed_at DESC, id DESC)` where set |
 | `price_batch` | tenant, RLS (owner `inventory`); since T-PRICE stage 2 (`V20261209001300__inv_price_batch`) | A batch of prices published at once (UC-INV-042, BR-INV-040): `number` (`MP-YYYY-NNNNNN`, BR-NUM-002, unique per tenant), `branch_id` (null for the base list; composite foreign key to `branch`), `reason` (5 to 200), `line_count` (1 or more), `below_cost_count` (0 to `line_count`), `created_by`, `created_at`. Append-only (no update, delete or truncate: `price_batch_refuse`; the application has `SELECT` and the `INSERT` of its columns only). The deferred `price_batch_lines_tg` proves at the commit that its history rows are exactly `line_count`, one per product, of its transaction, branch and reason, and that `below_cost_count` of them carry the mark (BR-INV-040) |
-| `price_setting` | tenant, RLS (owner `inventory`); since slice 12d | The pricing settings, one row per company created by its first change (the `cash_setting` pattern): `associate_discount_bp` (0 to 5 000); standard columns with `version`; unique `tenant_id`. No row means 500 at version 0 (BR-SAL-024). No delete grant, no truncate |
+| `price_setting` | tenant, RLS (owner `inventory`); since slice 12d, revised by T-PRICE stage 5 (`V20261209003000__inv_price_setting_segments`) | The pricing settings, one row per company created by its first change (the `cash_setting` pattern): the discount rate of each customer segment in basis points, `socio_bp` (0 to 5 000; it was `associate_discount_bp`), `empleado_bp` and `institucional_bp` (0 to 5 000); standard columns with `version`; unique `tenant_id`. No row means 500 / 0 / 0 at version 0 (BR-SAL-024). PUBLICO and ANTERIOR have no rate. A change of a rate without its `price_setting_change` row in the same transaction is refused at commit (`price_setting_history_tg`; not for the owner). No delete grant, no truncate |
+| `price_setting_change` | tenant, RLS (owner `inventory`); since T-PRICE stage 5 | The history of the segments' rates (BR-SAL-024), append-only for every role (no update, delete or truncate): `segment` (`SOCIO`, `EMPLEADO`, `INSTITUCIONAL`), `before_bp`, `after_bp` (0 to 5 000, different), `reason` (5 to 200), `changed_by`, `changed_at`. Index `(tenant_id, changed_at DESC, id DESC)` for UC-INV-027's latest changes. Rates changed before the migration have no row: the audit log has their events |
 | `stored_file` | tenant, RLS (owner `platform`, ADR-0019); since slice 12a-3 (built 2026-12-04, `V20261204100000__platform_stored_file`) | One object of the file store: `upload_id` (the parts of one upload share it), `part` (`photo`, `thumbnail`), `purpose` (`product-photo`), `owner_id` (the product), `object_key` (`t/<tenant>/<purpose>/<owner>/<id>`, unique), `content_type` and `size` (declared at the ask), `status` (`PENDING`, `ATTACHED`, `RELEASED`), `expires_at` (a `PENDING` row's, from the clock), `created_by`, `created_at`, `released_at`. Read by `FileStorage` only; `inventory` names the attached rows from `product`. The housekeeping deletes a `RELEASED` or `PENDING` row an hour past its upload's expiry, after its object |
 | `item_class` | tenant, RLS (owner `inventory`); since slice 12a (designed) | The catalogue's nodes: `code` (1 to 6 capital letters or digits, unique among the nodes of its parent, never changed), `name` (1 to 100), `level` (1 class, 2 family, 3 subfamily), `parent_id` (null for a class; a composite foreign key to this table, to a node of the level above), `path` (the codes from the class down joined with `/`, for example `AB/BEB`; set by the database, never changed, unique per tenant, which also makes a code unique among siblings), `active`, and the optional `inventory_account_id`, `sales_account_id`, `cost_account_id` (foreign keys to `account`) and `business_line_id` (the business-line dimension). `code`, `parent_id`, `level` and `path` never change; no delete grant, no truncate. Indexes: `(tenant_id, path)` unique serves the default sort and the code test; `(tenant_id, parent_id)` the children |
 | `item_code_counter` | tenant, RLS (owner `inventory`); since slice 12a-2 (designed) | The last number generated per family for the product codes of BR-INV-018: `family_id` (a family node, composite foreign key to `item_class`), `last_number` (1 or more); primary key `(tenant_id, family_id)`; written only by `INSERT ... ON CONFLICT DO UPDATE SET last_number = last_number + 1` in the creating transaction (a rolled-back creation gives its number back); no delete |
@@ -257,7 +258,7 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 |---|---|---|---|---|
 | UC-INV-024 | Set or remove a product's price at a branch | `PUT /api/v1/products/{id}/branch-prices/{branchId}` | `sale_price.update` (a good, or a margin: and `stock_cost.read`) | BR-INV-024, BR-INV-025, BR-INV-026, BR-INV-028, BR-INV-040, BR-APR-005 |
 | UC-INV-025 | Change a product's base and tier prices | `PUT /api/v1/products/{id}/price-tiers` | `sale_price.update` (a good, or a margin: and `stock_cost.read`) | BR-INV-006, BR-INV-024, BR-INV-025, BR-INV-026, BR-INV-028, BR-INV-040, BR-APR-005 |
-| UC-INV-028 | Change the associate rate | `PATCH /api/v1/price-settings` | `sale_price.update` | BR-SAL-024, BR-APR-005 |
+| UC-INV-028 | Change a segment's discount rate | `PATCH /api/v1/price-settings` | `sale_price.update` | BR-SAL-024, BR-APR-005 |
 | UC-INV-040 | Set a margin-light rule | `PUT /api/v1/margin-light-rules/{id}` | `sale_price.update` | BR-INV-027, BR-APR-005 |
 | UC-INV-041 | Preview a price batch | `POST /api/v1/price-batches/preview` | `sale_price.update` and `stock_cost.read` | BR-INV-040, BR-INV-026, BR-APR-005 |
 | UC-INV-042 | Publish a price batch | `POST /api/v1/price-batches` | `sale_price.update` and `stock_cost.read` | BR-INV-040, BR-INV-024, BR-INV-025, BR-INV-026, BR-NUM-002, BR-APR-005 |
@@ -2369,7 +2370,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `averageCost`, `publicMarginBp`, `associateMarginBp`, `lastPurchase`, `lastPurchaseMarginBp`, `light` and `lightRule` are `null` (the keys stay) |
+| 1 | System | `averageCost`, `publicMarginBp`, `storeMarginBp`, `lastPurchase`, `lastPurchaseMarginBp`, `light` and `lightRule` are `null` (the keys stay) |
 
 **A1b: `stock_cost.read` without `supplier_invoice.read`** (at Step 4; security review of T-PRICE stage 1, 2026-12-08)
 
@@ -2390,10 +2391,10 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 **Sample Response** `200`
 
 ```json
-{ "branch": { "id": "…", "code": "0101", "name": "Central" }, "associateDiscountBp": 500, "vatRateBp": 1200,
+{ "branch": { "id": "…", "code": "0101", "name": "Central" }, "storeDiscountBp": 500, "vatRateBp": 1200,
   "items": [ { "product": { "id": "…", "code": "AB-001", "name": "Agua 600 ml", "kind": "PRODUCTO", "unit": "unidad" },
-    "listPrice": 1120, "source": "TIER", "tiered": false, "branchPriceVersion": 0, "associatePrice": 1064,
-    "averageCost": 800, "publicMarginBp": 2000, "associateMarginBp": 1579,
+    "listPrice": 1120, "source": "TIER", "tiered": false, "branchPriceVersion": 0, "storePrice": 1064,
+    "averageCost": 800, "publicMarginBp": 2000, "storeMarginBp": 1579,
     "lastPurchase": { "unitCost": 820, "date": "2026-12-01", "invoiceNumber": "CMP-2026-000012", "supplierName": "Distribuidora Central, S.A." },
     "lastPurchaseMarginBp": 1800, "light": "YELLOW",
     "lightRule": { "startBp": 1500, "endBp": 2500, "source": "NODE", "nodeId": "…" } } ],
@@ -2407,10 +2408,10 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-INV-023-01 | The list at a branch | A good at 1 120 with stock at 8.00; a tiered good with a price of its own at the branch; a service | `GET ?branchId=` the branch; the other branch; `q` | `200` by code | The good: `TIER`, associate 1 064, cost 800, margins 2 000 and 1 579 bp; the tiered good `BRANCH` at its price with version 1 here and `TIER` at the other branch; the search finds the service | api |
-| TC-INV-023-02 | Without costs; inactive products left out | A user with `product.read` only; an inactive product | `GET` | `200` | Cost and margins `null`, the associate price shown; the inactive product absent | api |
+| TC-INV-023-02 | Without costs; inactive products left out | A user with `product.read` only; an inactive product | `GET` | `200` | Cost and margins `null`, the store-segment price shown; the inactive product absent | api |
 | TC-INV-023-03 | Sort with a tie, pages, faults | Two products of the same name | `sort=name`; `size=2`; `sort=price`; no `branchId`; `branchId=nope`; a random branch; a user with `stock.read` only | The tie by id; `hasNext`; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` twice; `404`; `403` | | api |
 | TC-INV-023-04 | Tenant isolation | Companies A and B | A asks for B's branch; B lists its own | `404`; B sees none of A's products | | api |
-| TC-INV-023-05 | The price list on screen (stage 4) | The administrator of the second demo company | "Fijación de precios", a branch | The products with their list and associate prices, "Sin precio" where 0, the margins tab | | e2e |
+| TC-INV-023-05 | The price list on screen (stage 4) | The administrator of the second demo company | "Fijación de precios", a branch | The products with their list and store-segment prices, "Sin precio" where 0, the margins tab | | e2e |
 | TC-INV-023-07 | The light of each good from its nearest rule (T-PRICE) | A class AB with a family BEB; goods on BEB at public margins of 55 %, 20 % and on another class at 10.7 %, each with stock; a good without stock; a service; a rule 15 %/25 % on AB | `GET`; then a root rule 5 %/10 %; then a reader without `stock_cost.read` | `GREEN`, `YELLOW` (`NODE`, the class's id), `RED` (`DEFAULT`); no light without stock; none and no rule for the service; the third `GREEN` by `ROOT`; then no light nor rule nor purchase | | api |
 | TC-INV-023-08 | The last net purchase (T-PRICE; in `purchasing`) | A good bought at 10.00 and later at 20.00 net, a later purchase at 30.00 voided; a good never bought | `GET ?q=` each, as a pricer (`stock_cost.read`) and as one who also holds `supplier_invoice.read` | The average 15.00, the last purchase 20.00 with its date, its margin on the list price; its number and supplier `null` for the pricer and shown with `supplier_invoice.read` (A1b); none for the other; none without `stock_cost.read` | | api |
 
@@ -2418,7 +2419,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 **Goal:** The price manager gives a product its own price at a branch, changes it, or returns the branch to the list.
 
-**Description:** Sets the product's price at the branch, which replaces its tiers there (BR-INV-024), or removes it (`unitPrice` `null`). A reason is required. A good's price whose associate price falls below the branch's average cost is refused until confirmed (BR-INV-026). Each change writes one history row with the average cost then (BR-INV-025). Slice 12d (backend built 2026-12-07, stage 1). **Revised by T-PRICE stage 1 (2026-12-08, N-3a, R-13 c, 4-K c):** the price may be asked as a margin on the branch's average cost or on the last net purchase instead of typed (`method` `MARGIN`); the server computes it (BR-INV-040), checks it like a typed one and records the method, the margin, the source and the cost on the history row.
+**Description:** Sets the product's price at the branch, which replaces its tiers there (BR-INV-024), or removes it (`unitPrice` `null`). A reason is required. A good's price whose store-segment price falls below the branch's average cost is refused until confirmed (BR-INV-026). Each change writes one history row with the average cost then (BR-INV-025). Slice 12d (backend built 2026-12-07, stage 1). **Revised by T-PRICE stage 1 (2026-12-08, N-3a, R-13 c, 4-K c):** the price may be asked as a margin on the branch's average cost or on the last net purchase instead of typed (`method` `MARGIN`); the server computes it (BR-INV-040), checks it like a typed one and records the method, the margin, the source and the cost on the history row.
 
 | Field | Value |
 |---|---|
@@ -2442,7 +2443,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | 1 | User | "Fijar precio", types the price and the reason, "Guardar" |
 | 2 | Web | Sends `PUT /api/v1/products/{id}/branch-prices/{branchId}` with the `If-Match` of the row's version it shows (`"0"` when the branch has no price) |
 | 3 | System | Checks `sale_price.update`; validates the body |
-| 4 | System | In one transaction: locks the product `FOR NO KEY UPDATE`, reads the branch (shared); for a margin, takes the cost of the source asked (the branch's average cost, or the last net purchase through `inventory.api.LastPurchases`) and computes the price (BR-INV-040); locks the branch's price row and checks its version; for a good with stock at the branch, compares the associate price net of IVA with the average cost (BR-INV-026) |
+| 4 | System | In one transaction: locks the product `FOR NO KEY UPDATE`, reads the branch (shared); for a margin, takes the cost of the source asked (the branch's average cost, or the last net purchase through `inventory.api.LastPurchases`) and computes the price (BR-INV-040); locks the branch's price row and checks its version; for a good with stock at the branch, compares the store-segment price net of IVA with the average cost (BR-INV-026) |
 | 5 | System | Inserts the history row, then inserts, updates (version + 1) or deletes the price; writes the audit event |
 | 6 | System | Answers `200` with the branch's price, its version (`ETag`) and `belowCost` (`null` without `stock_cost.read`: a service's price, E6) |
 | 7 | Web | Shows the new price on the row; the notice "Precio actualizado." |
@@ -2478,7 +2479,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The associate price net of IVA is below the branch's average cost and `confirmBelowCost` is not true: `409` with `params.branches` `[{branch, unitPrice, averageCost, netPrice}]`; nothing saved. Only a holder of `stock_cost.read` sets a good's price (E6), so the refusal shows nothing they may not see (the security review of 2026-12-07: it tells how a price compares with the cost) |
+| 1 | System | The store-segment price net of IVA is below the branch's average cost and `confirmBelowCost` is not true: `409` with `params.branches` `[{branch, unitPrice, averageCost, netPrice}]`; nothing saved. Only a holder of `stock_cost.read` sets a good's price (E6), so the refusal shows nothing they may not see (the security review of 2026-12-07: it tells how a price compares with the cost) |
 | 2 | Web | Asks "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?"; "Guardar" sends again with `confirmBelowCost: true` |
 
 **E6: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005, BR-INV-026)
@@ -2553,7 +2554,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 **Goal:** The price manager changes a product's list of prices for every branch that has no price of its own.
 
-**Description:** Replaces the product's tiers as a whole (BR-INV-006), with a reason. For a good, the lowest tier's associate price net of IVA is compared with the average cost at each branch where the product has stock and no branch price (BR-INV-026). Writes one history row with no branch (BR-INV-025) and raises the product's version. Since slice 12d this is the only change of the tiers (UC-INV-005 no longer takes them). Slice 12d (backend built 2026-12-07, stage 1). **Revised by T-PRICE stage 1 (2026-12-08):** the base price may be asked as a margin on a cost (BR-INV-040): on the average over the branches where the good has stock and no price of its own (BR-INV-026's set), or on the last net purchase; the margin's price replaces the tier from 0 and the tiers above it stay.
+**Description:** Replaces the product's tiers as a whole (BR-INV-006), with a reason. For a good, the lowest tier's store-segment price net of IVA is compared with the average cost at each branch where the product has stock and no branch price (BR-INV-026). Writes one history row with no branch (BR-INV-025) and raises the product's version. Since slice 12d this is the only change of the tiers (UC-INV-005 no longer takes them). Slice 12d (backend built 2026-12-07, stage 1). **Revised by T-PRICE stage 1 (2026-12-08):** the base price may be asked as a margin on a cost (BR-INV-040): on the average over the branches where the good has stock and no price of its own (BR-INV-026's set), or on the last net purchase; the margin's price replaces the tier from 0 and the tiers above it stay.
 
 | Field | Value |
 |---|---|
@@ -2735,14 +2736,14 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 ### UC-INV-027: See the pricing settings
 
-**Goal:** The price manager sees the company's associate rate.
+**Goal:** The price manager sees the company's discount rate of each customer segment and who changed them.
 
-**Description:** The associate rate in basis points (BR-SAL-024) and its version; 500 at version 0 while the company has never changed it. Slice 12d (backend built 2026-12-07, stage 1).
+**Description:** The rates of the three segments that carry a discount, in basis points (BR-SAL-024): `socioBp` (500 while the company has never changed it), `empleadoBp` and `institucionalBp` (0), the settings' version (0 while never changed), and the latest 50 changes of any rate, newest first, each with its segment, the rate before and after, its reason, who and when. PUBLICO and ANTERIOR have no rate. Slice 12d (backend built 2026-12-07, stage 1) as revised by T-PRICE stage 5 (R-14 b: a rate per segment, with its history).
 
 | Field | Value |
 |---|---|
 | Primary Actor | Reader (price manager) |
-| Trigger | "Configuración de precios" beside the price list |
+| Trigger | "Descuentos por segmento" |
 
 **Preconditions:** Permission `product.read`.
 
@@ -2750,7 +2751,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 **Rules:** BR-SAL-024, BR-APR-005
 
-**Prototype:** none: V136 hard-codes 5 % (`PRICE_LISTS57` L11354).
+**Prototype:** V231's rates by segment (`ClientesAR`, L28189-28192, edited L28540-28546); V136 hard-coded 5 % (`PRICE_LISTS57` L11354).
 
 **Counts:** none.
 
@@ -2758,9 +2759,9 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Opens "Configuración de precios" |
+| 1 | User | Opens "Descuentos por segmento" |
 | 2 | Web | Sends `GET /api/v1/price-settings` |
-| 3 | System | Checks `product.read`; reads the company's row, or the default |
+| 3 | System | Checks `product.read`; reads the company's row (or the defaults) and the latest changes |
 | 4 | System | Answers `200` with the settings and their `ETag` |
 
 #### Error Flows
@@ -2783,7 +2784,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `associateDiscountBp` 500, `version` 0, `updatedAt` and `updatedBy` `null` |
+| 1 | System | `socioBp` 500, `empleadoBp` 0, `institucionalBp` 0, `version` 0, `updatedAt` and `updatedBy` `null`, `changes` empty |
 
 #### API Endpoint
 
@@ -2792,7 +2793,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 **Sample Response** `200`, `ETag: "0"`
 
 ```json
-{ "associateDiscountBp": 500, "version": 0, "updatedAt": null, "updatedBy": null }
+{ "socioBp": 500, "empleadoBp": 0, "institucionalBp": 0, "version": 0, "updatedAt": null, "updatedBy": null, "changes": [] }
 ```
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
@@ -2801,26 +2802,26 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-INV-027-01 | The default and after a change | A new company | `GET`; after UC-INV-028 | `200` 500 at `ETag` 0; then the new rate | | api |
+| TC-INV-027-01 | The default rates and, after changes, the history | A new company | `GET`; after UC-INV-028 | `200` 500 / 0 / 0 at `ETag` 0; then the new rates and the changes newest first | `changes` carry segment, before, after, reason and author | api |
 
-### UC-INV-028: Change the associate rate
+### UC-INV-028: Change a segment's discount rate
 
-**Goal:** The price manager sets the discount an associate gets at the till.
+**Goal:** The price manager sets the discount one customer segment gets (SOCIO, EMPLEADO or INSTITUCIONAL).
 
-**Description:** Sets the company's associate rate, 0 to 5 000 basis points (BR-SAL-024). The first change creates the company's row. The price list follows at once; a sale already issued keeps the rate it stored. Slice 12d (backend built 2026-12-07, stage 1).
+**Description:** Sets the rate of one segment, 0 to 5 000 basis points, with a reason of 5 to 200 characters (BR-SAL-024). The first change creates the company's row. The price list follows at once (its store-segment price is at the higher of the SOCIO's and the EMPLEADO's rates, BR-INV-026); a sale already issued keeps the segment and the rate it stored. Slice 12d (backend built 2026-12-07, stage 1) as revised by T-PRICE stage 5: a segment and a reason replace the single associate rate, and every change writes a history row the database proves.
 
 | Field | Value |
 |---|---|
 | Primary Actor | Price manager |
-| Trigger | "Configuración de precios", a rate, "Guardar" |
+| Trigger | "Descuentos por segmento", a segment's rate and a reason, "Guardar" |
 
 **Preconditions:** Permission `sale_price.update`.
 
-**Postconditions (Success):** The rate set, `version` + 1 (1 on the first change); an `audit_event` `price_setting.update` (INFO) with the rate before and after.
+**Postconditions (Success):** The segment's rate set, `version` + 1 (1 on the first change); one `price_setting_change` row; an `audit_event` `price_setting.update` (INFO) with the segment, the rate before and after and the reason.
 
 **Rules:** BR-SAL-024, BR-APR-005
 
-**Prototype:** none (V136 hard-codes 5 %).
+**Prototype:** V231 edits the rates with `client.approve` and from 0 to 100 % (L28540-28546); here 0 to 50 %, with `sale_price.update` and a reason (R-14 b).
 
 **Counts:** none.
 
@@ -2828,10 +2829,10 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Types the rate as a percentage, "Guardar" |
-| 2 | Web | Sends `PATCH /api/v1/price-settings` with the basis points and the `If-Match` it read |
+| 1 | User | Picks a segment, types its rate as a percentage and a reason, "Guardar" |
+| 2 | Web | Sends `PATCH /api/v1/price-settings` with the segment, the basis points, the reason and the `If-Match` it read |
 | 3 | System | Checks `sale_price.update`; validates the body |
-| 4 | System | In one transaction: locks the company's row (or inserts it at version 1, `ON CONFLICT DO NOTHING`), checks the version, updates it, writes the audit event |
+| 4 | System | In one transaction: locks the company's row (or inserts it at version 1, `ON CONFLICT DO NOTHING`), checks the version, writes the history row, updates the row, writes the audit event |
 | 5 | System | Answers `200` with the settings and their `ETag` |
 
 #### Error Flows
@@ -2852,7 +2853,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `REQUIRED`, `OUT_OF_RANGE` (below 0 or above 5 000), `INVALID_FORMAT` (not an integer), `UNKNOWN_FIELD` |
+| 1 | System | `REQUIRED` (`segment`, `rateBp`, `reason`), `INVALID_FORMAT` (a segment other than `SOCIO`, `EMPLEADO` or `INSTITUCIONAL`; a rate that is not an integer), `OUT_OF_RANGE` (a rate below 0 or above 5 000), `TOO_SHORT` and `TOO_LONG` (the reason, 5 to 200), `UNKNOWN_FIELD` |
 
 #### Alternative Flows
 
@@ -2860,21 +2861,21 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The same rate: `200` with the settings as they are, no audit event |
+| 1 | System | The segment's rate is already that: `200` with the settings as they are, no history row, no audit event, the same `ETag` |
 
 #### API Endpoint
 
-`PATCH /api/v1/price-settings`: synchronous, JSON merge patch. **`If-Match` required** (`"0"` while never set). Body: `associateDiscountBp` (0 to 5 000).
+`PATCH /api/v1/price-settings`: synchronous, JSON merge patch. **`If-Match` required** (`"0"` while never set). Body: `segment`, `rateBp` (0 to 5 000) and `reason`.
 
 **Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
 
 **Sample Request** `If-Match: "0"`
 
 ```json
-{ "associateDiscountBp": 750 }
+{ "segment": "SOCIO", "rateBp": 750, "reason": "Acuerdo de la gerencia" }
 ```
 
-**Sample Response** `200`, `ETag: "1"`: the settings.
+**Sample Response** `200`, `ETag: "1"`: the settings, with the change first in `changes`.
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
@@ -2882,9 +2883,10 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-INV-028-01 | Change, the list follows, nothing changes | A product at 1 000 | 1 000 bp at `"0"`; 750 at `"1"`; 750 again at `"2"` | `200` `ETag` 1; `200` `ETag` 2; `200` `ETag` 2 | The price list's associate price 925; two audit events | api |
-| TC-INV-028-02 | Faults; another company | none | 5 001; `"3"`; a user with `product.update` only; 0 at `"0"` | `400` on the field; `412`; `403`; `200` | Another company still at 500 | api |
-| TC-INV-028-03 | Change the rate on screen (stage 4) | The administrator of the second demo company | "Configuración de precios", 7.5 %, "Guardar" | The price list shows the associate prices at the new rate | | e2e |
+| TC-INV-028-01 | Change, the list follows, the history, nothing changes | A product at 1 000 | SOCIO 1 000 bp at `"0"`; SOCIO 750 at `"1"`; EMPLEADO 1 200 at `"2"`; SOCIO 750 again at `"3"` | `200` `ETag` 1, 2, 3; `200` `ETag` 3 | The store-segment price 925, then 880 (the higher rate); three audit events; three history rows newest first | api |
+| TC-INV-028-02 | Faults; another company | none | 5 001; an unknown segment with a short reason; no reason; `"3"`; a user with `product.update` only; a rate equal to the current; 0 at `"0"` | `400` on the field; `400`; `400`; `412`; `403`; `200` same `ETag`; `200` | Another company still at 500 | api |
+| TC-INV-028-03 | The database proves each change has its history row | A company with a row | As the application role: a rate changed with no history row; with a row recording another change; with its own; as the owner: edit and delete a history row | The first two refused at commit; the third kept; the owner's refused | | api |
+| TC-INV-028-04 | Change a rate on screen (stage 5) | The administrator of the second demo company | "Descuentos por segmento", SOCIO 7.5 %, a reason, "Guardar" | The price list shows the store-segment prices at the higher rate; the history lists the change | | e2e |
 
 ### UC-INV-029: See the margin-light rules
 
@@ -3221,7 +3223,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Lines whose associate price net of IVA falls below the average cost, without `confirmBelowCost`: `409` with `params.lines`, each `{line, productId, branches: [{branch, unitPrice, averageCost, netPrice}]}`; nothing written |
+| 1 | System | Lines whose store-segment price net of IVA falls below the average cost, without `confirmBelowCost`: `409` with `params.lines`, each `{line, productId, branches: [{branch, unitPrice, averageCost, netPrice}]}`; nothing written |
 
 **E5: The branch** (at Step 4) `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`
 
@@ -4542,12 +4544,12 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-016 | Implemented (backend and web) 2026-12-04; backend (slice 12a-3 stage 2: `ProductPhotos.kt`, `ProductPhotoApiTest`; the file store of stage 1, `platform.api.files.FileStorage`, `FileStorageTest`); web stage 3 (the photo dialog, the viewer, `bba-thumbnail`; TC-INV-017-01, TC-INV-018-01) |
 | UC-INV-017 | Implemented (backend and web) 2026-12-04; backend (slice 12a-3 stage 2: migration `inv_product_photo`, `ProductPhotos.kt`, `ProductPhotoApiTest`; the store's refusals and its clean-up in `FileStorageTest`, `FileStoragePurgeFailureTest`, `HousekeepingTest`); web stage 3 (the photo dialog, the viewer, `bba-thumbnail`; TC-INV-017-01, TC-INV-018-01) |
 | UC-INV-018 | Implemented (backend and web) 2026-12-04; backend (slice 12a-3 stage 2: `ProductPhotos.kt`, `ProductPhotoApiTest`); web stage 3 (the photo dialog, the viewer, `bba-thumbnail`; TC-INV-017-01, TC-INV-018-01) |
-| UC-INV-023 | Revision T-PRICE (the last net purchase, the light): backend implemented 2026-12-08 (stage 1, `MarginPricingApiTest` TC-INV-023-07, `LastPurchaseApiTest` TC-INV-023-08; `inventory.api.LastPurchases`, `purchasing`'s `JdbcLastPurchases`); web the same day: "Márgenes de venta" adds "Última compra neta" (with its date and CMP number), "Margen s/ última compra" and "Semáforo" (a status tag: red danger, yellow warning, green success). Implemented (backend 2026-12-07, slice 12d stage 1: `PricingController`, `PricingService`, `PricingApiTest`; web 2026-12-07 (stage 4): "Inventario › Fijación de precios" `/inventario/precios` (menu entries "Listas de precios", "Márgenes de venta" for `stock_cost.read` and "Historial de cambios" in the rail's group Precios, the tab in `?vista=`): the branch picker, the list price, its source, the associate price and, for `stock_cost.read`, the margins; TC-INV-023-05, e2e, not run) |
+| UC-INV-023 | Revision T-PRICE (the last net purchase, the light): backend implemented 2026-12-08 (stage 1, `MarginPricingApiTest` TC-INV-023-07, `LastPurchaseApiTest` TC-INV-023-08; `inventory.api.LastPurchases`, `purchasing`'s `JdbcLastPurchases`); web the same day: "Márgenes de venta" adds "Última compra neta" (with its date and CMP number), "Margen s/ última compra" and "Semáforo" (a status tag: red danger, yellow warning, green success). Implemented (backend 2026-12-07, slice 12d stage 1: `PricingController`, `PricingService`, `PricingApiTest`; web 2026-12-07 (stage 4): "Inventario › Fijación de precios" `/inventario/precios` (menu entries "Listas de precios", "Márgenes de venta" for `stock_cost.read` and "Historial de cambios" in the rail's group Precios, the tab in `?vista=`): the branch picker, the list price, its source, the store-segment price and, for `stock_cost.read`, the margins; TC-INV-023-05, e2e, not run) |
 | UC-INV-024 | Revision T-PRICE (a margin): backend implemented 2026-12-08 (stage 1, TC-INV-024-06..09); web the same day: "Fijar precio" offers, for `stock_cost.read` and a good, "Cómo fijar el precio": typed, or a margin on the branch's average cost or the last net purchase (each option showing the cost it holds), with the price it gives computed on screen by BR-INV-040's formula before saving (`pricing-rules.ts` `marginPrice`); no e2e of its own yet. Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, `PricingService`, `PricingApiTest`; web 2026-12-07, stage 4: "Fijar precio" for `sale_price.update`, with the reason, the removal of a branch's own price, `If-Match` the row's `branchPriceVersion`, and the below-cost warning with "Guardar de todos modos"; TC-INV-024-05, e2e, not run). Revised 2026-12-07 (user decision): a good's prices need `stock_cost.read` as well (E6 here, E4 in UC-INV-025), and "Listas de precios" offers the price actions on a good's row only then |
 | UC-INV-025 | Revision T-PRICE (a margin on the base): backend implemented 2026-12-08 (stage 1, TC-INV-025-06); not on screen: "Precios por volumen" keeps typed tiers, and the base list's margin comes on screen with stage 2's "Modificar precios". Implemented (backend 2026-12-07, slice 12d stage 1: migration `inv_sale_price`, the history guard, `PricingApiTest`; web 2026-12-07, stage 4: "Precios por volumen" for `sale_price.update` on the price list and the product's page, the product dialog without tiers; TC-INV-025-05, e2e, not run) |
 | UC-INV-026 | Revision T-PRICE (the method on each row): backend implemented 2026-12-08 (stage 1, TC-INV-024-06). Revision T-PRICE stage 2 (the batch's number, filter and column): backend and web implemented 2026-12-08 (TC-INV-026-04, TC-INV-042-08). Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the tab "Historial de cambios", filtered by base or branch, product and dates, the cost then and "Bajo el costo" for `stock_cost.read`, and a link from the product's page; TC-INV-026-03, e2e, not run) |
-| UC-INV-027 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
-| UC-INV-028 | Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
+| UC-INV-027 | Revision T-PRICE stage 5 (a rate per segment with its history): backend implemented 2026-12-09 (`PricingApiTest` TC-INV-027-01; migration `inv_price_setting_segments`); web: see the stage's commit. Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: the associate rate under the price list's title and "Configuración de precios", read-only without `sale_price.update`) |
+| UC-INV-028 | Revision T-PRICE stage 5 (one segment, a rate, a reason): backend implemented 2026-12-09 (`PricingApiTest` TC-INV-028-01..03). Implemented (backend 2026-12-07, slice 12d stage 1, `PricingApiTest`; web 2026-12-07, stage 4: "Configuración de precios" with `If-Match` the version read; TC-INV-028-03, e2e, not run) |
 | UC-INV-029 | Implemented: backend 2026-12-08 (T-PRICE stage 1: migration `inv_margin_pricing`, `MarginLightController`, `MarginLightService`, `MarginPricingApiTest`); web 2026-12-08 (T-PRICE stage 1: the tab "Semáforo de márgenes" of "Fijación de precios", `?vista=semaforo`, for `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `margin-lights.ts`, `light-rule-dialog.ts`; `inventory.pricing-lights.spec.ts`) |
 | UC-INV-040 | Implemented: backend 2026-12-08 (T-PRICE stage 1: migration `inv_margin_pricing`, `MarginLightController`, `MarginLightService`, `MarginPricingApiTest`); web 2026-12-08 (T-PRICE stage 1: the tab "Semáforo de márgenes" of "Fijación de precios", `?vista=semaforo`, for `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `margin-lights.ts`, `light-rule-dialog.ts`; `inventory.pricing-lights.spec.ts`): "Editar regla" on the company and on each node, starting from the rule in force |
 | UC-INV-041 | Implemented: backend 2026-12-08 (T-PRICE stage 2: `PriceBatchController`, `PriceBatchService`, `PriceBatchApiTest`); web 2026-12-08 (T-PRICE stage 2: the tab "Modificar precios" of "Fijación de precios", `?vista=modificar`, for `sale_price.update` with `stock_cost.read`, reached from the page's tabs, the menu entries being T-UI's; `price-batch.ts`) |

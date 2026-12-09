@@ -1,6 +1,7 @@
 package com.bbacore.inventory.inv
 
 import com.bbacore.inventory.api.CostSource
+import com.bbacore.inventory.api.DiscountSegment
 import com.bbacore.inventory.api.MarginPricing
 import com.bbacore.kernel.SortKey
 import com.bbacore.platform.api.error.ApiException
@@ -206,7 +207,7 @@ internal class PricingController(
 
     @RequiresPermission(InvPermissions.SALE_PRICE_UPDATE)
     @PatchMapping(SETTINGS)
-    @Operation(operationId = "updatePriceSettings", summary = "UC-INV-028: Change the associate rate")
+    @Operation(operationId = "updatePriceSettings", summary = "UC-INV-028: Change one segment's discount rate")
     @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PriceSettingsRequest::class))])
     fun changeSettings(
         @Parameter(description = "The settings' version as UC-INV-027 gave it, quoted; `\"0\"` when never set", required = true)
@@ -214,11 +215,20 @@ internal class PricingController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<PriceSettingsResponse> {
-        val fields = JsonBody.of(body, ASSOCIATE_RATE)
-        val rate = fields.integer(ASSOCIATE_RATE, 0, PricingService.MAX_RATE.toLong())
+        val fields = JsonBody.of(body, SEGMENT, RATE_BP, REASON)
+        val segment = fields.string(SEGMENT, required = true, maxLength = 20, pattern = SEGMENTS)
+        val rate = fields.integer(RATE_BP, 0, PricingService.MAX_RATE.toLong())
+        val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true, singleLine = true, minLength = MIN_REASON)
         fields.validate()
         val version = IfMatch.parse(ifMatch)
-        val saved = pricing.changeSettings(version, checkNotNull(rate).toInt(), session)
+        val saved =
+            pricing.changeSettings(
+                version,
+                DiscountSegment.valueOf(checkNotNull(segment)),
+                checkNotNull(rate).toInt(),
+                checkNotNull(reason),
+                session,
+            )
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(saved.version)).body(saved)
     }
 
@@ -296,7 +306,9 @@ internal class PricingController(
         const val PRICE_TIERS = "priceTiers"
         const val REASON = "reason"
         const val CONFIRM = "confirmBelowCost"
-        const val ASSOCIATE_RATE = "associateDiscountBp"
+        const val SEGMENT = "segment"
+        const val RATE_BP = "rateBp"
+        val SEGMENTS = Regex("^(SOCIO|EMPLEADO|INSTITUCIONAL)$")
         const val MIN_REASON = 5
         const val MAX_REASON = 200
         const val MAX_Q = 50
