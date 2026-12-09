@@ -12,14 +12,15 @@ interface FigureJson {
   level: 'GOOD' | 'WARNING' | 'BAD' | null;
 }
 interface DashboardJson {
-  asOf: string;
+  year: number;
+  month: number | null;
+  from: string;
+  to: string;
   preliminary: boolean;
   results: { netSales: number; result: number; grossMarginBp: FigureJson; netMarginBp: FigureJson } | null;
-  liquidity: { currentRatio: FigureJson; quickRatio: FigureJson } | null;
-  cashAndBanks: { amount: number; accounts: number } | null;
   receivables: { amount: number; source: 'STORED' | 'AGING' } | null;
   payables: { amount: number; source: 'STORED' | 'AGING' } | null;
-  inventory: { amount: number } | null;
+  byLine: { total: { netSales: number } } | null;
 }
 interface MonthlyJson {
   asOf: string;
@@ -45,8 +46,10 @@ const quetzales = (cents: number): string => {
   return `Q ${sign}${Math.floor(absolute / 100).toLocaleString('en-US')}.${String(absolute % 100).padStart(2, '0')}`;
 };
 
-async function dashboardOf(page: Page, asOf?: string): Promise<DashboardJson> {
-  return (await (await page.request.get(`/api/v1/reports/dashboard${asOf ? `?asOf=${asOf}` : ''}`)).json()) as DashboardJson;
+async function dashboardOf(page: Page, month?: number): Promise<DashboardJson> {
+  return (await (
+    await page.request.get(`/api/v1/reports/dashboard${month ? `?year=${today().slice(0, 4)}&month=${month}` : ''}`)
+  ).json()) as DashboardJson;
 }
 
 async function monthlyOf(page: Page, asOf?: string): Promise<MonthlyJson> {
@@ -89,10 +92,12 @@ const monthText = (month: { month: string; to: string }): string => {
   return day === new Date(Date.UTC(year, number, 0)).getUTCDate() ? SHORT[number - 1] : `${SHORT[number - 1]} (al ${day})`;
 };
 
-/** An earlier date of this year the home page takes: the 1st of this month, or the 15th of the last one on a 1st. */
-const earlierDate = (): string | null => {
-  const [year, month, day] = today().split('-').map(Number);
-  return day > 1 ? `${year}-${String(month).padStart(2, '0')}-01` : month > 1 ? `${year}-${String(month - 1).padStart(2, '0')}-15` : null;
+/** The last month of this year that has ended (the filter's "Período"), or null in January: its last day is where the card's months stop. */
+const earlierMonth = (): { month: number; last: string } | null => {
+  const [year, month] = today().split('-').map(Number);
+  if (month === 1) return null;
+  const last = new Date(Date.UTC(year, month - 1, 0)).getUTCDate();
+  return { month: month - 1, last: `${year}-${String(month - 1).padStart(2, '0')}-${String(last).padStart(2, '0')}` };
 };
 
 async function pendingOf(page: Page): Promise<PendingJson> {
@@ -128,66 +133,63 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       // "Por atender" and "Su sesión" are pages of their own now.
       await expect(page.getByTestId('pending')).toHaveCount(0);
       await expect(page.getByTestId('session-card')).toHaveCount(0);
-      // The board is a navy-workspace screen (ADR-0024, 1i): its date field is 36 px high, as text fields and selects are.
-      await expect(
-        page
-          .locator('mat-form-field')
-          .filter({ has: page.getByLabel('Fecha') })
-          .locator('.mat-mdc-text-field-wrapper')
-      ).toHaveCSS('height', '36px');
+      // The board is a navy-workspace screen (ADR-0024, 1i): the shared filter's selects are 36 px high, as text fields are.
+      await expect(page.getByTestId('filter-year').locator('.mat-mdc-text-field-wrapper')).toHaveCSS('height', '36px');
 
       const answer = await dashboardOf(page);
-      expect(answer.asOf).toBe(today());
+      expect(answer.to).toBe(today());
+      expect(answer.from).toBe(`${today().slice(0, 4)}-01-01`);
       const results = page.getByTestId('results');
-      await expect(results.getByRole('heading', { name: 'Resultado del año' })).toBeVisible();
+      await expect(results.getByRole('heading', { name: 'Resultado del período' })).toBeVisible();
       await expect(results.getByTestId('preliminary')).toHaveText('Preliminar');
       await expect(results.locator('[data-tile="netSales"]')).toContainText(quetzales(answer.results!.netSales));
       // With the year's income the gross margin has a value, so its tile carries its level as a status tag.
       expect(answer.results!.grossMarginBp.level).not.toBeNull();
       await expectLevel(page, 'grossMargin', answer.results!.grossMarginBp);
       await expectLevel(page, 'netMargin', answer.results!.netMarginBp);
-      const liquidity = page.getByTestId('liquidity');
-      await expect(liquidity.getByRole('heading', { name: 'Liquidez' })).toBeVisible();
-      await expectLevel(page, 'currentRatio', answer.liquidity!.currentRatio);
-      await expectLevel(page, 'quickRatio', answer.liquidity!.quickRatio);
+      // The table by business line adds up to the year's net sales; the liquidity, cash and stock left for the other boards.
+      await expect(page.getByTestId('home-by-line')).toBeVisible();
+      expect(answer.byLine!.total.netSales).toBe(answer.results!.netSales);
+      await expect(page.getByTestId('liquidity')).toHaveCount(0);
+      await expect(page.locator('[data-tile="cashAndBanks"]')).toHaveCount(0);
+      await expect(page.locator('[data-tile="inventory"]')).toHaveCount(0);
       const balances = page.getByTestId('balances');
-      await expect(balances.locator('[data-tile="cashAndBanks"]')).toContainText('Caja y bancos');
-      await expect(balances.locator('[data-tile="cashAndBanks"]')).toContainText(quetzales(answer.cashAndBanks!.amount));
       await expect(balances.locator('[data-tile="receivables"]')).toContainText('Cuentas por cobrar');
-      await expect(balances.locator('[data-tile="receivables"]')).toContainText(`Al ${display(answer.asOf)}`);
+      await expect(balances.locator('[data-tile="receivables"]')).toContainText(`Al ${display(answer.to)}`);
       await expect(balances.locator('[data-tile="payables"]')).toContainText('Cuentas por pagar');
-      await expect(balances.locator('[data-tile="inventory"]')).toContainText('Inventario valorizado');
-      await expect(balances.locator('[data-tile="inventory"]')).toContainText(quetzales(answer.inventory!.amount));
-      // "Ver también": the other dashboards, for a reader of reports (report.read).
+      // "Ver también": the other boards with the period, and the control centre, for a reader of reports (report.read).
       const seeAlso = page.getByTestId('see-also');
       await expect(seeAlso).toContainText('Ver también');
-      await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', '/tableros/junta-directiva');
+      const year = today().slice(0, 4);
+      await expect(seeAlso.getByTestId('see-control-panel')).toHaveAttribute('href', `/tableros/panel-de-control?anio=${year}`);
+      await expect(seeAlso.getByTestId('see-board')).toHaveAttribute('href', `/tableros/junta-directiva?anio=${year}`);
+      await expect(seeAlso.getByTestId('see-management')).toHaveAttribute('href', `/tableros/gerencia?anio=${year}`);
+      await expect(seeAlso.getByTestId('see-business-lines')).toHaveAttribute('href', `/tableros/lineas-de-negocio?anio=${year}`);
       await expect(seeAlso.getByTestId('see-control-centre')).toHaveAttribute('href', '/reportes/centro-de-control');
 
-      // An earlier date (UC-REP-003 A3): in the URL, every tile at it, the agings' tiles say so.
-      const [year, month, day] = today().split('-').map(Number);
-      const earlier =
-        day > 1 ? `${year}-${String(month).padStart(2, '0')}-01` : month > 1 ? `${year}-${String(month - 1).padStart(2, '0')}-15` : null;
+      // A month of the filter (BR-REP-024): in the URL, the results are that month's, the agings' tiles are at its end.
+      const earlier = earlierMonth();
       if (earlier) {
-        const read = page.waitForResponse((response) => response.url().includes(`/api/v1/reports/dashboard?asOf=${earlier}`));
-        await page.getByLabel('Fecha').fill(display(earlier));
-        await page.getByLabel('Fecha').blur();
+        const read = page.waitForResponse((response) =>
+          response.url().includes(`/api/v1/reports/dashboard?year=${year}&month=${earlier.month}`)
+        );
+        await page.goto(`${EXECUTIVE_HOME}?anio=${year}&mes=${earlier.month}`);
         await read;
-        await expect(page).toHaveURL(new RegExp(`fecha=${earlier}`));
-        const before = await dashboardOf(page, earlier);
-        await expect(page.locator('[data-tile="receivables"]')).toContainText(`Antigüedad al ${display(earlier)}`);
-        await expect(page.locator('[data-tile="payables"]')).toContainText(`Antigüedad al ${display(earlier)}`);
+        const before = await dashboardOf(page, earlier.month);
+        expect(before.to).toBe(earlier.last);
+        await expect(page.locator('[data-tile="receivables"]')).toContainText(`Antigüedad al ${display(earlier.last)}`);
         await expect(page.locator('[data-tile="netSales"]')).toContainText(quetzales(before.results!.netSales));
-        await expect(page.locator('[data-tile="inventory"]')).toContainText(quetzales(before.inventory!.amount));
-        // A reload keeps the date.
+        // The tabs carry the period along.
+        await expect(page.getByTestId('board-tab-board')).toHaveAttribute('href', new RegExp(`mes=${earlier.month}`));
+        // A reload keeps the month.
         await page.reload();
-        await expect(page.getByLabel('Fecha')).toHaveValue(display(earlier));
+        await expect(page).toHaveURL(new RegExp(`mes=${earlier.month}`));
       }
 
       // "Ver estado de resultados" opens the income statement (UC-FIN-004) from January to the date's month.
       await page.getByTestId('see-income-statement').click();
       await expect(page.getByRole('heading', { level: 1, name: 'Estado de resultados' })).toBeVisible();
-      await expect(page).toHaveURL(/\/reportes\/estado-de-resultados\?.*de=1/);
+      await expect(page).toHaveURL(/\/reportes\/estado-de-resultados\?.*de=\d+/);
     } finally {
       for (const entry of entries) await voidEntry(finance, entry, 'Limpieza de la prueba e2e');
       await accountant.context().close();
@@ -196,14 +198,14 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
   });
 
   test('UC-REP-003 A1 a cashier sees only the tiles of their codes, and a user with no profile no figure', async ({ page, browser }) => {
-    // CAJERO holds sale.read: the receivables tile only, no ledger section and no date picker beyond it (BR-REP-008).
+    // CAJERO holds sale.read: the receivables tile only, no ledger section and no table by business line (BR-REP-008).
     await signIn(page, USERS.cashier);
     const answer = await dashboardOf(page);
     await openMenuEntry(page, 'executive-home');
     await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
     await expect(page.getByTestId('results')).toHaveCount(0);
-    await expect(page.getByTestId('liquidity')).toHaveCount(0);
-    for (const tile of ['cashAndBanks', 'receivables', 'payables', 'inventory'] as const) {
+    await expect(page.getByTestId('home-by-line')).toHaveCount(0);
+    for (const tile of ['receivables', 'payables'] as const) {
       await expect(page.locator(`[data-tile="${tile}"]`)).toHaveCount(answer[tile] ? 1 : 0);
     }
     await expect(page.getByTestId('see-also')).toHaveCount(0);
@@ -216,7 +218,6 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       await expect(nobody.locator('[data-group-head][data-entries~="executive-home"]')).toHaveCount(0);
       await nobody.goto(EXECUTIVE_HOME);
       await expect(nobody.getByTestId('no-figures')).toBeVisible();
-      await expect(nobody.getByTestId('as-of')).toHaveCount(0);
       await expect(nobody.locator('[data-tile]')).toHaveCount(0);
       // The board is full screen (no rail): "Menú principal" goes back to the splash and its menu.
       await nobody.getByTestId('board-home').click();
@@ -238,9 +239,16 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
     try {
       entries.push(await postIncome(accountant, `e2e meses ${Date.now()}`, [{ branchId: null, cents: 64_000 }]));
       // A second entry on the earlier date the spec moves to, so the cut month has figures to draw there too.
-      const earlier = earlierDate();
+      const earlier = earlierMonth();
       if (earlier)
-        entries.push(await postIncome(accountant, `e2e meses antes ${Date.now()}`, [{ branchId: null, cents: 21_000 }], earlier));
+        entries.push(
+          await postIncome(
+            accountant,
+            `e2e meses antes ${Date.now()}`,
+            [{ branchId: null, cents: 21_000 }],
+            `${earlier.last.slice(0, 8)}01`
+          )
+        );
       await signIn(page, USERS.finance);
       await page.goto(EXECUTIVE_HOME);
       const answer = await monthlyOf(page);
@@ -250,15 +258,15 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       expect(answer.totals.netSales).toBe(dashboard.results!.netSales);
       expect(answer.totals.result).toBe(dashboard.results!.result);
 
-      // The card after "Resultado del año": a column per month from January to this one, the result as a line, one named image.
+      // The card after "Resultado del período": a column per month from January to this one, the result as a line, one named image.
       const card = page.getByTestId('monthly');
       await expect(card.getByRole('heading', { name: 'Ventas y resultado por mes' })).toBeVisible();
-      // The answer's `preliminary` as the tag "Preliminar" in the card's head, as "Resultado del año" carries it (BR-FIN-004 Draft).
+      // The answer's `preliminary` as the tag "Preliminar" in the card's head, as "Resultado del período" carries it (BR-FIN-004 Draft).
       expect(answer.preliminary).toBe(true);
       await expect(card.getByTestId('monthly-preliminary')).toHaveText('Preliminar');
       await expect(card.getByRole('img')).toHaveAttribute(
         'aria-label',
-        `Ventas y resultado por mes, del ${display(answer.totals.from)} al ${display(answer.asOf)}`
+        `Ventas y resultado por mes, del ${display(answer.totals.from)} al ${display(answer.totals.to)}`
       );
       await expect(card.locator('.legend')).toHaveText(
         new RegExp(
@@ -287,32 +295,21 @@ test.describe('UC-REP-003 Inicio ejecutivo with the company key figures', () => 
       await expect(page.locator('[data-tile="result"]')).toContainText(quetzales(dashboard.results!.result));
       await card.getByRole('button', { name: 'Ver gráfica' }).click();
 
-      // An earlier date (UC-REP-007 A2): the months stop at that date's month, cut at the date, and still add up to the tiles.
+      // A month of the filter (UC-REP-007 A2, BR-REP-024): the months stop at that month's end, whole, and the table follows.
       if (earlier) {
-        const read = page.waitForResponse((response) => response.url().includes(`/api/v1/reports/monthly-results?asOf=${earlier}`));
-        await page.getByLabel('Fecha').fill(display(earlier));
-        await page.getByLabel('Fecha').blur();
+        const year = today().slice(0, 4);
+        const read = page.waitForResponse((response) => response.url().includes(`/api/v1/reports/monthly-results?asOf=${earlier.last}`));
+        await page.goto(`${EXECUTIVE_HOME}?anio=${year}&mes=${earlier.month}`);
         await read;
-        const before = await monthlyOf(page, earlier);
-        const dashboardBefore = await dashboardOf(page, earlier);
-        expect(before.months).toHaveLength(Number(earlier.slice(5, 7)));
-        expect(before.months.at(-1)!.to).toBe(earlier);
+        const before = await monthlyOf(page, earlier.last);
+        expect(before.months).toHaveLength(earlier.month);
+        expect(before.months.at(-1)!.to).toBe(earlier.last);
         expect(before.months.at(-1)!.netSales).toBeGreaterThanOrEqual(21_000);
         await expect(bands(card)).toHaveCount(before.months.length);
         await expect(bands(card).last()).toHaveAttribute('aria-label', bandText(before.months.at(-1)!));
-        // The earlier date is the 1st or the 15th, never a month's last day, so its month is always cut: "dic*" under its column
-        // and "*dic: hasta el 1" in the caption (stage 3; the band, the tooltip and the table keep "dic (al 1)").
-        const cutMonth = SHORT[Number(earlier.slice(5, 7)) - 1];
-        const cutDay = Number(earlier.slice(8, 10));
-        await expect(card.locator('svg text.tick[text-anchor="middle"]').last()).toHaveText(`${cutMonth}*`);
-        await expect(card.locator('.head .text-caption')).toHaveText(
-          `Del ${display(before.totals.from)} al ${display(earlier)} · *${cutMonth}: hasta el ${cutDay}`
-        );
         const tableBefore = await tableView(card);
         expect(tableBefore.rows).toEqual(before.months.map(rowOf));
         expect(tableBefore.total).toEqual(totalOf(before.months));
-        expect(before.totals.netSales).toBe(dashboardBefore.results!.netSales);
-        expect(before.totals.result).toBe(dashboardBefore.results!.result);
       }
 
       // The chart's failure leaves the tiles shown. The seeds never make the read fail, so the browser gets a 500 for it here.

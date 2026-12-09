@@ -172,7 +172,7 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   const { inForce } = await approvedModification(browser, CURRENT_YEAR, LINES);
   await signIn(page, USERS.finance);
   await page.goto(`/tableros/junta-directiva?anio=${CURRENT_YEAR}`);
-  const board = await json<{ asOf: string; budget: Record<string, number | null> | null }>(
+  const board = await json<{ to: string; budget: Record<string, number | null> | null }>(
     page,
     `/api/v1/reports/board?year=${CURRENT_YEAR}`
   );
@@ -183,7 +183,7 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   const tile = page.getByTestId('budget-tile');
   await expect(tile.getByRole('heading', { name: 'Presupuesto de ventas netas' })).toBeVisible();
   await expect(tile.getByTestId('budget-version')).toHaveText(`Versión ${inForce} en vigor`);
-  const monthName = MONTHS[Number(board.asOf.slice(5, 7)) - 1].toLowerCase();
+  const monthName = MONTHS[Number(board.to.slice(5, 7)) - 1].toLowerCase();
   const fact = (label: string) => tile.locator('.pair', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
   await expect(fact('Presupuesto anual')).toContainText(quetzales(budget.annual!));
   await expect(fact('Ejecución')).toContainText(share(budget.executionBp));
@@ -198,7 +198,7 @@ test('TC-REP-005-08 the budget tile on the board', async ({ page, browser }) => 
   try {
     await signIn(treasurer, USERS.treasury);
     await treasurer.goto(`/tableros/junta-directiva?anio=${CURRENT_YEAR}`);
-    await expect(treasurer.getByTestId('kpi-results')).toBeVisible();
+    await expect(treasurer.getByTestId('board-tiles')).toBeVisible();
     await expect(treasurer.getByTestId('budget-tile')).toHaveCount(0);
   } finally {
     await treasurer.context().close();

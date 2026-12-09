@@ -14,16 +14,15 @@ interface FigureJson {
 }
 interface BoardJson {
   year: number;
-  asOf: string;
-  years: { year: number; netSales: number; result: number }[];
+  month: number | null;
+  from: string;
+  to: string;
+  years: { year: number; netSales: number; operatingResult: number }[];
   regions: {
-    rows: { value: { code: string; name: string } | null; income: number; result: number; incomeShareBp: number | null }[];
-    totals: { income: number; result: number };
+    rows: { value: { code: string; name: string } | null; netSales: number; result: number }[];
+    totals: { netSales: number; result: number };
   };
-  kpis: {
-    results: { grossMarginBp: FigureJson; netMarginBp: FigureJson };
-    liquidity: { currentRatio: FigureJson; quickRatio: FigureJson };
-  };
+  results: { netSales: number; operatingResult: number; result: number; operatingMarginBp: FigureJson };
 }
 
 interface MonthlyJson {
@@ -32,7 +31,10 @@ interface MonthlyJson {
   totals: { netSales: number; result: number };
 }
 
-const LEVEL = { GOOD: 'Sano', WARNING: 'Atención', BAD: 'Riesgo' } as const;
+/** A region's share of the net sales in basis points, half away from zero (the page's own arithmetic). */
+const shareBp = (part: number, total: number): number | null => (total > 0 ? Math.round((part * 10_000) / total) : null);
+
+const dates = (from: string, to: string): string => `Del ${from.split('-').reverse().join('/')} al ${to.split('-').reverse().join('/')}`;
 
 async function boardOf(page: Page, year: number): Promise<BoardJson> {
   return (await (await page.request.get(`/api/v1/reports/board?year=${year}`)).json()) as BoardJson;
@@ -57,26 +59,32 @@ test.describe('UC-REP-005 Board view of a year', () => {
       );
       await signIn(page, USERS.finance);
       const board = await boardOf(page, year);
-      const regionIncome = (code: string): number => board.regions.rows.find((row) => row.value?.code === code)?.income ?? 0;
+      const regionIncome = (code: string): number => board.regions.rows.find((row) => row.value?.code === code)?.netSales ?? 0;
       expect(regionIncome('01')).toBeGreaterThanOrEqual(40_000);
       expect(regionIncome('02')).toBeGreaterThanOrEqual(20_000);
 
       await openMenuEntry(page, 'board');
-      await expect(page.getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Junta directiva' })).toBeVisible();
       // Full screen in the boards' frame (ADR-0024, 1d): no rail; the frame's tab is the chosen one.
-      await expect(page).toHaveURL(new RegExp(`/tableros/junta-directiva\\?anio=${year}`));
+      await expect(page).toHaveURL(/\/tableros\/junta-directiva/);
       await expect(page.locator('mat-sidenav')).toHaveCount(0);
       await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
       await expect(page.getByTestId('preliminary')).toHaveText('Preliminar');
-      await expect(page.getByTestId('as-of')).toHaveText(`Cifras al ${board.asOf.split('-').reverse().join('/')}`);
+      await expect(page.getByTestId('as-of')).toHaveText(dates(board.from, board.to));
+      // The filter every board shares and the cards at its head (BR-REP-024, V231's top cards).
+      await expect(page.getByTestId('board-filter')).toBeVisible();
+      for (const key of ['netSales', 'operatingResult', 'operatingMargin'])
+        await expect(page.getByTestId('board-tiles').locator(`[data-tile="${key}"]`)).toBeVisible();
+      await expect(page.getByTestId('board-tiles').locator('[data-tile="netSales"]')).toContainText(money(board.results.netSales));
 
       // The year's card (the years the company opened, oldest first).
       await expect(page.getByTestId('years').locator('[data-year]')).toHaveCount(board.years.length);
       await expect(page.getByTestId('years').locator(`[data-year="${year}"]`)).toContainText('Ventas netas');
+      await expect(page.getByTestId('board-by-line')).toBeVisible();
 
-      // The regions with "Sin asignar" last and the grand total at 100.0 %, labelled as income with other income.
+      // The regions with "Sin asignar" last and the grand total at 100.0 %, their net sales.
       // The section's own heading (the chart's card beside the table has its heading too).
-      await expect(page.locator('#regions-heading')).toContainText('Ingresos por región (ventas netas y otros ingresos)');
+      await expect(page.locator('#regions-heading')).toContainText('Ventas netas por región');
       const table = page.getByTestId('regions');
       for (const code of ['01', '02']) {
         await expect(table.locator(`tr[data-code="${code}"]`).getByTestId('row-income')).toHaveText(money(regionIncome(code)));
@@ -84,29 +92,19 @@ test.describe('UC-REP-005 Board view of a year', () => {
       await expect(table.locator('tbody tr').last()).toHaveAttribute('data-code', 'unassigned');
       const totals = page.getByTestId('totals');
       await expect(totals).toContainText('GRAN TOTAL');
-      await expect(totals.getByTestId('total-income')).toHaveText(money(board.regions.totals.income));
+      await expect(totals.getByTestId('total-income')).toHaveText(money(board.regions.totals.netSales));
       await expect(totals.getByTestId('total-share')).toHaveText('100.0 %');
 
-      // The key figures with their levels (a figure with no value has none).
-      const figures: [string, FigureJson][] = [
-        ['grossMargin', board.kpis.results.grossMarginBp],
-        ['netMargin', board.kpis.results.netMarginBp],
-        ['currentRatio', board.kpis.liquidity.currentRatio],
-        ['quickRatio', board.kpis.liquidity.quickRatio]
-      ];
-      for (const [key, figure] of figures) {
-        const tag = page.getByTestId('kpis').getByTestId(`level-${key}`);
-        if (figure.level) await expect(tag).toHaveText(LEVEL[figure.level]);
-        else await expect(tag).toHaveCount(0);
-      }
+      // The operating margin has no level (BR-REP-007).
+      await expect(page.getByTestId('board-tiles').locator('[data-tile="operatingMargin"] [data-testid="level"]')).toHaveCount(0);
 
-      // Print (UC-REP-005 A2): the company, the board's year and "PRELIMINAR" in the heading; the year picker is not on paper.
+      // Print (UC-REP-005 A2): the company, the board's title and "PRELIMINAR" in the heading; the filter is not on paper.
       await page.emulateMedia({ media: 'print' });
       const head = page.getByTestId('print-head');
       await expect(head).toContainText('Empresa Demo, S.A.');
-      await expect(head).toContainText(`Junta directiva ${year}`);
+      await expect(head).toContainText('Junta directiva');
       await expect(head).toContainText('PRELIMINAR');
-      await expect(page.getByTestId('year')).toBeHidden();
+      await expect(page.getByTestId('board-filter')).toBeHidden();
       await expect(page.getByTestId('regions')).toBeVisible();
       await page.emulateMedia({ media: 'screen' });
     } finally {
@@ -131,7 +129,7 @@ test.describe('UC-REP-005 Board view of a year', () => {
       const monthly = (await (await page.request.get('/api/v1/reports/monthly-results')).json()) as MonthlyJson;
       const card = board.years.find((item) => item.year === year)!;
       expect(monthly.totals.netSales).toBe(card.netSales);
-      expect(monthly.totals.result).toBe(card.result);
+      expect(monthly.totals.result).toBe(board.results.result);
 
       const read = page.waitForResponse((response) => /\/api\/v1\/reports\/monthly-results$/.test(response.url()));
       await page.goto(`/tableros/junta-directiva?anio=${year}`);
@@ -139,10 +137,10 @@ test.describe('UC-REP-005 Board view of a year', () => {
 
       // "Comparación de años": per year its net sales and result; the table holds what the year cards say.
       const years = page.getByTestId('years-chart');
-      await expect(years.getByRole('heading', { name: 'Ventas netas y resultado por año' })).toBeVisible();
+      await expect(years.getByRole('heading', { name: 'Ventas netas y resultado operativo por año' })).toBeVisible();
       await expect(bands(years)).toHaveCount(board.years.length);
       const yearsTable = await tableView(years);
-      expect(yearsTable.rows).toEqual(board.years.map((item) => [String(item.year), amount(item.netSales), amount(item.result)]));
+      expect(yearsTable.rows).toEqual(board.years.map((item) => [String(item.year), amount(item.netSales), amount(item.operatingResult)]));
       expect(yearsTable.total).toBeNull();
       await expect(page.getByTestId('years').locator(`[data-year="${year}"]`)).toContainText(`Q ${money(card.netSales)}`);
       await years.getByRole('button', { name: 'Ver gráfica' }).click();
@@ -157,29 +155,30 @@ test.describe('UC-REP-005 Board view of a year', () => {
       expect(monthsTable.rows.map((row) => row.slice(1))).toEqual(
         monthly.months.map((item) => [amount(item.netSales), amount(item.result)])
       );
-      expect(monthsTable.total).toEqual(['Total', amount(card.netSales), amount(card.result)]);
+      expect(monthsTable.total).toEqual(['Total', amount(card.netSales), amount(board.results.result)]);
       await months.getByRole('button', { name: 'Ver gráfica' }).click();
 
-      // "Ingresos por región": a bar per row of the regions table, "Sin asignar" included, the largest income first, each named
-      // with its income and share; the table view holds the regions table's income and share.
+      // "Ventas netas por región": a bar per row of the regions table, "Sin asignar" included, the largest net sales first, each
+      // named with its net sales and share; the table view holds the regions table's net sales and share.
       const regions = page.getByTestId('regions-chart');
-      await expect(regions.getByRole('heading', { name: 'Ingresos por región' })).toBeVisible();
+      await expect(regions.getByRole('heading', { name: 'Ventas netas por región' })).toBeVisible();
+      const total = board.regions.totals.netSales;
       const name = (row: BoardJson['regions']['rows'][number]) => row.value?.name ?? 'Sin asignar';
-      const order = ranked(board.regions.rows, (row) => row.income);
+      const order = ranked(board.regions.rows, (row) => row.netSales);
       await expect(bands(regions)).toHaveCount(board.regions.rows.length);
       for (const [i, row] of order.entries()) {
         await expect(bands(regions).nth(i)).toHaveAttribute(
           'aria-label',
-          `${name(row)}: Ingresos ${amount(row.income)}, % participación ${share(row.incomeShareBp)}`
+          `${name(row)}: Ventas netas ${amount(row.netSales)}, % participación ${share(shareBp(row.netSales, total))}`
         );
       }
       const regionsTable = await tableView(regions);
-      expect(regionsTable.rows).toEqual(order.map((row) => [name(row), amount(row.income), share(row.incomeShareBp)]));
+      expect(regionsTable.rows).toEqual(order.map((row) => [name(row), amount(row.netSales), share(shareBp(row.netSales, total))]));
       const boardRegions = page.getByTestId('regions');
       for (const row of board.regions.rows) {
         const line = boardRegions.locator(`tr[data-code="${row.value?.code ?? 'unassigned'}"]`);
-        await expect(line.getByTestId('row-income')).toHaveText(money(row.income));
-        await expect(line.getByTestId('row-share')).toHaveText(share(row.incomeShareBp));
+        await expect(line.getByTestId('row-income')).toHaveText(money(row.netSales));
+        await expect(line.getByTestId('row-share')).toHaveText(share(shareBp(row.netSales, total)));
       }
       await regions.getByRole('button', { name: 'Ver gráfica' }).click();
 
@@ -238,7 +237,7 @@ test.describe('ADR-0024 The boards full screen', () => {
 
     // A tab opens the other board; the back button returns to the first.
     await page.getByTestId('board-tab-board').click();
-    await expect(page.getByTestId('board-frame').getByRole('heading', { level: 1, name: `Junta directiva ${year}` })).toBeVisible();
+    await expect(page.getByTestId('board-frame').getByRole('heading', { level: 1, name: 'Junta directiva' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     await expect(page.getByTestId('board-tab-board')).toHaveAttribute('aria-current', 'page');
     // The same path on "Junta directiva".
@@ -254,9 +253,10 @@ test.describe('ADR-0024 The boards full screen', () => {
     await expect(page).toHaveURL(/\/tableros\/inicio-ejecutivo$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Inicio ejecutivo' })).toBeVisible();
 
-    // The board's old address redirects with its year; a reload of a deep link stays in the frame.
+    // The board's old address redirects (the current year is the board's default, so the page drops it from the address); a reload
+    // of a deep link stays in the frame.
     await page.goto(`/reportes/junta-directiva?anio=${year}`);
-    await expect(page).toHaveURL(new RegExp(`/tableros/junta-directiva\\?anio=${year}`));
+    await expect(page).toHaveURL(/\/tableros\/junta-directiva/);
     await page.reload();
     await expect(page.getByTestId('board-frame')).toBeVisible();
 
