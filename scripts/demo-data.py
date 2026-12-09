@@ -657,8 +657,9 @@ def main():
               for n, (name, limit) in enumerate([("Andrea Pérez Ejemplo", money(1500)), ("Mario López Ejemplo", None),
                                                  ("Sofía Ramírez Ejemplo", money(800)), ("Luis Herrera Ejemplo", None)], 1)]
     batch = ventas.post("/customer-batches", {"sourceLabel": "Padrón de asociados de ejemplo %s" % tag, "rows": [
+        # A cash row omits the credit keys (they default to 0, BR-CLI-003): the body reader refuses an explicit null as REQUIRED.
         {"employeeCode": code, "legalName": name, "idKind": "CUI", "nit": cui, "fiscalVerified": True,
-         "creditLimit": limit, "creditDays": 30 if limit else None} for code, name, cui, limit in roster]})
+         **({"creditLimit": limit, "creditDays": 30} if limit else {})} for code, name, cui, limit in roster]})
     _, headers = ventas.call("GET", "/customers/" + fundacion)
     ventas.call("PUT", "/customers/%s/contracts" % fundacion, {"contracts": [
         {"reference": "CT-FUND-01", "businessLineId": lines_of_business["06"], "unit": "Sede central zona 1",
