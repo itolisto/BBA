@@ -1,0 +1,44 @@
+@use '../shared/dashboard';
+
+@include dashboard.page;
+
+.filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.filters .line {
+  flex: 0 0 18rem;
+}
+.accounts-toggle {
+  align-self: center;
+}
+.concept {
+  min-width: 14rem;
+}
+tbody .concept {
+  font-weight: var(--font-weight-regular);
+}
+// The sums' rows stressed (BR-REP-023): net sales, cost of sales, gross profit, operating expenses and the operating result.
+.sum th,
+.sum td {
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-sunken);
+}
+.code {
+  margin-right: var(--space-2);
+  color: var(--text-secondary);
+}
+.negative {
+  color: var(--danger);
+}
+
+@media print {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  h2 {
+    break-after: avoid;
+  }
+}

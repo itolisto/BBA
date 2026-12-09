@@ -383,7 +383,6 @@ class ReportPlanTest : AbstractApiTest() {
                         *month,
                     ),
                 "UC-REP-003, the cash accounts" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
-                "UC-REP-003, the stock's value at today" to plan(busy, "Stock value", DashboardService.STOCK_VALUE_SQL, report),
                 "UC-REP-004/006, the sales pending" to plan(busy, "Sales pending", PendingService.SALES_OPEN_SQL, report),
                 "UC-REP-004/006, the sales rejected in 30 days" to
                     plan(busy, "Sales rejected", PendingService.SALES_REJECTED_SQL, report, "since" to today.minusDays(30)),
@@ -440,14 +439,13 @@ class ReportPlanTest : AbstractApiTest() {
         fun session(codes: Set<String>) = CurrentSession(busy, UUID.randomUUID(), UUID.randomUUID(), codes)
         val requests =
             listOf(
-                "UC-REP-003 at today (mid-month)" to timed(busy) { dashboards.dashboard(today, today, session(all)) },
-                "UC-REP-003 at the last month's end (agings, the stock at a date)" to
-                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-31"), today, session(all)) },
-                "UC-REP-003 at an earlier mid-month date" to
-                    timed(busy) { dashboards.dashboard(LocalDate.parse("2026-10-15"), today, session(all)) },
+                "UC-REP-003 the year to today" to
+                    timed(busy) { dashboards.dashboard(BoardRange.of(2026, null, today), today, session(all)) },
+                "UC-REP-003 the last month (the agings at its end)" to
+                    timed(busy) { dashboards.dashboard(BoardRange.of(2026, 10, today), today, session(all)) },
                 "UC-REP-004 every code" to timed(busy) { pendingWork.pending(session(all)) },
                 "UC-REP-004 without the DTE codes" to timed(busy) { pendingWork.pending(session(withoutDte)) },
-                "UC-REP-005 the current year" to timed(busy) { boards.board(2026, true) },
+                "UC-REP-005 the current year" to timed(busy) { boards.board(BoardRange.of(2026, null, today), today, true) },
                 "UC-REP-006 every code" to timed(busy) { controlCentre.controls(session(all)) },
                 "UC-REP-006 without the DTE codes" to timed(busy) { controlCentre.controls(session(withoutDte)) },
             )
@@ -620,8 +618,9 @@ class ReportPlanTest : AbstractApiTest() {
         // The board is recorded, not asserted (UC-REP-002's year read, accepted by the user on 2026-11-30): with and without its tile.
         val recorded =
             listOf(
-                "UC-REP-005 2026 with the budget tile (recorded)" to timed(busy) { boards.board(2026, true) },
-                "UC-REP-005 2026 without it (recorded)" to timed(busy) { boards.board(2026, false) },
+                "UC-REP-005 2026 with the budget tile (recorded)" to
+                    timed(busy) { boards.board(BoardRange.of(2026, null, today), today, true) },
+                "UC-REP-005 2026 without it (recorded)" to timed(busy) { boards.board(BoardRange.of(2026, null, today), today, false) },
             )
         report.append("-- Whole requests (service, warm, $RUNS runs: min / median / max ms)\n")
         (requests + recorded).forEach { (title, ms) -> report.append("--   $title: ${ms.joinToString(" / ") { "%.1f".format(it) }}\n") }
@@ -667,6 +666,7 @@ class ReportPlanTest : AbstractApiTest() {
             listOf(
                 "UC-REP-018, the business lines" to plan(busy, "Business lines", BusinessLineMatrixService.BUSINESS_LINES_SQL, report),
                 "UC-REP-008/009, the cash accounts (all of 111)" to plan(busy, "Cash accounts", KeyFigures.CASH_ACCOUNTS_SQL, report),
+                "UC-REP-008, the stock's value at today" to plan(busy, "Stock value", DashboardService.STOCK_VALUE_SQL, report),
                 "UC-REP-008, the entries of a month" to
                     plan(busy, "Entries", PanelService.ENTRIES_SQL, report, "from" to month.from, "to" to month.to),
                 "UC-REP-008, the entries of the year" to

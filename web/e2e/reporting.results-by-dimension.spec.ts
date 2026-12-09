@@ -139,7 +139,6 @@ test.describe('UC-REP-002 Result by dimension for a range of months', () => {
       await choose(page, page.getByTestId('kind'), 'Líneas de negocio');
       await expect(page).toHaveURL(/tipo=business-lines/);
       await expect(page.getByRole('heading', { name: 'Resultado por línea de negocio', level: 1 })).toBeVisible();
-      await expect(page.locator('[data-menu="result-by-business-line"]')).toHaveAttribute('aria-current', 'page');
       const lines = await resultOf(page, 'business-lines', from, to);
       for (const row of lines.rows) {
         const code = row.value?.code ?? 'unassigned';

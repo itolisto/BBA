@@ -1,4 +1,4 @@
-import { figureOrDash, shareText, totalShareText, variationText } from './share';
+import { figureOrDash, partBp, shareText, totalShareText, variationText } from './share';
 
 describe('shareText (UC-REP-002, UC-REP-003 margins)', () => {
   it('shows basis points as a percent with one decimal, half away from zero', () => {
@@ -39,5 +39,19 @@ describe('the comparative figures (BR-FIN-010)', () => {
     expect(figureOrDash(12345)).toBe('123.45');
     expect(figureOrDash(0)).toBe('0.00');
     expect(figureOrDash(null)).toBe('—');
+  });
+});
+
+describe('partBp', () => {
+  it('shares a part of a total in basis points, half away from zero', () => {
+    expect(partBp(1, 3)).toBe(3333);
+    expect(partBp(2, 3)).toBe(6667);
+    expect(partBp(500, 500)).toBe(10000);
+    expect(partBp(-200, 1000)).toBe(-2000);
+  });
+
+  it('has no share of a total of 0 or below', () => {
+    expect(partBp(5, 0)).toBeNull();
+    expect(partBp(5, -10)).toBeNull();
   });
 });

@@ -30,7 +30,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
 
     private fun today(): LocalDate = clock.instant().atZone(ZoneId.of("America/Guatemala")).toLocalDate()
 
-    private val tiles = listOf("results", "liquidity", "cashAndBanks", "receivables", "payables", "inventory")
+    private val tiles = listOf("results", "receivables", "payables", "byLine")
     private val sections = listOf("periods", "balanceCheck", "sales", "cashReviews", "bankStatements", "dteBatches")
 
     private fun TestClient.tiles(vararg query: Pair<String, String>): List<String> {
@@ -55,7 +55,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
         )
         val tilesOf =
             mapOf(
-                "report.read" to listOf("results", "liquidity"),
+                "report.read" to listOf("results", "byLine"),
                 "sale.read" to listOf("receivables"),
                 "supplier_invoice.read" to listOf("payables"),
             )
@@ -93,16 +93,17 @@ class DashboardGatesApiTest : AbstractApiTest() {
     @Test
     fun `a pair of codes shows exactly the parts that need the pair`() {
         val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
-        val earlier = "${today().minusDays(10)}"
-        assertEquals(listOf("inventory"), c.client("stock.read", "stock_cost.read").tiles())
-        assertEquals(listOf("results", "liquidity", "cashAndBanks"), c.client("bank.read", "report.read").tiles())
-        assertEquals(listOf("payables"), c.client("supplier_invoice.read", "payment.read").tiles("asOf" to earlier))
+        // A month that ended before today (the board's period, BR-REP-024): the payables are the aging's total.
+        val earlier = arrayOf("year" to "2026", "month" to "10")
+        assertEquals(emptyList<String>(), c.client("stock.read", "stock_cost.read").tiles(), "the stock's value left Inicio (18b stage 3)")
+        assertEquals(listOf("results", "byLine"), c.client("bank.read", "report.read").tiles(), "cash left Inicio too")
+        assertEquals(listOf("payables"), c.client("supplier_invoice.read", "payment.read").tiles(*earlier))
         assertEquals(
             emptyList<String>(),
-            c.client("supplier_invoice.read").tiles("asOf" to earlier),
+            c.client("supplier_invoice.read").tiles(*earlier),
             "the aging's total needs payment.read",
         )
-        assertEquals(emptyList<String>(), c.client("payment.read").tiles("asOf" to earlier))
+        assertEquals(emptyList<String>(), c.client("payment.read").tiles(*earlier))
         val lines =
             listOf(
                 listOf("supplier.review", "supplier.read") to listOf("SUPPLIER_VALIDATION"),
@@ -141,59 +142,27 @@ class DashboardGatesApiTest : AbstractApiTest() {
     }
 
     /**
-     * The user's decisions of 2026-11-30 (security review of slice 11a-2, L1), so that nothing reaches a code that its source screen
-     * does not show: the stock's value before today needs `report.read` too (the inventory book's code); "Caja y bancos" needs
-     * `report.read` as well as `bank.read` (the bank accounts screen shows no balance without it); the periods' holds are the control
-     * centre's, so `report.read`. And `todayOnly` says when a tile shown at today is hidden at the earlier date.
+     * The user's decisions of 2026-11-30 (security review of slice 11a-2, L1) that still hold on Inicio since its revision to the
+     * board's period (slice 18b stage 3): the payables of a period that ended before today need `payment.read` too, and `todayOnly`
+     * says so; the periods' holds are the control centre's, so `report.read`.
      */
     @Test
-    fun `the decisions of 2026-11-30 - stock at a date, cash and banks and the holds each need report-read`() {
+    fun `the decisions of 2026-11-30 - payables before today and the holds each need their second code`() {
         val c = Dash({ tenant, codes -> signedIn(tenant, *codes) }, ::today)
-        val earlier = "${today().minusDays(10)}"
 
-        // The stock's value: today with stock.read and stock_cost.read; before today also report.read.
-        assertEquals(listOf("inventory"), c.client("stock.read", "stock_cost.read").tiles())
-        assertEquals(emptyList<String>(), c.client("stock.read", "stock_cost.read").tiles("asOf" to earlier), "the book's total")
-        assertEquals(
-            listOf("results", "liquidity", "inventory"),
-            c.client("stock.read", "stock_cost.read", "report.read").tiles("asOf" to earlier),
-        )
-        assertEquals(listOf("results", "liquidity"), c.client("stock.read", "report.read").tiles("asOf" to earlier), "no stock_cost.read")
-
-        // todayOnly: true only before today, for a session that reads a tile at today that the earlier date hides.
+        // todayOnly: true only for a period that ended before today, for a session that reads at today a part that the period hides.
         fun todayOnly(
             vararg codes: String,
-            asOf: String? = earlier,
+            month: String? = "10",
         ): Boolean {
-            val query = asOf?.let { arrayOf("asOf" to it) } ?: emptyArray()
+            val query = month?.let { arrayOf("year" to "2026", "month" to it) } ?: emptyArray()
             return JsonPath.read(c.client(*codes).get("/api/v1/reports/dashboard", *query).json(), "$.todayOnly")
         }
-        assertTrue(todayOnly("stock.read", "stock_cost.read"), "the stock's value hidden before today")
-        assertFalse(todayOnly("stock.read", "stock_cost.read", asOf = null), "at today nothing is hidden")
-        assertFalse(todayOnly("stock.read", "stock_cost.read", "report.read"), "with report.read the value is shown")
         assertTrue(todayOnly("supplier_invoice.read"), "the payables hidden before today without payment.read")
+        assertFalse(todayOnly("supplier_invoice.read", month = null), "at today nothing is hidden")
         assertFalse(todayOnly("supplier_invoice.read", "payment.read"))
         assertFalse(todayOnly("sale.read"), "the receivables at any date")
-        assertFalse(todayOnly(), "no tile at all")
-
-        // "Caja y bancos": only with bank.read and report.read; since slice 18b every posting account under 111 (F-1 b).
-        c.bankAccount("111020102")
-        c.post("2026-03-01", Dash.CASH, Dash.CAPITAL, 100_000)
-        c.post("2026-03-02", "111020102", Dash.CAPITAL, 30_000)
-        val posting =
-            (
-                c
-                    .query("SELECT count(*) AS n FROM account WHERE code LIKE '111%' AND role = 'POSTING'")
-                    .single()["n"] as Number
-            ).toInt()
-
-        fun cash(vararg codes: String): Pair<Long, Int> {
-            val body = c.client(*codes).get("/api/v1/reports/dashboard").json()
-            return (JsonPath.read<Number>(body, "$.cashAndBanks.amount")).toLong() to JsonPath.read(body, "$.cashAndBanks.accounts")
-        }
-        assertEquals(emptyList<String>(), c.client("bank.read").tiles(), "bank.read alone: no cash tile")
-        assertEquals(130_000L to posting, cash("bank.read", "report.read"), "every posting account under 111")
-        assertEquals(listOf("results", "liquidity"), c.client("report.read").tiles(), "report.read alone: no cash tile")
+        assertFalse(todayOnly(), "no part at all")
 
         // The holds: on the control centre only, under report.read; period.read alone is refused there, and the periods list (its
         // own screen, UC-PER-001) carries no holds.
@@ -298,7 +267,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
             "the stock's value needs both stock codes",
         )
         for (code in BOARD_CODES) {
-            assertEquals(emptyList<String>(), c.client(code).tiles(), "$code: no tile of Inicio")
+            assertEquals(emptyList<String>(), c.client(code).tiles(), "$code: no part of Inicio")
         }
     }
 

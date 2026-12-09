@@ -1,25 +1,13 @@
 <bba-report-header
   [title]="'reporting.home.title' | translate"
-  [range]="printRange()"
+  [range]="range()"
   [withCsv]="false"
   [printable]="loader.load().state === 'ready'"
   [preliminary]="answer()?.preliminary ?? false"
   [preliminaryTag]="false"
 />
 
-@if (showDate()) {
-  <div class="filters no-print" role="search">
-    <bba-date-input
-      class="date"
-      data-testid="as-of"
-      name="fecha"
-      [label]="'reporting.home.date' | translate"
-      [control]="dateControl"
-      [min]="firstDate"
-      [max]="today"
-    />
-  </div>
-}
+<bba-board-filter [period]="period()" />
 
 @if (todayOnly()) {
   <p class="note no-print" data-testid="today-only">{{ 'reporting.home.todayOnly' | translate }}</p>
@@ -33,11 +21,11 @@
     <bba-error-state data-testid="tiles-error" [error]="$any(loader.load()).error" (retry)="reload()" />
   }
   @case ('ready') {
-    @if (!anyTile() && !todayOnly()) {
+    @if (!anyPart() && !todayOnly()) {
       <p class="note" data-testid="no-figures">{{ 'reporting.home.noFigures' | translate }}</p>
     }
     @if (answer(); as a) {
-      @if (a.results; as results) {
+      @if (a.results) {
         <section class="section" data-testid="results" aria-labelledby="results-heading">
           <header class="section-head">
             <h2 id="results-heading" class="text-section">{{ 'reporting.home.results' | translate }}</h2>
@@ -45,12 +33,13 @@
               <bba-status-tag tone="warning" data-testid="preliminary" [label]="'reporting.common.preliminary' | translate" />
             }
             <p class="text-caption range">
-              {{ 'reporting.home.resultsRange' | translate: { from: date(results.from), to: date(a.asOf) } }}
+              {{ 'reporting.home.resultsRange' | translate: { from: date(a.from), to: date(a.to) } }}
             </p>
-            @let income = incomeStatementLink(a.asOf);
-            <a class="link no-print" data-testid="see-income-statement" [routerLink]="income.route" [queryParams]="income.query">{{
-              'reporting.home.seeIncomeStatement' | translate
-            }}</a>
+            @if (incomeStatement(); as income) {
+              <a class="link no-print" data-testid="see-income-statement" [routerLink]="income.route" [queryParams]="income.query">{{
+                'reporting.home.seeIncomeStatement' | translate
+              }}</a>
+            }
           </header>
           <ul class="tiles">
             @for (tile of resultTiles(); track tile.key) {
@@ -65,59 +54,29 @@
           </ul>
         </section>
       }
+
+      @if (a.byLine; as byLine) {
+        <section class="section" data-testid="home-by-line" aria-labelledby="home-by-line-heading">
+          <h2 id="home-by-line-heading" class="text-section">{{ 'reporting.home.byLine' | translate }}</h2>
+          <bba-business-line-table [table]="byLine" [period]="period()" [label]="'reporting.home.byLine' | translate" />
+        </section>
+      }
     }
   }
 }
 
-<!-- "Ventas y resultado por mes" (UC-REP-007): after "Resultado del año", its own request, so the tiles and the card never wait on each other. -->
+<!-- "Ventas y resultado por mes" (UC-REP-007): its own request, so the tiles and the card never wait on each other. -->
 @if (canReport()) {
   <bba-monthly-card [asOf]="monthlyAsOf()" />
 }
 
 @if (answer(); as a) {
-  @if (a.liquidity) {
-    <section class="section" data-testid="liquidity" aria-labelledby="liquidity-heading">
-      <header class="section-head">
-        <h2 id="liquidity-heading" class="text-section">{{ 'reporting.home.liquidity' | translate }}</h2>
-        @if (a.preliminary) {
-          <bba-status-tag tone="warning" [label]="'reporting.common.preliminary' | translate" />
-        }
-        <p class="text-caption range">{{ 'reporting.home.liquidityAt' | translate: { date: date(a.asOf) } }}</p>
-        @let sheet = balanceSheetLink(a.asOf);
-        <a class="link no-print" data-testid="see-balance-sheet" [routerLink]="sheet.route" [queryParams]="sheet.query">{{
-          'reporting.home.seeBalanceSheet' | translate
-        }}</a>
-      </header>
-      <ul class="tiles">
-        @for (tile of liquidityTiles(); track tile.key) {
-          <li>
-            <bba-kpi-tile [attr.data-tile]="tile.key" [label]="tile.label" [value]="tile.value">
-              @if (levelTone(tile.level); as tone) {
-                <bba-status-tag data-testid="level" [tone]="tone" [label]="'reporting.figures.level.' + tile.level | translate" />
-              }
-            </bba-kpi-tile>
-          </li>
-        }
-      </ul>
-    </section>
-  }
-
-  @if (a.cashAndBanks || a.receivables || a.payables || a.inventory) {
+  @if (a.receivables || a.payables) {
     <section class="section" data-testid="balances" aria-labelledby="balances-heading">
       <header class="section-head">
         <h2 id="balances-heading" class="text-section">{{ 'reporting.home.balances' | translate }}</h2>
       </header>
       <ul class="tiles">
-        @if (a.cashAndBanks; as cash) {
-          <li>
-            <bba-kpi-tile
-              data-tile="cashAndBanks"
-              [label]="'reporting.home.cashAndBanks' | translate"
-              [value]="moneyText(cash.amount)"
-              [caption]="'reporting.home.cashAccounts.' + plural(cash.accounts) | translate: { count: cash.accounts, date: date(a.asOf) }"
-            />
-          </li>
-        }
         @if (a.receivables; as receivables) {
           <li>
             <bba-kpi-tile
@@ -125,10 +84,10 @@
               [label]="'reporting.home.receivables' | translate"
               [value]="moneyText(receivables.amount)"
               [caption]="
-                (receivables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.asOf) }
+                (receivables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.to) }
               "
             >
-              @let aging = receivablesLink(a.asOf, today);
+              @let aging = receivablesLink(a.to, today);
               <a class="link no-print" data-testid="see-receivables" [routerLink]="aging.route" [queryParams]="aging.query">{{
                 'reporting.home.seeReceivables' | translate
               }}</a>
@@ -141,28 +100,12 @@
               data-tile="payables"
               [label]="'reporting.home.payables' | translate"
               [value]="moneyText(payables.amount)"
-              [caption]="(payables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.asOf) }"
+              [caption]="(payables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.to) }"
             >
               @if (canPayablesAging()) {
-                @let aging = payablesLink(a.asOf, today);
+                @let aging = payablesLink(a.to, today);
                 <a class="link no-print" data-testid="see-payables" [routerLink]="aging.route" [queryParams]="aging.query">{{
                   'reporting.home.seePayables' | translate
-                }}</a>
-              }
-            </bba-kpi-tile>
-          </li>
-        }
-        @if (a.inventory; as inventory) {
-          <li>
-            <bba-kpi-tile
-              data-tile="inventory"
-              [label]="'reporting.home.inventory' | translate"
-              [value]="moneyText(inventory.amount)"
-              [caption]="'reporting.home.at' | translate: { date: date(a.asOf) }"
-            >
-              @if (canStock()) {
-                <a class="link no-print" data-testid="see-stock" routerLink="/inventario/existencias">{{
-                  'reporting.home.seeStock' | translate
                 }}</a>
               }
             </bba-kpi-tile>
@@ -177,9 +120,13 @@
   <nav class="see-also no-print" data-testid="see-also" aria-labelledby="see-also-heading">
     <h2 id="see-also-heading" class="text-caption see-also-heading">{{ 'reporting.home.seeAlso' | translate }}</h2>
     <ul>
-      <li>
-        <a class="link" data-testid="see-board" [routerLink]="boardLink.route">{{ 'reporting.home.board' | translate }}</a>
-      </li>
+      @for (board of boards(); track board.id) {
+        <li>
+          <a class="link" [attr.data-testid]="'see-' + board.id" [routerLink]="board.route" [queryParams]="board.query">{{
+            'reporting.home.boards.' + board.id | translate
+          }}</a>
+        </li>
+      }
       <li>
         <a class="link" data-testid="see-control-centre" [routerLink]="controlCentreLink.route">{{
           'reporting.home.controlCentre' | translate

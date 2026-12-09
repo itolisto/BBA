@@ -64,7 +64,7 @@ export interface MonthlyNames {
 }
 
 /**
- * "Ventas y resultado por mes": a column of net sales per month (`chart-series-1`) and a line of the result (`chart-series-2`) on one
+ * "Ventas y resultado por mes": a column of net sales per month (`chart-series-1`) and a line of the operating result (`chart-series-2`) on one
  * axis, in the answer's calendar order. When the answer carries the budget (UC-REP-007, slice 18d, BR-REP-021: every month or none),
  * the budgeted net sales as an outlined column beside each month's and the budgeted result as a dashed line, each in its measure's
  * colour (components.md, "Charts", series styles), in the order net sales, its budget, result, its budget.
@@ -97,18 +97,19 @@ export function monthlySeries(months: readonly MonthFigures[], names: MonthlyNam
   ];
 }
 
-/** "Comparación de años" (UC-REP-005): per year a column of net sales (`chart-series-1`) and one of the result (`chart-series-2`). */
+/** "Comparación de años" (UC-REP-005): per year a column of net sales (`chart-series-1`) and one of the operating result (`chart-series-2`). */
 export function yearsSeries(
-  years: readonly { netSales: number; result: number }[],
-  names: { netSales: string; result: string }
+  years: readonly { netSales: number; operatingResult: number }[],
+  names: { netSales: string; operatingResult: string }
 ): ColumnChartSeries[] {
   return [
     { key: 'netSales', label: names.netSales, kind: 'column', color: 'chart-series-1', values: years.map((year) => year.netSales) },
-    { key: 'result', label: names.result, kind: 'column', color: 'chart-series-2', values: years.map((year) => year.result) }
+    {
+      key: 'operatingResult',
+      label: names.operatingResult,
+      kind: 'column',
+      color: 'chart-series-2',
+      values: years.map((year) => year.operatingResult)
+    }
   ];
-}
-
-/** The board's `asOf` for its monthly chart: December 31 of a past year, none for the current year (the server's today). */
-export function boardMonthlyAsOf(year: number, currentYear: number): string | null {
-  return year === currentYear ? null : `${year}-12-31`;
 }

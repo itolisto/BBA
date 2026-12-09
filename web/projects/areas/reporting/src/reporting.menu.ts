@@ -63,15 +63,32 @@ export const REPORTING_MENU: MenuGroup = {
       query: { tipo: 'regions' },
       permission: 'report.read'
     },
+    // "Resultado por línea de negocio" opens the business-line matrix (UC-REP-018, V231 L28991); UC-REP-002's page keeps the other
+    // kinds, its kind selector still offering the business lines.
     {
       id: 'result-by-business-line',
       label: 'reporting.menu.resultByBusinessLine',
       icon: 'folder',
-      route: '/reportes/resultado-por-dimension',
-      query: { tipo: 'business-lines' },
+      route: '/tableros/lineas-de-negocio',
+      permission: 'report.read'
+    },
+    // Slice 18b: the boards of V231's dashboards group, replacing the rail's "Próximamente" of the same ids.
+    {
+      id: 'control-panel',
+      label: 'reporting.menu.controlPanel',
+      icon: 'monitor_heart',
+      route: '/tableros/panel-de-control',
       permission: 'report.read'
     },
     { id: 'board', label: 'reporting.menu.board', icon: 'groups', route: '/tableros/junta-directiva', permission: 'report.read' },
+    { id: 'management', label: 'reporting.menu.management', icon: 'bar_chart', route: '/tableros/gerencia', permission: 'report.read' },
+    {
+      id: 'business-line-profitability',
+      label: 'reporting.menu.businessLineProfitability',
+      icon: 'trending_up',
+      route: '/tableros/lineas-de-negocio',
+      permission: 'report.read'
+    },
     {
       id: 'control-centre',
       label: 'reporting.menu.controls',

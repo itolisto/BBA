@@ -1,0 +1,40 @@
+@use 'breakpoints' as bp;
+@use '../shared/dashboard';
+
+@include dashboard.page;
+
+// The months' table and its chart side by side from lg; one above the other below it and on paper.
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  @include bp.up(lg) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+.negative {
+  color: var(--danger);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+
+@media print {
+  .beside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  bba-card {
+    break-inside: avoid;
+  }
+  h2 {
+    break-after: avoid;
+  }
+}

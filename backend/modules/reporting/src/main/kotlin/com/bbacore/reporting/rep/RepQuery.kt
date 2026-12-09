@@ -76,15 +76,6 @@ internal class RepQuery(
         return date
     }
 
-    /** UC-REP-005 E1: `year`, an integer from 2026 to the current year in Guatemala; the current year when absent. */
-    fun boardYear(clock: Clock): Int {
-        val current = BusinessDate.today(clock).year
-        val text = one(YEAR) ?: return current
-        val year = text.takeIf { INTEGER.matches(it) }?.toIntOrNull() ?: throw invalid(YEAR)
-        if (year < FIRST_DASHBOARD_DATE.year || year > current) throw invalid(YEAR)
-        return year
-    }
-
     private fun month(name: String): YearMonth {
         val text = required(name)
         if (!MONTH_FORMAT.matches(text)) throw invalid(name)

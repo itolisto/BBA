@@ -22,9 +22,9 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * UC-REP-005, the board view (BR-REP-006, BR-REP-007, BR-REP-005): the year cards against UC-FIN-004 (a past year) and UC-REP-003 (the
- * current year to today), the key figures against UC-REP-003 at the year's end or today, and the regions against UC-REP-002's own
- * answer. The clock is fixed in every test.
+ * UC-REP-005, the board view (BR-REP-006, BR-REP-007, BR-REP-005, BR-REP-024): the year cards against UC-FIN-004 (a past year) and
+ * UC-REP-003 (the current year to today), the range's results against UC-FIN-004 and UC-REP-003, the month chosen and the regions
+ * against UC-REP-002's own answer. The clock is fixed in every test.
  */
 class BoardApiTest : AbstractApiTest() {
     @BeforeEach
@@ -85,24 +85,37 @@ class BoardApiTest : AbstractApiTest() {
         assertEquals(listOf("2026-12-31", "2027-11-17"), JsonPath.read<List<String>>(y2027, "$.years[*].to"))
         val statement2026 = reader.get("/api/v1/reports/income-statement", "from" to "2026-01", "to" to "2026-12").json()
         assertEquals(section(statement2026, "NET_SALES"), cents(y2027, "$.years[0].netSales"))
-        assertEquals(section(statement2026, "OTHER_INCOME"), cents(y2027, "$.years[0].otherIncome"))
-        assertEquals(cents(statement2026, "$.result"), cents(y2027, "$.years[0].result"))
+        assertEquals(section(statement2026, "OPERATING_RESULT"), cents(y2027, "$.years[0].operatingResult"))
         val today = reader.get("/api/v1/reports/dashboard").json()
         assertEquals(cents(today, "$.results.netSales"), cents(y2027, "$.years[1].netSales"))
         assertEquals(107_000L, cents(y2027, "$.years[1].netSales"), "the sale dated after today is in neither")
-        assertEquals(cents(today, "$.results.result"), cents(y2027, "$.years[1].result"))
-        assertEquals(JsonPath.read<Any>(today, "$.results"), JsonPath.read<Any>(y2027, "$.kpis.results"))
-        assertEquals(JsonPath.read<Any>(today, "$.liquidity"), JsonPath.read<Any>(y2027, "$.kpis.liquidity"))
-        assertEquals("2027-11-17", JsonPath.read(y2027, "$.asOf"))
+        assertEquals(cents(today, "$.results.operatingResult"), cents(y2027, "$.years[1].operatingResult"))
+        assertEquals(JsonPath.read<Any>(today, "$.results"), JsonPath.read<Any>(y2027, "$.results"))
+        assertEquals(JsonPath.read<Any>(y2027, "$.results.operatingMarginBp"), JsonPath.read<Any>(y2027, "$.years[1].operatingMarginBp"))
+        assertEquals(null, JsonPath.read<Any?>(y2027, "$.results.operatingMarginBp.level"), "the operating margin has no level")
+        assertEquals("2027-01-01", JsonPath.read(y2027, "$.from"))
+        assertEquals("2027-11-17", JsonPath.read(y2027, "$.to"))
 
         val y2026 = reader.board("year" to "2026")
         assertEquals(listOf(2026), JsonPath.read<List<Int>>(y2026, "$.years[*].year"))
-        assertEquals("2026-12-31", JsonPath.read(y2026, "$.asOf"))
-        val yearEnd = reader.get("/api/v1/reports/dashboard", "asOf" to "2026-12-31").json()
-        assertEquals(JsonPath.read<Any>(yearEnd, "$.results"), JsonPath.read<Any>(y2026, "$.kpis.results"))
-        assertEquals(JsonPath.read<Any>(yearEnd, "$.liquidity"), JsonPath.read<Any>(y2026, "$.kpis.liquidity"))
-        assertEquals(cents(statement2026, "$.result"), cents(y2026, "$.kpis.results.result"))
+        assertEquals("2026-12-31", JsonPath.read(y2026, "$.to"))
+        assertEquals(cents(statement2026, "$.result"), cents(y2026, "$.results.result"))
+        assertEquals(section(statement2026, "NET_SALES"), cents(y2026, "$.results.netSales"))
         assertEquals(true, JsonPath.read(y2026, "$.preliminary"))
+
+        // A month chosen: each year's card is that month, the range's results the month's (BR-REP-024).
+        val march = reader.board("year" to "2027", "month" to "3")
+        val statementMarch = reader.get("/api/v1/reports/income-statement", "from" to "2027-03", "to" to "2027-03").json()
+        assertEquals(listOf("2026-03-01", "2027-03-01"), JsonPath.read<List<String>>(march, "$.years[*].from"))
+        assertEquals(listOf("2026-03-31", "2027-03-31"), JsonPath.read<List<String>>(march, "$.years[*].to"))
+        assertEquals(listOf(500_000L, 100_000L), JsonPath.read<List<Number>>(march, "$.years[*].netSales").map { it.toLong() })
+        assertEquals(section(statementMarch, "NET_SALES"), cents(march, "$.results.netSales"))
+        assertEquals(100_000L, cents(march, "$.results.netSales"))
+        assertEquals(3, JsonPath.read<Int>(march, "$.month"))
+        // The current month is cut at today.
+        val november = reader.board("year" to "2027", "month" to "11")
+        assertEquals("2027-11-17", JsonPath.read(november, "$.to"))
+        assertEquals(7_000L, cents(november, "$.results.netSales"), "the sale of the 20th is after today")
     }
 
     @Test
@@ -119,8 +132,9 @@ class BoardApiTest : AbstractApiTest() {
         val board = reader.board()
         val regions = reader.get("/api/v1/reports/results-by-dimension", "kind" to "regions", "from" to "2026-01", "to" to "2026-11").json()
         assertEquals(JsonPath.read<Any>(regions, "$"), JsonPath.read<Any>(board, "$.regions"))
-        assertEquals(cents(board, "$.years[0].netSales") + cents(board, "$.years[0].otherIncome"), cents(board, "$.regions.totals.income"))
+        assertEquals(cents(board, "$.years[0].netSales"), cents(board, "$.regions.totals.netSales"))
         assertEquals(530_000L, cents(board, "$.regions.totals.income"))
+        assertEquals(500_000L, cents(board, "$.regions.totals.netSales"), "the regions show net sales, the other income apart")
         assertEquals(
             listOf("01", "02", null),
             JsonPath.read<List<Map<String, Any?>>>(board, "$.regions.rows").map { (it["value"] as Map<*, *>?)?.get("code") },
@@ -129,8 +143,8 @@ class BoardApiTest : AbstractApiTest() {
         c.onBranch("2026-11-20", CASH, SALES, 9_000, c.branch)
         val after = reader.board()
         assertEquals(
-            cents(after, "$.years[0].netSales") + cents(after, "$.years[0].otherIncome") + 9_000,
-            cents(after, "$.regions.totals.income"),
+            cents(after, "$.years[0].netSales") + 9_000,
+            cents(after, "$.regions.totals.netSales"),
         )
     }
 
@@ -154,14 +168,22 @@ class BoardApiTest : AbstractApiTest() {
         val body = reader.board()
         assertEquals(2027, JsonPath.read<Int>(body, "$.year"))
         assertEquals(listOf(2026), JsonPath.read<List<Int>>(body, "$.years[*].year"))
-        assertEquals("2027-03-10", JsonPath.read(body, "$.asOf"))
+        assertEquals("2027-03-10", JsonPath.read(body, "$.to"))
         assertEquals("2027-01", JsonPath.read(body, "$.regions.from"))
         assertEquals("2027-03", JsonPath.read(body, "$.regions.to"))
         JsonPath.read<List<Map<String, Any?>>>(body, "$.regions.rows").forEach { assertEquals(0L, (it["income"] as Number).toLong()) }
-        assertEquals(0L, cents(body, "$.kpis.results.netSales"))
-        assertEquals(50_000L, cents(body, "$.kpis.liquidity.currentAssets"), "2026's balances carried (UC-REP-003 A2)")
-        assertEquals(mapOf("value" to null, "level" to null), JsonPath.read<Map<String, Any?>>(body, "$.kpis.results.netMarginBp"))
-        for ((name, value) in listOf("year" to "2025", "year" to "2028", "year" to "x", "sort" to "year")) {
+        assertEquals(0L, cents(body, "$.results.netSales"))
+        assertEquals(mapOf("value" to null, "level" to null), JsonPath.read<Map<String, Any?>>(body, "$.results.netMarginBp"))
+        for ((name, value) in listOf(
+            "year" to "2025",
+            "year" to "2028",
+            "year" to "x",
+            "month" to "0",
+            "month" to "13",
+            "month" to "x",
+            "month" to "12",
+            "sort" to "year",
+        )) {
             reader
                 .get(PATH, name to value)
                 .andExpect(status().isBadRequest)
@@ -178,7 +200,7 @@ class BoardApiTest : AbstractApiTest() {
         b.onBranch("2026-03-05", CASH, SALES, 200_000, b.branch)
         val body = b.client("report.read").board()
         assertEquals(200_000L, cents(body, "$.years[0].netSales"))
-        assertEquals(200_000L, cents(body, "$.regions.totals.income"))
+        assertEquals(200_000L, cents(body, "$.regions.totals.netSales"))
         val ids = JsonPath.read<List<String?>>(body, "$.regions.rows[*].value.id")
         assertTrue(
             ids.none { it != null && a.query("SELECT id FROM region WHERE id = ?::uuid", it).isNotEmpty() },

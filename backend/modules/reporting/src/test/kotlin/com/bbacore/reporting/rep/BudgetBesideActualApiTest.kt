@@ -68,6 +68,15 @@ class BudgetBesideActualApiTest : AbstractApiTest() {
         assertEquals(295_000L - 11 * 110_000L, budget.long("variation"))
         assertEquals(2_235L, budget.long("executionBp"), "295 000 / 1 320 000, half away from zero")
         assertTrue(budget["original"].isNull)
+
+        // A month chosen (BR-REP-024, user 2026-12-09): that month's budget alone against that month's net sales.
+        val january = c.client("report.read", "budget.read").read(BOARD, "month" to "1")["budget"]
+        assertEquals(110_000L, january.long("annual"), "the month's budget: 120 000 less 10 000")
+        assertEquals(110_000L, january.long("toDate"))
+        assertEquals(300_000L, january.long("actual"))
+        assertEquals(190_000L, january.long("variation"))
+        assertEquals(27_273L, january.long("executionBp"), "300 000 / 110 000, half away from zero")
+        assertEquals(295_000L, board["results"].long("netSales"), "the whole year's results are unchanged")
     }
 
     @Test

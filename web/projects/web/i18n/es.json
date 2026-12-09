@@ -22,16 +22,13 @@
       "myAccount": "Mi cuenta",
       "pending": "Por atender",
       "soon": {
-        "businessLineProfitability": "Rentabilidad por línea de negocio",
         "cashFlow": "Flujo de caja histórico y proyectado",
-        "controlPanel": "Panel de control",
         "creditDebitNotes": "Notas de crédito / débito",
         "felQueue": "SAT / FEL / DTE",
         "fxRates": "Tipo de cambio · Banguat",
         "imports": "Importaciones",
         "integrationsCentre": "Centro de integraciones",
         "isrWithholdings": "Retenciones ISR",
-        "management": "Gerencia",
         "payroll": "Nómina y Operación de Guardias",
         "priceIntegration": "Integración de precios",
         "purchaseHistory": "Consultas y reportes",
@@ -75,7 +72,10 @@
       "eyebrow": "BBA CORE · {{company}}",
       "home": "Menú principal",
       "label": "Tableros",
-      "print": "Imprimir / PDF"
+      "print": "Imprimir / PDF",
+      "controlPanel": "Panel de control",
+      "management": "Gerencia",
+      "matrix": "Rentabilidad por línea de negocio"
     },
     "splash": {
       "signature": "Blue Business",

@@ -38,6 +38,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'result-by-business-line',
       // 11a-2 (UC-REP-005, UC-REP-006): the board and the control centre, after the result by dimension.
       'board',
+      // 18b: V231's other three boards, in place of their "Próximamente" (UC-REP-008, UC-REP-009, UC-REP-018).
+      'control-panel',
+      'management',
+      'business-line-profitability',
       'control-centre',
       // 18c (UC-REP-010): "Presupuestos", in Reportería.
       'budgets',

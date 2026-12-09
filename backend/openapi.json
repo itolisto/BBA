@@ -1386,15 +1386,15 @@
         "type" : "object"
       },
       "BoardBudget" : {
-        "description" : "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto de ventas netas\", net sales against net sales",
+        "description" : "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto de ventas netas\", net sales against net sales, over the board's range: the year's budget for the whole year, the month's alone for a month chosen (V231 `board` L28904)",
         "properties" : {
           "actual" : {
-            "description" : "Cents, kpis.results.netSales: the year card's net sales",
+            "description" : "Cents, results.netSales: the range's net sales",
             "format" : "int64",
             "type" : "integer"
           },
           "annual" : {
-            "description" : "Cents, the year's budgeted net sales",
+            "description" : "Cents, the year's budgeted net sales, or the month's alone with a month chosen",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
@@ -1404,12 +1404,12 @@
             "type" : [ "integer", "null" ]
           },
           "original" : {
-            "description" : "Cents, the original version's annual; null when it is the version in force",
+            "description" : "Cents, the original version's annual (the month's, with one chosen); null when it is the one in force",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
           "toDate" : {
-            "description" : "Cents, January to `asOf`'s month, that month whole",
+            "description" : "Cents, January to the range's last month, that month whole; the month's alone with a month chosen",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           },
@@ -1427,27 +1427,9 @@
         "required" : [ "actual" ],
         "type" : "object"
       },
-      "BoardKpis" : {
-        "description" : "UC-REP-003's results and liquidity at the board's date",
-        "properties" : {
-          "liquidity" : {
-            "$ref" : "#/components/schemas/LiquidityTile"
-          },
-          "results" : {
-            "$ref" : "#/components/schemas/ResultsTile"
-          }
-        },
-        "required" : [ "liquidity", "results" ],
-        "type" : "object"
-      },
       "BoardResponse" : {
-        "description" : "UC-REP-005: the board view of a year",
+        "description" : "UC-REP-005: \"Junta directiva\" over a board's range (BR-REP-024)",
         "properties" : {
-          "asOf" : {
-            "description" : "The date of `kpis` and of the current year's card: December 31, or today",
-            "format" : "date",
-            "type" : "string"
-          },
           "budget" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/BoardBudget"
@@ -1455,8 +1437,17 @@
               "type" : "null"
             } ]
           },
-          "kpis" : {
-            "$ref" : "#/components/schemas/BoardKpis"
+          "byLine" : {
+            "$ref" : "#/components/schemas/ByLineTable",
+            "description" : "The table by business line (BR-REP-023)"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "preliminary" : {
             "description" : "True while BR-FIN-004 and BR-REP-006 are Draft",
@@ -1464,21 +1455,30 @@
           },
           "regions" : {
             "$ref" : "#/components/schemas/ResultsByDimensionResponse",
-            "description" : "UC-REP-002's answer for kind=regions over the year's whole months"
+            "description" : "UC-REP-002's answer for kind=regions over the range's whole months: net sales per region"
+          },
+          "results" : {
+            "$ref" : "#/components/schemas/BoardResults",
+            "description" : "UC-FIN-004's sections over the range, with the three margins; the operating margin has no level"
+          },
+          "to" : {
+            "description" : "The range's end, cut at today",
+            "format" : "date",
+            "type" : "string"
           },
           "year" : {
             "format" : "int32",
             "type" : "integer"
           },
           "years" : {
-            "description" : "The opened years from 2026 to `year`, at most the last five, oldest first",
+            "description" : "The opened years from 2026 to `year`, at most the last five, oldest first, each over the same window",
             "items" : {
               "$ref" : "#/components/schemas/BoardYear"
             },
             "type" : "array"
           }
         },
-        "required" : [ "asOf", "kpis", "preliminary", "regions", "year", "years" ],
+        "required" : [ "byLine", "from", "preliminary", "regions", "results", "to", "year", "years" ],
         "type" : "object"
       },
       "BoardResults" : {
@@ -1529,32 +1529,29 @@
         "type" : "object"
       },
       "BoardYear" : {
-        "description" : "A year's card of the board: UC-FIN-004's figures from `from` to `to`",
+        "description" : "A year's card of the board (\"Comparativo por ejercicio\"): UC-FIN-004's figures over the board's window of that year",
         "properties" : {
           "from" : {
+            "description" : "January 1, or the first day of the month chosen",
             "format" : "date",
             "type" : "string"
-          },
-          "netMarginBp" : {
-            "$ref" : "#/components/schemas/Figure"
           },
           "netSales" : {
             "description" : "Cents, NET_SALES",
             "format" : "int64",
             "type" : "integer"
           },
-          "otherIncome" : {
-            "description" : "Cents, OTHER_INCOME",
-            "format" : "int64",
-            "type" : "integer"
+          "operatingMarginBp" : {
+            "$ref" : "#/components/schemas/Figure",
+            "description" : "Operating result x 10 000 / net sales; `level` always null (BR-REP-007)"
           },
-          "result" : {
-            "description" : "Cents, RESULT_BEFORE_TAX",
+          "operatingResult" : {
+            "description" : "Cents, OPERATING_RESULT",
             "format" : "int64",
             "type" : "integer"
           },
           "to" : {
-            "description" : "December 31, or today for the current year",
+            "description" : "The window's last day: a past year's whole, the current year's cut at today",
             "format" : "date",
             "type" : "string"
           },
@@ -1563,7 +1560,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "from", "netMarginBp", "netSales", "otherIncome", "result", "to", "year" ],
+        "required" : [ "from", "netSales", "operatingMarginBp", "operatingResult", "to", "year" ],
         "type" : "object"
       },
       "BookAsset" : {
@@ -5024,32 +5021,22 @@
         "type" : "object"
       },
       "DashboardResponse" : {
-        "description" : "UC-REP-003: the home page's tiles at a date. A tile the session may not read is null (BR-REP-008); a figure inside a tile whose denominator is 0 or below is { value: null, level: null } (\"—\")",
+        "description" : "UC-REP-003: \"Inicio ejecutivo\" over a board's range (BR-REP-024). A part the session may not read is null, never 0 (BR-REP-008); a figure whose denominator is 0 or below is { value: null, level: null } (\"—\")",
         "properties" : {
-          "asOf" : {
+          "byLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ByLineTable"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "from" : {
             "format" : "date",
             "type" : "string"
           },
-          "cashAndBanks" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/CashAndBanksTile"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "inventory" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/InventoryTile"
-            }, {
-              "type" : "null"
-            } ]
-          },
-          "liquidity" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/LiquidityTile"
-            }, {
-              "type" : "null"
-            } ]
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
           },
           "payables" : {
             "oneOf" : [ {
@@ -5071,17 +5058,26 @@
           },
           "results" : {
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/ResultsTile"
+              "$ref" : "#/components/schemas/BoardResults"
             }, {
               "type" : "null"
             } ]
           },
+          "to" : {
+            "description" : "The range's end, cut at today",
+            "format" : "date",
+            "type" : "string"
+          },
           "todayOnly" : {
-            "description" : "True when `asOf` is before today and a tile the session reads at today is null at `asOf` (the payables without payment.read, the stock's value without report.read): the screen says some figures are shown at today only",
+            "description" : "True when the range ends before today and a part the session reads at today is null at its end (the payables without payment.read): the screen says some figures are shown at today only",
             "type" : "boolean"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
-        "required" : [ "asOf", "preliminary", "todayOnly" ],
+        "required" : [ "from", "preliminary", "to", "todayOnly", "year" ],
         "type" : "object"
       },
       "DeactivateRequest" : {
@@ -8889,7 +8885,7 @@
         "type" : "object"
       },
       "LiquidityTile" : {
-        "description" : "UC-REP-003 \"Liquidez\": UC-FIN-005's groups 11, 113 and 21 at the date",
+        "description" : "UC-REP-009 \"Liquidez\": UC-FIN-005's groups 11, 113 and 21 at the range's end",
         "properties" : {
           "currentAssets" : {
             "description" : "Cents, group 11, debit less credit",
@@ -15028,43 +15024,6 @@
           }
         },
         "required" : [ "from", "kind", "preliminary", "rows", "to", "totals" ],
-        "type" : "object"
-      },
-      "ResultsTile" : {
-        "description" : "UC-REP-003 \"Resultado del año\": UC-FIN-004's sections from January 1 to the date",
-        "properties" : {
-          "costOfSales" : {
-            "description" : "Cents, COST_OF_SALES",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "from" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "grossMarginBp" : {
-            "$ref" : "#/components/schemas/Figure"
-          },
-          "netMarginBp" : {
-            "$ref" : "#/components/schemas/Figure"
-          },
-          "netSales" : {
-            "description" : "Cents, NET_SALES",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "operatingExpenses" : {
-            "description" : "Cents, OPERATING_EXPENSES",
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "result" : {
-            "description" : "Cents, RESULT_BEFORE_TAX, UC-FIN-004's `result`",
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
-        "required" : [ "costOfSales", "from", "grossMarginBp", "netMarginBp", "netSales", "operatingExpenses", "result" ],
         "type" : "object"
       },
       "ReturnReceiptRequest" : {
@@ -27952,9 +27911,16 @@
       "get" : {
         "operationId" : "getBoard",
         "parameters" : [ {
-          "description" : "From 2026 to the current year; default the current year",
+          "description" : "A fiscal year from 2026 to the current one; default the current year",
           "in" : "query",
           "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12, a month starting on or before today; default the whole year",
+          "in" : "query",
+          "name" : "month",
           "schema" : {
             "type" : "integer"
           }
@@ -27971,7 +27937,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-REP-005: Board view of a year (\"Junta directiva\")",
+        "summary" : "UC-REP-005: Board view (\"Junta directiva\")",
         "tags" : [ "REP" ]
       }
     },
@@ -28089,12 +28055,18 @@
       "get" : {
         "operationId" : "getDashboard",
         "parameters" : [ {
-          "description" : "YYYY-MM-DD, from 2026-01-01 to today; default today in America/Guatemala",
+          "description" : "A fiscal year from 2026 to the current one; default the current year",
           "in" : "query",
-          "name" : "asOf",
+          "name" : "year",
           "schema" : {
-            "format" : "date",
-            "type" : "string"
+            "type" : "integer"
+          }
+        }, {
+          "description" : "1 to 12, a month starting on or before today; default the whole year",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "integer"
           }
         } ],
         "responses" : {
@@ -28109,7 +28081,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "UC-REP-003: Home page with the company's key figures",
+        "summary" : "UC-REP-003: \"Inicio ejecutivo\"",
         "tags" : [ "REP" ]
       }
     },

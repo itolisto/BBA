@@ -143,22 +143,26 @@ export function payablesLink(asOf: string, today: string): ScreenLink {
   return link('/compras/cuentas-por-pagar', asOf === today ? {} : { fecha: asOf });
 }
 
-/** The board view (UC-REP-005), from the home page's "Ver también" (`report.read`). */
-export function boardLink(): ScreenLink {
-  return link('/tableros/junta-directiva');
-}
-
 /** The control centre (UC-REP-006), from the home page's "Ver también" (`report.read`). */
 export function controlCentreLink(): ScreenLink {
   return link('/reportes/centro-de-control');
 }
 
-/** The income statement (UC-FIN-004) from January to the month of a date. */
-export function incomeStatementLink(asOf: string): ScreenLink {
-  return link('/reportes/estado-de-resultados', { anio: asOf.slice(0, 4), de: '1', a: String(Number(asOf.slice(5, 7))) });
+/** The income statement (UC-FIN-004) over a board's period: January to the month of the last day falls in, or the one month chosen (BR-REP-024). */
+export function incomeStatementLink(year: number, month: number | null, to: string): ScreenLink {
+  return link('/reportes/estado-de-resultados', {
+    anio: String(year),
+    de: String(month ?? 1),
+    a: String(month ?? Number(to.slice(5, 7)))
+  });
 }
 
-/** The balance sheet (UC-FIN-005) at the close of the month of a date. */
-export function balanceSheetLink(asOf: string): ScreenLink {
-  return link('/reportes/balance-general', { anio: asOf.slice(0, 4), mes: String(Number(asOf.slice(5, 7))) });
+/** The other boards, from the home page's "Ver también": the period (`?anio=`, `?mes=`) goes along (BR-REP-024). */
+export function boardsLinks(period: { anio: string; mes?: string }): { id: string; route: string; query: Record<string, string> }[] {
+  return [
+    { id: 'control-panel', route: '/tableros/panel-de-control' },
+    { id: 'board', route: '/tableros/junta-directiva' },
+    { id: 'management', route: '/tableros/gerencia' },
+    { id: 'business-lines', route: '/tableros/lineas-de-negocio' }
+  ].map((board) => ({ ...board, query: { ...period } }));
 }

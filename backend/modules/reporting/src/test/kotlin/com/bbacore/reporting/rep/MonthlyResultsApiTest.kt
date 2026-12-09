@@ -132,15 +132,16 @@ class MonthlyResultsApiTest : AbstractApiTest() {
         c.post("2026-11-20", COST, CASH, 3_000)
         val reader = c.client("report.read")
 
-        val body = reader.monthly("asOf" to "2026-11-15")
-        val home = reader.get("/api/v1/reports/dashboard", "asOf" to "2026-11-15").json()
+        // Inicio's range is the year to today (BR-REP-024): the months to today add up to it.
+        val body = reader.monthly("asOf" to "2026-11-25")
+        val home = reader.get("/api/v1/reports/dashboard").json()
         listOf("netSales", "costOfSales", "operatingExpenses", "result").forEach {
             assertEquals(cents(home, "$.results.$it"), cents(body, "$.totals.$it"), it)
         }
-        assertEquals(487_000L, cents(body, "$.totals.netSales"), "the 3rd's sale in, the 20th's cost out")
-        assertEquals(200_000L, cents(body, "$.totals.costOfSales"))
+        assertEquals(487_000L, cents(body, "$.totals.netSales"), "the 3rd's sale in")
+        assertEquals(203_000L, cents(body, "$.totals.costOfSales"), "the 20th's cost in at the 25th")
         assertEquals("2026-01-01", JsonPath.read(body, "$.totals.from"))
-        assertEquals(JsonPath.read<String>(home, "$.results.from"), JsonPath.read(body, "$.totals.from"))
+        assertEquals(JsonPath.read<String>(home, "$.from"), JsonPath.read(body, "$.totals.from"))
         assertEquals(11, months(body).size)
     }
 

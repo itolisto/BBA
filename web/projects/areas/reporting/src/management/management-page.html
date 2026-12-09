@@ -1,0 +1,189 @@
+<bba-report-header
+  [title]="'reporting.management.title' | translate"
+  [range]="range()"
+  [withCsv]="false"
+  [printable]="!!answer()"
+  [preliminary]="answer()?.preliminary ?? false"
+/>
+
+<bba-board-filter [period]="period()" />
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner data-testid="management-loading" [label]="'reporting.management.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state data-testid="management-error" [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (answer(); as a) {
+      <p class="text-caption note" data-testid="management-range">{{ range() }}</p>
+      @if (a.todayOnly) {
+        <p class="note no-print" data-testid="today-only">{{ 'reporting.home.todayOnly' | translate }}</p>
+      }
+
+      <ul class="tiles" data-testid="management-tiles">
+        @if (a.liquidity; as liquidity) {
+          @for (
+            ratioTile of [
+              { key: 'currentRatio', figure: liquidity.currentRatio },
+              { key: 'quickRatio', figure: liquidity.quickRatio }
+            ];
+            track ratioTile.key
+          ) {
+            <li>
+              <bba-kpi-tile
+                [attr.data-tile]="ratioTile.key"
+                [label]="'reporting.figures.' + ratioTile.key | translate"
+                [value]="ratio(ratioTile.figure.value)"
+              >
+                @if (levelTone(levelOf(ratioTile.figure)); as tone) {
+                  <bba-status-tag
+                    [attr.data-testid]="'level-' + ratioTile.key"
+                    [tone]="tone"
+                    [label]="'reporting.figures.level.' + levelOf(ratioTile.figure) | translate"
+                  />
+                  <p class="reading" [attr.data-testid]="'reading-' + ratioTile.key">
+                    {{ readingKey(ratioTile.key, levelOf(ratioTile.figure))! | translate }}
+                  </p>
+                }
+              </bba-kpi-tile>
+            </li>
+          }
+        }
+        @if (a.cashAndBanks; as cash) {
+          <li>
+            <bba-kpi-tile
+              data-tile="cashAndBanks"
+              [label]="'reporting.home.cashAndBanks' | translate"
+              [value]="money(cash.amount)"
+              [caption]="'reporting.home.at' | translate: { date: date(a.to) }"
+            />
+          </li>
+        }
+        @if (a.results; as results) {
+          <li>
+            <bba-kpi-tile
+              data-tile="resultBeforeTax"
+              [label]="'reporting.figures.resultBeforeTax' | translate"
+              [value]="money(results.result)"
+              [caption]="range()"
+            />
+          </li>
+        }
+      </ul>
+
+      @if (a.byLine; as byLine) {
+        <section class="section" data-testid="management-by-line" aria-labelledby="by-line-heading">
+          <h2 id="by-line-heading" class="text-section">{{ 'reporting.management.byLine' | translate }}</h2>
+          <bba-business-line-table [table]="byLine" [period]="period()" [label]="'reporting.management.byLine' | translate" />
+        </section>
+      }
+
+      @if (a.position || a.receivables || a.payables) {
+        <section class="section" data-testid="management-position" aria-labelledby="position-heading">
+          <header class="section-head">
+            <h2 id="position-heading" class="text-section">{{ 'reporting.management.position' | translate }}</h2>
+            <p class="text-caption range">{{ 'reporting.home.at' | translate: { date: date(a.to) } }}</p>
+            <a
+              class="link no-print"
+              data-testid="see-balance-sheet"
+              routerLink="/reportes/balance-general"
+              [queryParams]="balanceSheet()"
+              >{{ 'reporting.home.seeBalanceSheet' | translate }}</a
+            >
+          </header>
+          <ul class="tiles">
+            @if (a.position; as position) {
+              <li>
+                <bba-kpi-tile data-tile="assets" [label]="'reporting.management.assets' | translate" [value]="money(position.assets)" />
+              </li>
+              <li>
+                <bba-kpi-tile
+                  data-tile="liabilities"
+                  [label]="'reporting.management.liabilities' | translate"
+                  [value]="money(position.liabilities)"
+                />
+              </li>
+              <li>
+                <bba-kpi-tile data-tile="equity" [label]="'reporting.management.equity' | translate" [value]="money(position.equity)" />
+              </li>
+            }
+            @if (a.receivables; as receivables) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="receivables"
+                  [label]="'reporting.management.receivables' | translate"
+                  [value]="money(receivables.amount)"
+                  [caption]="
+                    (receivables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.to) }
+                  "
+                />
+              </li>
+            }
+            @if (a.payables; as payables) {
+              <li>
+                <bba-kpi-tile
+                  data-tile="payables"
+                  [label]="'reporting.management.payables' | translate"
+                  [value]="money(payables.amount)"
+                  [caption]="
+                    (payables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(a.to) }
+                  "
+                />
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (a.results) {
+        <section class="section" data-testid="management-results" aria-labelledby="results-heading">
+          <header class="section-head">
+            <h2 id="results-heading" class="text-section">{{ 'reporting.management.results' | translate }}</h2>
+            <p class="text-caption range">{{ range() }}</p>
+            <a
+              class="link no-print"
+              data-testid="see-income-statement"
+              routerLink="/reportes/estado-de-resultados"
+              [queryParams]="incomeStatement()"
+              >{{ 'reporting.home.seeIncomeStatement' | translate }}</a
+            >
+          </header>
+          <bba-table data-testid="results" [label]="'reporting.management.results' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'reporting.common.concept' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.management.value' | translate }}</th>
+                <th scope="col">{{ 'reporting.management.level' | translate }}</th>
+                <th scope="col">{{ 'reporting.management.reading.heading' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of resultRows(); track row.key) {
+                <tr [attr.data-figure]="row.key">
+                  <th scope="row">{{ row.label }}</th>
+                  <td class="num cell-nowrap" data-testid="value" [class.negative]="row.negative">{{ row.value }}</td>
+                  <td>
+                    @if (levelTone(row.level); as tone) {
+                      <bba-status-tag
+                        [attr.data-testid]="'level-' + row.key"
+                        [tone]="tone"
+                        [label]="'reporting.figures.level.' + row.level | translate"
+                      />
+                    }
+                  </td>
+                  <td data-testid="reading">
+                    @if (row.reading; as key) {
+                      {{ key | translate }}
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bba-table>
+        </section>
+      }
+    }
+  }
+}

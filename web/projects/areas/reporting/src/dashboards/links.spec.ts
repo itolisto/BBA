@@ -1,9 +1,8 @@
 import {
   type PendingKind,
   approvalLink,
-  balanceSheetLink,
   batchLink,
-  boardLink,
+  boardsLinks,
   controlCentreLink,
   incomeStatementLink,
   olderBatchesLink,
@@ -109,15 +108,20 @@ describe('the control centre and the tiles', () => {
   });
 
   it('opens the statements at the month of the date', () => {
-    expect(incomeStatementLink('2026-03-15')).toEqual({
+    expect(incomeStatementLink(2026, null, '2026-03-15')).toEqual({
       route: '/reportes/estado-de-resultados',
       query: { anio: '2026', de: '1', a: '3' }
     });
-    expect(balanceSheetLink('2026-11-30')).toEqual({ route: '/reportes/balance-general', query: { anio: '2026', mes: '11' } });
+    expect(incomeStatementLink(2026, 5, '2026-05-31').query).toEqual({ anio: '2026', de: '5', a: '5' });
   });
 
-  it('opens the board and the control centre from the home page', () => {
-    expect(boardLink()).toEqual({ route: '/tableros/junta-directiva', query: {} });
+  it('opens the other boards with the period, and the control centre, from the home page', () => {
+    expect(boardsLinks({ anio: '2026', mes: '3' }).map((board) => [board.id, board.route, board.query])).toEqual([
+      ['control-panel', '/tableros/panel-de-control', { anio: '2026', mes: '3' }],
+      ['board', '/tableros/junta-directiva', { anio: '2026', mes: '3' }],
+      ['management', '/tableros/gerencia', { anio: '2026', mes: '3' }],
+      ['business-lines', '/tableros/lineas-de-negocio', { anio: '2026', mes: '3' }]
+    ]);
     expect(controlCentreLink()).toEqual({ route: '/reportes/centro-de-control', query: {} });
   });
 });

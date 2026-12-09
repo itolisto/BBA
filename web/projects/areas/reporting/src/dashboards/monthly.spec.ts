@@ -1,4 +1,4 @@
-import { boardMonthlyAsOf, cutOf, lastDayOf, monthAxisLabel, monthLabel, monthlySeries, yearsSeries } from './monthly';
+import { cutOf, lastDayOf, monthAxisLabel, monthLabel, monthlySeries, yearsSeries } from './monthly';
 
 const LABELS = {
   short: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
@@ -90,24 +90,17 @@ describe('monthlySeries', () => {
 });
 
 describe('yearsSeries (UC-REP-005, "Comparación de años")', () => {
-  it('groups two columns per year: net sales, then the result', () => {
+  it('groups two columns per year: net sales, then the operating result', () => {
     const series = yearsSeries(
       [
-        { netSales: 5000000, result: 750000 },
-        { netSales: 6200000, result: -120000 }
+        { netSales: 5000000, operatingResult: 750000 },
+        { netSales: 6200000, operatingResult: -120000 }
       ],
-      { netSales: 'Ventas netas', result: 'Resultado' }
+      { netSales: 'Ventas netas', operatingResult: 'Resultado operativo' }
     );
     expect(series.map((s) => [s.key, s.kind, s.color, s.values])).toEqual([
       ['netSales', 'column', 'chart-series-1', [5000000, 6200000]],
-      ['result', 'column', 'chart-series-2', [750000, -120000]]
+      ['operatingResult', 'column', 'chart-series-2', [750000, -120000]]
     ]);
-  });
-});
-
-describe('boardMonthlyAsOf (UC-REP-005)', () => {
-  it('asks December 31 of a past year and nothing for the current one', () => {
-    expect(boardMonthlyAsOf(2026, 2027)).toBe('2026-12-31');
-    expect(boardMonthlyAsOf(2027, 2027)).toBeNull();
   });
 });

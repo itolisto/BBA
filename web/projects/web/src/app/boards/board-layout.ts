@@ -17,11 +17,10 @@ interface BoardTab {
 /**
  * The boards' frame (ADR-0024, 1d): full screen, no rail, beside the shell as a parent route of its own (`/tableros`). V231's
  * header on the workspace navy: the company under "BBA CORE", the board's title (the page's only h1, given by its page header
- * through `PageFrame`), "Imprimir / PDF" and "Menú principal", which goes back to the splash; then the tabs of the boards built so
- * far. "Imprimir / PDF" is the board's own print (its report header hands it over, with its printed heading: one print path,
- * stage 5b, the user's answer of 2026-12-08; both boards print, "Inicio ejecutivo" since stage 5c, UC-REP-003 A4). V231's
- * other tabs ("Panel de control", "Gerencia", "Rentabilidad por línea de negocio") come with round 7 (slice T-DASH): today "Inicio
- * ejecutivo" holds the first two, and the last is a report.
+ * through `PageFrame`), "Imprimir / PDF" and "Menú principal", which goes back to the splash; then V231's five tabs in its order
+ * (slice 18b), each to whoever may open it, carrying the period (`?anio=` and `?mes=`, BR-REP-024) from one board to the next.
+ * "Imprimir / PDF" is the board's own print (its report header hands it over, with its printed heading: one print path, stage 5b,
+ * the user's answer of 2026-12-08; every board prints landscape, "Inicio ejecutivo" since stage 5c, UC-REP-003 A4).
  */
 @Component({
   selector: 'bba-board-layout',
@@ -60,6 +59,7 @@ interface BoardTab {
           <a
             class="tab"
             [routerLink]="tab.path"
+            [queryParams]="period()"
             [class.active]="active() === tab.id"
             [attr.aria-current]="active() === tab.id ? 'page' : null"
             [attr.data-testid]="'board-tab-' + tab.id"
@@ -202,15 +202,27 @@ export class BoardLayout {
   protected readonly company = computed(() => this.store.me()?.tenant.name ?? '');
   protected readonly tabs = computed<BoardTab[]>(() => {
     const permissions = this.store.permissions();
+    // V231's five tabs, in its order (`tableros-astra` L28966-28970); all but the first need `report.read`.
     const all: BoardTab[] = [
       { id: 'executive-home', label: 'web.menu.executiveHome', path: '/tableros/inicio-ejecutivo' },
-      { id: 'board', label: 'web.boards.board', path: '/tableros/junta-directiva', permission: 'report.read' }
+      { id: 'control-panel', label: 'web.boards.controlPanel', path: '/tableros/panel-de-control', permission: 'report.read' },
+      { id: 'board', label: 'web.boards.board', path: '/tableros/junta-directiva', permission: 'report.read' },
+      { id: 'management', label: 'web.boards.management', path: '/tableros/gerencia', permission: 'report.read' },
+      { id: 'business-lines', label: 'web.boards.matrix', path: '/tableros/lineas-de-negocio', permission: 'report.read' }
     ];
     return all
       .filter((tab) => !tab.permission || permissions.has(tab.permission))
       .map((tab) => ({ ...tab, label: this.translate.instant(tab.label) as string }));
   });
   private readonly path = signal(this.router.url);
+  /**
+   * The period the tabs carry from board to board (BR-REP-024): only `?anio=` and `?mes=`, never a board's own filter (`?fecha=`,
+   * `?linea=`, `?cuentas=`), which would mean nothing on the next one.
+   */
+  protected readonly period = computed(() => {
+    const query = this.router.parseUrl(this.path()).queryParams;
+    return { anio: query['anio'] ?? null, mes: query['mes'] ?? null };
+  });
   /** The tab of the board on screen, by its path (a board's query, `?anio=`, does not change it). */
   protected readonly active = computed(() => {
     const path = this.path().split(/[?#]/)[0];

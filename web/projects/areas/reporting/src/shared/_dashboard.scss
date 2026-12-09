@@ -53,4 +53,10 @@
     margin: 0;
     color: var(--text-secondary);
   }
+  // A board on paper (V231 L28645-28653): landscape through `.print-landscape` on the host, the figures at 8 pt.
+  @media print {
+    :host {
+      font-size: 8pt;
+    }
+  }
 }

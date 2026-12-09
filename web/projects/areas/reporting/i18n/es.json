@@ -14,7 +14,10 @@
       "board": "Junta directiva",
       "controls": "Centro de control",
       "budgets": "Presupuestos",
-      "budgetExecution": "Presupuesto y ejecución"
+      "budgetExecution": "Presupuesto y ejecución",
+      "controlPanel": "Panel de control",
+      "management": "Gerencia",
+      "businessLineProfitability": "Rentabilidad por línea de negocio"
     },
     "month": {
       "1": "Enero",
@@ -298,19 +301,20 @@
       "inventories": "Inventarios",
       "currentLiabilities": "Pasivo corriente",
       "currentRatio": "Liquidez corriente",
-      "quickRatio": "Prueba ácida"
+      "quickRatio": "Prueba ácida",
+      "operatingResult": "Resultado operativo",
+      "operatingMargin": "Margen operativo",
+      "grossProfit": "Utilidad bruta",
+      "resultBeforeTax": "Resultado antes de impuestos"
     },
     "home": {
       "title": "Inicio ejecutivo",
       "noFigures": "Su perfil no lee ninguna de las cifras de este tablero.",
       "noAccess": "Todavía no tiene accesos asignados en esta empresa. Pida a un administrador que le asigne un perfil.",
-      "date": "Fecha",
       "todayOnly": "Algunas cifras solo se muestran a la fecha de hoy.",
       "loading": "Cargando las cifras…",
-      "results": "Resultado del año",
+      "results": "Resultado del período",
       "resultsRange": "Del {{from}} al {{to}}",
-      "liquidity": "Liquidez",
-      "liquidityAt": "Al {{date}}",
       "seeIncomeStatement": "Ver estado de resultados",
       "seeBalanceSheet": "Ver balance general",
       "balances": "Saldos",
@@ -321,15 +325,19 @@
       },
       "receivables": "Cuentas por cobrar",
       "payables": "Cuentas por pagar",
-      "inventory": "Inventario valorizado",
       "at": "Al {{date}}",
       "agingAt": "Antigüedad al {{date}}",
       "seeReceivables": "Ver antigüedad de cuentas por cobrar",
       "seePayables": "Ver antigüedad de cuentas por pagar",
-      "seeStock": "Ver existencias",
       "seeAlso": "Ver también",
-      "board": "Junta directiva",
-      "controlCentre": "Centro de control"
+      "controlCentre": "Centro de control",
+      "byLine": "Resultado por línea de negocio",
+      "boards": {
+        "control-panel": "Panel de control",
+        "board": "Junta directiva",
+        "management": "Gerencia",
+        "business-lines": "Rentabilidad por línea de negocio"
+      }
     },
     "monthly": {
       "heading": "Ventas y resultado por mes",
@@ -379,30 +387,25 @@
       "olderBatches": "Lotes importados antes del {{date}}"
     },
     "board": {
-      "title": "Junta directiva {{year}}",
+      "title": "Junta directiva",
       "year": "Año",
       "loading": "Cargando la junta directiva…",
-      "asOf": "Cifras al {{date}}",
       "years": "Comparación de años",
       "yearRange": "Del {{from}} al {{to}}",
       "noYears": "Ningún año abierto hasta {{year}}.",
-      "yearsChart": "Ventas netas y resultado por año",
-      "yearsChartName": "Ventas netas y resultado por año, cifras al {{date}}",
+      "yearsChart": "Ventas netas y resultado operativo por año",
+      "yearsChartName": "Ventas netas y resultado operativo por año, {{range}}",
       "yearColumn": "Año",
-      "regionsChart": "Ingresos por región",
+      "regionsChart": "Ventas netas por región",
       "regionsChartName": "Ingresos por región, {{range}}",
-      "regionsChartEmpty": "Sin ingresos en {{range}}.",
-      "regions": "Ingresos por región (ventas netas y otros ingresos), {{range}}",
+      "regionsChartEmpty": "Sin ventas netas en {{range}}.",
+      "regions": "Ventas netas por región, {{range}}",
       "region": "Región",
-      "income": "Ingresos",
       "share": "% participación",
       "result": "Resultado",
       "unassigned": "Sin asignar",
       "inactive": "Inactiva",
       "grandTotal": "GRAN TOTAL",
-      "kpis": "Indicadores al {{date}}",
-      "resultsCard": "Resultados del {{from}} al {{to}}",
-      "liquidityCard": "Liquidez al {{date}}",
       "budget": {
         "heading": "Presupuesto de ventas netas",
         "version": "Versión {{number}} en vigor",
@@ -414,8 +417,11 @@
         "variation": "Variación a {{month}}",
         "favourable": "A favor",
         "unfavourable": "En contra",
-        "original": "Original"
-      }
+        "original": "Original",
+        "month": "Presupuesto del mes",
+        "variationMonth": "Variación del mes"
+      },
+      "byLine": "Desempeño por línea de negocio"
     },
     "controls": {
       "title": "Centro de control",
@@ -666,6 +672,122 @@
         "approved": "Se aprobó la versión {{number}} del presupuesto {{year}}.",
         "rejected": "Se rechazó la versión {{number}} del presupuesto {{year}}.",
         "discarded": "Se descartó la versión {{number}} del presupuesto {{year}}."
+      }
+    },
+    "boardFilter": {
+      "year": "Ejercicio",
+      "period": "Período",
+      "wholeYear": "Todo el ejercicio"
+    },
+    "byLine": {
+      "line": "Línea de negocio",
+      "operatingExpenses": "Gastos operativos",
+      "margin": "Margen",
+      "unassigned": "Sin línea asignada",
+      "total": "Total"
+    },
+    "panel": {
+      "title": "Panel de control",
+      "loading": "Cargando el panel de control…",
+      "invoices": {
+        "one": "1 factura emitida",
+        "other": "{{count}} facturas emitidas"
+      },
+      "receivables": "Cuentas por cobrar a clientes",
+      "inventory": "Inventario valorizado",
+      "byLine": "Actividad por línea de negocio",
+      "months": "Evolución de la operación",
+      "period": "Período",
+      "grossProfit": "Utilidad bruta",
+      "chart": "Ventas y resultado por mes",
+      "chartName": "Ventas netas y resultado operativo por mes, {{range}}",
+      "chartEmpty": "Sin ventas ni resultados registrados en el período.",
+      "control": "Control operativo",
+      "entries": "Partidas del período",
+      "invoicesIssued": "Facturas emitidas en el período",
+      "stockAlerts": "Alertas de existencias actuales",
+      "stockAlertsCaption": "Productos en o bajo su mínimo, todas las sucursales",
+      "seeLowStock": "Ver existencias bajas",
+      "criticalEvents": "Eventos críticos en el período",
+      "seeCritical": "Ver en la bitácora"
+    },
+    "management": {
+      "title": "Gerencia",
+      "loading": "Cargando gerencia…",
+      "byLine": "Rentabilidad por línea de negocio",
+      "position": "Situación financiera al corte",
+      "assets": "Activo",
+      "liabilities": "Pasivo",
+      "equity": "Patrimonio y resultados acumulados",
+      "receivables": "Cuentas por cobrar a clientes",
+      "payables": "Cuentas por pagar a proveedores",
+      "results": "Resultados del período",
+      "value": "Valor",
+      "level": "Nivel",
+      "reading": {
+        "heading": "Interpretación",
+        "currentRatio": {
+          "good": "Los activos corrientes cubren con holgura las obligaciones de corto plazo.",
+          "warning": "La cobertura de las obligaciones de corto plazo es ajustada: vigile el flujo de caja.",
+          "bad": "Los activos corrientes no alcanzan para cubrir las obligaciones de corto plazo."
+        },
+        "quickRatio": {
+          "good": "Sin contar el inventario, la empresa cubre sus obligaciones de corto plazo.",
+          "warning": "Sin contar el inventario, la cobertura de corto plazo es ajustada.",
+          "bad": "Sin contar el inventario, la empresa no cubre sus obligaciones de corto plazo."
+        },
+        "grossMargin": {
+          "good": "Cada quetzal vendido deja un margen sano después del costo de ventas.",
+          "warning": "El margen después del costo de ventas es bajo: revise precios y costos.",
+          "bad": "El costo de ventas consume casi toda la venta: el margen bruto es crítico."
+        },
+        "netMargin": {
+          "good": "La utilidad antes de impuestos sobre las ventas es sana.",
+          "warning": "La utilidad antes de impuestos es baja respecto de las ventas.",
+          "bad": "La utilidad antes de impuestos es mínima o negativa respecto de las ventas."
+        }
+      }
+    },
+    "matrix": {
+      "title": "Rentabilidad por línea de negocio",
+      "loading": "Cargando la rentabilidad por línea de negocio…",
+      "unassigned": "Sin línea asignada",
+      "total": "Total",
+      "lineFilter": "Línea de negocio",
+      "allLines": "Todas las líneas",
+      "line": "Línea",
+      "showAccounts": "Ver cuentas contables",
+      "hideAccounts": "Ocultar cuentas",
+      "empty": "Sin movimientos de resultados contabilizados en el período.",
+      "accounts": "Cuentas con movimiento",
+      "noMovements": "Sin movimientos en el período.",
+      "accountRow": "Concepto",
+      "bars": "Aporte al resultado operativo",
+      "barsName": "Aporte de cada línea al resultado operativo, {{range}}",
+      "barsEmpty": "Sin resultado operativo en el período.",
+      "rows": {
+        "goodsSales": "Ventas de productos",
+        "servicesSales": "Ventas de servicios",
+        "returnsAndDiscounts": "Devoluciones y descuentos",
+        "netSales": "Ventas netas",
+        "productCost": "Costo de productos",
+        "serviceCost": "Costo de servicios",
+        "otherCosts": "Otros costos",
+        "costOfSales": "Costo de ventas",
+        "grossProfit": "Utilidad bruta",
+        "operatingExpenses": "Gastos operativos",
+        "operatingResult": "Resultado operativo",
+        "operatingMarginBp": "Margen operativo",
+        "salesShareBp": "Participación en las ventas"
+      },
+      "accountRows": {
+        "GOODS_SALES": "Ventas de productos",
+        "SERVICES_SALES": "Ventas de servicios",
+        "RETURNS_AND_DISCOUNTS": "Devoluciones y descuentos",
+        "PRODUCT_COST": "Costo de productos",
+        "SERVICE_COST": "Costo de servicios",
+        "OTHER_COSTS": "Otros costos",
+        "OPERATING_EXPENSES": "Gastos operativos"
       }
     }
   }

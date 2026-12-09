@@ -115,7 +115,6 @@ class BoardsApiTest : AbstractApiTest() {
 
         val home = reader.get("/api/v1/reports/dashboard").json()
         assertEquals(cents(home, "$.receivables.amount"), cents(year, "$.receivables.amount"))
-        assertEquals(cents(home, "$.inventory.amount"), cents(year, "$.inventory.amount"))
         assertEquals("STORED", JsonPath.read(year, "$.receivables.source"))
 
         val october = reader.panel("month" to "10")
@@ -124,7 +123,7 @@ class BoardsApiTest : AbstractApiTest() {
         assertEquals(listOf("2026-10"), JsonPath.read<List<String>>(october, "$.months[*].month"))
         assertEquals(60_000L, cents(october, "$.netSales"))
         assertEquals(35_000L, cents(october, "$.months[0].grossProfit"))
-        val oct = reader.get("/api/v1/reports/dashboard", "asOf" to "2026-10-31").json()
+        val oct = reader.get("/api/v1/reports/dashboard", "year" to "2026", "month" to "10").json()
         assertEquals(cents(oct, "$.receivables.amount"), cents(october, "$.receivables.amount"))
         assertEquals("AGING", JsonPath.read(october, "$.receivables.source"))
     }
@@ -344,14 +343,11 @@ class BoardsApiTest : AbstractApiTest() {
         assertEquals(5_833L, cents(october, "$.results.operatingMarginBp.value"))
         assertNull(JsonPath.read<Any?>(october, "$.results.operatingMarginBp.level"))
 
-        val home = reader.get("/api/v1/reports/dashboard", "asOf" to "2026-10-31").json()
-        for (field in listOf("currentAssets", "inventories", "currentLiabilities", "currentRatio.value", "quickRatio.value")) {
-            assertEquals(cents(home, "$.liquidity.$field"), cents(october, "$.liquidity.$field"), field)
-        }
-        assertEquals(
-            JsonPath.read<String>(home, "$.liquidity.currentRatio.level"),
-            JsonPath.read(october, "$.liquidity.currentRatio.level"),
-        )
+        // The liquidity left Inicio (slice 18b stage 3): it equals the balance sheet's groups at the month's end (UC-FIN-005).
+        val sheet = reader.get("/api/v1/reports/balance-sheet", "asOf" to "2026-10", "level" to "3").json()
+        val group = { key: String -> (JsonPath.read<List<Number>>(sheet, "$.groups[?(@.key=='$key')].amount").single()).toLong() }
+        assertEquals(group("CURRENT_ASSETS"), cents(october, "$.liquidity.currentAssets"))
+        assertEquals(group("CURRENT_LIABILITIES"), cents(october, "$.liquidity.currentLiabilities"))
 
         // A month with no sales: every margin empty.
         val june = reader.management("month" to "6")

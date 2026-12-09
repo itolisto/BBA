@@ -1,0 +1,138 @@
+<bba-report-header
+  [title]="'reporting.matrix.title' | translate"
+  [range]="range()"
+  [csv]="answer() ? csv() : null"
+  [preliminary]="answer()?.preliminary ?? false"
+/>
+
+<div class="filters-row">
+  <bba-board-filter [period]="period()" />
+  <div class="filters no-print" role="search">
+    <bba-select
+      class="line"
+      data-testid="filter-line"
+      [label]="'reporting.matrix.lineFilter' | translate"
+      [control]="lineControl"
+      [options]="lineOptions()"
+      [emptyLabel]="'reporting.matrix.allLines' | translate"
+    />
+    <bba-button
+      class="accounts-toggle"
+      variant="outlined"
+      data-testid="toggle-accounts"
+      [icon]="withAccounts() ? 'visibility_off' : 'visibility'"
+      [label]="(withAccounts() ? 'reporting.matrix.hideAccounts' : 'reporting.matrix.showAccounts') | translate"
+      (clicked)="toggleAccounts()"
+    />
+  </div>
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner data-testid="matrix-loading" [label]="'reporting.matrix.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state data-testid="matrix-error" [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (answer(); as a) {
+      <p class="text-caption note" data-testid="matrix-range">{{ range() }}</p>
+
+      <ul class="tiles" data-testid="matrix-tiles">
+        @for (tile of tiles(); track tile.key) {
+          <li>
+            <bba-kpi-tile [attr.data-tile]="tile.key" [label]="tile.label" [value]="tile.value" />
+          </li>
+        }
+      </ul>
+
+      @if (empty()) {
+        <p class="note" data-testid="matrix-empty">{{ 'reporting.matrix.empty' | translate }}</p>
+      }
+
+      <bba-table data-testid="matrix" [label]="'reporting.matrix.title' | translate">
+        <thead>
+          <tr>
+            <th scope="col" class="concept">{{ 'reporting.common.concept' | translate }}</th>
+            @for (column of shown().columns; track $index) {
+              <th scope="col" class="num" [attr.data-column]="column.line?.code ?? 'unassigned'">{{ columnLabel(column.line) }}</th>
+            }
+            @if (!shown().single) {
+              <th scope="col" class="num" data-column="total">{{ 'reporting.matrix.total' | translate }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track row.key) {
+            <tr [attr.data-row]="row.key" [class.sum]="row.sum">
+              <th scope="row" class="concept">{{ 'reporting.matrix.rows.' + row.key | translate }}</th>
+              @for (column of shown().columns; track $index) {
+                <td class="num cell-nowrap" [class.negative]="row.kind === 'money' && figureOf(column.figures, row.key) < 0">
+                  {{ cell(column.figures, row) }}
+                </td>
+              }
+              @if (!shown().single) {
+                <td class="num cell-nowrap" data-testid="total-cell">{{ cell(a.total, row) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </bba-table>
+
+      @if (withAccounts()) {
+        <section class="section" data-testid="matrix-accounts" aria-labelledby="accounts-heading">
+          <h2 id="accounts-heading" class="text-section">{{ 'reporting.matrix.accounts' | translate }}</h2>
+          @if (accounts().length === 0) {
+            <p class="note" data-testid="accounts-empty">{{ 'reporting.matrix.noMovements' | translate }}</p>
+          } @else {
+            <bba-table data-testid="accounts" [label]="'reporting.matrix.accounts' | translate">
+              <thead>
+                <tr>
+                  <th scope="col" class="concept">{{ 'reporting.common.account' | translate }}</th>
+                  <th scope="col">{{ 'reporting.matrix.accountRow' | translate }}</th>
+                  @for (column of shown().columns; track $index) {
+                    <th scope="col" class="num">{{ columnLabel(column.line) }}</th>
+                  }
+                  @if (!shown().single) {
+                    <th scope="col" class="num">{{ 'reporting.matrix.total' | translate }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (account of accounts(); track account.code) {
+                  @let values = accountAmounts(account);
+                  <tr [attr.data-account]="account.code">
+                    <th scope="row" class="concept">
+                      <span class="mono code">{{ account.code }}</span
+                      >{{ account.name }}
+                    </th>
+                    <td>{{ 'reporting.matrix.accountRows.' + account.row | translate }}</td>
+                    @for (amount of values.amounts; track $index) {
+                      <td class="num cell-nowrap">{{ money(amount) }}</td>
+                    }
+                    @if (values.total !== null) {
+                      <td class="num cell-nowrap">{{ money(values.total) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </bba-table>
+          }
+        </section>
+      }
+
+      @if (!shown().single) {
+        <bba-card class="no-print" data-testid="matrix-bars" [heading]="'reporting.matrix.bars' | translate">
+          <bba-bar-chart
+            variant="diverging"
+            [rows]="bars().rows"
+            [accessibleName]="bars().name"
+            [caption]="range()"
+            [tableHeadings]="bars().headings"
+            [emptyTitle]="'reporting.matrix.barsEmpty' | translate"
+          />
+        </bba-card>
+      }
+    }
+  }
+}

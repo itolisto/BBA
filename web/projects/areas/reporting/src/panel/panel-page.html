@@ -1,0 +1,181 @@
+<bba-report-header
+  [title]="'reporting.panel.title' | translate"
+  [range]="range()"
+  [withCsv]="false"
+  [printable]="!!panel()"
+  [preliminary]="panel()?.preliminary ?? false"
+/>
+
+<bba-board-filter [period]="period()" />
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner data-testid="panel-loading" [label]="'reporting.panel.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state data-testid="panel-error" [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (panel(); as panel) {
+      <p class="text-caption note" data-testid="panel-range">{{ range() }}</p>
+
+      <ul class="tiles" data-testid="panel-tiles">
+        <li>
+          <bba-kpi-tile
+            data-tile="netSales"
+            [label]="'reporting.figures.netSales' | translate"
+            [value]="money(panel.netSales)"
+            [caption]="
+              panel.control.invoices === null || panel.control.invoices === undefined
+                ? null
+                : ('reporting.panel.invoices.' + plural(panel.control.invoices) | translate: { count: panel.control.invoices })
+            "
+          />
+        </li>
+        @if (panel.receivables; as receivables) {
+          <li>
+            <bba-kpi-tile
+              data-tile="receivables"
+              [label]="'reporting.panel.receivables' | translate"
+              [value]="money(receivables.amount)"
+              [caption]="
+                (receivables.source === 'AGING' ? 'reporting.home.agingAt' : 'reporting.home.at') | translate: { date: date(panel.to) }
+              "
+            />
+          </li>
+        }
+        @if (panel.inventory; as inventory) {
+          <li>
+            <bba-kpi-tile
+              data-tile="inventory"
+              [label]="'reporting.panel.inventory' | translate"
+              [value]="money(inventory.amount)"
+              [caption]="'reporting.home.at' | translate: { date: date(panel.to) }"
+            />
+          </li>
+        }
+        @if (panel.cashAndBanks; as cash) {
+          <li>
+            <bba-kpi-tile
+              data-tile="cashAndBanks"
+              [label]="'reporting.home.cashAndBanks' | translate"
+              [value]="money(cash.amount)"
+              [caption]="'reporting.home.cashAccounts.' + plural(cash.accounts) | translate: { count: cash.accounts, date: date(panel.to) }"
+            />
+          </li>
+        }
+      </ul>
+
+      @if (panel.byLine; as byLine) {
+        <section class="section" data-testid="panel-by-line" aria-labelledby="by-line-heading">
+          <h2 id="by-line-heading" class="text-section">{{ 'reporting.panel.byLine' | translate }}</h2>
+          <bba-business-line-table [table]="byLine" [period]="period()" [label]="'reporting.panel.byLine' | translate" />
+        </section>
+      }
+
+      <section class="section" data-testid="panel-months" aria-labelledby="months-heading">
+        <h2 id="months-heading" class="text-section">{{ 'reporting.panel.months' | translate }}</h2>
+        <div class="beside">
+          <bba-table data-testid="months" [label]="'reporting.panel.months' | translate">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'reporting.panel.period' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.figures.netSales' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.panel.grossProfit' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.figures.operatingResult' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (month of months(); track month.month) {
+                <tr [attr.data-month]="month.month">
+                  <th scope="row">{{ monthName(month.month) }}</th>
+                  <td class="num cell-nowrap">{{ plain(month.netSales) }}</td>
+                  <td class="num cell-nowrap">{{ plain(month.grossProfit) }}</td>
+                  <td class="num cell-nowrap" [class.negative]="month.operatingResult < 0">{{ plain(month.operatingResult) }}</td>
+                </tr>
+              }
+            </tbody>
+            @if (months().length > 1) {
+              <tfoot>
+                <tr class="footer" data-testid="months-total">
+                  <th scope="row">{{ 'reporting.byLine.total' | translate }}</th>
+                  <td class="num cell-nowrap">{{ plain(monthsTotal().netSales) }}</td>
+                  <td class="num cell-nowrap">{{ plain(monthsTotal().grossProfit) }}</td>
+                  <td class="num cell-nowrap">{{ plain(monthsTotal().operatingResult) }}</td>
+                </tr>
+              </tfoot>
+            }
+          </bba-table>
+          <bba-card data-testid="months-chart" [heading]="'reporting.panel.chart' | translate">
+            <bba-column-chart
+              [categories]="chart().categories"
+              [series]="chart().series"
+              [accessibleName]="chart().name"
+              [caption]="range()"
+              [tableHeadings]="chart().headings"
+              [emptyTitle]="'reporting.panel.chartEmpty' | translate"
+            />
+          </bba-card>
+        </div>
+      </section>
+
+      <section class="section" data-testid="panel-control" aria-labelledby="control-heading">
+        <h2 id="control-heading" class="text-section">{{ 'reporting.panel.control' | translate }}</h2>
+        <ul class="tiles">
+          @if (panel.control.entries !== null && panel.control.entries !== undefined) {
+            <li>
+              <bba-kpi-tile
+                data-tile="entries"
+                [label]="'reporting.panel.entries' | translate"
+                [value]="'' + panel.control.entries"
+                [caption]="range()"
+              />
+            </li>
+          }
+          @if (panel.control.invoices !== null && panel.control.invoices !== undefined) {
+            <li>
+              <bba-kpi-tile
+                data-tile="invoices"
+                [label]="'reporting.panel.invoicesIssued' | translate"
+                [value]="'' + panel.control.invoices"
+                [caption]="range()"
+              />
+            </li>
+          }
+          @if (panel.control.stockAlerts !== null && panel.control.stockAlerts !== undefined) {
+            <li>
+              <bba-kpi-tile
+                data-tile="stockAlerts"
+                [label]="'reporting.panel.stockAlerts' | translate"
+                [value]="'' + panel.control.stockAlerts"
+                [caption]="'reporting.panel.stockAlertsCaption' | translate"
+              >
+                @if (canStock()) {
+                  <a class="link no-print" data-testid="see-low-stock" routerLink="/inventario/existencias" [queryParams]="{ bajo: '1' }">{{
+                    'reporting.panel.seeLowStock' | translate
+                  }}</a>
+                }
+              </bba-kpi-tile>
+            </li>
+          }
+          @if (panel.control.criticalEvents !== null && panel.control.criticalEvents !== undefined) {
+            <li>
+              <bba-kpi-tile
+                data-tile="criticalEvents"
+                [label]="'reporting.panel.criticalEvents' | translate"
+                [value]="'' + panel.control.criticalEvents"
+                [caption]="range()"
+              >
+                @if (canAudit()) {
+                  <a class="link no-print" data-testid="see-critical" routerLink="/bitacora" [queryParams]="auditQuery(panel)">{{
+                    'reporting.panel.seeCritical' | translate
+                  }}</a>
+                }
+              </bba-kpi-tile>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+}

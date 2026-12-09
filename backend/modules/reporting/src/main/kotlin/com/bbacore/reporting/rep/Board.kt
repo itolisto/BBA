@@ -23,113 +23,129 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 
-@Schema(description = "A year's card of the board: UC-FIN-004's figures from `from` to `to`")
+@Schema(
+    description = "A year's card of the board (\"Comparativo por ejercicio\"): UC-FIN-004's figures over the board's window of that year",
+)
 internal data class BoardYear(
     val year: Int,
-    val from: LocalDate,
-    @field:Schema(description = "December 31, or today for the current year") val to: LocalDate,
+    @field:Schema(description = "January 1, or the first day of the month chosen") val from: LocalDate,
+    @field:Schema(description = "The window's last day: a past year's whole, the current year's cut at today") val to: LocalDate,
     @field:Schema(description = "Cents, NET_SALES") val netSales: Long,
-    @field:Schema(description = "Cents, OTHER_INCOME") val otherIncome: Long,
-    @field:Schema(description = "Cents, RESULT_BEFORE_TAX") val result: Long,
-    val netMarginBp: Figure,
+    @field:Schema(description = "Cents, OPERATING_RESULT") val operatingResult: Long,
+    @field:Schema(description = "Operating result x 10 000 / net sales; `level` always null (BR-REP-007)") val operatingMarginBp: Figure,
 )
 
-@Schema(description = "UC-REP-003's results and liquidity at the board's date")
-internal data class BoardKpis(
-    val results: ResultsTile,
-    val liquidity: LiquidityTile,
+@Schema(
+    description =
+        "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto de ventas netas\", net sales against net sales, over the board's " +
+            "range: the year's budget for the whole year, the month's alone for a month chosen (V231 `board` L28904)",
 )
-
-@Schema(description = "UC-REP-005 (slice 18d, BR-REP-021): the tile \"Presupuesto de ventas netas\", net sales against net sales")
 internal data class BoardBudget(
     @field:Schema(description = "The version in force's number; null without an approved version (A3)") val versionNumber: Int?,
-    @field:Schema(description = "Cents, the year's budgeted net sales") val annual: Long?,
-    @field:Schema(description = "Cents, January to `asOf`'s month, that month whole") val toDate: Long?,
-    @field:Schema(description = "Cents, kpis.results.netSales: the year card's net sales") val actual: Long,
+    @field:Schema(description = "Cents, the year's budgeted net sales, or the month's alone with a month chosen") val annual: Long?,
+    @field:Schema(description = "Cents, January to the range's last month, that month whole; the month's alone with a month chosen")
+    val toDate: Long?,
+    @field:Schema(description = "Cents, results.netSales: the range's net sales") val actual: Long,
     @field:Schema(description = "Cents, actual - toDate") val variation: Long?,
     @field:Schema(description = "actual / annual in basis points, half away from zero; null when annual <= 0") val executionBp: Long?,
-    @field:Schema(description = "Cents, the original version's annual; null when it is the version in force") val original: Long?,
+    @field:Schema(description = "Cents, the original version's annual (the month's, with one chosen); null when it is the one in force")
+    val original: Long?,
 )
 
-@Schema(description = "UC-REP-005: the board view of a year")
+@Schema(description = "UC-REP-005: \"Junta directiva\" over a board's range (BR-REP-024)")
 internal data class BoardResponse(
     val year: Int,
-    @field:Schema(description = "The date of `kpis` and of the current year's card: December 31, or today") val asOf: LocalDate,
+    val month: Int?,
+    val from: LocalDate,
+    @field:Schema(description = "The range's end, cut at today") val to: LocalDate,
     @field:Schema(description = "True while BR-FIN-004 and BR-REP-006 are Draft") val preliminary: Boolean,
-    @field:Schema(description = "The opened years from 2026 to `year`, at most the last five, oldest first") val years: List<BoardYear>,
-    @field:Schema(description = "UC-REP-002's answer for kind=regions over the year's whole months")
-    val regions: ResultsByDimensionResponse,
-    val kpis: BoardKpis,
+    @field:Schema(description = "UC-FIN-004's sections over the range, with the three margins; the operating margin has no level")
+    val results: BoardResults,
     @field:Schema(description = "Slice 18d: null without budget.read (BR-REP-008)") val budget: BoardBudget?,
+    @field:Schema(description = "The table by business line (BR-REP-023)") val byLine: ByLineTable,
+    @field:Schema(description = "The opened years from 2026 to `year`, at most the last five, oldest first, each over the same window")
+    val years: List<BoardYear>,
+    @field:Schema(description = "UC-REP-002's answer for kind=regions over the range's whole months: net sales per region")
+    val regions: ResultsByDimensionResponse,
 )
 
 /**
- * UC-REP-005 (BR-REP-006, BR-REP-007, BR-REP-005): the year cards (a past year from the stored balances over January to December,
- * as UC-FIN-004; the current year to today, as UC-REP-003), UC-REP-002's regions over the year's whole months, and UC-REP-003's key
- * figures at the year's end or today. One snapshot.
+ * UC-REP-005 (BR-REP-005..007, BR-REP-024): the range's results and table by business line as UC-REP-008 reads them, the year
+ * cards (each opened year's window: a past year's whole, the current year's cut at today; the month chosen of each), UC-REP-002's
+ * regions over the range's whole months and, for `budget.read`, the budget against the net sales. One snapshot.
  */
 @Service
 internal class BoardService(
-    private val figures: KeyFigures,
-    private val data: FinData,
+    private val figures: BoardFigures,
+    private val matrix: BusinessLineMatrixService,
     private val regions: ResultsByDimensionService,
     private val budgets: BudgetReads,
+    private val data: FinData,
     private val jdbc: JdbcClient,
-    private val clock: Clock,
 ) {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun board(
-        year: Int,
+        range: BoardRange,
+        today: LocalDate,
         withBudget: Boolean,
     ): BoardResponse {
-        val today = BusinessDate.today(clock)
-        val current = year == today.year
-        val asOf = if (current) today else LocalDate.of(year, MONTHS, LAST_DAY)
-        val at = figures.at(asOf)
-        val kpis = figures.results(at)
+        val accounts = data.accountsByCode()
+        val around = figures.around(range, accounts)
+        val results = figures.results(around)
         val years =
-            openedYears(year).map { y ->
-                val (results, to) =
-                    if (y == today.year) {
-                        // The current year's card is kpis' cut when Y is the current year; never reached otherwise (Y <= today).
-                        kpis to today
-                    } else {
-                        figures.results(data.balances(y, 1, MONTHS), at.accounts, LocalDate.of(y, 1, 1)) to
-                            LocalDate.of(y, MONTHS, LAST_DAY)
-                    }
-                BoardYear(
-                    year = y,
-                    from = LocalDate.of(y, 1, 1),
-                    to = to,
-                    netSales = results.tile.netSales,
-                    otherIncome = results.otherIncome,
-                    result = results.tile.result,
-                    netMarginBp = results.tile.netMarginBp,
-                )
+            openedYears(range.year).map { y ->
+                if (y == range.year) {
+                    year(y, range, results)
+                } else {
+                    val window = BoardRange.of(y, range.month, today)
+                    year(y, window, figures.results(figures.around(window, accounts)))
+                }
             }
-        val lastMonth = if (current) YearMonth.from(today) else YearMonth.of(year, MONTHS)
+        val firstMonth = range.month ?: 1
+        val lastMonth = range.month ?: range.to.monthValue
         return BoardResponse(
-            year = year,
-            asOf = asOf,
+            year = range.year,
+            month = range.month,
+            from = range.from,
+            to = range.to,
             preliminary = DashboardService.PRELIMINARY,
+            results = results,
+            budget = if (withBudget) budget(range, results.netSales) else null,
+            byLine = matrix.byLine(range),
             years = years,
-            regions = regions.results(DimensionKind.REGIONS, YearMonth.of(year, 1), lastMonth),
-            kpis = BoardKpis(kpis.tile, figures.liquidity(at)),
-            budget = if (withBudget) budget(year, asOf.monthValue, kpis.tile.netSales) else null,
+            regions = regions.results(DimensionKind.REGIONS, YearMonth.of(range.year, firstMonth), YearMonth.of(range.year, lastMonth)),
         )
     }
 
-    /** BR-REP-021: Y's budgeted net sales against [actual], the year card's, to [month] whole; read in the board's snapshot. */
-    private fun budget(
+    private fun year(
         year: Int,
-        month: Int,
+        window: BoardRange,
+        results: BoardResults,
+    ) = BoardYear(
+        year = year,
+        from = window.from,
+        to = window.to,
+        netSales = results.netSales,
+        operatingResult = results.operatingResult,
+        operatingMarginBp = results.operatingMarginBp,
+    )
+
+    /**
+     * BR-REP-021: the budgeted net sales of the range's year against [actual], the range's net sales; read in the board's snapshot.
+     * For the whole year, `annual` is the year's and `toDate` runs January to the range's last month whole; with a month chosen both
+     * are that month's alone, so each side covers the same months (V231's card sums that month's rows, L28904; user, 2026-12-09).
+     */
+    private fun budget(
+        range: BoardRange,
         actual: Long,
     ): BoardBudget {
-        val versions = budgets.approved(year)
+        val versions = budgets.approved(range.year)
         val inForce = versions.inForce ?: return BoardBudget(null, null, null, actual, null, null, null)
         val lines = budgets.lines(inForce)
-        val annual = lines.netSales(1..MONTHS)
-        val toDate = lines.netSales(1..month)
+        val annualMonths = range.month?.let { it..it } ?: 1..MONTHS
+        val toDateMonths = range.month?.let { it..it } ?: 1..range.to.monthValue
+        val annual = lines.netSales(annualMonths)
+        val toDate = lines.netSales(toDateMonths)
         return BoardBudget(
             versionNumber = inForce.number,
             annual = annual,
@@ -137,7 +153,7 @@ internal class BoardService(
             actual = actual,
             variation = actual - toDate,
             executionBp = Threshold.basisPoints(actual, annual),
-            original = versions.original?.let { budgets.lines(it).netSales(1..MONTHS) },
+            original = versions.original?.let { budgets.lines(it).netSales(annualMonths) },
         )
     }
 
@@ -154,7 +170,6 @@ internal class BoardService(
 
     internal companion object {
         private const val MONTHS = 12
-        private const val LAST_DAY = 31
         private const val SHOWN_YEARS = 5
 
         /** `accounting_period`'s unique `(tenant_id, year, month)`: twelve rows a year. */
@@ -172,15 +187,15 @@ internal class BoardController(
 ) {
     @RequiresPermission(RepPermissions.REPORT_READ)
     @GetMapping("/api/v1/reports/board", produces = [MediaType.APPLICATION_JSON_VALUE])
-    @Operation(operationId = "getBoard", summary = "UC-REP-005: Board view of a year (\"Junta directiva\")")
-    @Parameter(
-        name = RepQuery.YEAR,
-        `in` = ParameterIn.QUERY,
-        description = "From 2026 to the current year; default the current year",
-        schema = Schema(type = "integer"),
-    )
+    @Operation(operationId = "getBoard", summary = "UC-REP-005: Board view (\"Junta directiva\")")
+    @Parameter(name = RepQuery.YEAR, `in` = ParameterIn.QUERY, description = BOARD_YEAR_DOC, schema = Schema(type = "integer"))
+    @Parameter(name = RepQuery.MONTH, `in` = ParameterIn.QUERY, description = BOARD_MONTH_DOC, schema = Schema(type = "integer"))
     fun board(
         request: HttpServletRequest,
         @Parameter(hidden = true) session: CurrentSession,
-    ): BoardResponse = board.board(RepQuery(request, RepQuery.YEAR).boardYear(clock), session.may(Part.BUDGET_FIGURES))
+    ): BoardResponse {
+        val today = BusinessDate.today(clock)
+        val range = RepQuery(request, RepQuery.YEAR, RepQuery.MONTH).boardRange(today)
+        return board.board(range, today, session.may(Part.BUDGET_FIGURES))
+    }
 }

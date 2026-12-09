@@ -166,9 +166,6 @@ interface SoonEntry {
  * from whoever may open nothing in it. "Modificar precios" (`price-batch`) is built since T-PRICE stage 2.
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
-  'control-panel': { label: 'web.menu.soon.controlPanel', icon: 'monitor_heart' },
-  management: { label: 'web.menu.soon.management', icon: 'bar_chart' },
-  'business-line-profitability': { label: 'web.menu.soon.businessLineProfitability', icon: 'trending_up' },
   'fx-rates': { label: 'web.menu.soon.fxRates', icon: 'payments' },
   'isr-withholdings': { label: 'web.menu.soon.isrWithholdings', icon: 'receipt' },
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },

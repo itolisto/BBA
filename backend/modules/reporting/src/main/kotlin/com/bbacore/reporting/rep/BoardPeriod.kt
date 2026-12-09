@@ -109,7 +109,11 @@ internal class BoardFigures(
         val accounts: Map<String, AccountInfo>,
     )
 
-    fun around(range: BoardRange): Around = Around(range, data.balancesBetween(range.from, range.to), data.accountsByCode())
+    /** [accounts] is the chart by code; a board that reads several ranges (the year cards) reads it once and passes it. */
+    fun around(
+        range: BoardRange,
+        accounts: Map<String, AccountInfo> = data.accountsByCode(),
+    ): Around = Around(range, data.balancesBetween(range.from, range.to), accounts)
 
     fun results(around: Around): BoardResults {
         val income = statements.income(around.balances, around.accounts, around.range.from.toString(), around.range.to.toString())
