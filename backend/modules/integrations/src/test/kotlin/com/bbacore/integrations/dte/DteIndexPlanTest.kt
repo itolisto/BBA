@@ -136,10 +136,10 @@ class DteIndexPlanTest : DteTestBase() {
                 s.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
-                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose)
+                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose, document_date)
                     SELECT md5('je' || n)::uuid, '$t', 'CO-2026-' || lpad(n::text, 6, '0'), 'CO', 'PURCHASING', make_date(2026, 1, 1) + (n % 300),
                            p.id, 'Compra', 'POSTED', 'GTQ', 112000, 3, now(), '$user', now(), '$user', nextval('journal_entry_posting_seq'),
-                           'SUPPLIER_INVOICE', md5('si' || n)::uuid, 'MAIN'
+                           'SUPPLIER_INVOICE', md5('si' || n)::uuid, 'MAIN', make_date(2026, 1, 1) + (n % 300)
                     FROM generate_series(1, $INVOICES) AS n
                     JOIN accounting_period p ON p.tenant_id = '$t' AND p.year = 2026
                      AND p.month = extract(month FROM make_date(2026, 1, 1) + (n % 300))::int
@@ -293,7 +293,7 @@ class DteIndexPlanTest : DteTestBase() {
                 t,
                 "ReceivedDteChecks 2, the live invoices of 1 000 authorisations",
                 "SELECT id, number, dte_authorization FROM supplier_invoice WHERE tenant_id = :tenant AND dte_authorization = " +
-                    "ANY(:authorizations) AND status <> 'ANULADA' ORDER BY dte_authorization, id",
+                    "ANY(:authorizations) AND status NOT IN ('ANULADA', 'DESCARTADA') ORDER BY dte_authorization, id",
                 report,
                 "authorizations" to SqlArrayValue("uuid", *keys.map { md5(t, "au$it") }.toTypedArray()),
             )
@@ -302,7 +302,7 @@ class DteIndexPlanTest : DteTestBase() {
                 t,
                 "UC-PAY-003 step 8 (E17), the live invoice of one authorisation (SupplierInvoiceService.liveWithAuthorization)",
                 "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND dte_authorization = :authorization " +
-                    "AND status <> 'ANULADA'",
+                    "AND status NOT IN ('ANULADA', 'DESCARTADA')",
                 report,
                 "authorization" to md5(t, "au${keys[1]}"),
             )
@@ -312,7 +312,7 @@ class DteIndexPlanTest : DteTestBase() {
                 "UC-PAY-003 step 8 (E17), generic plan",
                 "SELECT number FROM supplier_invoice WHERE tenant_id = CAST(${'$'}1 AS uuid) " +
                     "AND dte_authorization = CAST(${'$'}2 AS uuid) " +
-                    "AND status <> 'ANULADA'",
+                    "AND status NOT IN ('ANULADA', 'DESCARTADA')",
                 "uuid, uuid",
                 "'$t'::uuid, '${md5(t, "au${keys[1]}")}'::uuid",
                 report,
@@ -324,7 +324,7 @@ class DteIndexPlanTest : DteTestBase() {
                 "SELECT i.id, i.number FROM supplier_invoice i JOIN unnest(CAST(:suppliers AS uuid[]), CAST(:series AS text[]), " +
                     "CAST(:numbers AS text[])) AS c (supplier_id, series_key, number_key) ON i.supplier_id = c.supplier_id " +
                     "AND i.dte_series_key = c.series_key AND i.dte_number_key = c.number_key WHERE i.tenant_id = :tenant " +
-                    "AND i.status <> 'ANULADA' ORDER BY i.id",
+                    "AND i.status NOT IN ('ANULADA', 'DESCARTADA') ORDER BY i.id",
                 report,
                 "suppliers" to SqlArrayValue("uuid", *keys.map { suppliers[it % SUPPLIERS] }.toTypedArray()),
                 "series" to SqlArrayValue("text", *keys.map { "A${it % 7}" }.toTypedArray()),
@@ -381,7 +381,7 @@ class DteIndexPlanTest : DteTestBase() {
                 "SELECT i.id, i.number FROM supplier_invoice i JOIN unnest(CAST(${'$'}2 AS uuid[]), CAST(${'$'}3 AS text[]), " +
                     "CAST(${'$'}4 AS text[])) AS c (supplier_id, series_key, number_key) ON i.supplier_id = c.supplier_id " +
                     "AND i.dte_series_key = c.series_key AND i.dte_number_key = c.number_key WHERE i.tenant_id = CAST(${'$'}1 AS uuid) " +
-                    "AND i.status <> 'ANULADA' ORDER BY i.id",
+                    "AND i.status NOT IN ('ANULADA', 'DESCARTADA') ORDER BY i.id",
                 "uuid, uuid[], text[], text[]",
                 "'$t'::uuid, ${literal(
                     keys.map { suppliers[it % SUPPLIERS].toString() },

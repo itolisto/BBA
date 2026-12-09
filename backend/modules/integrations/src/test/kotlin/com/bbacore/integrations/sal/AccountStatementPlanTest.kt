@@ -71,10 +71,11 @@ class AccountStatementPlanTest : SaleTestBase() {
                     s.execute(
                         """
                         INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
-                          line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose)
+                          line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose, document_date)
                         SELECT md5('$prefix' || n)::uuid, '$t', '$type-2026-' || lpad(n::text, 6, '0'), '$type', 'SALES',
                                make_date(2026, 1, 1) + (n % 320), p.id, 'Carga', 'POSTED', 'GTQ', 100000, 2, now(), '$user', now(), '$user',
-                               nextval('journal_entry_posting_seq'), '$document', md5('${prefix.first()}d' || n)::uuid, 'MAIN'
+                               nextval('journal_entry_posting_seq'), '$document', md5('${prefix.first()}d' || n)::uuid, 'MAIN',
+                               make_date(2026, 1, 1) + (n % 320)
                         FROM generate_series($from, $SALES, $step) AS n
                         JOIN accounting_period p ON p.tenant_id = '$t' AND p.year = 2026
                          AND p.month = extract(month FROM make_date(2026, 1, 1) + (n % 320))::int

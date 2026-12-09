@@ -73,10 +73,10 @@ class CorrectionIndexPlanTest : SaleTestBase() {
                 s.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
-                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose)
+                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose, document_date)
                     SELECT md5('de' || n)::uuid, '$t', 'IN-2026-' || lpad(n::text, 6, '0'), 'IN', 'SALES', make_date(2026, 1, 1) + (n % 330),
                            p.id, 'Depósito', 'POSTED', 'GTQ', 100000, 2, now(), '$cashier', now(), '$cashier', nextval('journal_entry_posting_seq'),
-                           'CASH_DEPOSIT', md5('d' || n)::uuid, 'MAIN'
+                           'CASH_DEPOSIT', md5('d' || n)::uuid, 'MAIN', make_date(2026, 1, 1) + (n % 330)
                     FROM generate_series(1, $DEPOSITS) AS n
                     JOIN accounting_period p ON p.tenant_id = '$t' AND p.year = 2026
                      AND p.month = extract(month FROM make_date(2026, 1, 1) + (n % 330))::int
@@ -94,10 +94,10 @@ class CorrectionIndexPlanTest : SaleTestBase() {
                 s.execute(
                     """
                     INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
-                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose)
+                      line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose, document_date)
                     SELECT md5('ce' || n)::uuid, '$t', 'EG-2026-' || lpad(n::text, 6, '0'), 'EG', 'SALES', make_date(2026, 1, 1) + (n % 330),
                            p.id, 'Corrección', 'POSTED', 'GTQ', 1000, 2, now(), '$cashier', now(), '$cashier', nextval('journal_entry_posting_seq'),
-                           'CASH_DEPOSIT_CORRECTION', md5('c' || n)::uuid, 'MAIN'
+                           'CASH_DEPOSIT_CORRECTION', md5('c' || n)::uuid, 'MAIN', make_date(2026, 1, 1) + (n % 330)
                     FROM generate_series(2, $DEPOSITS, 2) AS n
                     JOIN accounting_period p ON p.tenant_id = '$t' AND p.year = 2026
                      AND p.month = extract(month FROM make_date(2026, 1, 1) + (n % 330))::int

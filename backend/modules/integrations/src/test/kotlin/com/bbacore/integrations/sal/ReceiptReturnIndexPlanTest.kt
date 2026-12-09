@@ -72,10 +72,11 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                     s.execute(
                         """
                         INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, concept, status, currency, total,
-                          line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose)
-                        SELECT md5('$prefix' || n)::uuid, '$t', '$type-2026-' || lpad(n::text, 6, '0'), '$type', 'SALES',
+                          line_count, created_at, created_by, updated_at, updated_by, posting_seq, document_type, document_id, document_purpose, document_date)
+                        SELECT md5('rr$prefix' || n)::uuid, '$t', '$type-2026-' || lpad(n::text, 6, '0'), '$type', 'SALES',
                                make_date(2026, 1, 1) + (n % 320), p.id, 'Carga', 'POSTED', 'GTQ', 100000, 2, now(), '$user', now(), '$user',
-                               nextval('journal_entry_posting_seq'), '$document', md5('${prefix.first()}d' || n)::uuid, 'MAIN'
+                               nextval('journal_entry_posting_seq'), '$document', md5('rr${prefix.first()}d' || n)::uuid, 'MAIN',
+                               make_date(2026, 1, 1) + (n % 320)
                         FROM generate_series($from, $SALES, $step) AS n
                         JOIN accounting_period p ON p.tenant_id = '$t' AND p.year = 2026
                          AND p.month = extract(month FROM make_date(2026, 1, 1) + (n % 320))::int
@@ -88,10 +89,10 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                       condition, debit_account_id, vat_exempt, vat_rate_bp, subtotal, discount, total, base_total, vat_total, goods_base,
                       services_base, line_count, status, fel_status, fel_uuid, fel_series, fel_number, fel_certified_at, book_date, entry_id, created_by,
                       updated_by)
-                    SELECT md5('vd' || n)::uuid, '$t', 'VTA-2026-' || lpad(n::text, 6, '0'), ($customerArray)[1 + n % $CUSTOMERS], '1234567', 'NIT',
+                    SELECT md5('rrvd' || n)::uuid, '$t', 'VTA-2026-' || lpad(n::text, 6, '0'), ($customerArray)[1 + n % $CUSTOMERS], '1234567', 'NIT',
                            'Cliente', make_date(2026, 1, 1) + (n % 320), make_date(2026, 1, 1) + (n % 320) + 30,
                            make_date(2026, 1, 1) + (n % 320), '${c.b1}', 'CREDITO', '$receivables', false, 1200, 100000, 0, 100000, 89286,
-                           10714, 0, 89286, 1, 'EMITIDA', 'CERTIFICADO', md5('fel' || n)::uuid, 'SIM', 'N' || n, now(), make_date(2026, 1, 1) + (n % 320), md5('ve' || n)::uuid,
+                           10714, 0, 89286, 1, 'EMITIDA', 'CERTIFICADO', md5('rrfel' || n)::uuid, 'SIM', 'N' || n, now(), make_date(2026, 1, 1) + (n % 320), md5('rrve' || n)::uuid,
                            '$user', '$user'
                     FROM generate_series(1, $SALES) AS n
                     """.trimIndent(),
@@ -100,8 +101,8 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                     """
                     INSERT INTO receipt (id, tenant_id, number, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference,
                       amount, application_count, entry_id, status, created_by, updated_by)
-                    SELECT md5('id' || n)::uuid, '$t', 'REC-2026-' || lpad(n::text, 6, '0'), ($customerArray)[1 + n % $CUSTOMERS],
-                           make_date(2026, 1, 1) + (n % 320), 'CHEQUE', '${c.bank}', '$bankLedger', 'CHQ-' || n, 100000, 1, md5('in' || n)::uuid,
+                    SELECT md5('rrid' || n)::uuid, '$t', 'REC-2026-' || lpad(n::text, 6, '0'), ($customerArray)[1 + n % $CUSTOMERS],
+                           make_date(2026, 1, 1) + (n % 320), 'CHEQUE', '${c.bank}', '$bankLedger', 'CHQ-' || n, 100000, 1, md5('rrin' || n)::uuid,
                            CASE WHEN n % 10 = 0 AND n % 30 <> 0 THEN 'DEVUELTO' ELSE 'CONTABILIZADO' END, '$user', '$user'
                     FROM generate_series(1, $SALES) AS n
                     """.trimIndent(),
@@ -109,15 +110,15 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
                 s.execute(
                     """
                     INSERT INTO receipt_application (tenant_id, receipt_id, line_no, sale_id, amount)
-                    SELECT '$t', md5('id' || n)::uuid, 1, md5('vd' || n)::uuid, 100000 FROM generate_series(1, $SALES) AS n
+                    SELECT '$t', md5('rrid' || n)::uuid, 1, md5('rrvd' || n)::uuid, 100000 FROM generate_series(1, $SALES) AS n
                     """.trimIndent(),
                 )
                 s.execute(
                     """
                     INSERT INTO receipt_return (id, tenant_id, receipt_id, return_date, amount, credit_account_id, reason, entry_id, status,
                       void_reason, voided_at, voided_by, created_by, updated_by)
-                    SELECT md5('ed' || n)::uuid, '$t', md5('id' || n)::uuid, make_date(2026, 1, 1) + (n % 320) + 3, 100000, '$bankLedger',
-                           'Devuelto', md5('eg' || n)::uuid, CASE WHEN n % 30 = 0 THEN 'ANULADA' ELSE 'REGISTRADA' END,
+                    SELECT md5('rred' || n)::uuid, '$t', md5('rrid' || n)::uuid, make_date(2026, 1, 1) + (n % 320) + 3, 100000, '$bankLedger',
+                           'Devuelto', md5('rreg' || n)::uuid, CASE WHEN n % 30 = 0 THEN 'ANULADA' ELSE 'REGISTRADA' END,
                            CASE WHEN n % 30 = 0 THEN 'Error' END, CASE WHEN n % 30 = 0 THEN now() END,
                            CASE WHEN n % 30 = 0 THEN gen_random_uuid() END, '$user', '$user'
                     FROM generate_series(10, $SALES, 10) AS n
@@ -255,7 +256,7 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
         val step: Int,
     )
 
-    /** The id the bulk load gave `md5(seed)`. */
+    /** The id the bulk load gave `md5("rr" || seed)`. */
     private fun md5(
         tenant: UUID,
         seed: String,
@@ -263,7 +264,8 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
         tenantTransaction.execute(tenant) {
             jdbc
                 .sql("SELECT md5(:seed)::uuid")
-                .param("seed", seed)
+                // The bulk load salts every id with "rr", so no id equals one of AccountStatementPlanTest's.
+                .param("seed", "rr$seed")
                 .query(UUID::class.java)
                 .single()
         }
