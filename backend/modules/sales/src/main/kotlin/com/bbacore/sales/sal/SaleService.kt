@@ -898,10 +898,12 @@ internal class SaleService(
         if (collected > 0) {
             throw ApiException(SalErrorCode.SAL_HAS_COLLECTIONS, mapOf("balance" to row.balance(collected), "total" to row.total))
         }
+        // Slice 19c: an asset sale's disposal entries, their assets locked first (BR-AST-017), and E17 (BR-AST-019); nothing for
+        // another sale. Before the sale's own entries, so the depreciation's advisory lock comes before the period's row, the order of
+        // the issue, of the certifier's rejection and of a run's generation.
+        if (row.assetSale) fixedAssets().checkVoid(id, keepDate = true)
         // E7, the period held shared to the end of this transaction: the entries' own month, a closed one refusing (BR-JRN-019, a-12).
         postings.checkVoid(DocumentRef(DocumentType.SALE, id), keepDate = true)
-        // Slice 19c: an asset sale's disposal entries too, their assets locked first (BR-AST-017); nothing for another sale.
-        if (row.assetSale) fixedAssets().checkVoid(id, keepDate = true)
         val updated =
             jdbc
                 .sql(

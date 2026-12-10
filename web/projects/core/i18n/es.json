@@ -10,6 +10,7 @@
       "AST_DEPRECIATION_INCOMPLETE": "El activo aún no tiene la depreciación de {{month}}/{{year}}: genere primero ese mes.",
       "AST_DIMENSION_REQUIRED": "La cuenta de depreciación de la clase exige una dimensión que el activo no tiene.",
       "AST_EARLIER_MONTH_WAITING": "Un mes anterior aún tiene activos sin depreciar: genere primero ese mes.",
+      "AST_LATER_RUN_SKIPPED": "La depreciación de {{month}}/{{year}} se generó sin este activo: anule primero esa depreciación (la más reciente primero).",
       "AST_MOVEMENT_PENDING": "El activo tiene un movimiento ({{code}}) por autorizar: apruébelo o rechácelo primero.",
       "AST_MOVEMENT_STATUS_INVALID": "El estado del movimiento no permite esta acción: ya fue resuelto, o no es una baja aprobada.",
       "AST_NOTHING_TO_DEPRECIATE": "Ningún activo espera la depreciación de ese mes.",

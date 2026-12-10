@@ -36,6 +36,13 @@ internal enum class AstErrorCode(
     /** BR-AST-011: an asset of the run has a live depreciation of a later month (UC-AST-009); `params.year`, `params.month`. */
     AST_RUN_NOT_LATEST(409),
 
+    /**
+     * BR-AST-019: the void of a write-off or of an asset sale is refused while a later month's depreciation run skipped the asset
+     * (it was out of the register then); that month's run is voided first, latest month first (UC-AST-015 E8, UC-SAL-004 E17);
+     * `params.year`, `params.month` (the latest such month), and `params.code` (the asset) on a write-off's void or `params.movement` (its disposal movement) on a sale's.
+     */
+    AST_LATER_RUN_SKIPPED(409),
+
     /** BR-AST-011: only a `CONTABILIZADA` run is voided (UC-AST-009); `params.status`. */
     AST_RUN_STATUS_INVALID(409),
 

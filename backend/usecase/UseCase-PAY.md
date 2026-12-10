@@ -960,7 +960,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | One of the invoice's live assets has a `PENDIENTE` movement (UC-AST-011): `409` with `params.movementId` and `params.code` (the first by code); nothing changes. The movement is approved or rejected first. The database refuses the assets' void too (`fixed_asset_guard`) |
+| 1 | System | One of the invoice's live assets has a `PENDIENTE` movement (UC-AST-011), or (slice 19c) an approved authorisation of its sale in force today: `409` with `params.movementId` and `params.code` (the first by code); nothing changes. The movement is approved or rejected first (an authorisation is cancelled, UC-AST-016, or lapses). The database refuses the assets' void too (`fixed_asset_guard`; one in force on the void's date since `V20261210100000`) |
 
 **E17: One of the invoice's assets is written off** (at Step 4, under the assets' locks, after E16) `AST_ASSET_DISPOSED` (BR-AST-013; slice 19b stage 2)
 

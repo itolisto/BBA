@@ -173,7 +173,17 @@ internal class AssetSales(
         saleId: UUID,
         keepDate: Boolean,
     ) {
-        lockApplied(saleId).forEach { postings.checkVoid(DocumentRef(DocumentType.FIXED_ASSET_MOVEMENT, it.movementId), keepDate) }
+        lockDepreciation(jdbc) // BR-AST-019: before any asset, the order of `prepare`
+        val applied = lockApplied(saleId)
+        // The person's void request, UC-SAL-004 E17 (BR-AST-019): not while a later month's run skipped an asset it sold. The
+        // certifier's rejection and a certified sale's cancellation reach `voided` without this check and pass: the asset returns
+        // `ACTIVO` and the close's check AST_DEPRECIATION_MISSING flags the months it missed (user, 2026-12-10).
+        applied.forEach { row ->
+            queue.skippedRun(row.assetId)?.let { (year, month) ->
+                throw ApiException(AstErrorCode.AST_LATER_RUN_SKIPPED, mapOf("year" to year, "month" to month, "movement" to row.code))
+            }
+        }
+        applied.forEach { postings.checkVoid(DocumentRef(DocumentType.FIXED_ASSET_MOVEMENT, it.movementId), keepDate) }
     }
 
     override fun voided(
@@ -183,6 +193,7 @@ internal class AssetSales(
     ) {
         val tenant = TenantContext.require()
         val now = clock.instant().toSqlTimestamp()
+        lockDepreciation(jdbc) // the order of `prepare`, before any asset (the cancellation runs in a transaction of its own)
         lockApplied(saleId).forEach { applied ->
             val reversal =
                 postings.voidFor(DocumentRef(DocumentType.FIXED_ASSET_MOVEMENT, applied.movementId), reason, actor).firstOrNull()

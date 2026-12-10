@@ -418,6 +418,62 @@ class AssetSaleInvoiceApiTest : AbstractApiTest() {
         assertEquals("EMITIDA", s.saleRow(sale, "status")["status"])
     }
 
+    @Test
+    fun `TC-SAL-004-16 a sale is not voided while a later month's run skipped its asset`() {
+        val s = Setup()
+        val id = s.asset()
+        s.generate()
+        s.authorized(id)
+        val sale = s.desk.sell(id to 800_000)
+        // July: another asset (first month July) is depreciated while the sold one is out, so the July run skipped it.
+        s.c.asset(cost = 1_200_000, accumulated = 500_000, through = "2026-06")
+        clock.setTo(Instant.parse("2026-07-15T18:00:00Z"))
+        s.desk.signInAgain() // the earlier sessions ended past their limits
+        s.generate(month = 7)
+        // E17 (BR-AST-019): the person's void is refused, naming the month and the disposal's movement; nothing changes.
+        s.desk
+            .voidSale(sale)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_LATER_RUN_SKIPPED"))
+            .andExpect(jsonPath("$.params.year").value(2026))
+            .andExpect(jsonPath("$.params.month").value(7))
+        assertEquals("VENDIDO", s.c.row(id, "status")["status"])
+        assertEquals("EMITIDA", s.saleRow(sale, "status")["status"])
+        // The July run is voided first (by another person than its generator); then the sale's void goes through.
+        val july = s.query("SELECT id FROM depreciation_run WHERE month = 7").single()["id"]
+        signedIn(s.tenant, ASSET_READ, DEP_VOID)
+            .post("/api/v1/depreciation-runs/$july/void", """{"reason":"Se corrige"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        s.desk.voidSale(sale).andExpect(status().isOk)
+        assertEquals("ACTIVO", s.c.row(id, "status")["status"])
+    }
+
+    @Test
+    fun `TC-AST-005-18 an opening asset is not voided while an authorisation of its sale is in force, whoever writes`() {
+        val s = Setup()
+        val id = s.asset()
+        val movement = s.authorized(id) // approved on 15/06/2026, in force through 31/07/2026
+        s.c.admin
+            .patch("/api/v1/fixed-assets/$id", """{"status":"ANULADO","reason":"Cargado por error"}""", "\"1\"")
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_MOVEMENT_PENDING"))
+            .andExpect(jsonPath("$.params.movementId").value(movement))
+
+        // The database refuses it too, by the void's own date in Guatemala: 31/07/2026 at 23:30 there is still in force.
+        fun direct(at: String) =
+            TestTenants.ownerAttempt(
+                s.tenant,
+                "UPDATE fixed_asset SET status = 'ANULADO', void_reason = 'x', voided_at = '$at', voided_by = '${UUID.randomUUID()}', " +
+                    "version = version + 1 WHERE id = '$id'",
+            )
+        val inForce = direct("2026-08-01T05:30:00Z")
+        assertTrue(inForce != null && inForce.contains("authorisation of its sale is in force"), inForce)
+        // Lapsed on the void's date (01/08/2026 in Guatemala), the authorisation no longer holds it: every guard passes (the attempt is
+        // rolled back, so the asset itself stays ACTIVO).
+        assertEquals(null, direct("2026-08-01T06:30:00Z"))
+        assertEquals("ACTIVO", s.c.row(id, "status")["status"])
+    }
+
     // ---- UC-AST-016 --------------------------------------------------------------------------------------------------------------
 
     private fun Setup.cancel(

@@ -596,11 +596,17 @@ internal class AssetMovementService(
         reason: String,
         session: CurrentSession,
     ): FixedAssetMovementResponse {
+        lockDepreciation(jdbc) // BR-AST-019: the company's depreciation first, before any asset, as a run's generation takes it
         val (movement, asset) = lockBoth(id, expectedVersion, APROBADO)
         if (movement.kind != BAJA) {
             throw ApiException(AstErrorCode.AST_MOVEMENT_STATUS_INVALID, mapOf("status" to movement.status, "kind" to movement.kind))
         }
         refuseVoidByAuthor(DocumentType.FIXED_ASSET_MOVEMENT, movement.requestedBy, session.userId) // E4
+        // E8 (BR-AST-019): not while a later month's run skipped the asset; that run is voided first, latest month first. No database
+        // guard: it would also refuse the certifier's rejection of an asset sale, which cannot refuse (user, 2026-12-10).
+        queue.skippedRun(asset.id)?.let { (year, month) ->
+            throw ApiException(AstErrorCode.AST_LATER_RUN_SKIPPED, mapOf("year" to year, "month" to month, "code" to asset.code))
+        }
         val voided = postings.voidFor(DocumentRef(DocumentType.FIXED_ASSET_MOVEMENT, id), reason, session.userId) // E5
         val now = clock.instant().toSqlTimestamp()
         val tenant = TenantContext.require()
