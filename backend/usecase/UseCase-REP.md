@@ -109,7 +109,7 @@ Still no table of this module. The weekly check's runs are the ledger's (`balanc
 
 **Volume plan, measured at build** (as slice 11a-1's, `ReportPlanTest` under `scripts/verify.sh --full`, `EXPLAIN (ANALYZE, BUFFERS)`, warm, as the application role, parallel workers off). The budget is the list budget of 60 ms for each request as a whole.
 
-1. UC-REP-003 at a mid-month `asOf` and at a month's end, on the volume of 11a-1 (720 000 lines), with 3 000 product and branch pairs and 500 000 stock movements (the stock at an earlier date), and the two agings at an earlier date as UC-SAL-006 and UC-PAY-005 measured them.
+1. UC-REP-003 at a mid-month `asOf` and at a month's end, on the volume of 11a-1 (720 000 lines), with 3 000 product and branch pairs and 500 000 stock movements (the stock at an earlier date), and the two agings at an earlier date as UC-SAL-006 and UC-PAY-005 measured them. Since slice 18b stage 3 (2026-12-09) the page reads a year and an optional month: the last month stays held to the 60 ms budget, and the year to today (about 76 ms on the busy tenant) is recorded in `ReportPlanTest`, not asserted (user, 2026-12-09).
 2. UC-REP-004 for a person who holds every code: 200 open rounds, 50 000 sales a month with 20 rejected in the last 30 days (then the fallback index if it fails), 5 000 DTE candidates over 20 batches (then `dte_import_row_open_idx` if it fails), 3 000 stock pairs.
 3. UC-REP-005 for a year (UC-REP-002's year read, measured at 55 to 71 ms and accepted by the user on 2026-11-30 for a report read now and then). The board adds four statements of stored balances to it, so the board may pass the 60 ms budget by as much as the year read does. That is recorded, not asserted.
 4. UC-REP-006 with the same volume as 2.
