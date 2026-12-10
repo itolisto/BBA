@@ -382,6 +382,78 @@ class AssetWriteOffApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-AST-015-05 a write-off is not voided while a later month's run skipped the asset`() {
+        val w = WriteOffs()
+        val id = w.asset()
+        w.generateJune()
+        val movement = w.approved(id)
+        // July: another asset (first month July) is depreciated while this one is BAJA, so the July run skipped it.
+        val other = w.asset(accumulated = 500_000, through = "2026-06")
+        clock.setTo(Instant.parse("2026-07-15T18:00:00Z"))
+        // New sessions: the earlier ones ended past their limits.
+        val runner = signedIn(w.tenant, ASSET_READ, DEP_POST)
+        val voider = signedIn(w.tenant, ASSET_READ, ASSET_MOVE)
+        val july =
+            UUID.fromString(
+                runner
+                    .post(runs, """{"year":2026,"month":7}""", key())
+                    .andExpect(status().isCreated)
+                    .read("$.id"),
+            )
+        assertEquals(listOf(other), w.query("SELECT asset_id FROM depreciation_line WHERE run_id = ?", july).map { it["asset_id"] })
+        // E8 (BR-AST-019): refused, naming the latest such month and the asset; nothing changes.
+        w
+            .void(movement, by = voider)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_LATER_RUN_SKIPPED"))
+            .andExpect(jsonPath("$.params.year").value(2026))
+            .andExpect(jsonPath("$.params.month").value(7))
+            .andExpect(jsonPath("$.params.code").value("AF-2026-000001"))
+        assertEquals("BAJA", w.c.row(id, "status")["status"])
+        assertEquals(
+            "APROBADO",
+            w.query("SELECT status FROM fixed_asset_movement WHERE id = ?", UUID.fromString(movement)).single()["status"],
+        )
+        // The July run is voided first (by another person than its generator); then the write-off's void goes through.
+        signedIn(w.tenant, ASSET_READ, DEP_VOID)
+            .post("$runs/$july/void", """{"reason":"Se corrige"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        w.void(movement, by = voider).andExpect(status().isOk)
+        assertEquals("ACTIVO", w.c.row(id, "status")["status"])
+        // The asset waits again for July, so its run can be generated.
+        runner.post(runs, """{"year":2026,"month":7}""", key()).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `TC-AST-015-06 an asset with nothing left to depreciate does not hold its write-off's void`() {
+        val w = WriteOffs()
+        // June's quota (33 330) is all that remains: 1 200 000 - 1 166 670. After June the asset is fully depreciated.
+        val id = w.asset(accumulated = 1_166_670)
+        w.generateJune()
+        val movement = w.approved(id)
+        w.asset(accumulated = 500_000, through = "2026-06")
+        clock.setTo(Instant.parse("2026-07-15T18:00:00Z"))
+        signedIn(w.tenant, ASSET_READ, DEP_POST).post(runs, """{"year":2026,"month":7}""", key()).andExpect(status().isCreated)
+        w.void(movement, by = signedIn(w.tenant, ASSET_READ, ASSET_MOVE)).andExpect(status().isOk)
+        assertEquals("ACTIVO", w.c.row(id, "status")["status"])
+    }
+
+    @Test
+    fun `TC-AST-015-07 a later run of a month closed since does not hold the write-off's void`() {
+        val w = WriteOffs()
+        val id = w.asset()
+        w.generateJune()
+        val movement = w.approved(id)
+        w.asset(accumulated = 500_000, through = "2026-06")
+        clock.setTo(Instant.parse("2026-07-15T18:00:00Z"))
+        signedIn(w.tenant, ASSET_READ, DEP_POST).post(runs, """{"year":2026,"month":7}""", key()).andExpect(status().isCreated)
+        // July closed without the asset: its quota for July is lost (BR-AST-018), so the run cannot hold the void (BR-AST-019).
+        w.c.closeMonth(2026, 7)
+        w.void(movement, by = signedIn(w.tenant, ASSET_READ, ASSET_MOVE)).andExpect(status().isOk)
+        assertEquals("ACTIVO", w.c.row(id, "status")["status"])
+    }
+
+    @Test
     fun `TC-AST-015-04 a write-off's void after its month is closed is reversed today`() {
         val w = WriteOffs()
         val id = w.asset()

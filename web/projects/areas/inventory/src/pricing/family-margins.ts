@@ -92,6 +92,7 @@ export function monthToDate(now = new Date()): { from: string; to: string } {
       />
     </bba-filters-bar>
     <p class="print-only cut">{{ 'inventory.pricing.tabs.families' | translate }} · {{ from.value }} – {{ to.value }}</p>
+    <p class="date-note" data-testid="date-note">{{ 'inventory.pricing.report.dateNote' | translate }}</p>
     @if (rangeError(); as failed) {
       <div class="form-error" role="alert">{{ failed | translate }}</div>
     }
@@ -199,6 +200,11 @@ export function monthToDate(now = new Date()): { from: string; to: string } {
     }
     .cut {
       margin: 0;
+    }
+    .date-note {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: var(--font-size-caption);
     }
   `
 })

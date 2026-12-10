@@ -674,7 +674,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `status` `ANULADO` while a movement of the asset is `PENDIENTE`: `409` with `params.movementId` and `params.code`; nothing changes; the movement is decided first. The database refuses it too (`fixed_asset_guard`, `V20261209002000`) |
+| 1 | System | `status` `ANULADO` while a movement of the asset is `PENDIENTE`, or (slice 19c) an approved authorisation of its sale is in force today: `409` with `params.movementId` and `params.code`; nothing changes; the movement is decided first (an authorisation is cancelled, UC-AST-016, or lapses). The database refuses both too (`fixed_asset_guard`: a waiting one since `V20261209002000`; one in force on the void's date, `voided_at` in Guatemala, since `V20261210100000`). Tested by TC-AST-005-17, TC-AST-005-18 |
 
 #### Alternative Flows
 
@@ -733,6 +733,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | TC-AST-005-15 | The loader does not void it (E13, BR-APR-007) | An opening asset loaded by the administrator, who holds every asset permission | Its void by the administrator; a change of its custodian by the administrator; as the owner role, its void naming the loader as voider and, rolled back, another voider; its void by another holder of `fixed_asset.update` | `422 JRN_VOID_BY_AUTHOR` with `document` `FIXED_ASSET`, the asset `ACTIVO` and no `audit_event`; `200`; the guard refuses the first ("does not void it") and passes the second; `200` `ANULADO` | | api |
 | TC-AST-005-16 | The loader's "Anular" on screen (E13) | Two assets the second company's administrator loads (TC-AST-006-01) | The administrator opens one | "Anular" disabled, with "Usted lo cargó: debe anularlo otra persona." | The external accountant voids both in `finally` | e2e |
 | TC-AST-005-17 | Not voided while a movement waits (E14, slice 19b) | An opening asset with a waiting transfer | Its void by the accountant; its custodian changed; as the owner role, its void | `409 AST_MOVEMENT_PENDING` with the movement; `200`; refused by `fixed_asset_guard` | | api |
+| TC-AST-005-18 | Not voided while an authorisation of its sale is in force (E14, slice 19c) | An opening asset with an approved `VENTA` in force through 31/07/2026 | Its void by the administrator; as the owner role, its void dated 31/07/2026 23:30 in Guatemala, then 01/08/2026 00:30 | `409 AST_MOVEMENT_PENDING` with the authorisation; refused by `fixed_asset_guard`; then passes every guard (the attempt rolled back) | Refused only while in force | api |
 | TC-AST-005-12 | The asset guard (BR-AST-002, BR-AST-006, BR-AST-008) | An opening asset of COMP; OTR made inactive (owner role) | As the owner role: its asset account to MOB's; its rate to 4000; its code; its origin; a version step of 2 and of 0; an opening amount above the cost; an insert into OTR; an insert `ANULADO` | Each refused by the database; a valid insert passes | The guard's and the constraints' messages | api |
 
 ### UC-AST-006: Load existing assets
@@ -1757,7 +1758,7 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 **Postconditions (Success):** The movement `ANULADO`, `version` + 1, with `voidReason`, `voidedBy`, `voidedAt`; its entry `VOIDED` with its reversal `RV` on the same date, or today once that month is closed (A3); the asset `ACTIVO`, `version` + 1, `disposed_on` null; an `audit_event` `fixed_asset_movement.void` (WARNING) with the reason and the reversal.
 
-**Rules:** BR-AST-015, BR-APR-007, BR-JRN-005, BR-JRN-019, BR-AST-011
+**Rules:** BR-AST-015, BR-APR-007, BR-JRN-005, BR-JRN-019, BR-AST-011, BR-AST-019
 
 **Prototype:** None: V231 has no write-off's void (L21623 "Proceso pendiente de configuración"). The user's revision of the 19b list (2026-12-08).
 
@@ -1767,8 +1768,8 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 |---|---|---|
 | 1 | User | "Anular baja": the dialog shows the write-off (code, cause, book value, entry) and asks "Motivo"; "Anular baja" |
 | 2 | Web | Sends `POST /api/v1/fixed-asset-movements/{id}/void` with `{ "reason": "…" }` and `If-Match` |
-| 3 | System | Checks the permission and the body; reads the movement's asset and locks it `FOR NO KEY UPDATE`, then the movement `FOR UPDATE`; checks the version, that it is `APROBADO` and a `BAJA` |
-| 4 | System | Refuses its requester (`refuseVoidByAuthor`, `FIXED_ASSET_MOVEMENT`) |
+| 3 | System | Checks the permission and the body; takes the company's depreciation advisory lock (since 2026-12-10, BR-AST-019); reads the movement's asset and locks it `FOR NO KEY UPDATE`, then the movement `FOR UPDATE`; checks the version, that it is `APROBADO` and a `BAJA` |
+| 4 | System | Refuses its requester (`refuseVoidByAuthor`, `FIXED_ASSET_MOVEMENT`); then a later open month's run that skipped the asset (E8) |
 | 5 | System | Voids the entry (`Postings.voidFor`: the reversal on the entry's date while its month is open, else today, A3) |
 | 6 | System | Sets the movement `ANULADO`; sets the asset `ACTIVO` with no disposal date; writes `fixed_asset_movement.void` |
 | 7 | System | Answers `200` with the movement, `ETag` its version |
@@ -1818,6 +1819,13 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 |---|---|---|
 | 1 | System | `503` with `Retry-After: 1` |
 
+**E8: A later month's run skipped the asset** (at Step 4) `AST_LATER_RUN_SKIPPED` (BR-AST-019), since 2026-12-10
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Under the depreciation's advisory lock (taken before the asset, as a run's generation takes it) and the asset's lock: a live run of a month that starts after the write-off's date and is still `OPEN` has no line of the asset, the month is at or after the asset's first month and its quota is above 0 (`DepreciationQueue.skippedRun`). `409` with `params.year` and `params.month` of the latest such month and `params.code` (the asset); nothing changes. A fully depreciated asset does not hold it, nor a month closed since (its quota is lost, BR-AST-018). Tested by TC-AST-015-05, TC-AST-015-06, TC-AST-015-07 |
+| 2 | Web | Says that month's depreciation is voided first (UC-AST-009, latest month first); once the write-off is voided the asset waits for it again |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1840,11 +1848,11 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 
 #### API Endpoint
 
-`POST /api/v1/fixed-asset-movements/{id}/void`: synchronous. **`If-Match` required.** Body `{ "reason": "…" }`. Lock order: the movement's asset `FOR NO KEY UPDATE`, the movement `FOR UPDATE`, then the entry and its period (`Postings.voidFor`), as UC-AST-013.
+`POST /api/v1/fixed-asset-movements/{id}/void`: synchronous. **`If-Match` required.** Body `{ "reason": "…" }`. Lock order: since 2026-12-10 the company's depreciation advisory lock first (BR-AST-019), then the movement's asset `FOR NO KEY UPDATE`, the movement `FOR UPDATE`, then the entry and its period (`Postings.voidFor`), as UC-AST-013.
 
 **Sample Response** `200`, `ETag: "3"`: the movement as UC-AST-011, `status` `ANULADO`, `voidReason`, `voidedBy`, `voidedByName`, `voidedAt`, `writeOff.entry` `{ "id", "number": "BAJ-2026-000001", "status": "VOIDED", "reversalNumber": "RV-2026-000004" }`, `mayVoid` false.
 
-**Error codes:** `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `AST_MOVEMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `AST_MOVEMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `AST_LATER_RUN_SKIPPED` (409), `TRE_ENTRY_RECONCILED` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1854,6 +1862,9 @@ From a neutral inventory of V136's winning definitions (`docs/prototype2/ASTRA_V
 | TC-AST-015-02 | A void's refusals (E2 to E5) | An approved write-off; a pending one; an approved transfer | Void as its requester; a stale version; as a reader; with no reason; the pending one; the transfer; after June is closed | `422 JRN_VOID_BY_AUTHOR` with `FIXED_ASSET_MOVEMENT`; `412`; `403`; `400 REQUIRED`; `409 AST_MOVEMENT_STATUS_INVALID`; the same with `kind` `TRASLADO`; `409 JRN_PERIOD_CLOSED` | The asset still `BAJA` | api |
 | TC-AST-015-03 | A write-off voided on screen | A write-off requested by the accountant and approved by the finance manager | As the administrator: "Anular baja" on the asset's page, "Motivo", "Anular baja"; as the accountant | "Baja anulada. El activo vuelve al registro."; the asset `Activo`; the button disabled with the reason | | e2e |
 | TC-AST-015-04 | A write-off's void after its month is closed (A3) | A write-off approved on 15/06/2026; June closed; the clock on 10/07/2026 | Void the write-off as another holder | `200`, `ANULADO` | The entry stays dated 15/06/2026, its reversal dated 10/07/2026; the asset `ACTIVO` | api |
+| TC-AST-015-05 | A write-off is not voided while a later run skipped the asset (E8) | A write-off approved in June; another asset depreciated in July's run on 15/07/2026 | Void the write-off; void July's run; void the write-off; generate July | `409 AST_LATER_RUN_SKIPPED` with year 2026, month 7, the asset's code; then `200`, `200`, `201` | The asset `BAJA` and the movement `APROBADO` after the refusal; `ACTIVO` after the void | api |
+| TC-AST-015-06 | A fully depreciated asset does not hold its write-off's void (E8) | An asset whose June quota ends its depreciation, written off; July's run generated | Void the write-off | `200` | The asset `ACTIVO` | api |
+| TC-AST-015-07 | A month closed since does not hold the void (E8) | A write-off approved in June; July's run generated without the asset; July closed | Void the write-off | `200` | The asset `ACTIVO`; July's quota of the asset is lost | api |
 
 ### UC-AST-016: Cancel an approved sale authorisation nobody used
 

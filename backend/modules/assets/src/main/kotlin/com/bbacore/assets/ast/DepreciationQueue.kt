@@ -80,6 +80,31 @@ internal class DepreciationQueue(
             .optional()
             .orElse(null)
 
+    /**
+     * BR-AST-019: the latest month, as (year, month), of a live run that skipped the asset [assetId] (`BAJA` or `VENDIDO`) and would
+     * depreciate it once it is `ACTIVO` again: the run's month starts after the asset's disposal date and its period is `OPEN` (a month
+     * closed since lost the asset's quota, as BR-AST-018 says of any closed month, so it holds nothing), the month is at or after the
+     * asset's first month, the asset has no live line in it and its quota is above 0 (a fully depreciated asset is skipped for nothing).
+     * Read under the depreciation's advisory lock and the asset's lock, with the asset's own status left out of the condition: it is the
+     * status the void is about to change.
+     */
+    fun skippedRun(assetId: UUID): Pair<Int, Int>? =
+        jdbc
+            .sql(
+                "SELECT r.year, r.month FROM depreciation_run r JOIN fixed_asset a ON a.tenant_id = r.tenant_id AND a.id = :asset " +
+                    "JOIN accounting_period p ON p.tenant_id = r.tenant_id AND p.year = r.year AND p.month = r.month " +
+                    "AND p.status = 'OPEN' " +
+                    "WHERE r.tenant_id = :tenant AND r.status = 'CONTABILIZADA' AND make_date(r.year, r.month, 1) > a.disposed_on " +
+                    "AND $FIRST_MONTH <= make_date(r.year, r.month, 1) " +
+                    "AND NOT EXISTS (SELECT 1 FROM depreciation_line w WHERE w.tenant_id = a.tenant_id AND w.asset_id = a.id AND w.live " +
+                    "AND w.year = r.year AND w.month = r.month) AND $QUOTA > 0 " +
+                    "ORDER BY r.year DESC, r.month DESC, r.id DESC LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("asset", assetId)
+            .query { rs, _ -> rs.getInt("year") to rs.getInt("month") }
+            .optional()
+            .orElse(null)
+
     companion object {
         /** The month an asset first depreciates: the month after the opening amount's, else its start month (BR-AST-008). */
         const val FIRST_MONTH = "coalesce((a.depreciated_through + interval '1 month')::date, a.start_month)"

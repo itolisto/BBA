@@ -394,7 +394,9 @@ internal class FixedAssetService(
         session: CurrentSession,
     ): FixedAssetResponse {
         refuseVoidByAuthor(VOID_DOCUMENT, row.createdBy, session.userId) // E13
-        // E14 (slice 19b, BR-AST-016): not while a movement of it waits (the database's fixed_asset_guard refuses it too).
+        // E14 (slice 19b, BR-AST-016): not while a movement of it waits, an authorisation of its sale in force counting (slice 19c,
+        // BR-AST-017). The database's fixed_asset_guard refuses both too: a waiting one since V20261209002000, one in force on the void's
+        // date since V20261210100000.
         movements.pendingOf(row.id, BusinessDate.today(clock))?.let {
             throw ApiException(AstErrorCode.AST_MOVEMENT_PENDING, mapOf("movementId" to it.id.toString(), "code" to it.code))
         }

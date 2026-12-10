@@ -457,7 +457,7 @@
     },
     "pricing": {
       "title": "Fijación de precios",
-      "subtitle": "Precio de lista por sucursal, precio de asociado y márgenes de venta.",
+      "subtitle": "Precio de lista por sucursal, precio de tienda y márgenes de venta.",
       "rateMeta": "Descuento de tienda: {{rate}}",
       "loadingBranches": "Cargando sucursales…",
       "noBranchesTitle": "No hay sucursales para elegir",
@@ -681,7 +681,7 @@
           "INV_MARGIN_COST_MISSING": "Sin ese costo base",
           "VALIDATION_FAILED": "Precio fuera de rango"
         },
-        "belowBanner": "{{count}} artículos quedan con el precio de asociado bajo el costo promedio.",
+        "belowBanner": "{{count}} artículos quedan con el precio de tienda bajo el costo promedio.",
         "confirm": "Confirmo publicar los precios bajo el costo",
         "edited": "Cambió precios escritos: pulse «Ver propuesta» de nuevo antes de publicar.",
         "publish": "Publicar precios ({{count}})",
@@ -711,7 +711,8 @@
         "review": "Revisar artículos",
         "totals": "Totales",
         "classAlone": "{{klass}} (sin familia)",
-        "noNode": "Sin clasificar"
+        "noNode": "Sin clasificar",
+        "dateNote": "Las ventas se cuentan por la fecha de su documento: una venta registrada o anulada en un mes posterior puede diferir de los libros, que la toman en el mes de su registro."
       },
       "abc": {
         "groupBy": "Agrupar por",
