@@ -1,0 +1,542 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse } from '@bba/api';
+import { PayApi } from '@bba/api/pay';
+import { TreApi } from '@bba/api/tre';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import {
+  BannerComponent,
+  ButtonComponent,
+  ConfirmDialogService,
+  DateInputComponent,
+  EmptyStateComponent,
+  ErrorStateComponent,
+  FieldComponent,
+  PageHeaderComponent,
+  type SelectOption,
+  SelectComponent,
+  SpinnerComponent,
+  TableComponent,
+  ToastService,
+  formatDate,
+  formatMoney,
+  todayInGuatemala
+} from '@bba/ui';
+import { TranslatePipe } from '@ngx-translate/core';
+import { firstValueFrom, startWith } from 'rxjs';
+import {
+  FIRST_SAT_DATE,
+  SAT_NOTES_LENGTH,
+  SAT_PREVIEW_ROWS,
+  SAT_REFERENCE_LENGTH,
+  chosenMonth,
+  minimumSatDate,
+  monthFilterOf,
+  monthOf,
+  monthText,
+  referenceTextFault,
+  satBody
+} from '../isr-rules';
+
+const PAGE_SIZE = 200;
+
+interface Choices {
+  readonly months: readonly IsrPendingMonth[];
+  readonly banks: readonly BankAccountResponse[];
+}
+
+type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
+type Withholdings =
+  { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: IsrWithholdingResponse[] };
+
+const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/**
+ * "Nuevo pago a SAT" (UC-PAY-020, `/compras/pagos-sat/nuevo?mes=YYYY-MM`): the treasurer chooses one of the months that has pending
+ * ISR withholdings (the one "Pagar a SAT" named when it comes from "Retenciones ISR"), sees the month's withholdings and the total
+ * and the count the API will check (BR-PAY-027), the bank account (active, in GTQ), BancaSAT as the only method, an optional
+ * reference, the date (today; not before the latest withholding) and notes. "Enviar a aprobación" asks first, then prepares the
+ * payment with one `Idempotency-Key` per body. A month that changed meanwhile (`PAY_SAT_TOTAL_CHANGED`, `PAY_SAT_NOTHING_PENDING`)
+ * is read again and said.
+ */
+@Component({
+  selector: 'bba-sat-payment-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    BannerComponent,
+    FieldComponent,
+    DateInputComponent,
+    SelectComponent,
+    TableComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    EmptyStateComponent,
+    TranslatePipe
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <bba-page-header [title]="'purchasing.satForm.title' | translate" [subtitle]="'purchasing.satForm.subtitle' | translate">
+      <div actions>
+        <bba-button variant="text" icon="arrow_back" [label]="'purchasing.satForm.back' | translate" (clicked)="back()" />
+      </div>
+    </bba-page-header>
+
+    @switch (load().state) {
+      @case ('loading') {
+        <bba-spinner [label]="'purchasing.satForm.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-error-state [error]="$any(load()).error" (retry)="start()" />
+      }
+      @default {
+        @if (choices()?.banks?.length === 0) {
+          <!-- UC-PAY-020 A: nothing can be sent without an active bank account. -->
+          <bba-banner tone="warning" data-testid="no-bank">{{ 'purchasing.satForm.noBankAccount' | translate }}</bba-banner>
+        } @else if (choices()?.months?.length === 0) {
+          <bba-empty-state
+            icon="request_quote"
+            data-testid="nothing-pending"
+            [title]="'purchasing.satForm.nothingTitle' | translate"
+            [body]="'purchasing.satForm.nothingBody' | translate"
+          />
+        } @else {
+          <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+            <section class="header" [attr.aria-label]="'purchasing.satForm.header' | translate">
+              <div class="form-row">
+                <bba-select
+                  class="month"
+                  data-testid="sat-month"
+                  [label]="'purchasing.satForm.month' | translate"
+                  [control]="monthControl"
+                  [options]="monthOptions()"
+                />
+                <bba-select
+                  class="bank"
+                  data-testid="sat-bank"
+                  [label]="'purchasing.sat.bankAccount' | translate"
+                  [control]="bankAccountId"
+                  [options]="bankOptions()"
+                />
+              </div>
+              <div class="form-row">
+                <bba-field
+                  class="method"
+                  data-testid="sat-method"
+                  [label]="'purchasing.payment.method' | translate"
+                  [control]="method"
+                  name="method"
+                />
+                <bba-field
+                  class="reference"
+                  data-testid="sat-reference"
+                  [label]="'purchasing.satForm.reference' | translate"
+                  [hint]="'purchasing.satForm.referenceHint' | translate"
+                  [control]="reference"
+                  [maxLength]="referenceLength"
+                  name="reference"
+                />
+                <bba-date-input
+                  class="date"
+                  data-testid="sat-date"
+                  [label]="'purchasing.satForm.date' | translate"
+                  [control]="paymentDate"
+                  [min]="minDate()"
+                  [max]="today"
+                  name="paymentDate"
+                />
+              </div>
+              <bba-field
+                data-testid="sat-notes"
+                [label]="'purchasing.order.notes' | translate"
+                [control]="notes"
+                [multiline]="true"
+                [rows]="2"
+                [maxLength]="notesLength"
+                name="notes"
+              />
+            </section>
+
+            @switch (withholdings().state) {
+              @case ('idle') {
+                <p class="text-secondary note" data-testid="choose-month">{{ 'purchasing.satForm.chooseMonth' | translate }}</p>
+              }
+              @case ('loading') {
+                <bba-spinner [label]="'purchasing.satForm.loadingRows' | translate" />
+              }
+              @case ('error') {
+                <bba-error-state [compact]="true" [error]="$any(withholdings()).error" (retry)="loadRows()" />
+              }
+              @default {
+                <bba-table data-testid="sat-withholdings" [label]="'purchasing.satForm.rows' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'purchasing.isr.date' | translate }}</th>
+                      <th scope="col">{{ 'purchasing.isr.supplierColumn' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'purchasing.isr.invoice' | translate }}</th>
+                      <th scope="col" class="hide-xs">{{ 'purchasing.isr.payment' | translate }}</th>
+                      <th scope="col" class="num">{{ 'purchasing.isr.amount' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of rows(); track row.id) {
+                      <tr [attr.data-invoice]="row.invoice.number">
+                        <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
+                        <th scope="row" class="supplier-cell">{{ row.supplier.legalName }}</th>
+                        <td class="mono hide-xs">{{ row.invoice.number }}</td>
+                        <td class="mono hide-xs">{{ row.paymentNumber }}</td>
+                        <td class="num cell-nowrap">{{ money(row.amount) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr class="totals">
+                      <th scope="row" colspan="4">{{ 'purchasing.satForm.total' | translate: { count: month()?.count ?? 0 } }}</th>
+                      <td class="num cell-nowrap" data-testid="form-total">Q {{ money(month()?.total ?? 0) }}</td>
+                    </tr>
+                  </tfoot>
+                </bba-table>
+                @if (truncated()) {
+                  <p class="text-secondary note" data-testid="rows-truncated">
+                    {{ 'purchasing.satForm.truncated' | translate: { shown: previewRows, count: month()?.count ?? 0 } }}
+                  </p>
+                }
+              }
+            }
+
+            @if (failure(); as failed) {
+              <div class="form-error" role="alert" data-testid="form-error">
+                <span>{{ failed.key | translate: failed.params }}</span>
+                @if (failed.link; as link) {
+                  <a class="link" data-testid="failure-link" [routerLink]="link.route" [queryParams]="link.query">{{
+                    link.label | translate
+                  }}</a>
+                }
+              </div>
+            }
+
+            <div class="submit">
+              <bba-button
+                variant="filled"
+                type="submit"
+                icon="send"
+                data-testid="send-sat-payment"
+                [label]="'purchasing.satForm.send' | translate"
+                [loading]="saving()"
+                [disabled]="saving() || !month()"
+              />
+            </div>
+          </form>
+        }
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+    }
+    .month,
+    .bank {
+      flex: 1 1 16rem;
+    }
+    .method {
+      flex: 0 1 12rem;
+    }
+    .reference {
+      flex: 1 1 14rem;
+    }
+    .date {
+      flex: 0 0 10rem;
+    }
+    .note {
+      margin: 0;
+    }
+    .supplier-cell {
+      font-weight: var(--font-weight-regular);
+    }
+    .totals th,
+    .totals td {
+      font-weight: var(--font-weight-semibold);
+      background: var(--bg-sunken);
+    }
+    .form-error {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-4);
+    }
+    .link {
+      color: var(--text-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+    .submit {
+      display: flex;
+      justify-content: flex-end;
+    }
+  `
+})
+export class SatPaymentFormPage implements OnInit {
+  /** The month "Pagar a SAT" named (UC-PAY-020 step 1), `YYYY-MM`. */
+  readonly mes = input<string | undefined>();
+
+  private readonly api = inject(PayApi);
+  private readonly treasury = inject(TreApi);
+  private readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+  private readonly destroy = inject(DestroyRef);
+
+  protected readonly today = todayInGuatemala();
+  protected readonly load = signal<Load>({ state: 'loading' });
+  protected readonly withholdings = signal<Withholdings>({ state: 'idle' });
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<{
+    key: string;
+    params: Record<string, unknown>;
+    link?: { route: string[]; query: Record<string, string>; label: string };
+  } | null>(null);
+  private readonly key = new IdempotencyKey();
+  /** The body the key was last sent with: another body is another intention, with a new key. */
+  private sentBody: string | null = null;
+
+  protected readonly monthControl = new FormControl<string | null>(null, Validators.required);
+  protected readonly bankAccountId = new FormControl<string | null>(null, Validators.required);
+  protected readonly method = new FormControl({ value: 'BancaSAT', disabled: true }, { nonNullable: true });
+  protected readonly reference = new FormControl('', {
+    nonNullable: true,
+    validators: [
+      Validators.maxLength(SAT_REFERENCE_LENGTH),
+      (control) => (referenceTextFault(control.value ?? '') ? serverError('purchasing.satForm.referenceInvalid') : null)
+    ]
+  });
+  protected readonly paymentDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
+  protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SAT_NOTES_LENGTH) });
+  protected readonly form = new FormGroup({
+    month: this.monthControl,
+    bankAccountId: this.bankAccountId,
+    reference: this.reference,
+    paymentDate: this.paymentDate,
+    notes: this.notes
+  });
+
+  protected readonly referenceLength = SAT_REFERENCE_LENGTH;
+  protected readonly notesLength = SAT_NOTES_LENGTH;
+  protected readonly previewRows = SAT_PREVIEW_ROWS;
+
+  private readonly monthChanges = toSignal(this.monthControl.valueChanges.pipe(startWith(null)));
+
+  protected readonly choices = computed(() => {
+    const load = this.load();
+    return load.state === 'ready' ? load.choices : null;
+  });
+
+  /** The months with pending withholdings, with how many and how much (the summary of UC-PAY-016, whatever the filters). */
+  protected readonly monthOptions = computed<SelectOption[]>(() =>
+    (this.choices()?.months ?? []).map((item) => ({
+      value: monthOf(item.month),
+      label: `${monthText(monthOf(item.month))} · ${formatMoney(item.total)}`
+    }))
+  );
+  protected readonly bankOptions = computed<SelectOption[]>(() =>
+    (this.choices()?.banks ?? []).map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName} ${bank.accountNumber}` }))
+  );
+
+  /** The chosen month with its total and count: what the API checks the body against (BR-PAY-027). */
+  protected readonly month = computed(() => {
+    this.monthChanges();
+    const value = this.monthControl.value;
+    return this.choices()?.months.find((item) => monthOf(item.month) === value) ?? null;
+  });
+  protected readonly rows = computed(() => {
+    const state = this.withholdings();
+    return state.state === 'ready' ? state.rows : [];
+  });
+  protected readonly truncated = computed(() => (this.month()?.count ?? 0) > this.rows().length);
+  protected readonly minDate = computed(() => minimumSatDate(this.rows().map((row) => row.withholdingDate)));
+
+  ngOnInit(): void {
+    this.monthControl.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      this.failure.set(null);
+      void this.loadRows();
+    });
+    void this.start();
+  }
+
+  /** Reads the months with pending withholdings and the paying bank accounts; the month asked for (or the oldest) is chosen. */
+  protected async start(): Promise<void> {
+    this.load.set({ state: 'loading' });
+    try {
+      const [list, banks] = await Promise.all([
+        firstValueFrom(this.api.listIsrWithholdings({ query: { status: ['PENDIENTE_SAT'], size: 1 } })),
+        this.payingBanks()
+      ]);
+      this.load.set({ state: 'ready', choices: { months: list.summary.months, banks } });
+      if (banks.length > 0 && this.bankAccountId.value === null) this.bankAccountId.setValue(banks[0].id);
+      const month = chosenMonth(monthFilterOf(this.mes()), list.summary.months);
+      if (month) this.monthControl.setValue(month);
+      else this.monthControl.setValue(null);
+    } catch (error) {
+      this.load.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  /** Every active bank account in GTQ; none without `bank.read`, and the page then says there is none. */
+  private async payingBanks(): Promise<BankAccountResponse[]> {
+    if (!this.session.can('bank.read')) return [];
+    const items: BankAccountResponse[] = [];
+    for (let page = 1; ; page++) {
+      const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE, active: true } }));
+      items.push(...answer.items.filter((account) => account.active && account.currency === 'GTQ'));
+      if (!answer.page.hasNext) return items;
+    }
+  }
+
+  /** The month's pending withholdings, oldest first, at most one API page; the total and the count are the summary's. */
+  protected async loadRows(): Promise<void> {
+    const month = this.monthControl.value;
+    if (!month) {
+      this.withholdings.set({ state: 'idle' });
+      return;
+    }
+    this.withholdings.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(
+        this.api.listIsrWithholdings({
+          query: { month, status: ['PENDIENTE_SAT'], sort: 'withholdingDate', page: 1, size: SAT_PREVIEW_ROWS }
+        })
+      );
+      if (this.monthControl.value === month) this.withholdings.set({ state: 'ready', rows: answer.items });
+    } catch (error) {
+      if (this.monthControl.value === month) this.withholdings.set({ state: 'error', error: toApiError(error) });
+    }
+  }
+
+  protected date(iso: string): string {
+    return formatDate(iso);
+  }
+
+  protected money(cents: number): string {
+    return formatMoney(cents);
+  }
+
+  protected back(): void {
+    void this.router.navigate(['/compras/pagos-sat']);
+  }
+
+  /** "Enviar a aprobación": checks the form, asks (the payment goes to a finance manager), then prepares it. */
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    this.failure.set(null);
+    for (const control of Object.values(this.form.controls)) control.updateValueAndValidity({ emitEvent: false });
+    this.form.markAllAsTouched();
+    const month = this.month();
+    if (this.form.invalid || !month) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.paymentDate.value < this.minDate()) {
+      this.paymentDate.setErrors(serverError('purchasing.satForm.dateBeforeWithholding', { date: formatDate(this.minDate()) }));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.paymentDate.value < FIRST_SAT_DATE) {
+      this.paymentDate.setErrors(serverError('purchasing.satForm.dateBeforeWithholding', { date: formatDate(FIRST_SAT_DATE) }));
+      return;
+    }
+    const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.satForm.confirm.title',
+        message: 'purchasing.satForm.confirm.message',
+        warning: 'purchasing.satForm.confirm.warning',
+        params: { month: monthText(monthOf(month.month)), total: formatMoney(month.total), count: month.count, bank: bank?.name ?? '' },
+        confirmLabel: 'purchasing.satForm.confirm.confirm',
+        icon: 'send'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const body = satBody({
+      month: monthOf(month.month),
+      bankAccountId: this.bankAccountId.value!,
+      paymentDate: this.paymentDate.value,
+      total: month.total,
+      count: month.count,
+      reference: this.reference.value,
+      notes: this.notes.value
+    });
+    const text = JSON.stringify(body);
+    if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
+    this.sentBody = text;
+    try {
+      const saved = await firstValueFrom(this.api.prepareSatPayment({ header: { 'Idempotency-Key': this.key.current() } }, body));
+      this.key.renew();
+      this.sentBody = null;
+      this.toast.success('purchasing.satForm.done', { number: saved.number });
+      void this.router.navigate(['/compras/pagos-sat', saved.id]);
+    } catch (error) {
+      await this.refused(toApiError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** A refused preparation: field errors under their fields; a month that changed is read again (UC-PAY-020 E4, E5). */
+  private async refused(error: ApiError): Promise<void> {
+    for (const item of error.fieldErrors) {
+      const control = item.field === 'month' ? this.monthControl : this.form.get(item.field);
+      if (control) {
+        control.setErrors(serverError(fieldErrorKey(item.code), item.params));
+        control.markAsTouched();
+      }
+    }
+    const params = { ...error.params } as Record<string, unknown>;
+    switch (error.code) {
+      case 'PAY_SAT_TOTAL_CHANGED':
+      case 'PAY_SAT_NOTHING_PENDING': {
+        // Reading the month again chooses it again, which clears a failure: it is said after.
+        await this.start();
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
+      }
+      case 'PAY_SAT_REFERENCE_DUPLICATE':
+        this.reference.setErrors(serverError('purchasing.satForm.referenceUsed'));
+        this.reference.markAsTouched();
+        this.failure.set(
+          params['payment']
+            ? {
+                key: errorKey(error.code),
+                params,
+                link: {
+                  route: ['/compras/pagos-sat'],
+                  query: { q: String(params['payment']), estado: 'todos' },
+                  label: 'purchasing.satForm.seePayment'
+                }
+              }
+            : { key: 'purchasing.satForm.referenceUsedNow', params: {} }
+        );
+        return;
+      default:
+        this.failure.set({ key: errorKey(error.code), params });
+    }
+  }
+}

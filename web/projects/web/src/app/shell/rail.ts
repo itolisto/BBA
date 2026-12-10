@@ -80,7 +80,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'payables',
     label: 'web.menu.group.payables',
     icon: 'request_quote',
-    entries: ['suppliers', 'payables', 'supplier-approvals', 'isr-withholdings', 'supplier-payments']
+    // 14a: "Retenciones ISR" (V231's slot, built) and "Pagos a SAT" (ours, beside "Pagos a proveedores").
+    entries: ['suppliers', 'payables', 'supplier-approvals', 'isr-withholdings', 'supplier-payments', 'sat-payments']
   },
   {
     id: 'purchases',
@@ -167,7 +168,6 @@ interface SoonEntry {
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'fx-rates': { label: 'web.menu.soon.fxRates', icon: 'payments' },
-  'isr-withholdings': { label: 'web.menu.soon.isrWithholdings', icon: 'receipt' },
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },

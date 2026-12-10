@@ -85,6 +85,13 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               @if (paid()) {
                 <bba-status-tag data-testid="invoice-paid" tone="info" [label]="'purchasing.invoice.paid' | translate" />
               }
+              @if (i.isr; as isr) {
+                <bba-status-tag
+                  data-testid="invoice-isr"
+                  tone="accent"
+                  [label]="'purchasing.invoicePage.isrTag' | translate: { base: money(isr.base) }"
+                />
+              }
             </div>
             <div actions class="header-actions">
               <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoicePage.back' | translate" (clicked)="back()" />

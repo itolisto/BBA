@@ -3,9 +3,14 @@ import {
   availableOf,
   defaultBankAccount,
   defaultMethod,
+  draftIsrTotal,
+  draftNetTotal,
   draftPaymentTotal,
   invoiceVoidable,
   isPaid,
+  isrAdjusted,
+  isrSubject,
+  isrSuggestionOf,
   methodAllowed,
   minimumPaymentDate,
   paymentActionsOf,
@@ -193,5 +198,56 @@ describe('referenceFault', () => {
     expect(referenceFault('TRANSFERENCIA', 'TRF 000/12-A')).toBeNull();
     expect(referenceFault('TRANSFERENCIA', 'A#1')).toBe('format');
     expect(referenceFault(null, '12A')).toBeNull();
+  });
+});
+
+describe('the ISR of a payment line (BR-PAY-026)', () => {
+  const withIsr = (suggested: number) => ({ isr: { mode: 'AUTO', base: 1_000_000, suggested, withheld: 0 } }) as never;
+
+  it('is a subject of withholding only when the suggestion is above 0', () => {
+    expect(isrSuggestionOf(withIsr(50_000))).toBe(50_000);
+    expect(isrSubject(withIsr(50_000))).toBe(true);
+    expect(isrSubject(withIsr(0))).toBe(false);
+    expect(isrSubject({ isr: null } as never)).toBe(false);
+    expect(isrSuggestionOf({} as never)).toBe(0);
+  });
+
+  it('asks the reason when the amount withheld is not the suggestion', () => {
+    expect(isrAdjusted(50_000, 50_000)).toBe(false);
+    expect(isrAdjusted(40_000, 50_000)).toBe(true);
+    expect(isrAdjusted(0, 50_000)).toBe(true);
+    expect(isrAdjusted(null, 50_000)).toBe(false);
+  });
+
+  it('adds the ISR of the typed lines and leaves the net to the bank', () => {
+    const lines = [
+      { invoiceId: 'a', amount: 1_120_000, isrAmount: 50_000 },
+      { invoiceId: 'b', amount: 100_000 },
+      { invoiceId: 'c', amount: null, isrAmount: 30_000 }
+    ];
+    expect(draftIsrTotal(lines)).toBe(50_000);
+    expect(draftPaymentTotal(lines)).toBe(1_220_000);
+    expect(draftNetTotal(lines)).toBe(1_170_000);
+  });
+
+  it('sends the ISR amount and the reason of a line, a reason only when written', () => {
+    const header = {
+      supplierId: 's',
+      bankAccountId: 'b',
+      method: 'CHEQUE' as const,
+      reference: '1',
+      paymentDate: '2026-12-10',
+      notes: ''
+    };
+    const { body } = paymentBody(header, [
+      { invoiceId: 'a', amount: 1_120_000, isrAmount: 40_000, isrReason: ' Exención parcial ' },
+      { invoiceId: 'b', amount: 1_120_000, isrAmount: 50_000, isrReason: '' },
+      { invoiceId: 'c', amount: 100_000 }
+    ]);
+    expect(body.lines).toEqual([
+      { invoiceId: 'a', amount: 1_120_000, isrAmount: 40_000, isrReason: 'Exención parcial' },
+      { invoiceId: 'b', amount: 1_120_000, isrAmount: 50_000 },
+      { invoiceId: 'c', amount: 100_000 }
+    ]);
   });
 });

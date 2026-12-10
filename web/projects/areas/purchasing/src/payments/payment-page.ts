@@ -25,6 +25,7 @@ import {
 import { reconciledVoidLink } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { type Observable, firstValueFrom } from 'rxjs';
+import { WITHHOLDING_TONE, type WithholdingStatus } from '../isr-rules';
 import {
   ELECTRONIC_METHODS,
   PAYMENT_REASON_LENGTH,
@@ -203,6 +204,16 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     <dt class="text-caption">{{ 'purchasing.payment.total' | translate }}</dt>
                     <dd class="amount" data-testid="payment-total">Q {{ money(p.total) }}</dd>
                   </div>
+                  @if (p.isrTotal > 0) {
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentPage.isrWithheld' | translate }}</dt>
+                      <dd class="amount" data-testid="payment-isr">Q {{ money(p.isrTotal) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentPage.net' | translate }}</dt>
+                      <dd class="amount" data-testid="payment-net">Q {{ money(p.bankAmount) }}</dd>
+                    </div>
+                  }
                 </dl>
               </bba-card>
             </div>
@@ -231,6 +242,11 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   <th scope="col" class="num hide-xs">{{ 'purchasing.invoice.total' | translate }}</th>
                   <th scope="col" class="num">{{ 'purchasing.paymentLine.balance' | translate }}</th>
                   <th scope="col" class="num">{{ 'purchasing.paymentLine.amount' | translate }}</th>
+                  @if (p.isrTotal > 0) {
+                    <th scope="col" class="num">{{ 'purchasing.paymentLine.isrSuggested' | translate }}</th>
+                    <th scope="col" class="num">{{ 'purchasing.paymentLine.isr' | translate }}</th>
+                    <th scope="col">{{ 'purchasing.paymentLine.withholding' | translate }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -254,14 +270,52 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     <td class="num cell-nowrap hide-xs">{{ money(line.invoice.total) }}</td>
                     <td class="num cell-nowrap" data-testid="line-balance">{{ money(line.invoice.balance) }}</td>
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                    @if (p.isrTotal > 0) {
+                      <td class="num cell-nowrap" data-testid="line-isr-suggested">{{ money(line.isrSuggested) }}</td>
+                      <td class="num" data-testid="line-isr">
+                        <span class="cell-nowrap">{{ money(line.isrAmount) }}</span>
+                        @if (line.isrAdjusted) {
+                          <bba-status-tag
+                            data-testid="line-adjusted"
+                            tone="warning"
+                            [label]="'purchasing.paymentLine.adjusted' | translate"
+                          />
+                          <span class="caption text-secondary" data-testid="line-isr-reason">{{ line.isrReason }}</span>
+                        }
+                      </td>
+                      <td data-testid="line-withholding">
+                        @if (line.withholding; as withholding) {
+                          <bba-status-tag
+                            [tone]="withholdingTone(withholding.status)"
+                            [label]="'purchasing.withholdingStatus.' + withholding.status | translate"
+                          />
+                          <span class="caption text-secondary">{{
+                            'purchasing.paymentLine.dueOn' | translate: { date: date(withholding.dueDate) }
+                          }}</span>
+                        } @else if (line.isrAmount > 0) {
+                          <span class="text-secondary">{{ 'purchasing.paymentLine.afterApproval' | translate }}</span>
+                        } @else {
+                          <span class="text-secondary">—</span>
+                        }
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
               <tfoot>
                 <tr class="totals">
-                  <th scope="row" colspan="2" class="total-label">{{ 'purchasing.payment.total' | translate }}</th>
+                  <th scope="row" colspan="2" class="total-label">
+                    {{ (p.isrTotal > 0 ? 'purchasing.paymentPage.applied' : 'purchasing.payment.total') | translate }}
+                  </th>
                   <td class="hide-xs" colspan="3"></td>
                   <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total) }}</td>
+                  @if (p.isrTotal > 0) {
+                    <td></td>
+                    <td class="num cell-nowrap" data-testid="lines-isr">Q {{ money(p.isrTotal) }}</td>
+                    <td class="cell-nowrap" data-testid="lines-net">
+                      {{ 'purchasing.paymentPage.netOf' | translate: { net: money(p.bankAmount) } }}
+                    </td>
+                  }
                 </tr>
               </tfoot>
             </bba-table>
@@ -436,6 +490,10 @@ export class PaymentPage {
 
   protected statusLabel(status: string): string {
     return this.label(`paymentStatus.${status}`, status);
+  }
+
+  protected withholdingTone(status: WithholdingStatus) {
+    return WITHHOLDING_TONE[status] ?? 'neutral';
   }
 
   protected entryStatusLabel(status: string): string {

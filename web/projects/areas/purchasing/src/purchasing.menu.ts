@@ -32,6 +32,20 @@ export const PURCHASING_MENU: MenuGroup = {
       icon: 'paid',
       route: '/compras/pagos',
       permission: 'payment.read'
+    },
+    {
+      id: 'isr-withholdings',
+      label: 'purchasing.menu.isrWithholdings',
+      icon: 'receipt',
+      route: '/compras/retenciones-isr',
+      permission: 'payment.read'
+    },
+    {
+      id: 'sat-payments',
+      label: 'purchasing.menu.satPayments',
+      icon: 'account_balance',
+      route: '/compras/pagos-sat',
+      permission: 'payment.read'
     }
   ]
 };
