@@ -282,7 +282,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-001-10 | Tenant isolation of the balances and the total | An invoice of Q 1,120.00 in tenant A, one of Q 56.00 in tenant B | `GET /suppliers` as a reader of B; `GET` A's supplier | Only B's supplier, balance `5600`, `payablesTotal` `5600`; `404` | A's invoice in no figure | api |
 | TC-SUP-001-11 | "Saldo CxP" on screen | Seeded demo suppliers and invoices; the administrator | Open "Proveedores" | The tile "Saldo CxP" with the company's total; the column with each supplier's balance | The tile does not filter | e2e |
 | TC-SUP-001-12 | The origin filter and a foreign tax id searched (A4, slice T-SUP) | A LOCAL supplier; an EXTERIOR one of `US` with `foreignTaxId` `AB123` | `origin=EXTERIOR`; `origin=LOCAL`; `q=ab-123`; `origin=X`; `origin` twice | Each `200` with the one supplier; `400 QUERY_PARAM_INVALID` with `params.param` `origin` twice | `page.total` follows the filter; `payablesTotal` does not | api |
-| TC-SUP-001-13 | The origin filter on screen (A4, slice T-SUP) | The first company's five seeded LOCAL suppliers; the administrator | "Origen": "Del exterior", then "Locales" | `origen=EXTERIOR` in the URL and the filtered empty state; `origen=LOCAL` and the five rows | The list's other filters keep working beside it | e2e |
+| TC-SUP-001-13 | The origin filter on screen (A4, slice T-SUP) | The first company's six seeded LOCAL suppliers (five before slice 14a's accounting firm); the administrator | "Origen": "Del exterior", then "Locales" | `origen=EXTERIOR` in the URL and the filtered empty state; `origen=LOCAL` and the six rows | The list's other filters keep working beside it | e2e |
 
 ### UC-SUP-002: See a supplier and its approval history
 

@@ -325,11 +325,11 @@ test.describe('Slice T-SUP: the origin, the documents and the received DTEs', ()
     await page.goto('/socios/proveedores');
     await choose(page, page.locator('bba-filters-bar'), 'Origen', 'Del exterior');
     await expect(page).toHaveURL(/origen=EXTERIOR/);
-    // The first company's five seeded suppliers are all LOCAL.
+    // The first company's six seeded suppliers are all LOCAL (the sixth, an accounting firm, since slice 14a).
     await expect(page.locator('bba-empty-state')).toBeVisible();
     await choose(page, page.locator('bba-filters-bar'), 'Origen', 'Locales');
     await expect(page).toHaveURL(/origen=LOCAL/);
-    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(5);
+    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(6);
   });
 
   test('TC-SUP-003-15 a supplier from abroad on screen', async ({ page }) => {

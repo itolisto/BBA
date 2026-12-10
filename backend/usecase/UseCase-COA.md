@@ -767,7 +767,7 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-COA-006-01 | System accounts on screen | Seeded demo tenant | Open "Cuentas del sistema" from the chart | The nineteen roles (sixteen since slice 19b stage 2, seventeen since slice 17-adj, nineteen since slice 19c); Caja shows `111010101` Caja Tienda; ISR retenido shows "Sin cuenta" | | e2e |
+| TC-COA-006-01 | System accounts on screen | Seeded demo tenant | Open "Cuentas del sistema" from the chart | The nineteen roles (sixteen since slice 19b stage 2, seventeen since slice 17-adj, nineteen since slice 19c); Caja shows `111010101` Caja Tienda; ISR retenido shows 211020204 (seeded since slice 14a; "Sin cuenta" before) | | e2e |
 | TC-COA-006-02 | Body and order | Cash set to `111010101` | `GET` | `200`, nineteen items in the catalogue's order (sixteen since slice 19b stage 2, seventeen since slice 17-adj, nineteen since slice 19c) | Cash with its account and `version` 1; the others `account` `null`, `version` 0; `page.hasNext` false | api |
 | TC-COA-006-03 | Invalid parameters, no permission | none | `?sort=role`; a user without `account.read` | `400 QUERY_PARAM_INVALID`; `403 AUTH_FORBIDDEN` | `params.param` is `sort`; `params.permission` is `account.read` | api |
 | TC-COA-006-04 | Tenant isolation | Cash set in tenant A | `GET` as a user of B | Every role of B without an account | A's account does not show | api |
