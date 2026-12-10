@@ -390,7 +390,7 @@ def main():
         for lines in cash_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for customer, lines in associate_sales:
-            # At the till an associate's sale takes the associate discount by itself (slice 12d, BR-SAL-024).
+            # At the till a SOCIO's sale takes the segment discount by itself (T-PRICE stage 5, BR-SAL-024).
             made["associate_sale"] = sale(cajero, customer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for lines in card_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD"}, branch)
