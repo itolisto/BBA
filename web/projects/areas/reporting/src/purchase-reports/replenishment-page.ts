@@ -101,7 +101,8 @@ export class ReplenishmentPage implements OnInit {
 
   protected async loadBranches(): Promise<void> {
     await this.branches.run(async () => (await firstValueFrom(this.api.getStock({ query: { size: 1 } }))).branches);
-    this.branchList.set(this.branches.data ?? []);
+    // The active branches only (UC-INV-037 step 1); an inactive one's replenishment is still read from a link with its id.
+    this.branchList.set((this.branches.data ?? []).filter((branch) => branch.active));
   }
 
   protected async reload(): Promise<void> {
