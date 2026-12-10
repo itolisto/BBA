@@ -311,6 +311,8 @@ The prototype inventories are `prototype-scout`'s of 2026-11-24: `inc7-inventory
 
 Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>`.
 
+- The sale of a fixed asset (slice 19c): the prototype has none (V231 L21623, "Proceso pendiente de configuración"). Here: UC-SAL-003 A14, the page "Factura de activos fijos" (`/ventas/activos-fijos`, from "Nueva factura"'s neighbour on the list), a back-office invoice with asset lines only, exempt from the segment rules and the cash sessions (the user's decisions, 2026-12-09); status `deliberate: no prototype to match`.
+
 ### Facturación y Ventas (list and detail)
 
 | Prototype (element and line) | Here | Status |
@@ -607,6 +609,8 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 
 **Description:** Returns the company's sales, newest sale date first, with filters by customer, status, FEL state, condition, branch, dates and a search. The screen "Facturas de venta" shows the table; the customer's page lists its latest ten (UC-CLI-002, 7b-1). The filter `felStatus=PENDIENTE` shows what still waits for the certifier. **7b-2** (designed and built 2026-11-25): each item's `balance` is its total less its receipts (BR-SAL-017), and a filter `open` ("Con saldo") keeps the live credit sales with a balance above 0; the receipt page reads a customer's open sales with it (`customerId`, `open=true`, `sort=dueDate`; UC-SAL-009), and a row of "Cuentas por cobrar" opens the list so filtered (UC-SAL-006). The table shows "Pagada" on a live credit sale whose balance is 0. Its test cases are UC-SAL-009's (TC-SAL-009-21).
 
+**Slice 19c** (built 2026-12-09): a sale of fixed assets (`assetSale`) is listed like any other, with the flag in the row; its lines name assets, not products, so a filter by product (`productId`) never finds it.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Reader |
@@ -708,6 +712,8 @@ The list's items carry this shape. The detail (UC-SAL-002) adds `lines`, `[{ lin
 **Goal:** The user reads a sale, its lines with the IVA split, its DTE, its entries and what happened to it.
 
 **Description:** Returns the sale with its lines, totals, balance and due date, its FEL data, its entries (numbers and states) and, once reversed, the reversals, the reason and who voided it. The page shows the header, the receiver and the DTE (authorisation, series, number, certification date), and the lines: Producto, Descripción, Cantidad, Precio unitario, Importe, Descuento, Base, IVA, and Costo with `stock_cost.read`. Then the totals (Subtotal, Descuento, Base, IVA, Total; "Bienes" and "Servicios" under the base) and "Saldo" and "Vence" on credit. It links to each entry (with `journal.read`, UC-JRN-003) and to the customer (with `customer.read`, UC-CLI-002). "Anular venta" is offered for a user with `sale.void` while the sale is `CERTIFICADO` and today is within its cancellation window (UC-SAL-004). **7b-2** (designed and built 2026-11-25): "Saldo" is the total less the sale's receipts (BR-SAL-017), "Pagada" when it is 0; for a user with `receipt.read`, a section "Cobros" lists the receipts applied to the sale (Número, Fecha, Forma, Referencia, Monto aplicado, Estado; each a link to UC-SAL-008; "Sin cobros." when none), and "Registrar cobro" opens `/ventas/cobros/nuevo?cliente={customerId}&venta={id}` with this sale's balance prefilled for a user with `receipt.create` while it is `CERTIFICADO` with a balance; "Anular venta" is disabled with "Tiene cobros aplicados: anúlelos primero." while a posted receipt applies (UC-SAL-004 E6). Its test cases are UC-SAL-009's (TC-SAL-009-01, TC-SAL-009-21). **12d** (built 2026-12-07, stage 3): a line sold off its list price shows its list price beside the unit price and "Autorizado por {supervisor}" with the reason and the time (`priceAuthorization`), and a discount its kind ("Descuento de asociado" with the rate, or "Descuento autorizado por {supervisor}" with the reason, `discountAuthorization`); the supervisor's name is read through `auth.api.CoSignatures.find` and `ActorDirectory`.
+
+**Slice 19c** (built 2026-12-09): the page of a sale of fixed assets (`assetSale` true) shows, for each line, the asset (`fixedAsset`: `id`, `code`, `description`) where a product would be, `product` absent; quantity 1, list price equal to the price, no discount, no cost. Its summary says so: "Venta de activos fijos", with the disposal entry's number among the entries of the asset's movement (UC-AST-013). The sale's void shows the asset back (UC-SAL-004).
 
 | Field | Value |
 |---|---|
@@ -815,6 +821,8 @@ Then, in one transaction (ADR-0018):
 After the commit the request asks the certifier. The sale becomes `CERTIFICADO`, or is voided by the system when the certifier rejects it (BR-SAL-013), or stays `PENDIENTE` for the worker when no answer comes. A sale needs no approval. **7b-1:** it also makes UC-CLI-008 E5 live (`sales` implements `partners.api.CustomerHolds`), and gives the customers their balance (UC-CLI-001, UC-CLI-002). The test cases of those changes are here: TC-SAL-003-21 and TC-SAL-003-22.
 
 **7d** (built 2026-11-26, `UseCase-POS.md`; its test cases are UC-POS-003's, TC-POS-003-05 to TC-POS-003-11): a cash sale received in Caja (`CASH`) or by card (`CARD`, new) needs the issuer's open cash session at the sale's branch and is stored with it and counted in it (BR-POS-004, E18); a card sale debits the `CARD_RECEIVABLES` role's account (BR-POS-003, A11); a cash sale in Caja may carry the cash tendered (`cashTendered`, at least the total; the answer gives the `change`). The counter "Punto de venta" issues through this use case (A11).
+
+**Slice 19c, a sale of fixed assets** (stage 2 built 2026-12-09, the user's decisions of 2026-12-09; BR-AST-017, A14): a back-office invoice whose lines name assets (`fixedAssetId` and `unitPrice`, one unit each), at the price an approved `VENTA` authorisation allows or above it (UC-AST-011, UC-AST-013). It is exempt from the segment rules (BR-SAL-024) and from the cash sessions (BR-POS-004): never a discount, INSTITUCIONAL included, never bound to a session, a SOCIO on credit included; no quote, no co-signature, never by cash or by card. The sale and the disposal commit in one transaction (`sales.api.FixedAssetSales`: `prepare` before the number, `sold` after the lines) and the asset becomes `VENDIDO`.
 
 | Field | Value |
 |---|---|
@@ -1047,6 +1055,12 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | The quote names a customer and the sale is for another: `422` with `params.customer` (the quote's customer code). The database refuses it too |
 
+**E26: An asset the sale cannot use** (at Step 5, asset lines) `AST_SALE_NOT_AUTHORIZED`, `AST_ASSET_STATUS_INVALID`, `AST_ASSET_DEPRECIATED`, `AST_DEPRECIATION_INCOMPLETE`, `AST_SYSTEM_ACCOUNT_MISSING` (BR-AST-017, BR-AST-018, BR-AST-013)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `FixedAssetSales.prepare` (the depreciation's advisory lock, the assets in id order `FOR NO KEY UPDATE`, the authorisations `FOR UPDATE`) answers `409 AST_SALE_NOT_AUTHORIZED` with `params.assetId`, `params.code` and `params.reason` (`NONE`: no approved authorisation unused, in force on the sale's date and today, or the asset has one waiting; `PRICE`: the unit price is below it, with `params.minimum`), `409 AST_ASSET_STATUS_INVALID` for an asset that is not `ACTIVO` (sold, written off, pending, void), `409 AST_ASSET_DEPRECIATED` for a sale dated before a later live depreciation run, `409 AST_DEPRECIATION_INCOMPLETE` while a month waits for its depreciation, and `422 AST_SYSTEM_ACCOUNT_MISSING` for the role `ASSET_SALE_REVENUE` or `ASSET_SALE_COST`. An unknown asset, or one named twice, is a field error of its line (`REFERENCE_NOT_FOUND`, `NOT_UNIQUE`). Nothing is written, the number is not taken. Tested by TC-SAL-003-66, TC-SAL-003-67 |
+
 #### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
@@ -1139,6 +1153,16 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 3 | System | Step 4 locks the quote first (E24, E25); the sale keeps every check of its own and is not compared with the quote's lines, prices or discount; stores `quote_id`; the audit's `sale.issue` carries `quoteId` and the quote's number. An `ABIERTA` quote whose validity ended converts. A sale the certifier rejects (A2) or a voided sale frees the quote |
 | 4 | Web | "Emitir factura" asks the supervisor (the modal "Autorización del supervisor", UC-AUTH-015) for each line whose quoted price differs from its list price, and for the quote's discount when it is above 0 (a manual discount, BR-SAL-006), exactly as for a price or a discount typed on the page (12d, E21) |
 | 5 | System | Step 5 prices the sale as any other: a line whose price differs from its list price at the sale's branch on the sale date (BR-INV-024), the quoted price included, and a manual discount above 0, the quote's included, each need their co-signature (BR-SAL-023, E21..E23). A quote carries no authorisation: a quote priced at the list price of its own day asks the supervisor once the list price has moved since (the 15a list's decision 3, approved by the user) |
+
+**A14: A sale of fixed assets** (at Steps 1 to 8) (BR-AST-017, BR-AST-018, BR-SAL-024, BR-POS-004) (slice 19c, backend built 2026-12-09)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Nueva factura de activos fijos": the customer and the branch; each line picks an `ACTIVO` asset with an authorisation in force (its price is the minimum) and asks its price (IVA included); no quantity, no discount, no quote; the condition is credit, or cash received on a bank account |
+| 2 | System | The body: every line has `fixedAssetId` and `unitPrice` (`REQUIRED`) and none has `productId`, `quantity` or `priceCosignatureId` (`NOT_ALLOWED_VALUE`); an asset sale has no `discount`, no `discountCosignatureId`, no `quoteId` (`NOT_ALLOWED_VALUE`), and a `CONTADO` one names `receivedIn` `BANK_ACCOUNT` (`REQUIRED` absent, `NOT_ALLOWED_VALUE` for `CASH` or `CARD`); a product line among assets is `lines[i].fixedAssetId` `REQUIRED`. Tested by TC-SAL-003-64 |
+| 3 | System | No segment discount and no cash session whatever the customer's segment (TC-SAL-003-63); the list price is the price asked; the customer's own accounts do not apply: the revenue credits `ASSET_SALE_REVENUE` with the asset's branch, cost centre and business line |
+| 4 | System | Takes the sale's number, posts the sale entry `VE` (the receivable or the bank account debited, the revenue and the IVA credited), inserts the sale (`asset_sale` true) and its lines (`product_kind` `ACTIVO_FIJO`, `fixed_asset_id`, `asset_code`, no product, no stock, no cost), then `FixedAssetSales.sold` posts the disposal entry `BAJ` dated the sale's date, applies the authorisation (`APLICADO`) and sets the asset `VENDIDO`. Tested by TC-SAL-003-62, TC-SAL-003-65 |
+| 5 | System | The database proves the sale and the movement agree at commit (`sale_asset_sale_ck`, `sale_line_asset_ck`, `fixed_asset_movement_sale_fk`, `fixed_asset_sale_lines_agree`); the certification goes on as in the main flow, and a rejection voids the sale and gives the asset back (UC-SAL-004). Tested by TC-SAL-003-68, TC-SAL-004-14 |
 
 #### API Endpoint
 
@@ -1257,6 +1281,14 @@ The simulated certifier is told what to do per test: succeed (the default), reje
 | TC-SAL-003-59 | A SOCIO's credit sale without its issuer's open session (T-PRICE stage 5) | A SOCIO on credit; no open session; a user without `cash.operate` | The credit sale; the same by the user without `cash.operate`; a credit sale to an institutional customer | `409` with `POS_SESSION_REQUIRED`, nothing saved; `403` `AUTH_FORBIDDEN` with `cash.operate`; `201` | None | api |
 | TC-SAL-003-60 | The EMPLEADO's and the INSTITUCIONAL's discounts (T-PRICE stage 5) | Rates 5 %, 15 % and 20 %; an EMPLEADO; an institutional customer | A cash sale of 10 000 to the employee; the same on a bank account; credit, Caja and a manual discount for the institutional customer | `SEGMENT` for `EMPLEADO` at 1 500 with discount 1 500; `NONE` on the bank account; `SEGMENT` for `INSTITUCIONAL` at 2 000 with discount 2 000 on credit with no session and in Caja; `400` `NOT_ALLOWED_VALUE` on `discount` | None | api |
 | TC-SAL-003-61 | A rate of 0 and the database's check of the segment discount (T-PRICE stage 5) | All rates 0; a certified sale to an institutional customer; copies of it as the owner | The sale at rate 0; copies with another customer's segment, without the rate, with a wrong discount, with `NONE` and a segment, with a rate above 5 000 | `NONE`; each copy refused by the trigger or `sale_discount_shape_ck` or `sale_segment_rate_ck` | The co-signature check still passes | api |
+| TC-SAL-003-62 | A sale of an asset posts its revenue and its disposal (slice 19c, A14) | An asset authorised at Q7,000.00, depreciated for June | A credit sale at Q8,000.00 | `201` `assetSale` true, base 714286, IVA 85714, goods; the line has `fixedAsset` and no `product`; entry `VE` debits the receivable and credits `ASSET_SALE_REVENUE` with the asset's dimensions and the IVA | The asset `VENDIDO`, its movement `APLICADO` with the sale's id, line and number; no stock movement; `sale.issue` with `assetSale` | api |
+| TC-SAL-003-63 | An asset sale is exempt from the segment rules (A14) | Segment rates 5 % and 8 %; a SOCIO and an INSTITUCIONAL customer; a seller with no cash session | A credit sale of an asset to each | `201`, `discountKind` `NONE`, discount 0, no cash session, total as asked | No `cash_session` row; both sales `asset_sale` | api |
+| TC-SAL-003-64 | The body of an asset sale (A14, step 2) | An asset | Each fault of step 2, alone | `400 VALIDATION_FAILED` with the field's code | No sale written | api |
+| TC-SAL-003-65 | An asset sale received on a bank account (A14) | A bank account | `CONTADO` with `receivedIn` `BANK_ACCOUNT` | `201`; the entry debits the bank account's ledger account | `cash_session_id` null | api |
+| TC-SAL-003-66 | An asset the sale cannot use (E26) | An asset with no authorisation, one at Q7,000.00, a sold one | The sale at Q9,000.00, at Q6,999.99, with an unknown and a repeated asset, again after it sold | `409 AST_SALE_NOT_AUTHORIZED` (`NONE`, then `PRICE` with the minimum); `400` `REFERENCE_NOT_FOUND`, `NOT_UNIQUE`; `409 AST_ASSET_STATUS_INVALID` | No sale, no number used, the authorisation still `APROBADO` | api |
+| TC-SAL-003-67 | The sale's date against the authorisation (E26) | An authorisation approved on 15/06/2026 | A sale dated 14/06, 16/06, and, on 03/08, dated 31/07 | `409 AST_SALE_NOT_AUTHORIZED`; `400 OUT_OF_RANGE` on `saleDate`; `409 AST_SALE_NOT_AUTHORIZED` (a lapsed authorisation is not used back-dated) | No sale | api |
+| TC-SAL-003-68 | The database keeps the asset sale exempt and in step with its movement, whoever writes | A certified asset sale; the owner role with a guard disabled | Each change of the sale's discount, cash, quote, received-in; of the line's quantity, list price, cost, product, code; of the movement's price, the sale's stock date; a second movement | Each refused by its constraint or agreement check | `sale_asset_sale_ck`, `sale_line_asset_ck`, `sale_line_asset_code_ck`, `fixed_asset_sale_agrees`, `fixed_asset_sale_lines_agree` | api |
+| TC-SAL-003-69 | An authorisation requested, approved and invoiced on screen (slice 19c, A14; with TC-AST-011-16) | An asset of the spec's own; the accountant and the finance manager | Request at Q4,500.00; the page "Factura de activos fijos" with no authorisation in force; approve; the customer, the branch, the asset (the price starts at Q4,500.00), Q4,000.00 then Q5,000.00; "Emitir factura de activos", confirm | "No hay activos con una autorización de venta vigente"; "El precio no puede ser menor que el autorizado"; the sale's page shows the asset's code and no discount; the asset's page "Vendido" | The movement `APLICADO`; the finance manager voids the sale in `finally` | e2e |
 
 
 ### UC-SAL-004: Void a sale
@@ -1274,6 +1306,8 @@ The simulated certifier is told what to do per test: succeed (the default), reje
    - the sale `ANULADA` / `ANULADO`, and the `audit_event` `sale.void` (CRITICAL, BR-AUD-002).
 
 A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifier leaves it `ANULACION_PENDIENTE` for the worker, which completes the same steps. A sale still `PENDIENTE` is first resolved with `find` (A3). The sale stays listed as `ANULADA` with its number (BR-NUM-002). After the window the route is a credit note (7c).
+
+**Slice 19c** (built 2026-12-09): the void of a sale of fixed assets, by a person (this use case) or by the system when the certifier rejects the DTE (BR-SAL-013), also reverses the asset's disposal entry `BAJ` (BR-JRN-019), sets the authorisation `ANULADO` with the void's reason and the asset `ACTIVO` again, in the same transaction as the sale's reversal (`FixedAssetSales.voided`); a closed month of the sale refuses the void as for any sale (`JRN_PERIOD_CLOSED`, E7), and nothing of the asset changes. BR-AST-017.
 
 | Field | Value |
 |---|---|
@@ -1485,12 +1519,16 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | TC-SAL-004-09 | Two voids at once; a void and a stock movement at once | A certified sale; another with a product line, and a transfer of that product authorised at the same moment | Two voids of the first together; the void of the second and the transfer's authorisation together | One `200` (or `ANULACION_PENDIENTE`) and one `409 SAL_STATUS_INVALID` or `412`; the second pair both succeed in some order | One `cancel` only; no deadlock; the stock after both equals the stock before the sale less the transfer | api |
 | TC-SAL-004-12 | A void mirrors the item's accounts and business lines (revision 12b) | A sale of an item whose class named its sales and cost accounts and BL1; then the class names none | Void it | `200`; each reversal mirrors its entry line by line, accounts and business lines included | The product stays fixed on 113010201 | api |
 | TC-SAL-004-13 | A void returns the stock of a product no longer for sale (revision 12a-2, stage 2; BR-INV-017; in `integrations`) | A sale of a good, then the good turned off | Void the sale | `200` | The stock returns (`ANULACION_VENTA`) | api |
+| TC-SAL-004-14 | A rejected asset sale is voided by the system and gives the asset back (slice 19c) | A certifier that rejects; an authorised asset | Issue the sale | `201`, the sale `ANULADA` / `RECHAZADO`; the asset `ACTIVO`, its movement `ANULADO` with the reason `Rechazo FEL …` | Both entries `VOIDED`; a new authorisation and sale go through | api |
+| TC-SAL-004-15 | An asset sale whose month is closed is not voided (slice 19c, E7) | A certified asset sale in June; June closed | Void it | `409 JRN_PERIOD_CLOSED` | The asset `VENDIDO`, the movement `APLICADO`, the sale `EMITIDA` | api |
 
 ### UC-SAL-005: Sales book of a month
 
 **Goal:** The accountant reads, prints or downloads the month's sales book: every DTE the company issued in the month with its base and IVA, and the month's summary.
 
 **Description:** For one month, lists the sales that obtained a DTE (BR-INT-001): `CERTIFICADO`, `ANULACION_PENDIENTE` (still a valid DTE) and `ANULADO`. Since slice 13b (ADR-0023 amendment 3, accepted by the user 2026-12-08; provisional until the accountant answers a-73) a closed month's book never changes: a DTE is booked on `sale.book_date`, written once at its certification: its entry's date while the entry's month is open (a sale posted after its month closed, BR-JRN-018, so in the month it posts), else the day it is certified (a sale pending at a forced close); stored, so a later reopening of a month moves no DTE between books; a cancellation whose reversal falls after the DTE's book month (ADR-0023 amendment 2) leaves the DTE there as declared and adds a reversal row, every amount negated, in the month of the cancellation. A rejected sale has no DTE and no row. They come in chronological order: the sale date ascending, then the DTE's series and number, then `id`. Each row shows the receiver's NIT and name as issued, the DTE's type, series and number, and the internal number. Its columns are the taxed bases of goods and of services, the exempt amount, exports, the IVA and the total. A cancelled DTE stays as a row marked "Anulada" with zero amounts and is not summed. A sale `PENDIENTE` or `RECHAZADO` has no DTE and is left out (BR-SAL-011). A summary closes the month: the count of valid and cancelled documents and the total of each column (BR-REP-002). It is served by `reporting`, which reads the sales table directly, like the inventory book (UC-INV-007; `backend/CLAUDE.md`, "Modules"). `UseCase-FIN.md`, "Common to every report", applies: CSV, print, the common errors.
+
+**Slice 19c** (built 2026-12-09): a sale of fixed assets is a goods sale in the book: its line is counted in the goods' base and IVA, with no product.
 
 | Field | Value |
 |---|---|
@@ -2895,6 +2933,8 @@ Every refusal changes nothing and takes no number.
 
 **Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030; the user's answer c-96 b and the approved list). The quote is priced as a sale is (the list price at the quote's branch by default, the branch's price or else the tier, BR-INV-024, as `Products.salePrices` answers since slice 12d; the header discount shared, the IVA split at the date's rate, the customer's exemption if valid on the quote date) and numbered `COT-YYYY-NNNNNN` (BR-NUM-002 widened). It moves no stock, credit or ledger account, and checks no credit limit or stock.
 
+**Slice 19c** (built 2026-12-09): a quote has product and service lines only; an asset is sold on a sale invoice with its own authorisation (UC-SAL-003 A14) and never through a quote: a line with `fixedAssetId` is refused as an unknown field (`VALIDATION_FAILED`, `UNKNOWN_FIELD`).
+
 | Field | Value |
 |---|---|
 | Primary Actor | Seller |
@@ -3009,6 +3049,8 @@ Every refusal changes nothing and takes no number.
 **Goal:** A seller corrects an open quote before it is converted.
 
 **Description:** Designed and built with slice 15a (2026-12-07, BR-SAL-030). A merge patch of UC-SAL-022's body: a field not sent keeps its value; `customerId` or `prospect` replaces the party (the other is cleared); `lines`, when sent, replace the lines whole, priced again (the tier when no price is sent); lines not sent keep their prices and list prices. The figures are computed again on every change (the rate and the exemption of the date), and the customer, when the quote names one, must be `ACTIVO` again. Only while the quote is `ABIERTA` (or `VENCIDA`) and no live sale names it.
+
+**Slice 19c** (built 2026-12-09): a quote never becomes a sale of fixed assets (UC-SAL-003 A14 allows no `quoteId`).
 
 | Field | Value |
 |---|---|

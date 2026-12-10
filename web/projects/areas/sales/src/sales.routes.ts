@@ -13,6 +13,7 @@ import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
 import { ReceivablesPage } from './receivables/receivables-page';
 import { CustomerStatementPage } from './receivables/statement-page';
+import { AssetSalePage } from './sales/asset-sale-page';
 import { SaleFormPage } from './sales/sale-form-page';
 import { SalePage } from './sales/sale-page';
 import { SalesPage } from './sales/sales-page';
@@ -24,13 +25,19 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 /** UC-POS-001, UC-POS-002: every session with `cash.read`, one's own with `cash.operate` (the API decides which). */
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
-// The fixed paths (`nueva`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
+// The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
 // `caja`, `caja/sesiones`, `punto-de-venta`, `cambios-de-precio`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
   { path: '', component: SalesPage, canActivate: canRead },
   { path: 'nueva', component: SaleFormPage, canActivate: [requirePermission('sale.create')] },
+  // UC-SAL-003 A14 (slice 19c): the back-office invoice of fixed assets; it lists the authorised assets, so it needs `fixed_asset.read`.
+  {
+    path: 'activos-fijos',
+    component: AssetSalePage,
+    canActivate: [requirePermission('sale.create'), requirePermission('fixed_asset.read')]
+  },
   { path: 'cotizaciones', component: QuotesPage, canActivate: canRead },
   { path: 'cotizaciones/nueva', component: QuoteFormPage, canActivate: [requirePermission('sale.create')] },
   { path: 'cotizaciones/:id/editar', component: QuoteFormPage, canActivate: [requirePermission('sale.create')] },

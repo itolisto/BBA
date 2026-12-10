@@ -169,25 +169,28 @@ export async function completeInvoiceAsset(page: Page, invoiceId: string): Promi
 export interface MovementJson {
   id: string;
   code: string;
-  kind: 'TRASLADO' | 'BAJA';
-  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'ANULADO';
+  kind: 'TRASLADO' | 'BAJA' | 'VENTA';
+  status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'ANULADO' | 'APLICADO' | 'CANCELADO';
   version: number;
   asset: { id: string; code: string; description: string };
   writeOff?: { bookValue: number | null; entry: { id: string; number: string } | null } | null;
+  sale?: { saleId: string | null } | null;
 }
 
 /** UC-AST-011 through the API as [page]'s user (the accountant): a transfer to Escuintla (0201) · Operaciones (03), or a write-off. */
-export async function requestMovement(page: Page, assetId: string, kind: 'TRASLADO' | 'BAJA'): Promise<MovementJson> {
+export async function requestMovement(page: Page, assetId: string, kind: 'TRASLADO' | 'BAJA' | 'VENTA'): Promise<MovementJson> {
   const body =
-    kind === 'TRASLADO'
-      ? {
-          assetId,
-          kind,
-          reason: 'Prueba e2e: reasignación',
-          toBranchId: await dimensionValue(page, 'branches', '0201'),
-          toCostCenterId: await dimensionValue(page, 'cost-centers', '03')
-        }
-      : { assetId, kind, reason: 'Prueba e2e: equipo robado', cause: 'ROBO', occurredOn: todayGT(), evidenceReference: 'Denuncia E2E-1' };
+    kind === 'VENTA'
+      ? { assetId, kind, reason: 'Prueba e2e: equipo de reemplazo', price: 450_000 }
+      : kind === 'TRASLADO'
+        ? {
+            assetId,
+            kind,
+            reason: 'Prueba e2e: reasignación',
+            toBranchId: await dimensionValue(page, 'branches', '0201'),
+            toCostCenterId: await dimensionValue(page, 'cost-centers', '03')
+          }
+        : { assetId, kind, reason: 'Prueba e2e: equipo robado', cause: 'ROBO', occurredOn: todayGT(), evidenceReference: 'Denuncia E2E-1' };
   const answer = await page.request.post('/api/v1/fixed-asset-movements', {
     data: body,
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
@@ -219,7 +222,14 @@ export async function approveMovement(page: Page, movement: MovementJson): Promi
 export async function settleMovements(page: Page, assetId: string | null): Promise<void> {
   if (!assetId) return;
   for (const m of await movementsOf(page, assetId)) {
-    const action = m.status === 'PENDIENTE' ? 'reject' : m.kind === 'BAJA' && m.status === 'APROBADO' ? 'void' : null;
+    const action =
+      m.status === 'PENDIENTE'
+        ? 'reject'
+        : m.kind === 'BAJA' && m.status === 'APROBADO'
+          ? 'void'
+          : m.kind === 'VENTA' && m.status === 'APROBADO'
+            ? 'cancel'
+            : null;
     if (!action) continue;
     const answer = await page.request.post(`/api/v1/fixed-asset-movements/${m.id}/${action}`, {
       data: { reason: 'Limpieza de la prueba e2e' },

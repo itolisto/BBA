@@ -23,6 +23,9 @@
 -- Since slice 17-adj (2026-12-08, BR-INV-031, R-11 a, c-53 a): INVENTORY_ADJUSTMENT, an approved stock adjustment's counterpart,
 -- names 612010160 "Ajuste de inventario de mermas y regalías (provisional)", a company sub-account under 6120101 GASTOS DE
 -- OPERACION added here as 613010108 is (V41 ends that group at 612010159), provisional until the accountant confirms it.
+-- Since slice 19c stage 1 (2026-12-09, BR-AST-017, a-70 a): ASSET_SALE_REVENUE names V41's 421010101 "Venta de activos fijos" (the price
+-- of an asset a sale invoice sells, gross) and ASSET_SALE_COST V41's 511020801 "Costo en venta de activos" (the book value its disposal
+-- entry debits), both provisional until the accountant answers a-70 a (option b would post the net result to 613010205 or 613010106).
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -73,7 +76,8 @@ BEGIN
       ('SALES_RETURNS', '411010501'), ('COST_OF_SALES', '511010101'), ('CARD_RECEIVABLES', '112010103'),
       ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105'),
       ('ASSET_WRITE_OFF', '613010106'),
-      ('INVENTORY_ADJUSTMENT', '612010160')
+      ('INVENTORY_ADJUSTMENT', '612010160'),
+      ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

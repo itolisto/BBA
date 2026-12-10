@@ -30,7 +30,7 @@ One deployable, about 20 Gradle modules (decision and reasons: ADR-0013). Module
 | `payroll` | PRL | base, org, tax, ledger, partners |
 | `purchasing` | PUR, PAY | base, org, tax, numbering, approval, ledger, partners, inventory, treasury |
 | `sales` | SAL, BIL, POS | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll |
-| `assets` | AST | base, org, tax, numbering, approval, ledger, purchasing |
+| `assets` | AST | base, org, tax, numbering, approval, ledger, purchasing, sales |
 | `integrations` | INT | base, tax, ledger, purchasing, sales |
 | `reporting` | FIN, REP | base, org, tax, numbering, approval, ledger, partners, inventory, treasury, payroll, purchasing, sales, assets, integrations |
 | `app` | `main`, wiring, cross-module tests | all |

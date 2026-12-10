@@ -336,16 +336,57 @@ internal class SaleController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, PRODUCT_ID, DESCRIPTION, QUANTITY, UNIT_PRICE, PRICE_COSIGNATURE_ID)?.also {
-                    if (it.isEmpty()) {
-                        extra +=
-                            linesOutOfRange()
+                fields
+                    .objects(
+                        LINES,
+                        MAX_LINES,
+                        PRODUCT_ID,
+                        FIXED_ASSET_ID,
+                        DESCRIPTION,
+                        QUANTITY,
+                        UNIT_PRICE,
+                        PRICE_COSIGNATURE_ID,
+                    )?.also {
+                        if (it.isEmpty()) {
+                            extra +=
+                                linesOutOfRange()
+                        }
                     }
-                }
             }
+        // Slice 19c (BR-AST-017): a line that names `fixedAssetId` sells an asset: one unit at the price sent, no product, no
+        // co-signature; an asset sale has asset lines only.
+        val assetLine = raw?.takeIf { it.isArray }?.map { it.get(FIXED_ASSET_ID)?.isNull == false } ?: emptyList()
+        val assetSale = assetLine.any { it }
         val parsed =
             lines?.mapIndexed { index, line ->
                 val path = "$LINES[$index]"
+                val isAsset = assetLine.getOrNull(index) == true
+                val rawLine = raw?.get(index)
+                if (isAsset) {
+                    val asset = line.uuid(FIXED_ASSET_ID)
+                    val description =
+                        line.string(
+                            DESCRIPTION,
+                            required = false,
+                            maxLength = MAX_DESCRIPTION,
+                            trim = true,
+                            singleLine = true,
+                        )
+                    val price = optionalInteger(rawLine?.get(UNIT_PRICE), "$path.$UNIT_PRICE", 1, MAX_UNIT_PRICE, extra)
+                    if (rawLine?.get(UNIT_PRICE)?.isNull != false) extra += FieldError("$path.$UNIT_PRICE", FieldErrorCode.REQUIRED)
+                    listOf(PRODUCT_ID, QUANTITY, PRICE_COSIGNATURE_ID).filter { rawLine?.get(it)?.isNull == false }.forEach {
+                        extra += FieldError("$path.$it", FieldErrorCode.NOT_ALLOWED_VALUE)
+                    }
+                    if (price != null && SaleMoney.amountOf(ASSET_QUANTITY, price).toLong() !in 1..SaleService.MAX_AMOUNT) {
+                        extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to SaleService.MAX_AMOUNT))
+                    }
+                    return@mapIndexed if (asset != null && price != null) {
+                        SaleLineCommand(null, description, ASSET_QUANTITY, price, null, asset)
+                    } else {
+                        null
+                    }
+                }
+                if (assetSale) extra += FieldError("$path.$FIXED_ASSET_ID", FieldErrorCode.REQUIRED) // asset lines only
                 val product = line.uuid(PRODUCT_ID)
                 val description = line.string(DESCRIPTION, required = false, maxLength = MAX_DESCRIPTION, trim = true, singleLine = true)
                 val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
@@ -366,6 +407,16 @@ internal class SaleController(
                 if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice, proof) else null
             }
         // The discount against the subtotal when every price is sent; the service checks it again with the tier prices (A9).
+        if (assetSale) {
+            // BR-AST-017 and the user's decision of 2026-12-09: an asset sale takes no discount of any kind and no quote, and is never
+            // received in Caja or by card: on credit, or on a bank account.
+            if (discount > 0) extra += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (discountProof != null) extra += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (quote != null) extra += FieldError(QUOTE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+            if (condition == SaleCondition.CONTADO && receivedIn !is ReceivedIn.Bank) {
+                extra += FieldError(RECEIVED_IN, if (receivedIn == null) FieldErrorCode.REQUIRED else FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
+        }
         val complete = parsed?.takeIf { all -> all.isNotEmpty() && all.all { it?.unitPrice != null } }?.map { checkNotNull(it) }
         if (complete != null && extra.none { it.field.startsWith(LINES) }) {
             val subtotal = complete.sumOf { SaleMoney.amountOf(it.quantity, checkNotNull(it.unitPrice)).toLong() }
@@ -390,6 +441,7 @@ internal class SaleController(
             projectId = project,
             condition = checkNotNull(condition),
             receivedIn = if (condition == SaleCondition.CONTADO) receivedIn ?: ReceivedIn.Cash else null,
+            assetSale = assetSale,
             discount = discount,
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
@@ -533,6 +585,10 @@ internal class SaleController(
         const val NOTES = "notes"
         const val LINES = "lines"
         const val PRODUCT_ID = "productId"
+        const val FIXED_ASSET_ID = "fixedAssetId"
+
+        /** BR-AST-017: an asset line is one unit, in thousandths. */
+        const val ASSET_QUANTITY = 1000L
         const val DESCRIPTION = "description"
         const val QUANTITY = "quantity"
         const val UNIT_PRICE = "unitPrice"

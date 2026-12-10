@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":modules:approval"))
     implementation(project(":modules:ledger"))
     implementation(project(":modules:purchasing"))
+    implementation(project(":modules:sales"))
 
     testImplementation(project(":modules:test-support"))
 }

@@ -659,6 +659,28 @@ def main():
                                q(write_off["writeOff"]["bookValue"]))
     print("fixed assets: transfer %s approved, write-off %s posted as %s for %s" % made["asset_movements"])
 
+    # ---- 8c. Slice 19c: the sale of a fixed asset (authorisation, then a back-office invoice) --------------------------
+    # A second laptop, bought today and completed to start next month (nothing waits for its depreciation, BR-AST-018). The
+    # accountant requests an authorisation to sell it at no less than Q4,500.00 and the finance manager approves it (BR-AST-017);
+    # then the administrator invoices it to the foundation on credit at Q5,000.00: no discount, no cash session (the user's
+    # decision of 2026-12-09). The invoice posts the sale and the disposal entry BAJ, and the asset is VENDIDO.
+    sale_invoice = invoice(sup_estudiante, TODAY.isoformat(), [{
+        "kind": "ACTIVO_FIJO", "description": "Laptop Dell Latitude", "accountId": accounts["121010103"], "quantity": 1000,
+        "unitPrice": money(4800)}])
+    sold_asset = items(contador.get("/fixed-assets?status=PENDIENTE&invoiceId=%s" % sale_invoice["id"]))[0]
+    sold_asset = contador.get("/fixed-assets/%s" % sold_asset["id"])
+    contador.post("/fixed-assets/%s/complete" % sold_asset["id"], {
+        "classId": sold_asset["class"]["id"], "branchId": branches["0101"], "costCenterId": cost_centres["06"],
+        "businessLineId": None, "startMonth": next_month}, version=sold_asset["version"])
+    authorisation = contador.post("/fixed-asset-movements", {
+        "assetId": sold_asset["id"], "kind": "VENTA", "reason": "Equipo de reemplazo: se vende a la fundación", "price": money(4500)})
+    authorisation = finanzas.act("/fixed-asset-movements/%s/approve" % authorisation["id"], version=authorisation["version"])
+    asset_sale = admin.post("/sales", {
+        "customerId": fundacion, "saleDate": TODAY.isoformat(), "branchId": branches["0101"], "condition": "CREDITO",
+        "lines": [{"fixedAssetId": sold_asset["id"], "unitPrice": money(5000)}]})
+    made["asset_sale"] = (authorisation["code"], asset_sale["number"], q(asset_sale["total"]), sold_asset["code"])
+    print("fixed asset sale: authorisation %s, invoice %s for %s, asset %s sold" % made["asset_sale"])
+
     # ---- 9. Debit accounts for the received-DTE bulk record (admin; no new approval round) ---------------------------
     for supplier in (sup_economica, sup_estudiante):
         admin.patch("/suppliers/" + supplier, {"debitAccountId": accounts["612010109"]})
@@ -879,7 +901,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements", "budget"):
+                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "budget"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

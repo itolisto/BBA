@@ -52,11 +52,13 @@ internal sealed interface ReceivedIn {
  * supervisor's co-signature of a price off the list price (BR-SAL-023, slice 12d).
  */
 internal class SaleLineCommand(
-    val productId: UUID,
+    val productId: UUID?,
     val description: String?,
     val quantity: Long,
     val unitPrice: Long?,
     val priceCosignatureId: UUID? = null,
+    /** Slice 19c (BR-AST-017): the asset a line of an asset sale sells (then no product, one unit, a price); else null. */
+    val fixedAssetId: UUID? = null,
 )
 
 /** UC-SAL-003's body, parsed. */
@@ -78,6 +80,8 @@ internal class SaleCommand(
     val discountCosignatureId: UUID? = null,
     /** 15a (BR-SAL-031): the quote the sale converts, or null. */
     val quoteId: UUID? = null,
+    /** Slice 19c (BR-AST-017): the lines are assets (each names its `fixedAssetId`). */
+    val assetSale: Boolean = false,
 )
 
 internal data class SaleCustomerRef(
@@ -188,6 +192,13 @@ internal data class SaleProductRef(
     val active: Boolean,
 )
 
+@Schema(description = "Slice 19c (BR-AST-017): the asset a line of an asset sale sold, its code and description as the sale copied them")
+internal data class SaleAssetRef(
+    val id: UUID,
+    @field:Schema(description = "`AF-YYYY-NNNNNN`") val code: String,
+    val description: String,
+)
+
 /** Slice 12d (BR-SAL-023, UC-SAL-002): who co-signed a price off the list or a manual discount, why and when. */
 internal data class SaleAuthorization(
     val cosigner: SalePerson,
@@ -198,7 +209,12 @@ internal data class SaleAuthorization(
 @Schema(description = "One line of a sale (UC-SAL-002)")
 internal data class SaleLineView(
     val lineNo: Int,
-    val product: SaleProductRef,
+    @field:Schema(description = "Null on a line of an asset sale, which names `fixedAsset` instead")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val product: SaleProductRef?,
+    @field:Schema(description = "Slice 19c: the asset a line of an asset sale sold; null on a product line")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val fixedAsset: SaleAssetRef?,
     val description: String?,
     @field:Schema(description = "Thousandths") val quantity: Long,
     @field:Schema(description = "Cents: the list price for the quantity at the branch at issue (BR-INV-024)") val listPrice: Long,
@@ -260,13 +276,19 @@ internal data class SaleResponse(
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
-    @field:Schema(description = "Cents: the bases of the PRODUCTO lines") val goodsBase: Long,
+    @field:Schema(description = "Cents: the bases of the PRODUCTO and ACTIVO_FIJO lines") val goodsBase: Long,
     @field:Schema(description = "Cents: the bases of the SERVICIO lines") val servicesBase: Long,
     @field:Schema(
         description = "Cents: a live credit sale's total less what its posted receipts collected (BR-SAL-017); 0 for cash or annulled",
     )
     val balance: Long,
     val lineCount: Int,
+    @field:Schema(
+        description =
+            "Slice 19c (BR-AST-017): a sale of fixed assets (asset lines only, no discount, no quote, never in Caja, by card or at " +
+                "the counter: on credit or received on a bank account)",
+    )
+    val assetSale: Boolean,
     val notes: String?,
     val fel: SaleFelView,
     val entry: SaleEntryRef,
@@ -337,9 +359,12 @@ internal data class ReceivedInRequest(
 )
 
 internal data class SaleLineRequest(
-    val productId: UUID,
+    @field:Schema(description = "A product line's product; an asset line names `fixedAssetId` instead (slice 19c)")
+    val productId: UUID?,
+    @field:Schema(description = "Slice 19c (BR-AST-017): the asset an asset line sells, with its `unitPrice` (required) and no quantity")
+    val fixedAssetId: UUID?,
     val description: String?,
-    @field:Schema(description = "Thousandths") val quantity: Long,
+    @field:Schema(description = "Thousandths; absent on an asset line, which is one unit") val quantity: Long?,
     @field:Schema(description = "Cents, IVA included; default the list price (BR-INV-024); another needs `priceCosignatureId`")
     val unitPrice: Long?,
     @field:Schema(description = "Slice 12d: the co-signature (UC-AUTH-015, `PRICE_OVERRIDE`) of a price off the list (BR-SAL-023)")

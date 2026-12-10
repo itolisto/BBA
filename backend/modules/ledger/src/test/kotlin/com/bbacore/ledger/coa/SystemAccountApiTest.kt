@@ -33,6 +33,8 @@ class SystemAccountApiTest : CoaApiTest() {
             "ISR_WITHHELD",
             "ASSET_WRITE_OFF",
             "INVENTORY_ADJUSTMENT",
+            "ASSET_SALE_REVENUE",
+            "ASSET_SALE_COST",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

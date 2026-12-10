@@ -39,10 +39,10 @@ internal data class BookAsset(
     val description: String,
     val acquisitionDate: LocalDate,
     @field:Schema(
-        allowableValues = ["PENDIENTE", "ACTIVO", "BAJA"],
+        allowableValues = ["PENDIENTE", "ACTIVO", "BAJA", "VENDIDO"],
         description =
-            "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it; an asset written off after the " +
-                "date (slice 19b) was still on it",
+            "A pending asset (slice 19a stage 2) is on its account already: its invoice posted it; an asset written off or sold " +
+                "after the date (slice 19b, slice 19c) was still on it",
     )
     val status: String,
     @field:Schema(description = "Basis points") val rateBp: Int,
@@ -97,7 +97,9 @@ internal data class FixedAssetBookResponse(
 
 /**
  * UC-AST-010 (BR-AST-012): every class in code order with its assets acquired on or before the date, not `ANULADO` and not written
- * off on or before it (slice 19b: a `BAJA` asset counts until the day before its write-off's entry, which credits its account), in code
+ * off or sold on or before it (slice 19b: a `BAJA` asset counts until the day before its write-off's entry, which credits its account;
+ * slice 19c: a `VENDIDO` one until the day before its disposal entry's date, which is its sale's date unless the sale was recorded late,
+ * BR-JRN-018), in code
  * order, and its two accounts' balances at the date through `ledger.api.AccountLines.balance`. One snapshot (repeatable read), as
  * the reconciliation report. The accumulated depreciation is the opening amount; stage 4 adds the live depreciation dated on or
  * before the date.
@@ -254,7 +256,10 @@ internal class FixedAssetBookService(
                     "SELECT a.id, a.class_id, a.code, a.previous_code, a.description, a.acquisition_date, a.status, a.rate_bp, a.cost, " +
                         "${FixedAssetService.ACCUMULATED_AT} AS accumulated FROM fixed_asset a " +
                         "WHERE a.tenant_id = :tenant AND (a.status IN ('PENDIENTE', 'ACTIVO') " +
-                        "OR (a.status = 'BAJA' AND a.disposed_on > :date)) AND a.acquisition_date <= :date " +
+                        "OR (a.status = 'BAJA' AND a.disposed_on > :date) " +
+                        "OR (a.status = 'VENDIDO' AND (SELECT e.entry_date FROM fixed_asset_movement m JOIN journal_entry e " +
+                        "ON e.tenant_id = m.tenant_id AND e.id = m.entry_id WHERE m.tenant_id = a.tenant_id " +
+                        "AND m.id = a.last_movement_id) > :date)) AND a.acquisition_date <= :date " +
                         "ORDER BY a.class_id, a.code, a.id",
                 ).param("tenant", tenant)
                 .param("date", date)

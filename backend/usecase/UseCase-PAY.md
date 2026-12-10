@@ -1022,6 +1022,8 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-004-18 | An asset with a live depreciation (E14, slice 19a stage 4) | An invoice whose asset was completed and depreciated for June | Void it; void June's run (another person); void it again | `409 AST_ASSET_DEPRECIATED` with the asset's code; `200`; `200`, the asset `ANULADO` | Covered by TC-AST-004-07 (assets' tests, the real intake) | api |
 | TC-PAY-004-19 | An asset with a movement waiting (E16, slice 19b) | An invoice whose asset was completed and its transfer requested | Void it; reject the transfer (another person); void it again | `409 AST_MOVEMENT_PENDING` with the movement's id and code; `200`; `200`, the asset `ANULADO` | Covered by TC-AST-004-10 (assets' tests, the real intake) | api |
 | TC-PAY-004-20 | An asset written off (E17, slice 19b stage 2) | An invoice whose asset was completed from July and written off | Void it | `409 AST_ASSET_DISPOSED` with the asset's code | The invoice `CONTABILIZADA`; tested in `assets` (`AssetWriteOffApiTest`) | api |
+| TC-PAY-004-21 | An asset with an authorisation of its sale in force (E16, slice 19c) | An invoice whose asset was completed from July and has an approved sale authorisation in force | Void the invoice | `409 AST_MOVEMENT_PENDING` with the authorisation's id | Nothing changes | api |
+| TC-PAY-004-22 | An asset sold (E17, slice 19c) | The same asset sold on a sale (`FixedAssetSales.sold`) | Void the invoice; void the sale (`voided`), then the invoice | `409 AST_ASSET_DISPOSED` with the asset's code; then `200` | | api |
 
 ### UC-PAY-005: See the payables aged by supplier
 

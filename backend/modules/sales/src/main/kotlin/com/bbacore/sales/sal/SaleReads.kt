@@ -80,6 +80,8 @@ internal class SaleRow(
     val updatedBy: UUID?,
     /** 15a: the quote the sale converts (BR-SAL-031). */
     val quoteId: UUID? = null,
+    /** Slice 19c (BR-AST-017): a sale of fixed assets. */
+    val assetSale: Boolean = false,
 ) {
     /**
      * "The balance of a sale" (UseCase-SAL.md, BR-SAL-017): a live credit sale's total less what its posted receipts [collected]
@@ -95,7 +97,7 @@ internal class SaleRow(
 /** One stored line. */
 internal class SaleLineRow(
     val lineNo: Int,
-    val productId: UUID,
+    val productId: UUID?,
     val productKind: String,
     val description: String?,
     val quantity: Long,
@@ -107,6 +109,9 @@ internal class SaleLineRow(
     val vat: Long,
     val cost: Long?,
     val priceCosignatureId: UUID? = null,
+    /** Slice 19c: the asset of an asset line and its code as the sale copied it. */
+    val fixedAssetId: UUID? = null,
+    val assetCode: String? = null,
 )
 
 /**
@@ -143,7 +148,7 @@ internal class SaleReads(
         jdbc
             .sql(
                 "SELECT line_no, product_id, product_kind, description, quantity, list_price, unit_price, amount, discount, base, vat, " +
-                    "cost, price_cosignature_id FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
+                    "cost, price_cosignature_id, fixed_asset_id, asset_code FROM sale_line WHERE tenant_id = :tenant AND sale_id = :sale ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("sale", saleId)
             .query { rs, _ ->
@@ -161,6 +166,8 @@ internal class SaleReads(
                     vat = rs.getLong("vat"),
                     cost = rs.getObject("cost", java.lang.Long::class.java)?.toLong(),
                     priceCosignatureId = rs.getObject("price_cosignature_id", UUID::class.java),
+                    fixedAssetId = rs.getObject("fixed_asset_id", UUID::class.java),
+                    assetCode = rs.getString("asset_code"),
                 )
             }.list()
 
@@ -170,7 +177,7 @@ internal class SaleReads(
         permissions: Set<String>,
     ): SaleResponse {
         val stored = lines(row.id)
-        val found = products.find(stored.map { it.productId }.distinct())
+        val found = products.find(stored.mapNotNull { it.productId }.distinct())
         val costs = SalPermissions.STOCK_COST_READ in permissions
         // Slice 12d (BR-SAL-023): who co-signed each price off the list and the manual discount, from auth's proofs.
         val signed = coSignatures.find(stored.mapNotNull { it.priceCosignatureId } + listOfNotNull(row.discountCosignatureId))
@@ -187,10 +194,18 @@ internal class SaleReads(
             discountAuthorization = authorization(row.discountCosignatureId),
             lines =
                 stored.map { line ->
-                    val product = found.getValue(line.productId)
+                    val product = line.productId?.let { found.getValue(it) }
                     SaleLineView(
                         lineNo = line.lineNo,
-                        product = SaleProductRef(product.id, product.code, product.name, product.unit, line.productKind, product.active),
+                        product = product?.let { SaleProductRef(it.id, it.code, it.name, it.unit, line.productKind, it.active) },
+                        fixedAsset =
+                            line.fixedAssetId?.let {
+                                SaleAssetRef(
+                                    it,
+                                    checkNotNull(line.assetCode),
+                                    checkNotNull(line.description),
+                                )
+                            },
                         description = line.description,
                         quantity = line.quantity,
                         listPrice = line.listPrice,
@@ -288,6 +303,7 @@ internal class SaleReads(
                 servicesBase = row.servicesBase,
                 balance = row.balance(collected[row.id] ?: 0),
                 lineCount = row.lineCount,
+                assetSale = row.assetSale,
                 notes = row.notes,
                 fel =
                     SaleFelView(
@@ -388,6 +404,7 @@ internal class SaleReads(
             updatedAt = checkNotNull(rs.instantOrNull("updated_at")),
             updatedBy = rs.getObject("updated_by", UUID::class.java),
             quoteId = rs.getObject("quote_id", UUID::class.java),
+            assetSale = rs.getBoolean("asset_sale"),
         )
 
     companion object {
@@ -413,6 +430,6 @@ internal class SaleReads(
                 "total, base_total, vat_total, goods_base, services_base, " +
                 "line_count, notes, fel_uuid, fel_series, fel_number, fel_certified_at, fel_reject_code, fel_cancel_refusal_code, " +
                 "fel_cancelled_at, entry_id, cost_entry_id, void_reason, void_requested_at, void_requested_by, voided_at, voided_by, " +
-                "version, created_at, created_by, updated_at, updated_by, quote_id"
+                "version, created_at, created_by, updated_at, updated_by, quote_id, asset_sale"
     }
 }
