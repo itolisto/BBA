@@ -3242,12 +3242,12 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-023 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). The generated web client tags its `If-Match` with the statement's id (the path's `id`), so the screen passes the match's version itself (1, a live match's) |
 | UC-TRE-024 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Reabrir conciliación" for `bank.approve`, disabled for its closer with the reason |
 | UC-TRE-025 | Implemented (backend and web, 2026-11-27; backend 2026-11-26, increment 10a stage 1). Web: "Descartar líneas" for the lines picked and "Descartar estado de cuenta" (`all`); a whole batch (`batch`) is not offered on screen: API only, as the correction of a first statement's opening (UC-TRE-009 A2) |
-| UC-TRE-026 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
-| UC-TRE-027 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
-| UC-TRE-028 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
-| UC-TRE-029 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
-| UC-TRE-030 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
-| UC-TRE-031 | Backend implemented 2026-12-09 (slice 18e stage 2, package `treasury.flow`); web pending (stage 4) |
+| UC-TRE-026 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, the tab "Rubros" of the page) |
+| UC-TRE-027 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, the tab "Mapa de cuentas": the chart as a tree with each account's own rubro, the inherited one in grey and "Sin clasificar" on the posting accounts with none) |
+| UC-TRE-028 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Nuevo rubro" in the tab "Rubros", for `cash_flow_map.update`) |
+| UC-TRE-029 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Editar" in the tab "Rubros": name, activity and active; the code is shown, not editable) |
+| UC-TRE-030 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Asignar rubro" and "Cambiar" in the map, the version of the account's mapping (0 when it has none) as `If-Match`) |
+| UC-TRE-031 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Quitar" in the map, with a confirmation) |
 
 ## Error Codes Used
 

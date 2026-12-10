@@ -845,6 +845,24 @@ Figures to point at (on the load date): Caja Tienda Q5,055.32; Banco Industrial 
 
 ---
 
+## 17c. The cash-flow statement and its map (slice 18e; written from the code, not rehearsed)
+
+**Say:** "Where did the cash come from and where did it go, month by month? The cash is Caja y bancos, every account under 111. Each movement is classified by the account on the other side of the entry: that account takes a rubro, and the rubro belongs to an activity (operación, inversión, financiamiento). A transfer between two cash accounts is left out, an opening entry is shown apart, and what no rubro covers is shown apart too, so nothing is hidden. The map is provisional: the accountant reviews it with a-67."
+
+**Where:** **Side menu → Reportería → Flujo de efectivo** (`report.read`: `contador@`, `finanzas@`, `tesoreria@`, `auditor@`, `admin@`), and **Tesorería → Rubros de flujo de caja** (the same readers; `contador@`, `finanzas@` and `admin@` also change it, `cash_flow_map.update`). The demo companies come with the rubros of V231 and a default map of the V41 groups (`db/seeds/150_demo_cash_flow_map.sql`).
+
+1. **Flujo de efectivo** opens on 2026, January to the current month, with the tag *Preliminar* and the check *Cuadra con Caja y bancos* (opening plus the month's change equals the books' balance, which the trial balance and *Caja y bancos* of Inicio show to the cent). A column per month and one for the range: *Efectivo al inicio*, the three activities with their rubros, *Sin clasificar* and *Saldos de apertura* when they hold cash, *Aumento (disminución) del efectivo* and *Efectivo al final*.
+2. **Entradas y salidas** adds under each rubro what came in and what went out, so a payment with a withholding shows gross by line (the supplier's rubro out, the tax's rubro in).
+3. Click a figure (a month's cell of an activity, a rubro, *Sin clasificar* or *Saldos de apertura*): the **side panel** lists the month's entries behind it, each with its cash amount and its counterpart lines (the ones that make the figure plain, the others grey), the totals of the figure, **Solo entradas** and **Solo salidas**, **Cargar más** past fifty entries and **Descargar CSV**. The entry's number opens the entry for whoever may read the journal. *Escape* closes the panel.
+4. **Sin clasificar**: when cash falls to no rubro the yellow notice says how much and **Abrir el mapa de rubros** opens the map on the accounts that have none. The default map leaves some groups out on purpose (for example *Inventarios*, 113), for the accountant to decide.
+5. **Rubros de flujo de caja**, tab **Mapa de cuentas**: the chart as a tree, each account with its own rubro, the one it takes from its group in grey (*de 113*), *Sin clasificar* on the posting accounts with none, and *Efectivo* on group 111, which takes none. As `contador@`: search `113`, **Asignar rubro** on *Inventarios*, choose *Otros compromisos*: its sub-accounts take it. **Quitar** puts it back. The filters **Con rubro propio** and **Sin clasificar** and **Desplegar todo** help on the whole chart.
+6. Tab **Rubros**: the catalogue with how many accounts each has; **Nuevo rubro** (a code of capitals, digits and underscore that never changes, a name, an activity) and **Editar** (rename, move to another activity, deactivate: an inactive rubro keeps its accounts and takes no new one). A change of the map or of a rubro's activity restates every statement, past months included, since nothing is stored.
+7. **Descargar CSV** and **Imprimir** on the statement: the print is landscape, with the company, the range and *PRELIMINAR*. As `auditor@` or `tesoreria@` the map is read only: no buttons.
+
+**Known limits (say them first):** a payment through payables reads as operating even when the invoice bought a fixed asset (the counterpart is the supplier's account); the classification waits for the accountant's answers (a-67); the planning "Flujo de caja histórico y proyectado" of Tesorería is another screen (slice 14g), still *Próximamente*.
+
+---
+
 ## 18. Dashboards: Inicio, Junta directiva, Centro de control
 
 **Say:** "The first screen answers 'what is waiting for me' and 'how is the company doing'. Each number is read from the same books, only the people who may see a number see it, and a yellow *Preliminar* tag reminds that the accountant has not closed the period."
