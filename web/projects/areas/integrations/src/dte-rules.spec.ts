@@ -63,7 +63,7 @@ describe('the labels (dynamic keys escape i18n:check)', () => {
       expect(ROW_TONE[status], status).toBeTruthy();
     }
     for (const tile of TILES) expect(text['tile'][tile.key], tile.key).toBeTruthy();
-    expect(ISSUE_CODES).toHaveLength(20);
+    expect(ISSUE_CODES).toHaveLength(22);
     for (const alert of ROW_ALERTS) expect(text['alert'][alert], alert).toBeTruthy();
     for (const field of DIFFER_FIELDS) expect(text['duplicateField'][field], field).toBeTruthy();
     for (const code of ISSUE_CODES) expect(text['issue'][code], code).toBeTruthy();

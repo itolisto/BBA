@@ -35,20 +35,40 @@
       "importedBy": "Importado por",
       "unknownUser": "Usuario que ya no está en la empresa",
       "skipped": "Ya importados antes",
-      "omitted": "Filas que no se pudieron leer"
+      "omitted": "Filas que no se pudieron leer",
+      "source": "Origen",
+      "lines": "Líneas de detalle del XML",
+      "attached": "DTE importados antes que recibieron su detalle",
+      "receiver": "Receptor {{nit}}"
+    },
+    "source": {
+      "CSV": "CSV",
+      "XLSX": "XLSX",
+      "XML": "XML FEL"
     },
     "import": {
       "title": "Importar archivo de SAT",
-      "subtitle": "La consulta «DTE recibidos» del portal de la SAT, en CSV",
+      "subtitle": "La consulta «DTE recibidos» del portal de la SAT, en CSV o XLSX, o los XML de los DTE",
       "back": "Volver",
       "file": "Archivo",
-      "fileLabel": "Archivo CSV de DTE recibidos",
-      "fileHint": "CSV o TXT de hasta 5 MB",
+      "fileLabel": "Archivo de DTE recibidos (CSV, XLSX o XML)",
+      "fileHint": "Un CSV, TXT o XLSX de hasta 5 MB, o hasta 200 XML de 2 MB cada uno",
       "separator": "Separador decimal de los montos",
       "separatorPoint": "Punto (1,234.56)",
       "separatorComma": "Coma (1.234,56)",
       "columns": "Columnas encontradas: {{columns}}.",
-      "fileNote": "El archivo se lee en su navegador: se envían solo las filas, no el archivo. Las columnas se reconocen por su nombre, no por su posición.",
+      "fileNote": "El archivo se lee en su navegador: se envían solo las filas, no el archivo. Las columnas se reconocen por su nombre, no por su posición. De un XLSX se lee la primera hoja; cada XML es un DTE con su detalle.",
+      "xmlNote": "{{files}} XML leídos: {{lines}} líneas de detalle.",
+      "xls": "Formato XLS antiguo: guarde como XLSX o CSV.",
+      "xlsxUnreadable": "No se pudo leer el XLSX. Guárdelo de nuevo desde Excel o expórtelo como CSV.",
+      "xlsxDeclarations": "XML no admitido dentro de XLSX.",
+      "xlsxTooLarge": "El XLSX descomprimido es demasiado grande. Divida la consulta de la SAT por fechas.",
+      "mixed": "Elija un CSV o un XLSX, o solo archivos XML.",
+      "xmlOne": "Se toma un solo CSV o XLSX a la vez.",
+      "xmlTooManyFiles": "Se eligieron {{count}} XML: se importan hasta {{max}} por vez.",
+      "xmlTooLarge": "El XML «{{name}}» pesa más de 2 MB.",
+      "tooManyLines": "Los XML traen {{count}} líneas de detalle: se importan hasta {{max}} por vez.",
+      "lines": "{{count}} líneas",
       "preview": "Vista previa",
       "summary": "{{count}} DTE por Q {{total}} se importarán.",
       "marked": "Filas marcadas que no se pueden leer y se dejarán fuera: {{count}}.",
@@ -71,6 +91,9 @@
       "doneSkippedAnnulled": "Se importaron {{count}} DTE. {{skipped}} ya estaban importados. {{annulled}} DTE importados antes aparecen ahora anulados en SAT.",
       "doneNone": "Todos los DTE del archivo ya estaban importados ({{skipped}}).",
       "doneNoneAnnulled": "Todos los DTE del archivo ya estaban importados ({{skipped}}). {{annulled}} aparecen ahora anulados en SAT.",
+      "doneDetail": "{{base}} {{detail}}",
+      "attached": "{{count}} DTE ya importados recibieron su detalle del XML.",
+      "conflicts": "Documento repetido con datos distintos: {{documents}}.",
       "issue": {
         "NIT": "NIT inválido",
         "NAME": "Sin emisor",
@@ -86,7 +109,14 @@
         "TOTAL": "Sin total válido",
         "VAT": "IVA inválido",
         "IDP": "IDP inválido",
-        "TAXES_ABOVE_TOTAL": "IVA e IDP pasan del total"
+        "TAXES_ABOVE_TOTAL": "IVA e IDP pasan del total",
+        "XML_DECLARATIONS": "XML con declaraciones no admitidas",
+        "XML_NOT_FEL": "Archivo XML FEL inválido",
+        "XML_RECEIVER": "El receptor no es un NIT",
+        "XML_NO_LINES": "XML sin detalle de artículos",
+        "XML_LINE": "Cantidad o importe XML inválido",
+        "XML_TOO_MANY_LINES": "Más de 200 líneas",
+        "XML_LINES_MISMATCH": "Detalle XML no cuadra con gran total"
       },
       "field": {
         "issuerNit": "NIT del emisor",
@@ -201,7 +231,9 @@
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "La {{field}} del proveedor ({{account}}) no está permitida.",
       "ACCOUNT_INACTIVE": "La cuenta {{account}} que usaría la partida está inactiva.",
       "VAT_DIFFERS": "El IVA calculado (Q {{computed}}) no es el del DTE (Q {{file}}): regístrelo con el formulario.",
-      "DUPLICATE_DIFFERS": "La factura vigente no coincide con la SAT en {{fields}}: anúlela y registre el DTE de nuevo."
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con la SAT en {{fields}}: anúlela y registre el DTE de nuevo.",
+      "RECEIVER_NOT_COMPANY": "El XML se emitió al NIT {{receiverNit}}, que no es el de la empresa.",
+      "LINES_PRESENT": "Trae {{count}} líneas de detalle del XML: regístrelo con el formulario."
     },
     "issueHidden": {
       "DUPLICATE_INVOICE": "Ya hay una factura vigente de este DTE.",
@@ -220,7 +252,9 @@
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "Una cuenta propia del proveedor no está permitida.",
       "ACCOUNT_INACTIVE": "Una cuenta que usaría la partida está inactiva.",
       "VAT_DIFFERS": "El IVA calculado no es el del DTE: regístrelo con el formulario.",
-      "DUPLICATE_DIFFERS": "La factura vigente no coincide con lo que dice la SAT de este DTE."
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con lo que dice la SAT de este DTE.",
+      "RECEIVER_NOT_COMPANY": "El XML se emitió a otro NIT, que no es el de la empresa.",
+      "LINES_PRESENT": "Trae líneas de detalle del XML: regístrelo con el formulario."
     },
     "alert": {
       "ANULADA_SAT_REGISTRADA": "Factura vigente",

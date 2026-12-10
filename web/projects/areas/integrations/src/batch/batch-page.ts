@@ -305,6 +305,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td class="mono cell-nowrap" data-testid="row-dte">
                         {{ row.series }}-{{ row.number }}
                         <span class="caption text-secondary date-inline">{{ row.dteType }} · {{ date(row.issueDate) }}</span>
+                        @if (row.lineCount > 0) {
+                          <span class="caption text-secondary" data-testid="row-lines">{{
+                            'integrations.import.lines' | translate: { count: countText(row.lineCount) }
+                          }}</span>
+                        }
+                        @if (row.receiverNit) {
+                          <span class="caption text-secondary" data-testid="row-receiver">{{
+                            'integrations.batch.receiver' | translate: { nit: row.receiverNit }
+                          }}</span>
+                        }
                       </td>
                       <td class="cell-nowrap wide-col">{{ date(row.issueDate) }}</td>
                       <td class="num cell-nowrap" data-testid="row-total">{{ money(row.total) }}</td>
@@ -608,6 +618,10 @@ export class BatchPage implements OnInit {
     return this.batch()?.counts?.[key] ?? 0;
   }
 
+  protected countText(value: number): string {
+    return formatCount(value);
+  }
+
   protected facts(batch: DteBatchResponse): { label: string; value: string }[] {
     const period =
       batch.dateFrom && batch.dateTo
@@ -617,12 +631,19 @@ export class BatchPage implements OnInit {
         : '—';
     return [
       { label: this.t('batch.file'), value: batch.fileName },
+      { label: this.t('batch.source'), value: this.label(`source.${batch.source}`, batch.source) },
       { label: this.t('batch.period'), value: period },
       { label: this.t('batch.importedBy'), value: batch.importedBy.name ?? this.t('batch.unknownUser') },
       { label: this.t('batch.importedAt'), value: formatInstant(batch.createdAt) },
       { label: this.t('batch.rows'), value: formatCount(batch.rowCount) },
       { label: this.t('batch.skipped'), value: formatCount(batch.skippedCount) },
       { label: this.t('batch.omitted'), value: formatCount(batch.omittedCount) },
+      ...(batch.source === 'XML'
+        ? [
+            { label: this.t('batch.lines'), value: formatCount(batch.lineCount) },
+            { label: this.t('batch.attached'), value: formatCount(batch.attachedCount) }
+          ]
+        : []),
       { label: this.t('batch.total'), value: `Q ${formatMoney(batch.total)}` }
     ];
   }

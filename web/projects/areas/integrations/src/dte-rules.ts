@@ -60,7 +60,9 @@ export const ISSUE_CODES = [
   'SUPPLIER_ACCOUNT_NOT_ALLOWED',
   'ACCOUNT_INACTIVE',
   'VAT_DIFFERS',
-  'DUPLICATE_DIFFERS'
+  'DUPLICATE_DIFFERS',
+  'RECEIVER_NOT_COMPANY',
+  'LINES_PRESENT'
 ] as const;
 
 /** The tiles of UC-INT-003, keys of `counts`: a count per state and "Listas para registro masivo". */
@@ -274,7 +276,9 @@ export const ISSUE_PARAMS: Readonly<Partial<Record<(typeof ISSUE_CODES)[number],
   SUPPLIER_ACCOUNT_NOT_ALLOWED: ['field', 'account'],
   ACCOUNT_INACTIVE: ['account'],
   VAT_DIFFERS: ['computed', 'file'],
-  DUPLICATE_DIFFERS: ['fields']
+  DUPLICATE_DIFFERS: ['fields'],
+  RECEIVER_NOT_COMPANY: ['receiverNit'],
+  LINES_PRESENT: ['count']
 };
 
 /** The translation key of an issue's text: its own when the params it reads came, else its generic one (above). */

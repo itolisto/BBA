@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ButtonComponent } from './button';
 
 let nextId = 0;
@@ -8,7 +8,8 @@ let nextId = 0;
 /**
  * Pick a file (components.md, "Form controls"): a drop zone with a button that opens the browser's picker, the chosen file's name,
  * and the refusal of a file of another type or above `maxBytes` said in words. The file is handed to the screen (`fileChange`), which
- * reads it; nothing is uploaded here. The native input is hidden but stays the one the button and the label open.
+ * reads it; nothing is uploaded here. The native input is hidden but stays the one the button and the label open. With `multiple`
+ * (slice 17-rest) several files are taken at once, each checked, and handed together (`filesChange`).
  */
 @Component({
   selector: 'bba-file-upload',
@@ -31,7 +32,16 @@ let nextId = 0;
         </span>
       </div>
       <bba-button variant="outlined" size="sm" [label]="'ui.fileUpload.choose' | translate" [ariaLabel]="label()" (clicked)="open()" />
-      <input #input class="sr-only" type="file" tabindex="-1" [id]="inputId" [attr.accept]="accept()" (change)="picked($event)" />
+      <input
+        #input
+        class="sr-only"
+        type="file"
+        tabindex="-1"
+        [id]="inputId"
+        [attr.accept]="accept()"
+        [multiple]="multiple()"
+        (change)="picked($event)"
+      />
     </div>
     @if (refusal(); as refusal) {
       <p class="form-error text-caption" role="alert">{{ refusal | translate: { size: maxSize() } }}</p>
@@ -86,7 +96,10 @@ export class FileUploadComponent {
   /** The extensions a dropped file must have (lowercase, with the dot); empty takes any. */
   readonly extensions = input<readonly string[]>([]);
   readonly maxBytes = input(5 * 1024 * 1024);
+  /** Several files at once (a picker's or a drop's), handed together through `filesChange`. */
+  readonly multiple = input(false);
   readonly fileChange = output<File>();
+  readonly filesChange = output<File[]>();
 
   protected readonly inputId = `bba-file-upload-${nextId++}`;
   protected readonly hintId = `${this.inputId}-hint`;
@@ -94,6 +107,7 @@ export class FileUploadComponent {
   protected readonly name = signal<string | null>(null);
   protected readonly refusal = signal<string | null>(null);
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('input');
+  private readonly translate = inject(TranslateService);
 
   protected maxSize(): string {
     return `${Math.round(this.maxBytes() / (1024 * 1024))} MB`;
@@ -111,31 +125,34 @@ export class FileUploadComponent {
   protected dropped(event: DragEvent): void {
     event.preventDefault();
     this.over.set(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file) this.take(file);
+    this.take(Array.from(event.dataTransfer?.files ?? []));
   }
 
   protected picked(event: Event): void {
     const target = event.target as HTMLInputElement;
-    const file = target.files?.[0];
-    if (file) this.take(file);
+    this.take(Array.from(target.files ?? []));
     // The same file picked again is a change too.
     target.value = '';
   }
 
-  private take(file: File): void {
+  private take(picked: File[]): void {
+    const files = this.multiple() ? picked : picked.slice(0, 1);
+    if (files.length === 0) return;
     const extensions = this.extensions();
-    const name = file.name.toLowerCase();
-    if (extensions.length > 0 && !extensions.some((extension) => name.endsWith(extension))) {
-      this.refusal.set('ui.fileUpload.wrongType');
-      return;
-    }
-    if (file.size > this.maxBytes()) {
-      this.refusal.set('ui.fileUpload.tooLarge');
-      return;
+    for (const file of files) {
+      const name = file.name.toLowerCase();
+      if (extensions.length > 0 && !extensions.some((extension) => name.endsWith(extension))) {
+        this.refusal.set('ui.fileUpload.wrongType');
+        return;
+      }
+      if (file.size > this.maxBytes()) {
+        this.refusal.set('ui.fileUpload.tooLarge');
+        return;
+      }
     }
     this.refusal.set(null);
-    this.name.set(file.name);
-    this.fileChange.emit(file);
+    this.name.set(files.length === 1 ? files[0].name : this.translate.instant('ui.fileUpload.files', { count: files.length }));
+    this.fileChange.emit(files[0]);
+    this.filesChange.emit(files);
   }
 }
