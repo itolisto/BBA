@@ -305,7 +305,7 @@ From the scout's inventory of 2026-12-10 (lines re-read: L21678, L21839).
 | UC-INV-027 | See the pricing settings | `GET /api/v1/price-settings` | `product.read` | BR-SAL-024, BR-APR-005 |
 | UC-INV-012 | List the item catalogue | `GET /api/v1/item-classes` | `product.read` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-015 | See a product's purchase history | `GET /api/v1/products/{id}/purchases` | `supplier_invoice.read` (with `product.read`) | BR-INV-011, BR-PAY-012, BR-APR-005 |
-| UC-INV-037 | Replenishment of a branch | `GET /api/v1/replenishment?branchId=` | `stock.read` (with `purchase_order.read`) | BR-INV-034, BR-INV-004, BR-INV-017, BR-INV-024, BR-PUR-009, BR-APR-005 |
+| UC-INV-037 | Replenishment of a branch | `GET /api/v1/replenishment` | `stock.read` (with `purchase_order.read`) | BR-INV-034, BR-INV-004, BR-INV-017, BR-INV-024, BR-PUR-009, BR-APR-005 |
 | UC-INV-038 | Purchase price and cost history of every item | `GET /api/v1/purchase-history` | `supplier_invoice.read` (with `product.read`) | BR-INV-035, BR-INV-011, BR-PUR-008, BR-APR-005 |
 | UC-INV-039 | Purchases by supplier over a range of dates | `GET /api/v1/reports/purchases-by-supplier` | `supplier_invoice.read` | BR-INV-035, BR-PAY-008, BR-APR-005 |
 | UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
@@ -4559,7 +4559,7 @@ Three reads of what the company buys, V231's "Reportes" of the purchases group (
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | User | Opens "Reabastecimiento"; the branch picker defaults to the first active branch by code (or the one in the URL, `?sucursal=`) |
-| 2 | Web | Sends `GET /api/v1/replenishment?branchId=` |
+| 2 | Web | Sends `GET /api/v1/replenishment` with `branchId` |
 | 3 | System | Checks `purchase_order.read` as well (E1); validates the parameters (E2); reads today in Guatemala from the clock; finds the branch (E3) |
 | 4 | System | In one read-only snapshot: the branch's active `PRODUCTO` items for purchase with a stock record, with their stock, minimum, coverage days, purchase presentation and units, main supplier and list price; their net sales of the 90 days before today (`VENTA` less `ANULACION_VENTA` movements at the branch, by movement date); and the pending base quantity per item of the branch's open orders (`purchasing.api.OrderPending.byBranch`, one statement) |
 | 5 | System | Computes each row by BR-INV-034, keeps those suggested above 0 or low, sorts by `suggested` descending, then the item's code |
@@ -4610,7 +4610,7 @@ Three reads of what the company buys, V231's "Reportes" of the purchases group (
 
 #### API Endpoint
 
-`GET /api/v1/replenishment?branchId=`: synchronous, served by `reporting` (tag `INV`). Not paged: the whole answer, ordered by `suggested` descending, then the item's code (unique), computed in memory (a computed order cannot be backed by an index: stated, as for the boards). `Accept: text/csv` for the file. No sort or other filter parameter.
+`GET /api/v1/replenishment` (query `branchId`, required): synchronous, served by `reporting` (tag `INV`). Not paged: the whole answer, ordered by `suggested` descending, then the item's code (unique), computed in memory (a computed order cannot be backed by an index: stated, as for the boards). `Accept: text/csv` for the file. No sort or other filter parameter.
 
 **Sample Response** `200`
 
@@ -4864,9 +4864,9 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-034 | Implemented (backend and web): backend 2026-12-08 (slice 17-adj stage 2); designed 2026-12-08 (stage 1); web 2026-12-08 (stage 3, "Ajustes de inventario", e2e TC-INV-034-01) |
 | UC-INV-035 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (`ProductImportController`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar artículos" (`ProductImportPage`, `import-rules.ts` with its unit specs) |
 | UC-INV-036 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (migration `inv_product_review_note`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar" by parts on the same page, e2e TC-INV-036-07 (`inventory.import.spec.ts`) |
-| UC-INV-037 | Designed 2026-12-10 (slice 17-rest stage 1) |
-| UC-INV-038 | Designed 2026-12-10 (slice 17-rest stage 1) |
-| UC-INV-039 | Designed 2026-12-10 (slice 17-rest stage 1) |
+| UC-INV-037 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Reabastecimiento", `/reportes/compras/reabastecimiento?sucursal=`, the branches from the stock's answer, `PurchaseReportsApiTest` for the api cases; e2e TC-INV-037-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
+| UC-INV-038 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Historial de compras", `/reportes/compras/historial?desde=&hasta=&q=`, in place of the rail's "Próximamente"; the supplier and item filters are taken from the URL (`proveedor`, `articulo`) with no picker on the page; no CSV, "Imprimir" once every line is on screen, `PurchaseReportsApiTest` for the api cases; e2e TC-INV-038-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
+| UC-INV-039 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Compras por proveedor", `/reportes/compras/por-proveedor?desde=&hasta=`, 100 suppliers a page with "Cargar más", `PurchaseReportsApiTest` for the api cases; e2e TC-INV-039-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
 
 ## Error Codes Used
 

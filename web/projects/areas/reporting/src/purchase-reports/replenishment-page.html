@@ -1,0 +1,119 @@
+<bba-report-header
+  [title]="'reporting.replenishment.title' | translate"
+  [subtitle]="'reporting.replenishment.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+/>
+
+@switch (branches.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(branches.load()).error" (retry)="loadBranches()" />
+  }
+  @case ('ready') {
+    @if (branchOptions().length === 0) {
+      <bba-empty-state
+        data-testid="no-branches"
+        icon="warehouse"
+        [title]="'reporting.replenishment.noBranchesTitle' | translate"
+        [body]="'reporting.replenishment.noBranchesBody' | translate"
+      />
+    } @else {
+      <div class="filters no-print" role="search">
+        <bba-select
+          class="branch"
+          data-testid="branch"
+          [label]="'reporting.replenishment.branch' | translate"
+          [control]="branchControl"
+          [options]="branchOptions()"
+        />
+      </div>
+      <p class="note" data-testid="replenishment-note">{{ 'reporting.replenishment.note' | translate }}</p>
+
+      @switch (loader.load().state) {
+        @case ('loading') {
+          <bba-spinner [label]="'reporting.common.loading' | translate" />
+        }
+        @case ('error') {
+          <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+        }
+        @case ('ready') {
+          @if (answer(); as answer) {
+            @if (answer.items.length === 0) {
+              <bba-empty-state
+                data-testid="replenishment-empty"
+                icon="inventory_2"
+                [title]="'reporting.replenishment.emptyTitle' | translate"
+                [body]="'reporting.replenishment.emptyBody' | translate"
+              />
+            } @else {
+              <bba-table data-testid="replenishment" [label]="('reporting.replenishment.title' | translate) + ', ' + rangeText()">
+                <thead>
+                  <tr>
+                    <th scope="col" class="item">{{ 'reporting.purchaseReports.item' | translate }}</th>
+                    <th scope="col">{{ 'reporting.purchaseReports.presentation' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.stock' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.pending' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.sales90' | translate: { days: answer.salesDays } }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.minimum' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.coverageDays' | translate }}</th>
+                    <th scope="col">{{ 'reporting.replenishment.basis' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.suggested' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'reporting.replenishment.mainSupplier' | translate }}</th>
+                    <th scope="col" class="num">{{ 'reporting.replenishment.listPrice' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of answer.items; track row.product.id) {
+                    <tr [attr.data-code]="row.product.code">
+                      <th scope="row" class="item">
+                        <span class="mono">{{ row.product.code }}</span>
+                        <div>{{ row.product.name }}</div>
+                        @if (row.low) {
+                          <bba-status-tag tone="warning" data-testid="row-low" [label]="'reporting.replenishment.low' | translate" />
+                        }
+                      </th>
+                      <td class="cell-nowrap">
+                        {{ 'reporting.purchaseReports.presentations.' + row.purchasePresentation | translate }}
+                        @if (row.unitsPerPresentation > 1) {
+                          <div class="text-caption text-secondary">
+                            {{ 'reporting.purchaseReports.unitsPer' | translate: { units: formatCount(row.unitsPerPresentation) } }}
+                          </div>
+                        }
+                      </td>
+                      <td class="num cell-nowrap" data-testid="row-stock">{{ formatQuantity(row.stock) }}</td>
+                      <td class="num cell-nowrap" data-testid="row-pending">{{ formatQuantity(row.pending) }}</td>
+                      <td class="num cell-nowrap" data-testid="row-sales">{{ formatQuantity(row.sales90) }}</td>
+                      <td class="num cell-nowrap">{{ formatQuantity(row.minimum) }}</td>
+                      <td class="num cell-nowrap">{{ row.coverageDays ?? '—' }}</td>
+                      <td class="cell-nowrap" data-testid="row-basis">{{ 'reporting.replenishment.bases.' + row.basis | translate }}</td>
+                      <td class="num cell-nowrap" data-testid="row-suggested">
+                        <strong>{{ units(row.suggested, row.product.unit) }}</strong>
+                        @if (row.unitsPerPresentation > 1 && row.suggested > 0) {
+                          <div class="text-caption text-secondary">
+                            {{
+                              'reporting.replenishment.inPresentations'
+                                | translate
+                                  : {
+                                      count: formatCount(row.suggestedPresentations),
+                                      presentation: 'reporting.purchaseReports.presentations.' + row.purchasePresentation | translate
+                                    }
+                            }}
+                          </div>
+                        }
+                      </td>
+                      <td class="hide-xs">{{ row.mainSupplier?.name ?? '—' }}</td>
+                      <td class="num cell-nowrap">{{ row.listPrice == null ? '—' : formatMoney(row.listPrice) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+            }
+          }
+        }
+      }
+    }
+  }
+}

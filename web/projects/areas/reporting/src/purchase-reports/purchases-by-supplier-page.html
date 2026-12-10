@@ -1,0 +1,116 @@
+<bba-report-header
+  [title]="'reporting.purchasesBySupplier.title' | translate"
+  [subtitle]="'reporting.purchasesBySupplier.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+/>
+
+<div class="filters no-print">
+  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  <bba-search
+    class="search"
+    data-testid="supplier-search"
+    [label]="'reporting.purchasesBySupplier.search' | translate"
+    [value]="query()"
+    (valueChange)="query.set($event)"
+  />
+</div>
+
+@if (problem(); as problem) {
+  <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.purchaseReports.rangeProblem.' + problem | translate }}</bba-banner>
+}
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      @let summary = report.answer.summary;
+      @if (report.answer.items.length === 0) {
+        <bba-empty-state
+          data-testid="by-supplier-empty"
+          icon="domain"
+          [title]="'reporting.purchaseReports.emptyTitle' | translate"
+          [body]="'reporting.purchaseReports.emptyBody' | translate"
+        />
+      } @else {
+        <dl class="summary" data-testid="by-supplier-summary">
+          <div>
+            <dt>{{ 'reporting.purchasesBySupplier.suppliers' | translate }}</dt>
+            <dd data-testid="supplier-count">{{ formatCount(summary.supplierCount) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'reporting.purchasesBySupplier.invoices' | translate }}</dt>
+            <dd>{{ formatCount(summary.invoiceCount) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'reporting.purchasesBySupplier.total' | translate }}</dt>
+            <dd data-testid="summary-total">{{ formatMoney(summary.total) }}</dd>
+          </div>
+        </dl>
+        @if (rows().length === 0) {
+          <bba-empty-state
+            data-testid="by-supplier-no-match"
+            icon="search_off"
+            [title]="'reporting.purchasesBySupplier.noMatchTitle' | translate"
+            [body]="'reporting.purchasesBySupplier.noMatchBody' | translate"
+          />
+        } @else {
+          <bba-table data-testid="purchases-by-supplier" [label]="('reporting.purchasesBySupplier.title' | translate) + ', ' + rangeText()">
+            <thead>
+              <tr>
+                <th scope="col" class="item">{{ 'reporting.purchaseReports.supplier' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.purchasesBySupplier.invoices' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.purchasesBySupplier.base' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.purchasesBySupplier.vat' | translate }}</th>
+                <th scope="col" class="num">{{ 'reporting.purchasesBySupplier.total' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.supplier.id) {
+                <tr [attr.data-supplier]="row.supplier.id">
+                  <th scope="row" class="item">
+                    {{ row.supplier.name }}
+                    @if (row.supplier.nit) {
+                      <div class="text-caption text-secondary mono">{{ row.supplier.nit }}</div>
+                    }
+                  </th>
+                  <td class="num cell-nowrap">{{ formatCount(row.invoiceCount) }}</td>
+                  <td class="num cell-nowrap">{{ formatMoney(row.base) }}</td>
+                  <td class="num cell-nowrap">{{ formatMoney(row.vat) }}</td>
+                  <td class="num cell-nowrap" data-testid="row-total">{{ formatMoney(row.total) }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="footer" data-testid="by-supplier-footer">
+                <th scope="row">{{ 'reporting.purchasesBySupplier.totals' | translate: { count: formatCount(summary.supplierCount) } }}</th>
+                <td class="num cell-nowrap">{{ formatCount(summary.invoiceCount) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(summary.base) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(summary.vat) }}</td>
+                <td class="num cell-nowrap" data-testid="footer-total">{{ formatMoney(summary.total) }}</td>
+              </tr>
+            </tfoot>
+          </bba-table>
+        }
+        @if (report.answer.page.hasNext) {
+          <div class="more no-print">
+            <bba-button
+              variant="outlined"
+              icon="expand_more"
+              data-testid="load-more"
+              [label]="'reporting.common.loadMore' | translate"
+              [loading]="loadingMore()"
+              (clicked)="loadMore()"
+            />
+          </div>
+        }
+      }
+    }
+  }
+}
