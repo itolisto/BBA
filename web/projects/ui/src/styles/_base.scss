@@ -275,6 +275,35 @@ main .form-stack .form-row:not(bba-card .form-row) {
   }
 }
 
+// The drawer (`drawerSize()` in dialog.ts, components.md): a dialog pinned to the right edge, full height, square on the left, sliding
+// in. The global reduced-motion switch above turns the slide off.
+@keyframes bba-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.bba-drawer .mat-mdc-dialog-container {
+  animation: bba-drawer-in var(--motion-slow) var(--motion-easing);
+  .mat-mdc-dialog-surface {
+    height: 100%;
+    border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
+    box-shadow: var(--shadow-lg);
+  }
+  // The body takes the height left between the title and the actions and scrolls inside it.
+  .mat-mdc-dialog-content {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+}
+@include bp.down(xs) {
+  .bba-drawer .mat-mdc-dialog-container .mat-mdc-dialog-surface {
+    border-radius: 0;
+  }
+}
+
 // Dialogs tighten at xs (dialogs.md, "Phones"): the paddings Material reads are redefined after the theme's.
 @include bp.down(xs) {
   body.light-theme,

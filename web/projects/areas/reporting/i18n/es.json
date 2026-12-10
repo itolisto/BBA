@@ -17,7 +17,8 @@
       "budgetExecution": "Presupuesto y ejecución",
       "controlPanel": "Panel de control",
       "management": "Gerencia",
-      "businessLineProfitability": "Rentabilidad por línea de negocio"
+      "businessLineProfitability": "Rentabilidad por línea de negocio",
+      "cashFlowStatement": "Flujo de efectivo"
     },
     "month": {
       "1": "Enero",
@@ -788,6 +789,51 @@
         "SERVICE_COST": "Costo de servicios",
         "OTHER_COSTS": "Otros costos",
         "OPERATING_EXPENSES": "Gastos operativos"
+      }
+    },
+    "cashFlow": {
+      "title": "Estado de flujo de efectivo",
+      "subtitle": "Método directo: de dónde vino y a dónde fue el efectivo, por actividad y por rubro, mes a mes",
+      "gross": "Entradas y salidas",
+      "grossHint": "Muestra cada rubro con lo que entró y lo que salió",
+      "balanced": "Cuadra con Caja y bancos",
+      "unbalanced": "No cuadra con Caja y bancos en {{months}}: el saldo inicial más el cambio del mes no iguala el saldo de los libros. Avise a contabilidad.",
+      "cashNote": "Efectivo: {{count}} cuentas del grupo 111, Caja y bancos",
+      "unclassifiedWarning": "{{amount}} de efectivo no tiene rubro y se muestra en \"Sin clasificar\". Asigne un rubro a las cuentas que faltan en el mapa.",
+      "openMap": "Abrir el mapa de rubros",
+      "range": "Rango",
+      "opening": "Efectivo al inicio",
+      "activity": {
+        "OPERACION": "Actividades de operación",
+        "INVERSION": "Actividades de inversión",
+        "FINANCIAMIENTO": "Actividades de financiamiento"
+      },
+      "unclassified": "Sin clasificar",
+      "openingEntries": "Saldos de apertura",
+      "netChange": "Aumento (disminución) del efectivo",
+      "closing": "Efectivo al final",
+      "inflows": "Entradas",
+      "outflows": "Salidas",
+      "noRubro": "Sin rubro",
+      "method": "Método directo, clasificado por la cuenta de contrapartida de cada movimiento según el mapa de rubros. Preliminar: el mapa está pendiente de revisión del contador.",
+      "lines": {
+        "close": "Cerrar",
+        "loading": "Cargando los movimientos…",
+        "entries": "Partidas",
+        "inflow": "Entradas",
+        "outflow": "Salidas",
+        "net": "Neto",
+        "direction": "Dirección del movimiento",
+        "onlyIn": "Solo entradas",
+        "onlyOut": "Solo salidas",
+        "emptyTitle": "Sin movimientos",
+        "emptyBody": "No hay partidas con efectivo en esta cifra.",
+        "voided": "Anulada",
+        "counterparts": "Cuentas de contrapartida de la partida {{number}}",
+        "rubro": "Rubro",
+        "in": "Entrada",
+        "out": "Salida",
+        "moreFailed": "No se pudieron cargar más partidas. Intente de nuevo."
       }
     }
   }

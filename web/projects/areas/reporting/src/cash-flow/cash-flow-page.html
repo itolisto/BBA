@@ -1,0 +1,104 @@
+<bba-report-header
+  [title]="'reporting.cashFlow.title' | translate"
+  [subtitle]="'reporting.cashFlow.subtitle' | translate"
+  [range]="rangeText()"
+  [csv]="csv()"
+  [preliminary]="true"
+/>
+
+<div class="filters no-print" role="search">
+  <bba-months-filter [range]="range()" (changed)="setRange($event)" />
+  <bba-switch
+    class="gross"
+    data-testid="gross"
+    [label]="'reporting.cashFlow.gross' | translate"
+    [hint]="'reporting.cashFlow.grossHint' | translate"
+    [control]="gross"
+  />
+</div>
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (report(); as report) {
+      <div class="checks">
+        @if (unbalanced().length === 0) {
+          <bba-status-tag tone="success" data-testid="cash-check" [label]="'reporting.cashFlow.balanced' | translate" />
+        } @else {
+          <bba-banner tone="danger" data-testid="cash-check-failed">
+            {{ 'reporting.cashFlow.unbalanced' | translate: { months: monthList(unbalanced()) } }}
+          </bba-banner>
+        }
+        <span class="text-secondary cash-note" data-testid="cash-note">{{
+          'reporting.cashFlow.cashNote' | translate: { count: report.cashAccounts.length }
+        }}</span>
+      </div>
+
+      @if (unclassified() > 0) {
+        <bba-banner tone="warning" data-testid="unclassified-warning" class="no-print">
+          {{ 'reporting.cashFlow.unclassifiedWarning' | translate: { amount: formatMoney(unclassified()) } }}
+          <a
+            action
+            class="map-link"
+            data-testid="map-link"
+            routerLink="/tesoreria/rubros-de-flujo"
+            [queryParams]="{ vista: 'mapa', filtro: 'sin-rubro' }"
+            >{{ 'reporting.cashFlow.openMap' | translate }}</a
+          >
+        </bba-banner>
+      }
+
+      <bba-table class="statement" data-testid="cash-flow" [label]="('reporting.cashFlow.title' | translate) + ', ' + rangeText()">
+        <thead>
+          <tr>
+            <th scope="col" class="label">{{ 'reporting.common.concept' | translate }}</th>
+            @for (month of months(); track month) {
+              <th scope="col" class="num" [attr.data-month]="month">{{ 'reporting.monthShort.' + month | translate }}</th>
+            }
+            @if (manyMonths()) {
+              <th scope="col" class="num total-col">{{ 'reporting.cashFlow.range' | translate }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.key) {
+            <tr [class]="'kind-' + row.kind" [attr.data-key]="row.key">
+              <th scope="row" class="label">
+                @if (row.code) {
+                  <span class="mono code">{{ row.code }}</span>
+                }
+                {{ labelKey(row) ? (labelKey(row)! | translate) : row.label }}
+              </th>
+              @for (cell of row.cells; track $index) {
+                <td class="num" [attr.data-month]="months()[$index]">
+                  @if (canOpen(row, $index)) {
+                    <button
+                      type="button"
+                      class="figure"
+                      [attr.data-testid]="'figure-' + row.key + '-' + months()[$index]"
+                      (click)="open(row, $index)"
+                    >
+                      {{ formatMoney(cell) }}
+                    </button>
+                  } @else {
+                    {{ formatMoney(cell) }}
+                  }
+                </td>
+              }
+              @if (manyMonths()) {
+                <td class="num total-col" data-testid="total">{{ formatMoney(row.total) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </bba-table>
+
+      <p class="text-secondary method" data-testid="method">{{ 'reporting.cashFlow.method' | translate }}</p>
+    }
+  }
+}

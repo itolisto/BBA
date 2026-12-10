@@ -4,7 +4,8 @@
       "bankAccounts": "Tesorería · Posición bancaria",
       "bankMovements": "Movimientos bancarios",
       "reconciliation": "Conciliación diaria / semanal",
-      "cardSettlements": "Liquidaciones de tarjetas"
+      "cardSettlements": "Liquidaciones de tarjetas",
+      "cashFlowRubros": "Rubros de flujo de caja"
     },
     "accountType": {
       "MONETARIA": "Monetaria",
@@ -739,6 +740,94 @@
     },
     "lineWindow": {
       "afterToday": "La línea tiene fecha {{date}}, posterior a hoy: no se puede registrar nada desde ella hasta ese día."
+    },
+    "flow": {
+      "title": "Rubros de flujo de caja",
+      "subtitle": "Con qué rubro y en qué actividad se clasifica el efectivo del estado de flujo de efectivo",
+      "tabs": "Rubros de flujo de caja",
+      "tab": {
+        "rubros": "Rubros",
+        "map": "Mapa de cuentas"
+      },
+      "loading": "Cargando los rubros…",
+      "activity": {
+        "OPERACION": "Operación",
+        "INVERSION": "Inversión",
+        "FINANCIAMIENTO": "Financiamiento"
+      },
+      "state": {
+        "active": "Activo",
+        "inactive": "Inactivo"
+      },
+      "fields": {
+        "code": "Código",
+        "name": "Nombre",
+        "activity": "Actividad",
+        "accounts": "Cuentas",
+        "state": "Estado",
+        "active": "Activo",
+        "rubro": "Rubro"
+      },
+      "rubros": {
+        "title": "Rubros de flujo de caja",
+        "count": "{{count}} rubros",
+        "new": "Nuevo rubro",
+        "edit": "Editar",
+        "actions": "Acciones",
+        "emptyTitle": "Sin rubros",
+        "emptyBody": "Cree los rubros con que se clasifica el efectivo y asígnelos a las cuentas en el mapa.",
+        "emptyBodyReader": "La empresa todavía no tiene rubros de flujo de caja.",
+        "created": "Rubro creado",
+        "changed": "Rubro actualizado"
+      },
+      "dialog": {
+        "newTitle": "Nuevo rubro",
+        "editTitle": "Editar rubro {{name}}",
+        "codeHint": "Letras mayúsculas, números y guion bajo, de 2 a 30 caracteres; no cambia después",
+        "codeShape": "El código lleva letras mayúsculas, números y guion bajo, empieza con una letra y tiene de 2 a 30 caracteres",
+        "activeHint": "Un rubro inactivo no se asigna a más cuentas y conserva las que ya tiene",
+        "conflict": "Otra persona cambió este rubro mientras lo editaba. Revise los valores y guarde de nuevo.",
+        "cancel": "Cancelar",
+        "create": "Crear rubro",
+        "save": "Guardar"
+      },
+      "fieldErrors": {
+        "code": {
+          "NOT_UNIQUE": "Ya existe un rubro con ese código"
+        },
+        "name": {
+          "NOT_UNIQUE": "Ya existe un rubro con ese nombre"
+        }
+      },
+      "map": {
+        "title": "Mapa de cuentas a rubros",
+        "loading": "Cargando el mapa…",
+        "search": "Buscar por código o nombre",
+        "filter": "Filtrar el mapa",
+        "onlyOwn": "Con rubro propio",
+        "onlyMissing": "Sin clasificar",
+        "expandAll": "Desplegar todo",
+        "collapseAll": "Plegar todo",
+        "missing": "{{count}} cuentas de movimiento no tienen rubro: su efectivo aparece en \"Sin clasificar\" del estado de flujo de efectivo.",
+        "showMissing": "Ver las que faltan",
+        "cash": "Efectivo",
+        "unclassified": "Sin clasificar",
+        "inheritedFrom": "de {{code}}",
+        "assign": "Asignar rubro",
+        "change": "Cambiar",
+        "clear": "Quitar",
+        "assigned": "Rubro asignado",
+        "cleared": "Rubro quitado",
+        "clearTitle": "¿Quitar el rubro de la cuenta {{code}}?",
+        "clearMessage": "La cuenta {{code}} {{name}} dejará de tener rubro propio: tomará el de su cuenta superior, si lo tiene, y los estados de flujo de efectivo de todos los períodos se calcularán de nuevo."
+      },
+      "assign": {
+        "title": "Asignar rubro",
+        "groupHint": "Las cuentas de esta rama que no tengan un rubro propio tomarán este.",
+        "postingHint": "El efectivo de las partidas cuya contrapartida es esta cuenta se clasifica con este rubro.",
+        "conflict": "Otra persona cambió el rubro de esta cuenta mientras tanto. Revise la elección y guarde de nuevo.",
+        "save": "Asignar"
+      }
     }
   }
 }

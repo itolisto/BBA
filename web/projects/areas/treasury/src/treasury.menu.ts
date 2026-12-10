@@ -32,6 +32,15 @@ export const TREASURY_MENU: MenuGroup = {
       icon: 'credit_card',
       route: '/tesoreria/liquidaciones',
       permission: 'bank.read'
+    },
+    // Slice 18e (UC-TRE-026, UC-TRE-027): V231 has no entry for the rubros and their map, so it names its group and closes Tesorería.
+    {
+      id: 'cash-flow-rubros',
+      label: 'treasury.menu.cashFlowRubros',
+      icon: 'account_tree',
+      route: '/tesoreria/rubros-de-flujo',
+      permission: 'report.read',
+      group: 'treasury'
     }
   ]
 };

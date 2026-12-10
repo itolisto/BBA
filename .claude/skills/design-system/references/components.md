@@ -322,7 +322,7 @@ Status: `bba-column-chart` and `bba-bar-chart` **built** 2026-12-01 (stages 2 an
 |---|---|---|---|
 | `bba-dialog` (via `dialogSize`) | sizes sm / md / lg / xl; a task needing more than xl is a page. Focus trap, Escape, focus returns to the trigger, `aria-modal`. Actions right-aligned: text Cancel, filled confirm (`dialogs.md`) | `MatDialog` | `#velo .modal` (620 to 1500px), `confirm()` |
 | `ConfirmDialogService` | destructive confirm names the verb and the count, `tone: warn`, explains the consequence, runs the action (`destructive-actions.md`) | `MatDialog` | `confirm()`, `prompt()` |
-| `bba-drawer` | slide-over for detail or edit, from the right, same a11y as the dialog | `MatSidenav` / CDK Overlay | detail panels |
+| `bba-drawer` | slide-over for detail or edit, from the right, same a11y as the dialog. Built as `drawerSize(width)` (`dialog.ts`) over `MatDialog`: a full-height pane `bba-drawer` pinned right, square-cornered at xs, slides in with `motion-slow`; the content is the screen's own component (title, scrolling body, a close icon button) | `MatDialog` | detail panels |
 | `bba-filter-rail` | toggle buttons (`aria-pressed`) with stored counts, filters the tree or list by family. This is what the prototype calls "cajones laterales" | | `#a41Side`, `.coa22-drawer` |
 | `ToastService` / `bba-toast` | success 5 s, errors 8 s, with Close; important information is never only in a toast; one sentence, past tense | `MatSnackBar` | `alert()` for success |
 | `bba-banner` | inline, tone, optional action, `role="status"` or `alert`; the `412` conflict notice, period warnings | | `.aviso`, `.rbac27-banner`, `.bt-warnbox` |

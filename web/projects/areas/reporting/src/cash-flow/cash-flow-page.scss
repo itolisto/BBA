@@ -1,0 +1,114 @@
+@use 'breakpoints' as bp;
+@use '../shared/report';
+
+@include report.page;
+
+.filters {
+  align-items: center;
+}
+.gross {
+  flex: 0 1 18rem;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.map-link {
+  color: var(--accent-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+// The statement's rows: sections and totals by weight and a rule, the rubros indented, the two direction rows a step further.
+.statement {
+  .label {
+    min-width: 16rem;
+    text-align: start;
+    // On a phone the concept takes a third of the width, so the first month shows beside it.
+    @include bp.down(xs) {
+      min-width: 9rem;
+      max-width: 9rem;
+    }
+  }
+  // The concept stays in view while the months scroll sideways.
+  th.label {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: var(--z-base);
+    background: var(--bg-surface);
+  }
+  .kind-opening th,
+  .kind-opening td,
+  .kind-activity th,
+  .kind-activity td,
+  .kind-unclassified th,
+  .kind-unclassified td,
+  .kind-openingEntries th,
+  .kind-openingEntries td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+  }
+  .kind-activity th.label,
+  .kind-activity td {
+    background: var(--bg-sunken);
+  }
+  .kind-rubro th {
+    padding-inline-start: var(--space-6);
+    font-weight: var(--font-weight-regular);
+  }
+  .kind-rubro td {
+    font-weight: var(--font-weight-regular);
+  }
+  .kind-direction th {
+    padding-inline-start: var(--space-8);
+    font-weight: var(--font-weight-regular);
+    color: var(--text-secondary);
+  }
+  .kind-direction td {
+    color: var(--text-secondary);
+  }
+  .kind-netChange th,
+  .kind-netChange td,
+  .kind-closing th,
+  .kind-closing td {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+    background: var(--bg-sunken);
+  }
+  .kind-closing th,
+  .kind-closing td {
+    border-top: 2px solid var(--text-primary);
+  }
+  .code {
+    margin-inline-end: var(--space-2);
+    color: var(--text-secondary);
+  }
+  .total-col {
+    border-inline-start: 1px solid var(--border);
+    font-weight: var(--font-weight-semibold);
+  }
+  .figure {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .figure:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+@media print {
+  .statement .figure {
+    color: inherit;
+    text-decoration: none;
+  }
+  .statement th.label {
+    position: static;
+  }
+}

@@ -4,6 +4,7 @@ import { BalanceSheetPage } from './balance-sheet/balance-sheet-page';
 import { BudgetExecutionPage } from './budget-execution/budget-execution-page';
 import { BudgetVersionPage } from './budgets/budget-version-page';
 import { BudgetsPage } from './budgets/budgets-page';
+import { CashFlowPage } from './cash-flow/cash-flow-page';
 import { ControlsPage } from './controls/controls-page';
 import { EquityChangesPage } from './equity-changes/equity-changes-page';
 import { GeneralLedgerPage } from './general-ledger/general-ledger-page';
@@ -25,6 +26,8 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'estado-de-resultados', component: IncomeStatementPage, canActivate: canRead },
   { path: 'balance-general', component: BalanceSheetPage, canActivate: canRead },
   { path: 'cambios-en-el-patrimonio', component: EquityChangesPage, canActivate: canRead },
+  // UC-FIN-011, UC-FIN-012 (slice 18e): the cash-flow statement and the movements behind a figure (a side panel of this page).
+  { path: 'flujo-de-efectivo', component: CashFlowPage, canActivate: canRead },
   { path: 'libro-de-compras', component: PurchaseBookPage, canActivate: canRead },
   { path: 'libro-de-ventas', component: SalesBookPage, canActivate: canRead },
   { path: 'resultado-por-dimension', component: ResultsByDimensionPage, canActivate: canRead },

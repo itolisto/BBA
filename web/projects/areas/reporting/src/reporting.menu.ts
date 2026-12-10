@@ -96,6 +96,16 @@ export const REPORTING_MENU: MenuGroup = {
       route: '/reportes/centro-de-control',
       permission: 'report.read'
     },
+    // UC-FIN-011 (slice 18e): V231 has no entry for the statement (its "Flujo de caja histórico y proyectado" opens Treasury's planning,
+    // slice 14g), so it names its group and sits among the statements of Reportería.
+    {
+      id: 'cash-flow-statement',
+      label: 'reporting.menu.cashFlowStatement',
+      icon: 'swap_horiz',
+      route: '/reportes/flujo-de-efectivo',
+      permission: 'report.read',
+      group: 'reports'
+    },
     // UC-REP-010 (slice 18c): V231 has no entry for it, so it names its group and closes Reportería.
     {
       id: 'budgets',
