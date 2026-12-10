@@ -43,6 +43,11 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.sales.api.FixedAssetSales
+import com.bbacore.sales.api.SaleAsset
+import com.bbacore.sales.api.SaleAssetLine
+import com.bbacore.sales.api.SoldAssetLine
+import com.bbacore.sales.api.SoldAssets
 import com.bbacore.sales.pos.CashSessions
 import com.bbacore.sales.pos.PosErrorCode
 import com.bbacore.sales.pos.PosPermissions
@@ -51,6 +56,7 @@ import com.bbacore.tax.api.SalesParameters
 import com.bbacore.tax.api.TaxRates
 import com.bbacore.treasury.api.BankAccountRef
 import com.bbacore.treasury.api.BankAccounts
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -92,6 +98,7 @@ internal class SaleService(
     private val cashSessions: CashSessions,
     private val coSignatures: CoSignatures,
     private val quotes: QuoteService,
+    private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -219,6 +226,8 @@ internal class SaleService(
         val listPrice: Long,
         val unitPrice: Long,
         val figures: LineFigures,
+        /** Slice 19c: what `assets` answered for an asset line, else null. */
+        val asset: SaleAsset? = null,
     )
 
     /**
@@ -263,7 +272,9 @@ internal class SaleService(
         }
         // T-PRICE stage 5 (BR-POS-004 as revised, user decision 2026-12-08): a SOCIO's credit sale is counted in its issuer's open
         // cash session whatever its discount, so its issuer holds cash.operate now (E18, the same test as a sale in Caja).
-        val socioCredit = credit && customer.segment == SEGMENT_SOCIO
+        val assetSale = command.assetSale
+        // BR-AST-017: an asset sale is never counted in a session
+        val socioCredit = credit && customer.segment == SEGMENT_SOCIO && !assetSale
         if (socioCredit && PosPermissions.CASH_OPERATE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
@@ -294,8 +305,9 @@ internal class SaleService(
                 !value.active -> errors += FieldError(DIMENSION_FIELD.getValue(kind), FieldErrorCode.REFERENCE_INACTIVE)
             }
         }
-        val found = products.find(command.lines.map { it.productId }.distinct())
+        val found = products.find(command.lines.mapNotNull { it.productId }.distinct())
         command.lines.forEachIndexed { index, line ->
+            if (line.productId == null) return@forEachIndexed // an asset line: `assets` answers for it (BR-AST-017)
             val product = found[line.productId]
             when {
                 product == null -> errors += FieldError("lines[$index].productId", FieldErrorCode.REFERENCE_NOT_FOUND)
@@ -313,7 +325,7 @@ internal class SaleService(
         // E20 (BR-INV-017, slice 12a-2): a product not for sale, the first such line; checked again under the lock the sale takes
         // on it (a service by `shareServices` below, a good by `StockEntries.saleOut` at step 10).
         command.lines.forEachIndexed { index, line ->
-            val product = checkNotNull(found[line.productId])
+            val product = found[line.productId] ?: return@forEachIndexed
             if (!product.sellable) throw productNotForSale(product.code, index + 1)
         }
         // BR-INV-010 (slice 12a stage 2b): the services shared from here, so their kind cannot change before the commit; one that
@@ -323,11 +335,18 @@ internal class SaleService(
 
         // Step 5: the list prices at the sale's branch (BR-INV-024: the branch's price, else the tier, BR-INV-006), the rate
         // (BR-TAX-001) and the split (BR-SAL-005, BR-SAL-006).
-        val listPrices = products.salePrices(command.branchId, command.lines.map { it.productId to it.quantity })
+        // An asset sale has no list: its line's price is the price asked, and its list price the same (BR-AST-017).
+        val listPrices =
+            if (assetSale) null else products.salePrices(command.branchId, command.lines.map { checkNotNull(it.productId) to it.quantity })
         val priceErrors = mutableListOf<FieldError>()
         val prices =
             command.lines.mapIndexed { index, line ->
-                val tier = checkNotNull(listPrices.lines[index]) { "every product has the tier from 0" }.unitPrice
+                val tier =
+                    if (listPrices == null) {
+                        checkNotNull(line.unitPrice) { "an asset line carries its price" }
+                    } else {
+                        checkNotNull(listPrices.lines[index]) { "every product has the tier from 0" }.unitPrice
+                    }
                 val price = line.unitPrice ?: tier
                 if (line.unitPrice == null && price < 1) {
                     priceErrors += FieldError("lines[$index].unitPrice", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1)) // A9
@@ -346,8 +365,13 @@ internal class SaleService(
         // customer's segment, the sale's form and condition, the rate in force) and never from a flag the screen sends; a manual
         // discount on it is refused (the slice 12d list's decision 3). The session counts a sale in Caja or by card and a SOCIO's
         // credit sale (BR-POS-004).
+        // BR-AST-017 (user decision 2026-12-09): an asset sale is exempt from the segment rules: no segment discount, INSTITUCIONAL
+        // included, and never counted in a cash session. The controller refuses a discount on it; the database refuses both (sale_asset_sale_ck).
         val counted = countedInCash || socioCredit
-        val segmentDiscount = segmentDiscountOf(customer.segment, counted, listPrices.rates)
+        val segmentDiscount = if (listPrices == null) null else segmentDiscountOf(customer.segment, counted, listPrices.rates)
+        if (assetSale && (command.discount > 0 || command.discountCosignatureId != null || command.quoteId != null)) {
+            priceErrors += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
         if (segmentDiscount != null) {
             if (command.discount > 0) priceErrors += FieldError(DISCOUNT, FieldErrorCode.NOT_ALLOWED_VALUE)
             if (command.discountCosignatureId != null) priceErrors += FieldError(DISCOUNT_COSIGNATURE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
@@ -387,15 +411,37 @@ internal class SaleService(
             }
         val rate = checkNotNull(taxRates.vatRateBp(command.saleDate)) { "the controller refuses a date before the first rate" }
         val figures = SaleMoney.split(amounts, discount, rate, customer.vatExempt)
+        // BR-AST-017 (slice 19c): `assets` checks each asset sellable on the sale's date at its price and locks it, after the customer
+        // and before the counter and the ledger (the lock order of the 19c list); a line of an asset copies its code and description.
+        val sellable =
+            if (assetSale) {
+                fixedAssets()
+                    .prepare(
+                        command.lines.mapIndexed {
+                            index,
+                            line,
+                            ->
+                            SaleAssetLine(checkNotNull(line.fixedAssetId), prices[index].second)
+                        },
+                        command.saleDate,
+                    )
+            } else {
+                emptyList()
+            }
         val priced =
             command.lines.mapIndexed { index, line ->
-                val product = found.getValue(line.productId)
-                Priced(line, product.kind, product.name, prices[index].first, prices[index].second, figures[index])
+                val product = line.productId?.let { found.getValue(it) }
+                if (product == null) {
+                    val asset = sellable[index]
+                    Priced(line, ASSET, asset.description, prices[index].first, prices[index].second, figures[index], asset)
+                } else {
+                    Priced(line, product.kind, product.name, prices[index].first, prices[index].second, figures[index])
+                }
             }
         val total = subtotal - discount
         val baseTotal = figures.sumOf { it.base }
         val vatTotal = figures.sumOf { it.vat }
-        val goodsBase = priced.filter { it.kind == PRODUCT }.sumOf { it.figures.base }
+        val goodsBase = priced.filter { it.kind == PRODUCT || it.kind == ASSET }.sumOf { it.figures.base }
         val servicesBase = baseTotal - goodsBase
 
         // Step 5, 7d (BR-POS-004, E18): a sale in Caja or by card needs the issuer's open cash session at the branch, shared until
@@ -445,7 +491,7 @@ internal class SaleService(
         listOfNotNull(
             customer.vatDebitAccountId?.takeIf { vatTotal > 0 }?.let { CustomerAccount.VAT_DEBIT to it },
             customer.receivablesAccountId?.takeIf { credit }?.let { CustomerAccount.RECEIVABLES to it },
-            customer.salesAccountId?.let { CustomerAccount.SALES to it },
+            customer.salesAccountId?.takeUnless { assetSale }?.let { CustomerAccount.SALES to it }, // an asset's revenue is its own role's
         ).firstOrNull { (kind, account) -> !customerAccounts.allowed(kind, account) }
             ?.let { (kind, account) ->
                 throw ApiException(
@@ -464,11 +510,13 @@ internal class SaleService(
         // follow the item at each posting), at the sale's branch (T-PRICE stage 4, R-21 b). The item's sales account first (its
         // own, its node's for the branch, its node's); the customer's own only where the item's would be the role's (D3 narrowed,
         // BR-SAL-014 as revised); else the role's. E10 in the order the roles were asked.
-        val items = itemAccounts.posting(priced.map { it.line.productId }.distinct(), command.branchId)
+        val items = itemAccounts.posting(priced.mapNotNull { it.line.productId }.distinct(), command.branchId)
 
-        fun item(line: Priced) = items.getValue(line.line.productId)
+        fun item(line: Priced) = items.getValue(checkNotNull(line.line.productId))
+        val assetRevenue = if (assetSale) roleAccount(ROLE_ASSET_SALE_REVENUE) else null // BR-AST-017, E10
         val salesAccounts =
             priced.map {
+                if (it.asset != null) return@map checkNotNull(assetRevenue)
                 val accounts = item(it)
                 accounts.salesAccountId?.takeIf { accounts.salesAccountSource != ItemPostingAccounts.SOURCE_ROLE }
                     ?: customer.salesAccountId
@@ -521,7 +569,7 @@ internal class SaleService(
                     SaleCoSignBounds.line(
                         command.branchId,
                         customer.id,
-                        line.line.productId,
+                        checkNotNull(line.line.productId) { "an asset line has no price co-signature" },
                         line.line.quantity,
                         line.listPrice,
                         line.unitPrice,
@@ -539,19 +587,29 @@ internal class SaleService(
             credit: Long,
             description: String?,
             businessLine: UUID? = command.businessLineId,
+            branch: UUID = command.branchId,
+            costCenter: UUID? = command.costCenterId,
         ) = PostingLine(
             accountId = account,
             debit = debit,
             credit = credit,
             description = description,
-            branchId = command.branchId,
-            costCenterId = command.costCenterId,
+            branchId = branch,
+            costCenterId = costCenter,
             businessLineId = businessLine,
             projectId = command.projectId,
         )
 
-        // BR-DIM-002 as revised (D3b): a line that names an item carries the item's business line, else the sale's.
-        fun lineOf(line: Priced) = item(line).businessLineId ?: command.businessLineId
+        // BR-DIM-002 as revised (D3b): a line that names an item carries the item's business line, else the sale's; an asset line the
+        // asset's (BR-AST-017).
+        fun lineOf(line: Priced) =
+            if (line.asset !=
+                null
+            ) {
+                line.asset.businessLineId ?: command.businessLineId
+            } else {
+                item(line).businessLineId ?: command.businessLineId
+            }
 
         // Step 9: the sale entry: the debit of the total, a credit per line with a base, the IVA.
         // A card sale's debit says what it waits for, as the prototype writes it (postSale38 L10974; parity-7d P9, parity-10a P8).
@@ -570,7 +628,21 @@ internal class SaleService(
                     lines =
                         listOf(posting(debitAccount, total, 0, debitDescription)) +
                             priced.withIndex().filter { it.value.figures.base > 0 }.map { (index, line) ->
-                                posting(salesAccounts[index], 0, line.figures.base, line.name, lineOf(line))
+                                // An asset's revenue carries the asset's own branch and cost centre, as its disposal entry does (BR-AST-017).
+                                val asset = line.asset
+                                if (asset == null) {
+                                    posting(salesAccounts[index], 0, line.figures.base, line.name, lineOf(line))
+                                } else {
+                                    posting(
+                                        salesAccounts[index],
+                                        0,
+                                        line.figures.base,
+                                        line.name,
+                                        lineOf(line),
+                                        asset.branchId,
+                                        asset.costCenterId,
+                                    )
+                                }
                             } +
                             listOfNotNull(vatAccount?.let { posting(it, 0, vatTotal, null) }),
                     actor = session.userId,
@@ -585,13 +657,13 @@ internal class SaleService(
                 stockDocument,
                 command.branchId,
                 stockDate,
-                goodsLines.map { StockExitLine(it.value.line.productId, it.value.line.quantity) },
+                goodsLines.map { StockExitLine(checkNotNull(it.value.line.productId), it.value.line.quantity) },
                 session.userId,
             )
         val costs = goodsLines.withIndex().associate { (position, line) -> line.index to exitValues[position] }
 
         // The inventory accounts the exits fixed, read under the products' locks `saleOut` took.
-        val fixed = itemAccounts.posting(goodsLines.map { it.value.line.productId }.distinct(), command.branchId)
+        val fixed = itemAccounts.posting(goodsLines.map { checkNotNull(it.value.line.productId) }.distinct(), command.branchId)
 
         // Step 11: the cost entry when some cost is above 0 (BR-SAL-015).
         val costEntry =
@@ -612,7 +684,7 @@ internal class SaleService(
                                 .filter { it.value > 0 }
                                 .flatMap { (index, cost) ->
                                     val line = priced[index]
-                                    val inventory = fixed.getValue(line.line.productId).inventoryAccountId
+                                    val inventory = fixed.getValue(checkNotNull(line.line.productId)).inventoryAccountId
                                     listOf(
                                         posting(checkNotNull(item(line).costAccountId), cost, 0, line.name, lineOf(line)),
                                         posting(checkNotNull(inventory), 0, cost, line.name, lineOf(line)),
@@ -634,13 +706,13 @@ internal class SaleService(
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
-                    "line_count, notes, entry_id, cost_entry_id, quote_id, created_at, created_by, updated_at, updated_by) " +
+                    "line_count, notes, entry_id, cost_entry_id, quote_id, asset_sale, created_at, created_by, updated_at, updated_by) " +
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
                     ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
-                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :now, :user, :now, :user)",
+                    ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :now, :user, :now, :user)",
             ).params(
                 mapOf(
                     "id" to id,
@@ -669,6 +741,7 @@ internal class SaleService(
                     "cashSession" to cashSession?.id,
                     "cashTendered" to command.cashTendered,
                     "quote" to command.quoteId,
+                    "assetSale" to assetSale,
                     "debit" to debitAccount,
                     "exempt" to customer.vatExempt,
                     "exemption" to if (customer.vatExempt) customer.exemptionDocument else null,
@@ -695,9 +768,10 @@ internal class SaleService(
         priced.forEachIndexed { index, it ->
             jdbc
                 .sql(
-                    "INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, product_kind, description, quantity, list_price, " +
+                    "INSERT INTO sale_line (tenant_id, sale_id, line_no, product_id, fixed_asset_id, asset_code, product_kind, " +
+                        "description, quantity, list_price, " +
                         "unit_price, price_cosignature_id, discount, base, vat, cost) VALUES (:tenant, " +
-                        ":sale, :lineNo, :product, :kind, :description, :quantity, " +
+                        ":sale, :lineNo, :product, :asset, :assetCode, :kind, :description, :quantity, " +
                         ":listPrice, :unitPrice, :proof, :discount, :base, :vat, :cost)",
                 ).params(
                     mapOf(
@@ -705,8 +779,16 @@ internal class SaleService(
                         "sale" to id,
                         "lineNo" to index + 1,
                         "product" to it.line.productId,
+                        "asset" to it.line.fixedAssetId,
+                        "assetCode" to it.asset?.code,
                         "kind" to it.kind,
-                        "description" to it.line.description,
+                        // An asset line keeps the asset's description, the line's own text after it, within 200 characters.
+                        "description" to
+                            if (it.asset == null) {
+                                it.line.description
+                            } else {
+                                listOfNotNull(it.asset.description, it.line.description).joinToString(" ").take(MAX_DESCRIPTION)
+                            },
                         "quantity" to it.line.quantity,
                         "listPrice" to it.listPrice,
                         "unitPrice" to it.unitPrice,
@@ -720,6 +802,19 @@ internal class SaleService(
         }
         // The row is inserted claimed by this request (ADR-0018): nothing else certifies the sale until the request's own attempt
         // ends or its claim expires.
+        // BR-AST-017 (slice 19c): the assets' side, once the lines exist: each authorisation applied to its line, the disposal entry
+        // BAJ posted after the sale's VE (the lock order of the 19c list) and the asset VENDIDO, in this very transaction.
+        if (assetSale) {
+            fixedAssets().sold(
+                SoldAssets(
+                    id,
+                    number,
+                    command.saleDate,
+                    priced.mapIndexed { index, line -> SoldAssetLine(index + 1, checkNotNull(line.line.fixedAssetId), line.unitPrice) },
+                ),
+                session.userId,
+            )
+        }
         outbox.openClaimed(id, OutboxAction.CERTIFY, now)
         audit.write(
             AuditEvent(
@@ -741,6 +836,7 @@ internal class SaleService(
                         "discountSegment" to segmentDiscount?.segment,
                         "segmentRate" to segmentDiscount?.rateBp,
                         "cosignedLines" to priced.count { it.line.priceCosignatureId != null },
+                        "assetSale" to assetSale,
                         "base" to baseTotal,
                         "vat" to vatTotal,
                         "lineCount" to priced.size,
@@ -804,6 +900,8 @@ internal class SaleService(
         }
         // E7, the period held shared to the end of this transaction: the entries' own month, a closed one refusing (BR-JRN-019, a-12).
         postings.checkVoid(DocumentRef(DocumentType.SALE, id), keepDate = true)
+        // Slice 19c: an asset sale's disposal entries too, their assets locked first (BR-AST-017); nothing for another sale.
+        if (row.assetSale) fixedAssets().checkVoid(id, keepDate = true)
         val updated =
             jdbc
                 .sql(
@@ -899,6 +997,10 @@ internal class SaleService(
         return text(stored)[key] != text(bound)[key] && text(stored - key) == text(bound - key)
     }
 
+    /** The assets module (fail closed: an asset sale is never issued or voided without it, `FixedAssetSales`). */
+    private fun fixedAssets(): FixedAssetSales =
+        checkNotNull(fixedAssets.ifAvailable) { "no FixedAssetSales is wired: a sale of assets needs the assets module" }
+
     private fun roleAccount(role: String): UUID =
         systemAccounts.accountFor(role) ?: throw ApiException(SalErrorCode.SAL_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role)) // E10
 
@@ -941,6 +1043,7 @@ internal class SaleService(
         const val CURRENCY = "GTQ"
         const val PRODUCT = "PRODUCTO"
         const val SERVICE = "SERVICIO"
+        const val ASSET = "ACTIVO_FIJO"
         const val FINAL_CONSUMER_NIT = "CF"
 
         /** BR-CLI-013: the segments that buy on cash only, the consumer final's `PUBLICO` among them. */
@@ -959,6 +1062,8 @@ internal class SaleService(
         private const val ROLE_CARD_RECEIVABLES = "CARD_RECEIVABLES"
         private const val CARD_DEBIT_DESCRIPTION = "Cobro tarjeta pendiente de liquidación"
         private const val ROLE_SALES = "SALES"
+        private const val ROLE_ASSET_SALE_REVENUE = "ASSET_SALE_REVENUE"
+        private const val MAX_DESCRIPTION = 200
         private const val ROLE_VAT_DEBIT = "VAT_DEBIT"
         private const val ROLE_COST_OF_SALES = "COST_OF_SALES"
         private const val ROLE_INVENTORY = "INVENTORY"

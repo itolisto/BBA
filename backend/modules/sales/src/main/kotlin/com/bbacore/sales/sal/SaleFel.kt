@@ -25,6 +25,7 @@ import com.bbacore.sales.api.FelItem
 import com.bbacore.sales.api.FelLookup
 import com.bbacore.sales.api.FelTimeoutException
 import com.bbacore.sales.api.FelUnreachableException
+import com.bbacore.sales.api.FixedAssetSales
 import com.bbacore.sales.pos.CashSessions
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
@@ -51,6 +52,7 @@ internal class SaleFelRecorder(
     private val postings: Postings,
     private val stock: StockEntries,
     private val cashSessions: CashSessions,
+    private val fixedAssets: ObjectProvider<FixedAssetSales>,
     private val audit: AuditWriter,
     private val clock: Clock,
 ) {
@@ -59,7 +61,7 @@ internal class SaleFelRecorder(
     fun document(saleId: UUID): FelDocument {
         val row = checkNotNull(reads.find(saleId, lock = false))
         val lines = reads.lines(saleId)
-        val names = products.find(lines.map { it.productId }.distinct())
+        val names = products.find(lines.mapNotNull { it.productId }.distinct())
         return FelDocument(
             reference = row.id,
             number = row.number,
@@ -71,10 +73,11 @@ internal class SaleFelRecorder(
             currency = row.currency,
             items =
                 lines.map {
-                    val name = names.getValue(it.productId).name
+                    // An asset line (slice 19c) has no product: its description is the asset's, copied at the sale.
+                    val name = it.productId?.let { id -> names.getValue(id).name }
                     FelItem(
                         lineNo = it.lineNo,
-                        goods = it.productKind == SaleService.PRODUCT,
+                        goods = it.productKind == SaleService.PRODUCT || it.productKind == SaleService.ASSET,
                         description = listOfNotNull(name, it.description).joinToString(" "),
                         quantity = it.quantity,
                         unitPrice = it.unitPrice,
@@ -328,6 +331,12 @@ internal class SaleFelRecorder(
     ): Pair<List<String>, Instant> {
         if (row.condition == SaleCondition.CREDITO) checkNotNull(customers.lock(row.customerId)) { "a foreign key" }
         row.cashSessionId?.let { cashSessions.share(it) }
+        // Slice 19c (BR-AST-017): an asset sale's disposal entries are reversed and its assets given back in this very transaction,
+        // before the sale's own entry (the assets first, as the issue locks them); nothing happens for another sale.
+        if (row.assetSale) {
+            checkNotNull(fixedAssets.ifAvailable) { "no FixedAssetSales is wired: a sale of assets needs the assets module" }
+                .voided(row.id, reason, person)
+        }
         val voided = postings.voidFor(DocumentRef(DocumentType.SALE, row.id), reason, person)
         val now = clock.instant()
         stock.saleReturn(StockDocument(StockDocumentType.SALE, row.id, row.number), now.atZone(BusinessDate.ZONE).toLocalDate(), person)

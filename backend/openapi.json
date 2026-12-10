@@ -7343,6 +7343,17 @@
         "required" : [ "branchId", "classId", "costCenterId", "startMonth" ],
         "type" : "object"
       },
+      "FixedAssetMovementCancelRequest" : {
+        "description" : "The body of UC-AST-016: the cancellation's reason",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "FixedAssetMovementRejectRequest" : {
         "description" : "The body of UC-AST-014: the rejection's reason",
         "properties" : {
@@ -7415,7 +7426,7 @@
             "$ref" : "#/components/schemas/MovementAsset"
           },
           "barredReason" : {
-            "description" : "Why the session may not decide a `PENDIENTE` movement, or void an `APROBADO` write-off: its requester (BR-APR-002, BR-APR-007), or without `fixed_asset.move`",
+            "description" : "Why the session may not decide a `PENDIENTE` movement, void an `APROBADO` write-off or cancel an `APROBADO` sale authorisation: its requester (BR-APR-002, BR-APR-007), or without `fixed_asset.move`",
             "enum" : [ "REQUESTER", "PERMISSION" ],
             "type" : [ "string", "null" ]
           },
@@ -7451,6 +7462,10 @@
             "enum" : [ "TRASLADO", "BAJA", "VENTA" ],
             "type" : "string"
           },
+          "mayCancel" : {
+            "description" : "Whether the session may cancel it now (an `APROBADO` sale authorisation nobody used, UC-AST-016)",
+            "type" : "boolean"
+          },
           "mayDecide" : {
             "description" : "Whether the session may approve or reject it now (a `PENDIENTE` movement only)",
             "type" : "boolean"
@@ -7484,7 +7499,7 @@
             } ]
           },
           "status" : {
-            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO" ],
+            "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO", "CANCELADO" ],
             "type" : "string"
           },
           "to" : {
@@ -7520,7 +7535,7 @@
             } ]
           }
         },
-        "required" : [ "asset", "code", "from", "id", "kind", "mayDecide", "mayVoid", "reason", "requestedAt", "requestedBy", "status", "version" ],
+        "required" : [ "asset", "code", "from", "id", "kind", "mayCancel", "mayDecide", "mayVoid", "reason", "requestedAt", "requestedBy", "status", "version" ],
         "type" : "object"
       },
       "FixedAssetMovementVoidRequest" : {
@@ -15809,6 +15824,24 @@
         "required" : [ "number", "openedAt", "status", "steps" ],
         "type" : "object"
       },
+      "SaleAssetRef" : {
+        "description" : "Slice 19c (BR-AST-017): the asset a line of an asset sale sold, its code and description as the sale copied them",
+        "properties" : {
+          "code" : {
+            "description" : "`AF-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "description", "id" ],
+        "type" : "object"
+      },
       "SaleAuthorization" : {
         "properties" : {
           "authorizedAt" : {
@@ -15952,19 +15985,25 @@
           "description" : {
             "type" : [ "string", "null" ]
           },
+          "fixedAssetId" : {
+            "description" : "Slice 19c (BR-AST-017): the asset an asset line sells, with its `unitPrice` (required) and no quantity",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "priceCosignatureId" : {
             "description" : "Slice 12d: the co-signature (UC-AUTH-015, `PRICE_OVERRIDE`) of a price off the list (BR-SAL-023)",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
           "productId" : {
+            "description" : "A product line's product; an asset line names `fixedAssetId` instead (slice 19c)",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "quantity" : {
-            "description" : "Thousandths",
+            "description" : "Thousandths; absent on an asset line, which is one unit",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           },
           "unitPrice" : {
             "description" : "Cents, IVA included; default the list price (BR-INV-024); another needs `priceCosignatureId`",
@@ -15972,7 +16011,6 @@
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "productId", "quantity" ],
         "type" : "object"
       },
       "SaleLineView" : {
@@ -16001,6 +16039,13 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "fixedAsset" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleAssetRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "lineNo" : {
             "format" : "int32",
             "type" : "integer"
@@ -16018,7 +16063,11 @@
             } ]
           },
           "product" : {
-            "$ref" : "#/components/schemas/SaleProductRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SaleProductRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "quantity" : {
             "description" : "Thousandths",
@@ -16036,7 +16085,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "base", "discount", "lineNo", "listPrice", "product", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "base", "discount", "lineNo", "listPrice", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "SalePerson" : {
@@ -16434,6 +16483,10 @@
       },
       "SaleResponse" : {
         "properties" : {
+          "assetSale" : {
+            "description" : "Slice 19c (BR-AST-017): a sale of fixed assets (asset lines only, no discount, no quote, never in Caja, by card or at the counter: on credit or received on a bank account)",
+            "type" : "boolean"
+          },
           "associateRate" : {
             "description" : "ASSOCIATE only (a sale issued before T-PRICE stage 5): the associate rate in basis points",
             "format" : "int32",
@@ -16555,7 +16608,7 @@
             "type" : "string"
           },
           "goodsBase" : {
-            "description" : "Cents: the bases of the PRODUCTO lines",
+            "description" : "Cents: the bases of the PRODUCTO and ACTIVO_FIJO lines",
             "format" : "int64",
             "type" : "integer"
           },
@@ -16709,7 +16762,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
+        "required" : [ "assetSale", "balance", "base", "branch", "condition", "createdAt", "createdBy", "currency", "customer", "discount", "discountKind", "dueDate", "entry", "fel", "felStatus", "goodsBase", "id", "issuedBy", "lineCount", "number", "receiver", "saleDate", "servicesBase", "status", "stockDate", "subtotal", "total", "updatedAt", "vat", "vatExempt", "vatRate", "version" ],
         "type" : "object"
       },
       "SaleReversalRef" : {
@@ -24883,7 +24936,7 @@
           "name" : "status",
           "schema" : {
             "items" : {
-              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO" ],
+              "enum" : [ "PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO", "CANCELADO" ],
               "type" : "string"
             },
             "type" : "array"
@@ -25045,6 +25098,60 @@
           }
         },
         "summary" : "UC-AST-013: Approve an asset's movement",
+        "tags" : [ "AST" ]
+      }
+    },
+    "/api/v1/fixed-asset-movements/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelFixedAssetMovement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FixedAssetMovementCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FixedAssetMovementResponse"
+                }
+              }
+            },
+            "description" : "The movement, CANCELADO; its asset free again",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AST-016: Cancel an approved sale authorisation nobody used",
         "tags" : [ "AST" ]
       }
     },

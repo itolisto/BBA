@@ -73,7 +73,7 @@ internal data class FixedAssetMovementResponse(
     @field:Schema(description = "`MAF-YYYY-NNNNNN` (BR-NUM-002)") val code: String,
     val asset: MovementAsset,
     @field:Schema(allowableValues = ["TRASLADO", "BAJA", "VENTA"]) val kind: String,
-    @field:Schema(allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO"]) val status: String,
+    @field:Schema(allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO", "CANCELADO"]) val status: String,
     val reason: String,
     @field:Schema(description = "The asset's location and custodian when the movement was requested") val from: MovementLocation,
     @field:Schema(description = "A transfer's destination") val to: MovementLocation?,
@@ -96,11 +96,13 @@ internal data class FixedAssetMovementResponse(
     @field:Schema(
         allowableValues = ["REQUESTER", "PERMISSION"],
         description =
-            "Why the session may not decide a `PENDIENTE` movement, or void an `APROBADO` write-off: its requester (BR-APR-002, " +
-                "BR-APR-007), or without `fixed_asset.move`",
+            "Why the session may not decide a `PENDIENTE` movement, void an `APROBADO` write-off or cancel an `APROBADO` sale " +
+                "authorisation: its requester (BR-APR-002, BR-APR-007), or without `fixed_asset.move`",
     )
     val barredReason: String?,
     @field:Schema(description = "Whether the session may void it now (an `APROBADO` write-off only, UC-AST-015)") val mayVoid: Boolean,
+    @field:Schema(description = "Whether the session may cancel it now (an `APROBADO` sale authorisation nobody used, UC-AST-016)")
+    val mayCancel: Boolean,
     val version: Long,
 )
 
@@ -165,6 +167,11 @@ internal data class FixedAssetMovementRequest(
 
 @Schema(description = "The body of UC-AST-015: the void's reason")
 internal data class FixedAssetMovementVoidRequest(
+    @field:Schema(maxLength = 500) val reason: String,
+)
+
+@Schema(description = "The body of UC-AST-016: the cancellation's reason")
+internal data class FixedAssetMovementCancelRequest(
     @field:Schema(maxLength = 500) val reason: String,
 )
 
@@ -643,6 +650,59 @@ internal class AssetMovementService(
         return reader.get(id, session)
     }
 
+    /**
+     * UC-AST-016 (slice 19c; the user's decision of 2026-12-09): an approved sale authorisation nobody used is cancelled with
+     * [reason] by another holder of `fixed_asset.move` than its requester (E4); it no longer counts as a movement waiting, so the
+     * asset is free again (BR-AST-016). Nothing is posted and the asset does not change.
+     */
+    @Transactional
+    fun cancel(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): FixedAssetMovementResponse {
+        val (movement, asset) = lockBoth(id, expectedVersion, APROBADO)
+        if (movement.kind != VENTA) {
+            throw ApiException(AstErrorCode.AST_MOVEMENT_STATUS_INVALID, mapOf("status" to movement.status, "kind" to movement.kind))
+        }
+        refuseVoidByAuthor(DocumentType.FIXED_ASSET_MOVEMENT, movement.requestedBy, session.userId) // E4
+        val now = clock.instant().toSqlTimestamp()
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE fixed_asset_movement SET status = 'CANCELADO', void_reason = :reason, voided_at = :now, voided_by = :user, " +
+                        "updated_at = :now, updated_by = :user, version = version + 1 " +
+                        "WHERE tenant_id = :tenant AND id = :id AND status = 'APROBADO'",
+                ).param("reason", reason)
+                .param("now", now)
+                .param("user", session.userId)
+                .param("tenant", TenantContext.require())
+                .param("id", id)
+                .update()
+        check(updated == 1) { "the movement was locked, so the conditional update must find it" }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "fixed_asset_movement.cancel",
+                entityType = ENTITY,
+                entityId = id,
+                severity = AuditSeverity.WARNING,
+                before = mapOf("code" to movement.code, "status" to APROBADO),
+                after =
+                    mapOf(
+                        "code" to movement.code,
+                        "status" to CANCELADO,
+                        "assetId" to asset.id.toString(),
+                        "assetCode" to asset.code,
+                        "reason" to reason,
+                        "requestedBy" to movement.requestedBy.toString(),
+                    ),
+            ),
+        )
+        return reader.get(id, session)
+    }
+
     /** The destination's branch and cost centre, read `FOR SHARE`: unknown or inactive is a field error (UC-AST-011 E6, UC-AST-013 E6). */
     private fun checkDestination(
         branchId: UUID,
@@ -824,6 +884,7 @@ internal class AssetMovementService(
         const val APROBADO = "APROBADO"
         const val RECHAZADO = "RECHAZADO"
         const val ANULADO = "ANULADO"
+        const val CANCELADO = "CANCELADO"
         const val TRASLADO = "TRASLADO"
         const val BAJA = "BAJA"
         const val VENTA = "VENTA"
@@ -991,9 +1052,10 @@ internal class AssetMovementReader(
         val kind = getString("kind")
         val requestedBy = getObject("requested_by", UUID::class.java)
         val voidable = status == AssetMovementService.APROBADO && kind == AssetMovementService.BAJA
+        val cancellable = status == AssetMovementService.APROBADO && kind == AssetMovementService.VENTA
         val barred =
             when {
-                status != AssetMovementService.PENDIENTE && !voidable -> null
+                status != AssetMovementService.PENDIENTE && !voidable && !cancellable -> null
                 AstPermissions.FIXED_ASSET_MOVE !in session.permissions -> PERMISSION
                 requestedBy == session.userId -> REQUESTER
                 else -> null
@@ -1055,6 +1117,7 @@ internal class AssetMovementReader(
                 mayDecide = status == AssetMovementService.PENDIENTE && barred == null,
                 barredReason = barred,
                 mayVoid = voidable && barred == null,
+                mayCancel = cancellable && barred == null,
                 version = getLong("version"),
             )
         return Row(movement, getObject("entry_id", UUID::class.java))

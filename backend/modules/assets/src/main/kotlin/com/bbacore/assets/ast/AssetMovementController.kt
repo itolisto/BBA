@@ -98,7 +98,11 @@ internal class AssetMovementController(
         description = "Repeatable",
         array =
             ArraySchema(
-                schema = Schema(type = "string", allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO"]),
+                schema =
+                    Schema(
+                        type = "string",
+                        allowableValues = ["PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO", "CANCELADO"],
+                    ),
             ),
     )
     @Parameter(name = ASSET_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
@@ -204,6 +208,37 @@ internal class AssetMovementController(
         val version = IfMatch.parse(ifMatch)
         val rejected = movements.reject(movementId, version, checkNotNull(reason), session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(rejected.version)).body(rejected)
+    }
+
+    @RequiresPermission(AstPermissions.FIXED_ASSET_MOVE)
+    @PostMapping("$PATH/{id}/cancel")
+    @Operation(
+        operationId = "cancelFixedAssetMovement",
+        summary = "UC-AST-016: Cancel an approved sale authorisation nobody used",
+        responses = [
+            ApiResponse(
+                responseCode = "200",
+                description = "The movement, CANCELADO; its asset free again",
+                headers = [Header(name = HttpHeaders.ETAG, schema = Schema(type = "string"))],
+                content = [Content(schema = Schema(implementation = FixedAssetMovementResponse::class))],
+            ),
+        ],
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = FixedAssetMovementCancelRequest::class))])
+    fun cancel(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<FixedAssetMovementResponse> {
+        val movementId = uuid(id)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, maxLength = 500, trim = true)
+        fields.validate()
+        val version = IfMatch.parse(ifMatch)
+        val cancelled = movements.cancel(movementId, version, checkNotNull(reason), session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(cancelled.version)).body(cancelled)
     }
 
     @RequiresPermission(AstPermissions.FIXED_ASSET_MOVE)
@@ -361,7 +396,7 @@ internal class AssetMovementController(
         const val BAJA = "BAJA"
         const val VENTA = "VENTA"
         val KINDS = setOf(TRASLADO, BAJA, VENTA)
-        val STATUSES = setOf("PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO")
+        val STATUSES = setOf("PENDIENTE", "APROBADO", "RECHAZADO", "ANULADO", "APLICADO", "CANCELADO")
         val CAUSES = setOf("ROBO", "EXTRAVIO", "INSERVIBLE", "OTRO")
         val EVIDENCE_CAUSES = setOf("ROBO", "EXTRAVIO")
         val TRANSFER_FIELDS = listOf(TO_BRANCH_ID, TO_COST_CENTER_ID, TO_CUSTODIAN)

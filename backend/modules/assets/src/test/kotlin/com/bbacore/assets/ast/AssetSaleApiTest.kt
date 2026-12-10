@@ -4,8 +4,6 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.tenant.TenantTransaction
 import com.bbacore.sales.api.FixedAssetSales
 import com.bbacore.sales.api.SaleAssetLine
-import com.bbacore.sales.api.SoldAssetLine
-import com.bbacore.sales.api.SoldAssets
 import com.bbacore.testsupport.AbstractApiTest
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
@@ -20,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -31,9 +30,11 @@ import java.util.UUID
  * Slice 19c stage 1: the sale of a fixed asset, the asset's side. An authorisation of a sale (a movement of kind `VENTA` with its
  * lowest unit price), requested and approved in one step by another holder of `fixed_asset.move` (UC-AST-011, UC-AST-013); a sale
  * invoice uses it through `sales.api.FixedAssetSales` (BR-AST-017, BR-AST-018): the disposal entry `BAJ`, the asset `VENDIDO`, and
- * the sale's void giving the asset back. The sale's own document is stage 2, so these tests call the interface in a tenant-bound
- * transaction with the sale's id, number and lines, as the sale invoice will. Clock 2026-06-15, 2026 open.
+ * the sale's void giving the asset back. Since stage 2 each sale is a real one: issued through `POST /sales` (a stub certifier
+ * certifies it at once, `sales` has none and `integrations` is above `assets`) and voided through `POST /sales/{id}/void`; `prepare`
+ * is read alone as the sale reads it. Clock 2026-06-15, 2026 open.
  */
+@Import(StubCertifierConfig::class)
 class AssetSaleApiTest : AbstractApiTest() {
     private val movements = "/api/v1/fixed-asset-movements"
     private val runs = "/api/v1/depreciation-runs"
@@ -57,6 +58,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         val approver: TestClient = signedIn(c.tenant, ASSET_READ, ASSET_MOVE)
         var runner: TestClient = signedIn(c.tenant, ASSET_READ, DEP_POST, DEP_VOID)
         val approverId: UUID = c.idOf(approver)
+        val desk = SaleDesk(c) { tenant, perms -> signedIn(tenant, *perms) }
 
         init {
             LedgerSeed.openYear(c.tenant, 2026)
@@ -113,18 +115,22 @@ class AssetSaleApiTest : AbstractApiTest() {
             date: String = "2026-06-15",
         ) = tenantTransaction.execute(tenant) { sales.prepare(lines.map { SaleAssetLine(it.first, it.second) }, LocalDate.parse(date)) }
 
-        /** `FixedAssetSales.sold`, the one transaction of the sale. */
-        fun sold(
-            saleId: UUID,
+        /** The sale invoice of [lines] (asset to price), issued and certified; its id. */
+        fun sell(
             vararg lines: Pair<UUID, Long>,
             date: String = "2026-06-15",
-            number: String = "VTA-2026-000001",
-        ) = tenantTransaction.execute(tenant) {
-            sales.sold(
-                SoldAssets(saleId, number, LocalDate.parse(date), lines.mapIndexed { i, l -> SoldAssetLine(i + 1, l.first, l.second) }),
-                approverId,
-            )
-        }
+        ): UUID = desk.sell(*lines, date = date)
+
+        /** The sale invoice of [lines] as the seller sends it, for the refusals. */
+        fun issue(
+            vararg lines: Pair<UUID, Long>,
+            date: String = "2026-06-15",
+        ): ResultActions = desk.issue(*lines, date = date)
+
+        fun voidSale(
+            sale: UUID,
+            reason: String = "Cliente desistió",
+        ): ResultActions = desk.voidSale(sale, reason)
 
         fun refusal(block: () -> Unit): ApiException = assertThrows(ApiException::class.java) { block() }
 
@@ -280,8 +286,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         assertEquals(s.c.cc01, fact.costCenterId)
         assertEquals(s.c.line01, fact.businessLineId)
         assertEquals("ACTIVO", s.c.row(id, "status")["status"])
-        val sale = UUID.randomUUID()
-        s.sold(sale, id to 700_000)
+        val sale = s.sell(id to 700_000)
         // BR-AST-017: the accumulated depreciation and the book value debited, the cost credited, with the asset's dimensions.
         val lines = s.entryLines(movement)
         assertEquals(listOf("121010187", "511020801", "121010103"), lines.map { it["code"] })
@@ -341,23 +346,28 @@ class AssetSaleApiTest : AbstractApiTest() {
         val s = Sales(role = false)
         val full = s.c.asset(cost = 1_200_000, accumulated = 1_200_000, through = "2026-03")
         val fullMovement = s.authorized(full, price = 100)
-        s.sold(UUID.randomUUID(), full to 100)
+        s.sell(full to 100)
         assertEquals(listOf("121010187", "121010103"), s.entryLines(fullMovement).map { it["code"] })
         assertEquals("VENDIDO", s.c.row(full, "status")["status"])
         // No depreciation yet: the sale on the day of the approval, in the asset's first month, costs the whole cost (the role is needed).
         val fresh = s.c.asset(cost = 500_000, acquired = LocalDate.of(2026, 6, 1), start = "2026-07")
         s.authorized(fresh, price = 100)
-        val missing = s.refusal { s.sold(UUID.randomUUID(), fresh to 100, number = "VTA-2026-000002") }
-        assertEquals(AstErrorCode.AST_SYSTEM_ACCOUNT_MISSING, missing.errorCode)
-        assertEquals("ASSET_SALE_COST", missing.params["role"])
+        s
+            .issue(fresh to 100)
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("AST_SYSTEM_ACCOUNT_MISSING"))
+            .andExpect(jsonPath("$.params.role").value("ASSET_SALE_COST"))
+        // The sale rolled back with it: no sale, no entry of it, and the asset and its authorisation as they were.
         assertEquals("ACTIVO", s.c.row(fresh, "status")["status"])
         assertEquals(1, s.query("SELECT id FROM journal_entry WHERE type = 'BAJ'").size)
+        assertEquals(1, s.query("SELECT id FROM sale").size)
         s.c.owner(
             "INSERT INTO system_account (tenant_id, role, account_id) VALUES ('${s.tenant}', 'ASSET_SALE_COST', " +
                 "'${s.c.chart.getValue("511020801")}')",
         )
-        s.sold(UUID.randomUUID(), fresh to 100, number = "VTA-2026-000002")
+        s.sell(fresh to 100)
         assertEquals(2, s.query("SELECT id FROM journal_entry WHERE type = 'BAJ'").size)
+        assertEquals(listOf("VTA-2026-000001", "VTA-2026-000002"), s.query("SELECT number FROM sale ORDER BY number").map { it["number"] })
     }
 
     @Test
@@ -395,6 +405,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         assertEquals(AstErrorCode.AST_DEPRECIATION_INCOMPLETE, waiting.errorCode)
         assertEquals(7, waiting.params["month"])
         s.runner = signedIn(s.tenant, ASSET_READ, DEP_POST, DEP_VOID)
+        s.desk.signInAgain()
         s.generate(7)
         // A live depreciation of a month after the sale's date: the sale dated in June is refused (the asset would depreciate after it).
         val later = s.refusal { s.prepare(id to 900_000, date = "2026-06-20") }
@@ -404,7 +415,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         assertEquals("ACTIVO", s.c.row(id, "status")["status"])
         assertEquals(0, s.query("SELECT id FROM journal_entry WHERE type = 'BAJ'").size)
         // An asset of a sale line is never sold with its authorisation unused twice: a sold one is no longer ACTIVO.
-        s.sold(UUID.randomUUID(), id to 900_000, date = "2026-07-05")
+        s.sell(id to 900_000, date = "2026-07-05")
         val again = s.refusal { s.prepare(id to 900_000, date = "2026-07-05") }
         assertEquals(AstErrorCode.AST_ASSET_STATUS_INVALID, again.errorCode)
         assertEquals("VENDIDO", again.params["status"])
@@ -416,21 +427,19 @@ class AssetSaleApiTest : AbstractApiTest() {
         val id = s.asset()
         val run = s.generate(6)
         val movement = s.authorized(id)
-        val sale = UUID.randomUUID()
-        s.sold(sale, id to 800_000)
+        val sale = s.sell(id to 800_000)
         // BR-AST-011: the June run is not voided while its asset is sold.
         val signer = signedIn(s.tenant, ASSET_READ, DEP_VOID)
         signer
             .post("$runs/$run/void", """{"reason":"Clase equivocada"}""", mapOf("If-Match" to "\"1\""))
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.code").value("AST_ASSET_DISPOSED"))
-        // The void's check, then the void, in the sale's transaction.
-        tenantTransaction.execute(s.tenant) { sales.checkVoid(sale, false) }
-        tenantTransaction.execute(s.tenant) { sales.voided(sale, "Cliente desistió", s.approverId) }
+        // The sale's void: the certifier cancels it, and the sale's reversal gives the asset back in the same transaction.
+        s.voidSale(sale).andExpect(status().isOk).andExpect(jsonPath("$.status").value("ANULADA"))
         val row = s.movementRow(movement, "status, void_reason, voided_by, sale_number")
         assertEquals("ANULADO", row["status"])
         assertEquals("Cliente desistió", row["void_reason"])
-        assertEquals(s.approverId, row["voided_by"])
+        assertEquals(s.desk.cancellerId, row["voided_by"])
         assertEquals("VTA-2026-000001", row["sale_number"])
         val asset = s.c.row(id, "status, disposed_on, last_movement_id")
         assertEquals("ACTIVO", asset["status"])
@@ -451,7 +460,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         s.runner = signedIn(s.tenant, ASSET_READ, DEP_POST, DEP_VOID)
         s.generate(6)
         s.authorized(id, price = 650_000)
-        s.sold(UUID.randomUUID(), id to 650_000, number = "VTA-2026-000002")
+        s.sell(id to 650_000)
         assertEquals("VENDIDO", s.c.row(id, "status")["status"])
     }
 
@@ -464,18 +473,19 @@ class AssetSaleApiTest : AbstractApiTest() {
         val a = s.authorized(first, price = 500_000)
         val b = s.authorized(second, price = 600_000)
         // The second line's price is short: nothing of the first line is kept.
-        val short = s.refusal { s.sold(UUID.randomUUID(), first to 500_000, second to 599_999) }
-        assertEquals(AstErrorCode.AST_SALE_NOT_AUTHORIZED, short.errorCode)
-        assertEquals(second.toString(), short.params["assetId"])
+        s
+            .issue(first to 500_000, second to 599_999)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.code").value("AST_SALE_NOT_AUTHORIZED"))
+            .andExpect(jsonPath("$.params.assetId").value(second.toString()))
         assertEquals("ACTIVO", s.c.row(first, "status")["status"])
-        val sale = UUID.randomUUID()
-        s.sold(sale, first to 500_000, second to 600_000)
+        val sale = s.sell(first to 500_000, second to 600_000)
         assertEquals(listOf("APLICADO", "APLICADO"), listOf(a, b).map { s.movementRow(it, "status")["status"] })
         assertEquals(
             listOf(1, 2),
             listOf(a, b).map { (s.movementRow(it, "sale_line_no")["sale_line_no"] as Number).toInt() },
         )
-        tenantTransaction.execute(s.tenant) { sales.voided(sale, "Anulada", s.approverId) }
+        s.voidSale(sale, "Anulada").andExpect(status().isOk)
         assertEquals(listOf("ACTIVO", "ACTIVO"), listOf(first, second).map { s.c.row(it, "status")["status"] })
     }
 
@@ -486,7 +496,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         val id = s.asset()
         s.generate(6)
         s.authorized(id)
-        s.sold(UUID.randomUUID(), id to 800_000)
+        s.sell(id to 800_000)
         val reader = signedIn(s.tenant, ASSET_READ)
         reader
             .get("/api/v1/fixed-assets/book", "date" to "2026-06-14")
@@ -511,7 +521,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         s.generate(6)
         val movement = s.authorized(id)
         s.authorized(other)
-        s.sold(UUID.randomUUID(), id to 800_000)
+        s.sell(id to 800_000)
 
         fun refused(
             fragment: String,
@@ -639,6 +649,7 @@ class AssetSaleApiTest : AbstractApiTest() {
         val invoice: UUID
         val asset: UUID
         val requester: TestClient = signedIn(k.tenant, ASSET_READ, ASSET_MOVE)
+        val desk = SaleDesk(k.c) { tenant, perms -> signedIn(tenant, *perms) }
 
         init {
             k.c.owner(
@@ -685,17 +696,13 @@ class AssetSaleApiTest : AbstractApiTest() {
     fun `TC-PAY-004-22 an invoice whose asset is sold is not voided until its sale is`() {
         val v = InvoiceSale()
         v.authorize()
-        val sale = UUID.randomUUID()
-        val actor = v.k.c.idOf(v.requester)
-        tenantTransaction.execute(v.k.tenant) {
-            sales.sold(SoldAssets(sale, "VTA-2026-000001", LocalDate.of(2026, 6, 15), listOf(SoldAssetLine(1, v.asset, 300_000))), actor)
-        }
+        val sale = v.desk.sell(v.asset to 300_000)
         v.k
             .void(v.invoice)
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.code").value("AST_ASSET_DISPOSED"))
             .andExpect(jsonPath("$.params.code").value("AF-2026-000001"))
-        tenantTransaction.execute(v.k.tenant) { sales.voided(sale, "Anulada", actor) }
+        v.desk.voidSale(sale, "Anulada").andExpect(status().isOk)
         v.k.void(v.invoice).andExpect(status().isOk)
     }
 }

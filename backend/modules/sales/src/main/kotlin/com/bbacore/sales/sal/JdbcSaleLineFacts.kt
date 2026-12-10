@@ -33,7 +33,8 @@ internal class JdbcSaleLineFacts(
                         "coalesce(sum(l.cost), 0) AS cost, count(*) AS lines, " +
                         "count(*) FILTER (WHERE l.product_kind = 'PRODUCTO' AND coalesce(l.cost, 0) = 0 AND l.quantity > 0) AS no_cost " +
                         "FROM sale s JOIN sale_line l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id " +
-                        "WHERE s.tenant_id = :tenant AND s.sale_date BETWEEN :from AND :to AND s.status = 'EMITIDA' " + branch +
+                        "WHERE s.tenant_id = :tenant AND s.sale_date BETWEEN :from AND :to AND s.status = 'EMITIDA' " +
+                        "AND l.product_id IS NOT NULL " + branch +
                         "GROUP BY l.product_id, l.product_kind ORDER BY l.product_id, l.product_kind",
                 ).param("tenant", TenantContext.require())
                 .param("from", from)

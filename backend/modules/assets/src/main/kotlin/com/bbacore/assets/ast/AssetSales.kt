@@ -17,6 +17,7 @@ import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.api.FixedAssetSales
 import com.bbacore.sales.api.SaleAsset
 import com.bbacore.sales.api.SaleAssetLine
@@ -345,8 +346,9 @@ internal class AssetSales(
 
     /**
      * The authorisation in force on [saleDate] (approved and unused, its approval's date on or before it, its last day on or after
-     * it), locked `FOR UPDATE`, whose price [unitPrice] reaches: else `AST_SALE_NOT_AUTHORIZED` (BR-AST-017). The dates compared are
-     * the stored ones and the sale's own: never the clock.
+     * it and on or after today: a sale cannot be back-dated onto an authorisation that has lapsed meanwhile, across a transfer made
+     * after it), locked `FOR UPDATE`, whose price [unitPrice] reaches: else `AST_SALE_NOT_AUTHORIZED` (BR-AST-017). Today is the
+     * business date of the clock, as the sale's own stock date is.
      */
     private fun authorisation(
         asset: LockedSaleAsset,
@@ -358,10 +360,12 @@ internal class AssetSales(
                 .sql(
                     "SELECT id, code, price FROM fixed_asset_movement WHERE tenant_id = :tenant AND asset_id = :asset " +
                         "AND kind = 'VENTA' AND status = 'APROBADO' AND effective_date <= :date AND authorized_until >= :date " +
+                        "AND authorized_until >= :today " +
                         "ORDER BY effective_date DESC, id DESC LIMIT 1 FOR UPDATE",
                 ).param("tenant", TenantContext.require())
                 .param("asset", asset.id)
                 .param("date", saleDate)
+                .param("today", BusinessDate.today(clock))
                 .query { rs, _ -> Authorisation(rs.getObject("id", UUID::class.java), rs.getString("code"), rs.getLong("price")) }
                 .optional()
                 .orElse(null)
