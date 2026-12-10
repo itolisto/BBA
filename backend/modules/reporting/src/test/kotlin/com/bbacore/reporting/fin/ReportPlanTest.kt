@@ -630,7 +630,11 @@ class ReportPlanTest : AbstractApiTest() {
         File("build/budget-execution-plans.txt").writeText(report.toString())
 
         assertTrue(versions.contains("budget_version_year_number_uq") && ms(versions) < BUDGET_MS, versions)
-        assertTrue(account.contains("account_tenant_id_uq") && ms(account) < BUDGET_MS, account)
+        // A lookup by id may take (tenant_id, id) or the primary key: a near-tie the planner settles either way (2026-12-09).
+        assertTrue(
+            (account.contains("account_tenant_id_uq") || account.contains("account_pkey")) && ms(account) < BUDGET_MS,
+            account,
+        )
         assertTrue(ms(monthsOfYear) < BUDGET_MS, monthsOfYear)
         requests.forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
     }

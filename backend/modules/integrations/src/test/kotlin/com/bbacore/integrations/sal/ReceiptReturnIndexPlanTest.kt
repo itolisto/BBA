@@ -242,7 +242,11 @@ class ReceiptReturnIndexPlanTest : SaleTestBase() {
         assertTrue(all.contains("receipt_return_receipt_idx") && ms(all) < LOOKUP_MS, all)
         assertTrue(locked.contains("receipt_return_live_key") && ms(locked) < LOOKUP_MS, locked)
         assertTrue(state.contains("receipt_return_live_key") && ms(state) < LOOKUP_MS, state)
-        assertTrue(details.contains("receipt_return_pkey") && ms(details) < LOOKUP_MS, details)
+        // A lookup by id may take the primary key or (tenant_id, id): a near-tie the planner settles either way (2026-12-09).
+        assertTrue(
+            (details.contains("receipt_return_pkey") || details.contains("receipt_return_tenant_id_uq")) && ms(details) < LOOKUP_MS,
+            details,
+        )
         assertTrue(ms(aging) < AGING_MS, aging)
         assertTrue(ms(agingToday) < AGING_MS, agingToday)
         assertTrue(oneCustomer.contains("sale_customer_idx") && ms(oneCustomer) < LOOKUP_MS, oneCustomer)
