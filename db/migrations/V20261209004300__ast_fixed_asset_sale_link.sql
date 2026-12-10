@@ -370,8 +370,10 @@ CREATE CONSTRAINT TRIGGER sale_fixed_asset_tg
 GRANT EXECUTE ON FUNCTION fixed_asset_sale_lines_agree(uuid, uuid) TO bba_app;
 
 -- 4 ---------------------------------------------------------------------------------------------------------------------------
--- The movement's side runs at commit whenever a column its agreement reads changes, not only its status: a price raised after the
--- sale, or a sale's number or date edited, is caught even when a guard has been switched off (the guard refuses it first otherwise).
+-- The movement's side runs at commit when its status or a column the sale writes changes (price, the sale's id, line, number and
+-- date): a price raised after the sale, or a sale's number or date edited, is caught even when a guard has been switched off. The
+-- other columns its agreement reads (cost, accumulated, book value, entry, asset, authorised until) are refused by the movement's
+-- guard alone.
 DROP TRIGGER fixed_asset_movement_sale_tg ON fixed_asset_movement;
 CREATE CONSTRAINT TRIGGER fixed_asset_movement_sale_tg
   AFTER UPDATE OF status, price, sale_id, sale_line_no, sale_number, sale_date ON fixed_asset_movement DEFERRABLE INITIALLY DEFERRED

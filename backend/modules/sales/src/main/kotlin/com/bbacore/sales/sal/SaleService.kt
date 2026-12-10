@@ -787,7 +787,7 @@ internal class SaleService(
                             if (it.asset == null) {
                                 it.line.description
                             } else {
-                                listOfNotNull(it.asset.description, it.line.description).joinToString(" ").take(MAX_DESCRIPTION)
+                                clip(listOfNotNull(it.asset.description, it.line.description).joinToString(" "))
                             },
                         "quantity" to it.line.quantity,
                         "listPrice" to it.listPrice,
@@ -996,6 +996,13 @@ internal class SaleService(
         fun text(values: Map<String, Any?>) = values.mapValues { it.value?.toString() }
         return text(stored)[key] != text(bound)[key] && text(stored - key) == text(bound - key)
     }
+
+    /**
+     * An asset line's description cut to [MAX_DESCRIPTION]: never ending in a space (`sale_line_description_ck` trims) nor in half a
+     * surrogate pair.
+     */
+    private fun clip(text: String): String =
+        text.take(MAX_DESCRIPTION).let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }.trimEnd()
 
     /** The assets module (fail closed: an asset sale is never issued or voided without it, `FixedAssetSales`). */
     private fun fixedAssets(): FixedAssetSales =
