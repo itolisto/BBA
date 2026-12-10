@@ -107,7 +107,7 @@ internal class IsrWithholdingController(
         return withholdings.list(list, IsrWithholdingFilter(month, supplier, statuses, overdue, q))
     }
 
-    @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @RequiresPermission(PayPermissions.ISR_WITHHOLDING_UPDATE)
     @PatchMapping("$PATH/{id}")
     @Operation(
         operationId = "updateIsrWithholdingCertificate",
@@ -121,9 +121,10 @@ internal class IsrWithholdingController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<IsrWithholdingResponse> {
-        // E1 before the body: an invalid one answers 403 too (the service checks again, under its transaction).
-        if (PayPermissions.ISR_WITHHOLDING_UPDATE !in session.permissions) {
-            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.ISR_WITHHOLDING_UPDATE))
+        // E1 before the body: an invalid one answers 403 too. The annotation is the endpoint's own code; `payment.read` is the use
+        // case's second precondition (the answer shows the payment's number), the service checks the first again under its transaction.
+        if (PayPermissions.PAYMENT_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.PAYMENT_READ))
         }
         val withholdingId = JsonBody.parseUuid(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
         val (number, date) = parseCertificate(body)

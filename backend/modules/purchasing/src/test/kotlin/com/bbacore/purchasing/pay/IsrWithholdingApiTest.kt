@@ -509,6 +509,8 @@ class IsrWithholdingApiTest : AbstractApiTest() {
         val today = d.c.today()
         certificate(d.treasurer, id, 1, "ISR-1", today.toString()).andExpect(status().isForbidden)
         d.treasurer.patch("$withholdings/$id", "{}").andExpect(status().isForbidden) // E1 before the body and the version
+        // The use case's second precondition: the update code alone does not read the payment.
+        d.person("isr_withholding.update").patch("$withholdings/$id", "{}").andExpect(status().isForbidden)
         val noMatch = accountant.patch("$withholdings/$id", """{"certificateNumber":"ISR-1","certificateDate":"$today"}""")
         noMatch.andExpect(status().`is`(428))
         certificate(accountant, id, 0, "ISR-1", today.toString()).andExpect(status().`is`(412))

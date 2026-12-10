@@ -213,7 +213,7 @@ internal class SatPaymentController(
         return answer(payments.void(paymentId, version, reason, session))
     }
 
-    @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @RequiresPermission(PayPermissions.PAYMENT_REFERENCE_UPDATE)
     @PatchMapping("$PATH/{id}/bank-reference")
     @Operation(
         operationId = "updateSatPaymentBankReference",
@@ -227,9 +227,10 @@ internal class SatPaymentController(
         @RequestBody(required = false) body: JsonNode?,
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<SatPaymentResponse> {
-        // E1 before the body: an invalid one answers 403 too.
-        if (PayPermissions.PAYMENT_REFERENCE_UPDATE !in session.permissions) {
-            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.PAYMENT_REFERENCE_UPDATE))
+        // E1 before the body: an invalid one answers 403 too. The annotation is the endpoint's own code; `payment.read` is the use
+        // case's second precondition (the answer is the payment).
+        if (PayPermissions.PAYMENT_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.PAYMENT_READ))
         }
         val paymentId = uuid(id)
         val fields = JsonBody.of(body, REFERENCE)

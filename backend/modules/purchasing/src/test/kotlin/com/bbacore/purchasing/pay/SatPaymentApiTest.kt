@@ -1162,6 +1162,8 @@ class SatPaymentApiTest : AbstractApiTest() {
         ).forEach { completer.patch("$sat/$posted/bank-reference", it, "\"${d.satVersion(posted)}\"").andExpect(status().isBadRequest) }
         d.satReference(posted, "R-5", d.manager).andExpect(status().isForbidden)
         d.manager.patch("$sat/$posted/bank-reference", "{}").andExpect(status().isForbidden) // E1 before the body and the version
+        // The use case's second precondition: the update code alone does not read the payment.
+        d.person("payment_reference.update").patch("$sat/$posted/bank-reference", "{}").andExpect(status().isForbidden)
         d.satReference(posted, "R-5", completer, version = 0).andExpect(status().`is`(412))
         completer.patch("$sat/$posted/bank-reference", """{"reference":"R-5"}""").andExpect(status().`is`(428))
         other.satReference(posted, "R-5", other.completer(), version = 1).andExpect(status().isNotFound)
