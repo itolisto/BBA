@@ -41,6 +41,7 @@ import { firstValueFrom, startWith } from 'rxjs';
 import { fieldPath } from '../order-rules';
 import { loadSuppliers, supplierOptions } from '@bba/widgets';
 import {
+  FIRST_PAYMENT_DATE,
   MAX_PAYMENT_LINES,
   MAX_PAYMENT_TOTAL,
   PAYMENT_METHODS,
@@ -51,9 +52,14 @@ import {
   availableOf,
   defaultBankAccount,
   defaultMethod,
+  draftIsrTotal,
   draftPaymentTotal,
+  isrAdjusted,
+  isrSubject,
+  isrSuggestionOf,
   methodAllowed,
   minimumPaymentDate,
+  PAYMENT_REASON_LENGTH,
   paymentBody,
   payingAccounts,
   referenceFault
@@ -96,12 +102,23 @@ function referenceText(method: () => string | null) {
   };
 }
 
-/** One open invoice of the supplier and the amount typed for it. */
+/**
+ * One open invoice of the supplier and the amount typed for it. An invoice that is a subject of ISR (its suggestion at the payment
+ * date is above 0) is paid whole and by "Pagar saldo" only: its amount cannot be typed (UC-PAY-008 E13), and it takes the ISR
+ * withheld (the suggestion by default, up to it) and a reason when that differs (BR-PAY-026).
+ */
 function newLine(invoice: SupplierInvoiceResponse, amount: number | null = null) {
-  return new FormGroup({
+  const row = new FormGroup({
     invoice: new FormControl<SupplierInvoiceResponse>(invoice, { nonNullable: true }),
-    amount: new FormControl<number | null>(amount, [Validators.min(1), Validators.max(availableOf(invoice))])
+    amount: new FormControl<number | null>(amount, [Validators.min(1), Validators.max(availableOf(invoice))]),
+    isrAmount: new FormControl<number | null>(null, [Validators.min(0), Validators.max(isrSuggestionOf(invoice))]),
+    isrReason: new FormControl('', { nonNullable: true, validators: Validators.maxLength(PAYMENT_REASON_LENGTH) })
   });
+  if (isrSubject(invoice)) {
+    row.controls.amount.disable({ emitEvent: false });
+    if (amount !== null) row.controls.isrAmount.setValue(isrSuggestionOf(invoice), { emitEvent: false });
+  }
+  return row;
 }
 
 type Line = ReturnType<typeof newLine>;
@@ -189,6 +206,7 @@ export class PaymentFormPage implements OnInit {
   protected readonly referenceLength = REFERENCE_LENGTH;
   protected readonly chequeLength = CHEQUE_LENGTH;
   protected readonly notesLength = PAYMENT_NOTES_LENGTH;
+  protected readonly reasonLength = PAYMENT_REASON_LENGTH;
   protected readonly formatMoney = formatMoney;
 
   private readonly formChanges = toSignal(this.form.valueChanges.pipe(startWith(null)));
@@ -237,16 +255,32 @@ export class PaymentFormPage implements OnInit {
     this.formChanges();
     const rows = this.lines.controls.map((row) => row.getRawValue());
     const chosen = rows.filter((row) => row.amount !== null && row.amount > 0);
+    const drafts = rows.map((row) => ({
+      invoiceId: row.invoice.id,
+      amount: row.amount,
+      isrAmount: isrSubject(row.invoice) ? row.isrAmount : null
+    }));
+    const total = draftPaymentTotal(drafts);
+    const isr = draftIsrTotal(drafts);
     return {
-      total: draftPaymentTotal(rows.map((row) => ({ invoiceId: row.invoice.id, amount: row.amount }))),
+      total,
+      isr,
+      net: total - isr,
       count: chosen.length,
       minDate: minimumPaymentDate(chosen.map((row) => row.invoice.invoiceDate))
     };
   });
 
+  /** UC-PAY-008: the ISR columns and totals show once an open invoice is a subject of withholding. */
+  protected readonly hasIsr = computed(() => {
+    this.formChanges();
+    return this.lines.controls.some((row) => isrSubject(row.controls.invoice.value));
+  });
+
   ngOnInit(): void {
     this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.supplierChanged());
     this.method.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.reference.updateValueAndValidity());
+    this.paymentDate.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.refreshSuggestions());
     void this.start();
   }
 
@@ -331,7 +365,9 @@ export class PaymentFormPage implements OnInit {
       const items: SupplierInvoiceResponse[] = [];
       for (let page = 1; ; page++) {
         const answer = await firstValueFrom(
-          this.api.listSupplierInvoices({ query: { supplierId: supplier, open: true, sort: 'dueDate', page, size: PAGE_SIZE } })
+          this.api.listSupplierInvoices({
+            query: { supplierId: supplier, open: true, sort: 'dueDate', page, size: PAGE_SIZE, ...this.isrDate() }
+          })
         );
         items.push(...answer.items);
         if (!answer.page.hasNext) break;
@@ -345,11 +381,79 @@ export class PaymentFormPage implements OnInit {
     }
   }
 
-  /** "Pagar saldo": the amount available on the invoice. */
+  /** The date the invoices' ISR suggestions are read at (BR-TAX-009): the payment's date, when it is a whole real date. */
+  private isrDate(): { isrDate?: string } {
+    const date = this.paymentDate.value;
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= this.today && date >= FIRST_PAYMENT_DATE ? { isrDate: date } : {};
+  }
+
+  private refreshing = 0;
+
+  /**
+   * A new payment date moves the suggestions (the rate and the base are read at the date): the open invoices are read again at it
+   * and each row takes its invoice's new figures; an ISR amount that was the old suggestion follows the new one, a typed one stays.
+   */
+  private async refreshSuggestions(): Promise<void> {
+    const supplier = this.supplierId.value;
+    const date = this.isrDate().isrDate;
+    if (!supplier || !date || !this.hasIsr()) return;
+    const generation = ++this.refreshing;
+    try {
+      const items: SupplierInvoiceResponse[] = [];
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(
+          this.api.listSupplierInvoices({
+            query: { supplierId: supplier, open: true, sort: 'dueDate', page, size: PAGE_SIZE, isrDate: date }
+          })
+        );
+        items.push(...answer.items);
+        if (!answer.page.hasNext) break;
+      }
+      if (generation !== this.refreshing || this.supplierId.value !== supplier) return;
+      for (const row of this.lines.controls) {
+        const fresh = items.find((item) => item.id === row.controls.invoice.value.id);
+        if (!fresh) continue;
+        const before = isrSuggestionOf(row.controls.invoice.value);
+        const followed = row.controls.isrAmount.value === before;
+        row.controls.invoice.setValue(fresh);
+        row.controls.isrAmount.setValidators([Validators.min(0), Validators.max(isrSuggestionOf(fresh))]);
+        if (followed && row.controls.amount.value !== null) row.controls.isrAmount.setValue(isrSuggestionOf(fresh));
+        row.controls.isrAmount.updateValueAndValidity({ emitEvent: false });
+      }
+    } catch {
+      // A failed refresh leaves the figures on screen; the API checks the suggestion again when the payment is prepared.
+    }
+  }
+
+  /** "Pagar saldo": the amount available on the invoice; on an invoice with ISR, the whole of it with the suggested ISR withheld. */
   protected payBalance(row: Line): void {
     const available = availableOf(row.controls.invoice.value);
     row.controls.amount.setValue(available > 0 ? available : null);
     row.controls.amount.markAsTouched();
+    if (this.subject(row)) {
+      row.controls.isrAmount.setValue(available > 0 ? isrSuggestionOf(row.controls.invoice.value) : null);
+      row.controls.isrReason.setValue('');
+    }
+  }
+
+  /** The locked line is emptied with "Quitar", as its amount cannot be typed. */
+  protected clearLine(row: Line): void {
+    row.controls.amount.setValue(null);
+    row.controls.isrAmount.setValue(null);
+    row.controls.isrReason.setValue('');
+  }
+
+  protected subject(row: Line): boolean {
+    return isrSubject(row.controls.invoice.value);
+  }
+
+  protected suggestion(row: Line): number {
+    return isrSuggestionOf(row.controls.invoice.value);
+  }
+
+  /** BR-PAY-026: the amount withheld is not the suggestion, so its reason is asked. */
+  protected adjusted(row: Line): boolean {
+    return isrAdjusted(row.controls.isrAmount.value, this.suggestion(row));
   }
 
   protected available(row: Line): number {
@@ -396,16 +500,30 @@ export class PaymentFormPage implements OnInit {
       this.failure.set({ key: 'purchasing.form.invalid', params: {} });
       return;
     }
+    let missingReason = false;
+    for (const row of this.lines.controls) {
+      if (this.subject(row) && row.controls.amount.value !== null && this.adjusted(row) && row.controls.isrReason.value.trim() === '') {
+        row.controls.isrReason.setErrors(serverError('purchasing.paymentForm.isrReasonRequired'));
+        row.controls.isrReason.markAsTouched();
+        missingReason = true;
+      }
+    }
+    if (missingReason) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
     const supplier = this.supplier()!;
     const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
     this.saving.set(true);
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.paymentForm.confirm.title',
-        message: 'purchasing.paymentForm.confirm.message',
+        message: summary.isr > 0 ? 'purchasing.paymentForm.confirm.messageIsr' : 'purchasing.paymentForm.confirm.message',
         warning: 'purchasing.paymentForm.confirm.warning',
         params: {
           supplier: supplier.legalName,
+          isr: formatMoney(summary.isr),
+          net: formatMoney(summary.net),
           total: formatMoney(summary.total),
           count: summary.count,
           bank: bank?.name ?? '',
@@ -429,7 +547,14 @@ export class PaymentFormPage implements OnInit {
         paymentDate: this.paymentDate.value,
         notes: this.notes.value
       },
-      this.lines.controls.map((row) => ({ invoiceId: row.controls.invoice.value.id, amount: row.controls.amount.value }))
+      this.lines.controls.map((row) => {
+        const subject = this.subject(row);
+        return {
+          invoiceId: row.controls.invoice.value.id,
+          amount: row.controls.amount.value,
+          ...(subject ? { isrAmount: row.controls.isrAmount.value, isrReason: this.adjusted(row) ? row.controls.isrReason.value : '' } : {})
+        };
+      })
     );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
@@ -477,6 +602,13 @@ export class PaymentFormPage implements OnInit {
         await this.loadInvoices(keep);
         return;
       }
+      case 'PAY_ISR_FULL_PAYMENT_REQUIRED': {
+        const figures = { ...params, isr: money('isr'), total: money('total') };
+        const row = this.rowOf(Number(params['line']) - 1);
+        if (row) row.controls.amount.markAsTouched();
+        this.failure.set({ key: errorKey(error.code), params: figures });
+        return;
+      }
       case 'PAY_SUPPLIER_NOT_ACTIVE':
         this.failure.set({
           key: 'purchasing.paymentForm.supplierNotActive',
@@ -521,7 +653,10 @@ export class PaymentFormPage implements OnInit {
   private controlOf(path: string): AbstractControl | null {
     const { line, field } = fieldPath(path);
     if (line === null) return path === 'lines' ? null : this.form.get(field);
-    return this.rowOf(line)?.controls.amount ?? null;
+    const row = this.rowOf(line);
+    if (field === 'isrAmount') return row?.controls.isrAmount ?? null;
+    if (field === 'isrReason') return row?.controls.isrReason ?? null;
+    return row?.controls.amount ?? null;
   }
 
   /** The row of the page a sent line (0-based) came from, or null. */

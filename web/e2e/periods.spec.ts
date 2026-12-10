@@ -143,6 +143,36 @@ test.describe('UC-PER-001 The states of slice 13a', () => {
     // The element's text keeps the template's spaces around it: the pattern allows them.
     await expect(december(page).getByTestId('reopen-until')).toHaveText(/^\s*Reabierto hasta el \d{2}\/\d{2}\/\d{4}\s*$/);
   });
+
+  test("TC-PER-001-14 the forced close's marks on screen", async ({ page }) => {
+    // The nightly pass that closes a month by force is off on the e2e stack (UC-PER-003 A4) and nothing runs it over HTTP, so
+    // the API's real answer is patched on December alone: closed by the system with what was pending (UC-PER-003 A3). November
+    // keeps the API's own answer, with neither mark. December is put back as it was.
+    await signIn(page, USERS.admin);
+    await ensureYear(page, YEAR);
+    const original = (await periodsOf(page, YEAR)).find((item) => item.month === MONTH)!.status as 'OPEN' | 'CLOSED';
+    try {
+      await setPeriod(page, YEAR, MONTH, 'CLOSED');
+      await page.route(`**/api/v1/periods?year=${YEAR}*`, async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items: { month: number; forced: boolean; closedWithPending: boolean }[] };
+        for (const item of body.items) if (item.month === MONTH) Object.assign(item, { forced: true, closedWithPending: true });
+        await route.fulfill({ response, json: body });
+      });
+      await page.goto(`/contabilidad/periodos?anio=${YEAR}`);
+      const state = december(page).getByTestId('period-state');
+      await expect(state).toContainText('Cerrado');
+      await expect(state.getByTestId('forced')).toHaveText(/^\s*Cerrado por el sistema\s*$/);
+      await expect(state.getByTestId('with-pending')).toContainText('Con pendientes');
+      const november = page.locator(`tr[data-period="${MONTH - 1}"]`).getByTestId('period-state');
+      await expect(november).toBeVisible();
+      await expect(november.getByTestId('forced')).toHaveCount(0);
+      await expect(november.getByTestId('with-pending')).toHaveCount(0);
+    } finally {
+      await page.unrouteAll();
+      await setPeriod(page, YEAR, MONTH, original);
+    }
+  });
 });
 
 test.describe('UC-PER-003 Close a period', () => {

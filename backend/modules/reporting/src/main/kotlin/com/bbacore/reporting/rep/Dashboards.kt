@@ -116,6 +116,9 @@ internal enum class Part(
     SUPPLIER_INVOICE_AUTHORIZATION(setOf(RepCodes.SUPPLIER_INVOICE_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
     PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
 
+    /** Slice 14a (BR-PAY-027): the payments to SAT another holder of `payment.approve` decides. */
+    SAT_PAYMENT_APPROVAL(setOf(RepCodes.PAYMENT_APPROVE, RepCodes.PAYMENT_READ)),
+
     /** Slice 18c (BR-REP-016): the budget versions in approval another holder of `budget.approve` decides. */
     BUDGET_APPROVAL(setOf(RepPermissions.BUDGET_APPROVE, RepPermissions.BUDGET_READ)),
     STOCK_TRANSFER_APPROVAL(setOf(RepCodes.STOCK_TRANSFER_APPROVE, RepCodes.STOCK_TRANSFER_READ)),
@@ -151,6 +154,7 @@ internal enum class Part(
     ROUNDS_CUSTOMER(setOf(RepCodes.CUSTOMER_READ)),
     ROUNDS_PURCHASE_ORDER(setOf(RepCodes.PURCHASE_ORDER_READ)),
     ROUNDS_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
+    ROUNDS_SAT_PAYMENT(setOf(RepCodes.PAYMENT_READ)),
     ROUNDS_STOCK_TRANSFER(setOf(RepCodes.STOCK_TRANSFER_READ)),
 
     /** Slice 18c: the budget versions in approval. */

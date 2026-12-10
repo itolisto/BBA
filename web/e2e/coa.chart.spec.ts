@@ -30,7 +30,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tbody tr')).toHaveCount(19);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
-    await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toHaveText('Sin cuenta');
+    // Slice 14a: the ISR withheld at a supplier's payment on 211020204 (seed 070; a-01 c, BR-PAY-005).
+    await expect(table.locator('tr[data-role="ISR_WITHHELD"]').getByTestId('role-account')).toContainText('211020204');
     await expect(table.locator('tr[data-role="CASH_DIFFERENCE"]').getByTestId('role-account')).toContainText('613010108');
     await expect(table.locator('tr[data-role="CARD_RECEIVABLES"]').getByTestId('role-account')).toContainText('112010103');
     await expect(table.locator('tr[data-role="CARD_FEES"]').getByTestId('role-account')).toContainText('613010104');

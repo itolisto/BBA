@@ -18,6 +18,7 @@ import com.bbacore.ledger.api.PostingCommand
 import com.bbacore.ledger.api.PostingLine
 import com.bbacore.ledger.api.PostingPurpose
 import com.bbacore.ledger.api.Postings
+import com.bbacore.ledger.api.SystemAccounts
 import com.bbacore.ledger.api.refuseVoidByAuthor
 import com.bbacore.numbering.api.NumberSequences
 import com.bbacore.partners.api.SupplierTerms
@@ -33,6 +34,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.tax.api.WithholdingParameters
 import com.bbacore.treasury.api.BankAccounts
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -68,6 +70,9 @@ internal class SupplierPaymentService(
     private val approvals: Approvals,
     private val numbers: NumberSequences,
     private val postings: Postings,
+    /** Since slice 14a: the account of the role `ISR_WITHHELD` (BR-PAY-026) and the ISR's scale and due date (BR-TAX-009, BR-TAX-025). */
+    private val systemAccounts: SystemAccounts,
+    private val withholding: WithholdingParameters,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -84,6 +89,8 @@ internal class SupplierPaymentService(
         val paymentDate: LocalDate,
         val currency: String,
         val total: Long,
+        val isrTotal: Long,
+        val bankAmount: Long,
         val lineCount: Int,
         val notes: String?,
         val roundId: UUID,
@@ -104,6 +111,16 @@ internal class SupplierPaymentService(
         val lineNo: Int,
         val invoiceId: UUID,
         val amount: Long,
+        val isrSuggested: Long = 0,
+        val isrAmount: Long = 0,
+        val isrReason: String? = null,
+    )
+
+    /** BR-PAY-026: what a line of a payment being prepared withholds. */
+    private class LineIsr(
+        val suggested: Long,
+        val amount: Long,
+        val reason: String?,
     )
 
     private class InvoiceRow(
@@ -117,6 +134,9 @@ internal class SupplierPaymentService(
         val dueDate: LocalDate,
         val total: Long,
         val entryId: UUID,
+        /** BR-PAY-025: null when the invoice carries no ISR. */
+        val isrMode: String? = null,
+        val isrBase: Long? = null,
     )
 
     // ---- UC-PAY-006, UC-PAY-007 ---------------------------------------------------------------------------------------------------
@@ -238,8 +258,18 @@ internal class SupplierPaymentService(
         if (command.paymentDate.isBefore(latest)) {
             errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
         }
-        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
+        // BR-PAY-026: the ISR of each line, 0 up to the suggestion at the payment date, with its reason (E11).
+        val isr = isrOf(command, invoices, errors)
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3, E11
         checkNotNull(bank)
+        checkIsr(
+            command.lines.mapIndexed { index, line ->
+                StoredLine(index + 1, line.invoiceId, line.amount, isr[index].suggested, isr[index].amount, isr[index].reason)
+            },
+            supplier,
+            invoices,
+            own = null,
+        ) // E12, E13
 
         // Step 7: what each invoice still has available, under its lock (E5).
         checkAvailable(command.lines.map { StoredLine(0, it.invoiceId, it.amount) }, invoices, own = null)
@@ -261,9 +291,9 @@ internal class SupplierPaymentService(
             jdbc
                 .sql(
                     "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
-                        "reference, payment_date, total, line_count, notes, current_round_id, payee_fingerprint, created_at, " +
+                        "reference, payment_date, total, isr_total, line_count, notes, current_round_id, payee_fingerprint, created_at, " +
                         "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :bank, :ledger, :method, " +
-                        ":reference, :date, :total, :lineCount, :notes, :round, :payee, :now, :user, :now, :user)",
+                        ":reference, :date, :total, :isrTotal, :lineCount, :notes, :round, :payee, :now, :user, :now, :user)",
                 ).params(
                     mapOf(
                         "id" to id,
@@ -276,6 +306,7 @@ internal class SupplierPaymentService(
                         "reference" to command.reference,
                         "date" to command.paymentDate,
                         "total" to command.lines.sumOf { it.amount },
+                        "isrTotal" to isr.sumOf { it.amount },
                         "lineCount" to command.lines.size,
                         "notes" to command.notes,
                         "round" to round.id,
@@ -294,13 +325,16 @@ internal class SupplierPaymentService(
         command.lines.forEachIndexed { index, line ->
             jdbc
                 .sql(
-                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, invoice_id, amount) " +
-                        "VALUES (:tenant, :payment, :lineNo, :invoice, :amount)",
+                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, invoice_id, amount, isr_suggested, isr_amount, " +
+                        "isr_reason) VALUES (:tenant, :payment, :lineNo, :invoice, :amount, :suggested, :isr, :reason)",
                 ).param("tenant", tenant)
                 .param("payment", id)
                 .param("lineNo", index + 1)
                 .param("invoice", line.invoiceId)
                 .param("amount", line.amount)
+                .param("suggested", isr[index].suggested)
+                .param("isr", isr[index].amount)
+                .param("reason", isr[index].reason)
                 .update()
         }
         audit.write(
@@ -319,8 +353,17 @@ internal class SupplierPaymentService(
                         "reference" to command.reference,
                         "paymentDate" to command.paymentDate.toString(),
                         "total" to command.lines.sumOf { it.amount },
+                        "isrTotal" to isr.sumOf { it.amount },
                         "invoices" to
-                            command.lines.map { mapOf("invoice" to invoices.getValue(it.invoiceId).number, "amount" to it.amount) },
+                            command.lines.mapIndexed { index, it ->
+                                mapOf(
+                                    "invoice" to invoices.getValue(it.invoiceId).number,
+                                    "amount" to it.amount,
+                                    "isrSuggested" to isr[index].suggested,
+                                    "isrAmount" to isr[index].amount,
+                                    "isrReason" to isr[index].reason,
+                                )
+                            },
                     ),
             ),
         )
@@ -356,8 +399,13 @@ internal class SupplierPaymentService(
         if (!bank.active) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_INACTIVE)
         if (bank.ledgerAccountId != row.bankLedgerAccountId) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_CHANGED)
         checkAvailable(lines, invoices, own = id)
+        // BR-PAY-026: the fiscal profile, the whole-payment condition and the ISR account, again under the locks (E12, E13).
+        checkIsr(lines, supplier, invoices, own = id)
+        val withheldLines = lines.filter { it.isrAmount > 0 }
+        val isrAccountId = if (withheldLines.isEmpty()) null else isrAccount()
         // Step 7: the entry. Each debit copies the credit line of its invoice's entry: its payables account and its dimensions
-        // (BR-PAY-018, BR-JRN-015).
+        // (BR-PAY-018, BR-JRN-015); then one credit per line with ISR on the account of the role ISR_WITHHELD, with no dimension;
+        // the bank last, for the total less the ISR.
         val postingLines =
             lines.map { line ->
                 val invoice = invoices.getValue(line.invoiceId)
@@ -375,10 +423,18 @@ internal class SupplierPaymentService(
                     projectId = credit.projectId,
                 )
             } +
+                withheldLines.map { line ->
+                    PostingLine(
+                        accountId = checkNotNull(isrAccountId),
+                        debit = 0,
+                        credit = line.isrAmount,
+                        description = "Retención ISR factura ${invoices.getValue(line.invoiceId).number}",
+                    )
+                } +
                 PostingLine(
                     accountId = row.bankLedgerAccountId,
                     debit = 0,
-                    credit = row.total,
+                    credit = row.bankAmount,
                     description = "${row.method.name} · ${row.reference}",
                 )
         val entry =
@@ -394,13 +450,17 @@ internal class SupplierPaymentService(
                     actor = session.userId,
                 ),
             )
-        // Step 8: the status (the balance trigger lowers supplier_balance), the audit event.
+        // Step 8: the status (the balance trigger lowers supplier_balance), the withholdings, the audit event.
         setStatus(
             row,
             "status = 'CONTABILIZADO', entry_id = :entry",
             mapOf("entry" to entry.id),
             session,
         )
+        // BR-PAY-005: one withholding per line with ISR, PENDIENTE_SAT, with the due date of BR-TAX-025.
+        withheldLines.forEach { line ->
+            insertWithholding(row, line, invoices.getValue(line.invoiceId), checkNotNull(isrAccountId), session)
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -413,6 +473,17 @@ internal class SupplierPaymentService(
                         "number" to row.number,
                         "status" to PaymentStatus.CONTABILIZADO.name,
                         "total" to row.total,
+                        "isrTotal" to row.isrTotal,
+                        "bankAmount" to row.bankAmount,
+                        "isr" to
+                            lines.filter { it.isrSuggested > 0 }.map {
+                                mapOf(
+                                    "invoice" to invoices.getValue(it.invoiceId).number,
+                                    "suggested" to it.isrSuggested,
+                                    "withheld" to it.isrAmount,
+                                    "reason" to it.isrReason,
+                                )
+                            },
                         "entry" to entry.number,
                         // BR-PAY-020: who was paid, the account number masked (ADR-0010: no whole sensitive data in the log).
                         "payee" to
@@ -472,7 +543,13 @@ internal class SupplierPaymentService(
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
         lockInvoices(lines(id).map { it.invoiceId })
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // BR-PAY-028: the payment's withholdings, locked in id order after the supplier; none may have reached SAT (E11).
+        val withholdings = lockWithholdings(id)
+        withholdings
+            .firstOrNull { it.status == WITHHOLDING_IN_SAT || it.status == WITHHOLDING_PAID_SAT }
+            ?.let { throw ApiException(PayErrorCode.PAY_ISR_WITHHELD_PAID, withheldPaidParams(it)) }
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), reason, session.userId) // E4
+        voidWithholdings(withholdings, session)
         check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
         setStatus(
             row,
@@ -559,6 +636,183 @@ internal class SupplierPaymentService(
         }
     }
 
+    /** A withholding of a payment, as the void reads it under its lock. */
+    private class WithholdingRow(
+        val id: UUID,
+        val lineNo: Int,
+        val status: String,
+        val satPaymentId: UUID?,
+        val version: Long,
+    )
+
+    /** The payment's withholdings `FOR NO KEY UPDATE` in id order (the lock order of UseCase-PAY.md, slice 14a). */
+    private fun lockWithholdings(paymentId: UUID): List<WithholdingRow> =
+        jdbc
+            .sql(
+                "SELECT id, line_no, status, sat_payment_id, version FROM isr_withholding WHERE tenant_id = :tenant " +
+                    "AND source_type = 'SUPPLIER_PAYMENT' AND source_id = :payment ORDER BY id FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("payment", paymentId)
+            .query { rs, _ ->
+                WithholdingRow(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getInt("line_no"),
+                    rs.getString("status"),
+                    rs.getObject("sat_payment_id", UUID::class.java),
+                    rs.getLong("version"),
+                )
+            }.list()
+
+    /** UC-PAY-010 E11's params: the payment to SAT that holds the withholding, when it can be named, and its status. */
+    private fun withheldPaidParams(row: WithholdingRow): Map<String, Any?> =
+        mapOf(
+            "satPayment" to
+                row.satPaymentId?.let {
+                    jdbc
+                        .sql("SELECT number FROM sat_payment WHERE tenant_id = :tenant AND id = :id")
+                        .param("tenant", TenantContext.require())
+                        .param("id", it)
+                        .query(String::class.java)
+                        .optional()
+                        .orElse(null)
+                },
+            "status" to row.status,
+        )
+
+    /** BR-PAY-005: a voided payment's withholdings become `ANULADA`, each in its own conditional update. */
+    private fun voidWithholdings(
+        rows: List<WithholdingRow>,
+        session: CurrentSession,
+    ) {
+        rows.forEach { row ->
+            val updated =
+                jdbc
+                    .sql(
+                        "UPDATE isr_withholding SET status = 'ANULADA', updated_at = :now, updated_by = :user, version = version + 1 " +
+                            "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'PENDIENTE_SAT'",
+                    ).param("now", clock.instant().toSqlTimestamp())
+                    .param("user", session.userId)
+                    .param("tenant", TenantContext.require())
+                    .param("id", row.id)
+                    .param("version", row.version)
+                    .update()
+            check(updated == 1) { "the withholding was locked and PENDIENTE_SAT, so the conditional update must find it" }
+        }
+    }
+
+    /** BR-PAY-005: the withholding of [line], created in the approval's transaction, due on the date of BR-TAX-025. */
+    private fun insertWithholding(
+        payment: Row,
+        line: StoredLine,
+        invoice: InvoiceRow,
+        account: UUID,
+        session: CurrentSession,
+    ) {
+        val now = clock.instant()
+        jdbc
+            .sql(
+                "INSERT INTO isr_withholding (id, tenant_id, source_type, source_id, line_no, supplier_id, invoice_id, base, suggested, " +
+                    "amount, account_id, withholding_date, period_month, due_date, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES " +
+                    "(:id, :tenant, 'SUPPLIER_PAYMENT', :payment, :lineNo, :supplier, :invoice, :base, :suggested, :amount, :account, " +
+                    ":date, :month, :due, :now, :user, :now, :user)",
+            ).param("id", UuidV7.generate(now))
+            .param("tenant", TenantContext.require())
+            .param("payment", payment.id)
+            .param("lineNo", line.lineNo)
+            .param("supplier", payment.supplierId)
+            .param("invoice", invoice.id)
+            .param("base", checkNotNull(invoice.isrBase) { "a line with ISR is on an invoice with a base" })
+            .param("suggested", line.isrSuggested)
+            .param("amount", line.isrAmount)
+            .param("account", account)
+            .param("date", payment.paymentDate)
+            .param("month", payment.paymentDate.withDayOfMonth(1))
+            .param("due", withholding.isrDueDate(payment.paymentDate))
+            .param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .update()
+    }
+
+    /** UC-PAY-007: the withholdings of the payment's lines by line number, for the page. */
+    private fun withholdingsOf(paymentId: UUID): Map<Int, PaymentLineWithholding> =
+        jdbc
+            .sql(
+                "SELECT line_no, id, status, due_date FROM isr_withholding WHERE tenant_id = :tenant " +
+                    "AND source_type = 'SUPPLIER_PAYMENT' " +
+                    "AND source_id = :payment ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("payment", paymentId)
+            .query { rs, _ ->
+                rs.getInt("line_no") to
+                    PaymentLineWithholding(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getString("status"),
+                        rs.getObject("due_date", LocalDate::class.java),
+                    )
+            }.list()
+            .toMap()
+
+    /**
+     * BR-PAY-026: each line's ISR, from 0 up to BR-TAX-009 on its invoice's frozen base at the payment date (an absent amount is the
+     * suggestion), and its reason, required when the amount differs from the suggestion or the invoice's mode is MANUAL. The faults
+     * join [errors] (UC-PAY-008 E11).
+     */
+    private fun isrOf(
+        command: PaymentCommand,
+        invoices: Map<UUID, InvoiceRow>,
+        errors: MutableList<FieldError>,
+    ): List<LineIsr> =
+        command.lines.mapIndexed { index, line ->
+            val invoice = invoices.getValue(line.invoiceId)
+            val base = invoice.isrBase
+            val suggested = if (invoice.isrMode != null && base != null) withholding.isrSuggested(base, command.paymentDate) else 0L
+            val amount = line.isrAmount ?: suggested
+            if (amount > suggested) {
+                errors += FieldError("lines[$index].isrAmount", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to suggested))
+            }
+            val reason = line.isrReason?.takeIf { suggested > 0 }
+            if (suggested > 0 && (amount != suggested || invoice.isrMode == ISR_MANUAL) && reason == null) {
+                errors += FieldError("lines[$index].isrReason", FieldErrorCode.REQUIRED)
+            }
+            LineIsr(suggested, amount, reason)
+        }
+
+    /**
+     * BR-PAY-026, under the invoices' and the supplier's locks: a payment with a line whose suggestion is above 0 needs the supplier's
+     * "perfil fiscal verificado" (E12); that line pays its invoice whole and nothing else names the invoice ([own], the payment being
+     * approved, aside) (E13); and a line that withholds needs the account of the role `ISR_WITHHELD`.
+     */
+    private fun checkIsr(
+        lines: List<StoredLine>,
+        supplier: SupplierTerms,
+        invoices: Map<UUID, InvoiceRow>,
+        own: UUID?,
+    ) {
+        if (lines.none { it.isrSuggested > 0 }) return
+        if (!supplier.fiscalVerified) {
+            throw ApiException(PayErrorCode.PAY_SUPPLIER_FISCAL_NOT_VERIFIED, mapOf("supplier" to supplier.code)) // E12
+        }
+        val held = invoicePaid(jdbc, lines.filter { it.isrSuggested > 0 }.map { it.invoiceId })
+        lines.forEachIndexed { index, line ->
+            if (line.isrSuggested == 0L) return@forEachIndexed
+            val invoice = invoices.getValue(line.invoiceId)
+            val others = (held[invoice.id]?.let { it.posted + it.pending } ?: 0L) - (if (own != null) line.amount else 0L)
+            if (line.amount != invoice.total || others > 0) {
+                throw ApiException(
+                    PayErrorCode.PAY_ISR_FULL_PAYMENT_REQUIRED,
+                    mapOf("line" to index + 1, "invoice" to invoice.number, "total" to invoice.total, "isr" to line.isrSuggested),
+                ) // E13
+            }
+        }
+        if (lines.any { it.isrAmount > 0 }) isrAccount()
+    }
+
+    /** BR-COA-007: the account of the role `ISR_WITHHELD`, or `PAY_SYSTEM_ACCOUNT_MISSING`. */
+    private fun isrAccount(): UUID =
+        systemAccounts.accountFor(ROLE_ISR_WITHHELD)
+            ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ISR_WITHHELD))
+
     /** BR-PAY-016: the number of a payment of [bankAccountId] that is not rejected with the cheque [key]. */
     private fun chequeHolder(
         bankAccountId: UUID,
@@ -611,7 +865,8 @@ internal class SupplierPaymentService(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, number, supplier_id, status, dte_series, dte_number, invoice_date, due_date, total, entry_id " +
+                "SELECT id, number, supplier_id, status, dte_series, dte_number, invoice_date, due_date, total, entry_id, " +
+                    "isr_mode, isr_base " +
                     "FROM supplier_invoice WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
@@ -628,6 +883,8 @@ internal class SupplierPaymentService(
                     dueDate = rs.getObject("due_date", LocalDate::class.java),
                     total = rs.getLong("total"),
                     entryId = rs.getObject("entry_id", UUID::class.java),
+                    isrMode = rs.getString("isr_mode"),
+                    isrBase = rs.getObject("isr_base", java.lang.Long::class.java)?.toLong(),
                 )
             }.list()
             .associateBy { it.id }
@@ -636,12 +893,20 @@ internal class SupplierPaymentService(
     private fun lines(paymentId: UUID): List<StoredLine> =
         jdbc
             .sql(
-                "SELECT line_no, invoice_id, amount FROM supplier_payment_line WHERE tenant_id = :tenant AND payment_id = :payment " +
-                    "ORDER BY line_no",
+                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason FROM supplier_payment_line " +
+                    "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("payment", paymentId)
-            .query { rs, _ -> StoredLine(rs.getInt("line_no"), rs.getObject("invoice_id", UUID::class.java), rs.getLong("amount")) }
-            .list()
+            .query { rs, _ ->
+                StoredLine(
+                    rs.getInt("line_no"),
+                    rs.getObject("invoice_id", UUID::class.java),
+                    rs.getLong("amount"),
+                    rs.getLong("isr_suggested"),
+                    rs.getLong("isr_amount"),
+                    rs.getString("isr_reason"),
+                )
+            }.list()
 
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
@@ -670,6 +935,8 @@ internal class SupplierPaymentService(
             paymentDate = rs.getObject("payment_date", LocalDate::class.java),
             currency = rs.getString("currency"),
             total = rs.getLong("total"),
+            isrTotal = rs.getLong("isr_total"),
+            bankAmount = rs.getLong("bank_amount"),
             lineCount = rs.getInt("line_count"),
             notes = rs.getString("notes"),
             roundId = rs.getObject("current_round_id", UUID::class.java),
@@ -693,6 +960,7 @@ internal class SupplierPaymentService(
         val stored = lines(row.id)
         val invoices = invoiceRows(stored.map { it.invoiceId }, lock = false)
         val paid = invoicePaid(jdbc, invoices.keys)
+        val withheld = withholdingsOf(row.id)
         val payee =
             if (row.status == PaymentStatus.PENDIENTE_APROBACION && PAYEE_READERS.any { it in permissions }) {
                 payeeOf(checkNotNull(suppliers.terms(row.supplierId)) { "a foreign key" })
@@ -718,6 +986,11 @@ internal class SupplierPaymentService(
                                 status = invoice.status,
                             ),
                         amount = line.amount,
+                        isrSuggested = line.isrSuggested,
+                        isrAmount = line.isrAmount,
+                        isrReason = line.isrReason,
+                        isrAdjusted = line.isrAmount != line.isrSuggested,
+                        withholding = withheld[line.lineNo],
                     )
                 },
             payee = payee,
@@ -755,6 +1028,8 @@ internal class SupplierPaymentService(
                 paymentDate = row.paymentDate,
                 currency = row.currency,
                 total = row.total,
+                isrTotal = row.isrTotal,
+                bankAmount = row.bankAmount,
                 lineCount = row.lineCount,
                 notes = row.notes,
                 round =
@@ -792,6 +1067,10 @@ internal class SupplierPaymentService(
         const val PAYMENT_DATE = "paymentDate"
         const val CURRENCY_GTQ = "GTQ"
         private const val SUPPLIER_ACTIVE = "ACTIVO"
+        private const val ISR_MANUAL = "MANUAL"
+        private const val WITHHOLDING_IN_SAT = "EN_PAGO_SAT"
+        private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"
+        private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
         private const val MAX_CONCEPT = 200
         private const val CHEQUE_INDEX = "supplier_payment_cheque_uq"
 
@@ -848,7 +1127,8 @@ internal class SupplierPaymentService(
 
         private const val COLUMNS =
             "id, number, status, supplier_id, bank_account_id, bank_ledger_account_id, method, reference, payment_date, currency, " +
-                "total, line_count, notes, current_round_id, entry_id, void_reason, voided_at, voided_by, payee_fingerprint, version, " +
+                "total, isr_total, bank_amount, line_count, notes, current_round_id, entry_id, void_reason, voided_at, voided_by, " +
+                "payee_fingerprint, version, " +
                 "created_at, created_by, updated_at, updated_by"
     }
 }

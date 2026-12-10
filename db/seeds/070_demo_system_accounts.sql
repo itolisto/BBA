@@ -1,7 +1,7 @@
 \ir 000_guard.sql
 
 -- The prototype's system accounts (MAP41, L11377) in the three demo tenants (provenance: README.md). Idempotent: a role is set only
--- when the tenant has no row for it. The ISR-withheld role has no account until the accountant answers a-01 (BR-COA-007).
+-- when the tenant has no row for it. The ISR-withheld role names V41's 211020204 "Retenciones por pagar" since slice 14a (a-01 c).
 -- Since increment 7d: CARD_RECEIVABLES on 112010103, "Clientes tarjetas de credito" in the V41 chart (the prototype's CXC_CARD, which its POS labels "Tarjetas por liquidar - POS"; BR-POS-003);
 -- Since the fix round of 7d (2026-11-26, the user's decision): CASH_DIFFERENCE names a provisional company sub-account, 613010108
 -- "Diferencias de caja (provisional)" under 6130101 OTROS GASTOS FINANCIEROS, added here as the company's own (origin COMPANY, the
@@ -77,7 +77,8 @@ BEGIN
       ('CASH_DIFFERENCE', '613010108'), ('CARD_FEES', '613010104'), ('SUPPLIERS_FOREIGN', '211010105'),
       ('ASSET_WRITE_OFF', '613010106'),
       ('INVENTORY_ADJUSTMENT', '612010160'),
-      ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801')
+      ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801'),
+      ('ISR_WITHHELD', '211020204')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

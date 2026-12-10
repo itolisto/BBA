@@ -3,6 +3,7 @@ import { requirePermission } from '@bba/core';
 import { InvoiceFormPage } from './invoices/invoice-form-page';
 import { InvoicePage } from './invoices/invoice-page';
 import { InvoicesPage } from './invoices/invoices-page';
+import { IsrWithholdingsPage } from './isr/isr-withholdings-page';
 import { OrderFormPage } from './orders/order-form-page';
 import { OrderPage } from './orders/order-page';
 import { OrdersPage } from './orders/orders-page';
@@ -11,6 +12,9 @@ import { SupplierStatementPage } from './payables/statement-page';
 import { PaymentFormPage } from './payments/payment-form-page';
 import { PaymentPage } from './payments/payment-page';
 import { PaymentsPage } from './payments/payments-page';
+import { SatPaymentFormPage } from './sat/sat-payment-form-page';
+import { SatPaymentPage } from './sat/sat-payment-page';
+import { SatPaymentsPage } from './sat/sat-payments-page';
 
 const canRead = [requirePermission('purchase_order.read')];
 const canCreate = [requirePermission('purchase_order.create')];
@@ -20,7 +24,7 @@ const canReadPayments = [requirePermission('payment.read')];
 /** UC-PAY-030: a supplier's statement reads its invoices and its payments. */
 const canReadStatement = [requirePermission('supplier_invoice.read'), requirePermission('payment.read')];
 
-// `ordenes/nueva` before `ordenes/:id` (and `facturas/nueva`, `pagos/nuevo` likewise), so "nueva" is never read as an id;
+// `ordenes/nueva` before `ordenes/:id` (and `facturas/nueva`, `pagos/nuevo`, `pagos-sat/nuevo` likewise), so "nueva" is never read as an id;
 // `estado-de-cuenta` is a path of its own, with no `:id` beside it.
 export const PURCHASING_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'ordenes' },
@@ -35,5 +39,10 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'estado-de-cuenta', component: SupplierStatementPage, canActivate: canReadStatement },
   { path: 'pagos', component: PaymentsPage, canActivate: canReadPayments },
   { path: 'pagos/nuevo', component: PaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
-  { path: 'pagos/:id', component: PaymentPage, canActivate: canReadPayments }
+  { path: 'pagos/:id', component: PaymentPage, canActivate: canReadPayments },
+  // 14a: the ISR withheld at payment and its payment to SAT (UC-PAY-016..024).
+  { path: 'retenciones-isr', component: IsrWithholdingsPage, canActivate: canReadPayments },
+  { path: 'pagos-sat', component: SatPaymentsPage, canActivate: canReadPayments },
+  { path: 'pagos-sat/nuevo', component: SatPaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
+  { path: 'pagos-sat/:id', component: SatPaymentPage, canActivate: canReadPayments }
 ];

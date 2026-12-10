@@ -184,10 +184,38 @@ export function minimumPaymentDate(invoiceDates: readonly string[]): string {
   return invoiceDates.reduce((latest, date) => (date > latest ? date : latest), FIRST_PAYMENT_DATE);
 }
 
-/** One row of the prepare page: an open invoice and the amount typed for it (cents, or null when empty). */
+/** One row of the prepare page: an open invoice, the amount typed for it (cents, or null when empty) and, for an invoice that carries ISR, what is withheld. */
 export interface DraftPaymentLine {
   readonly invoiceId: string;
   readonly amount: number | null;
+  /** BR-PAY-026: the ISR withheld on the line, cents; only an invoice that is a subject of withholding has it. */
+  readonly isrAmount?: number | null;
+  readonly isrReason?: string;
+}
+
+/** The ISR of an invoice the payment form shows: its suggestion at the payment date (BR-TAX-009), 0 for an invoice that is no subject. */
+export function isrSuggestionOf(invoice: Pick<SupplierInvoiceResponse, 'isr'>): number {
+  return invoice.isr?.suggested ?? 0;
+}
+
+/** UC-PAY-008 E13: an invoice whose suggestion is above 0 is paid whole, so its amount is locked to "Pagar saldo". */
+export function isrSubject(invoice: Pick<SupplierInvoiceResponse, 'isr'>): boolean {
+  return isrSuggestionOf(invoice) > 0;
+}
+
+/** BR-PAY-026: the reason is asked when the amount withheld is not the suggestion. */
+export function isrAdjusted(amount: number | null, suggested: number): boolean {
+  return amount !== null && amount !== suggested;
+}
+
+/** The ISR the typed lines withhold, the part that goes to SAT and not to the supplier (UC-PAY-008). */
+export function draftIsrTotal(lines: readonly DraftPaymentLine[]): number {
+  return lines.reduce((total, line) => total + (line.amount !== null && line.amount > 0 ? (line.isrAmount ?? 0) : 0), 0);
+}
+
+/** What the bank pays: the applied total less the ISR withheld (`bankAmount` of the answer). */
+export function draftNetTotal(lines: readonly DraftPaymentLine[]): number {
+  return draftPaymentTotal(lines) - draftIsrTotal(lines);
 }
 
 /** The payment's header as the page fills it, named like the API's fields. */
@@ -213,7 +241,13 @@ export function paymentBody(
   lines.forEach((line, index) => {
     if (line.amount === null || line.amount < 1) return;
     rows.push(index);
-    sent.push({ invoiceId: line.invoiceId, amount: line.amount });
+    const reason = (line.isrReason ?? '').trim();
+    sent.push({
+      invoiceId: line.invoiceId,
+      amount: line.amount,
+      ...(line.isrAmount !== undefined && line.isrAmount !== null ? { isrAmount: line.isrAmount } : {}),
+      ...(reason ? { isrReason: reason } : {})
+    });
   });
   const notes = header.notes.trim();
   return {

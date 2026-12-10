@@ -1,0 +1,113 @@
+package com.bbacore.purchasing.pay
+
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * BR-PAY-027 (glossary): a prepared payment to SAT waits PENDIENTE_APROBACION; approved it is CONTABILIZADO, rejected RECHAZADO
+ * (terminal), and a posted one voided ANULADO (terminal). The same four states as a supplier payment's.
+ */
+internal enum class SatPaymentStatus { PENDIENTE_APROBACION, CONTABILIZADO, RECHAZADO, ANULADO }
+
+/** What a payment to SAT pays; slice 16 (the DUCA) and slice 14h (other taxes) add to the list. */
+internal enum class SatPaymentKind { ISR_RETENCIONES, }
+
+/** How a payment to SAT is made (c-83 b): BancaSAT only. */
+internal enum class SatPaymentMethod { BANCASAT, }
+
+@Schema(description = "The withholding a line of a payment to SAT pays (UC-PAY-019)")
+internal data class SatLineWithholding(
+    val id: UUID,
+    val supplier: WithholdingSupplierRef,
+    val invoice: WithholdingInvoiceRef,
+    @field:Schema(description = "Cents: the invoice's base, without IVA") val base: Long,
+    val withholdingDate: LocalDate,
+    @field:Schema(description = "The supplier payment that withheld it, `PAG-YYYY-NNNNNN`") val paymentNumber: String,
+    val certificateNumber: String?,
+)
+
+@Schema(description = "A line of a payment to SAT: one withholding (UC-PAY-019)")
+internal data class SatPaymentLineView(
+    val lineNo: Int,
+    @field:Schema(description = "Cents: the withholding's amount") val amount: Long,
+    val withholding: SatLineWithholding,
+)
+
+@Schema(description = "A payment to SAT (UC-PAY-018..024). `lines` only in the answers about one payment")
+internal data class SatPaymentResponse(
+    val id: UUID,
+    @field:Schema(description = "`PSA-YYYY-NNNNNN`") val number: String,
+    val kind: SatPaymentKind,
+    val status: SatPaymentStatus,
+    @field:Schema(description = "The first day of the month of the withholdings it pays") val periodMonth: LocalDate,
+    val bankAccount: PaymentBankAccountRef,
+    @field:Schema(description = "The account the entry credits, read at preparation (BR-PAY-018)") val bankLedgerAccount: InvoiceAccountRef,
+    val method: SatPaymentMethod,
+    @field:Schema(description = "BancaSAT's reference; null until given (BR-PAY-029)") val reference: String?,
+    val referenceSetAt: Instant?,
+    val referenceSetBy: InvoicePerson?,
+    val paymentDate: LocalDate,
+    @field:Schema(allowableValues = ["GTQ"]) val currency: String,
+    @field:Schema(description = "Cents: the sum of the withholdings; the bank is credited this amount") val total: Long,
+    val lineCount: Int,
+    val notes: String?,
+    val round: PaymentRoundRef,
+    val preparedBy: InvoicePerson,
+    val decidedBy: InvoicePerson?,
+    val decidedAt: Instant?,
+    val entry: InvoiceEntryRef?,
+    val reversal: InvoiceReversalRef?,
+    val voidReason: String?,
+    val voidedAt: Instant?,
+    val voidedBy: InvoicePerson?,
+    val version: Long,
+    val createdAt: Instant,
+    val createdBy: UUID,
+    val updatedAt: Instant,
+    val updatedBy: UUID?,
+    val lines: List<SatPaymentLineView>? = null,
+)
+
+@Schema(description = "The body of UC-PAY-020")
+internal data class SatPaymentRequest(
+    @field:Schema(pattern = "^\\d{4}-(0[1-9]|1[0-2])$", description = "The month whose pending withholdings are paid, `YYYY-MM`")
+    val month: String,
+    val bankAccountId: UUID,
+    @field:Schema(description = "Not after today in Guatemala, not before 2026-01-01 nor the latest withholding's date")
+    val paymentDate: LocalDate,
+    @field:Schema(description = "Cents: the total the page showed; another total is refused (BR-PAY-027)") val total: Long,
+    @field:Schema(description = "The count of withholdings the page showed") val count: Int,
+    @field:Schema(allowableValues = ["BANCASAT"]) val method: SatPaymentMethod?,
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$", description = "BancaSAT's reference; optional here (BR-PAY-029)")
+    val reference: String?,
+    @field:Schema(maxLength = 500) val notes: String?,
+)
+
+@Schema(description = "The body of UC-PAY-024")
+internal data class SatReferenceRequest(
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$") val reference: String,
+)
+
+/** A valid body of UC-PAY-020. */
+internal class SatPaymentCommand(
+    val month: LocalDate,
+    val bankAccountId: UUID,
+    val paymentDate: LocalDate,
+    val total: Long,
+    val count: Int,
+    val reference: String?,
+    val notes: String?,
+)
+
+/** The filters of UC-PAY-018, already checked by the controller. */
+internal class SatPaymentFilter(
+    val statuses: List<SatPaymentStatus>,
+    val kind: SatPaymentKind?,
+    val month: LocalDate?,
+    val bankAccountId: UUID?,
+    val from: LocalDate?,
+    val to: LocalDate?,
+    val q: String?,
+)

@@ -187,6 +187,16 @@
         "reject": "Pago a proveedor rechazado",
         "void": "Pago a proveedor anulado"
       },
+      "sat_payment": {
+        "prepare": "Pago a SAT preparado y enviado a aprobación",
+        "approve": "Pago a SAT aprobado y contabilizado",
+        "reject": "Pago a SAT rechazado",
+        "void": "Pago a SAT anulado",
+        "reference": "Referencia BancaSAT de pago a SAT registrada"
+      },
+      "isr_withholding": {
+        "update": "Constancia de retención ISR registrada"
+      },
       "bank_statement": {
         "import": "Estado de cuenta importado",
         "discard": "Líneas del estado de cuenta descartadas",
@@ -255,6 +265,8 @@
       "system_account": "Cuenta del sistema",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
+      "sat_payment": "Pago a SAT",
+      "isr_withholding": "Retención ISR",
       "bank_statement": "Estado de cuenta",
       "bank_match": "Conciliación bancaria",
       "cash_deposit_correction": "Corrección de depósito de caja",
@@ -311,6 +323,7 @@
       "yearNumber": "Ejercicio {{year}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
+      "satPaymentNumber": "Pago a SAT {{number}}",
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
       "cardSettlement": "Liquidación {{processor}} {{reference}}",

@@ -62,6 +62,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'purchases-by-supplier',
       'payables',
       'supplier-payments',
+      // 14a (UC-PAY-016, UC-PAY-018): "Retenciones ISR", in place of its "Próximamente", and "Pagos a SAT".
+      'isr-withholdings',
+      'sat-payments',
       'sale-invoices',
       // 15a (UC-SAL-020): "Cotizaciones".
       'quotes',

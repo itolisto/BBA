@@ -12,16 +12,20 @@ import org.springframework.stereotype.Component
 internal enum class PayPermission(
     override val code: String,
 ) : PermissionCode {
+    ISR_WITHHOLDING_UPDATE(PayPermissions.ISR_WITHHOLDING_UPDATE),
     PAYMENT_APPROVE(PayPermissions.PAYMENT_APPROVE),
     PAYMENT_PREPARE(PayPermissions.PAYMENT_PREPARE),
     PAYMENT_READ(PayPermissions.PAYMENT_READ),
+    PAYMENT_REFERENCE_UPDATE(PayPermissions.PAYMENT_REFERENCE_UPDATE),
     PAYMENT_VOID(PayPermissions.PAYMENT_VOID),
 }
 
 internal object PayPermissions {
+    const val ISR_WITHHOLDING_UPDATE = "isr_withholding.update"
     const val PAYMENT_APPROVE = "payment.approve"
     const val PAYMENT_PREPARE = "payment.prepare"
     const val PAYMENT_READ = "payment.read"
+    const val PAYMENT_REFERENCE_UPDATE = "payment_reference.update"
     const val PAYMENT_VOID = "payment.void"
 }
 
@@ -85,6 +89,18 @@ internal enum class PayErrorCode(
     /** BR-SUP-022: the supplier is `EXTERIOR`, whose invoices wait for slice 16; UC-PAY-003 E21. */
     PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE(422),
 
+    /**
+     * BR-PAY-026 (c-91 b): a payment line on an invoice whose ISR suggestion is above 0 does not pay the invoice whole, or another
+     * pending or posted payment names the invoice; `params.line` (1-based), `invoice` (number), `total`, `isr` (cents).
+     */
+    PAY_ISR_FULL_PAYMENT_REQUIRED(422),
+
+    /**
+     * BR-PAY-028: a withholding of the payment is `EN_PAGO_SAT` or `PAGADA_SAT`, named by a payment to SAT that is pending or
+     * posted; `params.satPayment` (its number), `params.status`.
+     */
+    PAY_ISR_WITHHELD_PAID(409),
+
     /** BR-PAY-011: a posted payment applies to the invoice; `params.balance`, `params.total`. */
     PAY_INVOICE_PAID(409),
 
@@ -103,6 +119,12 @@ internal enum class PayErrorCode(
     /** BR-PAY-017, BR-PAY-019: the action is not allowed in the supplier payment's status; `params.status`. */
     PAY_PAYMENT_STATUS_INVALID(409),
 
+    /**
+     * BR-PAY-029: the BancaSAT reference of a payment to SAT is frozen, its entry having been matched in a bank reconciliation
+     * (UC-PAY-024 E5).
+     */
+    PAY_REFERENCE_FROZEN(409),
+
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),
 
@@ -118,16 +140,37 @@ internal enum class PayErrorCode(
      */
     PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED(422),
 
+    /** BR-PAY-026: a payment that withholds ISR needs the supplier's "perfil fiscal verificado"; `params.supplier` (code). */
+    PAY_SUPPLIER_FISCAL_NOT_VERIFIED(422),
+
     /** BR-PAY-001: the supplier is not ACTIVO; `params.supplier` (code), `params.status`. */
     PAY_SUPPLIER_NOT_ACTIVE(422),
 
     /** BR-PAY-012, BR-COA-007: a system role the posting needs names no account; `params.role`. */
     PAY_SYSTEM_ACCOUNT_MISSING(422),
 
+    /** BR-PAY-027: nothing is pending to pay to SAT for the month; `params.month` (`YYYY-MM`) (UC-PAY-020 E4). */
+    PAY_SAT_NOTHING_PENDING(422),
+
+    /** BR-PAY-027: a live payment to SAT of the company has the reference; `params.payment` (its number), absent when two raced. */
+    PAY_SAT_REFERENCE_DUPLICATE(409),
+
+    /** BR-PAY-027, BR-PAY-029: the action is not allowed in the payment to SAT's status; `params.status`. */
+    PAY_SAT_PAYMENT_STATUS_INVALID(409),
+
+    /**
+     * BR-PAY-027: the month's pending withholdings are not the total and the count the page showed; `params.total` (cents) and
+     * `params.count` are the current ones (UC-PAY-020 E5).
+     */
+    PAY_SAT_TOTAL_CHANGED(409),
+
     /** BR-PAY-008: IVA credit for a supplier not GENERAL_12; `params.vatRegime`. */
     PAY_VAT_CREDIT_NOT_ALLOWED(422),
 
-    /** BR-PAY-010: the supplier's ISR must be withheld; `params.mode`, `params.regime`. */
+    /** BR-PAY-005: the withholding is `ANULADA`, which takes no certificate; `params.status`. */
+    PAY_WITHHOLDING_STATUS_INVALID(409),
+
+    /** BR-PAY-010 as narrowed by slice 14a: the supplier's ISR profile is not one the withholding covers; `params.mode`, `params.regime`. */
     PAY_WITHHOLDING_NOT_AVAILABLE(422),
     ;
 

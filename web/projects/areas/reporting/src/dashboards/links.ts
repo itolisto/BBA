@@ -36,6 +36,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' });
     case 'PAYMENT_APPROVAL':
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'SAT_PAYMENT_APPROVAL':
+      return link('/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' });
     case 'BUDGET_APPROVAL':
       return link('/reportes/presupuestos', { estado: 'EN_APROBACION' });
     case 'STOCK_TRANSFER_APPROVAL':
@@ -105,6 +107,8 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
       return link('/compras/ordenes', { estado: 'PENDIENTE_REVISION,PENDIENTE_AUTORIZACION' });
     case 'PAYMENT':
       return link('/compras/pagos', { estado: 'PENDIENTE_APROBACION' });
+    case 'SAT_PAYMENT':
+      return link('/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' });
     case 'PURCHASE_ORDER_REVISION':
       return link('/compras/ordenes', { bandeja: 'revisiones' });
     case 'SUPPLIER_INVOICE':

@@ -303,6 +303,23 @@ class DteBulkRecordApiTest : DteTestBase() {
         }
     }
 
+    /** Slice 14a, BR-PAY-025: a ready row of a supplier whose ISR is withheld at payment is recorded with its mode and base. */
+    @Test
+    fun `TC-INT-005-17 a ready row of a supplier whose ISR is withheld at payment records its mode and base`() {
+        val c = company()
+        val s = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "AUTO")
+        val date = c.today().minusDays(1)
+        val (batch, rows) =
+            c.batchOf(
+                listOf(c.row(c.nitOf(s), series = "B17", number = "1", date = date, total = 1_120_000, vat = 120_000)),
+            )
+        val recorded = c.bulk(batch, rows).andExpect(status().isOk).read<List<Map<String, Any?>>>("$.recorded")
+        val id = (recorded.single()["invoice"] as Map<*, *>)["id"]!!
+        val row = c.query("SELECT isr_mode, isr_base FROM supplier_invoice WHERE id = ?::uuid", id.toString()).single()
+        assertEquals("AUTO", row["isr_mode"])
+        assertEquals(1_000_000L, (row["isr_base"] as Number).toLong())
+    }
+
     @Test
     fun `TC-INT-005-11 a bulk across two years takes each year's numbers in row order, the years ascending`() {
         clock.setTo(Instant.parse("2027-01-05T18:00:00Z"))

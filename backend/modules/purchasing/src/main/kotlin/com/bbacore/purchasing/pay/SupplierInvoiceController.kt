@@ -52,7 +52,7 @@ internal class SupplierInvoiceController(
         ListSpec(
             sortable = setOf("invoiceDate", "number", "total", "dueDate"),
             defaultSort = listOf(SortKey("invoiceDate", descending = true)),
-            filters = setOf(SUPPLIER_ID, STATUS, FROM, TO, PURCHASE_ORDER_ID, Q, OPEN),
+            filters = setOf(SUPPLIER_ID, STATUS, FROM, TO, PURCHASE_ORDER_ID, Q, OPEN, ISR_DATE),
         )
 
     // UC-PAY-005: offset paging, default `-total` (then the supplier's code and id).
@@ -88,6 +88,12 @@ internal class SupplierInvoiceController(
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(name = OPEN, `in` = ParameterIn.QUERY, description = "With a balance above 0, or not", schema = Schema(type = "boolean"))
+    @Parameter(
+        name = ISR_DATE,
+        `in` = ParameterIn.QUERY,
+        description = "The date `isr.suggested` is read at (BR-TAX-009); default today in Guatemala",
+        schema = Schema(type = "string", format = "date"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -122,16 +128,30 @@ internal class SupplierInvoiceController(
                     else -> throw invalid(OPEN)
                 }
             }
-        return invoices.list(list, InvoiceFilter(supplier, statuses, from, to, order, q, open))
+        return invoices.list(list, InvoiceFilter(supplier, statuses, from, to, order, q, open, date(list, ISR_DATE)))
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_READ)
     @GetMapping("$PATH/{id}")
     @Operation(operationId = "getSupplierInvoice", summary = "UC-PAY-002: See a supplier invoice")
+    @Parameter(
+        name = ISR_DATE,
+        `in` = ParameterIn.QUERY,
+        description = "The date `isr.suggested` is read at (BR-TAX-009); default today in Guatemala",
+        schema = Schema(type = "string", format = "date"),
+    )
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
         @Parameter(hidden = true) session: CurrentSession,
-    ): ResponseEntity<SupplierInvoiceResponse> = answer(invoices.get(uuid(id), session.permissions))
+        @Parameter(hidden = true) request: HttpServletRequest,
+    ): ResponseEntity<SupplierInvoiceResponse> {
+        val isrDate =
+            request.getParameter(ISR_DATE)?.let {
+                if (!DATE_FORMAT.matches(it)) throw invalid(ISR_DATE)
+                runCatching { LocalDate.parse(it) }.getOrNull() ?: throw invalid(ISR_DATE)
+            }
+        return answer(invoices.get(uuid(id), session.permissions, isrDate))
+    }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_POST)
     @PostMapping(PATH)
@@ -331,6 +351,7 @@ internal class SupplierInvoiceController(
         const val PURCHASE_ORDER_ID = "purchaseOrderId"
         const val Q = "q"
         const val OPEN = "open"
+        const val ISR_DATE = "isrDate"
         const val AS_OF = "asOf"
         const val REASON = "reason"
         const val MAX_Q = 50

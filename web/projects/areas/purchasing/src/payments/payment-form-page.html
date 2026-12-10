@@ -123,6 +123,10 @@
                       <th scope="col" class="num col-figure">{{ 'purchasing.invoice.pendingPayments' | translate }}</th>
                       <th scope="col" class="num col-figure">{{ 'purchasing.paymentForm.available' | translate }}</th>
                       <th scope="col" class="col-amount">{{ 'purchasing.paymentForm.amount' | translate }}</th>
+                      @if (hasIsr()) {
+                        <th scope="col" class="num col-figure">{{ 'purchasing.paymentForm.isrSuggested' | translate }}</th>
+                        <th scope="col" class="col-amount">{{ 'purchasing.paymentForm.isrAmount' | translate }}</th>
+                      }
                     </tr>
                   </thead>
                   <tbody>
@@ -157,18 +161,78 @@
                               [disabled]="available(row) === 0"
                               (clicked)="payBalance(row)"
                             />
+                            @if (subject(row) && row.controls.amount.value !== null) {
+                              <bba-button
+                                variant="text"
+                                data-testid="clear-line"
+                                [label]="'purchasing.paymentForm.clearLine' | translate"
+                                (clicked)="clearLine(row)"
+                              />
+                            }
                           </div>
+                          @if (subject(row)) {
+                            <span class="caption text-secondary" data-testid="line-locked">{{
+                              'purchasing.paymentForm.lockedToTotal' | translate
+                            }}</span>
+                          }
                         </td>
+                        @if (hasIsr()) {
+                          <td class="num figure" data-testid="line-isr-suggested">
+                            @if (subject(row)) {
+                              {{ formatMoney(suggestion(row)) }}
+                            } @else {
+                              <span class="text-secondary">—</span>
+                            }
+                          </td>
+                          <td>
+                            @if (subject(row) && row.controls.amount.value !== null) {
+                              <bba-money-input
+                                data-testid="line-isr"
+                                [label]="'purchasing.paymentForm.isrAmount' | translate"
+                                [ariaLabel]="'purchasing.paymentForm.isrFor' | translate: { invoice: row.controls.invoice.value.number }"
+                                [control]="row.controls.isrAmount"
+                              />
+                              @if (adjusted(row)) {
+                                <bba-field
+                                  data-testid="line-isr-reason"
+                                  [label]="'purchasing.paymentForm.isrReason' | translate"
+                                  [control]="row.controls.isrReason"
+                                  [maxLength]="reasonLength"
+                                />
+                              }
+                            } @else {
+                              <span class="text-secondary">—</span>
+                            }
+                          </td>
+                        }
                       </tr>
                     }
                   </tbody>
                   <tfoot>
                     <tr class="totals">
                       <th scope="row" colspan="7">
-                        {{ 'purchasing.paymentForm.total' | translate: { count: summary().count } }}
+                        {{
+                          (hasIsr() ? 'purchasing.paymentForm.applied' : 'purchasing.paymentForm.total')
+                            | translate: { count: summary().count }
+                        }}
                       </th>
                       <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
+                      @if (hasIsr()) {
+                        <td colspan="2"></td>
+                      }
                     </tr>
+                    @if (hasIsr()) {
+                      <tr class="totals">
+                        <th scope="row" colspan="7">{{ 'purchasing.paymentForm.isrWithheld' | translate }}</th>
+                        <td class="num cell-nowrap" data-testid="form-isr">Q {{ formatMoney(summary().isr) }}</td>
+                        <td colspan="2"></td>
+                      </tr>
+                      <tr class="totals">
+                        <th scope="row" colspan="7">{{ 'purchasing.paymentForm.net' | translate }}</th>
+                        <td class="num cell-nowrap" data-testid="form-net">Q {{ formatMoney(summary().net) }}</td>
+                        <td colspan="2"></td>
+                      </tr>
+                    }
                   </tfoot>
                 </table>
               </div>

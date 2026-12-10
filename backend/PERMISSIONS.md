@@ -172,10 +172,12 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 
 | Code | Meaning |
 |---|---|
+| `isr_withholding.update` | Record a withholding's SAT certificate, its number and date (UC-PAY-017, slice 14a) |
 | `payment.approve` | Approve a prepared supplier payment, which posts it, or reject it (UC-PAY-009, UC-PAY-011); not one the same person prepared (BR-APR-002) |
 | `payment.prepare` | Prepare a supplier payment for approval (UC-PAY-008) |
 | `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005); since slice 15a, with `supplier_invoice.read`, a supplier's statement of account (UC-PAY-030) |
 | `payment.void` | Void a posted supplier payment, which reverses its entry (UC-PAY-010) |
+| `payment_reference.update` | Give or change the BancaSAT reference of a posted payment to SAT, until its entry is first matched in a bank reconciliation (UC-PAY-024, slice 14a; later also an ACH or electronic supplier payment's, slice 14b) |
 
 ### PER
 
@@ -395,6 +397,13 @@ The movement's code (the user's approved 19b list, decision 1, 2026-12-08; slice
 |---|---|---|
 | `CONTADOR` | `fixed_asset.move` | Confirmed 2026-12-08 |
 | `FIN_GER` | `fixed_asset.move` | Confirmed 2026-12-08 |
+
+The ISR withholding codes (the 14a list approved by the user 2026-12-07, decision 4; R-23 c of 2026-12-08): `isr_withholding.update` goes to `CONTADOR` and `ADMIN`; the payment to SAT reuses `payment.read`, `payment.prepare`, `payment.approve` and `payment.void` (BR-PAY-027), so the same profiles prepare, approve and void it and the auditor and the accountant read it; `payment_reference.update` goes to `TESORERIA`, `CONTADOR` and `ADMIN`. The completer of a reference may be the payment's preparer (the reference is not a decision on the payment). Seeded with slice 14a (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `isr_withholding.update`, `payment_reference.update` | Confirmed 2026-12-07 and 2026-12-08 |
+| `TESORERIA` | `payment_reference.update` | Confirmed 2026-12-08 |
 
 ## Not ported
 

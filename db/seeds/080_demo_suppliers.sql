@@ -33,7 +33,9 @@ BEGIN
     ('1234567K', 'Papelería y Suministros El Estudiante', 'El Estudiante', 'Papelería y útiles de oficina', 'CHEQUE', 'ACTIVO', 2),
     ('98765432', 'Servicios de Limpieza Brillante, S.A.', 'Brillante', 'Limpieza de oficinas', 'CHEQUE', 'PENDIENTE_VALIDACION', 3),
     ('55443322', 'Transportes Rápidos del Sur', NULL, 'Fletes y mensajería', 'ACH', 'PENDIENTE_APROBACION', 4),
-    ('33221100', 'Ferretería La Llave', NULL, 'Herramientas y materiales', 'CHEQUE', 'BLOQUEADO', 5)
+    ('33221100', 'Ferretería La Llave', NULL, 'Herramientas y materiales', 'CHEQUE', 'BLOQUEADO', 5),
+    -- Slice 14a: a supplier whose ISR is withheld at payment (OPCIONAL_SIMPLIFICADO, mode AUTO, BR-PAY-025), fiscal profile verified.
+    ('77665544', 'Rivera y Asociados, Contadores', 'Rivera', 'Asesoría contable y legal', 'TRANSFERENCIA', 'ACTIVO', 6)
   ) AS v (nit, legal_name, trade_name, products, payment_method, final_status, ord) ORDER BY ord
   LOOP
     CONTINUE WHEN EXISTS (SELECT 1 FROM supplier WHERE tenant_id = t AND nit = s.nit);
@@ -55,7 +57,9 @@ BEGIN
       bank_name, bank_account_type, bank_account_number, beneficiary, created_by, updated_by)
     VALUES (sid, t, format('PRV-%s-%s', yr, lpad(num::text, 6, '0')), 'PENDIENTE_VALIDACION', rid, s.legal_name, s.trade_name,
       s.nit, s.products, 'Contacto ' || coalesce(s.trade_name, s.legal_name), 'ventas' || s.ord || '@proveedor.example.test',
-      '2200-000' || s.ord, true, true, true, true, s.payment_method <> 'CHEQUE', 'UTILIDADES', 'GENERAL_12', 'NO_APLICA',
+      '2200-000' || s.ord, true, true, true, true, s.payment_method <> 'CHEQUE',
+      CASE WHEN s.ord = 6 THEN 'OPCIONAL_SIMPLIFICADO' ELSE 'UTILIDADES' END, 'GENERAL_12',
+      CASE WHEN s.ord = 6 THEN 'AUTO' ELSE 'NO_APLICA' END,
       'INVENTARIO', 2500000, 30, 'GTQ', s.payment_method, CASE WHEN s.payment_method <> 'CHEQUE' THEN 'Banco Industrial' END,
       'MONETARIA', CASE WHEN s.payment_method <> 'CHEQUE' THEN '000-' || s.ord || '00000-1' END,
       CASE WHEN s.payment_method <> 'CHEQUE' THEN s.legal_name END, assistant, assistant);

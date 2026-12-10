@@ -273,15 +273,23 @@ internal class SupplierPaymentController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, INVOICE_ID, AMOUNT)?.also { if (it.isEmpty()) extra += linesOutOfRange() }
+                fields.objects(LINES, MAX_LINES, INVOICE_ID, AMOUNT, ISR_AMOUNT, ISR_REASON)?.also {
+                    if (it.isEmpty()) {
+                        extra +=
+                            linesOutOfRange()
+                    }
+                }
             }
         val seen = mutableSetOf<UUID>()
         val parsed =
             lines?.mapIndexed { index, line ->
                 val invoice = line.uuid(INVOICE_ID)
                 val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
+                // BR-PAY-026: an absent or null amount is the suggestion; a given one is 0 up to the suggestion (checked by the service).
+                val isr = if (raw?.get(index)?.get(ISR_AMOUNT)?.isNull == false) line.integer(ISR_AMOUNT, 0, MAX_AMOUNT) else null
+                val reason = line.string(ISR_REASON, required = false, maxLength = MAX_REASON, trim = true)
                 if (invoice != null && !seen.add(invoice)) extra += FieldError("$LINES[$index].$INVOICE_ID", FieldErrorCode.NOT_UNIQUE)
-                if (invoice != null && amount != null) PaymentLineCommand(invoice, amount) else null
+                if (invoice != null && amount != null) PaymentLineCommand(invoice, amount, isr, reason) else null
             }
         // BR-JRN-012: the entry credits the bank with the total, and a journal line is at most 1 000 000 000 000 cents.
         if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
@@ -349,6 +357,8 @@ internal class SupplierPaymentController(
         const val LINES = "lines"
         const val INVOICE_ID = "invoiceId"
         const val AMOUNT = "amount"
+        const val ISR_AMOUNT = "isrAmount"
+        const val ISR_REASON = "isrReason"
         const val REASON = "reason"
         const val PAYEE = "payee"
         const val CHEQUE_NUMBER_FORMAT = "chequeNumber"

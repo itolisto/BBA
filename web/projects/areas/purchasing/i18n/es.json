@@ -4,7 +4,9 @@
       "purchaseOrders": "Operaciones de compra",
       "supplierInvoices": "Facturas de proveedor",
       "payables": "Saldos y vencimientos",
-      "supplierPayments": "Pagos a proveedores"
+      "supplierPayments": "Pagos a proveedores",
+      "isrWithholdings": "Retenciones ISR",
+      "satPayments": "Pagos a SAT"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -301,7 +303,8 @@
       "noPayments": "Sin pagos.",
       "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto.",
       "voidBarred": "Usted registró esta factura: debe anularla otra persona.",
-      "discarded": "Descartada el {{date}} por {{name}}. Motivo: {{reason}}"
+      "discarded": "Descartada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "isrTag": "Retención ISR · base Q {{base}}"
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -547,7 +550,13 @@
     "paymentLine": {
       "invoice": "Factura",
       "balance": "Saldo actual",
-      "amount": "Monto aplicado"
+      "amount": "Monto aplicado",
+      "isrSuggested": "ISR sugerido",
+      "isr": "ISR retenido",
+      "withholding": "Retención",
+      "adjusted": "Ajustado",
+      "dueOn": "Vence el {{date}}",
+      "afterApproval": "Se crea al aprobar"
     },
     "payee": {
       "beneficiary": "Beneficiario",
@@ -612,7 +621,11 @@
         "PAY_BANK_NOT_VERIFIED": "Los datos bancarios del proveedor ya no están verificados: el pago por {{method}} se podrá aprobar cuando se verifiquen, o puede rechazarlo y preparar otro con cheque.",
         "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
         "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
-      }
+      },
+      "isrWithheld": "ISR retenido",
+      "net": "Neto al banco",
+      "applied": "Aplicado",
+      "netOf": "Neto al banco: Q {{net}}"
     },
     "paymentForm": {
       "title": "Registrar pago a proveedor",
@@ -655,8 +668,19 @@
         "title": "¿Enviar el pago a aprobación?",
         "message": "{{supplier}}: Q {{total}} de {{count}} facturas, desde {{bank}} por {{method}} {{reference}}.",
         "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, sus montos quedan reservados en las facturas.",
-        "confirm": "Enviar a aprobación"
-      }
+        "confirm": "Enviar a aprobación",
+        "messageIsr": "{{supplier}}: Q {{total}} de {{count}} facturas, con ISR retenido de Q {{isr}}; neto al banco Q {{net}}, desde {{bank}} por {{method}} {{reference}}."
+      },
+      "isrSuggested": "ISR sugerido",
+      "isrAmount": "ISR a retener",
+      "isrReason": "Motivo",
+      "isrFor": "ISR a retener de {{invoice}}",
+      "isrReasonRequired": "Escriba el motivo: el ISR retenido no es el sugerido.",
+      "lockedToTotal": "Se paga completa: use «Pagar saldo».",
+      "clearLine": "Quitar",
+      "applied": "Aplicado · facturas: {{count}}",
+      "isrWithheld": "ISR retenido",
+      "net": "Neto al banco"
     },
     "common": {
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
@@ -716,6 +740,181 @@
       "DOCENA": "Docena",
       "CAJA": "Caja",
       "PAQUETE": "Paquete"
+    },
+    "withholdingStatus": {
+      "PENDIENTE_SAT": "Pendiente por enterar",
+      "EN_PAGO_SAT": "En pago a SAT",
+      "PAGADA_SAT": "Pagada a SAT",
+      "ANULADA": "Anulada"
+    },
+    "isr": {
+      "title": "Retenciones ISR",
+      "subtitle": "ISR retenido a proveedores al pagarles y lo pendiente de pagar a SAT",
+      "satPayments": "Pagos a SAT",
+      "kpiPending": "Pendiente por enterar",
+      "kpiOverdue": "Vencidas",
+      "count": "Retenciones: {{count}}",
+      "months": "Meses pendientes de pago a SAT",
+      "dueOn": "Vence el {{date}}",
+      "overdue": "Vencida",
+      "payMonth": "Pagar a SAT",
+      "status": "Estado de la retención",
+      "search": "Pago, factura o constancia",
+      "supplier": "Proveedor",
+      "month": "Mes",
+      "anyMonth": "Todos",
+      "loading": "Cargando las retenciones…",
+      "emptyTitle": "Aún no hay retenciones de ISR.",
+      "emptyBody": "Aparecen cuando se aprueba un pago a un proveedor cuyas facturas llevan retención de ISR.",
+      "date": "Fecha",
+      "payment": "Pago",
+      "supplierColumn": "Proveedor",
+      "nit": "NIT",
+      "invoice": "Factura",
+      "base": "Base",
+      "amount": "Retención",
+      "adjusted": "Ajustada",
+      "dueDate": "Vence",
+      "certificate": "Constancia",
+      "statusColumn": "Estado",
+      "satPayment": "Pago SAT",
+      "registerCertificate": "Registrar constancia",
+      "changeCertificate": "Cambiar constancia"
+    },
+    "certificate": {
+      "title": "Registrar constancia",
+      "subject": "Retención de {{supplier}} sobre la factura {{invoice}} (Q {{amount}}, pago {{payment}}).",
+      "number": "Número de la constancia",
+      "date": "Fecha de la constancia",
+      "numberInvalid": "Use solo letras, números, guiones, barras y espacios.",
+      "cancel": "Cancelar",
+      "clear": "Quitar constancia",
+      "confirm": "Guardar constancia",
+      "saved": "Se registró la constancia {{number}}.",
+      "cleared": "Se quitó la constancia."
+    },
+    "sat": {
+      "title": "Pagos a SAT",
+      "subtitle": "Pagos de las retenciones de ISR de un mes y su aprobación por gerencia financiera",
+      "new": "Nuevo pago a SAT",
+      "status": "Estado del pago",
+      "search": "Número PSA o referencia",
+      "month": "Mes",
+      "anyMonth": "Todos",
+      "bankAccount": "Cuenta bancaria",
+      "anyBank": "Todas",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando los pagos a SAT…",
+      "emptyTitle": "Aún no hay pagos a SAT.",
+      "emptyBody": "Prepare el primero con «Nuevo pago a SAT»: se contabiliza cuando un gerente financiero lo aprueba.",
+      "emptyBodyReader": "Los pagos a SAT que prepare tesorería aparecerán aquí.",
+      "date": "Fecha",
+      "number": "Número",
+      "monthColumn": "Mes",
+      "bankAccountColumn": "Cuenta bancaria",
+      "reference": "Referencia BancaSAT",
+      "total": "Total",
+      "lines": "Retenciones",
+      "statusColumn": "Estado",
+      "entry": "Partida"
+    },
+    "satPage": {
+      "loading": "Cargando el pago a SAT…",
+      "back": "Volver a los pagos a SAT",
+      "subtitle": "Retenciones de {{month}} · pago del {{date}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "completeReference": "Completar referencia bancaria",
+      "changeReference": "Cambiar referencia",
+      "barred": "Usted preparó este pago.",
+      "voidBarred": "Usted preparó este pago: debe anularlo otra persona.",
+      "noReference": "Falta la referencia de BancaSAT: complétela cuando el banco la entregue.",
+      "data": "Datos del pago",
+      "referenceSet": "Referencia completada",
+      "referenceBy": "{{name}}, el {{when}}",
+      "approval": "Aprobación",
+      "timeline": "Aprobación del pago a SAT",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "accounting": "Partida y total",
+      "noEntry": "Sin partida: se contabiliza al aprobarse.",
+      "reversal": "Reversión",
+      "lines": "Retenciones que paga",
+      "trail": "Preparado por {{name}} el {{created}}.",
+      "rejected": "Rechazado el {{date}} por {{name}}. Motivo: {{reason}}",
+      "voided": "Anulado el {{date}} por {{name}}, con la reversión {{reversal}}. Motivo: {{reason}}",
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar el pago {{number}} a SAT?",
+          "message": "Retenciones de {{month}}: Q {{total}} de {{count}} retenciones desde {{bank}}, con fecha {{date}}.",
+          "warning": "Al aprobarlo, el pago se contabiliza ahora y las retenciones quedan pagadas a SAT.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el pago {{number}} a SAT?",
+          "message": "No se contabiliza nada y las {{count}} retenciones de {{month}} vuelven a estar pendientes por enterar; tesorería tendrá que preparar otro pago.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular el pago {{number}} a SAT?",
+          "message": "Se reversará su partida {{entry}} y las retenciones de {{month}} volverán a estar pendientes por enterar. El pago seguirá visible como anulado.",
+          "warning": "La anulación no se puede deshacer; si el pago era correcto, tendrá que prepararse de nuevo.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        },
+        "reference": {
+          "title": "Completar la referencia de BancaSAT",
+          "titleChange": "Cambiar la referencia de BancaSAT",
+          "message": "Escriba la referencia que BancaSAT dio al pago {{number}}. Se puede cambiar hasta que la partida se concilie con el banco.",
+          "messageChange": "La referencia actual del pago {{number}} es {{current}}. Se puede cambiar hasta que la partida se concilie con el banco.",
+          "label": "Referencia de BancaSAT",
+          "confirm": "Guardar referencia"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el pago {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó el pago a SAT.",
+        "voided": "Se anuló el pago a SAT.",
+        "reference": "Se guardó la referencia {{reference}}."
+      },
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
+      }
+    },
+    "satForm": {
+      "title": "Nuevo pago a SAT",
+      "subtitle": "Un gerente financiero lo aprueba; se contabiliza solo entonces",
+      "back": "Volver",
+      "loading": "Cargando los meses pendientes y las cuentas bancarias…",
+      "header": "Datos del pago",
+      "month": "Mes de las retenciones",
+      "reference": "Referencia de BancaSAT (opcional)",
+      "referenceHint": "Puede completarse después de la aprobación.",
+      "referenceInvalid": "Use solo letras, números, guiones, barras y espacios.",
+      "referenceUsed": "Esta referencia ya la tiene otro pago a SAT.",
+      "referenceUsedNow": "Otro pago a SAT acaba de usar esa referencia: use otra.",
+      "seePayment": "Ver el pago",
+      "date": "Fecha del pago",
+      "dateBeforeWithholding": "La fecha no puede ser anterior a {{date}}.",
+      "chooseMonth": "Elija el mes para ver sus retenciones.",
+      "loadingRows": "Cargando las retenciones del mes…",
+      "rows": "Retenciones del mes",
+      "total": "Total del pago · retenciones: {{count}}",
+      "truncated": "Se muestran las primeras {{shown}} de {{count}} retenciones; el pago incluye todas.",
+      "send": "Enviar a aprobación",
+      "noBankAccount": "No hay cuentas bancarias activas a las que tenga acceso: registre una en Tesorería › Cuentas bancarias para poder preparar pagos.",
+      "nothingTitle": "No hay retenciones pendientes de pago a SAT.",
+      "nothingBody": "Cuando un pago a un proveedor retenga ISR, el mes aparecerá aquí.",
+      "done": "El pago a SAT se envió a aprobación.",
+      "confirm": {
+        "title": "¿Enviar el pago a SAT a aprobación?",
+        "message": "Retenciones de {{month}}: Q {{total}} de {{count}} retenciones, desde {{bank}} por BancaSAT.",
+        "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, las retenciones quedan «en pago a SAT».",
+        "confirm": "Enviar a aprobación"
+      }
     }
   }
 }

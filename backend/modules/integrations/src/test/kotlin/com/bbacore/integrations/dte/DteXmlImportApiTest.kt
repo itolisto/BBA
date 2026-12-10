@@ -292,7 +292,7 @@ class DteXmlImportApiTest : DteTestBase() {
     }
 
     @Test
-    fun `TC-INT-003-15 the receiver and the lines (revision 17-rest)`() {
+    fun `TC-INT-003-16 the receiver and the lines (revision 17-rest)`() {
         val c = company()
         val s = c.supplier()
         val nit = c.nitOf(s)

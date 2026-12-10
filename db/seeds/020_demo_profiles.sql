@@ -46,6 +46,7 @@
 -- FIN_GER, LOG_GER and AUDITOR; fixed_asset.update and fixed_asset.import for ADMIN and CONTADOR (UC-AST-001..003, 005, 006, 010);
 -- since stage 4 depreciation.post for ADMIN and CONTADOR, depreciation.void for ADMIN and FIN_GER (UC-AST-007, UC-AST-009);
 -- since slice 19b fixed_asset.move for ADMIN, CONTADOR and FIN_GER (the 19b list, decision 1; UC-AST-011, 013, 014).
+-- The ISR codes (slice 14a, the list approved 2026-12-07): isr_withholding.update (the SAT certificate, UC-PAY-017) for ADMIN and CONTADOR; payment_reference.update (UC-PAY-024, BR-PAY-029) for ADMIN, CONTADOR and TESORERIA.
 -- The opening-load codes (the user's approved 12f list, 2026-12-07; slice 12f): stock_opening.create and stock_opening.void for
 -- ADMIN and LOG_GER, and account.read for LOG_GER (decision 3, the counter account's picker; UC-INV-021, UC-INV-022).
 -- The item import's code (the approved T-INV list, 2026-12-08; slice 12g): product.import for ADMIN and LOG_GER (UC-INV-035, 036).
@@ -109,6 +110,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'dimension.delete'),
   ('ADMIN', 'dimension.read'),
   ('ADMIN', 'dimension.update'),
+  ('ADMIN', 'isr_withholding.update'),
   ('ADMIN', 'item_account.update'),
   ('ADMIN', 'item_class.create'),
   ('ADMIN', 'item_class.update'),
@@ -122,6 +124,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'payment.prepare'),
   ('ADMIN', 'payment.read'),
   ('ADMIN', 'payment.void'),
+  ('ADMIN', 'payment_reference.update'),
   ('ADMIN', 'product.create'),
   ('ADMIN', 'product.read'),
   ('ADMIN', 'product.update'),
@@ -230,6 +233,8 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'stock_cost.read'),
   ('CONTADOR', 'stock_transfer.read'),
   ('CONTADOR', 'numbering.read'),
+  ('CONTADOR', 'isr_withholding.update'),
+  ('CONTADOR', 'payment_reference.update'),
   ('CONTADOR', 'payment.read'),
   ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
@@ -265,6 +270,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'bank.reconcile'),
   ('TESORERIA', 'payment.prepare'),
   ('TESORERIA', 'payment.read'),
+  ('TESORERIA', 'payment_reference.update'),
   ('TESORERIA', 'receipt.create'),
   ('TESORERIA', 'receipt.read'),
   ('TESORERIA', 'receipt.return'),
