@@ -711,7 +711,8 @@
         "review": "Revisar artículos",
         "totals": "Totales",
         "classAlone": "{{klass}} (sin familia)",
-        "noNode": "Sin clasificar"
+        "noNode": "Sin clasificar",
+        "dateNote": "Las ventas se cuentan por la fecha de su documento: una venta registrada o anulada en un mes posterior puede diferir de los libros, que la toman en el mes de su registro."
       },
       "abc": {
         "groupBy": "Agrupar por",

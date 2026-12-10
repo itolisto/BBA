@@ -95,6 +95,7 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
       />
     </bba-filters-bar>
     <p class="print-only cut">{{ 'inventory.pricing.tabs.abc' | translate }} · {{ from.value }} – {{ to.value }}</p>
+    <p class="date-note" data-testid="date-note">{{ 'inventory.pricing.report.dateNote' | translate }}</p>
     @if (rangeError(); as failed) {
       <div class="form-error" role="alert">{{ failed | translate }}</div>
     }
@@ -185,6 +186,11 @@ const GROUPS = ['ITEM', 'CLASS', 'FAMILY', 'BUSINESS_LINE', 'SUPPLIER'] as const
     }
     .cut {
       margin: 0;
+    }
+    .date-note {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: var(--font-size-caption);
     }
   `
 })

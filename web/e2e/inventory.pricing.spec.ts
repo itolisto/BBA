@@ -233,6 +233,8 @@ test.describe('UC-REP-020, UC-REP-021 The workbench reports', () => {
       const family = admin.getByTestId('family-margins').locator('tbody tr[data-family$="SNK"]');
       await expect(family).toHaveCount(1);
       await expect(family.getByTestId('family-net')).not.toHaveText('—');
+      // UC-REP-020/021 (user, 2026-12-09): a late sale or void can differ from the books, and the page says so.
+      await expect(admin.getByTestId('date-note')).toContainText('fecha de su documento');
       await expect(admin.getByTestId('csv')).toBeVisible();
       await admin.goto('/inventario/precios?vista=abc');
       // By family (the default): "Sin notas de crédito" until slice 15d allocates notes (BR-REP-026).
