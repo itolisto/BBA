@@ -192,6 +192,9 @@
                     @if (pendingText(row); as pending) {
                       <p class="pending text-secondary" data-testid="line-pending">{{ pending }}</p>
                     }
+                    @if (noteText(row); as note) {
+                      <p class="pending text-secondary" data-testid="line-note">{{ note }}</p>
+                    }
                   </div>
                 </td>
                 <td>

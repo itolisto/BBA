@@ -209,6 +209,10 @@
         "discard": "DTE recibido descartado",
         "sat_annulled": "DTE recibido anulado en la SAT"
       },
+      "dte_item_map": {
+        "save": "Equivalencia de proveedor guardada",
+        "remove": "Equivalencia de proveedor eliminada"
+      },
       "audit": {
         "export": "Bitácora exportada"
       },
@@ -256,6 +260,7 @@
       "cash_deposit_correction": "Corrección de depósito de caja",
       "dte_import_batch": "Lote de DTE recibidos",
       "dte_import_row": "DTE recibido",
+      "dte_item_map": "Equivalencia de proveedor",
       "audit_log": "Bitácora",
       "company_profile": "Datos de la empresa",
       "fel_establishment": "Establecimiento FEL"

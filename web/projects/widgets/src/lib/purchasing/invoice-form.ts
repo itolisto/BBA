@@ -37,6 +37,7 @@ import {
   formatMoney,
   formatQuantity,
   parseQuantity,
+  quantityText,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -137,6 +138,27 @@ export interface InvoicePrefill {
   readonly suggestedOrders: readonly string[];
   /** The direct line: its description and its total (cents), quantity 1. */
   readonly line: { readonly description: string; readonly total: number };
+  /**
+   * The lines of the DTE's XML in place of the direct line (UC-INT-004 revision 17-rest), when the row has them and no order is
+   * picked; at most `MAX_INVOICE_LINES`.
+   */
+  readonly lines?: readonly InvoicePrefillLine[] | null;
+}
+
+/**
+ * A line the host prefills (UC-INT-004 revision 17-rest): an inventory line of an item in its base unit, an empty inventory line for
+ * the person to complete (with the supplier's line in `note`), or an expense line on the supplier's debit account.
+ */
+export interface InvoicePrefillLine {
+  readonly kind: 'INVENTARIO' | 'GASTO';
+  readonly productId?: string | null;
+  readonly description?: string;
+  /** Thousandths of the base unit (an inventory line) or of one (an expense line); null keeps the form's default. */
+  readonly quantity: number | null;
+  /** Cents per base unit, IVA included; null for the person to type. */
+  readonly unitPrice: number | null;
+  /** What the supplier's DTE says of the line, shown under it; never sent. */
+  readonly note?: string | null;
 }
 
 /**
@@ -186,6 +208,8 @@ function newLine(kind: InvoiceLineKind = 'INVENTARIO') {
     orderLineNo: new FormControl<number | null>(null),
     /** The order line's pending quantity (thousandths), said under the line; not sent. */
     pending: new FormControl<number | null>(null),
+    /** The supplier's DTE line a prefilled line comes from (UC-INT-004 revision 17-rest), said under the line; not sent. */
+    note: new FormControl<string | null>(null),
     productId: new FormControl<string | null>(null, inventory ? Validators.required : null),
     description: new FormControl('', {
       nonNullable: true,
@@ -509,6 +533,8 @@ export class InvoiceFormComponent implements OnInit {
     this.invoiceDate.setValue(prefill.invoiceDate);
     if (prefill.order && this.openOrders().some((item) => item.id === prefill.order)) {
       this.purchaseOrderId.setValue(prefill.order);
+    } else if (prefill.lines?.length) {
+      this.fillLines(prefill.lines);
     } else {
       const row = this.lines.at(0);
       row.patchValue({ description: prefill.line.description, quantity: '1', unitPrice: prefill.line.total });
@@ -668,6 +694,40 @@ export class InvoiceFormComponent implements OnInit {
       row.controls.productId.enable({ emitEvent: false });
     }
     this.lines.updateValueAndValidity();
+  }
+
+  /**
+   * UC-INT-004 revision 17-rest ("Usar el detalle del XML" of a `CON_OC` row): drops the order, then fills the DTE's lines. The
+   * host calls it once the form is ready.
+   */
+  useLines(lines: readonly InvoicePrefillLine[]): void {
+    if (this.purchaseOrderId.value !== null) this.purchaseOrderId.setValue(null);
+    this.fillLines(lines);
+  }
+
+  /** The prefilled lines in place of the form's: an item in its base unit (BR-PUR-008), or an expense line on the debit account. */
+  private fillLines(lines: readonly InvoicePrefillLine[]): void {
+    this.lines.clear();
+    for (const line of lines) {
+      const row = this.addLine(line.kind);
+      const pack = line.productId ? this.choices()?.packs.get(line.productId) : undefined;
+      // An item no longer offered (inactive or not for purchase since the lines were read) is left for the person to pick.
+      const known = !!pack;
+      row.patchValue({
+        productId: known ? (line.productId ?? null) : null,
+        description: line.description ?? '',
+        note: line.note ?? null,
+        unitPrice: known || line.kind !== 'INVENTARIO' ? line.unitPrice : null,
+        inBaseUnit: line.kind === 'INVENTARIO' && !!pack && pack.factor > 1,
+        ...(line.quantity === null || (line.kind === 'INVENTARIO' && !known) ? {} : { quantity: quantityText(line.quantity) })
+      });
+    }
+    if (this.lines.length === 0) this.addLine('GASTO');
+  }
+
+  /** The supplier's DTE line a prefilled line comes from, said under it. */
+  protected noteText(row: Line): string | null {
+    return row.controls.note.value;
   }
 
   /** The supplier's debit account, when the picker offers it (BR-PAY-009 still applies; UC-PAY-003 A3). */

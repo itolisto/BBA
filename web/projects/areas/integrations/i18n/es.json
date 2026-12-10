@@ -1,7 +1,8 @@
 {
   "integrations": {
     "menu": {
-      "receivedDtes": "Base única SAT/FEL"
+      "receivedDtes": "Base única SAT/FEL",
+      "itemMap": "Equivalencias de proveedor"
     },
     "common": {
       "cancel": "Cancelar",
@@ -161,7 +162,9 @@
       "discardAria": "Descartar el DTE {{dte}}",
       "createSupplier": "Crear proveedor",
       "dteDate": "Serie-número y fecha",
-      "recordedBy": "Registrado por {{name}}, {{at}}"
+      "recordedBy": "Registrado por {{name}}, {{at}}",
+      "lines": "Detalle",
+      "linesAria": "Ver el detalle del XML del DTE {{dte}}"
     },
     "batchPage": {
       "title": "Lote de DTE recibidos",
@@ -371,7 +374,9 @@
         "dteType": "el tipo de DTE",
         "vatCredit": "el crédito fiscal IVA"
       },
-      "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre."
+      "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre.",
+      "tooManyLines": "El XML trae {{count}} líneas y la factura admite {{max}}: se propone una sola línea de gasto. Revise el detalle en el lote.",
+      "useLines": "Usar el detalle del XML"
     },
     "dte": {
       "nit": "NIT del emisor",
@@ -381,6 +386,71 @@
       "date": "Fecha de emisión",
       "total": "Total",
       "vat": "IVA"
+    },
+    "map": {
+      "save": "Guardar equivalencia",
+      "update": "Actualizar equivalencia",
+      "loading": "Cargando artículos…",
+      "nit": "NIT del proveedor",
+      "description": "Descripción del proveedor",
+      "unit": "Unidad del DTE",
+      "product": "Artículo interno",
+      "factor": "Unidades base por unidad del DTE",
+      "factorHint": "Cuántas unidades del artículo trae una unidad del DTE (1 a 100 000).",
+      "factorInvalid": "Escriba un número entero de 1 a {{max}}.",
+      "confirmSave": "Guardar equivalencia",
+      "confirmTitle": "Guardar equivalencia",
+      "confirmMessage": "¿Guardar equivalencia para este NIT, descripción y unidad en futuras compras?",
+      "saved": "Equivalencia guardada.",
+      "conflict": "Otra persona cambió esta equivalencia. Se leyó de nuevo; revise y vuelva a guardar.",
+      "reason": {
+        "INACTIVE": "el artículo está inactivo",
+        "NOT_A_GOOD": "el artículo es un servicio",
+        "NOT_PURCHASABLE": "el artículo no es de compra"
+      }
+    },
+    "lines": {
+      "title": "Detalle del XML y equivalencias · {{dte}}",
+      "loading": "Cargando el detalle…",
+      "empty": "Este DTE no trae líneas.",
+      "description": "Descripción del proveedor",
+      "quantity": "Cantidad / unidad",
+      "amount": "Importe",
+      "item": "Artículo interno",
+      "factor": "Unidades base por unidad del DTE",
+      "state": "Estado",
+      "actions": "Acciones",
+      "save": "Guardar equivalencia",
+      "update": "Actualizar equivalencia",
+      "states": {
+        "RESOLVED": "Resuelta",
+        "SERVICE_LINE": "Servicio",
+        "NO_MAP": "Sin equivalencia",
+        "PRODUCT_NOT_AVAILABLE": "Artículo no disponible: {{reason}}",
+        "QUANTITY_OUT_OF_RANGE": "Cantidad fuera de rango",
+        "PRICE_NOT_EXACT": "El importe no da un precio exacto"
+      }
+    },
+    "equivalences": {
+      "title": "Equivalencias de proveedor",
+      "subtitle": "Qué artículo de la empresa es cada línea de los DTE de un proveedor",
+      "searchNit": "NIT del proveedor",
+      "search": "Buscar descripción",
+      "loading": "Cargando equivalencias…",
+      "emptyTitle": "Sin equivalencias guardadas.",
+      "emptyBody": "Se guardan desde el detalle del XML de un DTE recibido.",
+      "nit": "NIT del proveedor",
+      "description": "Descripción",
+      "unit": "Unidad",
+      "item": "Artículo",
+      "factor": "Factor",
+      "updated": "Modificado",
+      "edit": "Editar",
+      "remove": "Eliminar",
+      "unavailable": "No disponible",
+      "removeTitle": "Eliminar equivalencia",
+      "removeMessage": "¿Eliminar esta equivalencia? Las facturas ya registradas no cambian.",
+      "removed": "Equivalencia eliminada."
     }
   }
 }

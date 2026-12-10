@@ -1,6 +1,6 @@
-import type { DteBatchResponse, DteIssue, DteRowResponse } from '@bba/api';
-import { type StatusTone, formatDate, formatMoney } from '@bba/ui';
-import type { InvoicePrefill } from '@bba/widgets';
+import type { DteBatchResponse, DteIssue, DteLineView, DteRowResponse } from '@bba/api';
+import { type StatusTone, formatDate, formatMoney, formatQuantity } from '@bba/ui';
+import { type InvoicePrefill, type InvoicePrefillLine, MAX_UNIT_PRICE } from '@bba/widgets';
 
 /**
  * The received DTEs' screens (UC-INT-001, UC-INT-003..006) as pure functions: the states and their tones, the URLs' filters, what
@@ -506,3 +506,46 @@ export function dteFacts(row: DteRowResponse, t: (key: string) => string): { lab
 
 /** The quoted `If-Match` of a version. */
 export const ifMatch = (version: number): string => `"${version}"`;
+
+/** The most lines an invoice takes (UC-PAY-003); the XML's lines past it are not split (the user's decision 7, 2026-12-10). */
+export const MAX_PREFILL_LINES = 50;
+
+/** A line of the DTE's XML as the supplier gave it: "description · quantity unit · Q total". */
+export function supplierLineText(line: Pick<DteLineView, 'description' | 'quantity' | 'unit' | 'total'>): string {
+  const unit = line.unit ? ` ${line.unit}` : '';
+  return `${line.description} · ${formatQuantity(line.quantity)}${unit} · Q ${formatMoney(line.total)}`;
+}
+
+/**
+ * UC-INT-004 revision 17-rest: the form's lines from the row's XML. The resolved goods lines grouped by item and price per base
+ * unit, each an inventory line of the summed base quantity at that price; an unresolved goods line an empty inventory line with
+ * the supplier's line beside it; the service lines and every unresolved goods line's total one expense line of their sum (so the
+ * form's total is the row's while a line is unresolved). Null when there are no lines or more than the invoice takes.
+ */
+export function xmlPrefillLines(
+  row: Pick<DteRowResponse, 'series' | 'number' | 'issuer'>,
+  lines: readonly DteLineView[]
+): InvoicePrefillLine[] | null {
+  if (lines.length === 0) return null;
+  const grouped = new Map<string, { productId: string; quantity: number; unitPrice: number }>();
+  const open: InvoicePrefillLine[] = [];
+  let expense = 0;
+  for (const line of lines) {
+    // A price of 0 or above the form's limit cannot be an invoice line's (UC-PAY-003 E2): such a line is left for the person.
+    const resolved = line.resolved;
+    if (resolved && resolved.unitPrice >= 1 && resolved.unitPrice <= MAX_UNIT_PRICE) {
+      const key = `${resolved.productId}|${resolved.unitPrice}`;
+      const group = grouped.get(key);
+      if (group) group.quantity += resolved.baseQuantity;
+      else grouped.set(key, { productId: resolved.productId, quantity: resolved.baseQuantity, unitPrice: resolved.unitPrice });
+      continue;
+    }
+    expense += line.total;
+    if (line.kind === 'B') {
+      open.push({ kind: 'INVENTARIO', productId: null, quantity: null, unitPrice: null, note: supplierLineText(line) });
+    }
+  }
+  const result: InvoicePrefillLine[] = [...[...grouped.values()].map((group) => ({ kind: 'INVENTARIO' as const, ...group })), ...open];
+  if (expense > 0) result.push({ kind: 'GASTO', description: dteLineDescription(row), quantity: 1000, unitPrice: expense });
+  return result.length > MAX_PREFILL_LINES ? null : result;
+}

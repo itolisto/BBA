@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { DteRowResponse, SupplierInvoiceRequest } from '@bba/api';
 import { IntApi } from '@bba/api/int';
@@ -16,17 +16,31 @@ import {
   formatDate,
   formatMoney
 } from '@bba/ui';
-import { type InvoiceFormFailure, InvoiceFormComponent, type InvoicePrefill, type InvoiceRefusal } from '@bba/widgets';
+import {
+  type InvoiceFormFailure,
+  InvoiceFormComponent,
+  type InvoicePrefill,
+  type InvoicePrefillLine,
+  type InvoiceRefusal
+} from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { dteFacts, idOf, ifMatch, invoicePrefill } from '../dte-rules';
+import { MAX_PREFILL_LINES, dteFacts, idOf, ifMatch, invoicePrefill, xmlPrefillLines } from '../dte-rules';
 
 type Load =
   | { state: 'loading' }
   | { state: 'error'; error: ApiError }
   | { state: 'gone' }
   | { state: 'noSupplier' }
-  | { state: 'ready'; row: DteRowResponse; prefill: InvoicePrefill };
+  | {
+      state: 'ready';
+      row: DteRowResponse;
+      prefill: InvoicePrefill;
+      /** The XML's lines for the form, offered on "Usar el detalle del XML" when an order is prefilled. */
+      lines: InvoicePrefillLine[] | null;
+      /** The row has more lines than an invoice takes: the one direct line instead. */
+      tooMany: boolean;
+    };
 
 const PAGE = 200;
 
@@ -85,6 +99,22 @@ const DATE_FIELDS = new Set(['invoiceDate']);
         @if (ready(); as r) {
           <bba-card [heading]="'integrations.record.dte' | translate">
             <bba-key-value data-testid="record-dte" [items]="facts()" />
+            @if (r.tooMany) {
+              <p class="text-secondary note" data-testid="record-too-many-lines">
+                {{ 'integrations.record.tooManyLines' | translate: { count: r.row.lineCount, max: maxLines } }}
+              </p>
+            }
+            @if (r.lines && r.row.orders.length > 0) {
+              <div class="note">
+                <bba-button
+                  variant="outlined"
+                  icon="list_alt"
+                  data-testid="record-use-lines"
+                  [label]="'integrations.record.useLines' | translate"
+                  (clicked)="useLines(r.lines)"
+                />
+              </div>
+            }
             @if (r.row.orders.length > 1) {
               <p class="text-secondary note" data-testid="record-orders">
                 {{ 'integrations.record.severalOrders' | translate: { count: r.row.orders.length } }}
@@ -117,6 +147,8 @@ export class RecordPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly session = inject(SessionStore);
+  private readonly form = viewChild(InvoiceFormComponent);
+  protected readonly maxLines = MAX_PREFILL_LINES;
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly ready = computed(() => {
@@ -154,7 +186,7 @@ export class RecordPage implements OnInit {
           const prefill = invoicePrefill(row);
           // A recordable row names its supplier; without it here the reader cannot see suppliers (the API leaves it out).
           if (!prefill) this.load.set({ state: this.session.can('supplier.read') ? 'gone' : 'noSupplier' });
-          else this.load.set({ state: 'ready', row, prefill });
+          else await this.ready_(batchId, row, prefill);
           return;
         }
         if (!answer.rows?.page.hasNext) break;
@@ -163,6 +195,26 @@ export class RecordPage implements OnInit {
     } catch (error) {
       this.load.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  /**
+   * UC-INT-004 revision 17-rest: a row with lines from its XML prefills the form with them (UC-INT-011's answer) in place of the one
+   * direct line; with an order prefilled (A1) they are offered on "Usar el detalle del XML". Without `product.read` the lines are not
+   * read and the form keeps the direct line.
+   */
+  private async ready_(batchId: string, row: DteRowResponse, prefill: InvoicePrefill): Promise<void> {
+    let lines: InvoicePrefillLine[] | null = null;
+    let tooMany = false;
+    if ((row.lineCount ?? 0) > 0 && this.session.can('product.read')) {
+      const answer = await firstValueFrom(this.api.listDteRowLines({ path: { id: batchId, rowId: row.id } }));
+      lines = xmlPrefillLines(row, answer.items);
+      tooMany = lines === null && answer.items.length > 0;
+    }
+    this.load.set({ state: 'ready', row, prefill: prefill.order ? prefill : { ...prefill, lines }, lines, tooMany });
+  }
+
+  protected useLines(lines: InvoicePrefillLine[]): void {
+    this.form()?.useLines(lines);
   }
 
   /** Records the row as its invoice, then reads the invoice for its entry's number (the row's answer names the invoice only). */

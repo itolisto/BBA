@@ -60,6 +60,7 @@ import {
   tileParams,
   togglePage
 } from '../dte-rules';
+import { LinesDialog, type LinesDialogData } from '../map/lines-dialog';
 import { BulkDialog, type BulkDialogData, type BulkDialogResult } from './bulk-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; batch: DteBatchResponse };
@@ -367,6 +368,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       </td>
                       <td class="actions-col">
                         <div class="row-actions">
+                          @if (canLines && row.lineCount > 0) {
+                            <bba-button
+                              size="sm"
+                              variant="text"
+                              icon="list_alt"
+                              data-testid="row-lines-open"
+                              [label]="'integrations.row.lines' | translate"
+                              [ariaLabel]="'integrations.row.linesAria' | translate: { dte: dte(row) }"
+                              (clicked)="openLines(row)"
+                            />
+                          }
                           @if (canRecord && actions(row).record) {
                             <bba-button
                               size="sm"
@@ -560,6 +572,8 @@ export class BatchPage implements OnInit {
   protected readonly canRecord = this.canCreate && this.session.can('supplier_invoice.post');
   protected readonly canCreateSupplier = this.session.can('supplier.create');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** UC-INT-011: a row's lines and their items also need inventory's `product.read`. */
+  protected readonly canLines = this.session.can('product.read');
   protected readonly tiles = TILES;
   protected readonly formatCount = formatCount;
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -751,6 +765,21 @@ export class BatchPage implements OnInit {
 
   protected back(): void {
     void this.router.navigate(['/integraciones/dte-recibidos']);
+  }
+
+  /** UC-INT-011: "Detalle del XML y equivalencias", where a goods line's equivalence is saved (UC-INT-012). */
+  protected async openLines(row: DteRowResponse): Promise<void> {
+    const batchId = this.id();
+    if (!batchId) return;
+    await firstValueFrom(
+      this.dialog
+        .open<LinesDialog, LinesDialogData, boolean>(LinesDialog, {
+          ...dialogSize('xl'),
+          data: { batchId, rowId: row.id, dte: this.dte(row) },
+          autoFocus: 'first-heading'
+        })
+        .afterClosed()
+    );
   }
 
   /** UC-INT-004: the invoice form prefilled from the row, on its own page. */
