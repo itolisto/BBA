@@ -68,13 +68,13 @@ class DashboardGatesApiTest : AbstractApiTest() {
             )
         val subjectsOf =
             mapOf(
-                "supplier.read" to "SUPPLIER",
-                "customer.read" to "CUSTOMER",
-                "purchase_order.read" to "PURCHASE_ORDER",
-                "payment.read" to "PAYMENT",
-                "stock_transfer.read" to "STOCK_TRANSFER",
-                "budget.read" to "BUDGET",
-                "stock_adjustment.read" to "STOCK_ADJUSTMENT",
+                "supplier.read" to listOf("SUPPLIER"),
+                "customer.read" to listOf("CUSTOMER"),
+                "purchase_order.read" to listOf("PURCHASE_ORDER"),
+                "payment.read" to listOf("PAYMENT", "SAT_PAYMENT"),
+                "stock_transfer.read" to listOf("STOCK_TRANSFER"),
+                "budget.read" to listOf("BUDGET"),
+                "stock_adjustment.read" to listOf("STOCK_ADJUSTMENT"),
             )
         for (code in CODES) {
             val one = c.client(code)
@@ -83,7 +83,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
             val withReport = c.client(*setOf("report.read", code).toTypedArray())
             assertEquals(
                 listOf("balanceCheck").let { base -> sections.filter { it in base || it in sectionsOf[code].orEmpty() } } to
-                    listOfNotNull(subjectsOf[code]),
+                    subjectsOf[code].orEmpty(),
                 withReport.sections(),
                 "report.read + $code: sections",
             )
@@ -118,7 +118,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 listOf("purchase_order.review", "purchase_order.approve") to emptyList(),
                 listOf("supplier_invoice.approve", "supplier_invoice.read") to listOf("SUPPLIER_INVOICE_AUTHORIZATION"),
                 listOf("supplier_invoice.approve") to emptyList(),
-                listOf("payment.approve", "payment.read") to listOf("PAYMENT_APPROVAL"),
+                listOf("payment.approve", "payment.read") to listOf("PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL"),
                 listOf("stock_transfer.approve", "stock_transfer.read") to listOf("STOCK_TRANSFER_APPROVAL"),
                 listOf("stock_adjustment.approve", "stock_adjustment.read") to listOf("STOCK_ADJUSTMENT_APPROVAL"),
                 listOf("stock_adjustment.approve") to emptyList(),

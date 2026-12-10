@@ -167,6 +167,8 @@ export class EntryDetailPage implements OnInit {
       return this.session.can('fixed_asset.read') ? ['/activos-fijos/movimientos', 'historial'] : null;
     if (document.type === 'SUPPLIER_INVOICE') return this.session.can('supplier_invoice.read') ? ['/compras/facturas', document.id] : null;
     if (document.type === 'SUPPLIER_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos', document.id] : null;
+    // Slice 14a: a payment to SAT's entry names the payment (UC-PAY-019, `payment.read`).
+    if (document.type === 'SAT_PAYMENT') return this.session.can('payment.read') ? ['/compras/pagos-sat', document.id] : null;
     if (document.type === 'SALE') return this.session.can('sale.read') ? ['/ventas', document.id] : null;
     if (document.type === 'RECEIPT') return this.session.can('receipt.read') ? ['/ventas/cobros', document.id] : null;
     // Slice 12f: an opening load's entry names the load (UC-INV-020, `stock_cost.read`).

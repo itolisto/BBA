@@ -37,6 +37,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "PAYMENT",
                 "PURCHASE_ORDER",
                 "PURCHASE_ORDER_REVISION",
+                "SAT_PAYMENT",
                 "SUPPLIER_INVOICE",
                 "BUDGET",
             ),
@@ -50,6 +51,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
                 "ledger",
                 "partners",
                 "partners",
+                "purchasing",
                 "purchasing",
                 "purchasing",
                 "purchasing",
@@ -101,10 +103,10 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         // one step for any amount, its recorder barred (BR-PAY-022).
         assertEquals(json.read<Any>("$order.tiers"), json.read<Any>("$.items[8].tiers"))
         assertEquals(listOf("purchase_order.create"), json.read<List<String>>("$.items[8].submitPermissions"))
-        assertEquals(listOf(null), json.read<List<Int?>>("$.items[9].tiers[*].upTo"))
-        assertEquals(listOf("supplier_invoice.approve"), json.read<List<String>>("$.items[9].tiers[0].steps[0].permissions"))
-        assertEquals(listOf("supplier_invoice.post"), json.read<List<String>>("$.items[9].submitPermissions"))
-        assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$.items[9].segregation"))
+        assertEquals(listOf(null), json.read<List<Int?>>("$.items[10].tiers[*].upTo"))
+        assertEquals(listOf("supplier_invoice.approve"), json.read<List<String>>("$.items[10].tiers[0].steps[0].permissions"))
+        assertEquals(listOf("supplier_invoice.post"), json.read<List<String>>("$.items[10].submitPermissions"))
+        assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$.items[10].segregation"))
 
         // Slice 13a: the period reopening, one step by another holder of `period.reopen` (BR-PER-009), its requester barred.
         assertEquals(listOf(null), json.read<List<Int?>>("$.items[3].tiers[*].upTo"))
@@ -114,7 +116,7 @@ class ApprovalPlanListApiTest : AbstractApiTest() {
         assertEquals(listOf("SUBMITTER_NOT_APPROVE", "SUBMITTER_NOT_REJECT"), json.read<List<String>>("$.items[3].segregation"))
 
         // Slice 18c: the budget, one step by a holder of `budget.approve` other than its creator, who submits it (BR-REP-016).
-        val budget = "$.items[10]"
+        val budget = "$.items[11]"
         assertEquals(listOf(null), json.read<List<Int?>>("$budget.tiers[*].upTo"))
         assertEquals(listOf("APPROVE"), json.read<List<String>>("$budget.tiers[0].steps[*].kind"))
         assertEquals(listOf("budget.approve"), json.read<List<String>>("$budget.tiers[0].steps[0].permissions"))

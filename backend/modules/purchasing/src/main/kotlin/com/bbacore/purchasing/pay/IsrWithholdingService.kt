@@ -56,6 +56,8 @@ internal class IsrWithholdingService(
         val certificateDate: LocalDate?,
         val status: WithholdingStatus,
         val satPaymentId: UUID?,
+        val satPaymentNumber: String?,
+        val satPaymentStatus: String?,
         val version: Long,
     )
 
@@ -105,6 +107,7 @@ internal class IsrWithholdingService(
                 .sql(
                     "SELECT $COLUMNS FROM isr_withholding w JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
                         "JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
+                        "LEFT JOIN sat_payment s ON s.tenant_id = w.tenant_id AND s.id = w.sat_payment_id " +
                         "WHERE ${conditions.joinToString(" AND ")} ORDER BY $order LIMIT :limit OFFSET :offset",
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
@@ -223,6 +226,7 @@ internal class IsrWithholdingService(
             .sql(
                 "SELECT $COLUMNS FROM isr_withholding w JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
                     "JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
+                    "LEFT JOIN sat_payment s ON s.tenant_id = w.tenant_id AND s.id = w.sat_payment_id " +
                     "WHERE w.tenant_id = :tenant AND w.id = :id" + if (lock) " FOR NO KEY UPDATE OF w" else "",
             ).param("tenant", TenantContext.require())
             .param("id", id)
@@ -251,6 +255,8 @@ internal class IsrWithholdingService(
             certificateDate = rs.getObject("certificate_date", LocalDate::class.java),
             status = WithholdingStatus.valueOf(rs.getString("status")),
             satPaymentId = rs.getObject("sat_payment_id", UUID::class.java),
+            satPaymentNumber = rs.getString("sat_number"),
+            satPaymentStatus = rs.getString("sat_status"),
             version = rs.getLong("version"),
         )
 
@@ -281,7 +287,14 @@ internal class IsrWithholdingService(
                 certificateNumber = row.certificateNumber,
                 certificateDate = row.certificateDate,
                 status = row.status,
-                satPayment = null,
+                satPayment =
+                    row.satPaymentId?.let {
+                        WithholdingSatRef(
+                            it,
+                            checkNotNull(row.satPaymentNumber),
+                            checkNotNull(row.satPaymentStatus),
+                        )
+                    },
                 version = row.version,
             )
         }
@@ -293,6 +306,7 @@ internal class IsrWithholdingService(
         private const val COLUMNS =
             "w.id, w.source_id, p.number AS payment_number, w.line_no, w.supplier_id, w.invoice_id, i.number AS invoice_number, " +
                 "i.dte_series, i.dte_number, w.base, w.suggested, w.amount, w.withholding_date, w.period_month, w.due_date, " +
-                "w.certificate_number, w.certificate_date, w.status, w.sat_payment_id, w.version"
+                "w.certificate_number, w.certificate_date, w.status, w.sat_payment_id, s.number AS sat_number, s.status AS sat_status, " +
+                "w.version"
     }
 }

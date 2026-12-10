@@ -144,7 +144,7 @@ class PendingApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-REP-004-04 payments, transfers and stock adjustments`() {
+    fun `TC-REP-004-04 payments, payments to SAT, transfers and stock adjustments`() {
         val c = company()
         val p = c.client("payment.read", "payment.approve")
         val q = c.client("payment.read", "payment.approve")
@@ -155,10 +155,13 @@ class PendingApiTest : AbstractApiTest() {
         // The rounds as their subjects open them, written as the owner: each endpoint's agreement with the count is stage 1's test
         // (SupplierPaymentApproveApiTest, TransferApiTest, StockAdjustmentApprovalApiTest).
         c.openRound("PAYMENT", c.userId(p))
+        c.openRound("SAT_PAYMENT", c.userId(p))
         c.openRound("STOCK_TRANSFER", c.userId(l))
         c.openRound("STOCK_ADJUSTMENT", c.userId(r))
         assertEquals(0L to 1L, p.count("PAYMENT_APPROVAL"))
         assertEquals(1L to 1L, q.count("PAYMENT_APPROVAL"))
+        assertEquals(0L to 1L, p.count("SAT_PAYMENT_APPROVAL"), "the preparer of the payment to SAT")
+        assertEquals(1L to 1L, q.count("SAT_PAYMENT_APPROVAL"))
         assertEquals(0L to 1L, l.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(1L to 1L, m.count("STOCK_TRANSFER_APPROVAL"))
         assertEquals(0L to 1L, r.count("STOCK_ADJUSTMENT_APPROVAL"), "the requester")
@@ -316,6 +319,7 @@ class PendingApiTest : AbstractApiTest() {
                         Profiles.FIN_GER to
                             listOf(
                                 "PAYMENT_APPROVAL",
+                                "SAT_PAYMENT_APPROVAL",
                                 "BUDGET_APPROVAL",
                                 "FIXED_ASSET_MOVEMENT_APPROVAL",
                                 "STOCK_ADJUSTMENT_APPROVAL",

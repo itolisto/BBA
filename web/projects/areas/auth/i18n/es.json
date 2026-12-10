@@ -122,6 +122,7 @@
         "PURCHASE_ORDER": "Orden de compra (total con IVA)",
         "PURCHASE_ORDER_REVISION": "Revisión de una orden de compra aprobada (nuevo total con IVA)",
         "PAYMENT": "Pago a proveedor",
+        "SAT_PAYMENT": "Pago de retenciones de ISR a SAT",
         "SUPPLIER_INVOICE": "Factura de proveedor con diferencias contra su orden",
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",

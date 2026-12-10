@@ -92,6 +92,13 @@ enum class DocumentType(
      * (BR-INV-031). Never voided: a mistake is corrected by another adjustment (BR-INV-030).
      */
     STOCK_ADJUSTMENT(PostingOrigin.INVENTORY),
+
+    /**
+     * A payment of ISR withholdings to SAT (UC-PAY-021, slice 14a stage 3): its entry `EG` debits the accounts the month's
+     * withholdings credited (normally the role `ISR_WITHHELD`'s) and credits the bank's ledger account for the total, with no
+     * dimension (BR-PAY-027; the proof is the migration `pay_sat_payment`). Voided by UC-PAY-023.
+     */
+    SAT_PAYMENT(PostingOrigin.PURCHASING),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

@@ -1843,6 +1843,8 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-010-10 | The preparer cannot void it, the approver can (E9, BR-APR-007) | A payment prepared by a person holding `payment.prepare` and `payment.void`, approved by the finance manager | The preparer voids it; then the finance manager | `422 JRN_VOID_BY_AUTHOR` with `document` `SUPPLIER_PAYMENT`; then `200` | After the refusal the payment `CONTABILIZADO`, its entry `POSTED`, the invoice's balance 0, no `supplier_payment.void`; after the void the balance back | api |
 | TC-PAY-010-11 | The database refuses the preparer's void (BR-APR-007) | A posted payment | As the owner role, the void's `UPDATE` (`ANULADO`, reason, time, version + 1) with `voided_by` = `created_by`; the same with another user id | The first refused naming BR-APR-007; the second gets past the guard (rolled back) | `supplier_payment_guard` | api |
 | TC-PAY-010-12 | The void turns the withholding `ANULADA` (BR-PAY-005; slice 14a) | A posted payment with an ISR line | Void it; pay the invoice again | `200`; the withholding `ANULADA`, the invoice's balance whole again | The second payment withholds anew: the invoice's rows read `ANULADA`, `PENDIENTE_SAT` | api |
+| TC-PAY-010-13 | The void is refused while a withholding is in a payment to SAT (E11, BR-PAY-028) | A posted payment with an ISR line whose withholding is in a pending, then in a posted payment to SAT | Void the supplier payment each time | `409 PAY_ISR_WITHHELD_PAID` with `params.satPayment` (the `PSA` number) and `params.status` (`EN_PAGO_SAT`, then `PAGADA_SAT`) | The payment stays `CONTABILIZADO`, the withholding unchanged | api |
+| TC-PAY-010-14 | The void goes through once the payment to SAT is rejected | The same, the payment to SAT rejected | Void the supplier payment | `200`; the withholding `ANULADA` | | api |
 
 ### UC-PAY-011: Reject a supplier payment
 
@@ -2696,15 +2698,17 @@ none.
 
 **E2: Invalid body** (at Step 3) `VALIDATION_FAILED`: `REQUIRED` on `month`, `bankAccountId`, `paymentDate`, `total`, `count`; `INVALID_FORMAT` on `month` and the reference; a `method` other than `BANCASAT`, `NOT_ALLOWED_VALUE`; a date after today or before 2026-01-01, `OUT_OF_RANGE`; any other field, `UNKNOWN_FIELD`.
 
-**E3: Date before a withholding** (at Step 5) `VALIDATION_FAILED` with `OUT_OF_RANGE` on `paymentDate` and `params.min` (the latest withholding's date).
+**E3: Date before a withholding** (at Step 5) `VALIDATION_FAILED` with `OUT_OF_RANGE` on `paymentDate` and `params.min` (the latest withholding's date); a month of more than 10 000 withholdings, `OUT_OF_RANGE` on `count` (a payment to SAT has at most 10 000 lines).
 
 **E4: Nothing pending** (at Step 4) `PAY_SAT_NOTHING_PENDING` (BR-PAY-027): `422` with `params.month`.
 
 **E5: The total changed** (at Step 4) `PAY_SAT_TOTAL_CHANGED` (BR-PAY-027): `409` with `params.total` and `params.count` (the current ones); the page reloads the month.
 
-**E6: Bank account** (at Step 5) `VALIDATION_FAILED` (BR-TRE-002): an id that is not a bank account of the company, `REFERENCE_NOT_FOUND` on `bankAccountId`; an inactive one, `REFERENCE_INACTIVE`; one not in GTQ, `NOT_ALLOWED_VALUE`. Nothing is saved.
+**E6: Bank account** (at Step 5) `VALIDATION_FAILED` (BR-TRE-002): an id that is not a bank account of the company, `REFERENCE_NOT_FOUND` on `bankAccountId`; an inactive one, `REFERENCE_INACTIVE`; one not in GTQ, `NOT_ALLOWED_VALUE` (a bank account's currency is GTQ by a database check today, so this answer cannot be reached yet). Nothing is saved.
 
 **E7: Missing, replayed or reused key** [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`. **E8: Waited too long for a lock** [api] `SERVICE_UNAVAILABLE` (BR-NUM-002).
+
+**E9: Reference already used** (at Step 6) `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027, BR-PAY-029): `409`, with `params.payment` (the number of the payment that has it) when the check finds it, none when the database's unique index refuses a second preparation at once; the reference is compared with no regard to case, among the payments not rejected. Nothing is saved.
 
 #### Alternative Flows
 
@@ -2718,7 +2722,7 @@ none.
 
 **Sample Response** `201`, `Location`, `ETag: "1"`: the payment as UC-PAY-019 shows it.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_SAT_NOTHING_PENDING` (422), `PAY_SAT_TOTAL_CHANGED` (409), `IDEMPOTENCY_KEY_REUSED` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_SAT_NOTHING_PENDING` (422), `PAY_SAT_TOTAL_CHANGED` (409), `PAY_SAT_REFERENCE_DUPLICATE` (409), `IDEMPOTENCY_KEY_REUSED` (422), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2727,7 +2731,7 @@ none.
 | TC-PAY-020-01 | Prepare on screen | A posted payment with a withheld invoice, by the spec | The treasurer clicks "Pagar a SAT" for the month, confirms | The notice; the payment is pending | The withholding shows "En pago a SAT"; in `finally` the payment is rejected | e2e |
 | TC-PAY-020-02 | Prepared | Two pending withholdings of December, one of November | `POST` for December with their total and count | `201 PENDIENTE_APROBACION` with `PSA-<year>-000001` | The two withholdings `EN_PAGO_SAT` naming it, November's untouched; round `OPEN`, `step_count` 1, `SUBMIT`; `sat_payment.prepare` event; no entry; the bank account not marked | api |
 | TC-PAY-020-03 | The total changed, nothing pending | A withholding posted after the page loaded; a month with none | `POST` with the old total; for the empty month | `409 PAY_SAT_TOTAL_CHANGED` with the current total and count; `422 PAY_SAT_NOTHING_PENDING` | No number taken (the series' last value unchanged) | api |
-| TC-PAY-020-04 | Refusals | A payment date before a withholding's | `method` `TRANSFERENCIA`; a date in the future; before the latest withholding; a 41-character reference; an inactive and a USD bank account; no key; the same key and another body; as the finance manager only (no `payment.prepare`) | `400`/`403`/`409` with the codes | Nothing changes after each | api |
+| TC-PAY-020-04 | Refusals | A payment date before a withholding's | `method` `TRANSFERENCIA`; a date in the future; before the latest withholding; a 41-character reference; an inactive bank account; no key; the same key and another body; a reference already used; as the finance manager only (no `payment.prepare`) | `400`/`403`/`409`/`422` with the codes (`PAY_SAT_REFERENCE_DUPLICATE`, `IDEMPOTENCY_KEY_REUSED`) | Nothing changes after each; the same key and body replays the answer | api |
 | TC-PAY-020-05 | Concurrent preparations and a void | Two preparations of one month at once; a supplier payment's void at the same time as a preparation | Both | One `201` and one `PAY_SAT_NOTHING_PENDING` or `PAY_SAT_TOTAL_CHANGED`; the void and the preparation serialise on the withholding with no deadlock | Each withholding is in at most one live payment | api |
 
 ---
@@ -2780,7 +2784,7 @@ none.
 
 **Sample Response** `200`, `ETag: "3"`: the payment `CONTABILIZADO` with its `entry`.
 
-**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PAY_SAT_PAYMENT_STATUS_INVALID` (409), `PAY_WITHHOLDING_STATUS_INVALID` (409), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_BANK_ACCOUNT_INACTIVE` (422), `PAY_BANK_ACCOUNT_CHANGED` (409), `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `PAY_SAT_PAYMENT_STATUS_INVALID` (409), `PAY_WITHHOLDING_STATUS_INVALID` (409), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_BANK_ACCOUNT_INACTIVE` (422), `PAY_BANK_ACCOUNT_CHANGED` (409), `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2790,11 +2794,11 @@ none.
 | TC-PAY-021-02 | Approved and posted | A pending payment of two withholdings | B approves | `200 CONTABILIZADO` | Entry EG dated the payment date, document `SAT_PAYMENT`: one debit on 211020204 for the total, one credit on the bank ledger account; withholdings `PAGADA_SAT`; round `APPROVED`; `sat_payment.approve` and `journal_entry.post` events | api |
 | TC-PAY-021-03 | The preparer cannot | A payment prepared by A | A approves (also the administrator preparer) | `422 APR_SEGREGATION_OF_DUTIES` | Nothing changes | api |
 | TC-PAY-021-04 | Wrong status, version, tenant | A posted payment; a rejected one | Approve each; `If-Match: "0"`; none; another tenant's id; as the treasurer | `409`; `412`; `428`; `404`; `403` | | api |
-| TC-PAY-021-05 | The posting refused keeps it pending | The payment's month closed and the current month closed | Approve | `422 JRN_PERIOD_CLOSED`; with only its month closed, the entry is dated today (BR-JRN-018) | The payment pending, its withholdings `EN_PAGO_SAT` | api |
+| TC-PAY-021-05 | The posting refused keeps it pending | The payment's month closed and the current month closed | Approve | `409 JRN_PERIOD_CLOSED`; with only its month closed, the entry is dated today (BR-JRN-018) | The payment pending, its withholdings `EN_PAGO_SAT` | api |
 | TC-PAY-021-06 | The bank account | A payment whose bank account was deactivated or changed its ledger account | Approve | `422 PAY_BANK_ACCOUNT_INACTIVE`; `409 PAY_BANK_ACCOUNT_CHANGED` | `has_movements` is set by a posted payment (BR-TRE-008) | api |
 | TC-PAY-021-07 | The role account | The role names no account | Approve | `422 PAY_SYSTEM_ACCOUNT_MISSING` with `role` `ISR_WITHHELD` | Pending | api |
 | TC-PAY-021-08 | A concurrent void and approval | The same payment | Approve and reject at once | One `200`, the other `409 PAY_SAT_PAYMENT_STATUS_INVALID` or `VERSION_CONFLICT` | | api |
-| TC-PAY-021-09 | The database keeps the order | A payment to SAT | As the owner role: a round with `step_count` 2, a `VALIDATE` step, the payment `CONTABILIZADO` with its round `OPEN`, an entry that differs by a cent, a withholding of another month, a debit with a dimension | Each refused at the statement or at commit | | api |
+| TC-PAY-021-09 | The database keeps the order | A pending payment to SAT, then a posted one | As the owner role: a `SAT_PAYMENT` round with `step_count` 2; a `VALIDATE` step; the payment `CONTABILIZADO` with its round `OPEN`; a changed total or bank account; a line changed or deleted; the payment deleted; a withholding paid or freed on its own; a line of another month's withholding; the posted payment annulled with its entry posted; a voided payment's author trail or version changed; then, on a posted payment with the journal's line guards off, a debit on another account, a debit of one cent more and a debit with a branch, each refused by `sat_payment_entry_agrees` | Each refused at the statement or at commit | The application role cannot update the lines or the total (`42501`) | api |
 
 ---
 
@@ -2901,7 +2905,7 @@ none.
 
 **Sample Response** `200`, `ETag: "4"`: the payment `ANULADO` with `reversal`, `voidReason`.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_SAT_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (422), `TRE_ENTRY_RECONCILED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_SAT_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -3129,7 +3133,14 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-015 | Backend implemented 2026-12-07 (slice 12c stage 3); the user decisions of 2026-12-07 (a: authorise held by a pending revision; b: a waiting invoice compared again) in the backend, commit ea6b3a9; web implemented 2026-12-07 (slice 12c stage 5: "Diferencias con la orden", `invoice-differences.ts`; e2e TC-PAY-012-08, TC-PAY-013-04, TC-PAY-014-08 written, not run) |
 | UC-PAY-030 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `pay.supplier-statement.spec.ts` written, not run) |
 | UC-PAY-016 | Backend implemented 2026-12-10 (slice 14a stage 2); the list with its summary of what is pending to SAT (TC-PAY-016-02..05); the screen at stage 4 |
-| UC-PAY-017 | Backend implemented 2026-12-10 (slice 14a stage 2); `isr_withholding.update` checked in the service, the controller gates on `payment.read` (TC-PAY-017-02..04; the certificate of a withholding already in a payment to SAT, stage 3); the screen at stage 4 |
+| UC-PAY-017 | Backend implemented 2026-12-10 (slice 14a stage 2); `isr_withholding.update` checked in the service, the controller gates on `payment.read` (TC-PAY-017-02..04; tested with a withholding in a payment to SAT too, stage 3); the screen at stage 4 |
+| UC-PAY-018 | Backend implemented 2026-12-10 (slice 14a stage 3); the list of the payments to SAT (TC-PAY-018-02..04); the screen at stage 4 |
+| UC-PAY-019 | Backend implemented 2026-12-10 (slice 14a stage 3); a payment with its lines, round, entry and reversal (TC-PAY-019-02, TC-PAY-019-03); the screen at stage 4 |
+| UC-PAY-020 | Backend implemented 2026-12-10 (slice 14a stage 3); also refuses a BancaSAT reference already used by a payment not rejected (`PAY_SAT_REFERENCE_DUPLICATE`, E9) and a month of more than 10 000 withholdings (`OUT_OF_RANGE` on `count`); TC-PAY-020-02..05; the screen at stage 4 |
+| UC-PAY-021 | Backend implemented 2026-12-10 (slice 14a stage 3); approval posts one entry EG against the ISR account and the bank's ledger account (TC-PAY-021-02..09); the screen at stage 4 |
+| UC-PAY-022 | Backend implemented 2026-12-10 (slice 14a stage 3); the rejection frees the withholdings and keeps the lines as history (TC-PAY-022-02, TC-PAY-022-03); the screen at stage 4 |
+| UC-PAY-023 | Backend implemented 2026-12-10 (slice 14a stage 3); the void reverses the entry and frees the withholdings (TC-PAY-023-02..06); the screen at stage 4 |
+| UC-PAY-024 | Backend implemented 2026-12-10 (slice 14a stage 3); `payment_reference.update` checked in the controller, the endpoint gates on `payment.read` (TC-PAY-024-02..05); the screen at stage 4 |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
 

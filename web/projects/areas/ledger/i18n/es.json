@@ -430,6 +430,7 @@
       "CARD_SETTLEMENT": "Liquidación de tarjetas",
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
+      "SAT_PAYMENT": "Pago a SAT",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",
       "RECEIPT": "Cobro",

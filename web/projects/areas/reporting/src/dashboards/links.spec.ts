@@ -27,6 +27,7 @@ describe('pendingLink (UC-REP-004 "The lines")', () => {
     ['PURCHASE_ORDER_REVISION', '/compras/ordenes', { bandeja: 'revisiones' }],
     ['SUPPLIER_INVOICE_AUTHORIZATION', '/compras/facturas', { estado: 'PENDIENTE_AUTORIZACION' }],
     ['PAYMENT_APPROVAL', '/compras/pagos', { estado: 'PENDIENTE_APROBACION' }],
+    ['SAT_PAYMENT_APPROVAL', '/compras/pagos-sat', { estado: 'PENDIENTE_APROBACION' }],
     ['BUDGET_APPROVAL', '/reportes/presupuestos', { estado: 'EN_APROBACION' }],
     ['STOCK_TRANSFER_APPROVAL', '/inventario/traslados', { estado: 'PENDIENTE' }],
     ['FIXED_ASSET_MOVEMENT_APPROVAL', '/activos-fijos/movimientos', { estado: 'PENDIENTE' }],

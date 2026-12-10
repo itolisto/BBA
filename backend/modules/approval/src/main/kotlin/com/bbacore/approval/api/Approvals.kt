@@ -60,6 +60,12 @@ enum class SubjectType(
      * amendment 8, slice 17-adj).
      */
     STOCK_ADJUSTMENT(setOf(1)),
+
+    /**
+     * A payment of ISR withholdings to SAT: approved or rejected in one step by another holder of `payment.approve` than its
+     * preparer (BR-PAY-027, ADR-0017 amendment 11, slice 14a).
+     */
+    SAT_PAYMENT(setOf(1)),
 }
 
 /** One object under approval. */

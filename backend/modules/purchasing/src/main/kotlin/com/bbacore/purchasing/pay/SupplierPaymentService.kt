@@ -664,7 +664,20 @@ internal class SupplierPaymentService(
             }.list()
 
     /** UC-PAY-010 E11's params: the payment to SAT that holds the withholding, when it can be named, and its status. */
-    private fun withheldPaidParams(row: WithholdingRow): Map<String, Any?> = mapOf("status" to row.status)
+    private fun withheldPaidParams(row: WithholdingRow): Map<String, Any?> =
+        mapOf(
+            "satPayment" to
+                row.satPaymentId?.let {
+                    jdbc
+                        .sql("SELECT number FROM sat_payment WHERE tenant_id = :tenant AND id = :id")
+                        .param("tenant", TenantContext.require())
+                        .param("id", it)
+                        .query(String::class.java)
+                        .optional()
+                        .orElse(null)
+                },
+            "status" to row.status,
+        )
 
     /** BR-PAY-005: a voided payment's withholdings become `ANULADA`, each in its own conditional update. */
     private fun voidWithholdings(

@@ -119,6 +119,12 @@ internal enum class PayErrorCode(
     /** BR-PAY-017, BR-PAY-019: the action is not allowed in the supplier payment's status; `params.status`. */
     PAY_PAYMENT_STATUS_INVALID(409),
 
+    /**
+     * BR-PAY-029: the BancaSAT reference of a payment to SAT is frozen, its entry having been matched in a bank reconciliation
+     * (UC-PAY-024 E5).
+     */
+    PAY_REFERENCE_FROZEN(409),
+
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),
 
@@ -142,6 +148,21 @@ internal enum class PayErrorCode(
 
     /** BR-PAY-012, BR-COA-007: a system role the posting needs names no account; `params.role`. */
     PAY_SYSTEM_ACCOUNT_MISSING(422),
+
+    /** BR-PAY-027: nothing is pending to pay to SAT for the month; `params.month` (`YYYY-MM`) (UC-PAY-020 E4). */
+    PAY_SAT_NOTHING_PENDING(422),
+
+    /** BR-PAY-027: a live payment to SAT of the company has the reference; `params.payment` (its number), absent when two raced. */
+    PAY_SAT_REFERENCE_DUPLICATE(409),
+
+    /** BR-PAY-027, BR-PAY-029: the action is not allowed in the payment to SAT's status; `params.status`. */
+    PAY_SAT_PAYMENT_STATUS_INVALID(409),
+
+    /**
+     * BR-PAY-027: the month's pending withholdings are not the total and the count the page showed; `params.total` (cents) and
+     * `params.count` are the current ones (UC-PAY-020 E5).
+     */
+    PAY_SAT_TOTAL_CHANGED(409),
 
     /** BR-PAY-008: IVA credit for a supplier not GENERAL_12; `params.vatRegime`. */
     PAY_VAT_CREDIT_NOT_ALLOWED(422),

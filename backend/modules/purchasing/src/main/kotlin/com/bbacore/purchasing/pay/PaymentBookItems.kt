@@ -23,7 +23,23 @@ internal class PaymentBookItems(
     private val jdbc: JdbcClient,
     private val suppliers: Suppliers,
 ) : BookItemDetails {
-    override fun details(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
+    override fun details(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> =
+        supplierPayments(documents) + sat(documents)
+
+    /** A payment to SAT's book item shows BancaSAT's reference, once given (BR-PAY-029), and SAT as the party. */
+    private fun sat(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
+        val ids = documents.filter { it.type == DocumentType.SAT_PAYMENT }.map { it.id }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT id, reference FROM sat_payment WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+            .query { rs, _ -> DocumentRef(DocumentType.SAT_PAYMENT, rs.getObject("id", UUID::class.java)) to rs.getString("reference") }
+            .list()
+            .associate { (ref, reference) -> ref to BookItemDetail(reference, SAT_PARTY) }
+    }
+
+    private fun supplierPayments(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
         val ids = documents.filter { it.type == DocumentType.SUPPLIER_PAYMENT }.map { it.id }.distinct()
         if (ids.isEmpty()) return emptyMap()
         val payments =
@@ -38,5 +54,9 @@ internal class PaymentBookItems(
         return payments.associate { (id, supplier, reference) ->
             DocumentRef(DocumentType.SUPPLIER_PAYMENT, id) to BookItemDetail(reference, names[supplier])
         }
+    }
+
+    private companion object {
+        const val SAT_PARTY = "SAT"
     }
 }
