@@ -2422,6 +2422,8 @@ none.
 
 **Rules:** BR-TRE-011, BR-APR-005
 
+**Revision, slice 14a (2026-12-10):** A posted supplier payment's book item shows its bank amount (`bank_amount`, the total less the ISR withheld), the amount its bank credit carries; a payment to SAT's book item shows its BancaSAT reference (empty until UC-PAY-024 completes it) and the party "SAT" (`BookItemDetails`, implemented by `purchasing`). UC-TRE-022 scores on the reference unchanged.
+
 **Prototype:** the sketch's "ERP · CUENTA POR COBRAR" and "ERP · CUENTA POR PAGAR" rows with a document's number and its partner (`reconciliation` L5340, L5345): designed here.
 
 #### Main Success Scenario (Basic Flow)

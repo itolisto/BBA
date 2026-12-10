@@ -444,6 +444,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Rules:** BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005
 
+**Revision, slice 14a (2026-12-10):** A row whose supplier BR-PAY-025 covers (OPCIONAL_SIMPLIFICADO, not paying its ISR directly, in mode AUTO or MANUAL) is no longer `BLOQUEADA` for `PAY_WITHHOLDING_NOT_AVAILABLE`: `ReceivedDteChecks`' `withholdingRequired` follows BR-PAY-010 as narrowed, so only NO_RESIDENTE, mode NO_APLICA with that regime, and AUTO or MANUAL with another regime stay blocked. TC-INT-003-14.
+
 **Prototype:** `analyze` L7832-7845, the filters and KPIs of `VISTAS.partidasMasivasSAT` (L7919). Deliberate differences: rows of "Prototype parity".
 
 #### Main Success Scenario (Basic Flow)
@@ -559,6 +561,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 **Revision 19a stage 2 (text only):** the record goes through UC-PAY-003's own parser and record (`purchasing.api.SupplierInvoices`), so an `ACTIVO_FIJO` line typed on the form inherits its checks (whole units 1 to 100, an active class's asset account, BR-AST-007) and its posting creates the line's pending assets (BR-AST-005, UC-AST-004).
 
 **Rules:** BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005; and, through purchasing, every rule of UC-PAY-003's `**Rules:**` line, unchanged
+
+**Revision, slice 14a (2026-12-10):** A row of a supplier BR-PAY-025 covers records through UC-PAY-003 with its `isr_mode` and `isr_base` (the code is purchasing's own); the ISR is withheld later, at the invoice's payment (UC-PAY-008). TC-INT-004-10.
 
 **Prototype:** "Conciliar" (the modal of the order, classification and debit account) and "Contabilizar revisadas" of `VISTAS.partidasMasivasSAT` (L8121-8124, L8148-8149). Deliberate differences: rows of "Prototype parity".
 
@@ -724,6 +728,8 @@ The tests of the change to `purchasing` (`purchasing.api.SupplierInvoices.parse`
 **Postconditions (Success):** One invoice `CONTABILIZADA` per row with its entry `CO`, each with UC-PAY-003's postconditions (purchasing's `supplier_invoice.record` and the ledger's `journal_entry.post` per invoice; no stock, no order); each row `REGISTRADA` with its invoice and its `version` one higher; the batch's `version` one higher; an `audit_event` `dte_import_row.record` (INFO) per row with `mode` `BULK`.
 
 **Rules:** BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005; and, through purchasing, every rule of UC-PAY-003's `**Rules:**` line, unchanged
+
+**Revision, slice 14a (2026-12-10):** The bulk record does the same through the same code: a ready row of such a supplier is recorded with its mode and base. TC-INT-005-10.
 
 **Prototype:** "Generar prepartidas" and "Contabilizar revisadas" of `VISTAS.partidasMasivasSAT` (`build44` L8105-8116, L8121-8124). Deliberate differences: rows of "Prototype parity".
 

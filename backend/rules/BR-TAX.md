@@ -89,12 +89,12 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 ### BR-TAX-009: ISR withholding on Opcional Simplificado suppliers
 | Field | Value |
 |---|---|
-| Statement | A withholding agent withholds ISR from a supplier in the Opcional Simplificado regime at 5 % of the invoiced amount excluding IVA up to Q30,000.00 and 7 % of the part above Q30,000.00. |
-| Source | Prototype `calcISR` L5912 and `calcISR20` L6006 apply it to each invoice base; the Q30,000 limit is hard-coded (the setting is never read). Law: LAT art. 48 (SAT consolidated, re-read 2026-11-09, VERIFIED) |
-| Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The text does not say whether the Q30,000 applies per invoice or per month: open question for the accountant (not decided here). Also per researcher (SAT, not re-read): no withholding below Q2,500.00 before IVA, certificate by day 5 and filing within the first ten business days of the next month (SAT-1331). BR-PAY-004, BR-PAY-005, BR-TAX-008, BR-PAY-010 (until withholding is built, the invoices of a supplier subject to it are refused) |
-| Last reviewed | 2026-11-23 |
+| Statement | A withholding agent withholds ISR from an invoice of a supplier in the Opcional Simplificado regime, per invoice, on the invoiced amount excluding IVA (the base): nothing below a base of Q2,500.00 (a base of exactly Q2,500.00 is withheld), and otherwise 5 % of the base up to Q30,000.00 plus 7 % of the part above Q30,000.00, rounded half up to the cent. The values are dated parameters (ADR-0012), from 2026-01-01: `tax.api.WithholdingParameters.isrSuggested(base, date)`. |
+| Source | Prototype `calcISR` L5912 and `calcISR20` L6006 apply it to each invoice base; the Q30,000 limit is hard-coded (the setting is never read). Law: LAT art. 48 (SAT consolidated, re-read 2026-11-09, VERIFIED). Revised with slice 14a: the user's answer c-48 a (2026-12-07), which approves the rates as provisional values per invoice; the accountant has not signed them. The Q2,500.00 threshold is the researcher's reading of SAT-1331 (not re-read) |
+| Status | Draft (provisional, c-48 a) |
+| Enforced by | UC-PAY-008 (the suggestion of each line), UC-PAY-001, UC-PAY-002 (`isr.suggested`); unit tests of `WithholdingParameters` (`WithholdingParametersTest`, no TC id: a pure unit test of a parameter, slice 14a stage 1) |
+| Related / Conflicts | The text does not say whether the Q30,000 applies per invoice or per month: open question for the accountant (not decided here). Also per researcher (SAT, not re-read): no withholding below Q2,500.00 before IVA, certificate by day 5 and filing within the first ten business days of the next month (SAT-1331). BR-PAY-004, BR-PAY-005, BR-TAX-008, BR-PAY-010 (until withholding is built, the invoices of a supplier subject to it are refused) Per invoice, not per month: decided with c-48 a, provisional. BR-PAY-025 (which invoices), BR-PAY-026 (the amount withheld), BR-TAX-025 (the due date) |
+| Last reviewed | 2026-12-10 (slice 14a stage 1: the c-48 a scale, per invoice, dated); 2026-11-23 |
 
 ### BR-TAX-010: Special invoice withholding
 | Field | Value |
@@ -245,3 +245,14 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Enforced by | UC-INT-003 (`IDP_PRESENT`: a received DTE with IDP is an exception, never recorded from the import, until a-13; TC-INT-003-02), increment 10b, built 2026-11-28; no IDP posting yet |
 | Related / Conflicts | A temporary IDP and IVA exemption on fuel from 2026-10-01 to 2026-12-31 (Decreto 22-2026) is reported but the text was not read: pending. IDP rates are not recorded until verified for the posting date. BR-INT-004 (increment 10b, built 2026-11-28): a received DTE with IDP above zero is an exception, not recorded from the import, until the accountant's answer a-13 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-28 (10b built: Enforced by) |
+
+### BR-TAX-025: The ISR withheld is due on the tenth business day of the next month
+| Field | Value |
+|---|---|
+| Statement | The ISR withheld from a supplier is due on the tenth business day of the month after the month of the withholding (BR-PAY-005). Business days run from Monday to Friday, less a dated list of non-business days kept in `tax` (`tax.api.LegalCalendar.businessDay(n, month)`). The due date is stored with the withholding, warns and feeds the cash projection (slice 14g); it blocks nothing. |
+| Source | Provisional: the accountant's card a-62 is unanswered; the list recommends its option b (the first ten business days of the next month). SAT-1331 per the researcher, not re-read; **not cited as law** (`backend/rules/README.md`, "Law-sourced rules"). The calendar is unverified data typed in `tax`: the holidays of Código de Trabajo art. 127 as the list names them (1 January, Holy Thursday and Good Friday of each year, 1 May, 30 June, 15 August, 15 September, 20 October, 1 November, 25 December; the afternoons of 24 and 31 December count as business days) for 2026, 2027 and 2028; for a year not typed only weekends are non-business days, so a due date there may be a day early or late (it blocks nothing) |
+| Status | Draft (provisional, a-62) |
+| Enforced by | UC-PAY-009 (the withholding's `dueDate`), UC-PAY-016 (`overdue`, `dueDate`); unit tests of `LegalCalendar` (`WithholdingParametersTest`), slice 14a stage 1 |
+| Related / Conflicts | BR-PAY-005, BR-TAX-009, BR-PRL-008 (payroll's holidays will read the same calendar, slice 20) |
+| Last reviewed | 2026-12-10 |
+

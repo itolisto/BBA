@@ -1008,6 +1008,8 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 
 **Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-REP-016, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004
 
+**Revision, slice 14a (2026-12-10):** With slice 14a stage 3 "Por atender" gains the line `SAT_PAYMENT_APPROVAL`, "Pagos a SAT por aprobar" (UC-PAY-021), for a holder of `payment.approve`, the payments to SAT `PENDIENTE_APROBACION` that the person did not prepare; the control centre counts the open `SAT_PAYMENT` rounds among the rounds by subject.
+
 **Prototype:** none (no pending-work item on any screen; checked again for the two lines of slice 12c, 2026-12-07: V136's "Inicio", `homeExecutive` L6016-6038, counts neither invoices waiting for an authorisation nor revised orders). The Panel's "Alertas de stock" (`alertasStock` L1296-1303) is its nearest element (parity table "Panel de Control").
 
 #### Main Success Scenario (Basic Flow)

@@ -409,6 +409,8 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Rules:** BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-SUP-022, BR-NUM-002, BR-APR-005
 
+**Revision, slice 14a (2026-12-10):** `isrWithheldAccountId` is refused with `REFERENCE_NOT_ALLOWED` unless it is the account the role `ISR_WITHHELD` names (BR-SUP-010 as revised: the supplier's own ISR withheld account is empty or the role's, so one account is paid to SAT); the test is `partners.api.SupplierAccounts` with a new `ISR_WITHHELD` account kind, TC-SUP-003-15.
+
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628, `providerDefaults` L7611. Deliberate differences: rows of "Prototype parity".
 
 #### Main Success Scenario (Basic Flow)
@@ -531,6 +533,8 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 **Postconditions (Success):** The supplier changed, `version` one higher; when a round starts, status PENDIENTE_VALIDACION and a new `OPEN` round with the editor's `SUBMIT`; an `audit_event` `supplier.update` with the code and the changed fields before and after, and `restartsApproval` true or false.
 
 **Rules:** BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-SUP-022, BR-APR-002, BR-APR-005
+
+**Revision, slice 14a (2026-12-10):** The same check on `isrWithheldAccountId` (BR-SUP-010 as revised), TC-SUP-003-15; an invoice's payment posts the withholding to the role's account whatever the supplier names (BR-PAY-018).
 
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628 (every save restarts, BR-SUP-004 superseded). Deliberate differences: rows of "Prototype parity".
 
