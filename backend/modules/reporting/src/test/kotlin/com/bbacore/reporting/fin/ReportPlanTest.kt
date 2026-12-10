@@ -470,16 +470,18 @@ class ReportPlanTest : AbstractApiTest() {
 
         statements.forEach { (title, text) -> assertTrue(ms(text) < BUDGET_MS, "$title\n$text") }
         assertTrue(statements[0].second.contains("journal_entry_line_account_book_idx"), statements[0].second)
-        assertTrue(statements[3].second.contains("sale_fel_open_idx"), statements[3].second)
-        for (text in listOf(statements[4].second, rejectedByIndex)) {
+        assertTrue(statements[2].second.contains("sale_fel_open_idx"), statements[2].second)
+        for (text in listOf(statements[3].second, rejectedByIndex)) {
             assertTrue(text.contains("sale_date_idx") && ms(text) < BUDGET_MS * RULE_3_SHARE, text)
         }
-        assertTrue(statements[5].second.contains("cash_session_review_idx"), statements[5].second)
-        assertTrue(statements[9].second.contains("cash_session_review_idx"), statements[9].second)
-        // The budget of a whole request, asserted where the UC sets it: UC-REP-003 at each date, UC-REP-004 and UC-REP-006 without
+        assertTrue(statements[4].second.contains("cash_session_review_idx"), statements[4].second)
+        assertTrue(statements[8].second.contains("cash_session_review_idx"), statements[8].second)
+        // The budget of a whole request, asserted where the UC sets it: UC-REP-003 at a month, UC-REP-004 and UC-REP-006 without
         // the received DTEs' read (recorded with it), UC-REP-005 recorded (UC-REP-002's year read, accepted by the user 2026-11-30).
+        // Inicio's whole year to today (about 76 ms, slice 18b stage 3's year and month) is recorded, not asserted: the user accepted
+        // it on 2026-12-09, as the boards' year views on 2026-12-08.
         requests
-            .filter { (title, _) -> title.startsWith("UC-REP-003") || title.endsWith("without the DTE codes") }
+            .filter { (title, _) -> title.startsWith("UC-REP-003 the last month") || title.endsWith("without the DTE codes") }
             .forEach { (title, ms) -> assertTrue(ms[1] < BUDGET_MS, "$title: $ms") }
         assertTrue(ms(stockBefore) > 0)
         salesBook.forEach { text ->
