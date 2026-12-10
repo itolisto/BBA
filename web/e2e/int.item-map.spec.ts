@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { headers } from './support/api';
 import { STUDENT, cleanBatches, felXml } from './support/dtes';
 import { confirmDialog, pick } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
@@ -45,10 +46,10 @@ async function importXml(page: Page, lines: Parameters<typeof felXml>[0]['lines'
 /** Saves an equivalence through the API, as the page's own save would (UC-INT-012). */
 async function saveMap(page: Page, description: string, unit: string, product: Product, factor: number): Promise<MapJson> {
   const answer = await page.request.put('/api/v1/dte-item-map', {
-    headers: { 'If-Match': '"0"' },
+    headers: await headers(page, { 'If-Match': '"0"' }),
     data: { issuerNit: STUDENT.nit, description, unit, kind: 'B', productId: product.id, factor }
   });
-  if (!answer.ok()) throw new Error(`saving the equivalence answered ${answer.status()}`);
+  if (!answer.ok()) throw new Error(`saving the equivalence answered ${answer.status()}: ${await answer.text()}`);
   return (await answer.json()) as MapJson;
 }
 
@@ -57,7 +58,10 @@ async function removeMaps(page: Page, keys: readonly string[]): Promise<void> {
   const answer = await page.request.get(`/api/v1/dte-item-map?nit=${encodeURIComponent(STUDENT.nit)}&size=200`);
   const items = ((await answer.json()) as { items: (MapJson & { descriptionKey: string })[] }).items;
   for (const map of items.filter((item) => keys.includes(item.descriptionKey))) {
-    await page.request.delete(`/api/v1/dte-item-map/${map.id}`, { headers: { 'If-Match': `"${map.version}"` } });
+    const removed = await page.request.delete(`/api/v1/dte-item-map/${map.id}`, {
+      headers: await headers(page, { 'If-Match': `"${map.version}"` })
+    });
+    if (!removed.ok()) throw new Error(`removing the equivalence ${map.descriptionKey} answered ${removed.status()}`);
   }
 }
 
@@ -74,8 +78,7 @@ test.describe("UC-INT-012 Save a line's equivalence", () => {
       ids.push(await importXml(page, [{ kind: 'B', quantity: '2', unit: 'CAJ', description, total: '480.00', vat: '51.43' }], `301${run}`));
       const dteRow = page.getByTestId('dte-row').filter({ hasText: `301${run}` });
       await dteRow.getByTestId('row-lines-open').click();
-      const dialog = page.getByRole('dialog');
-      const line = dialog.getByTestId('dte-line').first();
+      const line = page.getByTestId('dte-lines').getByTestId('dte-line').first();
       await expect(line.getByTestId('line-state')).toHaveText('Sin equivalencia');
       await line.getByTestId('line-map').click();
       const editor = page.getByRole('dialog').filter({ has: page.getByTestId('map-key') });
@@ -83,8 +86,10 @@ test.describe("UC-INT-012 Save a line's equivalence", () => {
       await pick(page, editor, 'Artículo interno', good.name);
       await editor.getByTestId('map-factor').getByRole('textbox').fill('12');
       await editor.getByTestId('map-save').click();
-      await confirmDialog(page, 'Guardar equivalencia');
+      // The confirmation opens over the lines and the editor, each with a button of that name: the last dialog's is the one.
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Guardar equivalencia', exact: true }).click();
       await expect(page.getByText('Equivalencia guardada.')).toBeVisible();
+      await expect(editor).toHaveCount(0);
       // 2 boxes of 12 = 24 units at Q 20.00 each: the line resolves to the item.
       await expect(line.getByTestId('line-state')).toHaveText('Resuelta');
       await expect(line.getByTestId('line-item')).toContainText(good.code);
@@ -167,13 +172,18 @@ test.describe('UC-INT-004 Record a row as a supplier invoice', () => {
         .getByTestId('row-record')
         .click();
       await expect(page).toHaveURL(/\/registrar$/);
+      await expect(page.getByTestId('line-price').first()).toBeVisible();
+      // Should the student's row suggest an open order of the demo, the order is prefilled and the lines are offered instead.
+      const useLines = page.getByTestId('record-use-lines');
+      if (await useLines.isVisible()) await useLines.click();
       // The mapped line as an inventory line of its item, the unmapped one empty with the supplier's line beside it, and the
       // unmapped and service totals as one expense line (Q 56.00 + Q 22.40), so the form's total is the DTE's.
       const notes = page.getByTestId('line-note');
       await expect(notes).toHaveCount(1);
       await expect(notes.first()).toContainText(`Sin mapa ${run}`);
       await expect(page.getByRole('combobox', { name: 'Artículo' }).first()).toHaveValue(new RegExp(good.name));
-      await expect(page.getByText('78.40').first()).toBeVisible();
+      await expect(page.getByTestId('line-amount').first()).toContainText('224.00');
+      await expect(page.getByTestId('line-amount').last()).toContainText('78.40');
     } finally {
       try {
         await removeMaps(page, [`TONER ${run}`]);

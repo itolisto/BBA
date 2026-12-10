@@ -346,7 +346,7 @@ class DteXmlImportApiTest : DteTestBase() {
     }
 
     @Test
-    fun `TC-INT-011-02 a row with no lines, and before the map exists (stage 3)`() {
+    fun `TC-INT-011-02 a row with no lines, and a goods line with no equivalence`() {
         val c = company()
         val nit = c.nitOf(c.supplier())
         val csv = c.imported(c.file(listOf(c.row(nit))))
