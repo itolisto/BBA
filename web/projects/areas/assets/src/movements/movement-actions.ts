@@ -8,7 +8,8 @@ import { LIMITS, paddedMonthParams } from '../asset-rules';
 
 /**
  * The decisions on an asset's movement, shared by "Traslados y bajas" and the asset's page: "Aprobar" (UC-AST-013), "Rechazar" with
- * its reason (UC-AST-014) and "Anular baja" with its reason (UC-AST-015). Each goes through a confirmation that runs the request with
+ * its reason (UC-AST-014), "Anular baja" with its reason (UC-AST-015) and "Cancelar autorización" of a sale with its reason
+ * (UC-AST-016). Each goes through a confirmation that runs the request with
  * the version on screen as `If-Match` and shows a refusal inline; none is optimistic. Each answers the movement as it now is, or null
  * when the user cancelled or the request was refused (the caller reads its list or page again).
  */
@@ -25,12 +26,13 @@ export class MovementActions {
     const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
     const done = await firstValueFrom(
       this.confirm.confirm({
-        title: writeOff ? 'assets.movement.approve.titleBAJA' : 'assets.movement.approve.titleTRASLADO',
-        message: writeOff ? 'assets.movement.approve.messageBAJA' : 'assets.movement.approve.messageTRASLADO',
+        title: `assets.movement.approve.title${m.kind}`,
+        message: `assets.movement.approve.message${m.kind}`,
         ...(writeOff ? { warning: 'assets.movement.approve.warningBAJA' } : {}),
         params: {
           code: m.code,
           asset: `${m.asset.code} ${m.asset.description}`,
+          price: formatMoney(m.sale?.price ?? 0),
           branch: m.to?.branch ? `${m.to.branch.code} ${m.to.branch.name}` : '—',
           costCenter: m.to?.costCenter ? `${m.to.costCenter.code} ${m.to.costCenter.name}` : '—',
           cause: m.writeOff ? this.causeLabel(m.writeOff.cause) : ''
@@ -53,7 +55,7 @@ export class MovementActions {
         entry: saved.writeOff?.entry?.number ?? '—',
         bookValue: formatMoney(saved.writeOff?.bookValue ?? 0)
       });
-    else this.toast.success('assets.movement.approve.doneTRASLADO');
+    else this.toast.success(`assets.movement.approve.done${saved.kind}`);
     return saved;
   }
 
@@ -108,6 +110,30 @@ export class MovementActions {
     );
     if (!done || !result.saved) return null;
     this.toast.success('assets.movement.void.done');
+    return result.saved;
+  }
+
+  /** UC-AST-016: an approved sale authorisation nobody used ends `CANCELADO`; the asset is free to be asked for again. */
+  async cancelSale(m: FixedAssetMovementResponse): Promise<FixedAssetMovementResponse | null> {
+    const result: { saved: FixedAssetMovementResponse | null } = { saved: null };
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'assets.movement.cancel.title',
+        message: 'assets.movement.cancel.message',
+        params: { code: m.code, asset: `${m.asset.code} ${m.asset.description}`, price: formatMoney(m.sale?.price ?? 0) },
+        tone: 'warn',
+        confirmLabel: 'assets.movement.cancel.confirm',
+        icon: 'cancel',
+        reason: { label: 'assets.movement.cancel.reason', maxLength: LIMITS.reason },
+        action: async (reason) => {
+          result.saved = await firstValueFrom(
+            this.api.cancelFixedAssetMovement({ path: { id: m.id }, header: { 'If-Match': `"${m.version}"` } }, { reason: reason.trim() })
+          );
+        }
+      })
+    );
+    if (!done || !result.saved) return null;
+    this.toast.success('assets.movement.cancel.done');
     return result.saved;
   }
 

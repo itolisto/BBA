@@ -27,7 +27,7 @@ import {
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
-import { movementDecideState, movementTone, movementVoidState, pageOf, uuidOrNull } from '../asset-rules';
+import { movementCancelState, movementDecideState, movementTone, movementVoidState, pageOf, uuidOrNull } from '../asset-rules';
 import { MovementActions } from './movement-actions';
 
 type View = 'tray' | 'history';
@@ -39,8 +39,8 @@ type Load =
 const SIZE = 50;
 const BASE = '/activos-fijos/movimientos';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const KINDS = ['TRASLADO', 'BAJA'] as const;
-const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'] as const;
+const KINDS = ['TRASLADO', 'BAJA', 'VENTA'] as const;
+const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', 'CANCELADO'] as const;
 
 /**
  * "Traslados y bajas" (UC-AST-012), V231's `trasladosAF63`: the tab "Por autorizar" (`status=PENDIENTE`, the default and where
@@ -48,8 +48,9 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'] as const;
  * request's dates; the filters and the page in the URL). Each row: "Código", "Activo" (linked to its page), "Tipo", "Origen",
  * "Destino" (a write-off's cause, day and reference instead), "Solicitado por", "Estado" (with a rejection's or a void's reason). For
  * a holder of `fixed_asset.move`: "Aprobar" and "Rechazar" on a waiting movement (UC-AST-013, UC-AST-014) and "Anular baja" on an
- * approved write-off (UC-AST-015), each disabled with the reason to its requester (BR-APR-002, BR-APR-007). The list is read again
- * after each decision.
+ * approved write-off (UC-AST-015) and "Cancelar autorización" on an approved sale authorisation nobody used (UC-AST-016, slice
+ * 19c), each disabled with the reason to its requester (BR-APR-002, BR-APR-007). A sale's authorisation shows its lowest price, its
+ * last day and, once used, the sale. The list is read again after each decision.
  */
 @Component({
   selector: 'bba-movements-page',
@@ -181,6 +182,23 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'] as const;
                                 }
                               </div>
                             }
+                          } @else if (m.sale; as sale) {
+                            <span data-testid="movement-sale-price">{{
+                              'assets.movement.salePrice' | translate: { amount: money(sale.price) }
+                            }}</span>
+                            @if (sale.authorizedUntil) {
+                              <div class="sub" data-testid="movement-sale-until">
+                                {{ 'assets.movement.saleUntil' | translate: { date: date(sale.authorizedUntil) } }}
+                              </div>
+                            }
+                            @if (sale.saleNumber) {
+                              <div class="sub" data-testid="movement-sale-number">
+                                {{ 'assets.movement.saleNumber' | translate: { number: sale.saleNumber } }}
+                                @if (sale.entry; as entry) {
+                                  · {{ entry.number }}
+                                }
+                              </div>
+                            }
                           } @else {
                             {{ place(m.to) }}
                             @if (m.to?.custodian; as custodian) {
@@ -253,6 +271,31 @@ const STATUSES = ['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'] as const;
                                   />
                                 </div>
                                 <div class="sub" data-testid="decide-barred">{{ 'assets.movement.decideBarred' | translate }}</div>
+                              }
+                            }
+                            @switch (cancelState(m)) {
+                              @case ('allowed') {
+                                <bba-button
+                                  variant="outlined"
+                                  tone="warn"
+                                  size="sm"
+                                  icon="cancel"
+                                  data-testid="cancel-sale"
+                                  [label]="'assets.movement.cancel.confirm' | translate"
+                                  (clicked)="cancelSale(m)"
+                                />
+                              }
+                              @case ('requester') {
+                                <bba-button
+                                  variant="outlined"
+                                  tone="warn"
+                                  size="sm"
+                                  icon="cancel"
+                                  data-testid="cancel-sale"
+                                  [label]="'assets.movement.cancel.confirm' | translate"
+                                  [disabled]="true"
+                                />
+                                <div class="sub" data-testid="cancel-barred">{{ 'assets.movement.cancelBarred' | translate }}</div>
                               }
                             }
                             @switch (voidState(m)) {
@@ -474,6 +517,10 @@ export class MovementsPage implements OnInit {
     return movementVoidState(m);
   }
 
+  protected cancelState(m: FixedAssetMovementResponse): 'hidden' | 'requester' | 'allowed' {
+    return movementCancelState(m);
+  }
+
   protected money(cents: number): string {
     return formatMoney(cents);
   }
@@ -506,6 +553,11 @@ export class MovementsPage implements OnInit {
 
   protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
     await this.actions.voidWriteOff(m);
+    void this.reload();
+  }
+
+  protected async cancelSale(m: FixedAssetMovementResponse): Promise<void> {
+    await this.actions.cancelSale(m);
     void this.reload();
   }
 

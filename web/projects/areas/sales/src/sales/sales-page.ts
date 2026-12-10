@@ -92,6 +92,15 @@ const SIZE = 50;
       <div actions>
         @if (canCreate) {
           <bba-button variant="filled" icon="add" data-testid="new-sale" [label]="'sales.list.new' | translate" (clicked)="create()" />
+          @if (canAssets) {
+            <bba-button
+              variant="outlined"
+              icon="sell"
+              data-testid="new-asset-sale"
+              [label]="'sales.list.newAsset' | translate"
+              (clicked)="createAssetSale()"
+            />
+          }
         }
       </div>
     </bba-page-header>
@@ -329,6 +338,8 @@ export class SalesPage implements OnInit {
   private readonly session = inject(SessionStore);
 
   protected readonly canCreate = this.session.can('sale.create');
+  /** UC-SAL-003 A14: the invoice of fixed assets lists the authorised assets (`fixed_asset.read`). */
+  protected readonly canAssets = this.session.can('fixed_asset.read');
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canDimensions = this.session.can('dimension.read');
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -491,6 +502,10 @@ export class SalesPage implements OnInit {
 
   protected create(): void {
     void this.router.navigate(['/ventas/nueva']);
+  }
+
+  protected createAssetSale(): void {
+    void this.router.navigate(['/ventas/activos-fijos']);
   }
 
   private navigate(params: Record<string, string | number | null>): void {

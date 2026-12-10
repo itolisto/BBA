@@ -418,7 +418,7 @@ export const LOAD_TEMPLATE =
 /** A movement's status tone (slice 19b): waiting `PENDIENTE` warning, `APROBADO` success, `RECHAZADO` danger, `ANULADO` neutral. */
 export function movementTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'PENDIENTE') return 'warning';
-  if (status === 'APROBADO') return 'success';
+  if (status === 'APROBADO' || status === 'APLICADO') return 'success';
   return status === 'RECHAZADO' ? 'danger' : 'neutral';
 }
 
@@ -428,6 +428,7 @@ export interface MovementActionFacts {
   readonly status: string;
   readonly mayDecide: boolean;
   readonly mayVoid: boolean;
+  readonly mayCancel?: boolean;
   readonly barredReason?: string | null;
 }
 
@@ -449,6 +450,21 @@ export function movementVoidState(m: MovementActionFacts): 'hidden' | 'requester
   if (m.kind !== 'BAJA' || m.status !== 'APROBADO') return 'hidden';
   if (m.mayVoid) return 'allowed';
   return m.barredReason === 'REQUESTER' ? 'requester' : 'hidden';
+}
+
+/**
+ * Whether "Cancelar autorización" is offered (UC-AST-016): an `APROBADO` sale authorisation the session may cancel (nobody used it);
+ * shown disabled with the reason to its requester (A2, BR-APR-007), hidden from who lacks `fixed_asset.move`.
+ */
+export function movementCancelState(m: MovementActionFacts): 'hidden' | 'requester' | 'allowed' {
+  if (m.kind !== 'VENTA' || m.status !== 'APROBADO') return 'hidden';
+  if (m.mayCancel) return 'allowed';
+  return m.barredReason === 'REQUESTER' ? 'requester' : 'hidden';
+}
+
+/** The lowest unit price of a sale authorisation (UC-AST-011): cents, IVA included, 1 or more. */
+export function validSalePrice(cents: number | null | undefined): boolean {
+  return typeof cents === 'number' && Number.isSafeInteger(cents) && cents >= 1;
 }
 
 /** The causes of a write-off (BR-AST-015); a theft or a loss needs an evidence reference. */

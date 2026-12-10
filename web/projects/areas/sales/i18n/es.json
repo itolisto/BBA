@@ -69,7 +69,8 @@
       "balance": "Saldo",
       "anyBalance": "Todas",
       "open": "Con saldo",
-      "closed": "Sin saldo"
+      "closed": "Sin saldo",
+      "newAsset": "Factura de activos fijos"
     },
     "sale": {
       "number": "Número",
@@ -110,7 +111,8 @@
       "vat": "IVA",
       "cost": "Costo",
       "service": "Servicio",
-      "listPrice": "Precio de lista Q {{price}}"
+      "listPrice": "Precio de lista Q {{price}}",
+      "fixedAsset": "Activo fijo"
     },
     "totals": {
       "subtotal": "Subtotal",
@@ -172,7 +174,8 @@
         "messageCost": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversarán las partidas {{entry}} y {{cost}} y la mercadería regresará al inventario. La factura seguirá visible como anulada, con su número.",
         "warning": "La cancelación del DTE no se puede deshacer. Plazo para anular: hasta el {{until}}.",
         "reason": "Motivo de la anulación",
-        "confirm": "Anular venta"
+        "confirm": "Anular venta",
+        "messageAsset": "Se cancelará el DTE {{dte}} ante la SAT por medio del certificador, se reversarán la partida {{entry}} y la baja del activo, y el activo volverá al registro. La factura seguirá visible como anulada, con su número."
       },
       "receipts": "Cobros",
       "noReceipts": "Sin cobros.",
@@ -1082,6 +1085,28 @@
       "validityInvalid": "Escriba de 1 a {{max}} días.",
       "created": "Cotización {{number}} creada.",
       "updated": "Cotización {{number}} guardada."
+    },
+    "assetSale": {
+      "title": "Factura de activos fijos",
+      "subtitle": "Vende activos con una autorización de venta vigente, a su precio o más. Los precios incluyen IVA.",
+      "rules": "Esta factura es de oficina: sin descuento, sin cotización y fuera de Caja y de las sesiones de caja, sea cual sea el segmento del cliente. Se recibe a crédito o en una cuenta bancaria.",
+      "bank": "Cuenta bancaria donde se recibe",
+      "cashOnBank": "Contado (en una cuenta bancaria)",
+      "lines": "Activos que se venden",
+      "none": "No hay activos con una autorización de venta vigente. Solicítela y apruébela primero en el activo (Autorizar venta).",
+      "asset": "Activo",
+      "price": "Precio de venta (IVA incluido)",
+      "total": "Total: {{total}}",
+      "save": "Emitir factura de activos",
+      "repeated": "El activo ya está en otra línea.",
+      "belowMinimum": "El precio no puede ser menor que el autorizado ({{minimum}}).",
+      "confirm": {
+        "title": "¿Emitir la factura de activos fijos?",
+        "message": "Se emitirá una factura de {{total}} a {{customer}}: se contabiliza de inmediato junto con la baja de cada activo, que queda vendido.",
+        "warning": "Luego se envía al certificador FEL. Una factura emitida no se borra: solo se anula, y el activo vuelve al registro.",
+        "confirm": "Emitir factura"
+      },
+      "done": "Se emitió la factura {{number}}."
     }
   }
 }

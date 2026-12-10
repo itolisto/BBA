@@ -35,7 +35,8 @@
       "PENDIENTE": "Por completar",
       "ACTIVO": "Activo",
       "ANULADO": "Anulado",
-      "BAJA": "Baja"
+      "BAJA": "Baja",
+      "VENDIDO": "Vendido"
     },
     "origin": {
       "CARGA_INICIAL": "Carga inicial",
@@ -119,7 +120,12 @@
       "toMovements": "Ver en Traslados y bajas",
       "disposedNote": "Dado de baja el {{date}}. Ya no se deprecia ni figura en el registro.",
       "movements": "Movimientos",
-      "noMovements": "El activo no tiene traslados ni bajas."
+      "noMovements": "El activo no tiene traslados, bajas ni autorizaciones de venta.",
+      "authoriseSale": "Autorizar venta",
+      "cancelSale": "Cancelar autorización",
+      "cancelSaleBarred": "Usted solicitó esta autorización: debe cancelarla otra persona.",
+      "saleAuthorised": "Venta autorizada a {{price}} o más, hasta el {{date}}. Se factura en Ventas, \"Nueva factura de activos fijos\".",
+      "soldNote": "Vendido el {{date}} en la venta {{number}}. Ya no se deprecia ni figura en el registro."
     },
     "dialog": {
       "title": "Editar el activo {{code}}",
@@ -283,13 +289,13 @@
     },
     "movement": {
       "title": "Traslados y bajas",
-      "subtitle": "Los traslados y bajas de activos fijos: los que esperan autorización y su historial.",
+      "subtitle": "Los traslados, bajas y autorizaciones de venta de activos fijos: los que esperan autorización y su historial.",
       "tray": "Por autorizar",
       "trayCount": "Por autorizar ({{count}})",
       "history": "Historial",
       "loading": "Cargando movimientos…",
       "trayEmpty": "No hay movimientos por autorizar.",
-      "historyEmpty": "Aún no hay traslados ni bajas.",
+      "historyEmpty": "Aún no hay traslados, bajas ni autorizaciones de venta.",
       "historyEmptyFiltered": "No hay movimientos con estos filtros.",
       "code": "Código",
       "asset": "Activo",
@@ -311,13 +317,16 @@
       "voidBarred": "Usted solicitó esta baja: debe anularla otra persona.",
       "kinds": {
         "TRASLADO": "Traslado",
-        "BAJA": "Baja"
+        "BAJA": "Baja",
+        "VENTA": "Venta"
       },
       "status": {
         "PENDIENTE": "Por autorizar",
         "APROBADO": "Aprobado",
         "RECHAZADO": "Rechazado",
-        "ANULADO": "Anulado"
+        "ANULADO": "Anulado",
+        "APLICADO": "Usada en una venta",
+        "CANCELADO": "Cancelada"
       },
       "cause": {
         "ROBO": "Robo",
@@ -328,11 +337,13 @@
       "dialog": {
         "title": {
           "TRASLADO": "Trasladar {{code}}",
-          "BAJA": "Dar de baja {{code}}"
+          "BAJA": "Dar de baja {{code}}",
+          "VENTA": "Autorizar la venta de {{code}}"
         },
         "intro": {
           "TRASLADO": "El activo se mueve cuando otra persona con el permiso aprueba el traslado.",
-          "BAJA": "La baja se contabiliza el día que otra persona con el permiso la aprueba, por el valor en libros del activo."
+          "BAJA": "La baja se contabiliza el día que otra persona con el permiso la aprueba, por el valor en libros del activo.",
+          "VENTA": "La venta se factura en Ventas, a este precio o más, desde el día en que otra persona con el permiso la aprueba y hasta el último día del mes siguiente."
         },
         "toBranch": "Sucursal destino",
         "toCostCenter": "Centro de costo destino",
@@ -348,12 +359,17 @@
         "afterToday": "No puede ser posterior a hoy.",
         "save": {
           "TRASLADO": "Solicitar traslado",
-          "BAJA": "Solicitar baja"
+          "BAJA": "Solicitar baja",
+          "VENTA": "Solicitar autorización"
         },
         "requested": {
           "TRASLADO": "Traslado solicitado. Queda por autorizar.",
-          "BAJA": "Baja solicitada. Queda por autorizar."
-        }
+          "BAJA": "Baja solicitada. Queda por autorizar.",
+          "VENTA": "Autorización de venta solicitada. Queda por autorizar."
+        },
+        "price": "Precio mínimo de venta",
+        "priceHint": "Con IVA incluido; la factura no puede cobrarlo por menos.",
+        "priceInvalid": "Escriba un precio de 1 centavo o más."
       },
       "approve": {
         "titleTRASLADO": "¿Aprobar el traslado {{code}}?",
@@ -363,7 +379,10 @@
         "warningBAJA": "Se contabiliza hoy la pérdida por su valor en libros y el activo sale del registro.",
         "confirm": "Aprobar",
         "doneTRASLADO": "Traslado aprobado.",
-        "doneBAJA": "Baja aprobada: partida {{entry}} por {{bookValue}}."
+        "doneBAJA": "Baja aprobada: partida {{entry}} por {{bookValue}}.",
+        "titleVENTA": "¿Aprobar la venta {{code}}?",
+        "messageVENTA": "Autorizar la venta de {{asset}} a {{price}} o más. No se contabiliza nada hasta que una factura de venta la use.",
+        "doneVENTA": "Autorización de venta aprobada."
       },
       "reject": {
         "title": "¿Rechazar el movimiento {{code}}?",
@@ -378,6 +397,17 @@
         "reason": "Motivo",
         "confirm": "Anular baja",
         "done": "Baja anulada. El activo vuelve al registro."
+      },
+      "salePrice": "Precio mínimo {{amount}}",
+      "saleUntil": "Vigente hasta el {{date}}",
+      "saleNumber": "Venta {{number}}",
+      "cancelBarred": "Usted solicitó esta autorización: debe cancelarla otra persona.",
+      "cancel": {
+        "title": "¿Cancelar la autorización {{code}}?",
+        "message": "Cancelar la autorización de vender {{asset}} a {{price}}. Ninguna venta la usó: el activo queda libre para pedirla de nuevo.",
+        "reason": "Motivo de la cancelación",
+        "confirm": "Cancelar autorización",
+        "done": "Autorización cancelada. El activo puede solicitarse de nuevo."
       }
     }
   }

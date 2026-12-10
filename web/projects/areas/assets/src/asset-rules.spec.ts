@@ -6,6 +6,7 @@ import {
   loadTotals,
   monthAfter,
   monthText,
+  movementCancelState,
   movementDecideState,
   movementTone,
   movementVoidState,
@@ -21,6 +22,7 @@ import {
   runVoidState,
   assetVoidState,
   uuidOrNull,
+  validSalePrice,
   withApiIssues
 } from './asset-rules';
 
@@ -226,8 +228,28 @@ describe('the movement helpers (slice 19b)', () => {
     expect(movementVoidState({ ...writeOff, status: 'ANULADO' })).toBe('hidden');
   });
 
+  it("offers an approved sale authorisation's cancellation to another person only (UC-AST-016 A2)", () => {
+    const sale = { kind: 'VENTA', status: 'APROBADO', mayDecide: false, mayVoid: false, mayCancel: true, barredReason: null };
+    expect(movementCancelState(sale)).toBe('allowed');
+    expect(movementCancelState({ ...sale, mayCancel: false, barredReason: 'REQUESTER' })).toBe('requester');
+    expect(movementCancelState({ ...sale, mayCancel: false, barredReason: 'PERMISSION' })).toBe('hidden');
+    expect(movementCancelState({ ...sale, status: 'APLICADO' })).toBe('hidden');
+    expect(movementCancelState({ ...sale, kind: 'BAJA' })).toBe('hidden');
+  });
+
+  it("checks a sale authorisation's price (UC-AST-011)", () => {
+    expect([null, undefined, 0, -5, 1.5, 1, 800_000].map(validSalePrice)).toEqual([false, false, false, false, false, true, true]);
+  });
+
   it('tones, causes and month params', () => {
-    expect(['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO'].map(movementTone)).toEqual(['warning', 'success', 'danger', 'neutral']);
+    expect(['PENDIENTE', 'APROBADO', 'RECHAZADO', 'ANULADO', 'APLICADO', 'CANCELADO'].map(movementTone)).toEqual([
+      'warning',
+      'success',
+      'danger',
+      'neutral',
+      'success',
+      'neutral'
+    ]);
     expect(['ROBO', 'EXTRAVIO', 'INSERVIBLE', 'OTRO', null].map(needsEvidence)).toEqual([true, true, false, false, false]);
     expect(paddedMonthParams({ year: 2026, month: 3 })).toEqual({ year: 2026, month: '03' });
     expect(paddedMonthParams({ code: 'X' })).toEqual({ code: 'X' });

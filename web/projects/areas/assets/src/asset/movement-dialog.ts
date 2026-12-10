@@ -15,18 +15,19 @@ import {
   FieldComponent,
   type KeyValueItem,
   KeyValueComponent,
+  MoneyInputComponent,
   type SelectOption,
   SelectComponent,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, WRITE_OFF_CAUSES, needsEvidence } from '../asset-rules';
+import { LIMITS, WRITE_OFF_CAUSES, needsEvidence, validSalePrice } from '../asset-rules';
 
-/** The asset the dialog moves and which movement: a transfer (UC-AST-011) or a write-off (since stage 2, BR-AST-015). */
+/** The asset the dialog moves and which movement: a transfer (UC-AST-011), a write-off (BR-AST-015) or a sale's authorisation (BR-AST-017). */
 export interface MovementDialogData {
   readonly asset: Pick<FixedAssetResponse, 'id' | 'code' | 'description' | 'branch' | 'costCenter' | 'custodian' | 'bookValue'>;
-  readonly kind: 'TRASLADO' | 'BAJA';
+  readonly kind: 'TRASLADO' | 'BAJA' | 'VENTA';
 }
 
 const DIMENSION_SIZE = 200;
@@ -36,7 +37,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  * "Trasladar" and "Dar de baja" on an `ACTIVO` asset's page (UC-AST-011). Both show "Ubicación actual" and ask "Motivo". A transfer
  * asks "Sucursal destino" and "Centro de costo destino" (active values, `dimension.read`) and "Nuevo custodio" (optional: empty keeps
  * the asset's, A1). A write-off asks "Causa", "Fecha del hecho" (not after today, E10) and "Referencia de evidencia" (required for a
- * theft or a loss). The request is sent with one `Idempotency-Key` kept across a retry of the same form and renewed after a refusal;
+ * theft or a loss). A sale's authorisation asks "Precio mínimo de venta" (cents, IVA included, 1 or more; slice 19c). The request is sent with one `Idempotency-Key` kept across a retry of the same form and renewed after a refusal;
  * every field error goes under its field, any other refusal on the dialog's error line. Closes with the movement `PENDIENTE`.
  */
 @Component({
@@ -53,6 +54,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
     SelectComponent,
     DateInputComponent,
     KeyValueComponent,
+    MoneyInputComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -85,6 +87,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
               [maxLength]="limits.custodian"
               [hint]="'assets.movement.dialog.custodianHint' | translate"
               name="toCustodian"
+            />
+          } @else if (kind === 'VENTA') {
+            <bba-money-input
+              data-testid="movement-price"
+              [label]="'assets.movement.dialog.price' | translate"
+              [control]="form.controls.price"
+              [hint]="'assets.movement.dialog.priceHint' | translate"
+              name="price"
             />
           } @else {
             <div class="pair">
@@ -135,7 +145,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
           type="submit"
           variant="filled"
           [tone]="kind === 'BAJA' ? 'warn' : 'default'"
-          [icon]="kind === 'BAJA' ? 'playlist_remove' : 'swap_horiz'"
+          [icon]="icon"
           data-testid="movement-save"
           [label]="'assets.movement.dialog.save.' + kind | translate"
           [loading]="saving()"
@@ -176,6 +186,7 @@ export class MovementDialog implements OnInit {
   protected readonly kind = this.data.kind;
   protected readonly limits = LIMITS;
   protected readonly today = todayInGuatemala();
+  protected readonly icon = this.data.kind === 'BAJA' ? 'playlist_remove' : this.data.kind === 'VENTA' ? 'sell' : 'swap_horiz';
   private readonly key = new IdempotencyKey();
 
   /** Where the asset is now: the movement's `from` (UC-AST-011 step 1, "Ubicación actual"). */
@@ -197,14 +208,16 @@ export class MovementDialog implements OnInit {
   protected readonly centers = signal<ComboOption[]>([]);
 
   private readonly transfer = this.kind === 'TRASLADO';
+  private readonly sale = this.kind === 'VENTA';
   protected readonly form = new FormGroup({
+    price: new FormControl<number | null>(null, { validators: this.sale ? [Validators.required, positivePrice] : [] }),
     toBranchId: new FormControl<string | null>(null, { validators: this.transfer ? [Validators.required] : [] }),
     toCostCenterId: new FormControl<string | null>(null, { validators: this.transfer ? [Validators.required] : [] }),
     toCustodian: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(LIMITS.custodian), oneLine] }),
-    cause: new FormControl<string | null>(null, { validators: this.transfer ? [] : [Validators.required] }),
-    occurredOn: new FormControl(this.transfer ? '' : this.today, {
+    cause: new FormControl<string | null>(null, { validators: this.transfer || this.sale ? [] : [Validators.required] }),
+    occurredOn: new FormControl(this.transfer || this.sale ? '' : this.today, {
       nonNullable: true,
-      validators: this.transfer ? [] : [Validators.required, notAfter(this.today)]
+      validators: this.transfer || this.sale ? [] : [Validators.required, notAfter(this.today)]
     }),
     evidenceReference: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(LIMITS.reference), oneLine] }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(LIMITS.reason), notBlank] })
@@ -232,23 +245,25 @@ export class MovementDialog implements OnInit {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
     const reason = v.reason.trim();
-    const body: FixedAssetMovementRequest = this.transfer
-      ? {
-          assetId: this.asset.id,
-          kind: 'TRASLADO',
-          reason,
-          toBranchId: v.toBranchId!,
-          toCostCenterId: v.toCostCenterId!,
-          ...(v.toCustodian.trim() !== '' ? { toCustodian: v.toCustodian.trim() } : {})
-        }
-      : {
-          assetId: this.asset.id,
-          kind: 'BAJA',
-          reason,
-          cause: v.cause as FixedAssetMovementRequest['cause'],
-          occurredOn: v.occurredOn,
-          ...(v.evidenceReference.trim() !== '' ? { evidenceReference: v.evidenceReference.trim() } : {})
-        };
+    const body: FixedAssetMovementRequest = this.sale
+      ? { assetId: this.asset.id, kind: 'VENTA', reason, price: v.price! }
+      : this.transfer
+        ? {
+            assetId: this.asset.id,
+            kind: 'TRASLADO',
+            reason,
+            toBranchId: v.toBranchId!,
+            toCostCenterId: v.toCostCenterId!,
+            ...(v.toCustodian.trim() !== '' ? { toCustodian: v.toCustodian.trim() } : {})
+          }
+        : {
+            assetId: this.asset.id,
+            kind: 'BAJA',
+            reason,
+            cause: v.cause as FixedAssetMovementRequest['cause'],
+            occurredOn: v.occurredOn,
+            ...(v.evidenceReference.trim() !== '' ? { evidenceReference: v.evidenceReference.trim() } : {})
+          };
     this.saving.set(true);
     this.failure.set(null);
     this.dialogRef.disableClose = true;
@@ -303,6 +318,10 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
 
 function oneLine(control: AbstractControl<string>): ValidationErrors | null {
   return /[\r\n]/.test(control.value) ? { server: { key: 'assets.movement.dialog.oneLine', params: {} } } : null;
+}
+
+function positivePrice(control: AbstractControl<number | null>): ValidationErrors | null {
+  return validSalePrice(control.value) ? null : { server: { key: 'assets.movement.dialog.priceInvalid', params: {} } };
 }
 
 function notAfter(max: string) {

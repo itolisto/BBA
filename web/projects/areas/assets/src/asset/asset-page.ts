@@ -21,11 +21,22 @@ import {
   dialogSize,
   formatDate,
   formatInstant,
-  formatMoney
+  formatMoney,
+  todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { LIMITS, assetTone, assetVoidState, monthText, movementTone, movementVoidState, rateText, yearMonthText } from '../asset-rules';
+import {
+  LIMITS,
+  assetTone,
+  assetVoidState,
+  monthText,
+  movementCancelState,
+  movementTone,
+  movementVoidState,
+  rateText,
+  yearMonthText
+} from '../asset-rules';
 import { MovementActions } from '../movements/movement-actions';
 import { AssetDialog, type AssetDialogData } from './asset-dialog';
 import { CompleteDialog, type CompleteDialogData } from './complete-dialog';
@@ -145,6 +156,38 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   [label]="'assets.asset.writeOff' | translate"
                   (clicked)="requestMovement('BAJA')"
                 />
+                <bba-button
+                  variant="outlined"
+                  icon="sell"
+                  data-testid="authorise-sale"
+                  [label]="'assets.asset.authoriseSale' | translate"
+                  (clicked)="requestMovement('VENTA')"
+                />
+              }
+              @if (a.status === 'ACTIVO' && saleAuthorisation(); as auth) {
+                @switch (cancelState(auth)) {
+                  @case ('allowed') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="cancel"
+                      data-testid="cancel-sale"
+                      [label]="'assets.asset.cancelSale' | translate"
+                      (clicked)="cancelSale(auth)"
+                    />
+                  }
+                  @case ('requester') {
+                    <bba-button
+                      variant="outlined"
+                      tone="warn"
+                      icon="cancel"
+                      data-testid="cancel-sale"
+                      [label]="'assets.asset.cancelSale' | translate"
+                      [disabled]="true"
+                    />
+                    <span class="barred" data-testid="cancel-sale-barred">{{ 'assets.asset.cancelSaleBarred' | translate }}</span>
+                  }
+                }
               }
               @if (a.status === 'BAJA' && writeOff(); as w) {
                 @switch (writeOffVoidState(w)) {
@@ -180,7 +223,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @if (a.status === 'ACTIVO' && a.depreciation.length > 0 && session.can('fixed_asset.update')) {
             <bba-banner tone="info" data-testid="frozen-note">{{ 'assets.asset.frozenNote' | translate }}</bba-banner>
           }
-          @if (a.pendingMovement; as pending) {
+          @if (waiting(); as pending) {
             <bba-banner tone="warning" data-testid="pending-movement">
               {{
                 'assets.asset.pendingMovement'
@@ -188,6 +231,19 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               }}
               <a routerLink="/activos-fijos/movimientos" data-testid="to-movements">{{ 'assets.asset.toMovements' | translate }}</a>
             </bba-banner>
+          }
+          @if (a.status === 'ACTIVO' && saleAuthorisation(); as auth) {
+            <bba-banner tone="info" data-testid="sale-authorisation">
+              {{
+                'assets.asset.saleAuthorised'
+                  | translate: { price: money(auth.sale?.price ?? 0), date: date(auth.sale?.authorizedUntil ?? '') }
+              }}
+            </bba-banner>
+          }
+          @if (a.status === 'VENDIDO') {
+            <bba-banner tone="info" data-testid="sold-note">{{
+              'assets.asset.soldNote' | translate: { date: date(a.disposedOn ?? ''), number: soldNumber() }
+            }}</bba-banner>
           }
           @if (a.status === 'BAJA') {
             <bba-banner tone="info" data-testid="disposed-note">{{
@@ -289,6 +345,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                                 }
                               </div>
                             }
+                          } @else if (m.sale; as sale) {
+                            {{ 'assets.movement.salePrice' | translate: { amount: money(sale.price) } }}
+                            @if (sale.saleNumber) {
+                              <div class="sub">{{ 'assets.movement.saleNumber' | translate: { number: sale.saleNumber } }}</div>
+                            }
                           } @else {
                             {{ place(m.to) }}
                           }
@@ -369,6 +430,19 @@ export class AssetPage {
   });
   /** A `BAJA` asset's approved write-off (UC-AST-015 voids it). */
   protected readonly writeOff = computed(() => this.asset()?.movements.find((m) => m.kind === 'BAJA' && m.status === 'APROBADO') ?? null);
+  /** An approved authorisation to sell the asset still in force today (UC-AST-011, BR-AST-017), which UC-AST-016 may cancel. */
+  protected readonly saleAuthorisation = computed(() => {
+    const today = todayInGuatemala();
+    return (
+      this.asset()?.movements.find((m) => m.kind === 'VENTA' && m.status === 'APROBADO' && (m.sale?.authorizedUntil ?? '') >= today) ?? null
+    );
+  });
+  /** The asset's waiting movement; an authorisation in force is said by its own banner. */
+  protected readonly waiting = computed(() => (this.saleAuthorisation() ? null : (this.asset()?.pendingMovement ?? null)));
+  /** The sale that sold the asset, from its applied authorisation. */
+  protected readonly soldNumber = computed(
+    () => this.asset()?.movements.find((m) => m.kind === 'VENTA' && m.status === 'APLICADO')?.sale?.saleNumber ?? '—'
+  );
   private classes: FixedAssetClassResponse[] | null = null;
   private busy = false;
 
@@ -560,7 +634,7 @@ export class AssetPage {
   }
 
   /** UC-AST-011: "Trasladar" or "Dar de baja"; the page is read again to show the waiting movement. */
-  protected async requestMovement(kind: 'TRASLADO' | 'BAJA'): Promise<void> {
+  protected async requestMovement(kind: 'TRASLADO' | 'BAJA' | 'VENTA'): Promise<void> {
     const asset = this.asset();
     if (!asset || asset.status !== 'ACTIVO') return;
     const saved = await firstValueFrom(
@@ -577,6 +651,16 @@ export class AssetPage {
   }
 
   /** UC-AST-015: the asset `ACTIVO` again; the page is read again either way. */
+  protected cancelState(m: FixedAssetMovementResponse): 'hidden' | 'requester' | 'allowed' {
+    return movementCancelState(m);
+  }
+
+  /** UC-AST-016: the authorisation ends `CANCELADO`; the page is read again either way. */
+  protected async cancelSale(m: FixedAssetMovementResponse): Promise<void> {
+    await this.movementActions.cancelSale(m);
+    void this.refreshQuietly(m.asset.id);
+  }
+
   protected async voidWriteOff(m: FixedAssetMovementResponse): Promise<void> {
     await this.movementActions.voidWriteOff(m);
     void this.refreshQuietly(m.asset.id);

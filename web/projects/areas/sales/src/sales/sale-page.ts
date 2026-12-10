@@ -306,9 +306,14 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <tr [attr.data-line]="line.lineNo">
                     <td class="num">{{ line.lineNo }}</td>
                     <th scope="row" class="item">
-                      <span class="mono">{{ line.product.code }}</span> {{ line.product.name }}
-                      @if (line.product.kind === 'SERVICIO') {
-                        <bba-status-tag class="kind" tone="info" [label]="'sales.line.service' | translate" />
+                      @if (line.product; as product) {
+                        <span class="mono">{{ product.code }}</span> {{ product.name }}
+                        @if (product.kind === 'SERVICIO') {
+                          <bba-status-tag class="kind" tone="info" [label]="'sales.line.service' | translate" />
+                        }
+                      } @else if (line.fixedAsset; as asset) {
+                        <span class="mono" data-testid="line-asset-code">{{ asset.code }}</span> {{ asset.description }}
+                        <bba-status-tag class="kind" tone="info" [label]="'sales.line.fixedAsset' | translate" />
                       }
                       @if (line.description) {
                         <span class="description text-secondary">{{ line.description }}</span>
@@ -330,7 +335,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         }}</span>
                       }
                     </th>
-                    <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product.unit }}</td>
+                    <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product?.unit ?? '' }}</td>
                     <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
                     <td class="num cell-nowrap" data-testid="line-discount">{{ money(line.discount) }}</td>
@@ -696,9 +701,11 @@ export class SalePage {
         // The stock comes back for every PRODUCTO line, with or without a cost entry (a cost of 0 posts none, BR-SAL-015).
         message: s.costEntry
           ? 'sales.page.confirm.messageCost'
-          : (s.lines ?? []).some((line) => line.product.kind === 'PRODUCTO')
-            ? 'sales.page.confirm.messageStock'
-            : 'sales.page.confirm.message',
+          : s.assetSale
+            ? 'sales.page.confirm.messageAsset'
+            : (s.lines ?? []).some((line) => line.product?.kind === 'PRODUCTO')
+              ? 'sales.page.confirm.messageStock'
+              : 'sales.page.confirm.message',
         warning: 'sales.page.confirm.warning',
         params: {
           number: s.number,
