@@ -8,6 +8,8 @@ Written 2026-11-27 (increment 10b, the user's approved list of that day: UC-INT-
 
 **The path is purchasing's, not the prototype's.** The prototype's "Partidas Masivas · SAT/FEL" posted a raw journal entry of type PM per DTE, with no payable, no stock and no order billed, and identified a DTE by NIT and document text only (`Prototype parity`). Here every recorded row is a supplier invoice `CMP` with its entry `CO`, its payable, its IVA credit by the supplier's regime and, through the form, its order billed and its stock in (BR-INT-005). `integrations` may depend on `purchasing` (`backend/CLAUDE.md`, "Modules"); the reverse never: purchasing does not know a row exists.
 
+**Slice 17-rest (designed 2026-12-10; the approved list `17-rest-v231.md` and the user's answers of that day: decision 1 build the item map, 2 port an XLSX reader, 7 the XML caps, 8 the edge `integrations -> org`).** Three more ways in and one more aid, no posting path changed: (1) the SAT report as **XLSX**, read in the browser by an in-house reader (sheet 1 and its shared strings, through `DecompressionStream`; no dependency) into the same header-by-name reader as the CSV; XLS (binary) is refused ("guarde como XLSX o CSV"); (2) the **per-DTE FEL XML**, several files at once, one DTE each, read in the browser (the tags V231 reads, `parseXml70` L22098: `NumeroAutorizacion` with `Serie` and `Numero`, `Emisor` `NITEmisor` and `NombreEmisor`, `Receptor` `IDReceptor`, `DatosGenerales` `FechaHoraEmision`, `Tipo`, `CodigoMoneda`, `GranTotal`, each `Item` with `BienOServicio`, `Cantidad`, `UnidadMedida`, `Descripcion`, `Total` and its `Impuesto`s by `NombreCorto` and `MontoImpuesto`; a `DOCTYPE` or `ENTITY` refused; amounts as decimal text to cents, never a float; 2 MB a file, at most 200 files and 2 000 lines a load), its rows carrying their **lines** and the **receiver's NIT** (BR-INT-009); (3) the receiver's NIT checked against the company's (`RECEIVER_NOT_COMPANY`, BR-INT-004), the company's NIT read through a new `org.api` read (the module edge `integrations -> org`, decision 8, in `backend/CLAUDE.md`'s table first); (4) the **item map** ("Equivalencias de proveedor", BR-INT-010): a goods line of a supplier's DTE mapped once to our item with a factor, so the record form (UC-INT-004) comes with that line as an inventory line. The server still never parses a file. Stage 5 (the IDP of fuel purchases posted, BR-TAX-024) is separate and waits for slice 14a.
+
 **How the file travels** (the pattern of UC-TRE-009, which the user named for 10b). The browser reads the CSV file, finds its header row and its columns **by header name**, with aliases, never by position (below), converts each row (dates ISO, amounts as integer cents built from the decimal text, never through a floating-point number, the SAT state and the DTE type as codes), shows a preview of every row with its errors, and sends the rows as JSON. A request holds at most 2 000 rows, and the web refuses a file whose request would pass 960 000 bytes (a row at the field maximums with an accented name is about 650 bytes; a typical one about 250), with the advice to split the SAT query by dates. The server never parses the file and does not keep it: its name, its SHA-256 (computed by the browser, informational) and its counts go into the batch and the audit event. XLSX and the per-DTE XML are later (`Prototype parity`).
 
 **The SAT export's column names are not known yet**: the user has no sample of the "DTE recibidos" export (backlog item B-004, `docs/backlog.md`: obtain a real export, redacted, and confirm the aliases below against it; the reader was built on them first, `DTE_HEADER_ALIASES`, "Implementation Status"). The reader is written so that only the alias table changes:
@@ -36,16 +38,18 @@ Not written yet, with where each belongs:
 - Credit and debit notes received (`NCRE`, `NDEB`): listed as not supported until the notes of increment 7c (BR-INT-004); a note's row is discarded or waits.
 - Fuel invoices with IDP: an exception until the accountant answers a-13 (BR-TAX-024); IDP rates are not recorded.
 - Foreign-currency DTEs: an exception until increment 10 (the exchange rate, BR-INT-003).
-- The XLSX export and the per-DTE XML (with its lines): a later increment of UC-INT, once a real export is seen.
-- Whether the receiver's NIT is the company's: the company profile (UC-ORG) is not written, so the company's NIT is not on record; the SAT query is the company's own, so every row is taken as received by it. To add with UC-ORG.
+- ~~The XLSX export and the per-DTE XML (with its lines)~~: designed with slice 17-rest (2026-12-10, below, "Slice 17-rest"): the XLSX read like the CSV, the per-DTE XML with its lines, and the item map that prefills the record form (UC-INT-011..014). A real export still has to confirm the column names and the XML's tags (backlog B-004).
+- ~~Whether the receiver's NIT is the company's~~: since slice 17-rest an XML's receiver is checked against the company's profile (UC-ORG-001), `RECEIVER_NOT_COMPANY`; a CSV or XLSX row carries no receiver and is still taken as received by the company.
 - The Libro de Compras is UC-REP-001 (slice 11a-1, built 2026-11-30); its comparison with the DTEs received: a later reporting slice (`UseCase-REP.md`, "Not written yet").
 
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
-| `dte_import_batch` | tenant, RLS (owner `integrations`) | One import of a SAT file of received DTEs: `source` (`CSV`, by a check), `file_name` (1 to 200), `file_sha256` (null or 64 lower-case hex), `row_count` (the rows stored, 0 to 2 000), `skipped_count` (rows of the file already imported, in an earlier batch or earlier in the file, BR-INT-007), `omitted_count` (rows the web left out, 0 or more, informational), `annulled_count` (rows of earlier batches this import found annulled in SAT, BR-INT-007), `date_from`, `date_to` (the first and last `issue_date` of its stored rows; null when it stored none), `total` (cents, the sum of its rows' totals); standard columns. `version` is raised by every change of one of its rows (a record, a discard, a SAT annulment found by a later import), so an action on the batch sees its rows as the user saw them. Written once with its rows, then only its `version`, `updated_at` and `updated_by` change |
-| `dte_import_row` | tenant, RLS (owner `integrations`) | One DTE of a batch, as the file gave it: `batch_id` (a composite foreign key to `dte_import_batch`), `position` (1 to 2 000, its order in the request), `issuer_nit` (normalised as BR-SUP-007: digits with an optional final `K`, without leading zeros), `issuer_name` (1 to 200), `dte_type` (2 to 10 of `[A-Z]`), `series`, `number` (each 1 to 20 of `[A-Za-z0-9-]`, as BR-PAY-009 asks of an invoice), `series_key`, `number_key` (stored generated columns, the two upper-cased, as `supplier_invoice`'s), `authorization` (nullable `uuid`), `issue_date` (2026-01-01 or later), `sat_status` (`VIGENTE`, `ANULADO`), `sat_status_changed_at` (set when a later import found it annulled), `currency` (3 upper-case letters), `total` (cents, 1 to 1 000 000 000 000), `vat`, `idp` (cents, null when the file has no such column, 0 to `total`), `status` (`PENDIENTE`, `REGISTRADA`, `DESCARTADA`: what was done with it; the state the screens show is the analysis', below), `invoice_id` (nullable, a composite foreign key to `supplier_invoice`), `recorded_at`, `recorded_by`, `discard_reason` (1 to 500), `discarded_at`, `discarded_by`; standard columns |
+| `dte_import_batch` | tenant, RLS (owner `integrations`) | One import of a SAT file of received DTEs: `source` (`CSV`, by a check; since slice 17-rest `CSV`, `XLSX` or `XML`, a load of up to 200 XML files being one batch whose `file_sha256` is null, BR-INT-009; and `line_count`, the lines the load stored on its new rows and attached to stored ones, 0 to 2 000, and `attached_count`, the stored rows that got lines, 0 or more and at most `skipped_count`), `file_name` (1 to 200), `file_sha256` (null or 64 lower-case hex), `row_count` (the rows stored, 0 to 2 000), `skipped_count` (rows of the file already imported, in an earlier batch or earlier in the file, BR-INT-007), `omitted_count` (rows the web left out, 0 or more, informational), `annulled_count` (rows of earlier batches this import found annulled in SAT, BR-INT-007), `date_from`, `date_to` (the first and last `issue_date` of its stored rows; null when it stored none), `total` (cents, the sum of its rows' totals); standard columns. `version` is raised by every change of one of its rows (a record, a discard, a SAT annulment found by a later import), so an action on the batch sees its rows as the user saw them. Written once with its rows, then only its `version`, `updated_at` and `updated_by` change |
+| `dte_import_row` | tenant, RLS (owner `integrations`) | One DTE of a batch, as the file gave it: `batch_id` (a composite foreign key to `dte_import_batch`), `position` (1 to 2 000, its order in the request), `issuer_nit` (normalised as BR-SUP-007: digits with an optional final `K`, without leading zeros), `issuer_name` (1 to 200), `dte_type` (2 to 10 of `[A-Z]`), `series`, `number` (each 1 to 20 of `[A-Za-z0-9-]`, as BR-PAY-009 asks of an invoice), `series_key`, `number_key` (stored generated columns, the two upper-cased, as `supplier_invoice`'s), `authorization` (nullable `uuid`), `issue_date` (2026-01-01 or later), `sat_status` (`VIGENTE`, `ANULADO`), `sat_status_changed_at` (set when a later import found it annulled), `currency` (3 upper-case letters), `total` (cents, 1 to 1 000 000 000 000), `vat`, `idp` (cents, null when the file has no such column, 0 to `total`), `status` (`PENDIENTE`, `REGISTRADA`, `DESCARTADA`: what was done with it; the state the screens show is the analysis', below), `invoice_id` (nullable, a composite foreign key to `supplier_invoice`), `recorded_at`, `recorded_by`, `discard_reason` (1 to 500), `discarded_at`, `discarded_by`; standard columns. Since slice 17-rest: `line_count` (0 to 200, its XML's lines; set once, 0 to n, on a `PENDIENTE` row, BR-INT-009) and `receiver_nit` (null, or BR-SUP-007's form, from the XML only; set with the lines when it was null) |
+| `dte_import_row_line` | tenant, RLS (owner `integrations`), slice 17-rest | One line of a row's XML (BR-INT-009): `batch_id`, `row_id` (composite foreign keys to the row), `line_no` (1 to 200), `description` (1 to 500), `unit` (0 to 40), `kind` (`B` goods, `S` service), `quantity` (thousandths of the DTE's unit, 1 to 999 999 999 999), `total` (cents, IVA included, 0 to 1 000 000 000 000), `vat`, `idp`, `other_tax` (cents, 0 or more); `created_at`, `created_by` only (written once with its row's lines, never changed or deleted). Primary key `(tenant_id, row_id, line_no)` |
+| `dte_item_map` | tenant, RLS (owner `integrations`), slice 17-rest | One equivalence (BR-INT-010): `issuer_nit` (BR-SUP-007's form), `description_key` (1 to 200), `unit_key` (0 to 40), `kind` (`B`), `product_id` (a composite foreign key to `product`), `factor` (1 to 100 000); standard columns. Unique `(tenant_id, issuer_nit, description_key, unit_key, kind)`; `dte_item_map_product_idx (tenant_id, product_id)` for the foreign key. A configuration row, not a document: replaced by a save and removed by a hard `DELETE` (granted, as `product_price_tier`'s), the audit event keeping the old values. A product's change never deletes one |
 
 **The row's analysis is computed, never stored** (Claude's choice, for the user's approved "re-run when a batch is opened or before recording"): a read cannot write, and a stored state would be stale the moment a supplier is approved or an invoice recorded by hand. UC-INT-003 analyses the whole batch on each read (at most 2 000 rows, a handful of set queries, below), and UC-INT-004 and UC-INT-005 analyse their rows again under the row's lock before recording. What is stored is only what the user did: `REGISTRADA` with the invoice, `DESCARTADA` with the reason. A `REGISTRADA` row whose invoice was voided since (UC-PAY-004, which purchasing does without knowing the row) is analysed again as if it were pending, and can be recorded again (BR-PAY-002: a voided invoice frees its series and number).
 
@@ -63,12 +67,12 @@ What it reads and writes in other modules, through their `api` only (`backend/CL
 | 2 | `REGISTRADA` ("Registrada") | Stored, and its invoice is `CONTABILIZADA` | no |
 | 3 | `ANULADA_SAT` ("Anulada en SAT") | `sat_status` `ANULADO` (issue `SAT_ANNULLED`); when a live invoice matches it, `invoice` names it and `alert` is `ANULADA_SAT_REGISTRADA` | never (BR-INT-004) |
 | 4 | `DUPLICADA` ("Ya registrada") | A live supplier invoice has its authorisation, or the supplier the NIT names has a live invoice with its series and number ignoring case (BR-PAY-002); `invoice` names it (issue `DUPLICATE_INVOICE`, `by` `AUTHORIZATION` or `SERIES_NUMBER`). Since the fix round of slice 11a-1 (the user, 2026-11-30, BR-INT-005): when that invoice says otherwise than the file, its DTE type not the row's or IVA credit claimed while the file gives the IVA as 0 or the type `FPEQ` (a file without the IVA is no reason), also the issue `DUPLICATE_DIFFERS` (`fields`: `dteType`, `vatCredit` or both, in that order) and `alert` `DUPLICADA_DIFIERE`; the invoice is never changed (the accountant voids it, UC-PAY-004, and records the row again, UC-INT-004 A2) | no |
-| 5 | `EXCEPCION` ("Excepción") | Any of: no supplier of the company has the NIT (`SUPPLIER_UNKNOWN`; never created, the web links to the suppliers' list searched by the NIT for a holder of `supplier.create`); the type is `NCRE` or `NDEB` (`NOTE_NOT_SUPPORTED`, `type`, until 7c) or another than `FACT`, `FCAM`, `FPEQ` (`TYPE_NOT_SUPPORTED`, `type`); the currency is not `GTQ` (`CURRENCY_NOT_GTQ`, `currency`); the IDP is above 0 (`IDP_PRESENT`, `idp`; until a-13) | no |
+| 5 | `EXCEPCION` ("Excepción") | Any of: no supplier of the company has the NIT (`SUPPLIER_UNKNOWN`; never created, the web links to the suppliers' list searched by the NIT for a holder of `supplier.create`); the type is `NCRE` or `NDEB` (`NOTE_NOT_SUPPORTED`, `type`, until 7c) or another than `FACT`, `FCAM`, `FPEQ` (`TYPE_NOT_SUPPORTED`, `type`); the currency is not `GTQ` (`CURRENCY_NOT_GTQ`, `currency`); the IDP is above 0 (`IDP_PRESENT`, `idp`; until a-13); since slice 17-rest, the receiver's NIT an XML gave is not the company's while the company's profile has a NIT (`RECEIVER_NOT_COMPANY`, `receiverNit`, the file's, always shown) | no |
 | 6 | `BLOQUEADA` ("Proveedor bloqueado") | The supplier is not `ACTIVO` (`SUPPLIER_NOT_ACTIVE`, `status`; BR-SUP-003, BR-PAY-001), or its ISR must be withheld (`SUPPLIER_WITHHOLDING`, `mode`, `regime`; BR-PAY-010) | no |
 | 7 | `CON_OC` ("Con OC sugerida") | One or more open orders of the supplier (`APROBADA` or `FACTURADA_PARCIAL`) have a pending amount (UC-PUR-010) equal to the total to the cent (`ORDER_MATCH`, `count`); `orders` names them | one by one, with the order (UC-INT-004) |
 | 8 | `LISTA` ("Lista") | Otherwise | yes; in bulk only when `bulkReady` |
 
-`bulkReady` is true for a `LISTA` row when every one holds (BR-INT-005; else the reason is an issue): the supplier names a debit account (`NO_DEBIT_ACCOUNT`) that an expense line may post to (BR-PAY-009, since slice 12a stage 3 with the accounts of catalogue nodes and products, BR-INV-015; `DEBIT_ACCOUNT_NOT_ALLOWED`, `account`); every dimension that account requires is given by the record (the supplier's suggested cost centre, active; no business line or project in bulk) (`DIMENSION_REQUIRED`, `dimension`; `COST_CENTER_INACTIVE`, `costCenter`, the centre's code); the accounts the posting would use resolve (the roles `SUPPLIERS` and, with IVA, `VAT_CREDIT`, or the supplier's own ones allowed by BR-SUP-010) (`SYSTEM_ACCOUNT_MISSING`, `role`; `SUPPLIER_ACCOUNT_NOT_ALLOWED`, `field`, `account`, the account's code) and are active (`ACCOUNT_INACTIVE`, `account`; **Claude's choice**, stage 2: the ledger refuses an inactive one, `JRN_ACCOUNT_INACTIVE`, which a bulk would answer as a refusal of the whole request; a role's account cannot be inactive while the role names it, BR-COA-007, so in practice it is a supplier's own payables account); and, when the file gives the IVA, the IVA the record would compute equals it to the cent (`VAT_DIFFERS`, `computed`, `file`; **Claude's choice**: the prototype asked for a "Validación fiscal" when SAT's IVA was 0 for a taxable supplier; a difference here, a rounding of a multi-line DTE or a regime that changed, keeps the row out of bulk so the accountant records it through the form). The record claims IVA credit when the supplier's IVA regime is `GENERAL_12` and the type is not `FPEQ` (a small taxpayer's invoice gives none, BR-TAX-016). A supplier with open orders none of which matches the total stays `bulkReady` (the user's approved "no OC suggested"); `issues` carries `OPEN_ORDERS` (`count`) so the screen says so.
+`bulkReady` is true for a `LISTA` row when every one holds (BR-INT-005; else the reason is an issue): the supplier names a debit account (`NO_DEBIT_ACCOUNT`) that an expense line may post to (BR-PAY-009, since slice 12a stage 3 with the accounts of catalogue nodes and products, BR-INV-015; `DEBIT_ACCOUNT_NOT_ALLOWED`, `account`); every dimension that account requires is given by the record (the supplier's suggested cost centre, active; no business line or project in bulk) (`DIMENSION_REQUIRED`, `dimension`; `COST_CENTER_INACTIVE`, `costCenter`, the centre's code); the accounts the posting would use resolve (the roles `SUPPLIERS` and, with IVA, `VAT_CREDIT`, or the supplier's own ones allowed by BR-SUP-010) (`SYSTEM_ACCOUNT_MISSING`, `role`; `SUPPLIER_ACCOUNT_NOT_ALLOWED`, `field`, `account`, the account's code) and are active (`ACCOUNT_INACTIVE`, `account`; **Claude's choice**, stage 2: the ledger refuses an inactive one, `JRN_ACCOUNT_INACTIVE`, which a bulk would answer as a refusal of the whole request; a role's account cannot be inactive while the role names it, BR-COA-007, so in practice it is a supplier's own payables account); and, when the file gives the IVA, the IVA the record would compute equals it to the cent (`VAT_DIFFERS`, `computed`, `file`; **Claude's choice**: the prototype asked for a "Validación fiscal" when SAT's IVA was 0 for a taxable supplier; a difference here, a rounding of a multi-line DTE or a regime that changed, keeps the row out of bulk so the accountant records it through the form). The record claims IVA credit when the supplier's IVA regime is `GENERAL_12` and the type is not `FPEQ` (a small taxpayer's invoice gives none, BR-TAX-016). Since slice 17-rest a row with lines from its XML is never `bulkReady` (`LINES_PRESENT`, `count`): it is recorded one by one, its lines prefilled through the item map (UC-INT-004 as revised, BR-INT-005 as revised). A supplier with open orders none of which matches the total stays `bulkReady` (the user's approved "no OC suggested"); `issues` carries `OPEN_ORDERS` (`count`) so the screen says so.
 
 Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve:
 
@@ -88,11 +92,20 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve:
 - **The row's guard** on `dte_import_row`: an insert is `PENDIENTE`, with no invoice and no record or discard columns, into a batch inserted in the same transaction (`xmin`); the allowed changes are `PENDIENTE` to `REGISTRADA` (`invoice_id`, `recorded_at`, `recorded_by` set), `REGISTRADA` to `REGISTRADA` with another `invoice_id` only when the previous invoice is `ANULADA`, `PENDIENTE` to `DESCARTADA` and `REGISTRADA` to `DESCARTADA` when its invoice is `ANULADA` (`discard_reason`, `discarded_at`, `discarded_by` set), and `sat_status` from `VIGENTE` to `ANULADO` with `sat_status_changed_at` in any status; `DESCARTADA` is terminal; every other column is frozen. No delete grant.
 - **The row and its invoice agree** (a deferred constraint trigger on `dte_import_row`, run when `invoice_id` changes): the invoice is `CONTABILIZADA` when linked, its supplier's NIT is the row's `issuer_nit`, its `dte_series_key` and `dte_number_key` are the row's keys, its `dte_authorization` is the row's (when the row has one), its `invoice_date` is the row's `issue_date` and its `total` the row's `total`. Since slice 11a-1 stage 2 (migration `int_dte_row_invoice_type`, `CREATE OR REPLACE` of the check, add-only; the coordinator's call 2026-11-30 on db-reviewer W2 of `pay_invoice_dte_type_supplier`) also: the NIT the invoice copied at recording (`supplier_nit`) is the row's `issuer_nit`, and the invoice's `dte_type` is the row's (TC-REP-001-12, TC-INT-004-17). So a row never names an invoice of another DTE.
 
+**Slice 17-rest's triggers and checks** (migration `int_dte_row_lines`, designed 2026-12-10; to be broken one by one as the owner role by the stage's tests):
+
+- **The lines** are frozen: no update grant, no delete grant, `TRUNCATE` refused. An insert needs its row `PENDIENTE` and written in the same transaction (its `xmin`); a deferred check on the row and on each line proves at commit that the row's `line_count` is the number of its lines and that their totals add to the row's `total` within one cent (BR-INT-009).
+- **The row's guard** (`dte_import_row_guard`, replaced from its live text of `V20261207234500`, every clause kept) also allows `line_count` from 0 to 1..200 on a `PENDIENTE` row, once, and `receiver_nit` from null to a value in the same change; both frozen otherwise. A new row may be inserted with its `line_count` and `receiver_nit`.
+- **The batch**: `source` restated `CSV`, `XLSX`, `XML`; `file_sha256` null for `XML`; `line_count` 0 to 2 000; `attached_count` 0 to `skipped_count`; frozen like its other counts.
+- **The map** has a guard of its own: the key, the tenant and `created_*` frozen; `version` one up on each update; `kind` `B`.
+
 **Lock order** (Claude's choice; the user's approved order was "a row `FOR UPDATE`, then purchasing's order", and the batch comes first because a bulk record locks it, below). Every writer locks the batch before its rows, and the rows in id order, then purchasing's order; purchasing never touches these tables, so no writer of purchasing waits for one of them:
 
 - Record one row (UC-INT-004): the batch `FOR NO KEY UPDATE` → the row `FOR NO KEY UPDATE` → UC-PAY-003's order (the order when billing one → the supplier → the branch, cost centre, business line and project `FOR SHARE` → the `CMP` counter → `Postings.post` → the stock movements in product id order).
 - Record in bulk (UC-INT-005): the batch → its rows in id order → `SupplierInvoices.recordExpenses`: every supplier of the request `FOR NO KEY UPDATE` in id order → the branch and the cost centres `FOR SHARE` → then, invoice by invoice in row order within each year of the DTEs' dates, the years ascending, the `CMP` counter → `Postings.post` (accounts and dimensions shared, the period shared, the `CO` counter). The counters are rows per type and year: two bulks spanning December and January in opposite row orders would each hold one year's counter and wait for the other's (stage 2, TC-INT-005-11; seen as a deadlock when the year order is removed). All the suppliers are locked before the first counter: a loop that locked each supplier after the previous invoice took the counters would hold `CMP` while waiting for a supplier that a UC-PAY-003 of that supplier holds while waiting for `CMP`. No order and no stock are locked: a bulk invoice bills no order and has no inventory line.
 - Discard (UC-INT-006): the batch → the row.
+- Import with lines (UC-INT-002 as revised, slice 17-rest): the same advisory lock → the batches of the earlier rows the file annuls **or attaches lines to**, `FOR NO KEY UPDATE` in id order → those rows in id order → the new batch and its rows → the lines (inserted). An earlier row that is both annulled and given lines is locked once.
+- The item map (UC-INT-012, UC-INT-014): one row per key; a save upserts under `ON CONFLICT` on the unique key, a removal deletes by id and version. It takes no other lock: the product is read without one (an equivalence to a product that becomes unavailable stays and is not used, BR-INT-010), and no record reads the map under a lock (the map only prefills the form).
 - Import (UC-INT-002): a transaction-level advisory lock per company (key `dte_import`), so two imports of one company serialise and the skipped rows are exact (as card settlements, UC-TRE-015) → the batches of the earlier rows the file finds annulled, `FOR NO KEY UPDATE` in id order → those rows in id order → the new batch and its rows (inserted).
 - A UC-PAY-003 or UC-PAY-004 of the same supplier waits for a record's supplier lock, or the record for theirs, never the two in opposite orders: both take the order (when any) before the supplier and the supplier before the counters.
 
@@ -115,7 +128,7 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 |---|---|---|
 | Menu entry "Partidas Masivas · SAT/FEL" under Finanzas y Contabilidad (`ensureMenu25` L6637) | "DTE recibidos (SAT)" under Integraciones, `/integraciones/dte-recibidos` | deliberate: the user's approved area and route; the screen records invoices, not entries. Since ADR-0024 1g (2026-12-08) its menu entry is V231's "Base única SAT/FEL", first in Finanzas y Contabilidad (`ensureMenu25` V231 L14671), opening the same page; the scope of V231's central base is round 3's |
 | File input `.xls`, `.xlsx`, `.csv` read with SheetJS (absent from the file: the import cannot run), no size limit | UC-INT-002 | deliberate: the CSV is read in the browser and sent as JSON rows (the pattern of UC-TRE-009); no library on the server, no file kept; the import page takes `.csv` or `.txt` (a CSV saved as text) of at most 5 MB, before the request's limits of 2 000 rows and 960 000 bytes |
-| XLSX and XLS files | none | deferred: UC-INT (a later increment, once a real export is seen) |
+| XLSX and XLS files | UC-INT-002 as revised (slice 17-rest) | XLSX read in the browser (sheet 1), the same header-by-name reader; XLS refused with "guarde como XLSX o CSV" (V231's own message, L22164) |
 | Header detection in the first 30 rows ("nit"/"emisor" with "iva"/"moneda") | UC-INT-002, "How the file travels" | same: the first of the first 30 rows that names a NIT and a total column |
 | NIT, supplier name, document number and date found by header name | UC-INT-002 | same: by header name, with the aliases of the table above |
 | Vigencia (column Q/16), moneda (R/17), total (S/18), IVA (T/19), IDP (W/22) by fixed column index | UC-INT-002 | deliberate: every column by its header name, never by position (the user's decision 2026-11-27); the names wait for a real export (backlog) |
@@ -156,6 +169,31 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 | "Centro de Integraciones" (three display-only cards, `integrations` L5322) and the outbound FEL queue "Pendiente integración" (`VISTAS.fel` L2718) | none | deferred: UC-INT (still to design, `docs/prototype-map.md`; the sales' own certification is UC-SAL-003, ADR-0018) |
 | Demo seed (8 suppliers, 4 orders, accounts 6115, 6116, …) and its banner | none | deliberate: not ported; the e2e specs bring a CSV fixture against the seeded suppliers |
 
+### Base única SAT/FEL: XML, XLSX and equivalences (V231 `upload70` L22164, `parseXml70` L22098, `xlsxRows70` L22101-22108, `ingest70` L22120, `aliasKey70` L22095, `resolved70` L22171, `mapping70` L22172, the table L22174, `startInbox70` L22183; slice 17-rest)
+
+From the scout's inventory of 2026-12-10 (lines re-read: L22098, L22120, L22164).
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Input `.xlsx,.xls,.csv,.xml`, 12 MB a file (L22163-22164) | UC-INT-002 as revised | deliberate: `.csv`, `.txt`, `.xlsx` and `.xml` (several XML at once); 5 MB a CSV or XLSX, 2 MB an XML, at most 200 XML and 2 000 lines a load (decision 7); the request's 960 000 bytes stay the bound |
+| `.xls` without SheetJS: "Formato XLS antiguo: guarde como XLSX o CSV." | UC-INT-002 as revised | same message |
+| The XML refused with a `DOCTYPE` or `ENTITY` ("XML con declaraciones no admitidas."), root `GTDocumento` ("Archivo XML FEL inválido.") | UC-INT-002 as revised (the web's reader) | same |
+| The tags read: `NumeroAutorizacion` (`Serie`, `Numero`), `Emisor` (`NITEmisor`, `NombreEmisor`), `Receptor` (`IDReceptor`), `DatosGenerales` (`FechaHoraEmision`, `Tipo`, `CodigoMoneda`), `GranTotal`, each `Item` (`BienOServicio`, `Cantidad`, `Total`, `Descripcion`, `UnidadMedida`, `Impuesto` `NombreCorto`/`MontoImpuesto`) | UC-INT-002 as revised | same, by local name; the IVA of the DTE the sum of its items' taxes named `IVA`, the IDP those named `IDP` (or `PETROLEO`), every other tax the line's `otherTax`; the names wait for a real XML (B-004) |
+| "Identificadores, NIT o total inconsistentes en XML.", "XML sin detalle de artículos.", "Cantidad o importe XML inválido." | UC-INT-002 as revised (the web's reader marks the file) | same |
+| "Detalle XML no cuadra con gran total." past one centavo | UC-INT-002 E6 (`INT_DTE_LINES_MISMATCH`), the web first | same tolerance (BR-INT-009) |
+| `xlsxRows70`: an in-house ZIP/OpenXML reader, DOCTYPE refused ("XML no admitido dentro de XLSX."), compression 0 or 8, size limits, the sheet chosen by its title | UC-INT-002 as revised (`@bba/ui`'s XLSX reader) | same approach (decision 2: no dependency); sheet 1 only, and the unzipped size capped |
+| A repeated document with other data: "Documento repetido con datos distintos" (L22120); the same data updates the row in place | UC-INT-002 A5 (`conflicts`), A4 (`attached`) | deliberate: a stored `PENDIENTE` row with no lines only gets the lines; nothing else of a stored row changes (BR-INT-007, BR-INT-009) |
+| A different receiver refused | UC-INT-003 (`RECEIVER_NOT_COMPANY`) | deliberate: stored and analysed as an exception, against the company's profile's NIT |
+| The DEMO/"no fiscal" mix refused (L22114-22120) | none | deliberate: there is no demo document here |
+| The equivalence's key `[NIT, description, unit, kind]` with the description and unit unaccented, lower-cased, punctuation as spaces (`aliasKey70`) | UC-INT-012 (BR-INT-010) | same, upper-cased, computed by the server |
+| A line resolves when its item exists, `quantity × factor` is a positive whole, `total` divisible by it, B to PRODUCTO and S to SERVICIO (`resolved70`) | UC-INT-011 (BR-INT-010) | deliberate: a service line is never mapped (a service is never bought, BR-INV-017): it prefills a GASTO line; the item must be active and for purchase |
+| "Seleccione un artículo y un factor entero válido…" and the confirm "¿Guardar equivalencia para este NIT, descripción y unidad en futuras compras?" (`mapping70`) | UC-INT-012 (E2, the web's confirmation) | same |
+| "Detalle del XML y equivalencias": Descripción del proveedor, Cantidad / unidad, Importe, Artículo interno, Unidades por presentación, "Guardar equivalencia"/"Actualizar equivalencia" (L22174) | UC-INT-011 and UC-INT-012, the batch page's lines panel | same columns; the factor labelled "Unidades base por unidad del DTE" |
+| Lines grouped by item; "Un mismo artículo tiene precios diferentes en XML; requiere revisión."; "Complete las equivalencias del XML…" refusing until every line is mapped (L22183) | UC-INT-004 as revised (the prefill) | deliberate: grouped by item and price (two prices give two lines, no refusal); an unresolved goods line stays an empty line the person completes, and a service line becomes a GASTO line; the form refuses to post until every line is complete |
+| "Artículo XML no incluido en la orden" and the order's comparison (L22183) | UC-INT-004 A1 with UC-PAY-003 | deliberate: an invoice billing an order is compared by purchasing (BR-PUR-009), and waits instead of being refused (BR-PAY-021) |
+| The alias saved silently, never listed or removed (`felAliases`) | UC-INT-012 (audited), UC-INT-013, UC-INT-014 ("Equivalencias de proveedor") | deliberate: a person saves, lists and removes them, each save and removal audited |
+| `db().felBatches160` {at, by, files, added, updated, errors}; "N nuevas · N actualizadas · N observaciones" | UC-INT-002 as revised (the batch's counts and the audit event's files) | same in substance: imported, attached, skipped, conflicts |
+
 ---
 
 ## Use Cases by Actor
@@ -168,6 +206,8 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 | UC-INT-004 | Record a row as a supplier invoice | `POST /api/v1/dte-batches/{id}/rows/{rowId}/record` | `dte_import.create`, `supplier_invoice.post` | BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005 |
 | UC-INT-005 | Record the ready rows in bulk as expense invoices | `POST /api/v1/dte-batches/{id}/record` | `dte_import.create`, `supplier_invoice.post` | BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005 |
 | UC-INT-006 | Discard a row | `POST /api/v1/dte-batches/{id}/rows/{rowId}/discard` | `dte_import.create` | BR-INT-005, BR-APR-005 |
+| UC-INT-012 | Save a line's equivalence (create or replace) | `PUT /api/v1/dte-item-map` | `dte_import.create` (with `product.read`) | BR-INT-010, BR-INV-017, BR-PUR-008, BR-APR-005 |
+| UC-INT-014 | Remove an equivalence | `DELETE /api/v1/dte-item-map/{id}` | `dte_import.create` | BR-INT-010, BR-APR-005 |
 
 ### Reader Use Cases
 
@@ -176,6 +216,8 @@ From the prototype inventory of 2026-11-27 (`prototype-scout`, increment 10b; li
 | UC-INT-001 | List the batches of received DTEs | `GET /api/v1/dte-batches` | `dte_import.read` | BR-APR-005 |
 | UC-INT-003 | See a batch and its analysed rows | `GET /api/v1/dte-batches/{id}` | `dte_import.read` | BR-INT-004, BR-INT-005, BR-PAY-002, BR-SUP-003, BR-APR-005 |
 | UC-INT-008 | List the received DTEs of one NIT | `GET /api/v1/received-dtes` | `dte_import.read` | BR-INT-004, BR-APR-005 |
+| UC-INT-011 | See a row's lines with the map's answer for each | `GET /api/v1/dte-batches/{id}/rows/{rowId}/lines` | `dte_import.read` (with `product.read`) | BR-INT-009, BR-INT-010, BR-APR-005 |
+| UC-INT-013 | List the equivalences | `GET /api/v1/dte-item-map` | `dte_import.read` (with `product.read`) | BR-INT-010, BR-APR-005 |
 
 ---
 
@@ -188,7 +230,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | Field | Holds |
 |---|---|
 | `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
-| `source`, `fileName`, `fileSha256` | `CSV`; as sent |
+| `source`, `fileName`, `fileSha256` | `CSV` (since slice 17-rest also `XLSX` or `XML`); as sent (`fileSha256` `null` for `XML`) |
+| `lineCount`, `attachedCount` | Since slice 17-rest: the lines the import stored and the stored rows it gave lines to (BR-INT-009) |
 | `rowCount`, `skippedCount`, `omittedCount`, `annulledCount` | As stored ("Entities") |
 | `dateFrom`, `dateTo`, `total` | The rows' first and last issue date (or `null`) and the sum of their totals (cents) |
 | `recordedCount`, `discardedCount` | Its rows `REGISTRADA` with a live invoice, and `DESCARTADA`, computed on each read (`**Counts:**` of UC-INT-001) |
@@ -202,6 +245,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `issuer` | `{ nit, name }` as the file gave them (the NIT normalised) |
 | `dteType`, `series`, `number`, `authorization`, `issueDate` | As stored |
 | `satStatus`, `satStatusChangedAt` | `VIGENTE` or `ANULADO`; when a later import found it annulled |
+| `lineCount`, `receiverNit` | Since slice 17-rest: its XML's lines (0 for a CSV or XLSX row) and the receiver's NIT the XML named, or `null` |
 | `currency`, `total`, `vat`, `idp` | As stored; `vat` and `idp` `null` when the file had no such column |
 | `status`, `bulkReady`, `issues` | The analysis (above); `issues` `[{ code, params }]`; the params of the supplier's and the expense's issues only for `supplier.read`, of `DUPLICATE_INVOICE` (and, since the fix round of slice 11a-1, of `DUPLICATE_DIFFERS`) only for `supplier_invoice.read`, of `ORDER_MATCH` and `OPEN_ORDERS` only for `purchase_order.read` (else `{}`; since the 10b fix round) |
 | `alert` | `ANULADA_SAT_REGISTRADA` when SAT shows it annulled and a live invoice records it; since the fix round of slice 11a-1, `DUPLICADA_DIFIERE` when a `DUPLICADA` row's live invoice has another DTE type or claims IVA credit the file does not give ("The row analysis", row 4); else `null`; `null` without `supplier_invoice.read` (since the 10b fix round). The batch's `counts.alert` and the filter `alert=true` take both kinds |
@@ -298,10 +342,12 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Description:** Creates a batch with the rows of a SAT "DTE recibidos" file that the browser read (above, "How the file travels"). A DTE already imported for the company, in an earlier batch or earlier in the same request, is skipped and named, never stored twice (BR-INT-007), whatever was done with it, but discarded: a discarded row frees its DTE, which a later import brings in again as a new pending row, the discarded row staying as it was (the user's decision 2026-11-28, fix round of 10b). A skipped DTE that SAT now shows annulled while its stored row is `VIGENTE` under the same NIT is updated (a file row that has a stored row's authorisation under another NIT is skipped and annuls nothing: Claude's choice 2026-11-28): the earlier row's `sat_status` becomes `ANULADO`, so an invoice recorded from it is flagged (BR-INT-007, BR-INT-004); this is how the system learns that a supplier annulled a DTE after the accountant recorded it. The import always creates its batch, even when every row was skipped (the batch records that the file was imported and what it found). The rows are not analysed by the import: the web opens the batch, which analyses them (UC-INT-003).
 
+**Revision 17-rest (designed 2026-12-10; BR-INT-009, BR-INT-007 as revised):** the file may be an XLSX (read by the web into the same rows as a CSV, `source` `XLSX`) or one or more FEL XML files, one DTE each (`source` `XML`): each row of an XML load carries its `receiverNit` and its `lines` (`[{ description, unit, kind, quantity, total, vat, idp, otherTax }]`, 1 to 200, adding to the row's `total` within one cent), and the body names the files (`files`, 1 to 200, `{ name, sha256 }`, for the audit event; `fileName` is the first file's name followed by "+ N más", `fileSha256` absent). A load holds at most 2 000 lines. A request row whose DTE is already stored (skipped, BR-INT-007) and whose stored row is `PENDIENTE` with no lines **gets the lines** (and its receiver's NIT when it had none) when its issue date, total and issuer's NIT agree with the file's (A4); otherwise it is named in `conflicts` and nothing of it is stored (A5); a stored row with lines, or recorded, is skipped as before. The batch stores `line_count` (the lines stored, new rows' and attached) and `attached_count`. The answer's `import` gains `attached` and `conflicts`. Lock order: "Entities", "Lock order", "Import with lines". Its test cases (TC-INT-002-12..16: the lines, their checks, A4 and A5, the database's guards, and the XLSX and XML on screen) are added to the table with stage 3, which builds it.
+
 | Field | Value |
 |---|---|
 | Primary Actor | Accountant |
-| Trigger | "Importar archivo de SAT" on the batches' list; picks the CSV file; checks the preview; "Importar" |
+| Trigger | "Importar archivo de SAT" on the batches' list; picks the CSV, XLSX or XML file(s); checks the preview; "Importar" |
 
 **Preconditions:** Permissions `dte_import.read` and `dte_import.create`.
 
@@ -357,6 +403,15 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | System | The body is over 1 MB: `413` before it is read (`API_CONVENTIONS.md`, section 12). The web refuses above 960 000 bytes first, with the advice to split SAT's query by dates |
 
+**E6: A DTE's lines do not add to its total** (at Step 3) `INT_DTE_LINES_MISMATCH` (BR-INT-009; revision 17-rest)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | After the body's validation (E2), a row whose lines' totals differ from its `total` by more than one cent: `422` with `params.row` (its position in the request, from 1), `params.expected` (the row's total) and `params.actual` (the lines' sum); nothing is imported |
+| 2 | Web | The reader marks such a file first ("Detalle XML no cuadra con gran total") and leaves it out |
+
+E2 since revision 17-rest also refuses: `source` outside `CSV`, `XLSX`, `XML` (`NOT_ALLOWED_VALUE`); `lines` or `receiverNit` on a row of a `CSV` or `XLSX` load, `fileSha256` with `XML`, `files` without `XML` (`NOT_ALLOWED_VALUE`); `files` missing with `XML` (`REQUIRED`), empty or over 200 (`OUT_OF_RANGE`), a file's `name` (1 to 200, a single line) or `sha256` (64 hexadecimal) malformed; on an `XML` load more than 200 rows (`OUT_OF_RANGE` on `rows`); `lines` empty or over 200, or the load's lines over 2 000 (`OUT_OF_RANGE`); a line's `description` (1 to 500, no control character but a tab), `unit` (0 to 40, a single line), `kind` (`B`, `S`), `quantity` (1 to 999 999 999 999), `total` (0 to 1 000 000 000 000), `vat`, `idp`, `otherTax` (0 or more, at most the line's total each); `receiverNit` not a NIT once normalised (BR-SUP-007; `INVALID_FORMAT`)
+
 #### Alternative Flows
 
 **A1: Every DTE already imported** (at Step 4) (BR-INT-007)
@@ -377,6 +432,20 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A row the file shows `ANULADO` and not imported before is stored like any other; its analysis is `ANULADA_SAT` and it is never recorded |
+
+**A4: An XML of a DTE already imported from the report** (at Step 4) (BR-INT-009; revision 17-rest)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The stored row is `PENDIENTE` with no lines and its issue date, total and issuer's NIT are the file's: locks its batch and the row (in the import's order), inserts the lines, sets `line_count` (and `receiver_nit` when null), raises the row's and the batch's `version`; the row is counted in `skipped` and named in `import.attached` (`{ position, rowId, batchId }`) |
+| 2 | Web | Says "{n} DTE ya importados recibieron su detalle del XML." |
+
+**A5: An XML whose DTE is stored with other data** (at Step 4) (BR-INT-009; revision 17-rest)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The stored row, `PENDIENTE` with no lines, differs from the file in its issue date, total or issuer's NIT: nothing of the file's row is stored; it is counted in `skipped` and named in `import.conflicts` (`{ position, rowId, fields }`, `fields` among `issueDate`, `total`, `issuerNit`) |
+| 2 | Web | Says "Documento repetido con datos distintos: {serie}-{número}." for each |
 
 #### API Endpoint
 
@@ -432,6 +501,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 **Description:** Returns the batch with a count per state and its rows, analysed now (BR-INT-004, "Entities", "The row analysis"), filtered, sorted and paged. The analysis runs on every read over the whole batch (at most 2 000 rows), so a state follows what changed since: a supplier approved or created, an invoice recorded by hand or voided, an order approved. The page "Lote de DTE recibidos" (`/integraciones/dte-recibidos/{id}`) shows the batch's header (file, period, imported by and when), the counts as tiles ("Listas", "Listas para registro masivo", "Con OC sugerida", "Excepciones", "Proveedor bloqueado", "Ya registradas", "Anuladas en SAT", "Registradas", "Descartadas"), a banner when some row has `alert` ("DTE con una factura vigente por revisar ({n}): anulados en SAT, o registrados con otro tipo de DTE o con un crédito fiscal que el DTE no da. Anule la factura."; until the fix round of slice 11a-1 it named the annulled ones only), the alert's tag on the row by its kind ("Factura vigente" for `ANULADA_SAT_REGISTRADA`, "Factura distinta" for `DUPLICADA_DIFIERE`), the filters, and the table: a box to pick a row ready for bulk (UC-INT-005), Estado, Emisor with its NIT under the name, Tipo, Serie-número, Fecha, Total, IVA, and Observaciones (the issues of the row as short texts, with the invoice, who recorded it and the suggested orders); below 1 600 px the type and the date show under the DTE and the IVA is left out ("Implementation Status"); a row's actions by state: "Registrar" (`LISTA`, `CON_OC`: UC-INT-004), "Descartar" (any but `REGISTRADA` with a live invoice and `DESCARTADA`: UC-INT-006), "Crear proveedor" (`SUPPLIER_UNKNOWN`, for `supplier.create`, opening the suppliers' list searched by the NIT), the invoice's link (`invoice`), the orders' links (`orders`); and "Registrar listas" (UC-INT-005) for the rows `bulkReady`.
 
 **Revision 12c (slice 12c stage 2, BR-PUR-008):** an open order's pending amount, which a DTE's total is matched against (`matchingOrders`), prices each line's pending base units per the line's presentation (`pending × price / (1000 × factor)`, half up once per line), as UC-PUR-010 does. Tested by TC-INT-003-14.
+
+**Revision 17-rest (designed 2026-12-10; BR-INT-004 and BR-INT-005 as revised, BR-INT-009):** each row carries `lineCount` (its XML's lines, 0 for a CSV or XLSX row) and `receiverNit` (the file's, or `null`). The analysis reads the company's NIT once per read (`org.api.CompanyProfile`, one statement; the edge `integrations -> org`, decision 8) and raises `RECEIVER_NOT_COMPANY` (`receiverNit`, always shown: the file's) on a `PENDIENTE` row whose `receiverNit` is set and is not the company's while the company has a NIT; state `EXCEPCION`. A row with lines is never `bulkReady` (`LINES_PRESENT`, `count`). The same analysis serves every caller (UC-INT-004, UC-INT-005, UC-INT-008 and `ReceivedDteAlerts`), so each sees the new issue; TC-INT-003-10's statement count grows by that one read, deliberately. Its test case (TC-INT-003-15) is added to the table with stage 3, which builds it.
 
 | Field | Value |
 |---|---|
@@ -555,6 +626,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 **Preconditions:** Permissions `dte_import.read`, `dte_import.create`, `supplier_invoice.read` and `supplier_invoice.post`, and those of UC-PAY-003's pickers. The row is `LISTA` or `CON_OC` now.
 
 **Postconditions (Success):** UC-PAY-003's postconditions (the invoice `CONTABILIZADA`, its entry, stock movements, the order's status, the supplier's balance, the `audit_event` `supplier_invoice.record` written by purchasing and the ledger's `journal_entry.post`); the row `REGISTRADA` with `invoice_id`, `recorded_at`, `recorded_by` and its `version` one higher; the batch's `version` one higher; an `audit_event` `dte_import_row.record` (INFO) with the batch, the row's position, the DTE's NIT, series and number, the invoice's number, `mode` `ONE`, and since the 10b fix round `vat` (the IVA the invoice posted), `fileVat` (the file's, or `null`) and `vatDiffers`.
+
+**Revision 17-rest (designed 2026-12-10, web only; BR-INT-010):** for a row with lines (`lineCount` above 0), the form's lines are prefilled from UC-INT-011's answer in place of the one `GASTO` line: the resolved goods lines grouped by item and price per base unit, each an `INVENTARIO` line of that item in its base unit (`UNIDAD`, factor 1, BR-PUR-008) with the summed base quantity and that price; an unresolved goods line an empty `INVENTARIO` line with the supplier's description, quantity and total shown beside it, for the person to complete; and the service lines with every other unresolved total, when any, one `GASTO` line of their sum on the supplier's debit account (so the form's total is the row's whenever a line is not resolved). A `CON_OC` row keeps A1's order first; the lines are offered on "Usar el detalle del XML". The endpoint, its body, its checks and UC-PAY-003's record are unchanged: the person still checks the form and "Contabilizar" posts only what it shows; a one-cent difference the lines carry (BR-INT-009) is shown as the form's difference and corrected by the person (E4). Its e2e test case (TC-INT-004-20) is added with stage 4, which builds it.
 
 **Revision 19a stage 2 (text only):** the record goes through UC-PAY-003's own parser and record (`purchasing.api.SupplierInvoices`), so an `ACTIVO_FIJO` line typed on the form inherits its checks (whole units 1 to 100, an active class's asset account, BR-AST-007) and its posting creates the line's pending assets (BR-AST-005, UC-AST-004).
 
@@ -713,6 +786,8 @@ The tests of the change to `purchasing` (`purchasing.api.SupplierInvoices.parse`
 **Goal:** The accountant records at once the received DTEs that need no decision (a service or expense of a known supplier, no order, the IVA as SAT shows it) as supplier invoices.
 
 **Description:** Records up to 50 rows of one batch, each `LISTA` and `bulkReady` (BR-INT-005), as one supplier invoice each, all in one transaction through `purchasing.api.SupplierInvoices.recordExpenses`: one `GASTO` line of the DTE's total on the supplier's debit account (quantity 1, unit price the total, description "DTE {serie}-{número} {emisor}", its control and Unicode format characters (category Cf: the bidirectional controls, the zero-width ones) as spaces, cut at 200 characters, never inside one (Claude's choice 2026-11-28)), IVA credit when the supplier is `GENERAL_12` and the type is not `FPEQ` (BR-PAY-008, BR-TAX-016), since slice 11a-1 (designed and built 2026-11-28) the DTE type the row's (TC-REP-001-13), the invoice date the DTE's, the branch the request names, the supplier's suggested cost centre, no business line, project, order or notes. Every rule of UC-PAY-003 applies to each invoice. **All or nothing** (Claude's choice): the invoices' invariants are checked by deferred triggers at commit and the idempotent answer commits with the work, so a row cannot be refused alone inside the request; a row that is no longer ready, or that purchasing or the ledger refuses (a credit limit, a closed period, a supplier stopped since), refuses the whole request naming it, and the user records the others again without it. The analysis makes those refusals rare: it is the same test, run on the same data. The web sends the rows the user picked on the batch's page that are still ready, or every ready row of the batch when none is picked (the user's decision 2026-11-28, fix round of 10b), in requests of 50, one after the other, each with its own key and the batch's new version.
+
+**Revision 17-rest (designed 2026-12-10; BR-INT-005 as revised):** a row with lines from its XML is never ready for bulk (`LINES_PRESENT`): a bulk naming it answers E3's `409 INT_ROW_NOT_READY` with that issue (TC-INT-003-15, added with stage 3).
 
 | Field | Value |
 |---|---|
@@ -1059,6 +1134,317 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 
 ---
 
+### UC-INT-011: See a row's lines with the map's answer for each
+
+**Goal:** The accountant sees what a received DTE bought, line by line, and which of the company's items each goods line is.
+
+**Description:** Slice 17-rest (designed 2026-12-10; BR-INT-009, BR-INT-010). Returns a row's lines from its XML in their order, each with the equivalence its key finds (`map`: the item and the factor, or `null`) and, when the line resolves, its base quantity and price per base unit (`resolved`), else the reason it does not (`issue`): `SERVICE_LINE` (a service line, never mapped), `NO_MAP` (no equivalence for its key), `PRODUCT_NOT_AVAILABLE` (the equivalence's item is inactive, not a good or not for purchase now; `reason` as `INT_MAP_PRODUCT_NOT_ALLOWED`'s), `QUANTITY_OUT_OF_RANGE` (`quantity × factor` above 999 999 999 999 thousandths), `PRICE_NOT_EXACT` (the total does not divide into whole cents per base unit). Shown on the batch's page as the row's panel "Detalle del XML y equivalencias" (V231's L22174), with "Guardar equivalencia" (UC-INT-012) on each goods line for a holder of `dte_import.create`; read by the record form's prefill (UC-INT-004 as revised). A row with no lines answers an empty list. Until stage 4 builds the map (`dte_item_map`), every goods line answers `NO_MAP`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens a row's detail on the batch's page, or "Registrar" on a row with lines |
+
+**Preconditions:** Permissions `dte_import.read` and `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INT-009, BR-INT-010, BR-INV-017, BR-APR-005
+
+**Prototype:** V231 `resolved70` L22171, the table L22174. Deliberate differences: rows of "Prototype parity", "Base única SAT/FEL".
+
+**Counts:** none: at most 200 lines, the whole list.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the row's detail |
+| 2 | Web | Sends `GET /api/v1/dte-batches/{id}/rows/{rowId}/lines` |
+| 3 | System | Checks `product.read` as well (E1); in a read-only transaction reads the row of that batch (E2) and its lines by `line_no`; computes each goods line's key (BR-INT-010) and reads the equivalences of those keys under the row's issuer NIT (one statement) and their items through `purchasing.api.PurchasableProducts` (one statement); resolves each line |
+| 4 | System | Answers `200` with the row's id, version, issuer NIT and `lineCount`, and `items` |
+| 5 | Web | Shows the table: Descripción del proveedor, Cantidad / unidad, Importe, Artículo interno, Unidades base por unidad del DTE, the line's state ("Resuelta", or the issue's text) and the line's action |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `dte_import.read`: `403` with `params.permission` = `dte_import.read`; with it but without `product.read`: `403` with `product.read` |
+
+**E2: Batch or row not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The batch or the row does not exist, belongs to another tenant, is not a UUID, or the row is of another batch: `404` |
+
+#### Alternative Flows
+
+**A1: An equivalence whose item is no longer available** (at Step 3) (BR-INT-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The line carries its `map` and `issue` `PRODUCT_NOT_AVAILABLE` with its `reason`; `resolved` `null`. The equivalence stays until a person replaces or removes it |
+
+#### API Endpoint
+
+`GET /api/v1/dte-batches/{id}/rows/{rowId}/lines`: synchronous, tag `INT`. Not paged (at most 200 lines), in `line_no` order (unique within the row). No filter or sort parameter (`QUERY_PARAM_INVALID` for any). Item: `lineNo`, `description`, `unit`, `kind` (`B`, `S`), `quantity` (thousandths of the DTE's unit), `total`, `vat`, `idp`, `otherTax` (cents), `map` (`{ id, version, product: { id, code, name, unit }, factor }` or `null`), `resolved` (`{ productId, baseQuantity, unitPrice }`: thousandths of the base unit and cents per base unit, IVA included; or `null`), `issue` (`{ code, params }` or `null`).
+
+**Sample Response** `200`
+
+```json
+{ "rowId": "…", "version": 2, "issuerNit": "1234567K", "lineCount": 2,
+  "items": [
+    { "lineNo": 1, "description": "ACEITE VEGETAL 1 LT", "unit": "CAJA", "kind": "B", "quantity": 2000, "total": 57600,
+      "vat": 6171, "idp": 0, "otherTax": 0,
+      "map": { "id": "…", "version": 1, "product": { "id": "…", "code": "AB-0102-0007", "name": "Aceite vegetal 1 L", "unit": "unidad" }, "factor": 12 },
+      "resolved": { "productId": "…", "baseQuantity": 24000, "unitPrice": 2400 }, "issue": null },
+    { "lineNo": 2, "description": "FLETE", "unit": "UNI", "kind": "S", "quantity": 1000, "total": 5600,
+      "vat": 600, "idp": 0, "otherTax": 0, "map": null, "resolved": null, "issue": { "code": "SERVICE_LINE", "params": {} } } ] }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-011-01 | A row's lines with their answers (BR-INT-010) | An XML row of seven lines: a goods line mapped with factor 12 whose total divides; one mapped whose total does not; one mapped to an item since turned not for purchase; one with no equivalence; a service line; one mapped whose `quantity × factor` overflows; one whose description differs from the saved key only in case, accents, ñ and punctuation | `GET` | `200` | `resolved` with `baseQuantity` 24000 and `unitPrice` 2400; `PRICE_NOT_EXACT`; `PRODUCT_NOT_AVAILABLE` with `reason` `NOT_PURCHASABLE`; `NO_MAP`; `SERVICE_LINE`; `QUANTITY_OUT_OF_RANGE`; the last found by its key; lines in `line_no` order | api |
+| TC-INT-011-02 | A row with no lines, and before the map exists (stage 3) | A CSV row; an XML row of a goods line | `GET` each | `200` | `items` empty; the goods line `NO_MAP` | api |
+| TC-INT-011-03 | Permissions, parameters and tenants | A holder of `dte_import.read` without `product.read`; a row of tenant A; an equivalence of tenant B with A's key | `GET` as that user; `foo=1`; as a user of B; A's row as A | `403` with `product.read`; `400 QUERY_PARAM_INVALID`; `404`; `200` with `map` `null` | B's equivalence never seen | api |
+
+### UC-INT-012: Save a line's equivalence (create or replace)
+
+**Goal:** The accountant tells the system once which of the company's items a supplier's DTE line is, and how many base units one DTE unit holds, so the next DTEs of that supplier come with the item.
+
+**Description:** Slice 17-rest (designed 2026-12-10; BR-INT-010). Saves the equivalence of a key (the issuer's NIT, the line's description and unit, kind `B`) to an item and a factor: the server normalises the NIT (BR-SUP-007) and the description and unit into the key (one function, the same the lookup of UC-INT-011 uses), refuses an item that is not an active `PRODUCTO` for purchase, and creates the key's row or replaces its item and factor. Saved from the row's panel ("Guardar equivalencia" / "Actualizar equivalencia", with the confirmation "¿Guardar equivalencia para este NIT, descripción y unidad en futuras compras?") and from "Equivalencias de proveedor" (UC-INT-013). Nothing already recorded changes: an equivalence only prefills later forms (UC-INT-004).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Guardar equivalencia" on a goods line of a row's detail, or "Editar" on the equivalences' list; confirms |
+
+**Preconditions:** Permissions `dte_import.create` and `product.read`. `If-Match` the key's equivalence's version, `"0"` when it has none.
+
+**Postconditions (Success):** the key's row created (version 1) or its item and factor replaced (version one higher); an `audit_event` `dte_item_map.save` (INFO), entity type `dte_item_map`, with the NIT, the key, the item's code and the factor, and on a replacement the previous item's code and factor.
+
+**Rules:** BR-INT-010, BR-INV-017, BR-PUR-008, BR-SUP-007, BR-APR-005
+
+**Prototype:** V231 `mapping70` L22172 (the factor's check and the confirmation). Deliberate differences: rows of "Prototype parity", "Base única SAT/FEL".
+
+**Lock order:** the key's row (`FOR NO KEY UPDATE`, or the insert's unique key), then the product read `FOR SHARE` (so it cannot become unavailable between the check and the commit) through `purchasing.api.PurchasableProducts` (new with stage 4: `integrations` may not depend on `inventory`, so purchasing, which may, answers whether a product is a good for purchase by `inventory.api.Products`, BR-INV-017, and names the products of ids).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the item (searched by code or name) and the factor ("Unidades base por unidad del DTE", 1 by default), clicks "Guardar equivalencia", confirms |
+| 2 | Web | Sends `PUT /api/v1/dte-item-map` with the body and `If-Match` |
+| 3 | System | Checks `product.read` as well (E1); validates the body (E2) and computes the key |
+| 4 | System | In one transaction: locks the key's row, or finds none (E3 on the version); reads the product `FOR SHARE` and checks it (E4) |
+| 5 | System | Inserts the row, or updates its item and factor with a conditional update on its version; writes the audit event |
+| 6 | System | Answers `200` with the equivalence and `ETag` its version |
+| 7 | Web | Shows "Equivalencia guardada." and reads the row's lines again |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `dte_import.create`: `403` with `params.permission` = `dte_import.create`; with it but without `product.read`: `403` with `product.read` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INT-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `issuerNit` missing or not a NIT once normalised (`INVALID_FORMAT`); `description` missing, or its key empty or over 200 (`REQUIRED`, `TOO_LONG`); `unit`'s key over 40 (`TOO_LONG`); `kind` not `B` (`NOT_ALLOWED_VALUE`); `productId` missing or not a UUID; `factor` missing, not a whole number, or outside 1 to 100 000 (`OUT_OF_RANGE`); an unknown field (`UNKNOWN_FIELD`); a `productId` of no product of the company (`REFERENCE_NOT_FOUND`) |
+
+**E3: Stale or missing version** (at Step 4) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` not the key's version (`"0"` when another person saved it since): `412` with `params.current`; missing: `428`. Two first saves of one key at once: the second waits on the unique key, then answers `412` with the real version |
+
+**E4: The item cannot be mapped** (at Step 4) `INT_MAP_PRODUCT_NOT_ALLOWED` (BR-INT-010, BR-INV-017)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The product is inactive, a service, or not for purchase: `422` with `params.productId` and `params.reason` (`INACTIVE`, `NOT_A_GOOD`, `NOT_PURCHASABLE`, the first that applies in that order); nothing saved |
+
+**E5: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `503` with `Retry-After: 1`; nothing saved |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 5)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The key already maps to that item with that factor: `200`, no write, no audit event, the version unchanged |
+
+#### API Endpoint
+
+`PUT /api/v1/dte-item-map`: synchronous, tag `INT`. **`If-Match` required** (`"0"` for a key with no equivalence; the pattern of UC-TRE-030). No `Idempotency-Key` (a PUT of the key's whole state). Body: `issuerNit`, `description` (1 to 500, as the DTE line gives it), `unit` (0 to 40, `""` when the line has none), `kind` (`B`), `productId`, `factor` (1 to 100 000). Answer: `{ id, version, issuerNit, descriptionKey, unitKey, kind, product: { id, code, name, unit, active, purchasable }, factor, createdAt, createdBy, updatedAt, updatedBy }`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "issuerNit": "1234567-k", "description": "Aceite vegetal 1 lt.", "unit": "caja", "kind": "B",
+  "productId": "0193c1a0-2b00-7a10-8c01-000000000p07", "factor": 12 }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `INT_MAP_PRODUCT_NOT_ALLOWED` (422), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-012-01 | Save and replace (BR-INT-010) | An active good for purchase P1 and P2; no equivalence | The sample with `If-Match: "0"`; the same key written "ACEITE VEGETAL 1 LT" and "CAJA" with P2 and factor 24 and `If-Match: "1"`; the same again | `200` version 1; `200` version 2; `200` version 2 | The key `ACEITE VEGETAL 1 LT` / `CAJA` and the NIT `1234567K` stored; two `dte_item_map.save` events, the second with the previous item and factor; none for the third | api |
+| TC-INT-012-02 | The body's checks (E2) | none | `kind` `S`; `factor` 0, 100 001, 1.5; a description of punctuation only; a unit of 41 letters; `issuerNit` `abc`; an unknown field; another tenant's product | `400 VALIDATION_FAILED` with the field and its code each | Nothing saved | api |
+| TC-INT-012-03 | The item must be a good for purchase (E4) | An inactive good; a service; a good not for purchase | Save each | `422 INT_MAP_PRODUCT_NOT_ALLOWED` with `INACTIVE`, `NOT_A_GOOD`, `NOT_PURCHASABLE` | Nothing saved | api |
+| TC-INT-012-04 | Versions and two first saves | An equivalence at version 2 | `If-Match: "1"`; none; two first saves of a new key at once | `412` with `current` 2; `428`; one `200` and one `412` with `current` 1 | One row per key | api |
+| TC-INT-012-05 | Permissions and tenants | The auditor; a holder of `dte_import.create` without `product.read`; tenant B with the same key | Save as each; save in B | `403` with `dte_import.create`; `403` with `product.read`; `200` in B, A's row unchanged | | api |
+| TC-INT-012-06 | Save from a row and see it resolve on screen | The accountant; an XML batch the spec imports with a goods line | Open the row's detail; "Guardar equivalencia" with an item and a factor; confirm | "Equivalencia guardada."; the line "Resuelta" | In `finally` the equivalence removed and the row discarded; not run (written for the orchestrator's e2e gate) | e2e |
+
+### UC-INT-013: List the equivalences
+
+**Goal:** The accountant sees what the company has mapped, by supplier, to correct or remove it.
+
+**Description:** Slice 17-rest (designed 2026-12-10; BR-INT-010). Lists the company's equivalences with their item (and whether it is still usable), filtered by the issuer's NIT, by item and by the description, newest change first. The page "Equivalencias de proveedor" (`/integraciones/equivalencias`), in the menu beside "DTE recibidos", with "Editar" (UC-INT-012) and "Eliminar" (UC-INT-014) for a holder of `dte_import.create`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens "Equivalencias de proveedor" |
+
+**Preconditions:** Permissions `dte_import.read` and `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INT-010, BR-APR-005
+
+**Prototype:** none (V231 never lists its `felAliases`). Deliberate differences: rows of "Prototype parity", "Base única SAT/FEL".
+
+**Counts:** none: `hasNext` only.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page; may type a NIT or a text |
+| 2 | Web | Sends `GET /api/v1/dte-item-map` with the filters and page of the URL |
+| 3 | System | Checks `product.read` as well (E1); validates the parameters (E2); reads one page plus one row, ordered |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | Shows the table: NIT del proveedor, Descripción, Unidad, Artículo (code and name; "No disponible" when inactive, not a good or not for purchase), Factor, Modificado (date and by whom), the actions; empty: "Sin equivalencias guardadas." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `dte_import.read`: `403` with `dte_import.read`; with it but without `product.read`: `403` with `product.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, `nit` not a NIT once normalised, `productId` not a UUID, `q` empty or over 100: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `SORT_FIELD_INVALID`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`GET /api/v1/dte-item-map`: synchronous, tag `INT`. **Offset pagination** (`page`, `size` up to 200, default 50). Filters: `nit` (the issuer's NIT, normalised, exact), `productId`, `q` (contains, ignoring case and accents: the description's key; the items are another module's, read through `purchasing.api.PurchasableProducts` for the page's rows only, so they are filtered by id, never searched). Sortable fields: `updatedAt`, `issuerNit`; default `-updatedAt`, then the id. Item: UC-INT-012's answer. Index: `dte_item_map_key` (the unique key, starting with `tenant_id, issuer_nit`) serves `nit`; the default order over the company's equivalences (hundreds to a few thousand) is a sort of the tenant's rows, stated, no index of its own.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-013-01 | The list, its filters and order | Three equivalences of two NITs, two saved in the same second; one whose item was since made inactive | none; `nit` in another format; `productId`; `q` a description in lower case without accents; `sort=issuerNit`; `size=1&page=2` | The newest first, the tie by id; filtered; sorted | The inactive item's `product.active` false | api |
+| TC-INT-013-02 | Invalid parameters, permissions and tenants | Equivalences in tenant A; the treasurer | `nit=abc`; `sort=factor`; `size=201`; `foo=1`; as the treasurer; as a user of B | `400` each with its code; `403`; `200` empty | Nothing of A in B's answer | api |
+| TC-INT-013-03 | The page on screen | The accountant; an equivalence the spec saves | Open "Equivalencias de proveedor"; search its NIT | The row with its item and factor | In `finally` the equivalence removed; not run | e2e |
+
+### UC-INT-014: Remove an equivalence
+
+**Goal:** The accountant removes a mapping that is wrong or no longer used.
+
+**Description:** Slice 17-rest (designed 2026-12-10; BR-INT-010). Deletes one equivalence (a configuration row, not a document: the audit event keeps what it was). Lines of later reads answer `NO_MAP` for its key; nothing recorded changes. "Eliminar" on the equivalences' list, with the confirmation "¿Eliminar esta equivalencia? Las facturas ya registradas no cambian."
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Eliminar" on a row of "Equivalencias de proveedor"; confirms |
+
+**Preconditions:** Permission `dte_import.create`; `If-Match` the equivalence's version.
+
+**Postconditions (Success):** the row deleted; an `audit_event` `dte_item_map.remove` (INFO) with the NIT, the key, the item's code and the factor.
+
+**Rules:** BR-INT-010, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Eliminar", confirms |
+| 2 | Web | Sends `DELETE /api/v1/dte-item-map/{id}` with `If-Match` |
+| 3 | System | In one transaction: deletes the row of that id and version (E2, E3); writes the audit event |
+| 4 | System | Answers `204` |
+| 5 | Web | Shows "Equivalencia eliminada." and reloads the list |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `dte_import.create` |
+
+**E2: Not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist (removed since), belongs to another tenant, or is not a UUID: `404` |
+
+**E3: Stale or missing version** (at Step 3) `VERSION_CONFLICT`, `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; missing: `428`; nothing removed |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`DELETE /api/v1/dte-item-map/{id}`: synchronous, tag `INT`. **`If-Match` required.** Answer `204`. A configuration row's removal (as a price tier's), not a document's: `API_CONVENTIONS.md` section 4's "drafts only" is about documents.
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-014-01 | Remove | An equivalence at version 2 and a row whose line it resolves | `DELETE` with `If-Match: "2"`; again | `204`; `404` | One `dte_item_map.remove` event with the key and the item; the line now `NO_MAP` | api |
+| TC-INT-014-02 | Versions, permissions and tenants | An equivalence of tenant A at version 1; the auditor | `If-Match: "2"`; none; as the auditor; as a user of B | `412` with `current` 1; `428`; `403`; `404` | Still there after each | api |
+| TC-INT-014-03 | Remove on screen | The accountant; an equivalence the spec saves | "Eliminar", confirm | "Equivalencia eliminada."; the row gone | Not run | e2e |
+
 ## Implementation Status
 
 **Increment 10b**: designed 2026-11-27 (the user's approved list of that day). **Stage 1 built 2026-11-27** (backend; no posting): the migrations `pay_dte_authorization_idx` (purchasing's `supplier_invoice_dte_authorization_idx`) and `int_dte_import` (the two tables, their guards, the batch's commit-time check against its rows, the row-invoice agreement check, RLS, the grants of stage 1; db-reviewer), `purchasing.api.ReceivedDteChecks` and `purchasing.api.SupplierInvoices.states` (purchasing's first `api` package), `partners.api.Suppliers.byNits`, the set versions `partners.api.SupplierAccounts.allowedAmong` and `ledger.api.AccountHolds.heldAmong`, `ledger.api.AccountRef.requiredDimensions`, the permission codes (declared and seeded) and `INT_ROW_STATUS_INVALID`, and UC-INT-001, 002, 003 and 006 in `integrations.dte`. **Stage 2 built 2026-11-28** (backend; the posting part): `purchasing.api.SupplierInvoices.parse`, `record` and `recordExpenses` (UC-PAY-003's code moved, not copied: the parser is `purchasing.pay.SupplierInvoiceParser`, which UC-PAY-003's controller and `parse` both call; `SupplierInvoiceService.record` is the one method UC-PAY-003's controller and `SupplierInvoices.record` call, the controller then reading the invoice's answer; `recordExpenses` runs the same steps 5 to 12 per invoice after locking every supplier; the service checks `supplier_invoice.post` itself; every TC-PAY-003 test unchanged), UC-INT-004 and UC-INT-005 in `integrations.dte` (`DteRecordService`), their codes (`INT_ROW_MISMATCH`, `INT_ROW_NOT_READY`, `INT_BULK_ROW_REFUSED`, moved under "INT" in `ERROR_CODES.md`), the migration `int_dte_record` (only the grant on `invoice_id`, `recorded_at`, `recorded_by`; no function replaced; db-reviewer), the analysis' `ACCOUNT_INACTIVE`, and `ReceivedDteChecks`' `DteCheck.duplicates`. **Web stage built 2026-11-28**: the area `integrations` (menu "Integraciones", "DTE recibidos (SAT)"), the six screens and dialogs and their e2e specs (`web/e2e/int.received-dtes.spec.ts`), the invoice form of UC-PAY-003 moved into `@bba/widgets` since `integrations` may not import `purchasing`'s area (`web/CLAUDE.md`, "Workspace layout"). A real SAT export still has to confirm the header aliases (backlog): the reader was built on the table above (below).
@@ -1130,23 +1516,29 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC | Status |
 |---|---|
 | UC-INT-001 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
-| UC-INT-002 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
-| UC-INT-003 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage); a duplicate whose live invoice differs from the DTE, `DUPLICATE_DIFFERS` and `DUPLICADA_DIFIERE`, backend and web 2026-11-30 (fix round of slice 11a-1, TC-INT-003-12); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (the expense check, TC-INT-003-13); revision 12c (the pending amount per presentation, BR-PUR-008) backend implemented 2026-12-07, slice 12c stage 2 (TC-INT-003-14) |
-| UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207234500__int_dte_row_waiting_invoice`) |
-| UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`) |
+| UC-INT-002 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage); revision 17-rest (XLSX, XML with lines, A4, A5, E6) designed 2026-12-10 (stage 1) |
+| UC-INT-003 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage); a duplicate whose live invoice differs from the DTE, `DUPLICATE_DIFFERS` and `DUPLICADA_DIFIERE`, backend and web 2026-11-30 (fix round of slice 11a-1, TC-INT-003-12); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (the expense check, TC-INT-003-13); revision 12c (the pending amount per presentation, BR-PUR-008) backend implemented 2026-12-07, slice 12c stage 2 (TC-INT-003-14); revision 17-rest (`lineCount`, `receiverNit`, `RECEIVER_NOT_COMPANY`, `LINES_PRESENT`) designed 2026-12-10 (stage 1) |
+| UC-INT-004 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A4 (a waiting invoice, slice 12c): backend 2026-12-07, stage 3 (`DteStore.LIVE_STATUSES`, `V20261207234500__int_dte_row_waiting_invoice`); revision 17-rest (the form prefilled from the lines, web only) designed 2026-12-10 (stage 1) |
+| UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`); revision 17-rest (`LINES_PRESENT` out of bulk) designed 2026-12-10 (stage 1) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
 | UC-INT-008 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `ReceivedDtes.kt`, `V20261209000600__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`), web with its stage 4 (the supplier page's tab "DTE SAT recibidos", `partners`' `supplier-dtes.ts`; TC-INT-008-05); UC-INT-007 stays slice 23c's |
+| UC-INT-011 | Designed 2026-12-10 (slice 17-rest stage 1) |
+| UC-INT-012 | Designed 2026-12-10 (slice 17-rest stage 1) |
+| UC-INT-013 | Designed 2026-12-10 (slice 17-rest stage 1) |
+| UC-INT-014 | Designed 2026-12-10 (slice 17-rest stage 1) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006, UC-INT-008 |
-| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006, UC-INT-008 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006, UC-INT-008, UC-INT-011..014 |
+| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006, UC-INT-008, UC-INT-011..014 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INT-002, UC-INT-004, UC-INT-005 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INT-002, UC-INT-004, UC-INT-005 |
 | `INT_BULK_ROW_REFUSED` | 422 | UC-INT-005 |
+| `INT_DTE_LINES_MISMATCH` | 422 | UC-INT-002 (revision 17-rest, E6) |
+| `INT_MAP_PRODUCT_NOT_ALLOWED` | 422 | UC-INT-012 (slice 17-rest; its `reason` also a line's `PRODUCT_NOT_AVAILABLE` in UC-INT-011) |
 | `INT_ROW_MISMATCH` | 422 | UC-INT-004 |
 | `INT_ROW_NOT_READY` | 409 | UC-INT-005 |
 | `INT_ROW_STATUS_INVALID` | 409 | UC-INT-004, UC-INT-006 |
@@ -1158,7 +1550,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_CLOSED` | 409 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_MISSING` | 409 | UC-INT-004 (from the ledger) |
-| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-013 |
 | `PAYLOAD_TOO_LARGE` | 413 | UC-INT-002 |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | UC-INT-004 (from purchasing, since the 10b fix round); inside `INT_BULK_ROW_REFUSED` for UC-INT-005 |
@@ -1170,22 +1562,23 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-INT-004 (from purchasing) |
-| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INT-003, UC-INT-004, UC-INT-005, UC-INT-006 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
-| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008 |
-| `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 |
-| `VERSION_CONFLICT` | 412 | UC-INT-004, UC-INT-005, UC-INT-006 |
-| `VERSION_REQUIRED` | 428 | UC-INT-004, UC-INT-005, UC-INT-006 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-011, UC-INT-013 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INT-003, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-011, UC-INT-014 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
+| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-013 |
+| `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012 |
+| `VERSION_CONFLICT` | 412 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
+| `VERSION_REQUIRED` | 428 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
 
-The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, `NOTE_NOT_SUPPORTED`, `TYPE_NOT_SUPPORTED`, `CURRENCY_NOT_GTQ`, `IDP_PRESENT`, `SUPPLIER_NOT_ACTIVE`, `SUPPLIER_WITHHOLDING`, `ORDER_MATCH`, `OPEN_ORDERS`, `NO_DEBIT_ACCOUNT`, `DEBIT_ACCOUNT_NOT_ALLOWED`, `DIMENSION_REQUIRED`, `COST_CENTER_INACTIVE`, `SYSTEM_ACCOUNT_MISSING`, `SUPPLIER_ACCOUNT_NOT_ALLOWED`, `ACCOUNT_INACTIVE` (since stage 2), `VAT_DIFFERS`, `DUPLICATE_DIFFERS` (since the fix round of slice 11a-1)) are values of a success payload, not error codes: the web translates them in its own namespace (`integrations.dte.issue.<CODE>`), as it does the states.
+The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, `NOTE_NOT_SUPPORTED`, `TYPE_NOT_SUPPORTED`, `CURRENCY_NOT_GTQ`, `IDP_PRESENT`, `SUPPLIER_NOT_ACTIVE`, `SUPPLIER_WITHHOLDING`, `ORDER_MATCH`, `OPEN_ORDERS`, `NO_DEBIT_ACCOUNT`, `DEBIT_ACCOUNT_NOT_ALLOWED`, `DIMENSION_REQUIRED`, `COST_CENTER_INACTIVE`, `SYSTEM_ACCOUNT_MISSING`, `SUPPLIER_ACCOUNT_NOT_ALLOWED`, `ACCOUNT_INACTIVE` (since stage 2), `VAT_DIFFERS`, `DUPLICATE_DIFFERS` (since the fix round of slice 11a-1), `RECEIVER_NOT_COMPANY` and `LINES_PRESENT` (since slice 17-rest)) and a line's issue codes of UC-INT-011 (`SERVICE_LINE`, `NO_MAP`, `PRODUCT_NOT_AVAILABLE`, `QUANTITY_OUT_OF_RANGE`, `PRICE_NOT_EXACT`, slice 17-rest; `integrations.dte.lineIssue.<CODE>`) are values of a success payload, not error codes: the web translates them in its own namespace (`integrations.dte.issue.<CODE>`), as it does the states.
 
 ## Permissions Summary
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `dte_import.read` | UC-INT-001, UC-INT-003, UC-INT-008 | `ADMIN`, `CONTADOR`, `AUDITOR`, `TESORERIA` (since slice T-SUP) |
-| `dte_import.create` | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006 | `ADMIN`, `CONTADOR` |
+| `dte_import.read` | UC-INT-001, UC-INT-003, UC-INT-008; UC-INT-011 and UC-INT-013 with `product.read` (slice 17-rest) | `ADMIN`, `CONTADOR`, `AUDITOR`, `TESORERIA` (since slice T-SUP) |
+| `dte_import.create` | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-014; UC-INT-012 with `product.read` (slice 17-rest) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.post` | also required by UC-INT-004 and UC-INT-005 (checked by the service and by `purchasing.api.SupplierInvoices`) | `ADMIN`, `CONTADOR` |
+| `product.read` | also required by UC-INT-011, UC-INT-012, UC-INT-013 (checked by the service; `inventory`'s code) | as in `PERMISSIONS.md` |
 
-Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged).
+Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged).
