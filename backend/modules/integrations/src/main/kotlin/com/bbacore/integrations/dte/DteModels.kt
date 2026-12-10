@@ -3,6 +3,7 @@ package com.bbacore.integrations.dte
 import com.bbacore.platform.api.list.ListResponse
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -35,21 +36,46 @@ internal data class DteAnnulled(
     val batchId: UUID,
 )
 
-/** UC-INT-002's `import`: the request's rows stored, the positions skipped, the earlier rows found annulled. */
+/** A stored row an XML load gave its lines to (UC-INT-002 A4, slice 17-rest). */
+internal data class DteAttached(
+    val position: Int,
+    val rowId: UUID,
+    val batchId: UUID,
+)
+
+/** An XML's DTE stored with other data, nothing of it stored (UC-INT-002 A5): the fields that differ. */
+internal data class DteConflict(
+    val position: Int,
+    val rowId: UUID,
+    @field:ArraySchema(schema = Schema(allowableValues = ["issueDate", "total", "issuerNit"]))
+    val fields: List<String>,
+)
+
+/**
+ * UC-INT-002's `import`: the request's rows stored, the positions skipped, the earlier rows found annulled; since slice 17-rest the
+ * stored rows an XML load gave lines to and the DTEs stored with other data (both among the skipped positions).
+ */
 internal data class DteImportResult(
     val imported: Int,
     val skipped: List<Int>,
     val annulled: List<DteAnnulled>,
+    val attached: List<DteAttached> = emptyList(),
+    val conflicts: List<DteConflict> = emptyList(),
 )
 
 /** UseCase-INT.md, "The batch's shape" (UC-INT-001, UC-INT-002, UC-INT-003). */
 internal data class DteBatchResponse(
     val id: UUID,
     val version: Long,
-    @field:Schema(allowableValues = ["CSV"])
+    @field:Schema(allowableValues = ["CSV", "XLSX", "XML"])
     val source: String,
     val fileName: String,
+    @field:Schema(description = "Null for an XML load")
     val fileSha256: String?,
+    @field:Schema(description = "The lines the import stored, on its rows and on the stored rows it gave lines to (slice 17-rest)")
+    val lineCount: Int,
+    @field:Schema(description = "The stored rows of earlier batches it gave lines to (slice 17-rest)")
+    val attachedCount: Int,
     val rowCount: Int,
     val skippedCount: Int,
     val omittedCount: Int,
@@ -156,6 +182,10 @@ internal data class DteRowResponse(
     val total: Long,
     val vat: Long?,
     val idp: Long?,
+    @field:Schema(description = "Its XML's lines; 0 for a CSV or XLSX row (slice 17-rest)")
+    val lineCount: Int,
+    @field:Schema(description = "The receiver's NIT its XML named, or null (slice 17-rest)")
+    val receiverNit: String?,
     val status: DteRowState,
     val bulkReady: Boolean,
     @field:Schema(
@@ -217,18 +247,49 @@ internal data class DteRowRequest(
     val total: Long,
     val vat: Long?,
     val idp: Long?,
+    @field:Schema(description = "An XML load only: the receiver's NIT, normalised as BR-SUP-007")
+    val receiverNit: String?,
+    @field:Schema(description = "An XML load only: 1 to 200 lines adding to the total within one cent")
+    val lines: List<DteLineRequest>?,
+)
+
+/** A line of a DTE's XML (BR-INT-009). */
+internal data class DteLineRequest(
+    @field:Schema(maxLength = 500)
+    val description: String,
+    @field:Schema(maxLength = 40)
+    val unit: String?,
+    @field:Schema(allowableValues = ["B", "S"])
+    val kind: String,
+    @field:Schema(description = "Thousandths of the DTE's unit", minimum = "1", maximum = "999999999999")
+    val quantity: Long,
+    @field:Schema(description = "Cents, IVA included", minimum = "0", maximum = "1000000000000")
+    val total: Long,
+    val vat: Long?,
+    val idp: Long?,
+    val otherTax: Long?,
+)
+
+/** A file of an XML load, for the audit event (BR-INT-009). */
+internal data class DteFileRequest(
+    @field:Schema(maxLength = 200)
+    val name: String,
+    @field:Schema(pattern = "^[0-9a-fA-F]{64}$")
+    val sha256: String,
 )
 
 internal data class ImportDteBatchRequest(
-    @field:Schema(allowableValues = ["CSV"])
+    @field:Schema(allowableValues = ["CSV", "XLSX", "XML"])
     val source: String,
     @field:Schema(maxLength = 200)
     val fileName: String,
-    @field:Schema(pattern = "^[0-9a-fA-F]{64}$")
+    @field:Schema(pattern = "^[0-9a-fA-F]{64}$", description = "Not with XML")
     val fileSha256: String?,
+    @field:Schema(description = "XML only: 1 to 200 files")
+    val files: List<DteFileRequest>?,
     @field:Schema(minimum = "0", maximum = "1000000")
     val omittedRows: Int?,
-    @field:Schema(description = "1 to 2 000 rows")
+    @field:Schema(description = "1 to 2 000 rows (200 for XML)")
     val rows: List<DteRowRequest>,
 )
 
@@ -242,4 +303,56 @@ internal data class RecordDteRowsRequest(
 internal data class DiscardDteRowRequest(
     @field:Schema(maxLength = 500)
     val reason: String,
+)
+
+/** UC-INT-011: a row's lines with the map's answer for each (slice 17-rest). */
+internal data class DteRowLinesResponse(
+    val rowId: UUID,
+    val version: Long,
+    val issuerNit: String,
+    val lineCount: Int,
+    val items: List<DteLineView>,
+)
+
+/** UC-INT-011: one line of a row's XML. */
+internal data class DteLineView(
+    val lineNo: Int,
+    val description: String,
+    val unit: String,
+    @field:Schema(allowableValues = ["B", "S"])
+    val kind: String,
+    @field:Schema(description = "Thousandths of the DTE's unit")
+    val quantity: Long,
+    val total: Long,
+    val vat: Long,
+    val idp: Long,
+    val otherTax: Long,
+    @field:Schema(description = "The equivalence its key finds (BR-INT-010), or null")
+    val map: DteLineMap?,
+    @field:Schema(description = "When the line resolves: its base quantity and price per base unit; else null")
+    val resolved: DteLineResolved?,
+    @field:Schema(description = "Why the line does not resolve; null when it does")
+    val issue: DteIssue?,
+)
+
+internal data class DteMapProduct(
+    val id: UUID,
+    val code: String,
+    val name: String,
+    val unit: String,
+)
+
+internal data class DteLineMap(
+    val id: UUID,
+    val version: Long,
+    val product: DteMapProduct,
+    val factor: Long,
+)
+
+internal data class DteLineResolved(
+    val productId: UUID,
+    @field:Schema(description = "Thousandths of the base unit")
+    val baseQuantity: Long,
+    @field:Schema(description = "Cents per base unit, IVA included")
+    val unitPrice: Long,
 )

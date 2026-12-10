@@ -59,6 +59,7 @@ internal class DteController(
     private val imports: DteImportService,
     private val batches: DteBatchService,
     private val records: DteRecordService,
+    private val lineReads: DteLineService,
     private val invoices: SupplierInvoices,
     private val idempotency: Idempotency,
     private val clock: Clock,
@@ -188,6 +189,25 @@ internal class DteController(
         val filter = RowFilter(states, bool(list, BULK_READY), bool(list, ALERT), text(list))
         val batch = batches.get(uuid(id), list, filter, session)
         return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(batch.version)).body(batch)
+    }
+
+    @RequiresPermission(IntPermissions.DTE_IMPORT_READ)
+    @GetMapping("/{id}/rows/{rowId}/lines")
+    @Operation(
+        operationId = "listDteRowLines",
+        summary = "UC-INT-011: See a row's lines with the map's answer for each; also needs `product.read`",
+    )
+    fun lines(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable rowId: String,
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): DteRowLinesResponse {
+        // Not paged, in line order: no filter or sort parameter is taken.
+        request.parameterMap.keys
+            .minOrNull()
+            ?.let { throw invalid(it) }
+        return lineReads.lines(uuid(id), uuid(rowId), session)
     }
 
     @RequiresPermission(IntPermissions.DTE_IMPORT_CREATE)
@@ -323,19 +343,34 @@ internal class DteController(
     /** UC-INT-002 E2: every fault of the body in one answer. */
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private fun parseImport(body: JsonNode?): DteImportCommand {
-        val fields = JsonBody.of(body, SOURCE, FILE_NAME, FILE_SHA256, OMITTED_ROWS, ROWS)
+        val fields = JsonBody.of(body, SOURCE, FILE_NAME, FILE_SHA256, FILES, OMITTED_ROWS, ROWS)
         val extra = mutableListOf<FieldError>()
-        fields.string(SOURCE, required = true, maxLength = CODE_LENGTH, trim = true)?.let {
-            if (it != CSV) extra += FieldError(SOURCE, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(CSV)))
-        }
+        val source =
+            fields.string(SOURCE, required = true, maxLength = CODE_LENGTH, trim = true)?.let {
+                if (it in
+                    SOURCES
+                ) {
+                    it
+                } else {
+                    null.also { _ ->
+                        extra +=
+                            FieldError(SOURCE, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to SOURCES))
+                    }
+                }
+            }
+        val xml = source == DteImportCommand.XML
         val fileName = fields.string(FILE_NAME, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
         val sha = fields.string(FILE_SHA256, required = false, maxLength = SHA_LENGTH, trim = true, pattern = SHA_FORMAT)
+        if (xml && sha != null) extra += FieldError(FILE_SHA256, FieldErrorCode.NOT_ALLOWED_VALUE)
+        val files = parseFiles(fields, body?.get(FILES), source, extra)
         val omitted = optionalInteger(body?.get(OMITTED_ROWS), OMITTED_ROWS, 0, MAX_OMITTED, extra) ?: 0
         val today = BusinessDate.today(clock)
         val raw = body?.get(ROWS)
         val rows = mutableListOf<DteImportRow>()
-        if (raw != null && raw.isArray && (raw.size() == 0 || raw.size() > MAX_ROWS)) {
-            extra += FieldError(ROWS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_ROWS))
+        val maxRows = if (xml) MAX_XML_ROWS else MAX_ROWS
+        var loadLines = 0
+        if (raw != null && raw.isArray && (raw.size() == 0 || raw.size() > maxRows)) {
+            extra += FieldError(ROWS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to maxRows))
         } else {
             fields.objects(ROWS, MAX_ROWS, *ROW_FIELDS)?.forEachIndexed { index, item ->
                 val path = "$ROWS[$index]"
@@ -390,6 +425,21 @@ internal class DteController(
                 if (total != null && vat != null && idp != null && vat + idp > total) {
                     extra += FieldError("$path.$IDP", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to total - vat))
                 }
+                // Slice 17-rest (BR-INT-009): the receiver and the lines come only with an XML load.
+                val receiverSent = node?.get(RECEIVER_NIT)?.let { !it.isNull } ?: false
+                val linesSent = node?.get(LINES)?.let { !it.isNull } ?: false
+                if (!xml && source != null && receiverSent) extra += FieldError("$path.$RECEIVER_NIT", FieldErrorCode.NOT_ALLOWED_VALUE)
+                if (!xml && source != null && linesSent) extra += FieldError("$path.$LINES", FieldErrorCode.NOT_ALLOWED_VALUE)
+                val receiver =
+                    if (xml && receiverSent) {
+                        item.string(RECEIVER_NIT, required = false, maxLength = NIT_LENGTH, trim = true, singleLine = true)?.let {
+                            normaliseNit(it) ?: null.also { extra += FieldError("$path.$RECEIVER_NIT", FieldErrorCode.INVALID_FORMAT) }
+                        }
+                    } else {
+                        null
+                    }
+                val lines = if (xml) parseLines(item, node?.get(LINES), path, extra) else emptyList()
+                loadLines += lines.size
                 if (nit != null &&
                     name != null &&
                     type != null &&
@@ -400,17 +450,104 @@ internal class DteController(
                     currency != null &&
                     total != null
                 ) {
-                    rows += DteImportRow(nit, name, type, series, number, authorization, date, sat, currency, total, vat, idp)
+                    rows +=
+                        DteImportRow(nit, name, type, series, number, authorization, date, sat, currency, total, vat, idp, receiver, lines)
                 }
             }
         }
+        if (loadLines > MAX_LOAD_LINES) extra += FieldError(ROWS, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to MAX_LOAD_LINES))
         try {
             fields.validate()
         } catch (refused: ApiException) {
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
-        return DteImportCommand(checkNotNull(fileName), sha?.lowercase(Locale.ROOT), omitted.toInt(), rows)
+        return DteImportCommand(
+            checkNotNull(fileName),
+            sha?.lowercase(Locale.ROOT),
+            omitted.toInt(),
+            rows,
+            checkNotNull(source),
+            files,
+        )
+    }
+
+    /** An XML load's `files` (1 to 200 `{ name, sha256 }`, BR-INT-009); refused with any other source. */
+    private fun parseFiles(
+        fields: JsonBody,
+        raw: JsonNode?,
+        source: String?,
+        extra: MutableList<FieldError>,
+    ): List<DteImportFile> {
+        val sent = raw != null && !raw.isNull
+        if (source != DteImportCommand.XML) {
+            if (sent && source != null) extra += FieldError(FILES, FieldErrorCode.NOT_ALLOWED_VALUE)
+            return emptyList()
+        }
+        if (raw != null && raw.isArray && (raw.size() == 0 || raw.size() > MAX_FILES)) {
+            extra += FieldError(FILES, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_FILES))
+            return emptyList()
+        }
+        return fields
+            .objects(FILES, MAX_FILES, FILE_NAME_FIELD, SHA256)
+            ?.mapNotNull { file ->
+                val name = file.string(FILE_NAME_FIELD, required = true, maxLength = NAME_LENGTH, trim = true, singleLine = true)
+                val sha = file.string(SHA256, required = true, maxLength = SHA_LENGTH, trim = true, pattern = SHA_FORMAT)
+                if (name != null && sha != null) DteImportFile(name, sha.lowercase(Locale.ROOT)) else null
+            }.orEmpty()
+    }
+
+    /** An XML row's `lines` (1 to 200, BR-INT-009, UC-INT-002 E2 as revised); each tax at most the line's total. */
+    private fun parseLines(
+        item: JsonBody,
+        raw: JsonNode?,
+        path: String,
+        extra: MutableList<FieldError>,
+    ): List<DteImportLine> {
+        if (raw != null && raw.isArray && (raw.size() == 0 || raw.size() > MAX_LINES)) {
+            extra += FieldError("$path.$LINES", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
+            return emptyList()
+        }
+        return item
+            .objects(LINES, MAX_LINES, *LINE_FIELDS)
+            ?.mapIndexedNotNull { index, line ->
+                val at = "$path.$LINES[$index]"
+                val node = raw?.get(index)
+                // A tab is allowed in the description, as in the issuer's name; no other control character (the column's check).
+                val description =
+                    line.string(DESCRIPTION, required = true, maxLength = DESCRIPTION_LENGTH, trim = true)?.let { text ->
+                        if (text.any { Character.isISOControl(it) && it != '\t' }) {
+                            null.also { extra += FieldError("$at.$DESCRIPTION", FieldErrorCode.INVALID_FORMAT) }
+                        } else {
+                            text
+                        }
+                    }
+                val unit = line.string(UNIT, required = false, maxLength = UNIT_LENGTH, trim = true, singleLine = true) ?: ""
+                val kind =
+                    line.string(KIND, required = true, maxLength = CODE_LENGTH, trim = true)?.uppercase(Locale.ROOT)?.let {
+                        if (it in
+                            KINDS
+                        ) {
+                            it
+                        } else {
+                            null.also { _ ->
+                                extra +=
+                                    FieldError("$at.$KIND", FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to KINDS))
+                            }
+                        }
+                    }
+                val quantity = line.integer(QUANTITY, 1, MAX_QUANTITY)
+                val total = line.integer(TOTAL, 0, MAX_TOTAL)
+                val cap = total ?: MAX_TOTAL
+                val vat = optionalInteger(node?.get(VAT), "$at.$VAT", 0, cap, extra) ?: 0
+                val idp = optionalInteger(node?.get(IDP), "$at.$IDP", 0, cap, extra) ?: 0
+                val other = optionalInteger(node?.get(OTHER_TAX), "$at.$OTHER_TAX", 0, cap, extra) ?: 0
+                if (description != null && kind != null && quantity != null && total != null) {
+                    DteImportLine(description, unit, kind, quantity, total, vat, idp, other)
+                } else {
+                    null
+                }
+            }.orEmpty()
     }
 
     /** A code upper-cased and matched whole with an ASCII [format] (the column's check); `INVALID_FORMAT` otherwise. */
@@ -520,8 +657,43 @@ internal class DteController(
         const val VAT = "vat"
         const val IDP = "idp"
         const val REASON = "reason"
+        const val FILES = "files"
+        const val FILE_NAME_FIELD = "name"
+        const val SHA256 = "sha256"
+        const val RECEIVER_NIT = "receiverNit"
+        const val LINES = "lines"
+        const val DESCRIPTION = "description"
+        const val UNIT = "unit"
+        const val KIND = "kind"
+        const val QUANTITY = "quantity"
+        const val OTHER_TAX = "otherTax"
         val ROW_FIELDS =
-            arrayOf(ISSUER_NIT, ISSUER_NAME, DTE_TYPE, SERIES, NUMBER, AUTHORIZATION, ISSUE_DATE, SAT_STATUS, CURRENCY, TOTAL, VAT, IDP)
+            arrayOf(
+                ISSUER_NIT,
+                ISSUER_NAME,
+                DTE_TYPE,
+                SERIES,
+                NUMBER,
+                AUTHORIZATION,
+                ISSUE_DATE,
+                SAT_STATUS,
+                CURRENCY,
+                TOTAL,
+                VAT,
+                IDP,
+                RECEIVER_NIT,
+                LINES,
+            )
+        val LINE_FIELDS = arrayOf(DESCRIPTION, UNIT, KIND, QUANTITY, TOTAL, VAT, IDP, OTHER_TAX)
+        val SOURCES = listOf(DteImportCommand.CSV, DteImportCommand.XLSX, DteImportCommand.XML)
+        val KINDS = listOf("B", "S")
+        const val MAX_XML_ROWS = 200
+        const val MAX_FILES = 200
+        const val MAX_LINES = 200
+        const val MAX_LOAD_LINES = 2000
+        const val MAX_QUANTITY = 999_999_999_999L
+        const val DESCRIPTION_LENGTH = 500
+        const val UNIT_LENGTH = 40
         const val CSV = "CSV"
         const val GTQ = "GTQ"
         val SAT_STATES = listOf("VIGENTE", "ANULADO")

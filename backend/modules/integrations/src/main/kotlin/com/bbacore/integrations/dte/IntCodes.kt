@@ -31,6 +31,9 @@ internal object IntPermissions {
     const val SUPPLIER_INVOICE_READ = "supplier_invoice.read"
     const val PURCHASE_ORDER_READ = "purchase_order.read"
 
+    /** UC-INT-011 (slice 17-rest): a row's lines with their items also need inventory's code, checked by the service. */
+    const val PRODUCT_READ = "product.read"
+
     /** Recording a row (UC-INT-004, UC-INT-005) also needs it, checked by the service and again by `purchasing.api.SupplierInvoices`. */
     const val SUPPLIER_INVOICE_POST = "supplier_invoice.post"
 }

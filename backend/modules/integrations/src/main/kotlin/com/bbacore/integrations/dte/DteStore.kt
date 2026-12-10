@@ -20,6 +20,8 @@ internal class StoredBatch(
     val source: String,
     val fileName: String,
     val fileSha256: String?,
+    val lineCount: Int,
+    val attachedCount: Int,
     val rowCount: Int,
     val skippedCount: Int,
     val omittedCount: Int,
@@ -51,6 +53,8 @@ internal class StoredRow(
     val total: Long,
     val vat: Long?,
     val idp: Long?,
+    val lineCount: Int,
+    val receiverNit: String?,
     val status: DteStoredStatus,
     val invoiceId: UUID?,
     val recordedAt: Instant?,
@@ -226,6 +230,8 @@ internal class DteStore(
                 source = b.source,
                 fileName = b.fileName,
                 fileSha256 = b.fileSha256,
+                lineCount = b.lineCount,
+                attachedCount = b.attachedCount,
                 rowCount = b.rowCount,
                 skippedCount = b.skippedCount,
                 omittedCount = b.omittedCount,
@@ -250,6 +256,8 @@ internal class DteStore(
             source = rs.getString("source"),
             fileName = rs.getString("file_name"),
             fileSha256 = rs.getString("file_sha256"),
+            lineCount = rs.getInt("line_count"),
+            attachedCount = rs.getInt("attached_count"),
             rowCount = rs.getInt("row_count"),
             skippedCount = rs.getInt("skipped_count"),
             omittedCount = rs.getInt("omitted_count"),
@@ -282,6 +290,8 @@ internal class DteStore(
             total = rs.getLong("total"),
             vat = rs.getObject("vat", java.lang.Long::class.java)?.toLong(),
             idp = rs.getObject("idp", java.lang.Long::class.java)?.toLong(),
+            lineCount = rs.getInt("line_count"),
+            receiverNit = rs.getString("receiver_nit"),
             status = DteStoredStatus.valueOf(rs.getString("status")),
             invoiceId = rs.getObject("invoice_id", UUID::class.java),
             recordedAt = rs.instantOrNull("recorded_at"),
@@ -298,11 +308,12 @@ internal class DteStore(
         /** A live invoice (BR-PAY-002 as revised, slice 12c): posted, or waiting for its authorisation; not voided nor discarded. */
         val LIVE_STATUSES = setOf(LIVE, "PENDIENTE_AUTORIZACION", "DIFERENCIA_RECHAZADA")
         const val BATCH_COLUMNS =
-            "id, source, file_name, file_sha256, row_count, skipped_count, omitted_count, annulled_count, date_from, date_to, total, " +
+            "id, source, file_name, file_sha256, line_count, attached_count, row_count, skipped_count, omitted_count, annulled_count, " +
+                "date_from, date_to, total, " +
                 "version, created_at, created_by, updated_at, updated_by"
         const val ROW_COLUMNS =
             "id, batch_id, position, issuer_nit, issuer_name, dte_type, series, number, dte_authorization, issue_date, sat_status, " +
                 "sat_status_changed_at, currency, total, vat, idp, status, invoice_id, recorded_at, recorded_by, discard_reason, " +
-                "discarded_at, discarded_by, version"
+                "discarded_at, discarded_by, version, line_count, receiver_nit"
     }
 }
