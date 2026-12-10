@@ -6371,6 +6371,122 @@
         "required" : [ "name", "nit" ],
         "type" : "object"
       },
+      "DteItemMapProduct" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "good" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "purchasable" : {
+            "type" : "boolean"
+          },
+          "unavailable" : {
+            "description" : "Null when the item may be used",
+            "enum" : [ "INACTIVE", "NOT_A_GOOD", "NOT_PURCHASABLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "good", "id", "name", "purchasable", "unit" ],
+        "type" : "object"
+      },
+      "DteItemMapRequest" : {
+        "properties" : {
+          "description" : {
+            "description" : "1 to 500 characters, as the DTE line gives it; the server computes the key",
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "factor" : {
+            "description" : "Whole base units of one DTE unit",
+            "format" : "int64",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "issuerNit" : {
+            "description" : "The issuer's NIT, in any format BR-SUP-007 normalises",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "B" ],
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unit" : {
+            "description" : "0 to 40 characters, `\"\"` when the line has none",
+            "maxLength" : 40,
+            "type" : "string"
+          }
+        },
+        "required" : [ "description", "factor", "issuerNit", "kind", "productId", "unit" ],
+        "type" : "object"
+      },
+      "DteItemMapResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/DtePerson"
+          },
+          "descriptionKey" : {
+            "type" : "string"
+          },
+          "factor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "issuerNit" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "B" ],
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/DteItemMapProduct"
+          },
+          "unitKey" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "$ref" : "#/components/schemas/DtePerson"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "descriptionKey", "factor", "id", "issuerNit", "kind", "product", "unitKey", "updatedAt", "updatedBy", "version" ],
+        "type" : "object"
+      },
       "DteLineMap" : {
         "properties" : {
           "factor" : {
@@ -10001,6 +10117,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/DteBatchResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseDteItemMapResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteItemMapResponse"
             },
             "type" : "array"
           },
@@ -25524,6 +25655,137 @@
           }
         },
         "summary" : "UC-INT-004: Record a row as a supplier invoice, with UC-PAY-003's body; also needs `supplier_invoice.post`",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-item-map" : {
+      "get" : {
+        "operationId" : "listDteItemMap",
+        "parameters" : [ {
+          "description" : "The issuer's NIT, normalised, exact",
+          "in" : "query",
+          "name" : "nit",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The description, contains, ignoring case, accents and punctuation",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 100,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`updatedAt`, `issuerNit`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseDteItemMapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-013: List the equivalences",
+        "tags" : [ "INT" ]
+      },
+      "put" : {
+        "operationId" : "saveDteItemMap",
+        "parameters" : [ {
+          "description" : "The key's equivalence's version, quoted; `\"0\"` for a key with none",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DteItemMapRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteItemMapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-012: Save a line's equivalence (create or replace)",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-item-map/{id}" : {
+      "delete" : {
+        "operationId" : "removeDteItemMap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The equivalence's version, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed"
+          }
+        },
+        "summary" : "UC-INT-014: Remove an equivalence",
         "tags" : [ "INT" ]
       }
     },

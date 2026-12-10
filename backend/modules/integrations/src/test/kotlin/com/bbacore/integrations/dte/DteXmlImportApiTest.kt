@@ -388,6 +388,12 @@ class DteXmlImportApiTest : DteTestBase() {
         signedIn(b.tenant, READ, "product.read").get(path).expectError(404, "RESOURCE_NOT_FOUND")
         reader.get("$BATCHES/${UUID.randomUUID()}/rows/$row/lines").expectError(404, "RESOURCE_NOT_FOUND")
         reader.get("$BATCHES/$xml/rows/no-uuid/lines").expectError(404, "RESOURCE_NOT_FOUND")
-        reader.get(path).andExpect(status().isOk)
+        // Tenant B's equivalence of A's very key is never seen by A (stage 4).
+        signedIn(b.tenant, READ, CREATE, "product.read")
+            .put(ITEM_MAP, mapBody(nit, b.product(), description = "ACEITE VEGETAL 1 LT", unit = "UNI", factor = "1"), "\"0\"")
+            .andExpect(status().isOk)
+        val answer = reader.get(path).andExpect(status().isOk)
+        assertNull(answer.read<Any?>("$.items[0].map"))
+        assertEquals("NO_MAP", answer.read<String>("$.items[0].issue.code"))
     }
 }
