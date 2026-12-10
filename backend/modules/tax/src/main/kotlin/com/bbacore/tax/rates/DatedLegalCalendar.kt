@@ -39,6 +39,8 @@ internal class DatedLegalCalendar : LegalCalendar {
     }
 
     private companion object {
+        // 15 August is PROVISIONAL (user, 2026-12-10): kept as the 14a list typed it, to be confirmed by the accountant with the other
+        // legal dates (BR-TAX-025, a-62). It is a holiday only in the city of Guatemala, not national, so a due date on it may be a day late.
         val FIXED: Set<Pair<Month, Int>> =
             setOf(
                 Month.JANUARY to 1,

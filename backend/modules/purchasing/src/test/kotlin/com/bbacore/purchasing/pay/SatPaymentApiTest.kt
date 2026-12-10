@@ -789,8 +789,30 @@ class SatPaymentApiTest : AbstractApiTest() {
         assertEquals("CONTABILIZADO", d.satStatus(pending))
         // Its author trail and its final states stay as they are (a same-status update is refused).
         d.satVoid(pending).andExpect(status().isOk)
-        assertNotNull(c.ownerError("UPDATE sat_payment SET voided_by = created_by, version = version + 1 WHERE id = '$pending'"))
-        assertNotNull(c.ownerError("UPDATE sat_payment SET version = version + 1 WHERE id = '$pending'"))
+        val alone = "reference changes alone"
+        val reference = "reference is set or changed only on a posted payment"
+
+        fun guard(
+            id: String,
+            set: String,
+            expect: String,
+        ) {
+            val message = c.ownerError("UPDATE sat_payment SET $set, version = version + 1 WHERE id = '$id'")
+            assertTrue(message.orEmpty().contains(expect), "$set: $message")
+        }
+        val given = "reference = 'R-FINAL', reference_set_at = now(), reference_set_by = created_by"
+        guard(pending, "voided_by = created_by", alone) // voided: the author trail is final
+        guard(pending, "voided_at = now()", alone)
+        guard(pending, "updated_by = created_by", alone) // a same-status update of a final row
+        guard(pending, given, reference)
+        // A rejected payment is as final: no same-status update, no reference.
+        val rejected = d.satPrepared().also { d.satReject(it).andExpect(status().isOk) }
+        guard(rejected, "updated_by = created_by", alone)
+        guard(rejected, given, reference)
+        // A pending one has no reference to change either, and no same-status update.
+        val waiting = d.satPrepared()
+        guard(waiting, "updated_by = created_by", alone)
+        guard(waiting, given, reference)
     }
 
     @Test
@@ -804,18 +826,28 @@ class SatPaymentApiTest : AbstractApiTest() {
         assertNull(c.ownerError(agrees), "the entry the application posts agrees")
 
         // The journal's own guards refuse a change of a posted line, so they are off for the one forged change (rolled back).
-        fun forged(change: String) =
-            c.ownerError(
-                "ALTER TABLE journal_entry_line DISABLE TRIGGER USER",
-                "UPDATE journal_entry_line SET $change WHERE entry_id = '$entry' AND line_no = 1",
-                "ALTER TABLE journal_entry_line ENABLE TRIGGER USER",
-                agrees,
-            )
-        listOf(
-            "account_id = '${c.account(Codes.OTHER_PAYABLES)}'",
-            "debit = debit + 1",
-            "branch_id = '${c.b1}'",
-        ).forEach { assertTrue(forged(it).orEmpty().contains("each debit of its entry"), "$it: ${forged(it)}") }
+        fun refused(
+            statement: String,
+            line: Int,
+            expect: String,
+        ) {
+            val message =
+                c.ownerError(
+                    "ALTER TABLE journal_entry_line DISABLE TRIGGER USER",
+                    "$statement WHERE entry_id = '$entry' AND line_no = $line",
+                    "ALTER TABLE journal_entry_line ENABLE TRIGGER USER",
+                    agrees,
+                )
+            assertTrue(message.orEmpty().contains(expect), "$statement ($line): $message")
+        }
+        val eachDebit = "each debit of its entry"
+        refused("UPDATE journal_entry_line SET account_id = '${c.account(Codes.OTHER_PAYABLES)}'", 1, eachDebit)
+        refused("UPDATE journal_entry_line SET debit = debit + 1", 1, eachDebit)
+        refused("UPDATE journal_entry_line SET branch_id = '${c.b1}'", 1, eachDebit)
+        refused("UPDATE journal_entry_line SET credit = credit + 1", 2, eachDebit) // the bank's credit a cent off
+        refused("UPDATE journal_entry_line SET account_id = '${c.account(Codes.BANK)}'", 2, eachDebit) // another bank account
+        refused("DELETE FROM journal_entry_line", 1, "one debit line per account") // a missing debit line
+        refused("DELETE FROM journal_entry_line", 2, "one debit line per account") // a missing bank line
         assertNull(c.ownerError(agrees), "nothing was kept")
     }
 
@@ -1078,6 +1110,35 @@ class SatPaymentApiTest : AbstractApiTest() {
         assertEquals("R-9", d.satRow(id)["reference"])
         assertEquals(before, d.satVersion(id))
         assertEquals(0L, events(d, "sat_payment.reference"))
+    }
+
+    @Test
+    fun `TC-PAY-024-06 the bank reconciliation's book item shows BancaSAT's reference and SAT`() {
+        val d = desk()
+        val c = d.c
+        val id = postedPayment(d, d.isrSupplier())
+        val statement = UUID.randomUUID()
+        val today = c.today()
+        c.owner(
+            "ALTER TABLE bank_statement DISABLE TRIGGER USER",
+            "INSERT INTO bank_statement (id, tenant_id, bank_account_id, year, month, is_first, opening_balance) " +
+                "VALUES ('$statement', '${c.tenant}', '${c.otherBank}', ${today.year}, ${today.monthValue}, true, 0)",
+            "ALTER TABLE bank_statement ENABLE TRIGGER USER",
+        )
+        val reader = d.person(PAY_READ, "bank.read")
+
+        fun item(): Map<String, Any?> =
+            reader
+                .get("/api/v1/bank-statements/$statement/book-items", "size" to "50")
+                .andExpect(status().isOk)
+                .read<List<Map<String, Any?>>>("$.items")
+                .single { (it["document"] as Map<*, *>?)?.get("type") == "SAT_PAYMENT" }
+        assertNull(item()["bankReference"], "none until BancaSAT's reference is given")
+        assertEquals("SAT", item()["party"])
+        assertEquals(-50_000L, item()["amount"].long())
+        d.satReference(id, "BS-7001", d.completer()).andExpect(status().isOk)
+        assertEquals("BS-7001", item()["bankReference"])
+        assertEquals("SAT", item()["party"])
     }
 
     @Test
