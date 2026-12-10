@@ -86,7 +86,7 @@
       "INV_OPENING_HAS_MOVEMENTS": "El artículo {{product}} (línea {{line}}) ya tiene movimientos en esa sucursal: la carga inicial es solo para artículos sin movimientos.",
       "INV_OPENING_MOVED": "El artículo {{product}} tuvo movimientos después de la carga inicial, así que la carga ya no se puede anular.",
       "INV_OPENING_STATUS_INVALID": "La carga inicial ya está anulada.",
-      "INV_PRICE_BELOW_COST": "El precio de asociado queda por debajo del costo promedio en una o más sucursales. Confírmelo para guardarlo.",
+      "INV_PRICE_BELOW_COST": "El precio de tienda queda por debajo del costo promedio en una o más sucursales. Confírmelo para guardarlo.",
       "INV_PRODUCT_HAS_HISTORY": "El artículo ya tiene movimientos, órdenes, facturas o ventas: su tipo no se puede cambiar.",
       "INV_PRODUCT_KIND_CHANGED": "El tipo del artículo {{product}} cambió mientras se registraba el documento. Vuelva a intentarlo.",
       "INV_PRODUCT_NOT_FOR_CONSUMPTION": "El artículo {{product}} (línea {{line}}) no está habilitado para consumo interno.",

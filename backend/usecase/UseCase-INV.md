@@ -2480,7 +2480,7 @@ Item: `invoice` (`{ id, number }`), `invoiceDate`, `supplier` (`{ nit, name }`, 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | The store-segment price net of IVA is below the branch's average cost and `confirmBelowCost` is not true: `409` with `params.branches` `[{branch, unitPrice, averageCost, netPrice}]`; nothing saved. Only a holder of `stock_cost.read` sets a good's price (E6), so the refusal shows nothing they may not see (the security review of 2026-12-07: it tells how a price compares with the cost) |
-| 2 | Web | Asks "El precio de asociado queda por debajo del costo promedio. ¿Guardar de todos modos?"; "Guardar" sends again with `confirmBelowCost: true` |
+| 2 | Web | Asks "El precio de tienda queda por debajo del costo promedio. ¿Guardar de todos modos?"; "Guardar" sends again with `confirmBelowCost: true` |
 
 **E6: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005, BR-INV-026)
 
