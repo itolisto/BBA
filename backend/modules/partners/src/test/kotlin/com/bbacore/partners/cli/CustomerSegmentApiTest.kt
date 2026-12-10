@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -222,7 +221,9 @@ class CustomerSegmentApiTest : CustomerTestBase() {
     @Test
     fun `TC-CLI-001-08 segment filter and the employee code in the search`() {
         val c = Company()
-        val code = "SOC-${UUID.randomUUID().toString().take(6)}"
+        // Letters a to j only: the search also reads the digits and K of the text as a NIT to find inside other customers' NITs, so a
+        // random code with digits could match one of them (it failed once in a full gate, 2026-12-10).
+        val code = "SOC-${(1..6).map { ('a'..'j').random() }.joinToString("")}"
         val socio = c.request(""""segment":"SOCIO","employeeCode":"$code"""")
         val employee = c.request(""""segment":"EMPLEADO"""")
         val old = c.anterior()
