@@ -39,6 +39,7 @@ internal object Codes {
     const val OTHER_VAT = "112020105"
     const val INVENTORY = "113010201"
     const val SUPPLIERS = "211010101"
+    const val ISR_WITHHELD = "211020204"
     const val SUPPLIERS_SIBLING = "211010102"
     const val OTHER_PAYABLES = "211010104"
     const val EXPENSE = "612010109"
@@ -83,6 +84,7 @@ internal class PayCompany(
             role("VAT_CREDIT", Codes.VAT_CREDIT)
             role("INVENTORY", Codes.INVENTORY)
             role("SUPPLIERS", Codes.SUPPLIERS)
+            role("ISR_WITHHELD", Codes.ISR_WITHHELD)
         }
     }
 
@@ -162,6 +164,7 @@ internal class PayCompany(
         bankVerified: Boolean = false,
         beneficiary: String? = null,
         origin: String = "LOCAL",
+        fiscalVerified: Boolean = true,
     ): UUID {
         val id = UUID.randomUUID()
         val round = UUID.randomUUID()
@@ -185,7 +188,7 @@ internal class PayCompany(
                 "'$isrRegime', '${if (origin == "LOCAL") vatRegime else "NO_APLICA"}', '$mode', $paidDirectly, 'INVENTARIO', 'GTQ', " +
                 "'$method', 'MONETARIA', " +
                 "$creditLimit, $creditDays, ${ref(payables)}, ${ref(vat)}, ${ref(debit)}, 'Banco Industrial', '000-654321-$n', " +
-                "${beneficiary?.let { "'$it'" } ?: "NULL"}, $bankVerified, true, true, true, true, " +
+                "${beneficiary?.let { "'$it'" } ?: "NULL"}, $bankVerified, $fiscalVerified, true, true, true, " +
                 "'${UUID.randomUUID()}', '${UUID.randomUUID()}')",
         )
         if (status != "PENDIENTE_VALIDACION") {

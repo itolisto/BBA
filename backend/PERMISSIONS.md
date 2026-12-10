@@ -172,11 +172,11 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 
 | Code | Meaning |
 |---|---|
+| `isr_withholding.update` | Record a withholding's SAT certificate, its number and date (UC-PAY-017, slice 14a) |
 | `payment.approve` | Approve a prepared supplier payment, which posts it, or reject it (UC-PAY-009, UC-PAY-011); not one the same person prepared (BR-APR-002) |
 | `payment.prepare` | Prepare a supplier payment for approval (UC-PAY-008) |
 | `payment.read` | Read supplier payments (UC-PAY-006, UC-PAY-007), and the payables aged by supplier (UC-PAY-005); since slice 15a, with `supplier_invoice.read`, a supplier's statement of account (UC-PAY-030) |
 | `payment.void` | Void a posted supplier payment, which reverses its entry (UC-PAY-010) |
-| `isr_withholding.update` | Record a withholding's SAT certificate, its number and date (UC-PAY-017, slice 14a) |
 | `payment_reference.update` | Give or change the BancaSAT reference of a posted payment to SAT, until its entry is first matched in a bank reconciliation (UC-PAY-024, slice 14a; later also an ACH or electronic supplier payment's, slice 14b) |
 
 ### PER

@@ -16,6 +16,9 @@ enum class SupplierAccount(
 
     /** Since slice T-SUP: an `EXTERIOR` supplier's payables account, the role's account itself (BR-SUP-010, BR-SUP-022). */
     PAYABLES_FOREIGN("payablesAccountId", "SUPPLIERS_FOREIGN"),
+
+    /** Since slice 14a: a supplier's own ISR withheld account is the role's account itself (BR-SUP-010, BR-PAY-026). */
+    ISR_WITHHELD("isrWithheldAccountId", "ISR_WITHHELD"),
 }
 
 /**

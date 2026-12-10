@@ -53,11 +53,24 @@ internal data class PaymentInvoiceRef(
     val status: InvoiceStatus,
 )
 
+@Schema(description = "The ISR withholding a posted payment's line created (BR-PAY-005); null until the payment posts")
+internal data class PaymentLineWithholding(
+    val id: UUID,
+    @field:Schema(allowableValues = ["PENDIENTE_SAT", "EN_PAGO_SAT", "PAGADA_SAT", "ANULADA"]) val status: String,
+    val dueDate: LocalDate,
+)
+
 @Schema(description = "A line of a payment: the part applied to one invoice (UC-PAY-007)")
 internal data class PaymentLineView(
     val lineNo: Int,
     val invoice: PaymentInvoiceRef,
-    @field:Schema(description = "Cents") val amount: Long,
+    @field:Schema(description = "Cents: the gross applied to the invoice") val amount: Long,
+    @field:Schema(description = "Cents: BR-TAX-009 on the invoice's base at the payment date, as stored at preparation (BR-PAY-026)")
+    val isrSuggested: Long,
+    @field:Schema(description = "Cents: the ISR withheld on this line, from 0 up to the suggestion") val isrAmount: Long,
+    @field:Schema(description = "1 to 500 characters; null when the amount is the suggestion") val isrReason: String?,
+    @field:Schema(description = "True when the withheld amount differs from the suggestion") val isrAdjusted: Boolean,
+    val withholding: PaymentLineWithholding?,
 )
 
 @Schema(
@@ -86,7 +99,9 @@ internal data class SupplierPaymentResponse(
     val reference: String,
     val paymentDate: LocalDate,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String,
-    @field:Schema(description = "Cents") val total: Long,
+    @field:Schema(description = "Cents: the gross applied to the invoices (the supplier's balance falls by it)") val total: Long,
+    @field:Schema(description = "Cents: the ISR withheld, the sum of the lines' (BR-PAY-026)") val isrTotal: Long,
+    @field:Schema(description = "Cents: what the bank is credited, the total less the ISR (BR-PAY-018)") val bankAmount: Long,
     val lineCount: Int,
     val notes: String?,
     val round: PaymentRoundRef,
@@ -111,6 +126,12 @@ internal data class SupplierPaymentResponse(
 internal data class SupplierPaymentLineRequest(
     val invoiceId: UUID,
     @field:Schema(description = "Cents, 1 to 1 000 000 000 000") val amount: Long,
+    @field:Schema(
+        description =
+            "Cents: the ISR withheld on this line, 0 up to the suggestion (BR-PAY-026); absent means the suggestion at the payment date",
+    ) val isrAmount: Long? = null,
+    @field:Schema(maxLength = 500, description = "Required when the amount differs from the suggestion, or the invoice's mode is MANUAL")
+    val isrReason: String? = null,
 )
 
 @Schema(description = "The body of UC-PAY-008")
@@ -139,6 +160,9 @@ internal data class PaymentReasonRequest(
 internal data class PaymentLineCommand(
     val invoiceId: UUID,
     val amount: Long,
+    /** Null: the suggestion (BR-PAY-026). */
+    val isrAmount: Long? = null,
+    val isrReason: String? = null,
 )
 
 /** A valid body of UC-PAY-008. */

@@ -40,14 +40,14 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
     await openMenuEntry(page, 'suppliers');
     await expect(page.getByRole('heading', { name: 'Proveedores', level: 1 })).toBeVisible();
     const tiles = page.getByTestId('supplier-tiles');
-    await expect(tiles.locator('[data-tile="all"]')).toContainText('5');
-    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('2');
+    await expect(tiles.locator('[data-tile="all"]')).toContainText('6');
+    await expect(tiles.locator('[data-tile="ACTIVO"]')).toContainText('3');
     await expect(tiles.locator('[data-tile="PENDIENTE_VALIDACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="PENDIENTE_APROBACION"]')).toContainText('1');
     await expect(tiles.locator('[data-tile="STOPPED"]')).toContainText('1');
 
     await tiles.locator('[data-tile="ACTIVO"] button').click();
-    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(2);
+    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(3);
     await expect(page).toHaveURL(/estado=ACTIVO/);
     await tiles.locator('[data-tile="all"] button').click();
     await page.getByLabel('Buscar proveedor').fill('económica');
@@ -134,7 +134,7 @@ test.describe('UC-SUP-001 and UC-SUP-002 Suppliers and their page', () => {
   test('TC-SUP-002-05 read only for a reader', async ({ page }) => {
     await signIn(page, USERS.auditor);
     await page.goto('/socios/proveedores');
-    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(5);
+    await expect(page.getByTestId('suppliers').locator('tbody tr')).toHaveCount(6);
     await expect(page.getByTestId('new-supplier')).toHaveCount(0);
     await page.goto('/socios/proveedores?q=servicios');
     await page.getByTestId('supplier-link').click();

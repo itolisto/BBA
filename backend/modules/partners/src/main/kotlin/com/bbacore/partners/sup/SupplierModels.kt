@@ -123,7 +123,12 @@ internal enum class SupplierField(
         sensitive = true,
         supplierAccount = SupplierAccount.PAYABLES,
     ),
-    ISR_WITHHELD_ACCOUNT("isrWithheldAccountId", "isr_withheld_account_id", FieldKind.ACCOUNT),
+    ISR_WITHHELD_ACCOUNT(
+        "isrWithheldAccountId",
+        "isr_withheld_account_id",
+        FieldKind.ACCOUNT,
+        supplierAccount = SupplierAccount.ISR_WITHHELD,
+    ),
     PAYMENT_ACCOUNT("paymentAccountId", "payment_account_id", FieldKind.ACCOUNT),
     CREDIT_LIMIT("creditLimit", "credit_limit", FieldKind.MONEY, default = 0L, sensitive = true),
     CREDIT_DAYS("creditDays", "credit_days", FieldKind.DAYS, default = 0L, sensitive = true),

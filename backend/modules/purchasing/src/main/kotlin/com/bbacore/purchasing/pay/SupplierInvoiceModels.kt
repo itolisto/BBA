@@ -146,6 +146,14 @@ internal data class InvoiceLineView(
     val authorizedExcess: Long,
 )
 
+@Schema(description = "The ISR withholding an invoice carries (BR-PAY-025)")
+internal data class InvoiceIsr(
+    @field:Schema(allowableValues = ["AUTO", "MANUAL"]) val mode: String,
+    @field:Schema(description = "Cents: the invoice's amount without IVA, frozen at recording") val base: Long,
+    @field:Schema(description = "Cents: BR-TAX-009 on the base at `isrDate`") val suggested: Long,
+    @field:Schema(description = "Cents: the ISR its posted payments withheld") val withheld: Long,
+)
+
 @Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` and `payments` only in the answers about one invoice")
 internal data class SupplierInvoiceResponse(
     val id: UUID,
@@ -181,6 +189,12 @@ internal data class SupplierInvoiceResponse(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents: the total less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
     @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
+    @field:Schema(
+        description =
+            "BR-PAY-025, BR-PAY-026: the ISR withholding the invoice carries, null when it carries none; `suggested` is BR-TAX-009 at " +
+                "the `isrDate` asked (default today in Guatemala), `withheld` the ISR of its posted payments",
+    )
+    val isr: InvoiceIsr?,
     val lineCount: Int,
     val notes: String?,
     @field:Schema(description = "Null while it is not posted (BR-PAY-021)") val entry: InvoiceEntryRef?,
@@ -328,6 +342,8 @@ internal class InvoiceFilter(
     val purchaseOrderId: UUID?,
     val q: String?,
     val open: Boolean?,
+    /** UC-PAY-001, slice 14a: the date the ISR suggestion is read at; null is today in Guatemala. */
+    val isrDate: LocalDate? = null,
 )
 
 @Schema(description = "The amounts of a payables row or of the totals (UC-PAY-005), cents")
@@ -389,12 +405,23 @@ private val HALF = BigInteger.valueOf(500)
 private val THOUSAND = BigInteger.valueOf(1000)
 private val TWO = BigInteger.valueOf(2)
 
-/** BR-PAY-010: the supplier's ISR must be withheld (its mode or its regime) unless it pays it directly. */
+/**
+ * BR-PAY-010 as narrowed by slice 14a: an invoice is refused when its supplier does not pay its ISR directly and is in a profile the
+ * withholding at payment does not cover ([withholdsIsr]): a NO_RESIDENTE regime, an OPCIONAL_SIMPLIFICADO one whose mode is
+ * NO_APLICA, or a mode AUTO or MANUAL with another regime.
+ */
 internal fun withholdingRequired(supplier: SupplierTerms): Boolean =
-    !supplier.isrPaidDirectly && (supplier.isrWithholdingMode in WITHHELD_MODES || supplier.isrRegime in WITHHELD_REGIMES)
+    !supplier.isrPaidDirectly &&
+        !withholdsIsr(supplier) &&
+        (supplier.isrWithholdingMode in WITHHELD_MODES || supplier.isrRegime in WITHHELD_REGIMES)
 
+/** BR-PAY-025: the invoice of this supplier carries ISR withholding (an OPCIONAL_SIMPLIFICADO supplier in mode AUTO or MANUAL). */
+internal fun withholdsIsr(supplier: SupplierTerms): Boolean =
+    !supplier.isrPaidDirectly && supplier.isrRegime == REGIME_SIMPLIFIED && supplier.isrWithholdingMode in WITHHELD_MODES
+
+private const val REGIME_SIMPLIFIED = "OPCIONAL_SIMPLIFICADO"
 private val WITHHELD_MODES = setOf("AUTO", "MANUAL")
-private val WITHHELD_REGIMES = setOf("OPCIONAL_SIMPLIFICADO", "NO_RESIDENTE")
+private val WITHHELD_REGIMES = setOf(REGIME_SIMPLIFIED, "NO_RESIDENTE")
 
 /**
  * BR-PAY-009 (BR-TRE-005's rule for a document's own account), for an invoice line's account and, since 10b, a received DTE's

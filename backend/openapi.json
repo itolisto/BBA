@@ -8462,6 +8462,32 @@
         "required" : [ "id", "number", "status" ],
         "type" : "object"
       },
+      "InvoiceIsr" : {
+        "description" : "The ISR withholding an invoice carries (BR-PAY-025)",
+        "properties" : {
+          "base" : {
+            "description" : "Cents: the invoice's amount without IVA, frozen at recording",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "mode" : {
+            "enum" : [ "AUTO", "MANUAL" ],
+            "type" : "string"
+          },
+          "suggested" : {
+            "description" : "Cents: BR-TAX-009 on the base at `isrDate`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "withheld" : {
+            "description" : "Cents: the ISR its posted payments withheld",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "mode", "suggested", "withheld" ],
+        "type" : "object"
+      },
       "InvoiceLineView" : {
         "description" : "A line of the invoice (UC-PAY-002)",
         "properties" : {
@@ -8731,6 +8757,187 @@
           }
         },
         "required" : [ "code", "id", "legalName", "status" ],
+        "type" : "object"
+      },
+      "IsrCertificateRequest" : {
+        "description" : "The body of UC-PAY-017: both fields, or both null to clear the certificate",
+        "properties" : {
+          "certificateDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "certificateNumber" : {
+            "maxLength" : 40,
+            "pattern" : "^[A-Za-z0-9/ -]+$",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "IsrPendingMonth" : {
+        "description" : "A month's PENDIENTE_SAT withholdings, the unit of a payment to SAT",
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "The first day of the month",
+            "format" : "date",
+            "type" : "string"
+          },
+          "overdue" : {
+            "type" : "boolean"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "count", "dueDate", "month", "overdue", "total" ],
+        "type" : "object"
+      },
+      "IsrWithholdingList" : {
+        "description" : "UC-PAY-016: a page of withholdings and the summary",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IsrWithholdingResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/IsrWithholdingSummary"
+          }
+        },
+        "required" : [ "items", "page", "summary" ],
+        "type" : "object"
+      },
+      "IsrWithholdingResponse" : {
+        "description" : "One ISR withheld from a supplier (UC-PAY-016)",
+        "properties" : {
+          "adjusted" : {
+            "description" : "True when the amount differs from the suggestion",
+            "type" : "boolean"
+          },
+          "amount" : {
+            "description" : "Cents: what was withheld",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "description" : "Cents: the invoice's base, without IVA",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "certificateNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "dueDate" : {
+            "description" : "BR-TAX-025: the tenth business day of the following month; it only warns",
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/WithholdingInvoiceRef"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "overdue" : {
+            "description" : "Pending to be paid to SAT and past its due date today in Guatemala",
+            "type" : "boolean"
+          },
+          "paymentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentNumber" : {
+            "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "periodMonth" : {
+            "description" : "The first day of the withholding's month",
+            "format" : "date",
+            "type" : "string"
+          },
+          "satPayment" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/WithholdingSatRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_SAT", "EN_PAGO_SAT", "PAGADA_SAT", "ANULADA" ],
+            "type" : "string"
+          },
+          "suggested" : {
+            "description" : "Cents: BR-TAX-009 at the payment date",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/WithholdingSupplierRef"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "withholdingDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "adjusted", "amount", "base", "dueDate", "id", "invoice", "lineNo", "overdue", "paymentId", "paymentNumber", "periodMonth", "status", "suggested", "supplier", "version", "withholdingDate" ],
+        "type" : "object"
+      },
+      "IsrWithholdingSummary" : {
+        "description" : "What is pending to be paid to SAT, over every PENDIENTE_SAT withholding whatever the filters",
+        "properties" : {
+          "months" : {
+            "items" : {
+              "$ref" : "#/components/schemas/IsrPendingMonth"
+            },
+            "type" : "array"
+          },
+          "overdueCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overdueTotal" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingTotal" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "months", "overdueCount", "overdueTotal", "pendingCount", "pendingTotal" ],
         "type" : "object"
       },
       "ItemClassRef" : {
@@ -12086,19 +12293,63 @@
         "description" : "A line of a payment: the part applied to one invoice (UC-PAY-007)",
         "properties" : {
           "amount" : {
-            "description" : "Cents",
+            "description" : "Cents: the gross applied to the invoice",
             "format" : "int64",
             "type" : "integer"
           },
           "invoice" : {
             "$ref" : "#/components/schemas/PaymentInvoiceRef"
           },
+          "isrAdjusted" : {
+            "description" : "True when the withheld amount differs from the suggestion",
+            "type" : "boolean"
+          },
+          "isrAmount" : {
+            "description" : "Cents: the ISR withheld on this line, from 0 up to the suggestion",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "isrReason" : {
+            "description" : "1 to 500 characters; null when the amount is the suggestion",
+            "type" : [ "string", "null" ]
+          },
+          "isrSuggested" : {
+            "description" : "Cents: BR-TAX-009 on the invoice's base at the payment date, as stored at preparation (BR-PAY-026)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "lineNo" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "withholding" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentLineWithholding"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "amount", "invoice", "lineNo" ],
+        "required" : [ "amount", "invoice", "isrAdjusted", "isrAmount", "isrSuggested", "lineNo" ],
+        "type" : "object"
+      },
+      "PaymentLineWithholding" : {
+        "description" : "The ISR withholding a posted payment's line created (BR-PAY-005); null until the payment posts",
+        "properties" : {
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_SAT", "EN_PAGO_SAT", "PAGADA_SAT", "ANULADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "dueDate", "id", "status" ],
         "type" : "object"
       },
       "PaymentPayee" : {
@@ -18662,6 +18913,13 @@
             "format" : "date",
             "type" : "string"
           },
+          "isr" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceIsr"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "lineCount" : {
             "format" : "int32",
             "type" : "integer"
@@ -18839,6 +19097,16 @@
           "invoiceId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "isrAmount" : {
+            "description" : "Cents: the ISR withheld on this line, 0 up to the suggestion (BR-PAY-026); absent means the suggestion at the payment date",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "isrReason" : {
+            "description" : "Required when the amount differs from the suggestion, or the invoice's mode is MANUAL",
+            "maxLength" : 500,
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "amount", "invoiceId" ],
@@ -18896,6 +19164,11 @@
           "bankAccount" : {
             "$ref" : "#/components/schemas/PaymentBankAccountRef"
           },
+          "bankAmount" : {
+            "description" : "Cents: what the bank is credited, the total less the ISR (BR-PAY-018)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "bankLedgerAccount" : {
             "$ref" : "#/components/schemas/InvoiceAccountRef",
             "description" : "The account the entry credits, read at preparation (BR-PAY-018)"
@@ -18933,6 +19206,11 @@
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "isrTotal" : {
+            "description" : "Cents: the ISR withheld, the sum of the lines' (BR-PAY-026)",
+            "format" : "int64",
+            "type" : "integer"
           },
           "lineCount" : {
             "format" : "int32",
@@ -18990,7 +19268,7 @@
             "$ref" : "#/components/schemas/InvoiceSupplierRef"
           },
           "total" : {
-            "description" : "Cents",
+            "description" : "Cents: the gross applied to the invoices (the supplier's balance falls by it)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19021,7 +19299,7 @@
             } ]
           }
         },
-        "required" : [ "bankAccount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "lineCount", "method", "number", "paymentDate", "preparedBy", "reference", "round", "status", "supplier", "total", "updatedAt", "version" ],
+        "required" : [ "bankAccount", "bankAmount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "isrTotal", "lineCount", "method", "number", "paymentDate", "preparedBy", "reference", "round", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "SupplierRef" : {
@@ -20100,6 +20378,65 @@
           }
         },
         "required" : [ "assets", "month", "year" ],
+        "type" : "object"
+      },
+      "WithholdingInvoiceRef" : {
+        "description" : "The invoice a withholding was taken from",
+        "properties" : {
+          "dteNumber" : {
+            "type" : "string"
+          },
+          "dteSeries" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`CMP-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "dteNumber", "dteSeries", "id", "number" ],
+        "type" : "object"
+      },
+      "WithholdingSatRef" : {
+        "description" : "The payment to SAT that names a withholding (UC-PAY-019)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PSA-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "WithholdingSupplierRef" : {
+        "description" : "The supplier a withholding was taken from",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
         "type" : "object"
       }
     }
@@ -25624,6 +25961,136 @@
         "tags" : [ "INV" ]
       }
     },
+    "/api/v1/isr-withholdings" : {
+      "get" : {
+        "operationId" : "listIsrWithholdings",
+        "parameters" : [ {
+          "description" : "The withholding's month, `YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "pattern" : "^\\d{4}-\\d{2}$",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_SAT", "EN_PAGO_SAT", "PAGADA_SAT", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "`true`: pending to SAT and past its due date; `false`: the rest",
+          "in" : "query",
+          "name" : "overdue",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Part of the payment's number, the invoice's number or the certificate's number, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`withholdingDate`, `dueDate`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IsrWithholdingList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-016: List the ISR withholdings and what is pending to SAT",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/isr-withholdings/{id}" : {
+      "patch" : {
+        "operationId" : "updateIsrWithholdingCertificate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IsrCertificateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IsrWithholdingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-017: Record, change or clear the SAT certificate of a withholding",
+        "tags" : [ "PAY" ]
+      }
+    },
     "/api/v1/item-classes" : {
       "get" : {
         "operationId" : "listItemClasses",
@@ -31046,6 +31513,14 @@
             "type" : "boolean"
           }
         }, {
+          "description" : "The date `isr.suggested` is read at (BR-TAX-009); default today in Guatemala",
+          "in" : "query",
+          "name" : "isrDate",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
           "in" : "query",
           "name" : "page",
           "schema" : {
@@ -31145,6 +31620,14 @@
           "required" : true,
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The date `isr.suggested` is read at (BR-TAX-009); default today in Guatemala",
+          "in" : "query",
+          "name" : "isrDate",
+          "schema" : {
+            "format" : "date",
             "type" : "string"
           }
         } ],

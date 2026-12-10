@@ -21,6 +21,25 @@ class DteAnalysisApiTest : DteTestBase() {
 
     private fun Map<String, Any?>.issue(code: String): Map<*, *> = issues().first { it["code"] == code }["params"] as Map<*, *>
 
+    /** Slice 14a, BR-PAY-010 as narrowed: only the profiles BR-PAY-025 does not cover stay blocked. */
+    @Test
+    fun `TC-INT-003-15 a supplier whose ISR is withheld at payment is no longer blocked`() {
+        val c = company()
+        val covered = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "AUTO")
+        val manual = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "MANUAL")
+        val none = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "NO_APLICA")
+        val other = c.supplier(isrRegime = "UTILIDADES", mode = "AUTO")
+        val batch = c.imported(c.file(listOf(covered, manual, none, other).map { c.row(c.nitOf(it)) }))
+        val r = c.rows(batch)
+        assertEquals("LISTA", r.getValue(1)["status"])
+        assertEquals(true, r.getValue(1)["bulkReady"])
+        assertEquals("LISTA", r.getValue(2)["status"])
+        assertEquals("BLOQUEADA", r.getValue(3)["status"])
+        assertEquals(mapOf("mode" to "NO_APLICA", "regime" to "OPCIONAL_SIMPLIFICADO"), r.getValue(3).issue("SUPPLIER_WITHHOLDING"))
+        assertEquals("BLOQUEADA", r.getValue(4)["status"])
+        assertEquals(mapOf("mode" to "AUTO", "regime" to "UTILIDADES"), r.getValue(4).issue("SUPPLIER_WITHHOLDING"))
+    }
+
     @Test
     fun `TC-INT-003-02 each state and issue of the analysis`() {
         val c = company()

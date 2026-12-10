@@ -65,6 +65,7 @@ import com.bbacore.purchasing.pur.PurPermissions
 import com.bbacore.purchasing.pur.orderBilling
 import com.bbacore.purchasing.pur.pendingRevisionOf
 import com.bbacore.tax.api.TaxRates
+import com.bbacore.tax.api.WithholdingParameters
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -108,6 +109,8 @@ internal class SupplierInvoiceService(
     private val postings: Postings,
     private val stock: StockEntries,
     private val taxRates: TaxRates,
+    /** Since slice 14a: the ISR the invoice's payments will suggest (BR-TAX-009). */
+    private val withholding: WithholdingParameters,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -141,6 +144,8 @@ internal class SupplierInvoiceService(
         val vatTotal: Long,
         val lineCount: Int,
         val notes: String?,
+        val isrMode: String?,
+        val isrBase: Long?,
         val entryId: UUID?,
         val voidReason: String?,
         val voidedAt: Instant?,
@@ -275,7 +280,10 @@ internal class SupplierInvoiceService(
                 ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
                 .query { rs, _ -> row(rs) }
                 .list()
-        return ListResponse(responses(rows.take(request.size)), PageInfo(size = request.size, hasNext = rows.size > request.size))
+        return ListResponse(
+            responses(rows.take(request.size), filter.isrDate),
+            PageInfo(size = request.size, hasNext = rows.size > request.size),
+        )
     }
 
     /** UC-PAY-002. The invoice's payments only for [permissions] holding `payment.read`. */
@@ -283,7 +291,8 @@ internal class SupplierInvoiceService(
     fun get(
         id: UUID,
         permissions: Set<String>,
-    ): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound(), permissions)
+        isrDate: LocalDate? = null,
+    ): SupplierInvoiceResponse = detail(find(id, lock = false) ?: throw notFound(), permissions, isrDate)
 
     // ---- UC-PAY-003 ---------------------------------------------------------------------------------------------------------------
 
@@ -559,6 +568,17 @@ internal class SupplierInvoiceService(
                 throw ApiException(PayErrorCode.PAY_DUPLICATE_AUTHORIZATION, mapOf("invoice" to it))
             }
         }
+        // BR-PAY-025: an OPCIONAL_SIMPLIFICADO supplier in mode AUTO or MANUAL, read under its lock, makes the invoice carry ISR; the
+        // base is the amount without IVA (decision 8 of the 14a list, a-75, provisional), frozen with the mode.
+        val isrMode = supplier.isrWithholdingMode.takeIf { withholdsIsr(supplier) }
+        val isrBase =
+            when {
+                isrMode == null -> null
+                command.vatCredit -> baseTotal
+                command.dteType != InvoiceDteType.FPEQ && supplier.vatRegime == VAT_GENERAL ->
+                    priced.sumOf { baseOf(it.amount, rate) }
+                else -> total
+            }?.coerceAtLeast(1L)
         val header =
             Header(
                 command.invoiceDate,
@@ -597,10 +617,11 @@ internal class SupplierInvoiceService(
                         "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, supplier_nit, supplier_name, dte_type, " +
                             "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
-                            "line_count, notes, status, entry_id, current_round_id, differences_fingerprint, posted_at, posted_by, " +
-                            "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :supplierNit, " +
-                            ":supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, :branch, :costCenter, " +
-                            ":businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, :notes, :status, " +
+                            "line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
+                            "posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
+                            ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
+                            ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, " +
+                            ":notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
@@ -630,6 +651,8 @@ internal class SupplierInvoiceService(
                             "vat" to vatTotal,
                             "lineCount" to priced.size,
                             "notes" to command.notes,
+                            "isrMode" to isrMode,
+                            "isrBase" to isrBase,
                             "status" to status.name,
                             "entry" to entryId,
                             "round" to roundId,
@@ -697,6 +720,8 @@ internal class SupplierInvoiceService(
                         "dteSeries" to command.dteSeries,
                         "dteNumber" to command.dteNumber,
                         "invoiceDate" to command.invoiceDate.toString(),
+                        "isrMode" to isrMode,
+                        "isrBase" to isrBase,
                         "total" to total,
                         "base" to baseTotal,
                         "vat" to vatTotal,
@@ -1740,6 +1765,8 @@ internal class SupplierInvoiceService(
             vatTotal = rs.getLong("vat_total"),
             lineCount = rs.getInt("line_count"),
             notes = rs.getString("notes"),
+            isrMode = rs.getString("isr_mode"),
+            isrBase = rs.getObject("isr_base", java.lang.Long::class.java)?.toLong(),
             entryId = rs.getObject("entry_id", UUID::class.java),
             voidReason = rs.getString("void_reason"),
             voidedAt = rs.instantOrNull("voided_at"),
@@ -1762,6 +1789,7 @@ internal class SupplierInvoiceService(
     private fun detail(
         row: Row,
         permissions: Set<String>,
+        isrDate: LocalDate? = null,
     ): SupplierInvoiceResponse {
         val stored = lines(row.id)
         val found = products.find(stored.mapNotNull { it.productId }.distinct())
@@ -1781,7 +1809,7 @@ internal class SupplierInvoiceService(
         val history = approvals.history(Subject(SubjectType.SUPPLIER_INVOICE, row.id))
         val names = actors.namesOf(history.flatMap { round -> round.steps.map { it.actorId } }.toSet())
         val named = accounts.find(accountIds.filterNotNull().distinct())
-        return responses(listOf(row)).single().copy(
+        return responses(listOf(row), isrDate).single().copy(
             lines =
                 stored.mapIndexed { index, line ->
                     InvoiceLineView(
@@ -1837,8 +1865,26 @@ internal class SupplierInvoiceService(
     }
 
     /** The answers of [rows], with what they name read in one call per kind of reference. */
-    private fun responses(rows: List<Row>): List<SupplierInvoiceResponse> {
+    private fun responses(
+        rows: List<Row>,
+        isrDate: LocalDate? = null,
+    ): List<SupplierInvoiceResponse> {
         if (rows.isEmpty()) return emptyList()
+        // BR-PAY-026: the ISR each invoice with a mode would suggest at [isrDate] (default today in Guatemala), and what its posted
+        // and pending payments withhold (an annulled withholding no longer counts).
+        val suggestOn = isrDate ?: BusinessDate.today(clock)
+        val withheld =
+            jdbc
+                .sql(
+                    "SELECT l.invoice_id, sum(l.isr_amount) AS isr FROM supplier_payment_line l " +
+                        "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +
+                        "WHERE l.tenant_id = :tenant AND l.invoice_id = ANY(:ids) AND l.isr_amount > 0 GROUP BY l.invoice_id " +
+                        "ORDER BY l.invoice_id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *rows.filter { it.isrMode != null }.map { it.id }.toTypedArray()))
+                .query { rs, _ -> rs.getObject("invoice_id", UUID::class.java) to rs.getLong("isr") }
+                .list()
+                .toMap()
         val supplierMap = suppliers.find(rows.map { it.supplierId }.distinct())
         val values = dimensions.findAll(DIMENSION_COLUMN.keys.associateWith { kind -> rows.mapNotNull { it.dimensions[kind] }.distinct() })
         val orderIds = rows.mapNotNull { it.purchaseOrderId }.distinct()
@@ -1903,6 +1949,11 @@ internal class SupplierInvoiceService(
                 vat = row.vatTotal,
                 balance = invoiceBalance(row.status, row.total, paid[row.id]),
                 pendingPayments = paid[row.id]?.pending ?: 0,
+                isr =
+                    row.isrMode?.let { mode ->
+                        val base = checkNotNull(row.isrBase) { "a mode has its base (supplier_invoice_isr_ck)" }
+                        InvoiceIsr(mode, base, withholding.isrSuggested(base, suggestOn), withheld[row.id] ?: 0L)
+                    },
                 lineCount = row.lineCount,
                 notes = row.notes,
                 entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
@@ -1984,7 +2035,8 @@ internal class SupplierInvoiceService(
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
-                "vat_total, line_count, notes, entry_id, void_reason, voided_at, voided_by, current_round_id, differences_fingerprint, " +
+                "vat_total, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
+                "differences_fingerprint, " +
                 "posted_at, posted_by, discard_reason, discarded_at, discarded_by, version, created_at, created_by, updated_at, updated_by"
     }
 }

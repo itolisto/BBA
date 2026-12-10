@@ -160,8 +160,9 @@ internal class RoleSiblingAccounts(
 
         /**
          * BR-CLI-012, BR-SUP-010 (2026-11-24): an own account of these roles is the role's account itself; since slice T-SUP also an
-         * EXTERIOR supplier's payables account (`SUPPLIERS_FOREIGN`, BR-SUP-022).
+         * EXTERIOR supplier's payables account (`SUPPLIERS_FOREIGN`, BR-SUP-022) and, since slice 14a, a supplier's own ISR withheld account
+         * (`ISR_WITHHELD`, BR-SUP-010).
          */
-        val ROLE_ONLY = setOf("VAT_DEBIT", "VAT_CREDIT", "SUPPLIERS_FOREIGN")
+        val ROLE_ONLY = setOf("VAT_DEBIT", "VAT_CREDIT", "SUPPLIERS_FOREIGN", "ISR_WITHHELD")
     }
 }

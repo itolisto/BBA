@@ -409,7 +409,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Rules:** BR-SUP-003, BR-SUP-006, BR-SUP-007, BR-SUP-008, BR-SUP-010, BR-SUP-022, BR-NUM-002, BR-APR-005
 
-**Revision, slice 14a (2026-12-10):** `isrWithheldAccountId` is refused with `REFERENCE_NOT_ALLOWED` unless it is the account the role `ISR_WITHHELD` names (BR-SUP-010 as revised: the supplier's own ISR withheld account is empty or the role's, so one account is paid to SAT); the test is `partners.api.SupplierAccounts` with a new `ISR_WITHHELD` account kind, TC-SUP-003-15.
+**Revision, slice 14a (2026-12-10):** `isrWithheldAccountId` is refused with `REFERENCE_NOT_ALLOWED` unless it is the account the role `ISR_WITHHELD` names (BR-SUP-010 as revised: the supplier's own ISR withheld account is empty or the role's, so one account is paid to SAT); the test is `partners.api.SupplierAccounts` with a new `ISR_WITHHELD` account kind, TC-SUP-003-16.
 
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628, `providerDefaults` L7611. Deliberate differences: rows of "Prototype parity".
 
@@ -516,6 +516,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 | TC-SUP-003-13 | The database keeps the origin (BR-SUP-022, BR-SUP-008) | A LOCAL and an EXTERIOR supplier | As the owner: a LOCAL row with a `foreign_tax_id`, with `nit` null, with `country` `SV`; an EXTERIOR row with a `nit`, with `country` `GT`; a LOCAL row with `vat_regime` `NO_APLICA`; `country` `usa`; the origin changed; a second EXTERIOR row with the same country and foreign tax id | Each refused (`check_violation`, `unique_violation`) | `supplier_origin_ck`, `supplier_country_ck`, `supplier_vat_regime_origin_ck`, `supplier_foreign_tax_id_uq`, `supplier_guard` | api |
 | TC-SUP-003-14 | The payables account by origin (E4; BR-SUP-010 as widened) | The V41 chart; `SUPPLIERS` on 211010101 | EXTERIOR with payables 211010105 while `SUPPLIERS_FOREIGN` names none; then `SUPPLIERS_FOREIGN` on 211010105: EXTERIOR with 211010101, with 211010102 (beside), with 211010105; LOCAL with 211010105 | `400` `REFERENCE_NOT_ALLOWED` on `payablesAccountId`; `400`; `400`; `201`; `400` (another role's account) | An EXTERIOR supplier's own payables account is the role's account itself | api |
 | TC-SUP-003-15 | A supplier from abroad on screen (BR-SUP-022, BR-SUP-008 as revised; slice T-SUP) | The purchasing assistant of the second demo company; `SUPPLIERS_FOREIGN` on 211010105 (seed 070) | "Nuevo proveedor" with the regimes left "Por verificar"; then "PE · Proveedor del exterior", the country `us` and a foreign tax id with a hyphen; "Enviar a revisión"; "Editar" | The dialog refuses to send without the regimes; the origin hides the NIT and pre-fills USD, "No residente" and "No aplica", and the payables show the system account 211010105; the page shows the origin, `US` and the id without its hyphen, the account 211010105, and no tab "DTE SAT recibidos"; the edit shows the origin fixed | Nothing is sent while the dialog refuses | e2e |
+| TC-SUP-003-16 | The ISR-withheld account is the role's account itself (BR-SUP-010 as revised; slice 14a) | A company whose `ISR_WITHHELD` names 211020204 after a first try with no account | Create a supplier with `isrWithheldAccountId` of 211020204 before the role names it, of 211020201, of 211010101, and of 211020204 after | `400` with `REFERENCE_NOT_ALLOWED` on `isrWithheldAccountId` three times; `201` | | api |
 
 ### UC-SUP-004: Change a supplier
 
@@ -534,7 +535,7 @@ The request body of UC-SUP-003 and UC-SUP-004 holds the same fields, an account 
 
 **Rules:** BR-SUP-001, BR-SUP-003, BR-SUP-007, BR-SUP-009, BR-SUP-010, BR-SUP-022, BR-APR-002, BR-APR-005
 
-**Revision, slice 14a (2026-12-10):** The same check on `isrWithheldAccountId` (BR-SUP-010 as revised), TC-SUP-003-15; an invoice's payment posts the withholding to the role's account whatever the supplier names (BR-PAY-018).
+**Revision, slice 14a (2026-12-10):** The same check on `isrWithheldAccountId` (BR-SUP-010 as revised), TC-SUP-003-16; an invoice's payment posts the withholding to the role's account whatever the supplier names (BR-PAY-018).
 
 **Prototype:** `bba37SupplierForm` L7629, `saveSupplier` L7616-7628 (every save restarts, BR-SUP-004 superseded). Deliberate differences: rows of "Prototype parity".
 

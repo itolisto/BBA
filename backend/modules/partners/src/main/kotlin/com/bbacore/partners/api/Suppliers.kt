@@ -51,6 +51,8 @@ data class SupplierTerms(
     val bankVerified: Boolean = false,
     /** `LOCAL` or `EXTERIOR` (BR-SUP-022, slice T-SUP): an `EXTERIOR` supplier's invoices wait for slice 16 (UC-PAY-003 E21). */
     val origin: String = "LOCAL",
+    /** "Perfil fiscal verificado": a payment that withholds ISR needs it (BR-PAY-026, slice 14a). */
+    val fiscalVerified: Boolean = false,
 )
 
 /**

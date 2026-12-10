@@ -689,6 +689,29 @@ class SupplierApiTest : AbstractApiTest() {
         refused(body(nextNit(), payables("211010105")))
     }
 
+    /** Slice 14a, BR-SUP-010 as revised: the supplier's own ISR-withheld account is the account the role names, and no other. */
+    @Test
+    fun `TC-SUP-003-16 the ISR withheld account is the role's account itself`() {
+        val c = Company()
+        val chart = chartWithRoles(c.tenant, "SUPPLIERS" to "211010101")
+
+        fun isr(code: String) = """"isrWithheldAccountId":"${chart.getValue(code)}""""
+
+        fun refused(json: String) =
+            create(c.assistant, json).expectError(400, "VALIDATION_FAILED").also {
+                assertEquals(setOf("isrWithheldAccountId" to "REFERENCE_NOT_ALLOWED"), it.errors(), json)
+            }
+
+        // The role names no account yet: nothing is allowed.
+        refused(body(nextNit(), isr("211020204")))
+        role(c.tenant, chart, "ISR_WITHHELD", "211020204")
+        refused(body(nextNit(), isr("211020201")))
+        refused(body(nextNit(), isr("211010101")))
+        create(c.assistant, body(nextNit(), isr("211020204")))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.isrWithheldAccount.code").value("211020204"))
+    }
+
     // UC-SUP-004
 
     @Test
