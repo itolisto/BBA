@@ -33,6 +33,11 @@ the result):
     with its AP entry, recorded by the logistics manager so another person may void one live.
   * Track T-AR: a roster batch of four invented associates waiting for its review, and one contract of the foundation
     beside the hotel's two seeded ones; the summary counts the customers by segment and the clean-up's proposal.
+  * Slice 14a: the ISR withheld at payment: "Rivera y Asociados, Contadores" (seed 080: OPCIONAL_SIMPLIFICADO, withheld at
+    payment, fiscal profile verified) invoiced and paid three times in the previous month, its three withholdings paid to SAT in
+    one payment prepared by the treasurer and approved by the finance manager, two of them with SAT's certificate recorded by
+    the accountant; and two more payments this month, one with the ISR withheld adjusted down with its reason, left pending
+    to SAT (live: "Pagar a SAT" on "Retenciones ISR").
   * Slice 18c: the current year's budget, version 1 approved by the finance manager, and a modification raising December's
     messenger services waiting for the finance manager's decision (live, from "Por atender").
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
@@ -681,6 +686,45 @@ def main():
     made["asset_sale"] = (authorisation["code"], asset_sale["number"], q(asset_sale["total"]), sold_asset["code"])
     print("fixed asset sale: authorisation %s, invoice %s for %s, asset %s sold" % made["asset_sale"])
 
+    # ---- 8d. Slice 14a: the ISR withheld at payment and its payment to SAT -------------------------------------------------
+    # A supplier whose ISR is withheld when it is paid (BR-PAY-025): each payment of a whole invoice withholds 5 % of its base
+    # without IVA (BR-TAX-009) and leaves a withholding pending to SAT. The previous month's three are paid to SAT in one payment
+    # (prepared by the treasurer, approved by the finance manager: BR-APR-002), the accountant recording SAT's certificate on two;
+    # this month's two wait for the presenter's "Pagar a SAT", the second with its ISR adjusted down and the reason (BR-PAY-026).
+    sup_rivera = suppliers["77665544"]["id"]
+
+    def withheld(invoice_date, payment_date, cents, isr=None, reason=None):
+        inv = invoice(sup_rivera, invoice_date, expense("Honorarios de asesoría contable", cents), notes="Honorarios con retención de ISR")
+        cheque_seq[0] += 1
+        line = {"invoiceId": inv["id"], "amount": inv["total"]}
+        if isr is not None:
+            line.update({"isrAmount": isr, "isrReason": reason})
+        payment = tesoreria.post("/supplier-payments", {
+            "supplierId": sup_rivera, "bankAccountId": bi, "method": "CHEQUE", "reference": str(cheque_seq[0]),
+            "paymentDate": payment_date, "lines": [line]})
+        return inv, finanzas.act("/supplier-payments/%s/approve" % payment["id"])
+
+    for invoice_day, payment_day, cents in ((8, 10, 1_120_000), (15, 17, 560_000), (22, 24, 224_000)):
+        withheld(pm(invoice_day), pm(payment_day), cents)
+    previous_month = pm(1)[:7]
+    pending = tesoreria.get("/isr-withholdings?status=PENDIENTE_SAT&size=1")["summary"]["months"]
+    month_row = next(m for m in pending if m["month"].startswith(previous_month))
+    sat_payment = tesoreria.post("/sat-payments", {
+        "month": previous_month, "bankAccountId": bi, "paymentDate": TODAY.isoformat(), "total": month_row["total"],
+        "count": month_row["count"], "method": "BANCASAT", "reference": "BS-%s" % TODAY.strftime("%d%m%y")})
+    sat_payment = finanzas.act("/sat-payments/%s/approve" % sat_payment["id"], version=sat_payment["version"])
+    paid = items(contador.get("/isr-withholdings?month=%s&sort=withholdingDate" % previous_month))
+    for position, row in enumerate(paid[:2], start=1):
+        contador.call("PATCH", "/isr-withholdings/%s" % row["id"], {
+            "certificateNumber": "ISR-2026-%04d" % (4100 + position), "certificateDate": TODAY.isoformat()}, etag=row["version"])
+    withheld(TODAY.isoformat(), TODAY.isoformat(), 336_000)
+    withheld(TODAY.isoformat(), TODAY.isoformat(), 784_000, isr=30_000, reason="Constancia de exención parcial entregada por el proveedor")
+    waiting = tesoreria.get("/isr-withholdings?status=PENDIENTE_SAT&size=1")["summary"]
+    made["isr"] = (sat_payment["number"], q(sat_payment["total"]), sat_payment["status"], waiting["pendingCount"], q(waiting["pendingTotal"]),
+                   len(waiting["months"]))
+    print("ISR withheld: %s of %s paid to SAT (%s); pending %d for %s in %d month(s)" % (
+        made["isr"][0], made["isr"][1], made["isr"][2], made["isr"][3], made["isr"][4], made["isr"][5]))
+
     # ---- 9. Debit accounts for the received-DTE bulk record (admin; no new approval round) ---------------------------
     for supplier in (sup_economica, sup_estudiante):
         admin.patch("/suppliers/" + supplier, {"debitAccountId": accounts["612010109"]})
@@ -901,7 +945,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "budget"):
+                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}
