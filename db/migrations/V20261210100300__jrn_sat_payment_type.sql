@@ -7,7 +7,7 @@
 -- 'MAIN'). journal_entry_origin_type_ck already admits PURCHASING with EG (a supplier payment's), journal_entry_origin_check admits
 -- PURCHASING, journal_entry_type_check admits EG: none is touched; nor is 13b's journal_entry_document_date_ck. One live entry per
 -- document and purpose stays journal_entry_document_uq's. The agreement of a payment to SAT with its entry is purchasing's migration
--- (V20261210000400__pay_sat_payment). The entry copies no other entry's lines, so the ledger's line guard gains no exemption: its
+-- (V20261210100500__pay_sat_payment). The entry copies no other entry's lines, so the ledger's line guard gains no exemption: its
 -- debit lines on the role ISR_WITHHELD's account pass the active and the required-dimension checks like any line.
 --
 -- The table holds the entries of every tenant; the ALTER takes an ACCESS EXCLUSIVE lock until the migration commits. The check is

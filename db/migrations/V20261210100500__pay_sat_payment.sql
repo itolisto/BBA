@@ -5,7 +5,7 @@
 -- (PENDIENTE_APROBACION) by one person, approved by another, which posts one entry (origin PURCHASING, type EG, document SAT_PAYMENT) and
 -- marks the withholdings PAGADA_SAT, or rejected (RECHAZADO, they go back to PENDIENTE_SAT); a posted one is voided (ANULADO, the entry
 -- reversed, the withholdings back to PENDIENTE_SAT). Its bank reference is optional at preparation and completed once posted
--- (BR-PAY-029, R-23 c). The ledger's V20261210000200 admits the entry, the approval's V20261210000300 the subject SAT_PAYMENT.
+-- (BR-PAY-029, R-23 c). The ledger's V20261210100300 admits the entry, the approval's V20261210100400 the subject SAT_PAYMENT.
 --
 -- The database keeps the invariants for every writer, the owner role included (TC-PAY-021-09 breaks each one):
 -- - sat_payment_guard: a payment is inserted PENDIENTE_APROBACION at version 1, naming its first round (SAT_PAYMENT, open, just
@@ -21,7 +21,7 @@
 --   payment's entry and agrees with it, so it cannot be voided from the journal alone (BR-JRN-014). The twenty-ninth trigger on a lower
 --   module's table that names an upper module's table (db/CLAUDE.md, "BBA addition").
 -- - sat_payment_reference_uq: a BancaSAT reference once per company among the payments that have one and are not RECHAZADO.
--- - isr_withholding gets its foreign key to the payment (V20261210000100 left sat_payment_id open) and its check restated: a
+-- - isr_withholding gets its foreign key to the payment (V20261210100200 left sat_payment_id open) and its check restated: a
 --   withholding is inserted checks its supplier payment; one that changes state checks its own row against the payment it names or left.
 --
 -- The entry: one debit line per distinct account the withholdings credited (normally the role ISR_WITHHELD's, each with the sum of its
@@ -129,7 +129,7 @@ CREATE TABLE sat_payment_line (
 -- A withholding's payments to SAT (the withholdings list's reference, the row checks), and the withholding foreign key's index.
 CREATE INDEX sat_payment_line_withholding_idx ON sat_payment_line (tenant_id, withholding_id) INCLUDE (payment_id, amount);
 
--- The withholding's payment to SAT (V20261210000100 left the column open); a full index, since the foreign key's own lookups and the
+-- The withholding's payment to SAT (V20261210100200 left the column open); a full index, since the foreign key's own lookups and the
 -- payment's agreement check read it by payment.
 ALTER TABLE isr_withholding ADD CONSTRAINT isr_withholding_sat_payment_fk
   FOREIGN KEY (tenant_id, sat_payment_id) REFERENCES sat_payment (tenant_id, id);
@@ -446,7 +446,7 @@ CREATE CONSTRAINT TRIGGER journal_entry_sat_payment_tg
   AFTER INSERT OR UPDATE OF status ON journal_entry DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (NEW.document_type = 'SAT_PAYMENT') EXECUTE FUNCTION journal_entry_sat_payment_check();
 
--- The withholding's side (V20261210000100's definition restated): a withholding inserted checks its supplier payment (the payment's
+-- The withholding's side (V20261210100200's definition restated): a withholding inserted checks its supplier payment (the payment's
 -- entry and its withholdings); one whose state changes checks its own row against the payment it names or has left (a change to a
 -- state of the same payment needs no recheck of the supplier payment, whose agreement accepts every state but ANULADA); an annulment
 -- checks the supplier payment again. A change of the certificate alone fires nothing (the trigger is on the status).
