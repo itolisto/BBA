@@ -121,6 +121,8 @@ internal class SupplierInvoiceService(
     private val assetIntake: ObjectProvider<FixedAssetIntake>,
     /** Since slice 14b stage 2: a NOFEL invoice's support (BR-PAY-041, ADR-0019 as amended). */
     private val files: FileStorage,
+    /** Since slice 14c-1 part b: the advance an invoice applies (BR-PAY-032, BR-PAY-046). */
+    private val advances: AdvanceService,
 ) {
     private class Row(
         val id: UUID,
@@ -164,11 +166,36 @@ internal class SupplierInvoiceService(
         val supportFileId: UUID?,
         val supportReviewedAt: Instant?,
         val supportReviewedBy: UUID?,
+        val advanceId: UUID?,
+        val independentOfAdvance: Boolean?,
+        val advanceApplied: Long,
+        val advanceIsr: Long,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
         val updatedAt: Instant,
         val updatedBy: UUID?,
+    ) {
+        /** BR-PAY-032 (slice 14c-1 part b): what the supplier is owed for it, the total less the advance it applies. */
+        val payable: Long get() = total - advanceApplied
+    }
+
+    /** UC-PAY-003 step 4 (slice 14c-1 part b): the advance an invoice applies, locked, or its statement of independence (N-13 a). */
+    private class AdvanceChoice(
+        val advance: AdvanceService.Locked?,
+        val independent: Boolean?,
+    )
+
+    /**
+     * BR-PAY-032, BR-PAY-046 at the posting: the part of the total the advance pays ([applied], min(total, its balance)), the ISR
+     * withheld at the application ([isr], BR-TAX-009 on the invoice's base at its date) and the accounts they post to.
+     */
+    private class Application(
+        val advance: AdvanceService.Locked,
+        val accountId: UUID,
+        val applied: Long,
+        val isr: Long,
+        val isrAccountId: UUID?,
     )
 
     private class StoredLine(
@@ -334,7 +361,127 @@ internal class SupplierInvoiceService(
         }
         acceptSupplier(supplier, command.vatCredit, command.dteType)
         acceptSupport(command, supplier.id, session) // E22, E23
-        return post(command, order, supplier, session)
+        val choice = chooseAdvance(command, supplier.id) // E24, E25 (slice 14c-1 part b)
+        return post(command, order, supplier, session, advance = choice)
+    }
+
+    /**
+     * UC-PAY-003 E24, E25 (slice 14c-1 part b; BR-PAY-032, N-13 a), under the supplier's lock: the advance the invoice names, locked
+     * `FOR NO KEY UPDATE` after the supplier and checked applicable; or, naming none while the supplier has an open advance, the
+     * invoice's statement that it is independent of them.
+     */
+    private fun chooseAdvance(
+        command: InvoiceCommand,
+        supplierId: UUID,
+    ): AdvanceChoice {
+        val id = command.advanceId
+        if (id == null) {
+            val open = advances.openOf(supplierId)
+            if (open.isEmpty()) return AdvanceChoice(null, null)
+            if (!command.independentOfAdvance) {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_CONFIRMATION_REQUIRED, mapOf("advances" to open)) // E24
+            }
+            return AdvanceChoice(null, true)
+        }
+        val advance =
+            advances.lockAll(listOf(id))[id]
+                ?: throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(ADVANCE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+        applicable(advance, supplierId, command.branchId, command.purchaseOrderId, command.invoiceDate)
+        return AdvanceChoice(advance, null)
+    }
+
+    /**
+     * E25 (BR-PAY-032, BR-PAY-045): the locked [advance] may go on an invoice of [supplierId] at [branchId] billing [orderId] dated
+     * [invoiceDate]: the supplier's own (`SUPPLIER`), a supplier's advance, not an import's or an employee's (`KIND`, slices 16 and
+     * 14c-2), paid (`PAY_ADVANCE_STATUS_INVALID`), of the invoice's branch (`BRANCH`), of the invoice's order when it was given for
+     * one (`ORDER`, c-27 a), dated on or before the invoice (`DATE`) and still holding a balance (`BALANCE`). Answers the balance.
+     */
+    private fun applicable(
+        advance: AdvanceService.Locked,
+        supplierId: UUID,
+        branchId: UUID,
+        orderId: UUID?,
+        invoiceDate: LocalDate,
+    ): Long {
+        fun refuse(reason: String): Nothing =
+            throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to reason, "advance" to advance.number))
+        if (advance.supplierId != supplierId) refuse(ADVANCE_SUPPLIER)
+        if (advance.kind != AdvanceKind.PROVEEDOR) refuse(ADVANCE_KIND)
+        if (advance.status != AdvanceStatus.PAGADO) {
+            throw ApiException(PayErrorCode.PAY_ADVANCE_STATUS_INVALID, mapOf("status" to advance.status.name, "advance" to advance.number))
+        }
+        if (advance.branchId != branchId) refuse(ADVANCE_BRANCH)
+        if (advance.purchaseOrderId != null && advance.purchaseOrderId != orderId) refuse(ADVANCE_ORDER)
+        if (invoiceDate.isBefore(advance.advanceDate)) refuse(ADVANCE_DATE)
+        val balance = advances.balance(advance.id)
+        if (balance <= 0) refuse(ADVANCE_BALANCE)
+        return balance
+    }
+
+    /**
+     * BR-PAY-032, BR-PAY-046 at the posting, under the supplier's and the advance's locks (UC-PAY-003 step 8, UC-PAY-012 step 6): the
+     * advance still applicable (E25), its account an active posting account with no required dimension that no line of the invoice
+     * debits (`ACCOUNT`), read `FOR SHARE` until the posting; the part applied min([total], its balance); and, on an invoice with ISR
+     * ([isrMode], [isrBase]), the ISR withheld whole at the application, BR-TAX-009 at the invoice's date (decision 7 of the 14c-1
+     * list, a-61 a provisional), credited to the role `ISR_WITHHELD`'s account (E11 when it names none).
+     */
+    private fun application(
+        advance: AdvanceService.Locked,
+        supplierId: UUID,
+        branchId: UUID,
+        orderId: UUID?,
+        invoiceDate: LocalDate,
+        total: Long,
+        lines: List<PostLine>,
+        isrMode: String?,
+        isrBase: Long?,
+    ): Application {
+        val balance = applicable(advance, supplierId, branchId, orderId, invoiceDate)
+        val accountId = checkNotNull(advance.accountId) { "a paid advance has its account (advance_guard)" }
+        val account = accounts.find(listOf(accountId), forShare = true)[accountId]
+        if (account == null || !account.usable || account.requiredDimensions.isNotEmpty() || lines.any { it.accountId == accountId }) {
+            throw ApiException(
+                PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
+                mapOf("reason" to ADVANCE_ACCOUNT, "advance" to advance.number, "account" to (account?.code ?: "")),
+            )
+        }
+        val isr = if (isrMode != null && isrBase != null) withholding.isrSuggested(isrBase, invoiceDate) else 0L
+        return Application(
+            advance = advance,
+            accountId = accountId,
+            applied = minOf(total, balance),
+            isr = isr,
+            isrAccountId = if (isr > 0) roleAccount(ROLE_ISR_WITHHELD) else null,
+        )
+    }
+
+    /** BR-PAY-046: the withholding of the ISR an application withheld, after the invoice's insert or posting. */
+    private fun withholdApplication(
+        invoiceId: UUID,
+        supplierId: UUID,
+        invoiceDate: LocalDate,
+        isrBase: Long?,
+        application: Application?,
+        session: CurrentSession,
+    ) {
+        if (application == null || application.isr == 0L) return
+        InvoiceWithholdings.insert(
+            jdbc,
+            InvoiceWithholdings.Facts(
+                invoiceId = invoiceId,
+                supplierId = supplierId,
+                base = checkNotNull(isrBase) { "an invoice with ISR has its base" },
+                amount = application.isr,
+                accountId = checkNotNull(application.isrAccountId),
+                date = invoiceDate,
+                dueDate = withholding.isrDueDate(invoiceDate),
+            ),
+            session.userId,
+            clock.instant(),
+        )
     }
 
     /**
@@ -386,6 +533,10 @@ internal class SupplierInvoiceService(
                             fieldErrors = listOf(FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                         )
                 acceptSupplier(supplier, command.vatCredit, command.dteType)
+                // E24 (slice 14c-1 part b, N-13 a): a bulk row cannot say it is independent of the supplier's open advances.
+                advances.openOf(supplier.id).takeIf { it.isNotEmpty() }?.let {
+                    throw ApiException(PayErrorCode.PAY_ADVANCE_CONFIRMATION_REQUIRED, mapOf("advances" to it))
+                }
                 // The 12c list's decision 1 (UC-INT-005, c-63 a): a supplier with an order open for invoicing gets a waiting invoice,
                 // whose authoriser confirms it is no order's (it posts as an expense) or rejects it.
                 val waitFor = if (hasOpenOrders(supplier.id)) listOf(OPEN_ORDER_DIFFERENCE) else emptyList()
@@ -531,6 +682,7 @@ internal class SupplierInvoiceService(
         supplier: SupplierTerms,
         session: CurrentSession,
         waitFor: List<InvoiceDifference> = emptyList(),
+        advance: AdvanceChoice = AdvanceChoice(null, null),
     ): Recorded {
         // Step 5: the dimension values shared, the products and the accounts read (the ledger and the stock check them again).
         val errors = mutableListOf<FieldError>()
@@ -687,6 +839,7 @@ internal class SupplierInvoiceService(
             entryId: UUID?,
             roundId: UUID?,
             fingerprint: String?,
+            application: Application? = null,
         ) {
             val posted = status == InvoiceStatus.CONTABILIZADA
             try {
@@ -696,12 +849,14 @@ internal class SupplierInvoiceService(
                             "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
-                            "posted_at, posted_by, support_file_id, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                            "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
+                            "created_at, created_by, updated_at, updated_by) VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
-                            ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :now, :user, :now, :user)",
+                            ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :advance, :independent, :applied, " +
+                            ":advanceIsr, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -740,6 +895,10 @@ internal class SupplierInvoiceService(
                             "postedAt" to now.toSqlTimestamp().takeIf { posted },
                             "postedBy" to session.userId.takeIf { posted },
                             "support" to command.supportFileId,
+                            "advance" to advance.advance?.id,
+                            "independent" to advance.independent,
+                            "applied" to (application?.applied ?: 0L),
+                            "advanceIsr" to (application?.isr ?: 0L),
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
                         ),
@@ -786,6 +945,7 @@ internal class SupplierInvoiceService(
             status: InvoiceStatus,
             entryNumber: String?,
             orderStatus: OrderStatus?,
+            application: Application? = null,
         ) = audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -817,6 +977,10 @@ internal class SupplierInvoiceService(
                         "orderStatus" to orderStatus?.name,
                         "entry" to entryNumber,
                         "differences" to differences.size.takeIf { it > 0 },
+                        "advance" to advance.advance?.number,
+                        "advanceApplied" to application?.applied,
+                        "advanceIsr" to application?.isr?.takeIf { it > 0 },
+                        "independentOfAdvance" to advance.independent,
                     ),
             ),
         )
@@ -835,14 +999,30 @@ internal class SupplierInvoiceService(
             return Recorded(id, number, null, null, total, vatTotal, supplier.id, localNit(supplier), InvoiceStatus.PENDIENTE_AUTORIZACION)
         }
 
-        val prepared = preparePosting(postLines, total, vatTotal, idp, supplier) // E10, E11, E16
+        // Slice 14c-1 part b (BR-PAY-032, BR-PAY-046): the advance applied, under its lock (E25).
+        val application =
+            advance.advance?.let {
+                application(
+                    it,
+                    supplier.id,
+                    command.branchId,
+                    command.purchaseOrderId,
+                    command.invoiceDate,
+                    total,
+                    postLines,
+                    isrMode,
+                    isrBase,
+                )
+            }
+        val prepared = preparePosting(postLines, total, vatTotal, idp, supplier, application) // E10, E11, E16
 
         // Step 9: the number, then the entry.
         val number = numbers.next(SERIES, command.invoiceDate.year)
         val entry = postEntry(id, number, header, prepared, supplier, session)
 
-        // Step 10: the invoice and its lines (the balance trigger raises supplier_balance), then the order.
-        insertInvoice(number, InvoiceStatus.CONTABILIZADA, entry.id, null, null)
+        // Step 10: the invoice and its lines (the balance trigger raises supplier_balance by its payable part), then the order.
+        insertInvoice(number, InvoiceStatus.CONTABILIZADA, entry.id, null, null, application)
+        withholdApplication(id, supplier.id, command.invoiceDate, isrBase, application, session) // BR-PAY-046
         createAssets(id, number, command.invoiceDate, postLines, session) // BR-AST-005 (slice 19a stage 2)
         val newOrderStatus = compared?.statusIfPosted
         order?.let { setOrderStatus(it, checkNotNull(newOrderStatus), session) }
@@ -851,7 +1031,7 @@ internal class SupplierInvoiceService(
         stockIn(id, number, command.branchId, stockDate, postLines, session)
 
         // Step 12.
-        auditRecord(number, InvoiceStatus.CONTABILIZADA, entry.number, newOrderStatus)
+        auditRecord(number, InvoiceStatus.CONTABILIZADA, entry.number, newOrderStatus, application)
         return Recorded(id, number, entry.id, entry.number, total, vatTotal, supplier.id, localNit(supplier), InvoiceStatus.CONTABILIZADA)
     }
 
@@ -886,7 +1066,12 @@ internal class SupplierInvoiceService(
         val payablesAccount: UUID,
         val idp: Long,
         val idpAccount: UUID?,
-    )
+        /** Slice 14c-1 part b: the advance's application, null when the invoice applies none. */
+        val application: Application?,
+    ) {
+        /** BR-PAY-032: the payables credit, the total less the applied part (0, and no line, when the advance pays it whole). */
+        val payable: Long get() = total - (application?.applied ?: 0L)
+    }
 
     /**
      * Step 8's checks of a posting, under the supplier's lock: the credit limit (E10), the inventory lines' products locked in id order
@@ -899,13 +1084,16 @@ internal class SupplierInvoiceService(
         vatTotal: Long,
         idp: Long,
         supplier: SupplierTerms,
+        application: Application?,
     ): Prepared {
-        if (supplier.creditLimit > 0) {
+        // E10 on the payable part (BR-PAY-032, slice 14c-1 part b): what an advance pays was owed nothing.
+        val payable = total - (application?.applied ?: 0L)
+        if (supplier.creditLimit > 0 && payable > 0) {
             val balance = balanceOf(supplier.id)
-            if (balance + total > supplier.creditLimit) {
+            if (balance + payable > supplier.creditLimit) {
                 throw ApiException(
                     PayErrorCode.PAY_CREDIT_LIMIT_EXCEEDED,
-                    mapOf("limit" to supplier.creditLimit, "balance" to balance, "total" to total),
+                    mapOf("limit" to supplier.creditLimit, "balance" to balance, "total" to payable),
                 ) // E10
             }
         }
@@ -931,7 +1119,7 @@ internal class SupplierInvoiceService(
                     mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
                 )
             }
-        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount)
+        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount, application)
     }
 
     /**
@@ -973,7 +1161,8 @@ internal class SupplierInvoiceService(
                 }
             } + listOfNotNull(prepared.idpAccount?.let { posting(it, prepared.idp, 0, null) }) +
                 listOfNotNull(prepared.vatAccount?.let { posting(it, prepared.vatTotal, 0, null) }) +
-                posting(prepared.payablesAccount, 0, prepared.total, null)
+                listOfNotNull(posting(prepared.payablesAccount, 0, prepared.payable, null).takeIf { prepared.payable > 0 }) +
+                advanceLines(prepared.application, number)
         return postings.post(
             PostingCommand(
                 document = DocumentRef(DocumentType.SUPPLIER_INVOICE, id),
@@ -985,6 +1174,31 @@ internal class SupplierInvoiceService(
                 lines = lines,
                 actor = session.userId,
             ),
+        )
+    }
+
+    /**
+     * BR-PAY-032, BR-PAY-046 (slice 14c-1 part b): after the payables credit (always the entry's first credit, the line a payment
+     * copies, BR-JRN-015), the advance's account credited with the part applied, then debited with the ISR withheld ("ISR por
+     * recuperar"), both with the advance's branch alone, and the ISR credited to the role `ISR_WITHHELD`'s account with no dimension.
+     */
+    private fun advanceLines(
+        application: Application?,
+        number: String,
+    ): List<PostingLine> {
+        if (application == null) return emptyList()
+        val advance = application.advance
+        return listOfNotNull(
+            PostingLine(
+                application.accountId,
+                0,
+                application.applied,
+                "Aplicación anticipo ${advance.number}",
+                branchId = advance.branchId,
+            ),
+            PostingLine(application.accountId, application.isr, 0, "ISR por recuperar ${advance.number}", branchId = advance.branchId)
+                .takeIf { application.isr > 0 },
+            application.isrAccountId?.let { PostingLine(it, 0, application.isr, "Retención ISR factura $number") },
         )
     }
 
@@ -1025,16 +1239,30 @@ internal class SupplierInvoiceService(
         // E4 and E12 (BR-PAY-011): nothing paid and nothing pending, read under the invoice's lock, which every payment writer takes
         // first; the database refuses it again at commit (supplier_invoice_payments_hold).
         val paid = invoicePaid(jdbc, listOf(id))[id]
-        val balance = invoiceBalance(row.status, row.total, paid)
-        if (balance < row.total) throw ApiException(PayErrorCode.PAY_INVOICE_PAID, mapOf("balance" to balance, "total" to row.total))
+        val balance = invoiceBalance(row.status, row.payable, paid)
+        if (balance < row.payable) throw ApiException(PayErrorCode.PAY_INVOICE_PAID, mapOf("balance" to balance, "total" to row.payable))
         if ((paid?.pending ?: 0) > 0) {
             val pending = invoicePayments(jdbc, id).first { it.status == PaymentStatus.PENDIENTE_APROBACION }
             throw ApiException(PayErrorCode.PAY_INVOICE_PAYMENT_PENDING, mapOf("payment" to pending.number))
         }
         val order = row.purchaseOrderId?.let { checkNotNull(lockOrder(it)) { "a foreign key" } }
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // Slice 14c-1 part b (BR-PAY-032, BR-PAY-046): the advance it applies, after the supplier, then its withholding, which no
+        // payment to SAT may hold (E15); the void gives the application back (advance_balance counts posted invoices only).
+        row.advanceId?.let { advanceId ->
+            val advance = advances.lockAll(listOf(advanceId)).getValue(advanceId)
+            // E18: the ISR to recover it added may already be applied by a later invoice; giving the application back would leave
+            // the advance below 0 (advance_agrees), so that invoice is voided first.
+            if (advances.balance(advanceId) - row.advanceIsr + row.advanceApplied < 0) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_IN_USE,
+                    mapOf("advance" to advance.number, "document" to advances.applyingInvoice(advanceId, except = id)),
+                )
+            }
+        }
         // E14 (slice 19a stage 2, BR-AST-013): the invoice's assets locked in id order, none with a live depreciation.
         assetIntake.ifAvailable?.checkVoid(id)
+        InvoiceWithholdings.void(jdbc, id, session.userId, clock.instant()) // E15
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_INVOICE, id), reason, session.userId) // E6
         check(voided.size == 1) { "a recorded invoice has exactly one live entry (the database checks it at commit)" }
         // One instant for the exits' date and voided_at: the database compares them (supplier_invoice_stock_agrees).
@@ -1093,6 +1321,7 @@ internal class SupplierInvoiceService(
                         "reversal" to voided.single().reversalNumber,
                         "order" to order?.number,
                         "orderStatus" to orderStatus?.name,
+                        "advanceReleased" to row.advanceApplied.takeIf { it > 0 },
                     ),
             ),
         )
@@ -1142,6 +1371,8 @@ internal class SupplierInvoiceService(
                         "order" to order?.number,
                         "orderStatus" to result.orderStatus?.name,
                         "differences" to (compared?.differences?.size ?: 1),
+                        "advanceApplied" to result.application?.applied,
+                        "advanceIsr" to result.application?.isr?.takeIf { it > 0 },
                     ),
             ),
         )
@@ -1153,6 +1384,8 @@ internal class SupplierInvoiceService(
         val entryNumber: String,
         val stockDate: LocalDate,
         val orderStatus: OrderStatus?,
+        /** Slice 14c-1 part b: the advance's application, null when the invoice applies none. */
+        val application: Application?,
     )
 
     /**
@@ -1171,6 +1404,8 @@ internal class SupplierInvoiceService(
         approve: Boolean,
     ): PostedWaiting {
         val id = row.id
+        // Slice 14c-1 part b (BR-PAY-032): the advance it names, locked after the supplier; applied when it posts (E10).
+        val advance = row.advanceId?.let { advances.lockAll(listOf(it)).getValue(it) }
         // E5: the dimension values shared, as at recording (UC-PAY-003 step 5); one deactivated since refuses.
         val wanted = row.dimensions.mapNotNull { (kind, value) -> value?.let { kind to it } }
         val values = dimensions.findAll(wanted.associate { (kind, value) -> kind to listOf(value) }, forShare = true)
@@ -1238,7 +1473,21 @@ internal class SupplierInvoiceService(
                     it.quantity,
                 )
             }
-        val prepared = preparePosting(postLines, row.total, row.vatTotal, row.idp, supplier) // E7
+        val application =
+            advance?.let {
+                application(
+                    it,
+                    row.supplierId,
+                    checkNotNull(row.dimensions[DimensionKind.BRANCH]),
+                    row.purchaseOrderId,
+                    row.invoiceDate,
+                    row.total,
+                    postLines,
+                    row.isrMode,
+                    row.isrBase,
+                ) // E10
+            }
+        val prepared = preparePosting(postLines, row.total, row.vatTotal, row.idp, supplier, application) // E7
         val header =
             Header(
                 row.invoiceDate,
@@ -1252,11 +1501,12 @@ internal class SupplierInvoiceService(
         val entry = postEntry(id, row.number, header, prepared, supplier, session) // E8: the invoice date's month must be open
         val now = clock.instant()
         val stockDate = now.atZone(BusinessDate.ZONE).toLocalDate()
-        posted(row, entry.id, stockDate, now, session)
+        posted(row, entry.id, stockDate, now, session, application)
+        withholdApplication(id, row.supplierId, row.invoiceDate, row.isrBase, application, session) // BR-PAY-046
         createAssets(id, row.number, row.invoiceDate, postLines, session) // BR-AST-005 (slice 19a stage 2)
         val orderStatus = order?.let { setOrderStatus(it, checkNotNull(compared).statusIfPosted, session) }
         stockIn(id, row.number, header.branchId, stockDate, postLines, session)
-        return PostedWaiting(entry.number, stockDate, orderStatus)
+        return PostedWaiting(entry.number, stockDate, orderStatus, application)
     }
 
     /**
@@ -1339,6 +1589,8 @@ internal class SupplierInvoiceService(
                         "stockDate" to result.stockDate.toString(),
                         "order" to order.number,
                         "orderStatus" to result.orderStatus?.name,
+                        "advanceApplied" to result.application?.applied,
+                        "advanceIsr" to result.application?.isr?.takeIf { it > 0 },
                     ),
             ),
         )
@@ -1439,10 +1691,19 @@ internal class SupplierInvoiceService(
         stockDate: LocalDate,
         now: Instant,
         session: CurrentSession,
+        application: Application?,
     ) = transition(
         row,
         InvoiceStatus.CONTABILIZADA,
-        mapOf("entry_id" to entryId, "stock_date" to stockDate, "posted_at" to now.toSqlTimestamp(), "posted_by" to session.userId),
+        mapOf(
+            "entry_id" to entryId,
+            "stock_date" to stockDate,
+            "posted_at" to now.toSqlTimestamp(),
+            "posted_by" to session.userId,
+            // BR-PAY-032 (slice 14c-1 part b): the application, written when the invoice posts.
+            "advance_applied" to (application?.applied ?: 0L),
+            "advance_isr" to (application?.isr ?: 0L),
+        ),
         session,
     )
 
@@ -1874,6 +2135,10 @@ internal class SupplierInvoiceService(
             supportFileId = rs.getObject("support_file_id", UUID::class.java),
             supportReviewedAt = rs.instantOrNull("support_reviewed_at"),
             supportReviewedBy = rs.getObject("support_reviewed_by", UUID::class.java),
+            advanceId = rs.getObject("advance_id", UUID::class.java),
+            independentOfAdvance = rs.getObject("independent_of_advance", java.lang.Boolean::class.java)?.booleanValue(),
+            advanceApplied = rs.getLong("advance_applied"),
+            advanceIsr = rs.getLong("advance_isr"),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1960,6 +2225,18 @@ internal class SupplierInvoiceService(
         )
     }
 
+    /** Slice 14c-1 part b: the numbers of the advances [ids] (one statement). */
+    private fun advanceNumbersOf(ids: List<UUID>): Map<UUID, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT id, number FROM advance WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("number") }
+            .list()
+            .toMap()
+    }
+
     /** BR-PAY-041: each support's type, size and download link, from the file store's register (one statement and one signing). */
     private fun supportsOf(fileIds: List<UUID>): Map<UUID, Triple<String, Long, InvoiceSupportDownload?>> {
         if (fileIds.isEmpty()) return emptyMap()
@@ -2023,6 +2300,7 @@ internal class SupplierInvoiceService(
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val paid = invoicePaid(jdbc, rows.map { it.id })
         val supports = supportsOf(rows.mapNotNull { it.supportFileId })
+        val advanceNumbers = advanceNumbersOf(rows.mapNotNull { it.advanceId })
         val people =
             actors.namesOf(
                 (
@@ -2076,12 +2354,21 @@ internal class SupplierInvoiceService(
                             row.supportReviewedAt,
                         )
                     },
-                balance = invoiceBalance(row.status, row.total, paid[row.id]),
+                payable = row.payable,
+                advance =
+                    row.advanceId?.let {
+                        InvoiceAdvance(it, advanceNumbers.getValue(it), row.advanceApplied, row.advanceIsr)
+                    },
+                independentOfAdvance = row.independentOfAdvance,
+                balance = invoiceBalance(row.status, row.payable, paid[row.id]),
                 pendingPayments = paid[row.id]?.pending ?: 0,
                 isr =
                     row.isrMode?.let { mode ->
                         val base = checkNotNull(row.isrBase) { "a mode has its base (supplier_invoice_isr_ck)" }
-                        InvoiceIsr(mode, base, withholding.isrSuggested(base, suggestOn), withheld[row.id] ?: 0L)
+                        // BR-PAY-046 (slice 14c-1 part b): an invoice an advance paid part of withheld its ISR at the application;
+                        // its payment suggests none, and what it withheld counts with its payments'.
+                        val suggested = if (row.advanceApplied > 0) 0L else withholding.isrSuggested(base, suggestOn)
+                        InvoiceIsr(mode, base, suggested, (withheld[row.id] ?: 0L) + row.advanceIsr)
                     },
                 lineCount = row.lineCount,
                 notes = row.notes,
@@ -2124,6 +2411,17 @@ internal class SupplierInvoiceService(
         private const val SUPPORT_SUPPLIER = "SUPPLIER"
         private const val SUPPORT_STATUS = "STATUS"
         private const val SUPPORT_OWNER = "OWNER"
+        private const val ADVANCE_ID = "advanceId"
+        private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
+
+        /** `PAY_ADVANCE_NOT_ALLOWED`'s reasons (UC-PAY-003 E25, UC-PAY-012 E10). */
+        private const val ADVANCE_SUPPLIER = "SUPPLIER"
+        private const val ADVANCE_KIND = "KIND"
+        private const val ADVANCE_BRANCH = "BRANCH"
+        private const val ADVANCE_ORDER = "ORDER"
+        private const val ADVANCE_DATE = "DATE"
+        private const val ADVANCE_BALANCE = "BALANCE"
+        private const val ADVANCE_ACCOUNT = "ACCOUNT"
 
         /** BR-PAY-008, BR-PAY-041: the documents that give no IVA credit, whatever the supplier's regime. */
         private val NO_VAT_TYPES = setOf(InvoiceDteType.FPEQ, InvoiceDteType.NOFEL)
@@ -2170,7 +2468,7 @@ internal class SupplierInvoiceService(
         /** `supplier_invoice_waiting_idx`'s own predicate, written literally (a bound list never matches a partial index). */
         private const val WAITING_CONDITION = "status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')"
         private const val OPEN_CONDITION =
-            "(status = 'CONTABILIZADA' AND total > (SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
+            "(status = 'CONTABILIZADA' AND total - advance_applied > (SELECT coalesce(sum(l.amount), 0) FROM supplier_payment_line l " +
                 "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id AND p.status = 'CONTABILIZADO' " +
                 "WHERE l.tenant_id = supplier_invoice.tenant_id AND l.invoice_id = supplier_invoice.id))"
         private const val COLUMNS =
@@ -2180,6 +2478,7 @@ internal class SupplierInvoiceService(
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +
                 "posted_at, posted_by, discard_reason, discarded_at, discarded_by, support_file_id, support_reviewed_at, " +
-                "support_reviewed_by, version, created_at, created_by, updated_at, updated_by"
+                "support_reviewed_by, advance_id, independent_of_advance, advance_applied, advance_isr, version, created_at, created_by, " +
+                "updated_at, updated_by"
     }
 }

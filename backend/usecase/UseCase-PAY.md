@@ -74,7 +74,7 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve: `
 - **The payee** (BR-PAY-020, `V20261124100000__pay_cheque_number_payee`): `supplier_payment_insert_check` refuses a new payment without `payee_fingerprint`, a check keeps its shape (64 lower-case hex digits), and the status guard freezes it; the application compares it at approval (UC-PAY-009 E11).
 - **The supplier's balance** (C-004): `supplier_balance_write()` gains the payment's branch (`AFTER UPDATE OF status` on `supplier_payment`: to `CONTABILIZADO` − total, to `ANULADO` + total, by delta under the supplier's lock that every writer takes first); `supplier_balance_drift()` is replaced to compare the stored balance with the live invoices less the posted payments (`db/COUNTERS.md`).
 
-**The payments' lock order** (built with 6c-2; the global order of 6c-1, invoice → order → supplier, kept): preparation: the invoices `FOR NO KEY UPDATE` in id order → the supplier (`Suppliers.lock`) → the bank account `FOR SHARE` (`BankAccounts.find`) → the `PAG` counter. Approval: the payment → its round (`Approvals.approve`) → its invoices in id order → the supplier → the bank account `FOR NO KEY UPDATE` (`BankAccounts.markUsed`, which checks before it writes) → `Postings.post` (accounts and dimensions shared, the period shared, the `EG` counter) → the payment's status. Rejection: the payment → its round. Void: the payment → its invoices in id order → the supplier → `Postings.voidFor` (the period shared, the `RV` counter, the entry). Since slice 14c-1 the advances a payment's `ANTICIPO` lines pay are locked `FOR NO KEY UPDATE` in id order right after the supplier, at the preparation, the approval and the void alike: the supplier always comes before any of its advances (the 14-rest list placed the advance before the supplier at the approval; that order would wait in a cycle with an invoice applying an advance, order → supplier → advance, slice 14c-1's later stage, so the supplier comes first everywhere; migration `pay_advance`'s header). A payment's rejection takes no supplier lock: its advances are locked at commit by the payment's deferred check (`advance_agrees`), after the payment and its round, and no writer of an advance waits on a round, so no cycle; a late reference (UC-PAY-025) locks none. The invoice's void (UC-PAY-004) locks the invoice first and reads its payments' lines under that lock; every writer that adds or posts an amount on an invoice locks it first, so they serialise. A bank movement (UC-TRE-007) reads its bank account shared before posting and marks it after, so a payment's approval on the same account waits for the movement's transaction (or the movement for the approval's), never the two in opposite orders.
+**The payments' lock order** (built with 6c-2; the global order of 6c-1, invoice → order → supplier, kept): preparation: the invoices `FOR NO KEY UPDATE` in id order → the supplier (`Suppliers.lock`) → the bank account `FOR SHARE` (`BankAccounts.find`) → the `PAG` counter. Approval: the payment → its round (`Approvals.approve`) → its invoices in id order → the supplier → the bank account `FOR NO KEY UPDATE` (`BankAccounts.markUsed`, which checks before it writes) → `Postings.post` (accounts and dimensions shared, the period shared, the `EG` counter) → the payment's status. Rejection: the payment → its round. Void: the payment → its invoices in id order → the supplier → `Postings.voidFor` (the period shared, the `RV` counter, the entry). Since slice 14c-1 the advances a payment's `ANTICIPO` lines pay are locked `FOR NO KEY UPDATE` in id order right after the supplier, at the preparation, the approval and the void alike: the supplier always comes before any of its advances (the 14-rest list placed the advance before the supplier at the approval; that order would wait in a cycle with an invoice applying an advance, order → supplier → advance, slice 14c-1's later stage, so the supplier comes first everywhere; migration `pay_advance`'s header). Since stage b an invoice that applies an advance (UC-PAY-003, UC-PAY-012, UC-PAY-014) and its void (UC-PAY-004) lock it `FOR NO KEY UPDATE` right after the supplier too, before the counters, the posting and (a void) its withholding; a comparison withdraws its invoice's own round before it, and no writer of an advance waits on an invoice's round, so no cycle (migration `pay_invoice_advance`'s header). A payment's rejection takes no supplier lock: its advances are locked at commit by the payment's deferred check (`advance_agrees`), after the payment and its round, and no writer of an advance waits on a round, so no cycle; a late reference (UC-PAY-025) locks none. The invoice's void (UC-PAY-004) locks the invoice first and reads its payments' lines under that lock; every writer that adds or posts an amount on an invoice locks it first, so they serialise. A bank movement (UC-TRE-007) reads its bank account shared before posting and marks it after, so a payment's approval on the same account waits for the movement's transaction (or the movement for the approval's), never the two in opposite orders.
 
 **The payments' indexes** (all start with `tenant_id`; EXPLAIN evidence with the migration `pay_supplier_payment`): `supplier_payment_number_key (tenant_id, number)` unique, the `number` sort; `supplier_payment_date_idx (tenant_id, payment_date, number, id)` the default sort and the date range; `supplier_payment_total_idx (tenant_id, total, id)` its sort; `supplier_payment_supplier_idx (tenant_id, supplier_id, payment_date, number)` the supplier filter, its foreign key and the supplier page's latest payments; `supplier_payment_bank_account_idx (tenant_id, bank_account_id, payment_date, number)` the bank account filter and its foreign key; `supplier_payment_pending_idx (tenant_id, payment_date, number, id) WHERE status = 'PENDIENTE_APROBACION'` the approver's tray (`status=PENDIENTE_APROBACION`; the other statuses read the date index, a few thousand payments a year); `supplier_payment_entry_key (tenant_id, entry_id) WHERE entry_id IS NOT NULL` unique; `supplier_payment_cheque_uq` (above); and plain indexes for the foreign keys of `bank_ledger_account_id` and `current_round_id`. `supplier_payment_line` by its primary key, the unique `(tenant_id, payment_id, invoice_id)`, and `supplier_payment_line_invoice_idx (tenant_id, invoice_id) INCLUDE (payment_id, amount)`: an invoice's balance and pending amounts (UC-PAY-001, UC-PAY-002, UC-PAY-005, the checks of preparation, approval and the invoice's void) and its foreign key. `q` scans the tenant's payments (a contains match).
 
@@ -397,6 +397,8 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 14b stage 2 (BR-PAY-041):** each item also answers `support` (`{ contentType, size, download, reviewedBy, reviewedAt }`, null on a DTE), and the filter `supportPending` (`true`: the live `NOFEL` invoices whose support waits for its review, the chip "Soporte por revisar"; `false`: the others; through `supplier_invoice_support_pending_idx`).
 
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-013):** each row carries `payable` (the total less what an advance pays) and its `advance` `{ id, number, applied, isr }` or null; `balance` and the open filter count the payable part, so an invoice an advance pays whole is never open (TC-PAY-003-59).
+
 **Rules:** BR-PAY-013, BR-PAY-021, BR-PAY-041, BR-APR-005
 
 **Prototype:** `invoicesView` L7731-7737, table "Documentos contabilizados" L7736. Deliberate differences: rows of "Prototype parity".
@@ -491,6 +493,8 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-009, BR-PAY-021..023):** the invoice also answers `postedAt` and `postedBy` (`null` while it waits; for an invoice recorded before 12c, its recording), `discardReason`, `discardedAt` and `discardedBy` (once discarded), `stockDate` and `entry` `null` until it posts, each line's `authorizedExcess` (thousandths of the base unit its authorisation let it bill above its order line's pending, BR-PUR-004), `rounds` (its authorisation's rounds, newest first, each with its steps: kind, actor, time and a rejection's reason) and, while it is `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, `differences`: its differences with its order **as they stand now**, compared again under no lock (`kind` `PRICE` with the order line's and the invoice line's price and units per presentation, `QUANTITY` with the order line's pending and what the line bills, both in thousandths of the base unit, or `OPEN_ORDER_NOT_BILLED` for a bulk-recorded DTE, UC-INT-005 A3); an empty list means the differences its round was opened on are gone, and its authorisation answers `PAY_DIFFERENCES_CHANGED` (UC-PAY-012 E6). Since the user decisions of 2026-12-07 it also answers, while it waits, `differencesChanged` (`PENDIENTE_AUTORIZACION` only: true when the differences as they stand are not those its round was opened on, so it is compared again, UC-PAY-014 A2; `null` otherwise) and `orderPendingRevision` (the number of its order's pending revision, during which nothing is authorised or compared, UC-PAY-012 E9, UC-PAY-014 E4; `null` when none). Web (stage 5): the section "Diferencias con la orden" and the actions "Autorizar", "Rechazar diferencia", "Comparar con la orden" and "Descartar". Tested by TC-PAY-003-40, TC-PAY-012-01, TC-PAY-012-07, TC-PAY-013-01, TC-PAY-014-05, TC-PAY-015-01.
 
 **Revision 14b stage 2 (BR-PAY-041):** the invoice answers `support` as UC-PAY-001; the page shows "Documento no FEL", the support with "Ver soporte" (a PDF downloads, an image opens, ADR-0019) and "Soporte revisado por {name} el {date}", or "Marcar soporte revisado" (UC-PAY-037) to a holder of `supplier_invoice.post` who did not record it.
+
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-046):** the answer adds `payable`, `advance` `{ id, number, applied, isr }` or null and `independentOfAdvance` (true when the supplier had open advances and the invoice applied none, else null); `balance` is the payable part less what is paid; the ISR withheld at the application is in `isr.withheld`, and `isr.suggested` is 0 then (TC-PAY-003-61).
 
 **Rules:** BR-PAY-008, BR-PAY-013, BR-PAY-021, BR-PUR-009, BR-PAY-041, BR-APR-005
 
@@ -588,11 +592,13 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 14b stage 2 (the 14-rest list, gap G-14, N-13 a; BR-PAY-041, BR-PAY-009 and BR-PAY-008 as widened, provisional):** `dteType` also takes `NOFEL`, a non-FEL document typed by hand (V231 `chooseManual159`: a local FEL is never typed on that path, it is picked from SAT's received DTEs). A `NOFEL` invoice has no `dteAuthorization` (E2, `NOT_ALLOWED_VALUE`), claims no IVA credit (E6 with `params.dteType`, as an FPEQ) and cites its support: `supportFileId`, a file confirmed by UC-PAY-036 for that supplier by the person recording, which no other invoice cites (E22, E23); any other type with `supportFileId` is E2's `NOT_ALLOWED_VALUE`. The support is checked at step 4 under the supplier's lock and stored on the invoice (`support_file_id`), proved again by the deferred check `supplier_invoice_support_check` at commit; from then on it is frozen with the invoice and its review waits for another person (UC-PAY-037). A supplier taxed by withholding at payment (BR-PAY-025) has its ISR base the whole total on a `NOFEL` (no IVA to take out; provisional, to the accountant). A `NOFEL` invoice is no row of the purchases book (UC-REP-001 revision 14b). **A6** ("Registrar factura y pagar", the list's A4) records through this endpoint, then pays through UC-PAY-008.
 
-**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-PUR-010, BR-SUP-022, BR-APR-005, BR-TAX-024, BR-TAX-030, BR-PAY-041
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-046, BR-PAY-045; provisional under a-45 a and a-61 a):** the body takes an optional `advanceId` (an advance of the supplier) and an optional `independentOfAdvance` (boolean); both together are E2's `NOT_ALLOWED_VALUE` on `independentOfAdvance`, a text for either E2's `INVALID_FORMAT`, an unknown advance or another company's E3's `REFERENCE_NOT_FOUND` on `advanceId`. At step 4, under the supplier's lock: with no `advanceId`, when the supplier has open advances (`PROVEEDOR`, `PAGADO`, a balance above 0) the invoice must say `"independentOfAdvance": true` (E24), stored true and audited; with none open it is stored null whatever the body says. With an `advanceId`, the advance is locked `FOR NO KEY UPDATE` after the supplier and before the counters and checked (E25): the supplier's, a `PROVEEDOR` advance (an import's waits for its file, slice 16; an employee's for 14c-2), `PAGADO`, of the invoice's branch, of the invoice's order when it has one (c-27 a), dated on or before the invoice, with a balance above 0. At step 8 the advance's account (fixed at its payment) must still be an active posting account with no required dimension that no line of the invoice debits (E25 `ACCOUNT`). The invoice applies `min(total, balance)` (R-4 b): the payables are credited `total − applied` (no payables line when 0; it stays the entry's first credit, which a payment copies, BR-JRN-015), then the advance's account is credited the applied part ("Aplicación anticipo ANT-…") with the invoice's branch and no other dimension. When the supplier's ISR is withheld (BR-PAY-025), the whole invoice's ISR (BR-TAX-009 on its ISR base at the invoice date, the suggestion taken even in `MANUAL` mode) is withheld at the application: the advance's account is debited it ("ISR por recuperar", it stays on the advance's balance) and `ISR_WITHHELD` credited it (no dimension), and one `isr_withholding` of source `SUPPLIER_INVOICE`, line 1, dated the invoice date and due on its month's deadline, is recorded `PENDIENTE_SAT` (UC-PAY-016 lists it); the invoice's later payment suggests ISR 0 and the database refuses ISR on it. The entry's total is the invoice's total plus that ISR. C-004 grows by the payable part only, and the credit limit (E10) counts it. A received DTE recorded in bulk (UC-INT-005) of a supplier with an open advance is refused with E24 (it can name no advance). A waiting invoice (A5) names its advance and applies nothing until it posts (UC-PAY-012, UC-PAY-014). The answer adds `payable` (the part the payments settle), `advance` `{ id, number, applied, isr }` or null, and `independentOfAdvance`; `balance` is the payable part less what is paid. The audit event adds `advance` (its number), `advanceApplied`, `advanceIsr` and `independentOfAdvance`. The database checks it: `supplier_invoice_advance_ck`, `advance_agrees` (the invoices naming an advance are of its supplier, branch and order, dated on or after it, and its balance never below 0), `supplier_invoice_advance_applies` at the posting (applied = min(total, the balance before)) and `supplier_invoice_entry_agrees` as restated (migration `pay_invoice_advance`). Tested by TC-PAY-003-59..62.
+
+**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-PUR-010, BR-SUP-022, BR-APR-005, BR-TAX-024, BR-TAX-030, BR-PAY-041, BR-PAY-032, BR-PAY-045, BR-PAY-046
 
 **Prototype:** `invoiceWorkspace20` L6049 through `bba20NewSupplierInvoice` L7742-7750 and the guard L6268; `postInvoice20` L6053-6069 through `bba20PostInvoice` L6070 and its wrapper L7759-7766; `bba20ConvertPO` L7755. Deliberate differences: rows of "Prototype parity".
 
-**Lock order:** the order (when billing one) → the supplier `FOR NO KEY UPDATE` → the branch, the cost centre, the business line and the project `FOR SHARE` → (12b) the products of the inventory lines `FOR NO KEY UPDATE` in id order, their inventory account fixed → the `CMP` counter → `Postings.post` → the stock movements in product id order ("Entities", "Lock order").
+**Lock order:** the order (when billing one) → the supplier `FOR NO KEY UPDATE` → (14c-1) the advance it names `FOR NO KEY UPDATE` → the branch, the cost centre, the business line and the project `FOR SHARE` → (12b) the products of the inventory lines `FOR NO KEY UPDATE` in id order, their inventory account fixed → the `CMP` counter → `Postings.post` → the stock movements in product id order ("Entities", "Lock order").
 
 #### Main Success Scenario (Basic Flow)
 
@@ -765,6 +771,19 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | 1 | System | `supportFileId` names no support (E3's `REFERENCE_NOT_FOUND` on `supportFileId`: unknown, another company's, or a file of another purpose); else `422` with `params.reason`: `SUPPLIER` (confirmed for another supplier), `STATUS` (not confirmed, released by the clean-up, or cited by another invoice), `OWNER` (uploaded by another person). Nothing is saved |
 | 2 | Web | "El soporte no corresponde a este proveedor", "El soporte ya no está disponible; adjúntelo de nuevo" or "El soporte lo subió otra persona" |
 
+**E24: The supplier has an open advance** (at Step 4, under the supplier's lock) `PAY_ADVANCE_CONFIRMATION_REQUIRED` (BR-PAY-032) (slice 14c-1 stage b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `advanceId` and no `"independentOfAdvance": true` while the supplier has open advances: `422` with `params.advances` (their numbers, by number); nothing is saved. A bulk record of received DTEs refuses the row the same way (UC-INT-005) |
+| 2 | Web | Stage d's form offers the open advances or the confirmation "Esta factura es independiente de los anticipos del proveedor" |
+
+**E25: The advance cannot be applied** (at Step 4 under the advance's lock; `ACCOUNT` at Step 8) `PAY_ADVANCE_NOT_ALLOWED` (422), `PAY_ADVANCE_STATUS_INVALID` (409) (BR-PAY-032, BR-PAY-045) (slice 14c-1 stage b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `PAY_ADVANCE_NOT_ALLOWED` with `params.advance` and `params.reason`: `SUPPLIER` (another supplier's), `KIND` (an import's or an employee's), `BRANCH` (another branch's), `ORDER` (an order's advance on an invoice of no order or another one), `DATE` (dated after the invoice), `BALANCE` (nothing left), `ACCOUNT` (its account inactive, not a posting account, requiring a dimension, or debited by a line of the invoice; with `params.account`); `PAY_ADVANCE_STATUS_INVALID` with `params.status` when it is not `PAGADO`. Nothing is saved |
+
 #### Alternative Flows
 
 **A1: Billing an order** (at Step 1) (BR-PUR-005, BR-PUR-004)
@@ -834,7 +853,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Sample Response** `201`, `Location: /api/v1/supplier-invoices/{id}`, `ETag: "1"`: the invoice with `number` `CMP-2026-000001`, `status` `CONTABILIZADA`, `total` 649600, `base` 580000, `vat` 69600, `balance` 649600, `dueDate` the invoice date plus the supplier's credit days, `stockDate` today, `entry` `{ "number": "CO-2026-000001", "status": "POSTED" }`, and its `lines` (amounts 537600 and 112000, bases 480000 and 100000, IVA 57600 and 12000). The entry: line 1 debits the `INVENTORY` role's account 480000, line 2 debits the expense account 100000, line 3 debits the IVA credit account 69600, line 4 credits the payables account 649600.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` (422, slice T-SUP), `PAY_SUPPORT_REQUIRED` (422, slice 14b), `PAY_SUPPORT_NOT_ALLOWED` (422, slice 14b), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` (422, slice T-SUP), `PAY_SUPPORT_REQUIRED` (422, slice 14b), `PAY_SUPPORT_NOT_ALLOWED` (422, slice 14b), `PAY_ADVANCE_CONFIRMATION_REQUIRED` (422, slice 14c-1), `PAY_ADVANCE_NOT_ALLOWED` (422, slice 14c-1), `PAY_ADVANCE_STATUS_INVALID` (409, slice 14c-1), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -900,6 +919,10 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-003-56 | The non-FEL document's refusals (E2, E6, E22, E23) | Supports: of another supplier, of another person, released, cited by another invoice | `NOFEL` without `supportFileId`; with `vatCredit` true; with a `dteAuthorization`; with each support; a `FACT` with a `supportFileId`; an unknown `supportFileId` | `422 PAY_SUPPORT_REQUIRED`; `422 PAY_VAT_CREDIT_NOT_ALLOWED` with `dteType`; `400`; `422 PAY_SUPPORT_NOT_ALLOWED` with `SUPPLIER`, `OWNER`, `STATUS`, `STATUS`; `400` twice | Nothing saved | api |
 | TC-PAY-003-57 | The database keeps the support with the invoice (BR-PAY-041) | A support of supplier S by A | As the application role: insert a `NOFEL` invoice without a support; with `vat_credit`; citing a file of another supplier, purpose or person; a `FACT` with a support; then change a recorded invoice's `support_file_id` | Each refused (`supplier_invoice_support_ck`, `supplier_invoice_nofel_ck`, `supplier_invoice_support_check`, the guard) | | api |
 | TC-PAY-003-58 | "Registrar factura y pagar" (A6) | The seeded supplier; the treasurer (TESORERIA) | The treasurer chooses the supplier, the bank, the method and the reference; "Documento no FEL": the authorisation not offered, nor the order picker; a line with no IVA; posts without a support (refused on the page), then with a PDF; confirms | The invoice recorded and the payment prepared, pending approval, for the invoice's total | The payment's page opens; the invoice shows its support "por revisar" and "Marcar soporte revisado" disabled for its recorder. Which received DTEs are offered or shown excluded (an order open for invoicing, an asset supplier, a date after the payment's) and their prefill: the unit specs of `dteExclusion` and `dtePrefill` (`payment-rules.spec.ts`) | e2e |
+| TC-PAY-003-59 | An invoice applies an advance, the least of its total and the balance (revision 14c-1 stage b, BR-PAY-032) | An advance of 500 000 paid | An invoice of 300 000 naming it; another of 400 000; a payment of 200 001, then 200 000, of the second; `GET` the advance | `201` each; `422 PAY_AMOUNT_ABOVE_BALANCE`; `201` | The first: `payable` 0, no payables line, the advance credited 300 000 on the branch; the second: payables 200 000 first, advance 200 000; C-004 grows by 200 000 only; only the second is open; the advance's `applied` 500 000, balance 0, both invoices listed; the audit's `advanceApplied`; no drift | api |
+| TC-PAY-003-60 | The open advance's confirmation and the advance's refusals (E2, E3, E24, E25) | A paid advance; others of another supplier, branch, order, unpaid, consumed | No advance; `independentOfAdvance` false, then true; both fields; a random advance; each refused advance; an invoice dated before the advance | `422 PAY_ADVANCE_CONFIRMATION_REQUIRED` with the advances; again; `201` with `independentOfAdvance` true; `400` `NOT_ALLOWED_VALUE`; `400` `REFERENCE_NOT_FOUND`; reasons `SUPPLIER`, `BRANCH`, `ORDER`, `DATE`, `BALANCE`; `409 PAY_ADVANCE_STATUS_INVALID` `PENDIENTE_PAGO` | Nothing saved on a refusal | api |
+| TC-PAY-003-61 | The ISR withheld whole at the application (BR-PAY-046) | A supplier withheld `AUTO`; its advance of 500 000 | An invoice of 1 120 000 with IVA naming it; the withholdings' list; a payment of the rest | `201`; `200`; `201` | `payable` 620 000, `advance.isr` 50 000, `isr.suggested` 0, `isr.withheld` 50 000; entry: expense, IVA, payables 620 000, advance Cr 500 000, advance Dr 50 000, `ISR_WITHHELD` Cr 50 000, total 1 170 000; one withholding `SUPPLIER_INVOICE` `PENDIENTE_SAT` dated the invoice's; the advance's balance and `isrToRecover` 50 000; the list's `sourceType` and no payment; an ISR typed on the payment's line refused (`400` `OUT_OF_RANGE` on `lines[0].isrAmount`, the suggestion being 0); the payment's ISR 0 | api |
+| TC-PAY-003-62 | The database keeps the application | Two posted invoices applying one advance of 500 000 (300 000 whole, 200 000 of 400 000); an ISR supplier's invoice withholding at the application | As the owner role: change the applied part (guard on); with the BEFORE guards off, each at a time: an ISR on an invoice with no mode; the applied part off the payables line; the advance's branch; its kind; an application that takes it below 0; the withholding's line; the withholding annulled while its invoice is posted | Refused by `supplier_invoice_guard`, `supplier_invoice_advance_ck`, `supplier_invoice_entry_agrees` (the first credit), `advance_agrees` (branch, kind, balance), `isr_withholding_invoice_source_ck`, `supplier_invoice_entry_agrees` (the withholding) | Nothing changed; no drift | api |
 
 
 ### UC-PAY-004: Void a supplier invoice
@@ -921,11 +944,13 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Revision 19a stage 2 (the 19 list approved by the user 2026-12-07; BR-AST-013, widening BR-PAY-011):** after the supplier's lock, the invoice's live assets are locked `FOR NO KEY UPDATE` in id order (`purchasing.api.FixedAssetIntake.checkVoid`), and after the entry's void they are set `ANULADO` with the invoice's reason, the voider and the time, one `audit_event` `fixed_asset.void` (WARNING) each (`FixedAssetIntake.voided`), pending and completed alike (UC-AST-004's TC-AST-004-04). Since stage 4 (built 2026-12-08) `checkVoid` refuses while one of them has a live depreciation (`409 AST_ASSET_DEPRECIATED`, E14); its runs are voided first (UC-AST-009). Since slice 19b stage 1 (built 2026-12-08) it also refuses while a movement of one of them waits (`409 AST_MOVEMENT_PENDING`, E16); the movement is decided first (UC-AST-013, UC-AST-014). An invoice without asset lines voids as before.
 
-**Rules:** BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007, BR-AST-013
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-046, BR-PAY-028's stance):** an invoice applying an advance gives the application back with its void: after the supplier's lock the advance is locked `FOR NO KEY UPDATE`, and when giving its application back would leave the advance below 0 (the ISR to recover it added already applied by a later invoice) the void is refused (E18); then the invoice's withholding (source `SUPPLIER_INVOICE`) `FOR NO KEY UPDATE`; while a payment to SAT holds it (`EN_PAGO_SAT` or `PAGADA_SAT`) the void is refused (E15), else it turns `ANULADA`. The entry's reversal mirrors the advance's lines, the advance's balance comes back by the applied part less the ISR, and C-004 falls by the payable part only (E4 counts the payments of that part). The audit event adds `advanceReleased` (the applied part, when above 0). Tested by TC-PAY-004-23..25.
+
+**Rules:** BR-PAY-011, BR-PUR-004, BR-INV-009, BR-INV-012, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007, BR-AST-013, BR-PAY-032, BR-PAY-046, BR-PAY-028
 
 **Prototype:** none: the prototype voids no purchase document (inventory section 8). The sale's void (`anularVenta` L1018) is its one document that reverses its entries.
 
-**Lock order:** the invoice `FOR NO KEY UPDATE` → the order (when it bills one) → the supplier → the invoice's assets in id order (since slice 19a stage 2) → `Postings.voidFor` → the stock exits in product id order ("Entities", "Lock order").
+**Lock order:** the invoice `FOR NO KEY UPDATE` → the order (when it bills one) → the supplier → (14c-1) the advance it applies, then its withholding → the invoice's assets in id order (since slice 19a stage 2) → `Postings.voidFor` → the stock exits in product id order ("Entities", "Lock order").
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1044,6 +1069,18 @@ The test cases of the changes this increment makes to built use cases are writte
 |---|---|---|
 | 1 | System | One of the invoice's assets is `BAJA` (UC-AST-013): `409` with `params.code` (the first by code); nothing changes. Its write-off is voided first (UC-AST-015). The database refuses the assets' void too (`fixed_asset_guard`) |
 
+**E15: Its withholding is in a payment to SAT** (after the advance's lock) `PAY_ISR_WITHHELD_PAID` (BR-PAY-046, BR-PAY-028) (slice 14c-1 stage b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ISR withheld at the application is `EN_PAGO_SAT` or `PAGADA_SAT`: `409` with `params.satPayment` (its number) and `params.status`; nothing changes. The payment to SAT is rejected or voided first (UC-PAY-022, UC-PAY-023) |
+
+**E18: Its ISR to recover is already applied** (under the advance's lock, before E15) `PAY_ADVANCE_IN_USE` (BR-PAY-032, BR-PAY-045) (slice 14c-1 stage b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The advance's balance less the ISR the invoice withheld plus what it applied is below 0 (a later invoice applies the ISR to recover this one left on it): `409` with `params.advance` and `params.document` (another posted invoice applying it, the first by number); nothing changes. That invoice is voided first; the database refuses the advance below 0 too (`advance_agrees`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1072,7 +1109,7 @@ The test cases of the changes this increment makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "2"`: the invoice with `"status": "ANULADA"`, `balance` 0, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED` and `reversal` `{ "number": "RV-2026-000007" }`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `AST_ASSET_DEPRECIATED` (409, slice 19a stage 4), `AST_MOVEMENT_PENDING` (409, slice 19b), `AST_ASSET_DISPOSED` (409, slice 19b stage 2), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `AST_ASSET_DEPRECIATED` (409, slice 19a stage 4), `AST_MOVEMENT_PENDING` (409, slice 19b), `AST_ASSET_DISPOSED` (409, slice 19b stage 2), `PAY_ISR_WITHHELD_PAID` (409, slice 14c-1), `PAY_ADVANCE_IN_USE` (409, slice 14c-1), `PAY_INVOICE_PAID` (409), `PAY_INVOICE_PAYMENT_PENDING` (409, 6c-2), `PAY_STOCK_MOVED` (409), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1100,6 +1137,9 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-004-20 | An asset written off (E17, slice 19b stage 2) | An invoice whose asset was completed from July and written off | Void it | `409 AST_ASSET_DISPOSED` with the asset's code | The invoice `CONTABILIZADA`; tested in `assets` (`AssetWriteOffApiTest`) | api |
 | TC-PAY-004-21 | An asset with an authorisation of its sale in force (E16, slice 19c) | An invoice whose asset was completed from July and has an approved sale authorisation in force | Void the invoice | `409 AST_MOVEMENT_PENDING` with the authorisation's id | Nothing changes | api |
 | TC-PAY-004-22 | An asset sold (E17, slice 19c) | The same asset sold on a sale (`FixedAssetSales.sold`) | Void the invoice; void the sale (`voided`), then the invoice | `409 AST_ASSET_DISPOSED` with the asset's code; then `200` | | api |
+| TC-PAY-004-23 | The void gives the application back (revision 14c-1 stage b) | An invoice of 1 120 000 applying an advance of 500 000 with ISR 50 000 | Void it; a new invoice of 100 000 naming the advance | `200`; `201` applying 100 000 | The advance's balance 500 000 again; C-004 down by 620 000; the withholding `ANULADA`; the audit's `advanceReleased`; no drift | api |
+| TC-PAY-004-24 | No void while its withholding is in a payment to SAT (E15) | That invoice; a payment to SAT of the month prepared | Void it | `409 PAY_ISR_WITHHELD_PAID` with the payment's number and `EN_PAGO_SAT` | Still `CONTABILIZADA`; the advance's balance 50 000 | api |
+| TC-PAY-004-25 | No void that would leave the advance below 0 (E18) | An advance of 10 000; invoice A of 1 120 000 applying it and withholding 50 000; invoice B of 56 000 applying those 50 000 | Void A; void B, then A | `409 PAY_ADVANCE_IN_USE` naming B; `200`, `200` | A still posted while refused; the advance back to 10 000; no drift | api |
 
 ### UC-PAY-005: See the payables aged by supplier
 
@@ -1119,6 +1159,8 @@ The test cases of the changes this increment makes to built use cases are writte
 **Postconditions (Success):** none; a read.
 
 **Revision 12c (slice 12c stage 3, list approved by the user 2026-12-07; BR-PAY-007 as revised by the user 2026-12-07 after the merges, BR-PAY-021):** an invoice counts at `asOf` when it is dated on or before `asOf` and **posted now** (`posted_at` set), read in its current state as a payment is: a waiting or discarded invoice never counts, and one recorded or authorised after its date counts from its invoice date, the date of its entry, so the aging at a past date ties to the ledger (TC-PAY-005-03). Slice 12c first counted an invoice from the business date of its `posted_at`; the user replaced that on 2026-12-07, when the demo's statement of account showed a payment dated before its invoice's recording leaving a cut that did not add up. Today's cut (the stored balances, C-004) counts posted invoices only, as before.
+
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-007):** an invoice ages by its payable part (the total less what an advance pays); one an advance pays whole owes nothing and is no row.
 
 **Rules:** BR-PAY-007, BR-PAY-021, BR-APR-005
 
@@ -1846,7 +1888,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Lock order:** the payment `FOR NO KEY UPDATE` → its invoices in id order → the supplier → (since slice 14c-1) its advances in id order → `Postings.voidFor` ("Entities", "The payments' lock order").
 
-**Revision 14c-1** (2026-12-11; BR-PAY-045, BR-PAY-019 as revised): the void puts each advance its `ANTICIPO` lines paid back to `PENDIENTE_PAGO`, keeping the account it lives on, so a new payment of it debits the same account. Each must still be `PAGADO` (E12). Once an advance can be applied to an invoice or refunded (the stage's later parts), the void is refused while either holds part of it (`PAY_ADVANCE_IN_USE`).
+**Revision 14c-1** (2026-12-11; BR-PAY-045, BR-PAY-019 as revised): the void puts each advance its `ANTICIPO` lines paid back to `PENDIENTE_PAGO`, keeping the account it lives on, so a new payment of it debits the same account. Each must still be `PAGADO` (E12). Since stage b the void is refused while a posted invoice applies an advance it paid (E13, `PAY_ADVANCE_IN_USE`); stage c adds a live refund.
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018, c-82 c): the void releases an `ACH` or `ELECTRONICO` payment's reference in the bank reference registry, so another document may use it; a voided cheque keeps its number (BR-PAY-016).
 
@@ -1935,6 +1977,12 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 |---|---|---|
 | 1 | System | An advance the payment paid is not `PAGADO` under its lock (a state the database's checks keep from arising): answers `409` with `params.status` and `params.advance`; nothing changes |
 
+**E13: An invoice applies the advance** (at Step 4, after E12, since slice 14c-1 stage b) `PAY_ADVANCE_IN_USE` (409) (BR-PAY-045, BR-PAY-032)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A posted invoice applies an advance the payment paid, read under the advance's lock: `409` with `params.advance` and `params.document` (the invoice's number, the first by number); nothing changes. The invoice is voided (UC-PAY-004) first. A waiting invoice that names it holds nothing (it applies at its posting, which then answers UC-PAY-012 E10 `PAY_ADVANCE_STATUS_INVALID`); the database refuses the advance's way back to `PENDIENTE_PAGO` while a posted invoice applies it (`advance_agrees`) |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1963,7 +2011,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Sample Response** `200`, `ETag: "3"`: the payment with `"status": "ANULADO"`, `voidReason`, `voidedAt`, `voidedBy`, `entry.status` `VOIDED`, `reversal` `{ "number": "RV-2026-000009" }`, and its `lines` with each invoice's `balance` raised back.
 
-**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `PAY_PAYMENT_STATUS_INVALID` (409), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `TRE_ENTRY_RECONCILED` (409, 10a), `PAY_PAYMENT_STATUS_INVALID` (409), `PAY_ADVANCE_STATUS_INVALID` (409, slice 14c-1), `PAY_ADVANCE_IN_USE` (409, slice 14c-1 stage b), `JRN_VOID_BY_AUTHOR` (422), `JRN_PERIOD_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1986,6 +2034,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-010-15 | The void frees an electronic reference, not a cheque's number (slice 14b) | A posted `ACH` payment `ACH-55` and a posted cheque `901` from one bank account | Void both; prepare `ACH` `ACH-55` and a cheque `901` from the account | `200` twice; `201`; `409 PAY_CHEQUE_DUPLICATE` | The first payment's registry row released with `released_by` | api |
 | TC-PAY-010-16 | The void gives the advance back, its account kept (slice 14c-1) | A posted payment of an advance; then the role `ADVANCES` moved to another account | Void it; pay the advance again | `200`, `201`, `200` | The advance `PENDIENTE_PAGO` with balance 0 and its account 112040105; the second entry debits 112040105, not the role's new account; the advance `PAGADO`; C-004 without drift | api |
 | TC-PAY-010-17 | The database keeps a payment's advance lines and amounts (BR-PAY-045) | A prepared payment of an advance | As the owner role: change its `bank_amount`; insert an `ANTICIPO` line with ISR; one naming an invoice and an advance | Each refused | `bank_amount` unchanged | api |
+| TC-PAY-010-18 | No void of an advance's payment while an invoice applies it (E13) | An advance paid; an invoice applying 100 000 of it | Void the payment; void the invoice, then the payment | `409 PAY_ADVANCE_IN_USE` with the advance and the invoice's numbers; `200`, `200` | The payment stays `CONTABILIZADO` while refused; the advance `PENDIENTE_PAGO` at the end; no drift | api |
 
 ### UC-PAY-011: Reject a supplier payment
 
@@ -2101,11 +2150,13 @@ none.
 
 **Revision 19a stage 2 (BR-AST-007, BR-AST-005):** when the invoice posts here, its `ACTIVO_FIJO` lines' accounts are checked again as an active class's asset account with BR-PAY-009's checks (`FixedAssetIntake.assetAccountsAmong`; refused as at recording, `REFERENCE_NOT_ALLOWED` on `lines[n].accountId`), and after the invoice turns `CONTABILIZADA` their `PENDIENTE` assets are created in the same transaction (`FixedAssetIntake.created`, UC-AST-004), dated the invoice date; none exists while the invoice waits.
 
-**Rules:** BR-PAY-022, BR-PUR-009, BR-PUR-004, BR-INV-011, BR-PAY-001, BR-PAY-003, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-INV-017, BR-APR-002, BR-APR-005
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-046):** a waiting invoice that names an advance applies it only now: after the supplier's lock the advance is locked `FOR NO KEY UPDATE` and checked again as UC-PAY-003 E25 (its balance read now, so another invoice may have consumed it meanwhile: E10), and the posting applies `min(total, balance)` with UC-PAY-003's lines and withholding; `advance_applied` and `advance_isr` are written with the posting. The audit event adds `advanceApplied` and `advanceIsr`. Tested by TC-PAY-012-13 and TC-PAY-012-14.
+
+**Rules:** BR-PAY-022, BR-PUR-009, BR-PUR-004, BR-INV-011, BR-PAY-001, BR-PAY-003, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-INV-017, BR-APR-002, BR-APR-005, BR-PAY-032, BR-PAY-046
 
 **Prototype:** none: V136 refuses an invoice that differs from its order ("Diferencia de precio: revise y autorice la orden antes de facturar.", L13572). Deliberate difference (D4, c-34 b).
 
-**Lock order:** the invoice `FOR NO KEY UPDATE` → the order → the supplier → the dimensions `FOR SHARE` → the products (`fixInventory`) → the `CO` counter → `Postings.post` → the stock movements (the 12c list, "Design"). The round is written after the order's lock and before the posting.
+**Lock order:** the invoice `FOR NO KEY UPDATE` → the order → the supplier → (since slice 14c-1 stage b) the advance it names `FOR NO KEY UPDATE` → the dimensions `FOR SHARE` → the products (`fixInventory`) → the `CO` counter → `Postings.post` → the stock movements (the 12c list, "Design"). The round is written after the order's lock and before the posting.
 
 **The excess, two invoices on one line** (reading of the 12c list, to be confirmed by the user): a line's excess is its base quantity above its order line's pending **as the authoriser saw it**, which already leaves out what other waiting invoices hold. On a line of 12 where A waits holding 6 and B bills 13, B's excess is 7; A, authorised after, still finds 6 pending (12 + 7 − 13) and posts, the order billed 19 against 12 + 7 (TC-PAY-012-02). Were A discarded instead, its 6 become pending again with no new authorisation: B's authoriser accepted billing 13 while 6 were held. Authorising on an order already `FACTURADA` keeps it `FACTURADA`.
 
@@ -2186,6 +2237,12 @@ none.
 | 2 | Web | "Autorizar" is disabled with "La orden {orden} tiene la revisión {n} pendiente" (UC-PAY-002 answers `orderPendingRevision`) |
 | 3 | User | Once the revision is decided, authorises it: a rejected or withdrawn revision leaves its differences as they were; an approved one that changed them sends it to the comparison (E6) |
 
+**E10: The advance can no longer be applied** (at Step 4, under the advance's lock; since slice 14c-1 stage b) `PAY_ADVANCE_NOT_ALLOWED` (422), `PAY_ADVANCE_STATUS_INVALID` (409) (BR-PAY-032)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-PAY-003 E25, read now: most often `BALANCE`, another invoice having consumed it since the recording; nothing changes, the round stays open. The invoice is discarded (UC-PAY-015) and recorded again |
+
 #### Alternative Flows
 
 **A1: An authorised excess** (at Step 6) (BR-PUR-004)
@@ -2202,7 +2259,7 @@ none.
 
 **Sample Response** `200`, `ETag: "2"`: the invoice with `status` `CONTABILIZADA`, `entry` `{ "number": "CO-2026-000007", "status": "POSTED" }`, `stockDate` today, `postedBy` the caller, `differences` `null` and `rounds` `[{ "number": 1, "status": "APPROVED", "steps": [SUBMIT, APPROVE] }]`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PAY_DIFFERENCES_CHANGED` (409), `PAY_ORDER_UNDER_REVISION` (409), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `INV_PRODUCT_KIND_CHANGED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PAY_DIFFERENCES_CHANGED` (409), `PAY_ORDER_UNDER_REVISION` (409), `PAY_ADVANCE_NOT_ALLOWED` (422, slice 14c-1), `PAY_ADVANCE_STATUS_INVALID` (409, slice 14c-1), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `INV_PRODUCT_KIND_CHANGED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2220,6 +2277,8 @@ none.
 | TC-PAY-012-11 | Its month closed since it was recorded (slice 13b, BR-JRN-018) | An invoice dated the last day of last month, waiting; that month closed (by force: a person's close waits for it) | Authorise it | `200` `CONTABILIZADA` | Its entry dated today, its `document_date` and the invoice date the invoice's | api |
 | TC-PAY-012-12 | A waiting invoice with IDP posts it when authorised (slice 17-rest stage 5, BR-TAX-030) | `FUEL_IDP` named (the tests' 612010128); an approved order of p1 at Q10.00 | Record six units at Q11.00 with `idp` 500; authorise it as another person | `201` `PENDIENTE_AUTORIZACION` with total 7100 and no balance; `200` `CONTABILIZADA` | Its entry: the line's base, 612010128 500, the IVA, payables 7100; the balance 7100, no drift | api |
 | TC-PAY-012-10 | Its fixed assets with the real intake (revision 19a stage 2, BR-AST-005) | An approved order of a `GASTO` line and two laptops; an invoice billing the laptops above the order's price, as its line 2, waiting | Read its assets; authorise it; authorise it again | None while it waits; `200` `CONTABILIZADA` with two `PENDIENTE` assets of line 2, dated the invoice date, their costs summing to the line's base; `409 PAY_INVOICE_STATUS_INVALID` | Two `fixed_asset.create` events, no more (assets' `InvoiceAssetsWaitingApiTest`) | api |
+| TC-PAY-012-13 | A waiting invoice applies its advance when it posts (revision 14c-1 stage b) | An approved order of a `GASTO` of 15 000; an advance of 10 000 | Record 20 000 billing it, naming the advance; authorise it | `201` waiting with `advance.applied` 0; `200` `CONTABILIZADA` | The advance's balance 10 000 while it waits, 0 after; `payable` 10 000; no drift | api |
+| TC-PAY-012-14 | Its advance consumed meanwhile (E10) | That waiting invoice; another invoice applying the whole advance | Authorise it | `422 PAY_ADVANCE_NOT_ALLOWED` `BALANCE` | Still `PENDIENTE_AUTORIZACION` | api |
 
 ### UC-PAY-013: Reject an invoice's differences
 
@@ -2337,7 +2396,7 @@ none.
 
 **Prototype:** none (as UC-PAY-012; c-62 b).
 
-**Lock order:** the invoice `FOR NO KEY UPDATE` → the order → the supplier → (a waiting invoice, A2) its open round withdrawn → (posted) the dimensions `FOR SHARE` → the products (`fixInventory`) → the `CO` counter → `Postings.post` → the stock movements; (waiting) the new round. As UC-PAY-012, so the two never wait on each other in opposite orders; a revision's actions lock the revision, then the order, and read the invoice unlocked.
+**Lock order:** the invoice `FOR NO KEY UPDATE` → the order → the supplier → (a waiting invoice, A2) its open round withdrawn → (posted; since slice 14c-1 stage b) the advance it names `FOR NO KEY UPDATE` → (posted) the dimensions `FOR SHARE` → the products (`fixInventory`) → the `CO` counter → `Postings.post` → the stock movements; (waiting) the new round. As UC-PAY-012, so the two never wait on each other in opposite orders; a revision's actions lock the revision, then the order, and read the invoice unlocked.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2384,7 +2443,7 @@ none.
 |---|---|---|
 | 1 | System | The invoice bills no order: one recorded in bulk from a received DTE that waited because its supplier has open orders it bills none of (`OPEN_ORDER_NOT_BILLED`, UC-INT-005 A3) and whose difference was rejected. There is no order to compare it with: `422`; nothing changes. Its way out is the discard (UC-PAY-015), after which its DTE is recorded again |
 
-**E6: A check of the recording fails now, or the posting is refused** (at Step 5) as UC-PAY-012 E4, E5 and E8 (BR-PAY-023 with the rules UC-PAY-003 cites)
+**E6: A check of the recording fails now, or the posting is refused** (at Step 5) as UC-PAY-012 E4, E5, E8 and (since slice 14c-1 stage b, a named advance applied at the posting) E10 (BR-PAY-023 with the rules UC-PAY-003 cites)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -2414,7 +2473,7 @@ none.
 
 **Sample Response** `200`, `ETag: "3"`: the invoice, `CONTABILIZADA` with its `entry` and `stockDate`, its `rounds` `[{ "status": "REJECTED" }]`; or `PENDIENTE_AUTORIZACION` with its `differences` and `rounds` `[{ "status": "OPEN" }, { "status": "REJECTED" }]`.
 
-**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_ORDER_UNDER_REVISION` (409), `PAY_INVOICE_WITHOUT_ORDER` (422), those of UC-PAY-012 E4, E5 and E8, `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `PAY_INVOICE_STATUS_INVALID` (409), `PAY_ORDER_UNDER_REVISION` (409), `PAY_INVOICE_WITHOUT_ORDER` (422), those of UC-PAY-012 E4, E5, E8 and E10, `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2568,6 +2627,8 @@ Built from the 14a list approved by the user on 2026-12-07 (decisions 1 to 8 wit
 **Preconditions:** Permission `payment.read`.
 
 **Postconditions (Success):** none; a read.
+
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-046):** a withholding is of source `SUPPLIER_PAYMENT` (one per payment line with ISR) or `SUPPLIER_INVOICE` (the ISR withheld when an invoice applies an advance, line 1); each row adds `sourceType`, and `paymentId` and `paymentNumber` are null for an invoice's. Both kinds go into a month's payment to SAT alike (TC-PAY-003-61, TC-PAY-004-24).
 
 **Rules:** BR-PAY-005, BR-TAX-025, BR-APR-005
 
@@ -3548,7 +3609,7 @@ Built from the 14-rest list's build stage 5 (gaps G-19 and G-20; decisions c-25 
 
 **Goal:** See one advance with its balance, the account it lives on and the payments that paid it.
 
-**Description:** Designed and built with slice 14c-1 (2026-12-11; BR-PAY-045). Stages b and c add the invoices it is applied to, the ISR to recover and its refunds.
+**Description:** Designed and built with slice 14c-1 (2026-12-11; BR-PAY-045). Since stage b (BR-PAY-032, BR-PAY-046) the answer adds `applied` (what posted invoices apply), `isrToRecover` (the ISR withheld at those applications, which stays on the balance) and `invoices`, the live and voided invoices that name it (`id`, `number`, `status`, `invoiceDate`, `total`, `applied`, `isr`; by number), tested by TC-PAY-003-59 and TC-PAY-003-61; stage c adds its refunds.
 
 | Field | Value |
 |---|---|
@@ -3770,7 +3831,9 @@ Built from the 14-rest list's build stage 5 (gaps G-19 and G-20; decisions c-25 
 
 **Postconditions (Success):** Nothing changes (the CSV writes `report.export`, A2).
 
-**Rules:** BR-PAY-040, BR-PAY-007, BR-APR-005, BR-PAY-045
+**Revision 14c-1 stage b (2026-12-11; BR-PAY-032, BR-PAY-040):** an invoice is charged by its payable part (the total less what an advance pays) and its void credits the same; one an advance pays whole is no movement, as a payment of advances alone, so the closing at today still equals C-004.
+
+**Rules:** BR-PAY-040, BR-PAY-007, BR-APR-005, BR-PAY-045, BR-PAY-032
 
 **Prototype:** `supplierAccountRows` V136 L6158, the tab "Estado de cuenta" L6185/L6188, its CSV L6271 (parity table "Estado de cuenta del proveedor").
 

@@ -41,7 +41,7 @@ export interface CertificateDialogData {
         <div class="form-stack">
           <p class="note" data-testid="certificate-subject">
             {{
-              'purchasing.certificate.subject'
+              (withholding.paymentNumber ? 'purchasing.certificate.subject' : 'purchasing.certificate.subjectAtApplication')
                 | translate
                   : {
                       supplier: withholding.supplier.legalName,

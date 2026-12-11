@@ -37,7 +37,19 @@ internal data class AdvancePaymentRef(
     @field:Schema(description = "Cents: the line's amount, the advance's whole amount") val amount: Long,
 )
 
-@Schema(description = "An advance (UC-PAY-027, UC-PAY-028). `payments` only in the answer about one advance")
+@Schema(description = "A supplier invoice that applies the advance (UC-PAY-028, BR-PAY-032; slice 14c-1)")
+internal data class AdvanceInvoiceRef(
+    val id: UUID,
+    @field:Schema(description = "`CMP-YYYY-NNNNNN`") val number: String,
+    val status: InvoiceStatus,
+    val invoiceDate: LocalDate,
+    @field:Schema(description = "Cents: the invoice's total") val total: Long,
+    @field:Schema(description = "Cents: the part of it the advance pays; 0 while the invoice waits (it applies when it posts)")
+    val applied: Long,
+    @field:Schema(description = "Cents: the ISR withheld at the application, to recover from the supplier (BR-PAY-046)") val isr: Long,
+)
+
+@Schema(description = "An advance (UC-PAY-027, UC-PAY-028). `payments` and `invoices` only in the answer about one advance")
 internal data class AdvanceResponse(
     val id: UUID,
     @field:Schema(description = "`ANT-YYYY-NNNNNN` (BR-NUM-002)") val number: String,
@@ -49,6 +61,11 @@ internal data class AdvanceResponse(
     @field:Schema(description = "Cents") val amount: Long,
     @field:Schema(description = "Cents: what the advance still holds (BR-PAY-045): its amount once paid, less what applied or refunded it")
     val balance: Long,
+    @field:Schema(description = "Cents: what posted invoices apply of it (BR-PAY-032)") val applied: Long,
+    @field:Schema(
+        description = "Cents: the ISR withheld at its applications, kept on it as ISR to recover (BR-PAY-046, provisional)",
+    )
+    val isrToRecover: Long,
     val purpose: String,
     val purchaseOrder: AdvanceOrderRef?,
     val status: AdvanceStatus,
@@ -64,6 +81,8 @@ internal data class AdvanceResponse(
     val updatedAt: Instant,
     val updatedBy: UUID?,
     val payments: List<AdvancePaymentRef>? = null,
+    @field:Schema(description = "The invoices that name it, in any status, newest first (UC-PAY-028); only in the answer about one advance")
+    val invoices: List<AdvanceInvoiceRef>? = null,
 )
 
 @Schema(description = "The body of UC-PAY-029")

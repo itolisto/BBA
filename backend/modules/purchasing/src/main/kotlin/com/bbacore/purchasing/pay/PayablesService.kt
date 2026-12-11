@@ -153,14 +153,15 @@ internal class PayablesService(
 
     private companion object {
         /** The head of the `open` rows' select, widened by [openInvoices] with the invoice's own columns. */
-        const val OPEN_SELECT_TAIL = "i.supplier_id, i.total - coalesce(pd.amount, 0) AS balance,"
+        const val OPEN_SELECT_TAIL = "i.supplier_id, i.total - i.advance_applied - coalesce(pd.amount, 0) AS balance,"
         const val OPEN_SELECT = "SELECT $OPEN_SELECT_TAIL"
 
         /**
          * The suppliers with a balance at `:asOf`, one row each: their invoices dated on or before `:asOf` and posted now (`posted_at`
          * set, read in their current state as a payment is: a waiting or discarded invoice never counts, one authorised later counts from
          * its invoice date, the date of its entry; user, 2026-12-07) with a balance at `:asOf` (the total less the
-         * payments applied to it that are dated on or before `:asOf` and posted, or voided after it; BR-PAY-007), summed by bucket of
+         * payments applied to it that are dated on or before `:asOf` and posted, or voided after it; BR-PAY-007; since slice 14c-1 part b
+         * less the advance it applies, BR-PAY-032: an advance's part is owed nothing), summed by bucket of
          * days past due (0 or less: current). `:supplier` null means every supplier.
          */
         const val AGGREGATE_TEMPLATE =
@@ -172,12 +173,13 @@ internal class PayablesService(
                 "OR (p.status = 'ANULADO' AND (p.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 "GROUP BY l.invoice_id" +
                 "), open AS (" +
-                "SELECT i.supplier_id, i.total - coalesce(pd.amount, 0) AS balance, :asOf - i.due_date AS days FROM supplier_invoice i " +
+                "SELECT i.supplier_id, i.total - i.advance_applied - coalesce(pd.amount, 0) AS balance, :asOf - i.due_date AS days " +
+                "FROM supplier_invoice i " +
                 "LEFT JOIN paid pd ON pd.invoice_id = i.id " +
                 "WHERE i.tenant_id = :tenant AND i.invoice_date <= :asOf " +
                 "AND i.posted_at IS NOT NULL " +
                 "AND (i.status = 'CONTABILIZADA' OR (i.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
-                "AND i.total - coalesce(pd.amount, 0) > 0 " +
+                "AND i.total - i.advance_applied - coalesce(pd.amount, 0) > 0 " +
                 "SUPPLIER_FILTER" +
                 "), agg AS (" +
                 "SELECT supplier_id, count(*) AS invoice_count, sum(balance) AS total, " +

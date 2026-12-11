@@ -152,19 +152,21 @@ internal class SupplierStatementService(
          * payment counts once posted (`CONTABILIZADO`, or
          * `ANULADO`, which only a posted one becomes), on its payment date, and its void on its own; one pending approval or rejected
          * never appears. Since slice 14c-1 a payment of advances only (`total` 0: its `ANTICIPO` lines touch no payable, BR-PAY-045)
-         * never appears either. Meant to use `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`; not measured at volume yet.
+         * never appears either, nor (slice 14c-1 part b, BR-PAY-032) an invoice an advance pays whole; an invoice charges its payable
+         * part, its total less the advance it applies. Meant to use `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`; not measured at volume yet.
          */
         val MOVEMENTS =
             "SELECT day, at, kind, document_type, document_id, number, reference, due_date, charge, credit FROM (" +
                 "SELECT i.invoice_date AS day, i.posted_at AS at, 'INVOICE' AS kind, 'SUPPLIER_INVOICE' AS document_type, " +
-                "i.id AS document_id, i.number, i.dte_series || '-' || i.dte_number AS reference, i.due_date, i.total AS charge, " +
+                "i.id AS document_id, i.number, i.dte_series || '-' || i.dte_number AS reference, i.due_date, " +
+                "i.total - i.advance_applied AS charge, " +
                 "0::bigint AS credit FROM supplier_invoice i " +
                 "WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier AND i.posted_at IS NOT NULL " +
-                "AND i.invoice_date BETWEEN :from AND :to " +
+                "AND i.total > i.advance_applied AND i.invoice_date BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT (i.voided_at $GT, i.voided_at, 'INVOICE_VOID', 'SUPPLIER_INVOICE', i.id, i.number, " +
-                "i.dte_series || '-' || i.dte_number, i.due_date, 0, i.total FROM supplier_invoice i " +
-                "WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier AND i.status = 'ANULADA' " +
+                "i.dte_series || '-' || i.dte_number, i.due_date, 0, i.total - i.advance_applied FROM supplier_invoice i " +
+                "WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier AND i.status = 'ANULADA' AND i.total > i.advance_applied " +
                 "AND (i.voided_at $GT BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT p.payment_date, p.created_at, 'PAYMENT', 'SUPPLIER_PAYMENT', p.id, p.number, p.reference, NULL, 0, p.total " +

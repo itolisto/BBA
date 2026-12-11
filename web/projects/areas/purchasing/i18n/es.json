@@ -825,6 +825,7 @@
       "emptyBody": "Aparecen cuando se aprueba un pago a un proveedor cuyas facturas llevan retención de ISR.",
       "date": "Fecha",
       "payment": "Pago",
+      "atApplication": "Al aplicar anticipo",
       "supplierColumn": "Proveedor",
       "nit": "NIT",
       "invoice": "Factura",
@@ -841,6 +842,7 @@
     "certificate": {
       "title": "Registrar constancia",
       "subject": "Retención de {{supplier}} sobre la factura {{invoice}} (Q {{amount}}, pago {{payment}}).",
+      "subjectAtApplication": "Retención de {{supplier}} sobre la factura {{invoice}} (Q {{amount}}, al aplicar un anticipo).",
       "number": "Número de la constancia",
       "date": "Fecha de la constancia",
       "numberInvalid": "Use solo letras, números, guiones, barras y espacios.",
