@@ -138,7 +138,7 @@ test.describe('UC-PAY-018 List payments to SAT', () => {
       const row = finance.getByTestId('sat-payments').locator(`tbody tr[data-number="${sat.number}"]`);
       await expect(row).toHaveCount(1);
       await expect(row.getByTestId('sat-total')).toHaveText('500.00');
-      await expect(row.getByTestId('sat-lines')).toHaveText('1');
+      await expect(row.getByTestId('sat-lines')).toHaveText('Retenciones ISR: 1');
       await expect(row.getByTestId('sat-status')).toHaveText('Pendiente de aprobación');
       await expect(row).toContainText(currentMonthText());
 

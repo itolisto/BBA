@@ -2,6 +2,7 @@ import type { SatPaymentResponse } from '@bba/api';
 import {
   certificateOffered,
   chosenMonth,
+  defaultTaxMonth,
   isrListQuery,
   minimumSatDate,
   monthFilterOf,
@@ -12,7 +13,8 @@ import {
   satActionsOf,
   satBody,
   satListQuery,
-  satStatusFilterOf
+  satStatusFilterOf,
+  satTaxBody
 } from './isr-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -112,6 +114,38 @@ describe('satBody', () => {
   it('dates the payment no earlier than 2026-01-01 or the latest withholding', () => {
     expect(minimumSatDate([])).toBe('2026-01-01');
     expect(minimumSatDate(['2026-11-03', '2026-12-05', '2025-12-31'])).toBe('2026-12-05');
+  });
+});
+
+describe('satTaxBody and defaultTaxMonth (slice 14h)', () => {
+  const draft = {
+    taxType: 'IVA',
+    month: '2026-11',
+    bankAccountId: ID,
+    paymentDate: '2026-12-11',
+    amount: 10_000,
+    accountId: null,
+    reference: '',
+    notes: ' '
+  };
+
+  it("sends the kind IMPUESTO with the amount, and no account when the type's own is kept", () => {
+    expect(satTaxBody(draft)).toEqual({
+      kind: 'IMPUESTO',
+      taxType: 'IVA',
+      month: '2026-11',
+      bankAccountId: ID,
+      paymentDate: '2026-12-11',
+      amount: 10_000,
+      method: 'BANCASAT'
+    });
+    expect(satTaxBody({ ...draft, accountId: OTHER, reference: ' BS-1 ' })).toMatchObject({ accountId: OTHER, reference: 'BS-1' });
+  });
+
+  it("offers the month before the payment's, never before January 2026", () => {
+    expect(defaultTaxMonth('2026-12-11')).toBe('2026-11');
+    expect(defaultTaxMonth('2027-01-15')).toBe('2026-12');
+    expect(defaultTaxMonth('2026-01-20')).toBe('2026-01');
   });
 });
 

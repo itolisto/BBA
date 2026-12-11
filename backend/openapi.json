@@ -11756,6 +11756,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseSatPaymentTypeView" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SatPaymentTypeView"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseStatementLineResponse" : {
         "properties" : {
           "items" : {
@@ -19297,42 +19312,72 @@
         "type" : "object"
       },
       "SatPaymentLineView" : {
-        "description" : "A line of a payment to SAT: one withholding (UC-PAY-019)",
+        "description" : "A line of a payment to SAT: one withholding, or the one line of a payment of another tax (UC-PAY-019)",
         "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "amount" : {
-            "description" : "Cents: the withholding's amount",
+            "description" : "Cents: the withholding's amount, or the tax's",
             "format" : "int64",
             "type" : "integer"
+          },
+          "lineKind" : {
+            "enum" : [ "RETENCION", "IMPUESTO" ],
+            "type" : "string"
           },
           "lineNo" : {
             "format" : "int32",
             "type" : "integer"
           },
           "withholding" : {
-            "$ref" : "#/components/schemas/SatLineWithholding"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SatLineWithholding"
+            }, {
+              "type" : "null"
+            } ]
           }
         },
-        "required" : [ "amount", "lineNo", "withholding" ],
+        "required" : [ "amount", "lineKind", "lineNo" ],
         "type" : "object"
       },
       "SatPaymentRequest" : {
-        "description" : "The body of UC-PAY-020",
+        "description" : "The body of UC-PAY-020. `ISR_RETENCIONES` takes `total` and `count`; `IMPUESTO` takes `taxType`, `amount` and `accountId` instead (A1); a field of the other kind is `UNKNOWN_FIELD`",
         "properties" : {
+          "accountId" : {
+            "description" : "`IMPUESTO`: the account to debit, one a tax role names (UC-PAY-026); the type's own when absent",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "amount" : {
+            "description" : "`IMPUESTO`: cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "bankAccountId" : {
             "format" : "uuid",
             "type" : "string"
           },
           "count" : {
-            "description" : "The count of withholdings the page showed",
+            "description" : "`ISR_RETENCIONES`: the count of withholdings the page showed",
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "description" : "`ISR_RETENCIONES` when absent",
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "type" : [ "string", "null" ]
           },
           "method" : {
             "enum" : [ "BANCASAT" ],
             "type" : [ "string", "null" ]
           },
           "month" : {
-            "description" : "The month whose pending withholdings are paid, `YYYY-MM`",
+            "description" : "The month whose pending withholdings are paid, or the tax's month (not after the payment's), `YYYY-MM`",
             "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
             "type" : "string"
           },
@@ -19351,13 +19396,17 @@
             "pattern" : "^[A-Za-z0-9/ -]+$",
             "type" : [ "string", "null" ]
           },
+          "taxType" : {
+            "description" : "`IMPUESTO`: a tax type in force on the payment date (UC-PAY-026)",
+            "type" : [ "string", "null" ]
+          },
           "total" : {
-            "description" : "Cents: the total the page showed; another total is refused (BR-PAY-027)",
+            "description" : "`ISR_RETENCIONES`: cents, the total the page showed; another total is refused (BR-PAY-027)",
             "format" : "int64",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "count", "month", "paymentDate", "total" ],
+        "required" : [ "bankAccountId", "month", "paymentDate" ],
         "type" : "object"
       },
       "SatPaymentResponse" : {
@@ -19405,7 +19454,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ISR_RETENCIONES" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -19434,7 +19483,7 @@
             "type" : "string"
           },
           "periodMonth" : {
-            "description" : "The first day of the month of the withholdings it pays",
+            "description" : "The first day of the month of the withholdings, or of the tax, it pays",
             "format" : "date",
             "type" : "string"
           },
@@ -19470,8 +19519,12 @@
             "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
             "type" : "string"
           },
+          "taxType" : {
+            "description" : "An `IMPUESTO` payment's tax type (BR-TAX-026: `IVA`, `ISR_PAGAR`...); null for the withholdings",
+            "type" : [ "string", "null" ]
+          },
           "total" : {
-            "description" : "Cents: the sum of the withholdings; the bank is credited this amount",
+            "description" : "Cents: the sum of the withholdings, or the tax's amount; the bank is credited this amount",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19503,6 +19556,32 @@
           }
         },
         "required" : [ "bankAccount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "kind", "lineCount", "method", "number", "paymentDate", "periodMonth", "preparedBy", "round", "status", "total", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "SatPaymentTypeView" : {
+        "description" : "A kind of payment to SAT, or a tax type, with the account its payment debits on the date (UC-PAY-026)",
+        "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "kind" : {
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "type" : "string"
+          },
+          "role" : {
+            "description" : "The system role whose account the payment debits (BR-COA-007)",
+            "type" : "string"
+          },
+          "taxType" : {
+            "description" : "The tax type of an `IMPUESTO` item (BR-TAX-026); null for `ISR_RETENCIONES`",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kind", "role" ],
         "type" : "object"
       },
       "SatReferenceRequest" : {
@@ -22289,7 +22368,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -34748,6 +34827,34 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/sat-payment-types" : {
+      "get" : {
+        "operationId" : "listSatPaymentTypes",
+        "parameters" : [ {
+          "description" : "The payment date, `YYYY-MM-DD`; today in Guatemala when absent",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSatPaymentTypeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-026: List the kinds of payment to SAT and the tax types in force on a date, with their accounts",
+        "tags" : [ "PAY" ]
+      }
+    },
     "/api/v1/sat-payments" : {
       "get" : {
         "operationId" : "listSatPayments",
@@ -34765,7 +34872,15 @@
           "in" : "query",
           "name" : "kind",
           "schema" : {
-            "enum" : [ "ISR_RETENCIONES" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "An `IMPUESTO` payment's tax type (BR-TAX-026; since slice 14h)",
+          "in" : "query",
+          "name" : "taxType",
+          "schema" : {
+            "maxLength" : 40,
             "type" : "string"
           }
         }, {
@@ -34894,7 +35009,7 @@
             }
           }
         },
-        "summary" : "UC-PAY-020: Prepare the payment of a month's ISR withholdings to SAT, for another person to approve",
+        "summary" : "UC-PAY-020: Prepare a payment to SAT, of a month's ISR withholdings or of another tax, for another person to approve",
         "tags" : [ "PAY" ]
       }
     },
@@ -37303,7 +37418,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD" ],
             "type" : "string"
           }
         } ],

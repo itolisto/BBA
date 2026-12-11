@@ -46,6 +46,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiBody
 @Tag(name = "PAY")
 internal class SatPaymentController(
     private val payments: SatPaymentService,
+    private val taxTypes: SatPaymentTypes,
     private val idempotency: Idempotency,
     private val clock: Clock,
 ) {
@@ -54,7 +55,7 @@ internal class SatPaymentController(
         ListSpec(
             sortable = setOf("paymentDate", "number", "total"),
             defaultSort = listOf(SortKey("paymentDate", descending = true)),
-            filters = setOf(STATUS, KIND, MONTH, BANK_ACCOUNT_ID, FROM, TO, Q),
+            filters = setOf(STATUS, KIND, TAX_TYPE, MONTH, BANK_ACCOUNT_ID, FROM, TO, Q),
         )
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
@@ -62,6 +63,12 @@ internal class SatPaymentController(
     @Operation(operationId = "listSatPayments", summary = "UC-PAY-018: List the payments to SAT")
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = SatPaymentStatus::class)))
     @Parameter(name = KIND, `in` = ParameterIn.QUERY, schema = Schema(implementation = SatPaymentKind::class))
+    @Parameter(
+        name = TAX_TYPE,
+        `in` = ParameterIn.QUERY,
+        description = "An `IMPUESTO` payment's tax type (BR-TAX-026; since slice 14h)",
+        schema = Schema(type = "string", maxLength = MAX_TAX_TYPE),
+    )
     @Parameter(
         name = MONTH,
         `in` = ParameterIn.QUERY,
@@ -104,6 +111,7 @@ internal class SatPaymentController(
         val statuses =
             list.filter(STATUS).map { value -> SatPaymentStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         val kind = single(list, KIND)?.let { value -> SatPaymentKind.entries.firstOrNull { it.name == value } ?: throw invalid(KIND) }
+        val taxType = single(list, TAX_TYPE)?.also { if (it !in taxTypes.codes()) throw invalid(TAX_TYPE) }
         val month =
             single(list, MONTH)?.let {
                 if (!MONTH_FORMAT.matches(it)) throw invalid(MONTH)
@@ -118,7 +126,7 @@ internal class SatPaymentController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return payments.list(list, SatPaymentFilter(statuses, kind, month, bank, from, to, q))
+        return payments.list(list, SatPaymentFilter(statuses, kind, month, bank, from, to, q, taxType = taxType))
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
@@ -132,7 +140,7 @@ internal class SatPaymentController(
     @PostMapping(PATH)
     @Operation(
         operationId = "prepareSatPayment",
-        summary = "UC-PAY-020: Prepare the payment of a month's ISR withholdings to SAT, for another person to approve",
+        summary = "UC-PAY-020: Prepare a payment to SAT, of a month's ISR withholdings or of another tax, for another person to approve",
         responses = [
             ApiResponse(
                 responseCode = "201",
@@ -249,10 +257,32 @@ internal class SatPaymentController(
         return checkNotNull(reason)
     }
 
-    /** UC-PAY-020 E2: every fault of the body in one answer (BR-PAY-027). */
+    /**
+     * UC-PAY-020 E2: every fault of the body in one answer (BR-PAY-027). The kind (`ISR_RETENCIONES` when absent) decides the other
+     * fields: `total` and `count` for the withholdings, `taxType`, `amount` and `accountId` for another tax (A1, BR-PAY-030); a field
+     * of the other kind is `UNKNOWN_FIELD`.
+     */
     private fun parse(body: JsonNode?): SatPaymentCommand {
-        val fields = JsonBody.of(body, MONTH, BANK_ACCOUNT_ID, PAYMENT_DATE, TOTAL, COUNT, METHOD, REFERENCE, NOTES)
         val extra = mutableListOf<FieldError>()
+        val kindNode = body?.get(KIND)?.takeUnless { it.isNull }
+        val kind =
+            when {
+                kindNode == null -> SatPaymentKind.ISR_RETENCIONES
+                kindNode.isString -> SatPaymentKind.entries.firstOrNull { it.name == kindNode.stringValue() }
+                else -> null
+            }
+        if (kind == null) {
+            extra += FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to SatPaymentKind.entries.map { it.name }))
+        }
+        val tax = kind == SatPaymentKind.IMPUESTO
+        val common = arrayOf(KIND, MONTH, BANK_ACCOUNT_ID, PAYMENT_DATE, METHOD, REFERENCE, NOTES)
+        val fields =
+            when (kind) {
+                SatPaymentKind.IMPUESTO -> JsonBody.of(body, *common, TAX_TYPE, AMOUNT, ACCOUNT_ID)
+                SatPaymentKind.ISR_RETENCIONES -> JsonBody.of(body, *common, TOTAL, COUNT)
+                // An unknown kind: every field of either kind is read, so the answer lists every other fault too.
+                null -> JsonBody.of(body, *common, TOTAL, COUNT, TAX_TYPE, AMOUNT, ACCOUNT_ID)
+            }
         val today = BusinessDate.today(clock)
         val month =
             fields.string(MONTH, required = true, maxLength = MAX_MONTH, trim = true, singleLine = true, pattern = MONTH_BODY_FORMAT)?.let {
@@ -271,8 +301,15 @@ internal class SatPaymentController(
                     extra += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_PAYMENT_DATE.toString()))
                 }
             }
-        val total = fields.integer(TOTAL, 1, MAX_AMOUNT)
-        val count = fields.integer(COUNT, 1, SatPaymentService.MAX_LINES.toLong())
+        // A1, BR-PAY-030: another tax's month is not after the payment's month.
+        if (tax && month != null && paymentDate != null && month.isAfter(paymentDate.withDayOfMonth(1))) {
+            extra += FieldError(MONTH, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to paymentDate.toString().take(MONTH_TEXT)))
+        }
+        val total = if (tax) fields.integer(AMOUNT, 1, MAX_AMOUNT) else fields.integer(TOTAL, 1, MAX_AMOUNT)
+        val count = if (tax) 1L else fields.integer(COUNT, 1, SatPaymentService.MAX_LINES.toLong())
+        val taxType =
+            if (tax) fields.string(TAX_TYPE, required = true, maxLength = MAX_TAX_TYPE, trim = true, singleLine = true) else null
+        val account = if (tax) fields.optionalUuid(ACCOUNT_ID) else null
         body?.get(METHOD)?.takeUnless { it.isNull }?.let {
             if (!it.isString || it.stringValue() != SatPaymentMethod.BANCASAT.name) {
                 extra +=
@@ -300,6 +337,7 @@ internal class SatPaymentController(
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return SatPaymentCommand(
+            kind = checkNotNull(kind),
             month = checkNotNull(month),
             bankAccountId = checkNotNull(bank),
             paymentDate = checkNotNull(paymentDate),
@@ -307,6 +345,8 @@ internal class SatPaymentController(
             count = checkNotNull(count).toInt(),
             reference = reference,
             notes = notes,
+            taxType = taxType,
+            accountId = account,
         )
     }
 
@@ -341,6 +381,10 @@ internal class SatPaymentController(
         const val PATH = "/api/v1/sat-payments"
         const val STATUS = "status"
         const val KIND = "kind"
+        const val TAX_TYPE = "taxType"
+        const val AMOUNT = "amount"
+        const val ACCOUNT_ID = "accountId"
+        const val MAX_TAX_TYPE = 40
         const val MONTH = "month"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val FROM = "from"

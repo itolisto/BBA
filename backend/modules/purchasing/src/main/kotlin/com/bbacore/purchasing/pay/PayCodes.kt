@@ -164,6 +164,12 @@ internal enum class PayErrorCode(
     /** BR-PAY-027, BR-PAY-029: the action is not allowed in the payment to SAT's status; `params.status`. */
     PAY_SAT_PAYMENT_STATUS_INVALID(409),
 
+    /** BR-TAX-026: the tax type is not one in force on the payment date; `params.taxType`, `params.date` (UC-PAY-020 E10). */
+    PAY_SAT_TAX_TYPE_UNKNOWN(422),
+
+    /** BR-PAY-030: the account is not one a tax role of BR-TAX-026 names; `params.accountId` (UC-PAY-020 E12). */
+    PAY_SAT_ACCOUNT_NOT_ALLOWED(422),
+
     /**
      * BR-PAY-027: the month's pending withholdings are not the total and the count the page showed; `params.total` (cents) and
      * `params.count` are the current ones (UC-PAY-020 E5).

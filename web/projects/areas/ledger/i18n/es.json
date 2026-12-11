@@ -425,6 +425,26 @@
         "CASH_OVERAGE": {
           "name": "Sobrantes de caja",
           "use": "Sobrante del arqueo de caja (provisional)"
+        },
+        "ISR_PAYABLE": {
+          "name": "ISR por pagar",
+          "use": "Pago a SAT del ISR por pagar (provisional)"
+        },
+        "ISR_ANNUAL_PAYABLE": {
+          "name": "ISR por pagar anual",
+          "use": "Pago a SAT del ISR anual (provisional)"
+        },
+        "ISR_PREPAYMENT": {
+          "name": "ISR pagos trimestrales",
+          "use": "Pago a SAT del ISR trimestral, un activo (provisional)"
+        },
+        "ISO_PAYABLE": {
+          "name": "ISO por pagar",
+          "use": "Pago a SAT del Impuesto de Solidaridad (provisional)"
+        },
+        "VAT_SPECIAL_WITHHELD": {
+          "name": "IVA facturas especiales",
+          "use": "Pago a SAT del IVA retenido en facturas especiales (provisional)"
         }
       }
     },

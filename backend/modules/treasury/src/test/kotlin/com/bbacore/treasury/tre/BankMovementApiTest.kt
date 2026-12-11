@@ -278,6 +278,33 @@ class BankMovementApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-TRE-007-14 the tax roles' accounts are closed to a bank movement (slice 14h, BR-TRE-005 as widened by N-9 b1)`() {
+        val c = Company()
+        val roles =
+            mapOf(
+                "VAT_DEBIT" to "211020201",
+                "ISR_PAYABLE" to "211020202",
+                "ISR_ANNUAL_PAYABLE" to "211020205",
+                "ISR_PREPAYMENT" to "112020103",
+                "ISO_PAYABLE" to "211020209",
+                "VAT_SPECIAL_WITHHELD" to "211020206",
+            )
+        // Before a role names it, the account is open to a bank note, as BR-TRE-005 had it.
+        c.record(c.body("NOTA_DEBITO_BANCARIA", other = "211020209", reference = "ND-ISO")).andExpect(status().isCreated)
+        roles.forEach { (role, code) -> c.role(role, code) }
+        roles.values.forEach { code ->
+            assertEquals(
+                listOf("counterpartAccountId" to "REFERENCE_NOT_ALLOWED"),
+                c.record(c.body("NOTA_DEBITO_BANCARIA", other = code)).expectError(400, "VALIDATION_FAILED").fieldErrors(),
+                code,
+            )
+        }
+        // Beside a tax account is allowed: ISR on salaries has no role until payroll (slice 20g).
+        c.record(c.body("NOTA_DEBITO_BANCARIA", other = "211020203", reference = "ND-ISR-EMP")).andExpect(status().isCreated)
+        assertEquals(2, c.rows("SELECT 1 FROM bank_movement").size)
+    }
+
+    @Test
     fun `TC-TRE-007-07 the ledger refuses`() {
         // Since slice 13b a movement of a closed month posts late (BR-JRN-018): refused only while the current month is closed too.
         clock.setTo(Instant.parse("$YEAR-06-15T18:00:00Z"))
