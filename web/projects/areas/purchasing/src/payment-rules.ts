@@ -28,6 +28,17 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CHEQUE', 'TRANSFERENC
 /** BR-PAY-015: the methods that need the supplier's bank details verified. */
 export const ELECTRONIC_METHODS: readonly PaymentMethod[] = ['TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
 
+/**
+ * Slice 14b (UC-PAY-008 A6, UC-PAY-025, BR-PAY-029): the methods whose reference the bank answers after the payment is made, so it may
+ * be left empty at preparation and completed, with the bank's lot, once the payment is posted.
+ */
+export const LATE_REFERENCE_METHODS: readonly PaymentMethod[] = ['ACH', 'ELECTRONICO'];
+
+/** Whether a payment by [method] needs its reference at preparation (UC-PAY-008 E2, A6). */
+export function referenceRequired(method: string | null): boolean {
+  return !LATE_REFERENCE_METHODS.includes(method as PaymentMethod);
+}
+
 /** UC-PAY-006: the sortable fields; payment date descending by default. */
 export const PAYMENT_SORTS = ['-paymentDate', 'paymentDate', '-number', 'number', '-total', 'total'] as const;
 export const DEFAULT_PAYMENT_SORT = '-paymentDate';
@@ -255,7 +266,8 @@ export function paymentBody(
       supplierId: header.supplierId,
       bankAccountId: header.bankAccountId,
       method: header.method,
-      reference: header.reference.trim(),
+      // UC-PAY-008 A6: an ACH or electronic payment's empty reference is left out, to be completed after posting (UC-PAY-025).
+      ...(header.reference.trim() ? { reference: header.reference.trim() } : {}),
       paymentDate: header.paymentDate,
       ...(notes ? { notes } : {}),
       lines: sent
@@ -279,6 +291,8 @@ export interface PaymentActions {
   readonly approve: PaymentActionState;
   readonly reject: PaymentActionState;
   readonly void: PaymentActionState;
+  /** UC-PAY-025: "Completar referencia bancaria" (or "Cambiar referencia") on a posted ACH or electronic payment. */
+  readonly reference: PaymentActionState;
 }
 
 const HIDDEN: PaymentActionState = { show: false };
@@ -289,7 +303,7 @@ const HIDDEN: PaymentActionState = { show: false };
  * (BR-APR-007, UC-PAY-010 E9: `preparedBy`, the payment's `created_by`).
  */
 export function paymentActionsOf(
-  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'>,
+  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'> & Partial<Pick<SupplierPaymentResponse, 'method'>>,
   me: string | null,
   can: (permission: string) => boolean
 ): PaymentActions {
@@ -302,6 +316,13 @@ export function paymentActionsOf(
     void:
       payment.status === 'CONTABILIZADO' && can('payment.void')
         ? { show: true, barred: me !== null && me === payment.preparedBy.id ? 'PREPARER' : null }
+        : HIDDEN,
+    // Not a decision on the payment: its preparer may complete it too (BR-PAY-029).
+    reference:
+      payment.status === 'CONTABILIZADO' &&
+      LATE_REFERENCE_METHODS.includes(payment.method as PaymentMethod) &&
+      can('payment_reference.update')
+        ? { show: true, barred: null }
         : HIDDEN
   };
 }

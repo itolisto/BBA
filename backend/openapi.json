@@ -1799,6 +1799,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "lot" : {
+            "description" : "The bank's lot of an ACH or electronic supplier payment, once completed (UC-PAY-025)",
+            "type" : [ "string", "null" ]
+          },
           "match" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/LineMatchRef"
@@ -9417,14 +9421,14 @@
             "type" : "string"
           },
           "reference" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
             "type" : "string"
           }
         },
-        "required" : [ "amount", "id", "method", "number", "paymentDate", "reference", "status" ],
+        "required" : [ "amount", "id", "method", "number", "paymentDate", "status" ],
         "type" : "object"
       },
       "InvoicePerson" : {
@@ -20608,6 +20612,24 @@
         "required" : [ "amount", "invoiceId" ],
         "type" : "object"
       },
+      "SupplierPaymentReferenceRequest" : {
+        "description" : "The body of UC-PAY-025",
+        "properties" : {
+          "lot" : {
+            "description" : "The bank's lot; null or absent clears it",
+            "maxLength" : 40,
+            "pattern" : "^[A-Za-z0-9/ -]+$",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "maxLength" : 40,
+            "pattern" : "^[A-Za-z0-9/ -]+$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reference" ],
+        "type" : "object"
+      },
       "SupplierPaymentRequest" : {
         "description" : "The body of UC-PAY-008",
         "properties" : {
@@ -20641,17 +20663,17 @@
             "type" : "string"
           },
           "reference" : {
-            "description" : "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016)",
+            "description" : "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016); optional for ACH and ELECTRONICO, completed after posting (BR-PAY-029)",
             "maxLength" : 40,
             "pattern" : "^[A-Za-z0-9/ -]+$",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "supplierId" : {
             "format" : "uuid",
             "type" : "string"
           }
         },
-        "required" : [ "bankAccountId", "lines", "method", "paymentDate", "reference", "supplierId" ],
+        "required" : [ "bankAccountId", "lines", "method", "paymentDate", "supplierId" ],
         "type" : "object"
       },
       "SupplierPaymentResponse" : {
@@ -20668,6 +20690,10 @@
           "bankLedgerAccount" : {
             "$ref" : "#/components/schemas/InvoiceAccountRef",
             "description" : "The account the entry credits, read at preparation (BR-PAY-018)"
+          },
+          "bankLot" : {
+            "description" : "The bank's lot of an ACH or ELECTRONICO payment, given with a late reference (UC-PAY-025)",
+            "type" : [ "string", "null" ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -20744,7 +20770,20 @@
             "$ref" : "#/components/schemas/InvoicePerson"
           },
           "reference" : {
-            "type" : "string"
+            "description" : "The cheque number or the bank's reference; null for an ACH or ELECTRONICO payment until it is completed (BR-PAY-029)",
+            "type" : [ "string", "null" ]
+          },
+          "referenceSetAt" : {
+            "description" : "When the reference was completed or changed after posting (UC-PAY-025)",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "referenceSetBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reversal" : {
             "oneOf" : [ {
@@ -20795,7 +20834,7 @@
             } ]
           }
         },
-        "required" : [ "bankAccount", "bankAmount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "isrTotal", "lineCount", "method", "number", "paymentDate", "preparedBy", "reference", "round", "status", "supplier", "total", "updatedAt", "version" ],
+        "required" : [ "bankAccount", "bankAmount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "isrTotal", "lineCount", "method", "number", "paymentDate", "preparedBy", "round", "status", "supplier", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "SupplierPurchases" : {
@@ -34831,6 +34870,52 @@
           }
         },
         "summary" : "UC-PAY-009: Approve a supplier payment, which posts its entry",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-payments/{id}/bank-reference" : {
+      "patch" : {
+        "operationId" : "updateSupplierPaymentBankReference",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SupplierPaymentReferenceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierPaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-025: Complete or change an ACH or electronic supplier payment's bank reference and lot after posting",
         "tags" : [ "PAY" ]
       }
     },

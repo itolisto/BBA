@@ -1074,12 +1074,22 @@ class SatPaymentApiTest : AbstractApiTest() {
         d.satReference(second, "R-2", completer).andExpect(status().isOk)
         // Its own reference again is not a duplicate of itself.
         d.satReference(second, "R-2", completer).andExpect(status().isOk)
+        // Since slice 14b the registry's index backs it, per bank account (BR-TRE-018); the change released R-2's old claim.
         val message =
             d.c.ownerError(
-                "UPDATE sat_payment SET reference = 'R-1', reference_set_at = now(), reference_set_by = created_by, " +
-                    "version = version + 1 WHERE id = '$second'",
+                "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id, " +
+                    "created_by) SELECT gen_random_uuid(), tenant_id, bank_account_id, 'BANCASAT', 'R-1', 'SAT_PAYMENT', id, created_by " +
+                    "FROM sat_payment WHERE id = '$second'",
             )
-        assertTrue(message.orEmpty().contains("sat_payment_reference_uq"), message)
+        assertTrue(message.orEmpty().contains("bank_reference_live_uq"), message)
+        assertEquals(
+            listOf("R-2"),
+            d.c
+                .query(
+                    "SELECT reference_key FROM bank_reference WHERE document_id = ?::uuid AND released_at IS NULL",
+                    second,
+                ).map { it["reference_key"] },
+        )
     }
 
     @Test

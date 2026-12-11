@@ -189,6 +189,7 @@
         "approve": "Pago a proveedor aprobado y contabilizado",
         "prepare": "Pago a proveedor preparado y enviado a aprobación",
         "reject": "Pago a proveedor rechazado",
+        "reference": "Referencia bancaria de pago a proveedor registrada",
         "void": "Pago a proveedor anulado"
       },
       "sat_payment": {

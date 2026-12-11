@@ -96,7 +96,15 @@ internal data class SupplierPaymentResponse(
     val bankAccount: PaymentBankAccountRef,
     @field:Schema(description = "The account the entry credits, read at preparation (BR-PAY-018)") val bankLedgerAccount: InvoiceAccountRef,
     val method: PaymentMethod,
-    val reference: String,
+    @field:Schema(
+        description =
+            "The cheque number or the bank's reference; null for an ACH or ELECTRONICO payment until it is completed (BR-PAY-029)",
+    )
+    val reference: String?,
+    @field:Schema(description = "The bank's lot of an ACH or ELECTRONICO payment, given with a late reference (UC-PAY-025)")
+    val bankLot: String?,
+    @field:Schema(description = "When the reference was completed or changed after posting (UC-PAY-025)") val referenceSetAt: Instant?,
+    val referenceSetBy: InvoicePerson?,
     val paymentDate: LocalDate,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String,
     @field:Schema(description = "Cents: the gross applied to the invoices (the supplier's balance falls by it)") val total: Long,
@@ -142,13 +150,22 @@ internal data class SupplierPaymentRequest(
     @field:Schema(
         maxLength = 40,
         pattern = "^[A-Za-z0-9/ -]+$",
-        description = "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016)",
-    ) val reference: String,
+        description =
+            "The bank's reference; for CHEQUE the cheque number, 1 to 20 digits (BR-PAY-016); optional for ACH and ELECTRONICO, " +
+                "completed after posting (BR-PAY-029)",
+    ) val reference: String?,
     @field:Schema(description = "Not after today in Guatemala, not before 2026-01-01 nor its latest invoice's date") val paymentDate:
         LocalDate,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     @field:Schema(maxLength = 500) val notes: String?,
     @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierPaymentLineRequest>,
+)
+
+@Schema(description = "The body of UC-PAY-025")
+internal data class SupplierPaymentReferenceRequest(
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$") val reference: String,
+    @field:Schema(maxLength = 40, pattern = "^[A-Za-z0-9/ -]+$", description = "The bank's lot; null or absent clears it")
+    val lot: String?,
 )
 
 @Schema(description = "The body of UC-PAY-010 and UC-PAY-011")
@@ -170,7 +187,8 @@ internal class PaymentCommand(
     val supplierId: UUID,
     val bankAccountId: UUID,
     val method: PaymentMethod,
-    val reference: String,
+    /** Null only for ACH and ELECTRONICO (BR-PAY-029). */
+    val reference: String?,
     val paymentDate: LocalDate,
     val notes: String?,
     val lines: List<PaymentLineCommand>,
@@ -193,6 +211,6 @@ internal data class InvoicePaymentView(
     val status: PaymentStatus,
     val paymentDate: LocalDate,
     val method: PaymentMethod,
-    val reference: String,
+    val reference: String?,
     @field:Schema(description = "Cents: the part of the payment applied to this invoice") val amount: Long,
 )

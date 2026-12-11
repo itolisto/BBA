@@ -41,6 +41,11 @@ class BankMovementApiTest : AbstractApiTest() {
 
         fun account(code: String) = accounts.getValue(code)
 
+        private var references = 0
+
+        /** "BOL-1" first, then a reference of its own per body (BR-TRE-018: one live movement per reference and kind on an account). */
+        fun nextReference(): String = if (references++ == 0) "BOL-1" else "BOL-X$references"
+
         fun bankAccount(
             ledger: String,
             name: String,
@@ -75,7 +80,7 @@ class BankMovementApiTest : AbstractApiTest() {
             destination: UUID? = null,
             amount: Long = 500_000,
             date: String = "$YEAR-03-10",
-            reference: String = "BOL-1",
+            reference: String = nextReference(),
             extra: String = "",
         ): String =
             buildString {
@@ -310,8 +315,9 @@ class BankMovementApiTest : AbstractApiTest() {
     fun `TC-TRE-007-08 idempotent replay`() {
         val c = Company()
         val key = UUID.randomUUID().toString()
-        val first = c.record(key = key).andExpect(status().isCreated).read<String>("$.id")
-        assertEquals(first, c.record(key = key).andExpect(status().isCreated).read<String>("$.id"))
+        val body = c.body()
+        val first = c.record(body, key = key).andExpect(status().isCreated).read<String>("$.id")
+        assertEquals(first, c.record(body, key = key).andExpect(status().isCreated).read<String>("$.id"))
         c.record(c.body(amount = 1), key = key).expectError(422, "IDEMPOTENCY_KEY_REUSED")
         assertEquals(1, c.rows("SELECT 1 FROM bank_movement").size)
         assertEquals(1, c.rows("SELECT 1 FROM journal_entry").size)
@@ -422,12 +428,54 @@ class BankMovementApiTest : AbstractApiTest() {
         )
     }
 
+    @Test
+    fun `TC-TRE-007-12 a reference once per bank account and kind`() {
+        val c = Company()
+        val first = c.recorded(c.body(reference = "B-100"))
+        // A receipt by deposit of another module holding B-101 on the account (BR-TRE-018).
+        c.owner(
+            "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id, " +
+                "created_by) VALUES (gen_random_uuid(), '${c.tenant}', '${c.bi}', 'DEPOSITO', 'B-101', 'RECEIPT', gen_random_uuid(), " +
+                "gen_random_uuid())",
+        )
+        c
+            .record(c.body(reference = "b-1 00"))
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+            .also {
+                assertEquals("BANK_MOVEMENT", it.read<String>("$.params.documentType"))
+                assertEquals(first, it.read<String>("$.params.documentId"))
+            }
+        c.record(c.body(reference = "B-101")).expectError(409, "TRE_REFERENCE_DUPLICATE").also {
+            assertEquals("RECEIPT", it.read<String>("$.params.documentType"))
+        }
+        c.record(c.body("NOTA_CREDITO_BANCARIA", reference = "B-100")).andExpect(status().isCreated)
+        c.record(c.body(bank = c.bac, reference = "B-100")).andExpect(status().isCreated)
+        // A transfer claims on both accounts: the second, from the first one's destination, is refused there.
+        c.record(c.body("TRANSFERENCIA", bank = c.bac, other = null, destination = c.bi, reference = "TR-5")).andExpect(status().isCreated)
+        c
+            .record(c.body("TRANSFERENCIA", other = null, destination = c.bac, reference = "TR-5"))
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+        assertEquals(
+            listOf("BAC:TR-5", "BI:TR-5"),
+            c
+                .rows(
+                    "SELECT b.name, r.reference_key FROM bank_reference r JOIN bank_account b ON b.id = r.bank_account_id " +
+                        "WHERE r.voucher_kind = 'TRANSFERENCIA' AND r.released_at IS NULL ORDER BY b.name",
+                ).map { "${(it["name"] as String).substringBefore(' ').uppercase()}:${it["reference_key"]}" },
+        )
+        // The void frees it (UC-TRE-008).
+        c.void(first).andExpect(status().isOk)
+        c.record(c.body(reference = "B-100")).andExpect(status().isCreated)
+    }
+
     // ---- UC-TRE-005, UC-TRE-006 ------------------------------------------------------------------------------------------
 
     @Test
     fun `TC-TRE-005-02 default order, tie and pages`() {
         val c = Company()
-        listOf("03-01", "03-05", "03-05", "03-09", "03-12").forEach { c.recorded(c.body(date = "$YEAR-$it", reference = it)) }
+        listOf("03-01", "03-05", "03-05", "03-09", "03-12").forEachIndexed { index, day ->
+            c.recorded(c.body(date = "$YEAR-$day", reference = "$day-$index"))
+        }
         val all = c.reader.get(path).read<List<String>>("$.items[*].date")
         assertEquals(listOf("03-12", "03-09", "03-05", "03-05", "03-01").map { "$YEAR-$it" }, all)
         val ids = c.reader.get(path).read<List<String>>("$.items[*].id")

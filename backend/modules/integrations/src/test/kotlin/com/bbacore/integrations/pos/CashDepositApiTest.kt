@@ -358,6 +358,24 @@ class CashDepositApiTest : SaleTestBase() {
     // ---- UC-POS-006 -------------------------------------------------------------------------------------------------------------
 
     @Test
+    fun `TC-POS-004-15 a slip once per bank account (E11, BR-TRE-018)`() {
+        val c = company()
+        val t = till(c)
+        val id = t.drawer(500_000)
+        val first = t.deposit(id, 10_000, slip = "B-1").andExpect(status().isCreated).read<String>("$.cashDeposits[0].id")
+        t
+            .deposit(id, 10_000, slip = "b-1")
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+            .also {
+                assertEquals("CASH_DEPOSIT", it.read<String>("$.params.documentType"))
+                assertEquals(first, it.read<String>("$.params.documentId"))
+            }
+        assertEquals(1L, c.deposits())
+        t.voidDeposit(id, first, by = t.accountant).andExpect(status().isOk)
+        t.deposit(id, 10_000, slip = "B-1").andExpect(status().isCreated)
+    }
+
+    @Test
     fun `TC-POS-006-02 the void reverses the entry and restores the expected cash`() {
         val c = company()
         val t = till(c)

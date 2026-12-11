@@ -35,6 +35,8 @@ import com.bbacore.platform.api.request.JsonBody
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.security.RequiresPermission
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankReferences
+import com.bbacore.treasury.api.VoucherKind
 import com.bbacore.treasury.rec.LineClaims
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.Operation
@@ -82,6 +84,17 @@ internal enum class BankMovementKind(
     NOTA_CREDITO_BANCARIA("IN", true),
     NOTA_DEBITO_BANCARIA("EG", false),
     TRANSFERENCIA("TB", false),
+    ;
+
+    /** BR-TRE-018: the kind of voucher its reference is unique within, on each bank account it touches. */
+    val voucherKind: VoucherKind
+        get() =
+            when (this) {
+                DEPOSITO -> VoucherKind.DEPOSITO
+                NOTA_CREDITO_BANCARIA -> VoucherKind.NOTA_CREDITO
+                NOTA_DEBITO_BANCARIA -> VoucherKind.NOTA_DEBITO
+                TRANSFERENCIA -> VoucherKind.TRANSFERENCIA
+            }
 }
 
 internal enum class BankMovementStatus { REGISTRADO, ANULADO }
@@ -215,6 +228,8 @@ internal class BankMovementService(
     private val dimensions: Dimensions,
     private val postings: Postings,
     private val claims: LineClaims,
+    /** Since slice 14b: BR-TRE-018, the movement's reference on each bank account it touches. */
+    private val references: BankReferences,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -337,6 +352,18 @@ internal class BankMovementService(
             if (found.getValue(kind)[id] == null) errors += FieldError(DIMENSION_FIELD.getValue(kind), FieldErrorCode.REFERENCE_NOT_FOUND)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        // E10, BR-TRE-018: the reference once per bank account and kind of voucher, claimed on each account the movement touches.
+        listOfNotNull(command.bankAccountId, command.destinationBankAccountId).forEach { account ->
+            references.claim(
+                account,
+                command.kind.voucherKind,
+                command.bankReference,
+                DocumentRef(DocumentType.BANK_MOVEMENT, id),
+                session.userId,
+            )
+        }
 
         // Step 5: the entry; line 1 is always the bank account the movement is recorded on (BR-TRE-006).
         val bank = banks.getValue(command.bankAccountId)
@@ -355,8 +382,6 @@ internal class BankMovementService(
             businessLineId = command.dimensions[DimensionKind.BUSINESS_LINE],
             projectId = command.dimensions[DimensionKind.PROJECT],
         )
-        val now = clock.instant()
-        val id = UuidV7.generate(now)
         // Slice 13b: a movement recorded from a statement line is matched with it in the line's month (BR-TRE-015), so it posts on
         // its own date or not at all; one typed by hand posts late when its month is closed (BR-JRN-018, Postings.post).
         if (command.statementLineId != null) postings.checkPeriod(command.date)
@@ -448,6 +473,8 @@ internal class BankMovementService(
         check(voided.size == 1) { "a registered movement has exactly one live entry (the database checks it at commit)" }
         // BR-TRE-016: a movement recorded from a line frees it (the claim's row locked, never the line).
         claims.release(DocumentRef(DocumentType.BANK_MOVEMENT, id), session.userId)
+        // BR-TRE-018: the void frees its reference.
+        references.release(DocumentRef(DocumentType.BANK_MOVEMENT, id), session.userId)
         val now = clock.instant().toSqlTimestamp()
         val updated =
             jdbc

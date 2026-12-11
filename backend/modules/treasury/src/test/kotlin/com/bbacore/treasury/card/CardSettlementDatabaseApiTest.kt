@@ -252,10 +252,11 @@ class CardSettlementDatabaseApiTest : CardTestBase() {
         val live = k.settled(c.lineId(s, 9_000), 9_000, 0)
         val voided = k.settled(c.lineId(s, 8_000), 8_000, 0)
         k.void(voided).andExpect(status().isOk)
-        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","bankReference":"DEP-B","counterpartAccountId":"${c.account(
-            "111020115",
-        )}"}"""
+        val counterpart = c.account("111020115")
         for (amount in listOf(7_000L, 6_000L)) {
+            // One reference per deposit: the registry refuses a second live DEP-B on the account (BR-TRE-018).
+            val deposit =
+                """{"kind":"DEPOSITO","concept":"Depósito","bankReference":"DEP-B$amount","counterpartAccountId":"$counterpart"}"""
             c.treasurer
                 .post(
                     "/api/v1/bank-statements/$s/lines/${c.lineId(s, amount)}/movement",

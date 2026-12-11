@@ -35,7 +35,8 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
-import org.springframework.dao.DuplicateKeyException
+import com.bbacore.treasury.api.BankReferences
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -66,6 +67,8 @@ internal class SatPaymentService(
     private val suppliers: Suppliers,
     private val bankAccounts: BankAccounts,
     private val bankReconciliations: BankReconciliations,
+    /** Since slice 14b: BR-TRE-018, the BancaSAT reference once per bank account (decision 14). */
+    private val bankReferences: BankReferences,
     private val accounts: Accounts,
     private val approvals: Approvals,
     private val numbers: NumberSequences,
@@ -230,46 +233,40 @@ internal class SatPaymentService(
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
         checkNotNull(bank)
-        // BR-PAY-027: a BancaSAT reference once per company among the payments not rejected.
-        command.reference?.let { reference -> referenceHolder(reference, own = null)?.let { throw duplicate(it) } }
+        // BR-PAY-027, BR-TRE-018: a BancaSAT reference once per bank account among the live documents (E9).
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        command.reference?.let { claimReference(bank.id, it, id, session, replace = false) }
 
         // Step 6: the number, the round, the payment, its lines, the withholdings.
         val number = numbers.next(SERIES, command.paymentDate.year)
-        val now = clock.instant()
-        val id = UuidV7.generate(now)
         val round = approvals.submit(Subject(SubjectType.SAT_PAYMENT, id), session.userId)
-        try {
-            jdbc
-                .sql(
-                    "INSERT INTO sat_payment (id, tenant_id, number, period_month, bank_account_id, bank_ledger_account_id, reference, " +
-                        "reference_set_at, reference_set_by, payment_date, total, line_count, notes, current_round_id, created_at, " +
-                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :month, :bank, :ledger, :reference, " +
-                        ":referenceAt, :referenceBy, :date, :total, :lineCount, :notes, :round, :now, :user, :now, :user)",
-                ).params(
-                    mapOf(
-                        "id" to id,
-                        "tenant" to tenant,
-                        "number" to number,
-                        "month" to command.month,
-                        "bank" to bank.id,
-                        "ledger" to bank.ledgerAccountId,
-                        "reference" to command.reference,
-                        "referenceAt" to command.reference?.let { now.toSqlTimestamp() },
-                        "referenceBy" to command.reference?.let { session.userId },
-                        "date" to command.paymentDate,
-                        "total" to total,
-                        "lineCount" to pending.size,
-                        "notes" to command.notes,
-                        "round" to round.id,
-                        "now" to now.toSqlTimestamp(),
-                        "user" to session.userId,
-                    ),
-                ).update()
-        } catch (raced: DuplicateKeyException) {
-            // Two preparations with one reference at once: the index refused the second after the first committed.
-            if (raced.message.orEmpty().contains(REFERENCE_INDEX)) throw ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE)
-            throw raced
-        }
+        jdbc
+            .sql(
+                "INSERT INTO sat_payment (id, tenant_id, number, period_month, bank_account_id, bank_ledger_account_id, reference, " +
+                    "reference_set_at, reference_set_by, payment_date, total, line_count, notes, current_round_id, created_at, " +
+                    "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :month, :bank, :ledger, :reference, " +
+                    ":referenceAt, :referenceBy, :date, :total, :lineCount, :notes, :round, :now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "month" to command.month,
+                    "bank" to bank.id,
+                    "ledger" to bank.ledgerAccountId,
+                    "reference" to command.reference,
+                    "referenceAt" to command.reference?.let { now.toSqlTimestamp() },
+                    "referenceBy" to command.reference?.let { session.userId },
+                    "date" to command.paymentDate,
+                    "total" to total,
+                    "lineCount" to pending.size,
+                    "notes" to command.notes,
+                    "round" to round.id,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
         // The lines in withholding id order, from the rows just locked; then the withholdings name the payment.
         val lines =
             jdbc
@@ -410,6 +407,7 @@ internal class SatPaymentService(
         val withholdings = lockNamed(id)
         checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        bankReferences.release(DocumentRef(DocumentType.SAT_PAYMENT, id), session.userId) // BR-TRE-018
         moveWithholdings(id, WITHHOLDING_IN_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
         audit.write(
             AuditEvent(
@@ -452,6 +450,7 @@ internal class SatPaymentService(
             session,
         )
         moveWithholdings(id, WITHHOLDING_PAID_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
+        bankReferences.release(DocumentRef(DocumentType.SAT_PAYMENT, id), session.userId) // BR-TRE-018: a void frees it (c-82 c)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -486,23 +485,21 @@ internal class SatPaymentService(
             throw ApiException(PayErrorCode.PAY_SAT_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        // E5, BR-PAY-029: frozen from the first match of the entry in a bank reconciliation, open or closed.
-        if (bankReconciliations.matches(listOf(checkNotNull(row.entryId))).isNotEmpty()) {
+        // E5, BR-PAY-029: the entry locked FOR NO KEY UPDATE (since slice 14b), so a match of it, which takes it FOR SHARE, waits or
+        // is seen; frozen from the first match, open or closed.
+        val entryId = checkNotNull(row.entryId) { "a posted payment has its entry" }
+        checkNotNull(postings.lockEntry(entryId)) { "a foreign key" }
+        if (bankReconciliations.matches(listOf(entryId)).isNotEmpty()) {
             throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN)
         }
-        referenceHolder(reference, own = id)?.let { throw duplicate(it) } // E6
+        claimReference(row.bankAccountId, reference, id, session, replace = true) // E6
         val now = clock.instant()
-        try {
-            setStatus(
-                row,
-                "reference = :reference, reference_set_at = :now, reference_set_by = :user",
-                mapOf("reference" to reference),
-                session,
-            )
-        } catch (raced: DuplicateKeyException) {
-            if (raced.message.orEmpty().contains(REFERENCE_INDEX)) throw ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE)
-            throw raced
-        }
+        setStatus(
+            row,
+            "reference = :reference, reference_set_at = :now, reference_set_by = :user",
+            mapOf("reference" to reference),
+            session,
+        )
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -518,20 +515,40 @@ internal class SatPaymentService(
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
-    private fun duplicate(number: String) = ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE, mapOf("payment" to number))
-
-    /** The number of another live payment to SAT (not rejected) that has the BancaSAT [reference], compared as the index does. */
-    private fun referenceHolder(
+    /**
+     * BR-PAY-027, BR-TRE-018: claims the BancaSAT [reference] on [bankAccountId] for the payment [id] (or, with [replace], changes
+     * its claim), answering `PAY_SAT_REFERENCE_DUPLICATE` with the holder's number when another live payment to SAT holds it, or
+     * without one when two requests raced and the registry's index refused the second.
+     */
+    private fun claimReference(
+        bankAccountId: UUID,
         reference: String,
-        own: UUID?,
-    ): String? =
+        id: UUID,
+        session: CurrentSession,
+        replace: Boolean,
+    ) {
+        val document = DocumentRef(DocumentType.SAT_PAYMENT, id)
+        bankReferences.holder(bankAccountId, VoucherKind.BANCASAT, reference)?.takeIf { it != document }?.let { holder ->
+            throw ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE, mapOf("payment" to numberOf(holder.id)))
+        }
+        try {
+            if (replace) {
+                bankReferences.replace(bankAccountId, VoucherKind.BANCASAT, reference, document, session.userId)
+            } else {
+                bankReferences.claim(bankAccountId, VoucherKind.BANCASAT, reference, document, session.userId)
+            }
+        } catch (raced: ApiException) {
+            if (raced.errorCode.code != TRE_REFERENCE_DUPLICATE) throw raced
+            throw ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE)
+        }
+    }
+
+    /** The number of the payment to SAT [id]. */
+    private fun numberOf(id: UUID): String? =
         jdbc
-            .sql(
-                "SELECT number FROM sat_payment WHERE tenant_id = :tenant AND reference_key = :key AND reference IS NOT NULL " +
-                    "AND status <> 'RECHAZADO'" + if (own != null) " AND id <> :own" else "",
-            ).param("tenant", TenantContext.require())
-            .param("key", SupplierPaymentService.keyOf(PaymentMethod.TRANSFERENCIA, reference))
-            .also { if (own != null) it.param("own", own) }
+            .sql("SELECT number FROM sat_payment WHERE tenant_id = :tenant AND id = :id")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
             .query(String::class.java)
             .optional()
             .orElse(null)
@@ -821,7 +838,7 @@ internal class SatPaymentService(
         private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"
         private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
         private const val MAX_CONCEPT = 200
-        private const val REFERENCE_INDEX = "sat_payment_reference_uq"
+        private const val TRE_REFERENCE_DUPLICATE = "TRE_REFERENCE_DUPLICATE"
 
         private const val COLUMNS =
             "id, number, kind, status, period_month, bank_account_id, bank_ledger_account_id, method, reference, reference_set_at, " +

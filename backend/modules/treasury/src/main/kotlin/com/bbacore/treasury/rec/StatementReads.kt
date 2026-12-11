@@ -639,6 +639,7 @@ internal class StatementReads(
                 chain = head?.let { BookDocumentRef(it.type.name, it.id) },
                 reference = row.reference,
                 bankReference = detail?.bankReference,
+                lot = detail?.lot,
                 party = detail?.party,
                 concept = row.concept,
                 description = row.description,

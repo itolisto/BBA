@@ -2020,11 +2020,13 @@ The api tests live in `integrations` (`integrations.sal`), beside the sales' own
 - Each sale's balance lower by its application; `customer_balance` lower by the amount; for a bank form, the bank account's `has_movements` set.
 - An `audit_event` `receipt.record` (INFO) with the number, the customer's code, the receipt date, the form, the bank account's name, the reference, the amount, the entry's number and the sales' numbers with their amounts (at most 50); and the ledger's `journal_entry.post`.
 
-**Rules:** BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004
+**Rules:** BR-TRE-018, BR-SAL-011, BR-SAL-017, BR-SAL-018, BR-SAL-019, BR-CLI-005, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-JRN-016, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-POS-004
 
 **Prototype:** `formCobro` L1904-1931 with `registrarCobro` L1049-1087, unreachable from the live screen. Deliberate differences: the parity table "Registrar cobro".
 
 **Lock order:** the sales named `FOR NO KEY UPDATE` in id order → the customer (`Customers.lock`) → (7d, `EFECTIVO`) the recorder's open cash session at the branch `FOR SHARE` → the bank account (`markUsed` on its first movement, else `FOR SHARE`) → the `REC` counter → `Postings.post` ("Entities", "The receipts", "Lock order").
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): a receipt into a bank account by `TRANSFERENCIA` or `DEPOSITO` claims its reference in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) on that account as that kind, after the bank account is locked and before the counter (E13). A receipt by `CHEQUE` claims nothing: its number is the drawer bank's, and two customers' cheques may share one.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2131,6 +2133,12 @@ Every refusal saves nothing and takes no number.
 |---|---|---|
 | 1 | System | Another request holds a sale (a receipt, a void), the customer (a sale, a stop), the bank account, the `REC` or `IN` counter, or the period (a close) past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
 
+**E13: Bank reference already used** (since slice 14b) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A transfer's or a deposit's reference is held on the bank account, as the same kind, by another live document of any module: `409` with `params.documentType` and `params.documentId`; nothing is saved and no number is taken |
+
 #### Alternative Flows
 
 **A1: From a customer's page, a sale's page or a row of "Cuentas por cobrar"** (at Step 1)
@@ -2236,6 +2244,7 @@ Every refusal saves nothing and takes no number.
 | TC-SAL-009-19 | The customer's counter matches its sales and receipts (C-005) | Three customers with certified credit sales | Record receipts across them (two at once on one customer, one into a bank account), void one, issue one more credit sale, void a sale with no receipt | Each `201` or `200` | After each step `customer_balance` of each equals its live credit sales' totals less its posted receipts' amounts; `customer_balance_drift()` returns nothing; UC-SAL-006 at today totals each customer at its stored balance | api |
 | TC-SAL-009-20 | A customer collected in full can be stopped (UC-CLI-008) | A customer with one certified credit sale of 1 100 000 | The commercial manager deactivates it; a receipt of 1 100 000; deactivates it again | `409 CLI_HAS_BALANCE` with `params.balance` 1100000; `201`; `200` `INACTIVO` | The answer comes through `partners.api.CustomerHolds` from C-005 | api |
 | TC-SAL-009-21 | The sale's balance, `open` and `receipts` (UC-SAL-001, UC-SAL-002) | Three certified credit sales of one customer: one collected in full, one in part, one not; a cash sale; a voided receipt of the third; a reader with `receipt.read` (the treasurer) and one without (the seller) | `GET /sales?customerId=…`; `open=true`; `open=false`; `open=x`; `GET /sales/{id}` of the second as each reader | `200`; `400 QUERY_PARAM_INVALID` with `param` `open` | `balance` 0, the rest and the total; `open=true` the second and third, `open=false` the first and the cash sale; `receipts` of the second with its receipts, newest first, for the treasurer and `null` for the seller; the third's voided receipt listed with `ANULADO` and not subtracted; the sale's `version` unchanged by the receipts | api |
+| TC-SAL-009-22 | A transfer's or deposit's reference once per bank account (E13, BR-TRE-018) | A live receipt by `TRANSFERENCIA` `T-88` into account A | A receipt by `TRANSFERENCIA` `t-8 8` into A (the same key); by `DEPOSITO` `T-88` into A; by `CHEQUE` `T-88` twice; void the first, then `TRANSFERENCIA` `T-88` into A | `409 TRE_REFERENCE_DUPLICATE`; `201`; `201` twice; `200`, `201` | No number taken on the refusal | api |
 
 ### UC-SAL-010: Void a receipt
 
@@ -2259,6 +2268,8 @@ Every refusal saves nothing and takes no number.
 **Lock order:** the receipt `FOR NO KEY UPDATE` → its sales in id order → the customer (`Customers.lock`) → (7d) the cash session of an `EFECTIVO` receipt `FOR SHARE` → `Postings.voidFor` ("Entities", "The receipts", "Lock order").
 
 **7d** (built 2026-11-26, BR-POS-005; TC-POS-005-08): a cash receipt counted in an open session drops out of its expected cash once `ANULADO`; one counted in a closed session leaves the session's figures as frozen.
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the void releases the receipt's reference in the bank reference registry.
 
 #### Main Success Scenario (Basic Flow)
 

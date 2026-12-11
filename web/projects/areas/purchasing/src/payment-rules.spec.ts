@@ -19,7 +19,8 @@ import {
   paymentStatusFilterOf,
   paymentTimeline,
   payingAccounts,
-  referenceFault
+  referenceFault,
+  referenceRequired
 } from './payment-rules';
 
 const ID = '00000000-0000-7000-8000-000000000001';
@@ -161,8 +162,33 @@ describe('paymentActionsOf', () => {
     expect(paymentActionsOf(payment('ANULADO', { status: 'APPROVED' }), ME, can(['payment.void', 'payment.approve']))).toEqual({
       approve: { show: false },
       reject: { show: false },
-      void: { show: false }
+      void: { show: false },
+      reference: { show: false }
     });
+  });
+
+  it('offers the late reference on a posted ACH or electronic payment only (UC-PAY-025)', () => {
+    const posted = (method: string) =>
+      ({ ...payment('CONTABILIZADO', { status: 'APPROVED' }), method, preparedBy: { id: ME, name: 'Yo' } }) as SupplierPaymentResponse;
+    for (const method of ['ACH', 'ELECTRONICO']) {
+      expect(paymentActionsOf(posted(method), ME, can(['payment_reference.update'])).reference).toEqual({ show: true, barred: null });
+    }
+    for (const method of ['CHEQUE', 'TRANSFERENCIA']) {
+      expect(paymentActionsOf(posted(method), ME, can(['payment_reference.update'])).reference).toEqual({ show: false });
+    }
+    expect(paymentActionsOf(posted('ACH'), ME, can([])).reference).toEqual({ show: false });
+    const pending = { ...payment('PENDIENTE_APROBACION'), method: 'ACH' } as SupplierPaymentResponse;
+    expect(paymentActionsOf(pending, ME, can(['payment_reference.update'])).reference).toEqual({ show: false });
+  });
+});
+
+describe('referenceRequired', () => {
+  it('lets an ACH or electronic payment wait for its reference (UC-PAY-008 A6)', () => {
+    expect(referenceRequired('ACH')).toBe(false);
+    expect(referenceRequired('ELECTRONICO')).toBe(false);
+    expect(referenceRequired('CHEQUE')).toBe(true);
+    expect(referenceRequired('TRANSFERENCIA')).toBe(true);
+    expect(referenceRequired(null)).toBe(true);
   });
 });
 

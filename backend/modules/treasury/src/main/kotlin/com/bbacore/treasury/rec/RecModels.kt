@@ -162,6 +162,7 @@ internal data class BookItemResponse(
     val chain: BookDocumentRef?,
     val reference: String?,
     @field:Schema(description = "The cheque, transfer or slip number the document holds") val bankReference: String?,
+    @field:Schema(description = "The bank's lot of an ACH or electronic supplier payment, once completed (UC-PAY-025)") val lot: String?,
     @field:Schema(description = "The supplier's or customer's name the document names") val party: String?,
     val concept: String?,
     val description: String?,

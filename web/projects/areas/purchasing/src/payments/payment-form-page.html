@@ -68,7 +68,13 @@
               [control]="reference"
               [maxLength]="cheque() ? chequeLength : referenceLength"
               [inputMode]="cheque() ? 'numeric' : null"
-              [hint]="cheque() ? ('purchasing.paymentForm.chequeHint' | translate) : null"
+              [hint]="
+                cheque()
+                  ? ('purchasing.paymentForm.chequeHint' | translate)
+                  : referenceLater()
+                    ? ('purchasing.paymentForm.referenceLater' | translate)
+                    : null
+              "
               name="reference"
             />
             <bba-date-input

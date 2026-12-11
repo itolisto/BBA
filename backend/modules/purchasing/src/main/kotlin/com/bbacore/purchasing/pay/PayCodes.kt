@@ -120,10 +120,16 @@ internal enum class PayErrorCode(
     PAY_PAYMENT_STATUS_INVALID(409),
 
     /**
-     * BR-PAY-029: the BancaSAT reference of a payment to SAT is frozen, its entry having been matched in a bank reconciliation
-     * (UC-PAY-024 E5).
+     * BR-PAY-029: the bank reference of a payment to SAT, or of an ACH or electronic supplier payment, is frozen, its entry having
+     * been matched in a bank reconciliation (UC-PAY-024 E5, UC-PAY-025 E5).
      */
     PAY_REFERENCE_FROZEN(409),
+
+    /**
+     * BR-PAY-029: only an ACH or ELECTRONICO supplier payment's reference is completed after posting; a cheque's number and a
+     * transfer's reference never change (UC-PAY-025 E7); `params.method`.
+     */
+    PAY_REFERENCE_METHOD(422),
 
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),

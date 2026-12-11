@@ -111,7 +111,7 @@ test.describe('UC-PAY-007 See a supplier payment', () => {
       await expect(data).toContainText(PAYING_BANK);
       await expect(data).toContainText('111020101');
       await expect(data).toContainText('Transferencia');
-      await expect(data).toContainText(payment.reference);
+      await expect(data).toContainText(payment.reference!);
       await expect(treasury.getByTestId('payment-total')).toHaveText('Q 2,120.00');
 
       const lines = treasury.getByTestId('payment-lines');
@@ -313,6 +313,53 @@ test.describe('UC-PAY-010 Void a supplier payment', () => {
       await finishPayments(finance, [paymentId]);
       await voidAll(finance, invoices);
       await admin.context().close();
+    }
+  });
+});
+
+test.describe("UC-PAY-025 Complete an electronic supplier payment's bank reference", () => {
+  test('TC-PAY-025-01 complete on screen', async ({ page, browser }) => {
+    const { treasury, finance } = await people(page, browser);
+    const invoices: string[] = [];
+    let paymentId: string | null = null;
+    try {
+      const invoice = await recordExpenseInvoice(page);
+      invoices.push(invoice.id);
+      // An ACH payment prepared without its reference (UC-PAY-008 A6), approved by the finance manager.
+      const payment = await preparePayment(treasury, [{ invoiceId: invoice.id, amount: 112_000 }], null, 'ACH');
+      paymentId = payment.id;
+      expect(payment.reference).toBeNull();
+      await actOnPayment(finance, payment.id, 'approve');
+
+      // The finance manager reads it but holds no payment_reference.update.
+      await finance.goto(`/compras/pagos/${payment.id}`);
+      await expect(status(finance)).toHaveText('Contabilizado');
+      await expect(finance.getByTestId('no-reference')).toBeVisible();
+      await expect(finance.getByTestId('complete-reference')).toHaveCount(0);
+
+      // The treasurer, who prepared it, completes the reference and the lot (BR-PAY-029: not a decision on the payment).
+      const reference = freshReference().replace('TRF', 'ACH');
+      await treasury.goto(`/compras/pagos/${payment.id}`);
+      await expect(treasury.getByTestId('no-reference')).toBeVisible();
+      await treasury.getByTestId('complete-reference').click();
+      const dialog = treasury.getByRole('dialog');
+      await expect(dialog.getByRole('heading', { name: 'Completar referencia bancaria' })).toBeVisible();
+      await dialog.getByTestId('bank-reference-reference').getByRole('textbox').fill(reference);
+      await dialog.getByTestId('bank-reference-lot').getByRole('textbox').fill('L-118');
+      await dialog.getByTestId('confirm-bank-reference').click();
+      await expect(treasury.getByText(`Referencia ${reference} guardada en el pago.`)).toBeVisible();
+      await expect(treasury.getByTestId('no-reference')).toHaveCount(0);
+      const data = treasury.getByTestId('payment-data');
+      await expect(data).toContainText(reference);
+      await expect(data).toContainText('L-118');
+      await expect(data).toContainText('Referencia completada');
+      // The dialog then offers "Cambiar referencia".
+      await expect(treasury.getByTestId('complete-reference')).toHaveText(/Cambiar referencia/);
+      const stored = await paymentOf(treasury, payment.id);
+      expect(stored.reference).toBe(reference);
+    } finally {
+      await finishPayments(finance, [paymentId]);
+      await voidAll(finance, invoices);
     }
   });
 });

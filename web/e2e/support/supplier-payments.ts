@@ -9,7 +9,7 @@ export interface PaymentJson {
   status: 'PENDIENTE_APROBACION' | 'CONTABILIZADO' | 'RECHAZADO' | 'ANULADO';
   version: number;
   total: number;
-  reference: string;
+  reference: string | null;
   entry: { id: string; number: string; status: string } | null;
   reversal: { id: string; number: string } | null;
 }
@@ -36,14 +36,16 @@ export async function payingBankId(page: Page): Promise<string> {
 export async function preparePayment(
   page: Page,
   lines: readonly { invoiceId: string; amount: number }[],
-  reference = freshReference()
+  reference: string | null = freshReference(),
+  method: 'TRANSFERENCIA' | 'ACH' | 'ELECTRONICO' = 'TRANSFERENCIA'
 ): Promise<PaymentJson> {
   const answer = await page.request.post('/api/v1/supplier-payments', {
     data: {
       supplierId: await supplierId(page),
       bankAccountId: await payingBankId(page),
-      method: 'TRANSFERENCIA',
-      reference,
+      method,
+      // UC-PAY-008 A6 (slice 14b): an ACH or electronic payment may leave its reference for later.
+      ...(reference === null ? {} : { reference }),
       paymentDate: todayGT(),
       lines
     },

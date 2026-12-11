@@ -507,6 +507,12 @@
                                     @if (item.bankReference || item.reference) {
                                       · <span class="mono">{{ item.bankReference || item.reference }}</span>
                                     }
+                                    @if (item.lot) {
+                                      ·
+                                      <span data-testid="item-lot"
+                                        >{{ 'treasury.statement.lot' | translate }} <span class="mono">{{ item.lot }}</span></span
+                                      >
+                                    }
                                   </span>
                                 </td>
                                 <td class="num cell-nowrap" data-testid="item-amount">{{ money(item.amount) }}</td>
