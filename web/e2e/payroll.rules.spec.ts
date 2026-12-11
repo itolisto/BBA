@@ -3,7 +3,7 @@ import { headers } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
-// "Reglas Guatemala" reads the legal parameters every company shares (V20261211150000, each row "Pendiente de revisión" until a
+// "Reglas Guatemala" reads the legal parameters every company shares (V20261211170000, each row "Pendiente de revisión" until a
 // reviewer signs it) and the company's own payroll policy. The policy spec puts the defaults back in `finally`.
 
 const DEFAULTS = { hourDivisor: 240, aguinaldoBp: 833, bono14Bp: 833, severanceBp: 972, vacationBp: 417, defaultFrequency: 'QUINCENAL' };

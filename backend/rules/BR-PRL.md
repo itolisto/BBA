@@ -212,7 +212,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A `QUINCENAL` file is paid in the periods `Q1` (days 1 to 15) and `Q2` (16 to the month's end), each at half of the monthly salary and bonus, and a `MENSUAL` file in the period `MES`; a period is one per company, kind and month, opened by human resources when first needed (UC-PRL-047; opening one that exists answers it), and its dates never change. |
 | Source | 20-21 list (2026-12-11); BR-PRL-003, BR-PRL-004; V231 `btHalfDay`, `btInHalf` |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-010, UC-PRL-047, the check `payroll_period_dates_ck` and the guard of `payroll_period` (V20261211150500) (slice 20c) |
+| Enforced by | UC-PRL-010, UC-PRL-047, the check `payroll_period_dates_ck` and the guard of `payroll_period` (V20261211170500) (slice 20c) |
 | Related / Conflicts | BR-PRL-003, BR-PRL-004 |
 | Last reviewed | 2026-12-11 (slice 20c built: "opened when first needed"); 2026-12-11 |
 
@@ -222,7 +222,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A period's attendance comes from the attendance app's file, read in the browser and sent as rows (at most 2 500 a request, slice 20c: under the platform's 1 MB body limit; a larger file is imported in parts, each attaching its rows), each naming a known employee with a `TURNOS` labour file in force on its date (hired on or before it and not terminated before it) and a contract `PUESTO` line in force on its date; a `TURNO` row's post is the guard's assigned post that day and a `RELEVO` may be any post; there is one row per employee, day, post and kind, and an import attaches rows, never replaces them; a row's holiday flag comes from `tax.api.LegalCalendar`, never typed, and its rest-day flag from the file; a correction carries a reason. A guard's posts follow one another without overlap, none before the hire; while one is open the file stays `TURNOS`, and the termination ends it first (slice 20b). A row is of a period of the file's frequency, and a terminated file still takes rows dated up to its termination (slice 20c). |
 | Source | 20-21 list (2026-12-11), d-06 a (provisional: the app exports a file each quincena; its real layout is unknown); V231 "Asistencia integrada" (`btAttendancePanel` L12671, three simulated apps, not ported) |
 | Status | Draft (provisional on d-06; the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-008 (E4, slice 20b), UC-PRL-006 (E2: the hire date and the scheme, slice 20b), UC-PRL-009 (the open post ended), the guards of `payroll_post_assignment` and `payroll_employee` (V20261211150400), UC-PRL-011 (E4), UC-PRL-012, UC-PRL-013 (E4), the guards of `attendance_import` and `attendance_row` (V20261211150500) (slice 20c) |
+| Enforced by | UC-PRL-008 (E4, slice 20b), UC-PRL-006 (E2: the hire date and the scheme, slice 20b), UC-PRL-009 (the open post ended), the guards of `payroll_post_assignment` and `payroll_employee` (V20261211170400), UC-PRL-011 (E4), UC-PRL-012, UC-PRL-013 (E4), the guards of `attendance_import` and `attendance_row` (V20261211170500) (slice 20c) |
 | Related / Conflicts | BR-PRL-008 (the holidays), BR-PRL-023, BR-BIL-001 (the verified hours billing reads) |
 | Last reviewed | 2026-12-11 (slice 20c built: the frequency and the terminated file, Statement, Enforced by); 2026-12-11 (slice 20b built: the posts' bars on the file, Statement, Enforced by); 2026-12-11 |
 
@@ -232,7 +232,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A period's attendance and novedades are validated by a holder of `payroll.validate` who imported, corrected and recorded none of them; a `VALIDADO` period is frozen and its attendance is the verified hours payroll pays and billing bills; a validated period reopens only with a reason, and not while a live run of the period is past `BORRADOR` or a live pre-invoice uses its hours. A day's hours are verified when a `VALIDADO` period covers it and no period that is not validated and holds attendance rows covers it too (`payroll.api.VerifiedHours`, slice 20c). |
 | Source | 20-21 list (2026-12-11), c-123 a (user, 2026-12-07: one attendance record; three people per run); V231 plan "Nómina" (`PLANS27` L14828: "Jefatura valida") |
 | Status | Draft (the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-010, UC-PRL-012, UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3, E4), UC-PRL-016 (E3, E4), the guards of `payroll_period`, `attendance_row` and `payroll_novelty` with `payroll_period_writable` (V20261211150500), `payroll.api.VerifiedHours` (slice 20c); UC-BIL-004 (designed, slice 21a); UC-BIL-008, UC-BIL-010, UC-BIL-012 (designed, slice 21) |
+| Enforced by | UC-PRL-010, UC-PRL-012, UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3, E4), UC-PRL-016 (E3, E4), the guards of `payroll_period`, `attendance_row` and `payroll_novelty` with `payroll_period_writable` (V20261211170500), `payroll.api.VerifiedHours` (slice 20c); UC-BIL-004 (designed, slice 21a); UC-BIL-008, UC-BIL-010, UC-BIL-012 (designed, slice 21) |
 | Related / Conflicts | BR-APR-002 (Confirmed: the validator bar adds to it, not a conflict), BR-PRL-030, BR-BIL-001, BR-BIL-008 |
 | Last reviewed | 2026-12-11 (slice 20c built: the verified day, Statement, Enforced by); 2026-12-11 |
 

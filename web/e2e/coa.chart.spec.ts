@@ -28,8 +28,9 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // slice T-SUP: fifteen, SUPPLIERS_FOREIGN; slice 19b stage 2: sixteen, ASSET_WRITE_OFF on V41's 613010106 (a-70 a);
     // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a); slice 19c: nineteen, ASSET_SALE_REVENUE and ASSET_SALE_COST (a-70 a);
     // slice 17-rest stage 5: twenty, FUEL_IDP (provisional on a-66); slice 15b stage 4: twenty-two, CASH_SHORTAGE_RECEIVABLE and
-    // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9).
-    await expect(table.locator('tbody tr')).toHaveCount(27);
+    // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
+    // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52).
+    await expect(table.locator('tbody tr')).toHaveCount(28);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     // Slice 14a: the ISR withheld at a supplier's payment on 211020204 (seed 070; a-01 c, BR-PAY-005).
@@ -56,6 +57,7 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tr[data-role="ISR_PREPAYMENT"]').getByTestId('role-account')).toContainText('112020103');
     await expect(table.locator('tr[data-role="ISO_PAYABLE"]').getByTestId('role-account')).toContainText('211020209');
     await expect(table.locator('tr[data-role="VAT_SPECIAL_WITHHELD"]').getByTestId('role-account')).toContainText('211020206');
+    await expect(table.locator('tr[data-role="ADVANCES"]').getByTestId('role-account')).toContainText('112040105');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {

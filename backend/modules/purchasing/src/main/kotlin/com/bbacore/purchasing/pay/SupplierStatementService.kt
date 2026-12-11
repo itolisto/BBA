@@ -151,7 +151,8 @@ internal class SupplierStatementService(
          * of its entry, even when it was recorded or authorised later; a waiting or discarded one, never posted, never appears; a
          * payment counts once posted (`CONTABILIZADO`, or
          * `ANULADO`, which only a posted one becomes), on its payment date, and its void on its own; one pending approval or rejected
-         * never appears. Meant to use `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`; not measured at volume yet.
+         * never appears. Since slice 14c-1 a payment of advances only (`total` 0: its `ANTICIPO` lines touch no payable, BR-PAY-045)
+         * never appears either. Meant to use `supplier_invoice_supplier_idx` and `supplier_payment_supplier_idx`; not measured at volume yet.
          */
         val MOVEMENTS =
             "SELECT day, at, kind, document_type, document_id, number, reference, due_date, charge, credit FROM (" +
@@ -168,11 +169,11 @@ internal class SupplierStatementService(
                 "UNION ALL " +
                 "SELECT p.payment_date, p.created_at, 'PAYMENT', 'SUPPLIER_PAYMENT', p.id, p.number, p.reference, NULL, 0, p.total " +
                 "FROM supplier_payment p WHERE p.tenant_id = :tenant AND p.supplier_id = :supplier " +
-                "AND p.status IN ('CONTABILIZADO', 'ANULADO') AND p.payment_date BETWEEN :from AND :to " +
+                "AND p.status IN ('CONTABILIZADO', 'ANULADO') AND p.total > 0 AND p.payment_date BETWEEN :from AND :to " +
                 "UNION ALL " +
                 "SELECT (p.voided_at $GT, p.voided_at, 'PAYMENT_VOID', 'SUPPLIER_PAYMENT', p.id, p.number, p.reference, NULL, p.total, 0 " +
                 "FROM supplier_payment p WHERE p.tenant_id = :tenant AND p.supplier_id = :supplier AND p.status = 'ANULADO' " +
-                "AND (p.voided_at $GT BETWEEN :from AND :to" +
+                "AND p.total > 0 AND (p.voided_at $GT BETWEEN :from AND :to" +
                 ") m ORDER BY day, at, document_id, kind"
     }
 }

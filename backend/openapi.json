@@ -394,6 +394,214 @@
         "required" : [ "at", "by", "kind" ],
         "type" : "object"
       },
+      "AdvanceCancelRequest" : {
+        "description" : "The body of UC-PAY-040",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "AdvanceOrderRef" : {
+        "description" : "The purchase order an advance is for (c-27 a)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`OC-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "BR-PUR-002",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
+      "AdvancePaymentRef" : {
+        "description" : "A supplier payment's line that pays the advance (UC-PAY-028)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents: the line's amount, the advance's whole amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "id", "number", "paymentDate", "status" ],
+        "type" : "object"
+      },
+      "AdvanceRequest" : {
+        "description" : "The body of UC-PAY-029",
+        "properties" : {
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "description" : "Absent means GTQ; USD waits for slice 16b",
+            "enum" : [ "GTQ" ],
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "PROVEEDOR", "IMPORTACION" ],
+            "type" : "string"
+          },
+          "purchaseOrderId" : {
+            "description" : "A `PROVEEDOR` advance's open order of the same supplier (c-27 a)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "purpose" : {
+            "maxLength" : 500,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "branchId", "kind", "purpose", "supplierId" ],
+        "type" : "object"
+      },
+      "AdvanceResponse" : {
+        "description" : "An advance (UC-PAY-027, UC-PAY-028). `payments` only in the answer about one advance",
+        "properties" : {
+          "account" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceAccountRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "balance" : {
+            "description" : "Cents: what the advance still holds (BR-PAY-045): its amount once paid, less what applied or refunded it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/InvoiceDimensionRef"
+          },
+          "cancelReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "cancelledBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`ANT-YYYY-NNNNNN` (BR-NUM-002)",
+            "type" : "string"
+          },
+          "payments" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvancePaymentRef"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "purchaseOrder" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/AdvanceOrderRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/InvoicePerson"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/InvoiceSupplierRef"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "balance", "branch", "createdAt", "createdBy", "currency", "id", "kind", "number", "purpose", "recordedBy", "status", "supplier", "updatedAt", "version" ],
+        "type" : "object"
+      },
       "ApiErrorBody" : {
         "properties" : {
           "code" : {
@@ -11748,6 +11956,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseAdvanceResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseApprovalPlan" : {
         "properties" : {
           "items" : {
@@ -14412,6 +14635,41 @@
         "required" : [ "asOf", "items", "page", "totals" ],
         "type" : "object"
       },
+      "PaymentAdvanceRef" : {
+        "description" : "The advance an `ANTICIPO` line pays whole (BR-PAY-045, slice 14c-1)",
+        "properties" : {
+          "advanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`ANT-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceDate", "amount", "id", "kind", "number", "purpose", "status" ],
+        "type" : "object"
+      },
       "PaymentBankAccountRef" : {
         "description" : "The bank account a payment is made from",
         "properties" : {
@@ -14479,15 +14737,26 @@
         "type" : "object"
       },
       "PaymentLineView" : {
-        "description" : "A line of a payment: the part applied to one invoice (UC-PAY-007)",
+        "description" : "A line of a payment: the part applied to one invoice, or (since slice 14c-1) an advance paid whole (UC-PAY-007)",
         "properties" : {
+          "advance" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentAdvanceRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "amount" : {
             "description" : "Cents: the gross applied to the invoice",
             "format" : "int64",
             "type" : "integer"
           },
           "invoice" : {
-            "$ref" : "#/components/schemas/PaymentInvoiceRef"
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/PaymentInvoiceRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "isrAdjusted" : {
             "description" : "True when the withheld amount differs from the suggestion",
@@ -14507,6 +14776,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "kind" : {
+            "description" : "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1)",
+            "enum" : [ "APLICACION", "ANTICIPO" ],
+            "type" : "string"
+          },
           "lineNo" : {
             "format" : "int32",
             "type" : "integer"
@@ -14519,7 +14793,7 @@
             } ]
           }
         },
-        "required" : [ "amount", "invoice", "isrAdjusted", "isrAmount", "isrSuggested", "lineNo" ],
+        "required" : [ "amount", "isrAdjusted", "isrAmount", "isrSuggested", "kind", "lineNo" ],
         "type" : "object"
       },
       "PaymentLineWithholding" : {
@@ -22352,14 +22626,20 @@
       "SupplierPaymentLineRequest" : {
         "description" : "A line of the preparation's body",
         "properties" : {
+          "advanceId" : {
+            "description" : "Required on an `ANTICIPO` line: a `PENDIENTE_PAGO` advance of the supplier",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "amount" : {
-            "description" : "Cents, 1 to 1 000 000 000 000",
+            "description" : "Cents, 1 to 1 000 000 000 000; an `ANTICIPO` line's is the advance's whole amount",
             "format" : "int64",
             "type" : "integer"
           },
           "invoiceId" : {
+            "description" : "Required on an `APLICACION` line, refused on an `ANTICIPO` line",
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "isrAmount" : {
             "description" : "Cents: the ISR withheld on this line, 0 up to the suggestion (BR-PAY-026); absent means the suggestion at the payment date",
@@ -22370,9 +22650,14 @@
             "description" : "Required when the amount differs from the suggestion, or the invoice's mode is MANUAL",
             "maxLength" : 500,
             "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "description" : "Absent means `APLICACION`; `ANTICIPO` pays an advance whole (BR-PAY-045, slice 14c-1)",
+            "enum" : [ "APLICACION", "ANTICIPO" ],
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "amount", "invoiceId" ],
+        "required" : [ "amount" ],
         "type" : "object"
       },
       "SupplierPaymentReferenceRequest" : {
@@ -22446,7 +22731,7 @@
             "$ref" : "#/components/schemas/PaymentBankAccountRef"
           },
           "bankAmount" : {
-            "description" : "Cents: what the bank is credited, the total less the ISR (BR-PAY-018)",
+            "description" : "Cents: what the bank is credited, the total less the ISR plus the advances paid (BR-PAY-018, BR-PAY-045)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -23215,7 +23500,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -24058,6 +24343,246 @@
         },
         "summary" : "UC-COA-004: Update an account's control settings",
         "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/advances" : {
+      "get" : {
+        "operationId" : "listAdvances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "purchaseOrderId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`true`: paid with an open balance (what an invoice may apply); `false`: the others",
+          "in" : "query",
+          "name" : "open",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the ANT number or of the purpose, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`advanceDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseAdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-027: List the advances to suppliers and imports",
+        "tags" : [ "PAY" ]
+      },
+      "post" : {
+        "operationId" : "createAdvance",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceResponse"
+                }
+              }
+            },
+            "description" : "The recorded advance, PENDIENTE_PAGO",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PAY-029: Record an advance to a supplier or an import, to be paid by a supplier payment",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/advances/{id}" : {
+      "get" : {
+        "operationId" : "getAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-028: See an advance with its payments and open balance",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/advances/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-040: Cancel an advance not yet paid, with a reason",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/approval-plans" : {
@@ -38915,7 +39440,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES" ],
             "type" : "string"
           }
         } ],

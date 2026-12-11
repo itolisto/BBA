@@ -312,7 +312,7 @@ internal class SupplierPaymentController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, INVOICE_ID, AMOUNT, ISR_AMOUNT, ISR_REASON)?.also {
+                fields.objects(LINES, MAX_LINES, KIND, INVOICE_ID, ADVANCE_ID, AMOUNT, ISR_AMOUNT, ISR_REASON)?.also {
                     if (it.isEmpty()) {
                         extra +=
                             linesOutOfRange()
@@ -322,13 +322,45 @@ internal class SupplierPaymentController(
         val seen = mutableSetOf<UUID>()
         val parsed =
             lines?.mapIndexed { index, line ->
-                val invoice = line.uuid(INVOICE_ID)
+                // Since slice 14c-1 (BR-PAY-045): a line's kind, `APLICACION` when absent; an `ANTICIPO` line names an advance and
+                // nothing of an invoice or of the ISR.
+                val kind =
+                    line.string(KIND, required = false, maxLength = MAX_METHOD)?.let { value ->
+                        PaymentLineKind.entries.firstOrNull { it.name == value }
+                            ?: null.also {
+                                extra +=
+                                    FieldError(
+                                        "$LINES[$index].$KIND",
+                                        FieldErrorCode.NOT_ALLOWED_VALUE,
+                                        mapOf("allowed" to PaymentLineKind.entries.map { k -> k.name }),
+                                    )
+                            }
+                    } ?: if (raw?.get(index)?.get(KIND)?.isNull == false) null else PaymentLineKind.APLICACION
+                // A kind not known says nothing of which target the line names: its fault alone is answered.
+                if (kind == null) return@mapIndexed null
+                val advanceLine = kind == PaymentLineKind.ANTICIPO
+                val node = raw?.get(index)
+                if (advanceLine) {
+                    listOf(INVOICE_ID, ISR_AMOUNT, ISR_REASON).filter { node?.get(it)?.isNull == false }.forEach {
+                        extra += FieldError("$LINES[$index].$it", FieldErrorCode.NOT_ALLOWED_VALUE)
+                    }
+                } else if (node?.get(ADVANCE_ID)?.isNull == false) {
+                    extra += FieldError("$LINES[$index].$ADVANCE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                }
+                val invoice = if (advanceLine) null else line.uuid(INVOICE_ID)
+                val advance = if (advanceLine) line.uuid(ADVANCE_ID) else null
                 val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
                 // BR-PAY-026: an absent or null amount is the suggestion; a given one is 0 up to the suggestion (checked by the service).
-                val isr = if (raw?.get(index)?.get(ISR_AMOUNT)?.isNull == false) line.integer(ISR_AMOUNT, 0, MAX_AMOUNT) else null
-                val reason = line.string(ISR_REASON, required = false, maxLength = MAX_REASON, trim = true)
+                val isr =
+                    if (!advanceLine && node?.get(ISR_AMOUNT)?.isNull == false) line.integer(ISR_AMOUNT, 0, MAX_AMOUNT) else null
+                val reason = if (advanceLine) null else line.string(ISR_REASON, required = false, maxLength = MAX_REASON, trim = true)
                 if (invoice != null && !seen.add(invoice)) extra += FieldError("$LINES[$index].$INVOICE_ID", FieldErrorCode.NOT_UNIQUE)
-                if (invoice != null && amount != null) PaymentLineCommand(invoice, amount, isr, reason) else null
+                if (advance != null && !seen.add(advance)) extra += FieldError("$LINES[$index].$ADVANCE_ID", FieldErrorCode.NOT_UNIQUE)
+                when {
+                    amount == null -> null
+                    advanceLine -> advance?.let { PaymentLineCommand(null, amount, kind = kind, advanceId = it) }
+                    else -> invoice?.let { PaymentLineCommand(it, amount, isr, reason) }
+                }
             }
         // BR-JRN-012: the entry credits the bank with the total, and a journal line is at most 1 000 000 000 000 cents.
         if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
@@ -396,6 +428,8 @@ internal class SupplierPaymentController(
         const val NOTES = "notes"
         const val LINES = "lines"
         const val INVOICE_ID = "invoiceId"
+        const val ADVANCE_ID = "advanceId"
+        const val KIND = "kind"
         const val AMOUNT = "amount"
         const val ISR_AMOUNT = "isrAmount"
         const val ISR_REASON = "isrReason"

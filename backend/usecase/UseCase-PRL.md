@@ -340,7 +340,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-002-01 | The rows of 2026 | The load of `V20261211150000` | `date=2026-11-30` | `200` | Every payroll key, by key; `IGSS_LABORAL_BP` 483 `BP`; `SALARIO_MINIMO_CE1_NO_AGRICOLA` 400228 `CENTS`; every row `PENDIENTE`; `missing` empty | api |
+| TC-PRL-002-01 | The rows of 2026 | The load of `V20261211170000` | `date=2026-11-30` | `200` | Every payroll key, by key; `IGSS_LABORAL_BP` 483 `BP`; `SALARIO_MINIMO_CE1_NO_AGRICOLA` 400228 `CENTS`; every row `PENDIENTE`; `missing` empty | api |
 | TC-PRL-002-02 | 2027 has no minimum wage yet | none | `date=2027-01-15` | `200` | The six `SALARIO_MINIMO_*` keys and `ISR_ASALARIADO_DEDUCCION_UNICA` in `missing`; the open-ended rates still listed | api |
 | TC-PRL-002-03 | Invalid date, no permission | none | `date=2026-13-01`; a user without `payroll.read` | `400 QUERY_PARAM_INVALID`, `403` | `params.param` `date` | api |
 | TC-PRL-002-04 | On screen | Human resources signed in | "Reglas Guatemala" | The rows with "Pendiente de revisión" | | e2e |
@@ -1042,7 +1042,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
   "page": 1, "size": 50, "total": 1 }
 ```
 
-**Counts:** `COUNT` for the page (a few dozen periods a year). A period's rows are the sum of its imports' `row_count` (`attendance_import_period_idx`), not a `COUNT` of the rows: an import's `row_count` is proved at commit against its rows, a row enters only an import of its own transaction, and rows are never deleted nor moved (V20261211150500). Measured by `PeriodApiTest`'s volume test (`-PvolumeTests`, 2026-12-11) at 48 quincenas of about 9 000 rows (the launch tenant, 600 guards): a `COUNT` of a page of 50 periods' rows took 98.9 ms, above `db/CLAUDE.md`'s rule 3 (20 % of the 60 ms budget); the sum takes 0.18 ms, and the page of 50 through the API 4 to 6 ms (median of 5). The novedades per period by `COUNT` on `payroll_novelty_period_uq` (a few per employee).
+**Counts:** `COUNT` for the page (a few dozen periods a year). A period's rows are the sum of its imports' `row_count` (`attendance_import_period_idx`), not a `COUNT` of the rows: an import's `row_count` is proved at commit against its rows, a row enters only an import of its own transaction, and rows are never deleted nor moved (V20261211170500). Measured by `PeriodApiTest`'s volume test (`-PvolumeTests`, 2026-12-11) at 48 quincenas of about 9 000 rows (the launch tenant, 600 guards): a `COUNT` of a page of 50 periods' rows took 98.9 ms, above `db/CLAUDE.md`'s rule 3 (20 % of the 60 ms budget); the sum takes 0.18 ms, and the page of 50 through the API 4 to 6 ms (median of 5). The novedades per period by `COUNT` on `payroll_novelty_period_uq` (a few per employee).
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
 

@@ -445,6 +445,10 @@
         "VAT_SPECIAL_WITHHELD": {
           "name": "IVA facturas especiales",
           "use": "Pago a SAT del IVA retenido en facturas especiales (provisional)"
+        },
+        "ADVANCES": {
+          "name": "Anticipos",
+          "use": "Anticipos a proveedores, de importación y a empleados (provisional)"
         }
       }
     },

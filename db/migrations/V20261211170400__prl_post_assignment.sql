@@ -111,7 +111,7 @@ CREATE TRIGGER payroll_post_assignment_no_delete_tg BEFORE DELETE ON payroll_pos
 CREATE TRIGGER payroll_post_assignment_no_truncate_tg BEFORE TRUNCATE ON payroll_post_assignment
   FOR EACH STATEMENT EXECUTE FUNCTION refuse_truncate();
 
--- Restated from V20261211150200 (its live text, the only definition): every clause kept, the assignments' checks added after the
+-- Restated from V20261211170200 (its live text, the only definition): every clause kept, the assignments' checks added after the
 -- salaries'. The file's row lock (this update's) is what an assignment's guard waits for with its `FOR SHARE`, so an assignment in
 -- flight is seen here once it commits (each statement of the function reads afresh).
 CREATE OR REPLACE FUNCTION payroll_employee_guard() RETURNS trigger
