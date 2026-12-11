@@ -38,6 +38,8 @@ the result):
     Q2,500.00: nothing withheld, BR-TAX-009), its two withholdings paid to SAT in one payment prepared by the treasurer and
     approved by the finance manager, both with SAT's certificate recorded by the accountant; and two more payments this month, one with the ISR withheld adjusted down with its reason, left pending
     to SAT (live: "Pagar a SAT" on "Retenciones ISR").
+  * Slice 17-adj: at Quetzaltenango, a damaged exit of three AB-003 requested by the purchasing assistant and approved by the
+    logistics manager (its AJ entry), and a supplier change (two AB-004 out, two AB-003 in) left waiting for the presenter.
   * Slice 18c: the current year's budget, version 1 approved by the finance manager, and a modification raising December's
     messenger services waiting for the finance manager's decision (live, from "Por atender").
   * `docs/demo/out/`: the December bank statement (CSV), the SAT received-DTE file (CSV) written from what was
@@ -852,6 +854,22 @@ def main():
                                                  "confirmBelowCost": False, "lines": batch_lines})
         made["price_batch"] = (batch["number"], len(batch_lines), "0201")
         print("price batch: %s, %d lines at 0201" % (batch["number"], len(batch_lines)))
+    # ---- 11b. Slice 17-adj: stock adjustments at Quetzaltenango (0301, no live act uses its stock) ----------------------
+    # The purchasing assistant requests, the logistics manager decides (BR-APR-002, UC-INV-032/033). A damaged exit approved in
+    # the load (its AJ entry at the average cost on the provisional 612010160, R-11 a); a supplier change left waiting (one line
+    # out, one in, BR-INV-030), for the presenter to approve or reject live from "Por atender".
+    damaged = compras.post("/stock-adjustments", {
+        "branchId": branches["0301"], "reason": "PRODUCTO_DANADO", "notes": "Cajas mojadas en bodega",
+        "lines": [{"productId": products["AB-003"], "quantity": 3000}]})
+    # No body: an exit is valued from the branch's balance, and the body ({"lines": [...]}) is only for entries without a value.
+    damaged = logistica.call("POST", "/stock-adjustments/%s/approve" % damaged["id"], None, etag=damaged["version"])[0]
+    exchange = compras.post("/stock-adjustments", {
+        "branchId": branches["0301"], "reason": "CAMBIO_PROVEEDOR", "supplierId": sup_economica,
+        "notes": "Cambio de producto acordado con el proveedor",
+        "lines": [{"productId": products["AB-004"], "direction": "SALIDA", "quantity": 2000},
+                  {"productId": products["AB-003"], "direction": "ENTRADA", "quantity": 2000}]})
+    made["stock_adjustments"] = (damaged["number"], damaged["status"], exchange["number"], exchange["status"])
+    print("stock adjustments: %s %s (damaged, AB-003 x3 at 0301), %s %s (supplier change, waiting)" % made["stock_adjustments"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
     p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
@@ -946,7 +964,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget"):
+                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}
