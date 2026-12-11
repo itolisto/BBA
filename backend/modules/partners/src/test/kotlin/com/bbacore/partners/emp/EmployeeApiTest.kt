@@ -447,6 +447,70 @@ class EmployeeApiTest : AbstractApiTest() {
         assertEquals(events, auditEvents(c.tenant, "employee.update").size)
     }
 
+    @Test
+    fun `TC-SUP-013-04 a change of the linked user clears the verification`() {
+        val c = Company()
+        val both = signedIn(c.tenant, READ, UPDATE, VERIFY)
+        val user = c.idOf(both)
+        val id = c.register()
+        c.verify(id).andExpect(status().isOk)
+
+        // Linked after a verification: the details wait again, and the linked user does not verify them.
+        c
+            .change(id, """{"userId":"$user"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.bankVerified").value(false))
+            .andExpect(jsonPath("$.bankVerifiedBy").value(null as Any?))
+            .andExpect(jsonPath("$.bankVerifiedAt").value(null as Any?))
+        val event = auditEvents(c.tenant, "employee.update").last()
+        assertEquals(true, JsonPath.read<Map<String, Any?>>(event.after, "$")["bankVerificationCleared"])
+        c.verify(id, by = both).expectError(422, "SUP_EMPLOYEE_BANK_SELF_VERIFY").andExpect(jsonPath("$.params.reason").value("self"))
+        c.verify(id).andExpect(status().isOk)
+
+        // Unlinked by the user itself: the verification is cleared again. Verifying while unlinked is still let through (the
+        // residual of V20261211120300), and linking back clears it once more, so the row is never linked and self-verified.
+        c.change(id, """{"userId":null}""", by = both).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(false))
+        c.verify(id, by = both).andExpect(status().isOk).andExpect(jsonPath("$.bankVerifiedBy").value(user))
+        c.change(id, """{"userId":"$user"}""").andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(false))
+        c.verify(id, by = both).expectError(422, "SUP_EMPLOYEE_BANK_SELF_VERIFY")
+    }
+
+    @Test
+    fun `TC-SUP-013-05 the database clears the verification on a change of the linked user`() {
+        val c = Company()
+        val a = UUID.fromString(c.idOf(c.accountant))
+        val r = UUID.fromString(c.idOf(c.reader))
+        val d = UUID.fromString(c.idOf(signedIn(c.tenant, READ)))
+        val bump = "version = version + 1, updated_at = '2026-06-01T12:00:00Z'"
+        val verified = c.register()
+        c.verify(verified).andExpect(status().isOk)
+        val waiting = c.register()
+
+        fun refused(vararg sql: String): String? = TestTenants.ownerAttempt(c.tenant, *sql)
+
+        // Writers neither the old nor the new linked user, so only the new arm decides.
+        assertNotNull(refused("UPDATE employee SET user_id = '$d', updated_by = '$a', $bump WHERE id = '$verified'"))
+        assertNotNull(refused("UPDATE employee SET user_id = '$d', bank_verified = true, updated_by = '$r', $bump WHERE id = '$waiting'"))
+        assertNull(refused("UPDATE employee SET user_id = '$d', bank_verified = false, updated_by = '$a', $bump WHERE id = '$waiting'"))
+        val cleared =
+            TestTenants.asOwner(c.tenant) { connection ->
+                connection.createStatement().use { st ->
+                    st.executeUpdate(
+                        "UPDATE employee SET user_id = '$d', bank_verified = false, updated_by = '$a', $bump WHERE id = '$verified'",
+                    )
+                    st.executeQuery("SELECT bank_verified, bank_verified_by, bank_verified_at FROM employee WHERE id = '$verified'").use {
+                        it.next()
+                        Triple(it.getBoolean(1), it.getObject(2), it.getObject(3))
+                    }
+                }
+            }
+        assertEquals(Triple(false, null, null), cleared)
+        // Unlinked the same way; with no link change the verification is never cleared alone (V20261211120000).
+        assertNull(refused("UPDATE employee SET user_id = NULL, bank_verified = false, updated_by = '$a', $bump WHERE id = '$verified'"))
+        c.verify(waiting).andExpect(status().isOk)
+        assertNotNull(refused("UPDATE employee SET bank_verified = false, updated_by = '$a', $bump WHERE id = '$waiting'"))
+    }
+
     // UC-SUP-014
 
     @Test

@@ -237,8 +237,11 @@ internal class EmployeeService(
         if (taken.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = taken) // E3
         // BR-SUP-023: the guard stamps the writer as who set the bank details and clears their verification (A2).
         val bankChanged = changed.keys.any { it.bankDetail }
+        // A change of the linked user clears the verification too (A3); the guard wants the flag cleared by this very update.
+        val linkChanged = EmployeeField.USER in changed
+        val sets = changed.keys.map { "${it.column} = :${it.column}" } + listOfNotNull("bank_verified = false".takeIf { linkChanged })
         try {
-            write(row, changed.keys.map { "${it.column} = :${it.column}" }, changed.mapKeys { it.key.column }, session)
+            write(row, sets, changed.mapKeys { it.key.column }, session)
         } catch (duplicate: DuplicateKeyException) {
             throw duplicateOf(duplicate)
         }
@@ -250,7 +253,7 @@ internal class EmployeeService(
                 entityId = id,
                 before = mapOf("code" to row.code) + changed.keys.associate { it.json to display(it, row.values[it]) },
                 after =
-                    mapOf("code" to row.code, "bankVerificationCleared" to (bankChanged && row.bankVerified)) +
+                    mapOf("code" to row.code, "bankVerificationCleared" to ((bankChanged || linkChanged) && row.bankVerified)) +
                         changed.entries.associate { (field, value) -> field.json to display(field, value) },
             ),
         )
