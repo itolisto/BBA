@@ -786,7 +786,7 @@
       "title": "Contratos de facturación administrativa",
       "edit": "Editar contratos",
       "dialogTitle": "Contratos de {{name}}",
-      "note": "Los contratos se guardan al instante, sin una nueva aprobación del cliente. Un contrato quitado aquí se elimina.",
+      "note": "Los contratos se guardan al instante, sin una nueva aprobación del cliente. Un contrato quitado aquí se elimina, o se da por terminado si un puesto asignado o una venta lo nombra. Un contrato terminado no se edita.",
       "none": "El cliente no tiene contratos.",
       "kept": "El cliente ya no es institucional: sus contratos se conservan, pero no pueden editarse.",
       "rowTitle": "Contrato {{number}}",
@@ -805,12 +805,97 @@
         "referenceRequired": "Falta el contrato",
         "referenceRepeated": "El contrato se repite",
         "unitRequired": "Falta la unidad o placa",
-        "datesOrder": "La vigencia termina antes de empezar"
+        "datesOrder": "La vigencia termina antes de empezar",
+        "branchRequired": "Un contrato con facturación necesita la sucursal que factura",
+        "projectRequired": "Un contrato con puestos necesita un proyecto"
       },
       "refused": "{{field}}: {{problem}}",
       "refusedRows": "No se guardaron los contratos: revise los marcados.",
       "refusedBody": "No se guardaron los contratos: {{problem}}",
-      "businessLineId": "Línea de negocio"
+      "businessLineId": "Línea de negocio",
+      "frequency": "Facturación",
+      "noFrequency": "Sin facturación por lote",
+      "frequencies": {
+        "QUINCENAL": "Quincenal",
+        "MENSUAL": "Mensual"
+      },
+      "branch": "Sucursal que factura",
+      "noBranch": "Sin sucursal",
+      "project": "Proyecto",
+      "noProject": "Sin proyecto",
+      "ended": "Terminado",
+      "branchId": "Sucursal que factura",
+      "projectId": "Proyecto",
+      "lines": {
+        "title": "Puestos y rentas de {{reference}}",
+        "edit": "Editar puestos y rentas",
+        "none": "El contrato no tiene puestos ni rentas.",
+        "number": "Línea",
+        "kind": "Tipo",
+        "kinds": {
+          "PUESTO": "Puesto",
+          "RENTA": "Renta"
+        },
+        "service": "Servicio",
+        "schedule": "Horario",
+        "amount": "Horas al mes / cantidad",
+        "hours": "{{hours}} h",
+        "rate": "Tarifa vigente",
+        "upcoming": "Q {{rate}} desde {{date}}",
+        "actions": "Acciones",
+        "dialogTitle": "Puestos y rentas de {{reference}}",
+        "note": "Las líneas se guardan al instante. Una línea conserva su número, tipo y servicio; una quitada aquí se elimina, o se da por terminada si un guardia está asignado a ella o una venta la nombra.",
+        "rowTitle": "Línea {{number}}",
+        "newRow": "Línea nueva",
+        "description": "Descripción",
+        "shiftHours": "Horas por turno",
+        "monthlyHours": "Horas al mes",
+        "quantity": "Cantidad por período",
+        "addPost": "Agregar puesto",
+        "addRental": "Agregar renta",
+        "save": "Guardar líneas",
+        "saved": "Se guardaron los puestos y rentas.",
+        "refusedRows": "No se guardaron las líneas: revise las marcadas.",
+        "issue": {
+          "productRequired": "Falta el servicio",
+          "scheduleRequired": "Falta el horario",
+          "shiftHours": "Las horas por turno van de 0.001 a 24",
+          "monthlyHours": "Las horas al mes van de 0.001 a 744",
+          "quantity": "Falta la cantidad",
+          "datesOrder": "La vigencia termina antes de empezar",
+          "notService": "El artículo no es un servicio activo",
+          "fields": "Los datos no corresponden al tipo de línea"
+        },
+        "field": {
+          "id": "Línea",
+          "kind": "Tipo",
+          "productId": "Servicio",
+          "description": "Descripción",
+          "schedule": "Horario",
+          "shiftHours": "Horas por turno",
+          "monthlyHours": "Horas al mes",
+          "quantity": "Cantidad",
+          "validFrom": "Vigente desde",
+          "validTo": "Vigente hasta"
+        }
+      },
+      "rates": {
+        "new": "Nueva tarifa",
+        "saved": "Se registró la tarifa.",
+        "title": "Nueva tarifa · {{reference}}, línea {{number}}",
+        "perHour": "Tarifa por hora del puesto, IVA incluido.",
+        "perUnit": "Tarifa por unidad de la renta, IVA incluido.",
+        "current": "Vigente: Q {{rate}} desde {{date}}.",
+        "validFrom": "Vigente desde",
+        "rate": "Tarifa (Q)",
+        "save": "Registrar tarifa",
+        "missing": "Indique la fecha y una tarifa mayor que cero.",
+        "field": {
+          "validFrom": "Vigente desde",
+          "rate": "Tarifa",
+          "lineId": "Línea"
+        }
+      }
     },
     "employees": {
       "list": {

@@ -86,7 +86,10 @@
         "reject": "Cliente rechazado",
         "stop": "Cliente inactivado o bloqueado",
         "update": "Cliente modificado",
-        "validate": "Cliente validado"
+        "validate": "Cliente validado",
+        "contracts": "Contratos del cliente reemplazados",
+        "contract_lines": "Puestos y rentas de un contrato reemplazados",
+        "contract_rate": "Tarifa de una línea de contrato registrada"
       },
       "dimension": {
         "create": "Dimensión creada",
@@ -124,6 +127,16 @@
       "journal_entry": {
         "post": "Partida contabilizada",
         "void": "Partida anulada"
+      },
+      "payroll_employee": {
+        "create": "Expediente laboral abierto",
+        "update": "Expediente laboral modificado",
+        "salary": "Salario registrado desde una fecha",
+        "terminate": "Expediente laboral dado de baja",
+        "assign_post": "Puesto asignado a un guardia"
+      },
+      "payroll_settings": {
+        "update": "Política de nómina cambiada"
       },
       "period": {
         "close": "Período cerrado",
@@ -259,6 +272,20 @@
       "establishment": {
         "create": "Establecimiento FEL creado",
         "update": "Establecimiento FEL modificado"
+      },
+      "payroll_period": {
+        "create": "Período de nómina abierto",
+        "validate": "Novedades de un período validadas",
+        "reopen": "Período de nómina reabierto"
+      },
+      "attendance_import": {
+        "create": "Asistencia importada"
+      },
+      "attendance_row": {
+        "update": "Registro de asistencia corregido"
+      },
+      "payroll_novelty": {
+        "update": "Novedades de un colaborador registradas"
       }
     },
     "entity": {
@@ -282,6 +309,8 @@
       "fiscal_year": "Ejercicio",
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
+      "payroll_employee": "Expediente laboral",
+      "payroll_settings": "Política de nómina",
       "product": "Artículo",
       "product_import": "Importación de artículos",
       "project": "Proyecto",
@@ -308,7 +337,10 @@
       "exchange_rate": "Tipo de cambio",
       "audit_log": "Bitácora",
       "company_profile": "Datos de la empresa",
-      "fel_establishment": "Establecimiento FEL"
+      "fel_establishment": "Establecimiento FEL",
+      "payroll_period": "Período de nómina",
+      "attendance_import": "Importación de asistencia",
+      "attendance_row": "Registro de asistencia"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -321,6 +353,7 @@
       "itemClassCode": "Clase {{code}}",
       "periodMonth": "Período {{month}}/{{year}}",
       "productCode": "Artículo {{code}}",
+      "labourFileCode": "Expediente {{code}}",
       "project": "Proyecto {{code}} {{name}}",
       "purchaseOrderNumber": "Orden de compra {{number}}",
       "region": "Región {{code}} {{name}}",
@@ -370,7 +403,9 @@
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",
       "cardSettlement": "Liquidación {{processor}} {{reference}}",
       "cashDepositCorrection": "Corrección del depósito de la caja {{session}}, boleta {{slip}}",
-      "dteNumber": "DTE recibido {{number}}"
+      "dteNumber": "DTE recibido {{number}}",
+      "payrollPeriod": "Período de nómina {{kind}} {{month}}",
+      "attendanceRow": "Asistencia de {{code}} del {{date}}"
     },
     "field": {
       "account": "Cuenta",

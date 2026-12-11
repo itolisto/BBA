@@ -130,8 +130,9 @@ test.describe('UC-COA-001 List account families', () => {
     // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109. Since T-AR the seeds add
     // the provisional receivables account 112010107 (an asset) as well, and since slice 17-adj the provisional "Ajuste de inventario de
     // mermas y regalías" 612010160 (R-11 a), and since slice 17-rest stage 5 the provisional "IDP sobre combustibles" 612010161 (a-66),
-    // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32).
-    await expect(catalogue).toContainText('370 cuentas · 257 de movimiento');
+    // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32), and since slice 20b the provisional
+    // "Servicios de seguridad" 411020112 (income), the demo's service item's sales account.
+    await expect(catalogue).toContainText('371 cuentas · 258 de movimiento');
     await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('126 cuentas · 88 de movimiento');
   });
 });

@@ -15,6 +15,7 @@ import {
   CONTRACT_REFERENCE_MAX,
   CONTRACT_UNIT_MAX,
   type ContractDraft,
+  FREQUENCIES,
   contractIssues,
   draftOf,
   requestOf
@@ -30,6 +31,9 @@ type Row = FormGroup<{
   unit: FormControl<string>;
   validFrom: FormControl<string>;
   validTo: FormControl<string>;
+  frequency: FormControl<string | null>;
+  branchId: FormControl<string | null>;
+  projectId: FormControl<string | null>;
 }>;
 
 /**
@@ -85,6 +89,31 @@ type Row = FormGroup<{
               }
               <bba-date-input [label]="'partners.contracts.validFrom' | translate" [control]="row.controls.validFrom" />
               <bba-date-input [label]="'partners.contracts.validTo' | translate" [control]="row.controls.validTo" />
+              <bba-select
+                data-testid="contract-frequency"
+                [label]="'partners.contracts.frequency' | translate"
+                [control]="row.controls.frequency"
+                [options]="frequencies"
+                [emptyLabel]="'partners.contracts.noFrequency' | translate"
+              />
+              @if (branches().length > 0) {
+                <bba-select
+                  data-testid="contract-branch"
+                  [label]="'partners.contracts.branch' | translate"
+                  [control]="row.controls.branchId"
+                  [options]="dimensionOptions(row.controls.branchId.value, branches(), 'branch')"
+                  [emptyLabel]="'partners.contracts.noBranch' | translate"
+                />
+              }
+              @if (projects().length > 0) {
+                <bba-select
+                  data-testid="contract-project"
+                  [label]="'partners.contracts.project' | translate"
+                  [control]="row.controls.projectId"
+                  [options]="dimensionOptions(row.controls.projectId.value, projects(), 'project')"
+                  [emptyLabel]="'partners.contracts.noProject' | translate"
+                />
+              }
             </div>
             @if (problems(i).length > 0) {
               <p class="problems" data-testid="contract-problems" role="alert">{{ problems(i).join(' · ') }}</p>
@@ -174,7 +203,23 @@ export class ContractsDialog {
   protected readonly referenceMax = CONTRACT_REFERENCE_MAX;
   protected readonly unitMax = CONTRACT_UNIT_MAX;
   protected readonly contractsMax = CONTRACTS_MAX;
-  protected readonly rows = signal<readonly Row[]>((this.data.customer.contracts ?? []).map((contract) => this.row(draftOf(contract))));
+  /** The contracts still in force are edited; an ended one is read only and sent back as it is (UC-CLI-015 A2). */
+  private readonly ended = (this.data.customer.contracts ?? []).filter((contract) => contract.ended);
+  protected readonly rows = signal<readonly Row[]>(
+    (this.data.customer.contracts ?? []).filter((contract) => !contract.ended).map((contract) => this.row(draftOf(contract)))
+  );
+  /** The references (lower case) of the contracts with a post: they keep a project (E6). */
+  private readonly withPosts = new Set(
+    (this.data.customer.contracts ?? [])
+      .filter((contract) => contract.lines.some((line) => line.kind === 'PUESTO'))
+      .map((contract) => contract.reference.toLowerCase())
+  );
+  protected readonly frequencies: readonly SelectOption[] = FREQUENCIES.map((value) => ({
+    value,
+    label: this.translate.instant(`partners.contracts.frequencies.${value}`) as string
+  }));
+  protected readonly branches = signal<readonly SelectOption[]>([]);
+  protected readonly projects = signal<readonly SelectOption[]>([]);
   /** The company's active business lines (with `dimension.read`); none hides the picker, and a kept contract keeps its line. */
   protected readonly lines = signal<readonly SelectOption[]>([]);
   protected readonly saving = signal(false);
@@ -184,9 +229,15 @@ export class ContractsDialog {
 
   constructor() {
     if (this.session.can('dimension.read')) {
-      void loadDimensionOptions(this.dim).then((options) =>
-        this.lines.set(options['business-lines'].map((option) => ({ value: option.value, label: `${option.code} · ${option.label}` })))
-      );
+      void loadDimensionOptions(this.dim).then((options) => {
+        const label = (option: { value: string; code?: string; label: string }) => ({
+          value: option.value,
+          label: `${option.code} · ${option.label}`
+        });
+        this.lines.set(options['business-lines'].map(label));
+        this.branches.set(options.branches.map(label));
+        this.projects.set(options.projects.map(label));
+      });
     }
   }
 
@@ -198,12 +249,31 @@ export class ContractsDialog {
     return stored ? [...this.lines(), { value: stored.id, label: `${stored.code} · ${stored.name}` }] : this.lines();
   }
 
+  /** The active values, plus a kept contract's own value when it is no longer active. */
+  protected dimensionOptions(own: string | null, active: readonly SelectOption[], kind: 'branch' | 'project'): readonly SelectOption[] {
+    if (!own || active.some((option) => option.value === own)) return active;
+    const stored = (this.data.customer.contracts ?? []).map((contract) => contract[kind]).find((value) => value?.id === own);
+    return stored ? [...active, { value: stored.id, label: `${stored.code} · ${stored.name}` }] : active;
+  }
+
   protected problems(index: number): readonly string[] {
     return this.issues()[index] ?? [];
   }
 
   protected add(): void {
-    this.rows.set([...this.rows(), this.row({ reference: '', businessLineId: null, unit: '', validFrom: '', validTo: '' })]);
+    this.rows.set([
+      ...this.rows(),
+      this.row({
+        reference: '',
+        businessLineId: null,
+        unit: '',
+        validFrom: '',
+        validTo: '',
+        frequency: null,
+        branchId: null,
+        projectId: null
+      })
+    ]);
   }
 
   protected remove(index: number): void {
@@ -219,7 +289,7 @@ export class ContractsDialog {
     if (this.saving()) return;
     this.failure.set(null);
     const drafts: ContractDraft[] = this.rows().map((row) => row.getRawValue());
-    const local = contractIssues(drafts).map((list) => list.map((issue) => this.t(`issue.${issue}`)));
+    const local = contractIssues(drafts, this.withPosts).map((list) => list.map((issue) => this.t(`issue.${issue}`)));
     this.issues.set(local);
     if (local.some((list) => list.length > 0)) return;
     this.saving.set(true);
@@ -228,7 +298,7 @@ export class ContractsDialog {
       const saved = await firstValueFrom(
         this.api.replaceCustomerContracts(
           { path: { id: this.data.customer.id }, header: { 'If-Match': `"${this.data.customer.version}"` } },
-          { contracts: drafts.map(requestOf) }
+          { contracts: [...drafts.map(requestOf), ...this.ended.map((contract) => requestOf(draftOf(contract)))] }
         )
       );
       this.ref.close(saved);
@@ -265,7 +335,10 @@ export class ContractsDialog {
       businessLineId: new FormControl<string | null>(draft.businessLineId),
       unit: new FormControl(draft.unit, { nonNullable: true }),
       validFrom: new FormControl(draft.validFrom, { nonNullable: true }),
-      validTo: new FormControl(draft.validTo, { nonNullable: true })
+      validTo: new FormControl(draft.validTo, { nonNullable: true }),
+      frequency: new FormControl<string | null>(draft.frequency),
+      branchId: new FormControl<string | null>(draft.branchId),
+      projectId: new FormControl<string | null>(draft.projectId)
     });
   }
 

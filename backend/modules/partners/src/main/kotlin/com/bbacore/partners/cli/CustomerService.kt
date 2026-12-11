@@ -74,7 +74,7 @@ internal class CustomerService(
     private val clock: Clock,
     private val holds: List<CustomerHolds>,
     private val siblings: RoleSiblingAccounts,
-    private val contracts: CustomerContracts,
+    private val contracts: CustomerContractStore,
 ) {
     private class Row(
         val id: UUID,
@@ -182,12 +182,12 @@ internal class CustomerService(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors =
                     listOf(
-                        FieldError(CustomerContracts.CONTRACTS, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("segment" to segment)),
+                        FieldError(CustomerContractStore.CONTRACTS, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("segment" to segment)),
                     ),
             )
         }
         if (row.status !in CONTRACT_STATUSES) throw statusInvalid(row) // E5
-        val (before, after) = contracts.replace(id, items, session) // E2 (the business lines)
+        val change = contracts.replace(id, items, session) // E2 (the dimensions), E6, A2
         write(row, emptyList(), emptyMap(), session)
         audit.write(
             AuditEvent(
@@ -195,11 +195,132 @@ internal class CustomerService(
                 action = "customer.contracts",
                 entityType = ENTITY,
                 entityId = id,
-                before = mapOf("code" to row.code, "contracts" to before),
-                after = mapOf("code" to row.code, "contracts" to after),
+                // A2: a deleted contract is named in `before` only (gone after); an ended one in `after`, with its new end.
+                before =
+                    mapOf("code" to row.code, "contracts" to change.before) +
+                        listOfNotNull(("deleted" to change.deleted).takeIf { change.deleted.isNotEmpty() }),
+                after =
+                    mapOf("code" to row.code, "contracts" to change.after) +
+                        listOfNotNull(("ended" to change.ended).takeIf { change.ended.isNotEmpty() }),
             ),
         )
         return get(id, session.permissions)
+    }
+
+    /**
+     * UC-CLI-023 (BR-BIL-005): one contract's lines replaced whole, in place, under the customer's lock and version (as UC-CLI-015);
+     * the customer's version rises. Answers the contract and the customer's new version.
+     */
+    @Transactional
+    fun replaceContractLines(
+        id: UUID,
+        contractId: UUID,
+        expectedVersion: Long,
+        items: List<ContractLineInput>,
+        session: CurrentSession,
+    ): Pair<CustomerContractView, Long> {
+        val row = locked(id, expectedVersion) // E6
+        institutional(row, CustomerContractStore.LINES) // E2
+        if (row.status !in CONTRACT_STATUSES) throw statusInvalid(row) // E3
+        val contract = contracts.contract(id, contractId) ?: throw notFound() // E6
+        if (CustomerContractStore.ended(contract.validTo, contracts.today())) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError("contractId", FieldErrorCode.REFERENCE_INACTIVE)),
+            )
+        }
+        val change = contracts.replaceLines(contract, items, session) // E2, E4, E5, A1
+        write(row, emptyList(), emptyMap(), session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.contract_lines",
+                entityType = ENTITY,
+                entityId = id,
+                before =
+                    mapOf("code" to row.code, "contract" to contract.reference, "lines" to change.before) +
+                        listOfNotNull(("deleted" to change.deleted).takeIf { change.deleted.isNotEmpty() }),
+                after =
+                    mapOf("code" to row.code, "contract" to contract.reference, "lines" to change.after) +
+                        listOfNotNull(("ended" to change.ended).takeIf { change.ended.isNotEmpty() }),
+            ),
+        )
+        val view = contracts.of(id).single { it.id == contractId }
+        return view to row.version + 1
+    }
+
+    /**
+     * UC-CLI-024 (BR-BIL-006): a line's rate from a date, appended under the customer's lock; needs `sale_price.update` besides the
+     * endpoint's `customer.update` (E1). The customer's version does not change.
+     */
+    @Transactional
+    fun addContractRate(
+        id: UUID,
+        contractId: UUID,
+        lineId: UUID,
+        validFrom: LocalDate,
+        rate: Long,
+        session: CurrentSession,
+    ): ContractLineRatesResponse {
+        if (SALE_PRICE_UPDATE !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to SALE_PRICE_UPDATE)) // E1
+        }
+        val row = find(id, lock = true) ?: throw notFound() // E5
+        if (row.status !in CONTRACT_STATUSES) throw statusInvalid(row) // E3
+        institutional(row, "lineId") // E3
+        val contract = contracts.contract(id, contractId) ?: throw notFound() // E5
+        val line = contracts.line(contract.id, lineId) ?: throw notFound() // E5
+        val today = contracts.today()
+        val errors =
+            listOfNotNull(
+                FieldError("lineId", FieldErrorCode.REFERENCE_INACTIVE).takeIf {
+                    CustomerContractStore.ended(line.validTo, today) || CustomerContractStore.ended(contract.validTo, today)
+                },
+                line.validFrom?.takeIf { validFrom.isBefore(it) }?.let {
+                    FieldError("validFrom", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to it.toString()))
+                },
+                line.validTo?.takeIf { validFrom.isAfter(it) }?.let {
+                    FieldError("validFrom", FieldErrorCode.OUT_OF_RANGE, mapOf("max" to it.toString()))
+                },
+                FieldError("validFrom", FieldErrorCode.NOT_UNIQUE).takeIf { contracts.rateExists(line.id, validFrom) },
+            )
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        contracts.billedThrough(line.id)?.takeIf { !validFrom.isAfter(it) }?.let {
+            throw ApiException(CliErrorCode.CLI_RATE_BEFORE_BILLED, mapOf("billedThrough" to it.toString())) // E4
+        }
+        val before = contracts.addRate(line.id, validFrom, rate, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "customer.contract_rate",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("code" to row.code, "contract" to contract.reference, "line" to line.number, "rate" to before),
+                after =
+                    mapOf(
+                        "code" to row.code,
+                        "contract" to contract.reference,
+                        "line" to line.number,
+                        "validFrom" to validFrom.toString(),
+                        "rate" to rate,
+                    ),
+            ),
+        )
+        return contracts.lineWithRates(line.id)
+    }
+
+    /** UC-CLI-023 E2, UC-CLI-024 E3: a customer no longer `INSTITUCIONAL` keeps its contracts, read only. */
+    private fun institutional(
+        row: Row,
+        field: String,
+    ) {
+        val segment = row.values[CustomerField.SEGMENT] as String
+        if (segment != INSTITUTIONAL) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(field, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("segment" to segment))),
+            )
+        }
     }
 
     /** UC-CLI-003. [values] holds every field. */
@@ -957,6 +1078,9 @@ internal class CustomerService(
         private const val PERSON = "PERSONA"
         private const val SOCIO = "SOCIO"
         private const val INSTITUTIONAL = "INSTITUCIONAL"
+
+        /** UC-CLI-024 E1: a rate is a price (c-64 a); the code is `inventory`'s, checked here by its text. */
+        private const val SALE_PRICE_UPDATE = "sale_price.update"
 
         /** UC-CLI-015 E5: contracts change while the customer is under review or active, never once stopped or rejected. */
         private val CONTRACT_STATUSES = UNDER_REVIEW + CustomerStatus.ACTIVO

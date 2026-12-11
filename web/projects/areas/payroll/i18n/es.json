@@ -1,0 +1,377 @@
+{
+  "payroll": {
+    "menu": {
+      "files": "Expedientes",
+      "rules": "Reglas Guatemala",
+      "attendance": "Asistencia y novedades"
+    },
+    "status": {
+      "ACTIVO": "Activo",
+      "BAJA": "Baja"
+    },
+    "scheme": {
+      "TURNOS": "Turnos (guardia)",
+      "SALARIO_FIJO": "Salario fijo"
+    },
+    "frequency": {
+      "QUINCENAL": "Quincenal",
+      "MENSUAL": "Mensual"
+    },
+    "workCentre": {
+      "CE1": "Circunscripción 1",
+      "CE2": "Circunscripción 2"
+    },
+    "activity": {
+      "NO_AGRICOLA": "No agrícola",
+      "AGRICOLA": "Agrícola",
+      "EXPORTADORA": "Exportadora y de maquila"
+    },
+    "salaryKind": {
+      "INGRESO": "Ingreso",
+      "CAMBIO": "Cambio"
+    },
+    "weekday": {
+      "1": "Lunes",
+      "2": "Martes",
+      "3": "Miércoles",
+      "4": "Jueves",
+      "5": "Viernes",
+      "6": "Sábado",
+      "7": "Domingo"
+    },
+    "fields": {
+      "employee": "Empleado",
+      "employeeCode": "Código de empleado",
+      "partnerCode": "Código de socio",
+      "scheme": "Esquema",
+      "frequency": "Frecuencia de pago",
+      "position": "Puesto",
+      "hireDate": "Fecha de ingreso",
+      "terminationDate": "Fecha de baja",
+      "terminationReason": "Motivo de la baja",
+      "workCentre": "Circunscripción",
+      "activity": "Actividad",
+      "igssNumber": "Número de afiliación IGSS",
+      "restWeekday": "Día de descanso",
+      "branch": "Sucursal",
+      "costCentre": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "monthlySalary": "Salario mensual",
+      "salaryFrom": "Salario vigente desde",
+      "salaryInForce": "Salario vigente",
+      "status": "Estado"
+    },
+    "list": {
+      "title": "Expedientes",
+      "subtitle": "Expedientes laborales de los empleados: datos de planilla y salario vigente.",
+      "new": "Abrir expediente",
+      "search": "Buscar por código o nombre",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "scheme": "Esquema",
+      "allSchemes": "Todos los esquemas",
+      "loading": "Cargando expedientes…",
+      "emptyTitle": "Sin expedientes",
+      "emptyBody": "Abra el expediente laboral de un empleado registrado en \"Empleados\".",
+      "count": "{{count}} expedientes",
+      "countFiltered": "{{count}} expedientes con estos filtros"
+    },
+    "page": {
+      "loading": "Cargando expediente…",
+      "back": "Expedientes",
+      "edit": "Editar",
+      "newSalary": "Nuevo salario",
+      "terminate": "Dar de baja",
+      "general": "Datos laborales",
+      "dimensions": "Sucursal y dimensiones",
+      "salaries": "Historial de salarios",
+      "vacation": "Vacaciones",
+      "earned": "Días ganados",
+      "taken": "Días gozados",
+      "balance": "Saldo de días",
+      "vacationNote": "15 días hábiles por cada año completo de servicio (Código de Trabajo, art. 130).",
+      "seeEmployee": "Ver empleado",
+      "validFrom": "Desde",
+      "kind": "Tipo",
+      "reason": "Motivo",
+      "setAt": "Registrado",
+      "terminated": "Dado de baja el {{date}}: {{reason}}",
+      "none": "—",
+      "confirmTerminate": {
+        "title": "Dar de baja",
+        "message": "El expediente de {{name}} ({{code}}) quedará en baja desde la fecha indicada y ya no cambiará.",
+        "confirm": "Confirmar",
+        "reason": "Motivo",
+        "date": "Fecha de baja"
+      },
+      "done": {
+        "terminated": "Expediente dado de baja.",
+        "salary": "Salario registrado.",
+        "saved": "Expediente guardado.",
+        "post": "Puesto asignado."
+      },
+      "assignPost": "Asignar puesto",
+      "posts": "Puestos asignados",
+      "postsNone": "El guardia no tiene puesto asignado.",
+      "validTo": "Hasta",
+      "post": "Puesto",
+      "schedule": "Horario",
+      "postOpen": "Vigente"
+    },
+    "dialog": {
+      "openTitle": "Abrir expediente",
+      "editTitle": "Editar expediente {{code}}",
+      "employeeHint": "Un empleado activo de \"Empleados\" sin expediente.",
+      "searchEmployee": "Escriba el nombre o el código del empleado",
+      "frequencyDefault": "La de la política de la empresa",
+      "noRest": "Sin día fijo",
+      "restHint": "Solo para salario fijo; los guardias descansan según su turno.",
+      "none": "Ninguno",
+      "salaryFromHint": "Vacío: desde la fecha de ingreso.",
+      "salaryHint": "Se compara con el salario mínimo vigente de la circunscripción y la actividad.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
+      "unchanged": "No hay cambios que guardar."
+    },
+    "salary": {
+      "title": "Nuevo salario",
+      "intro": "El salario rige desde la fecha indicada; el historial no se modifica.",
+      "validFrom": "Vigente desde",
+      "amount": "Salario mensual",
+      "reason": "Motivo",
+      "save": "Guardar"
+    },
+    "errors": {
+      "belowMinimum": "El salario es menor que el mínimo vigente ({{minimum}}).",
+      "missingParameter": "No hay salario mínimo vigente ({{key}}) para el {{date}}.",
+      "fileExists": {
+        "employeeId": "El empleado ya tiene expediente.",
+        "employeeCode": "Otro expediente ya usa ese código."
+      },
+      "notActive": "El empleado no está activo."
+    },
+    "rules": {
+      "title": "Reglas Guatemala",
+      "subtitle": "Parámetros legales vigentes en una fecha y la política de nómina de la empresa.",
+      "date": "Vigentes al",
+      "loading": "Cargando parámetros…",
+      "legal": "Parámetros legales",
+      "legalNote": "Valores de la ley, iguales para toda empresa. Los marcados \"Pendiente de revisión\" se usan mientras un revisor no los firma.",
+      "key": "Parámetro",
+      "value": "Valor",
+      "from": "Desde",
+      "to": "Hasta",
+      "rule": "Regla",
+      "citation": "Fundamento",
+      "review": "Revisión",
+      "reviewState": {
+        "PENDIENTE": "Pendiente de revisión",
+        "FIRMADO": "Firmado"
+      },
+      "signedBy": "Firmado por {{who}} el {{date}}",
+      "missingTitle": "Sin valor vigente",
+      "missing": "Estos parámetros no tienen valor vigente en esa fecha; una planilla de esa fecha no se podrá calcular: {{keys}}.",
+      "policy": "Política de la empresa",
+      "policyNote": "Decisiones de la empresa, no de la ley: se aplican a las planillas que se calculen después de cambiarlas.",
+      "editPolicy": "Editar política",
+      "neverChanged": "Valores iniciales; nunca se han cambiado.",
+      "changedAt": "Cambiada el {{date}}",
+      "unit": {
+        "BP": "{{value}} %",
+        "CENTS": "{{value}}",
+        "THOUSANDTHS": "{{value}}"
+      },
+      "settings": {
+        "hourDivisor": "Divisor de horas del mes",
+        "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
+        "aguinaldoBp": "Provisión de aguinaldo",
+        "bono14Bp": "Provisión de bono 14",
+        "severanceBp": "Provisión de indemnización",
+        "vacationBp": "Provisión de vacaciones",
+        "rateHint": "Porcentaje del salario, hasta dos decimales.",
+        "defaultFrequency": "Frecuencia de pago por defecto"
+      },
+      "dialog": {
+        "title": "Editar política de nómina",
+        "rateInvalid": "Escriba un porcentaje de 0 a 100 con hasta dos decimales.",
+        "divisorInvalid": "Escriba un número entero de 1 a 744.",
+        "saved": "Política guardada.",
+        "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
+      }
+    },
+    "post": {
+      "title": "Asignar puesto",
+      "intro": "El guardia cubre el puesto desde la fecha indicada; el puesto anterior termina el día antes. Se muestran los puestos de los contratos vigentes en esa fecha.",
+      "validFrom": "Desde",
+      "line": "Puesto (contrato y línea)",
+      "none": "No hay puestos vigentes en esa fecha.",
+      "save": "Asignar"
+    },
+    "attendance": {
+      "title": "Asistencia y novedades",
+      "subtitle": "La asistencia de los guardias por período, las novedades de cada colaborador y su validación por operaciones.",
+      "loading": "Cargando la asistencia…",
+      "emptyTitle": "Aún no hay períodos de nómina",
+      "emptyBody": "Abra el período de la quincena o del mes para importar la asistencia y registrar novedades.",
+      "openPeriod": "Abrir período",
+      "period": "Período",
+      "periodLabel": "{{kind}} de {{month}} {{year}} · {{status}}",
+      "range": "Del {{from}} al {{to}}",
+      "validatedBy": "Validado por {{name}} el {{at}}",
+      "reopenedBy": "Reabierto por {{name}}: {{reason}}",
+      "contributed": "Usted registró parte de este período: otra persona con el permiso debe validarlo.",
+      "import": "Importar asistencia",
+      "novelties": "Registrar novedades",
+      "validate": "Validar novedades",
+      "reopen": "Reabrir",
+      "matrix": "Matriz de asistencia",
+      "legend": "T turno · R relevo · A ausencia. Los días feriados y de descanso se resaltan.",
+      "noRows": "El período no tiene asistencia importada.",
+      "rows": "Registros de asistencia",
+      "date": "Fecha",
+      "post": "Puesto",
+      "kindColumn": "Tipo",
+      "hours": "Horas",
+      "reason": "Motivo",
+      "actions": "Acciones",
+      "holiday": "feriado",
+      "correct": "Corregir",
+      "totals": "Totales por colaborador",
+      "shiftHours": "Horas de turno",
+      "reliefHours": "Horas de relevo",
+      "absences": "Ausencias",
+      "holidayHours": "Horas en feriado",
+      "noveltiesTitle": "Novedades",
+      "noNovelties": "Nadie tiene novedades en este período.",
+      "noveltyItems": "Detalle",
+      "editNovelties": "Editar",
+      "opened": "Período abierto.",
+      "imported": "Asistencia importada.",
+      "corrected": "Registro corregido.",
+      "noveltiesSaved": "Novedades guardadas.",
+      "validated": "Novedades validadas.",
+      "reopened": "Período reabierto.",
+      "validateTitle": "¿Validar las novedades de {{period}}?",
+      "validateMessage": "La asistencia y las novedades del período quedan fijas para la nómina y la facturación.",
+      "validateWarning": "Para cambiarlas después hay que reabrir el período con un motivo.",
+      "validateConfirm": "Validar",
+      "reopenTitle": "¿Reabrir {{period}}?",
+      "reopenMessage": "La asistencia y las novedades vuelven a poder cambiarse y el período deberá validarse de nuevo.",
+      "reopenReason": "Motivo de la reapertura",
+      "reopenConfirm": "Reabrir",
+      "status": {
+        "ABIERTO": "Abierto",
+        "VALIDADO": "Validado",
+        "REABIERTO": "Reabierto"
+      },
+      "kind": {
+        "Q1": "Primera quincena",
+        "Q2": "Segunda quincena",
+        "MES": "Mes"
+      },
+      "mark": {
+        "T": "Turno",
+        "R": "Relevo",
+        "A": "Ausencia"
+      },
+      "rowStatus": {
+        "PRESENTE": "Presente",
+        "AUSENCIA": "Ausencia"
+      },
+      "rowKind": {
+        "TURNO": "Turno",
+        "RELEVO": "Relevo"
+      },
+      "noveltyKind": {
+        "AUSENCIA_DIAS": "Ausencias",
+        "VACACION_DIAS": "Vacaciones",
+        "HORAS_EXTRA": "Horas extra",
+        "HORAS_DOBLES": "Horas dobles"
+      },
+      "unit": {
+        "days": "{{value}} días",
+        "hours": "{{value}} horas"
+      },
+      "unitLabel": {
+        "days": "Días",
+        "hours": "Horas"
+      },
+      "month": {
+        "1": "enero",
+        "2": "febrero",
+        "3": "marzo",
+        "4": "abril",
+        "5": "mayo",
+        "6": "junio",
+        "7": "julio",
+        "8": "agosto",
+        "9": "septiembre",
+        "10": "octubre",
+        "11": "noviembre",
+        "12": "diciembre"
+      },
+      "column": {
+        "employeeCode": "Código de empleado",
+        "customerCode": "Cliente",
+        "contractReference": "Contrato",
+        "postNumber": "Puesto",
+        "date": "Fecha",
+        "start": "Entrada",
+        "end": "Salida",
+        "hours": "Horas",
+        "kind": "Tipo",
+        "status": "Estado",
+        "restDay": "Descanso"
+      },
+      "issue": {
+        "UNKNOWN_EMPLOYEE": "No es un guardia con expediente activo en esa fecha.",
+        "UNKNOWN_POST": "El puesto no existe en el contrato del cliente.",
+        "NOT_ASSIGNED": "El guardia no tenía asignado ese puesto ese día.",
+        "OUT_OF_PERIOD": "La fecha no es del período o el expediente es de otra frecuencia.",
+        "HOURS_OUT_OF_RANGE": "Las horas deben estar entre 0 y 24 (0 en una ausencia).",
+        "DUPLICATE": "Ya hay un registro de ese tipo para el guardia, el puesto y el día."
+      },
+      "open": {
+        "title": "Abrir período",
+        "intro": "Las fechas las fija el tipo: del 1 al 15, del 16 al fin de mes o el mes completo.",
+        "kind": "Tipo de período",
+        "month": "Mes",
+        "monthHint": "AAAA-MM, por ejemplo 2026-11.",
+        "save": "Abrir"
+      },
+      "importDialog": {
+        "title": "Importar asistencia",
+        "intro": "El archivo CSV de la aplicación de asistencia, con una fila por guardia, puesto y día. Se lee en este navegador; solo se guarda si todas las filas son válidas.",
+        "file": "Archivo de asistencia",
+        "hint": "CSV con encabezado: código de empleado, cliente, contrato, puesto, fecha, horas, tipo y estado.",
+        "summary": "{{count}} filas listas para enviar.",
+        "lineProblem": "Línea {{line}}: revise {{column}}.",
+        "rowProblem": "Línea {{line}}: {{issue}}",
+        "more": "Y {{count}} más.",
+        "missing": "Faltan columnas en el encabezado: {{columns}}.",
+        "empty": "El archivo no tiene filas.",
+        "tooMany": "El archivo tiene más de {{max}} filas. Divídalo por fechas o por clientes e impórtelo en partes: cada parte se agrega a las anteriores.",
+        "tooLarge": "El archivo es demasiado grande para enviarlo de una vez. Divídalo por fechas o por clientes e impórtelo en partes: cada parte se agrega a las anteriores.",
+        "unreadable": "No se pudo leer el archivo.",
+        "refused": "No se importó nada: {{count}} filas tienen problemas.",
+        "send": "Importar"
+      },
+      "correctDialog": {
+        "title": "Corregir asistencia de {{code}} del {{date}}",
+        "status": "Marca",
+        "hoursInvalid": "Horas entre 0 y 24, con hasta tres decimales.",
+        "timeInvalid": "Hora HH:MM, de 00:00 a 23:59.",
+        "save": "Guardar corrección"
+      },
+      "noveltiesDialog": {
+        "title": "Novedades del período",
+        "intro": "Lo que guarde reemplaza las novedades del colaborador en este período. Una cantidad vacía o cero la quita; cada novedad lleva su motivo.",
+        "employee": "Colaborador",
+        "quantityInvalid": "Un número con hasta tres decimales.",
+        "save": "Guardar novedades"
+      }
+    }
+  }
+}

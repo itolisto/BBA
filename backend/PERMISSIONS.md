@@ -66,6 +66,17 @@ New with the users and profiles use cases (increment 1, 2026-11-20); the prototy
 | `user.read` | Read the company's users (UC-AUTH-005, UC-AUTH-006) |
 | `user.update` | Change a user's name, profile or active flag (UC-AUTH-008) |
 
+### BIL
+
+Batch billing (slice 21, UC-BIL-001..013), written with the text of slices 20 and 21 (2026-12-11, the 20-21 list taken under the user's standing decision of 2026-12-11); declared by `sales` when 21a builds them, seeded now (a code no module declares has no effect, UC-AUTH-004 A2).
+
+| Code | Meaning |
+|---|---|
+| `billing.emit` | Emit reviewed pre-invoices as credit sales (UC-BIL-010; with `sale.create`, checked by the service) |
+| `billing.prepare` | Record and cancel extra services, generate, correct, rebuild and discard pre-invoices (UC-BIL-001, UC-BIL-003, UC-BIL-004, UC-BIL-007, UC-BIL-008, UC-BIL-011) |
+| `billing.read` | Read extra services, batches, pre-invoices and the coverage (UC-BIL-002, UC-BIL-005, UC-BIL-006, UC-BIL-012, UC-BIL-013) |
+| `billing.review` | Review a pre-invoice another person generated and nobody else changed (UC-BIL-009, BR-BIL-009) |
+
 ### CLI
 
 From the patch profiles below (`client.*`, renamed 2026-11-11); used by UC-CLI-001..009 (increment 7a, designed 2026-11-24).
@@ -205,6 +216,22 @@ New with UC-POS-001..006 (cash sessions, increment 7d, built 2026-11-26; the use
 | `cash.configure` | Change the company's cash settings: the difference above which a close waits for review (UC-POS-009); read them (UC-POS-008). Since slice 15b (D8, user 2026-12-10) create, rename, deactivate and reactivate the cash terminals (UC-POS-013, UC-POS-014) and list them with the session each holds (UC-POS-012). `ADMIN` only (fix round of 7d, 2026-11-26) |
 | `cash.operate` | (Also needed to issue a credit sale to a customer of the segment SOCIO, which a session counts, BR-POS-004 as revised, T-PRICE stage 5.) Open a cash session, deposit from it and close it, only one's own (UC-POS-003..005), and read one's own sessions (UC-POS-001, UC-POS-002), the cash settings (UC-POS-008) and, since slice 15b, the cash terminals, whether each is taken and not by whom (UC-POS-012, the terminal picked at the opening); with `cash.read`, void another person's deposit while its session is open (UC-POS-006), review another person's close above the limit (UC-POS-007), close a session whose cashier can no longer close it (UC-POS-005 A5) and, since increment 10a-2 (designed 2026-11-27, built 2026-11-27, backend and web), correct a closed session's deposit and void a correction, never as the session's cashier (UC-POS-010, UC-POS-011; naming another bank account needs `bank.read`, recording from a statement line `bank.read` and `bank.reconcile`), and, since slice 15b stage 5, record a cashier's shortage repayment into one's own open session and void one, never as its debtor nor (the void) as its author (UC-POS-017, UC-POS-019; no new code, D5); alone, read one's own shortage balance and the repayments one owes or recorded (UC-POS-018, UC-POS-020); with `sale.create`, sell at the counter; a counted sale or cash receipt needs it (UC-SAL-003 E18, UC-SAL-009 E12) |
 | `cash.read` | Read every cash session, its documents, deposits and close (UC-POS-001, UC-POS-002), with the cashiers of the sessions (the list's filter, fix round), the cash settings (UC-POS-008) and, since slice 15b, the cash terminals with the session each holds (UC-POS-012), and, since its stage 5, what each cashier owes for the shortages put on them and every repayment (UC-POS-018, UC-POS-020) |
+
+### PRL
+
+Payroll (slice 20, the 20-21 list taken under the user's standing decision of 2026-12-11), declared by `payroll` from stage 20a. `payroll.read` sees salaries, labour files and runs: they are sensitive (BR-PRL-019).
+
+| Code | Meaning |
+|---|---|
+| `payroll.approve` | Approve or reject a run another person prepared and nobody of it validated (UC-PRL-022, UC-PRL-023; BR-PRL-030); approve or reject a contribution payment another person recorded (UC-PRL-045, UC-PRL-046; BR-PRL-035, the coordinator's override of 2026-12-11) |
+| `payroll.attendance` | Import attendance files, correct their rows and record novedades of a period not validated (UC-PRL-011..014) |
+| `payroll.employee` | Open, change and end labour files, set salaries and assign guards to posts (UC-PRL-003, UC-PRL-006..009) |
+| `payroll.pay` | Pay an approved run and get its bank file (UC-PRL-026, UC-PRL-027); record a month's IGSS or IRTRA payment (UC-PRL-030) and read them (UC-PRL-031, UC-PRL-042, UC-PRL-043) |
+| `payroll.prepare` | Prepare, recompute, submit and discard runs (UC-PRL-017, UC-PRL-020, UC-PRL-021, UC-PRL-024) |
+| `payroll.read` | Read the payroll settings, legal parameters, labour files with their salaries, periods, runs, payslips, contribution payments and payroll reports (UC-PRL-001, 002, 004, 005, 010, 018, 019, 028, 031, 033..035, 042..044) |
+| `payroll.settings` | Change the company's payroll settings (UC-PRL-041) |
+| `payroll.validate` | Validate a period's novedades nobody of whose work was theirs, and reopen a validated period (UC-PRL-015, UC-PRL-016; BR-PRL-023); read periods and their attendance (UC-PRL-010, UC-PRL-012) without salaries |
+| `payroll.void` | Void an approved unpaid run, a run's payment or a contribution payment another person recorded (UC-PRL-025, UC-PRL-029, UC-PRL-032; BR-APR-007) |
 
 ### PUR
 
@@ -435,6 +462,20 @@ The employee record's codes (slice 14b stage 4, the 14-rest list's build stage 4
 | `TESORERIA` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 
+The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of 2026-12-11; seeded with stage 20a, `db/seeds/020_demo_profiles.sql`). Two new profiles: `RRHH` (human resources: files, salaries, attendance, runs) and `OPE_JEF` (jefatura de operaciones: validates the novedades and records the customers' extra services; it sees no salary). Gerencia is `FIN_GER`. `RRHH` also gets `employee.read`, `employee.create` and `employee.update`, so human resources register the employee a file names (a choice of stage 20a; `employee.verify` stays with `FIN_GER`). Three different people act on every run (BR-PRL-030): `RRHH` prepares, `OPE_JEF` validates, `FIN_GER` approves.
+
+| Profile | Permissions | Status |
+|---|---|---|
+| `RRHH` (new) | `payroll.read`, `payroll.settings`, `payroll.employee`, `payroll.attendance`, `payroll.prepare`, `employee.read`, `employee.create`, `employee.update`, `customer.read`, `dimension.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `OPE_JEF` (new) | `payroll.validate`, `billing.read`, `billing.prepare`, `customer.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | adds `payroll.read`, `payroll.approve`, `payroll.void` | Provisional (standing decision of 2026-12-11, to report) |
+| `TESORERIA` | adds `payroll.pay` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `AUDITOR` | adds `payroll.read`, `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `VENTAS_AUX` | adds `billing.read`, `billing.prepare`, `billing.emit` | Provisional (standing decision of 2026-12-11, to report) |
+| `VENTAS_REV` | adds `billing.read`, `billing.review` | Provisional (standing decision of 2026-12-11, to report) |
+| `COM_GER` | adds `billing.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | every `payroll.*` and `billing.*` code | Provisional (standing decision of 2026-12-11, to report) |
 The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, taken under the user's standing decision of 2026-12-11): `advance.create` to `COMPRAS_AUX` and `CONTADOR` (c-25 a, "Compras registra"); `advance.cancel` to `LOG_GER` and `FIN_GER`; `advance.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`; `advance_refund.create` to `TESORERIA` and `CONTADOR`; `advance_refund.void` to `FIN_GER`; all five to `ADMIN`. An advance is paid by a supplier payment's `ANTICIPO` line, so preparing, approving and voiding that payment keep `payment.prepare`, `payment.approve` and `payment.void`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
 
 | Profile | Adds | Status |

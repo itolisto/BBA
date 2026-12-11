@@ -18,6 +18,9 @@ interface ContractJson {
   unit: string;
   validFrom: string | null;
   validTo: string | null;
+  frequency: string | null;
+  branch: { id: string } | null;
+  project: { id: string } | null;
 }
 
 test('TC-CLI-014-01 stop a pending-classification customer on screen', async ({ page }) => {
@@ -95,7 +98,11 @@ test("TC-CLI-015-01 edit an institutional customer's contracts on screen", async
           businessLineId: contract.businessLine?.id ?? null,
           unit: contract.unit,
           validFrom: contract.validFrom,
-          validTo: contract.validTo
+          validTo: contract.validTo,
+          // Since slice 20b CT-HOTEL-01 is billed monthly with posts (seed 110): its frequency, branch and project come back too.
+          frequency: contract.frequency,
+          branchId: contract.branch?.id ?? null,
+          projectId: contract.project?.id ?? null
         }))
       },
       headers: await headers(page, { 'If-Match': `"${current.version}"` })

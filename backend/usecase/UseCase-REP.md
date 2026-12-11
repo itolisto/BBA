@@ -1011,7 +1011,9 @@ The api tests live in `reporting`. They post through the modules' APIs (entries,
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-REP-016, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004
+**Rules:** BR-REP-009, BR-REP-008, BR-APR-002, BR-PUR-001, BR-PUR-002, BR-PUR-010, BR-PAY-021, BR-PAY-022, BR-REP-016, BR-POS-007, BR-SAL-013, BR-INT-004, BR-INV-004, BR-PRL-037
+
+**Revised with slices 20 and 21 (designed 2026-12-11):** the lines `PAYROLL_NOVELTIES_TO_VALIDATE` (`payroll.validate`, periods with rows or novedades not validated, whose contributors do not include the person; 20c's data, shown from 20d), `PAYROLL_RUN_APPROVAL` (`payroll.approve`), `PAYROLL_RUN_TO_PAY` (`payroll.pay`) and `BILLING_TO_REVIEW` (`billing.review`, 21a), read through the owners' `api` (BR-PRL-037).
 
 **Revision, slice 14a (2026-12-10):** With slice 14a stage 3 "Por atender" gains the line `SAT_PAYMENT_APPROVAL`, "Pagos a SAT por aprobar" (UC-PAY-021), for a holder of `payment.approve`, the payments to SAT `PENDIENTE_APROBACION` that the person did not prepare; the control centre counts the open `SAT_PAYMENT` rounds among the rounds by subject.
 

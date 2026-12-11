@@ -43,7 +43,9 @@ FROM (VALUES
   ('cajero4@example.test'),
   ('supervisor4@example.test'),
   ('precios4@example.test'),
-  ('supervisor@example.test')) AS person (email)
+  ('supervisor@example.test'),
+  ('rrhh@example.test'),
+  ('operaciones@example.test')) AS person (email)
 ON CONFLICT (email) DO NOTHING;
 
 -- The users: a person inside one company, with a profile there (BR-AUTH-005).
@@ -65,6 +67,8 @@ ON CONFLICT (email) DO NOTHING;
 --   prices (FIN_GER, `sale_price.update`).
 --   supervisor is the first company's store supervisor (slice 15b, D8, SUPERVISOR_TIENDA): co-signs a price or a discount at the
 --   seller's screen and, as a second person, reviews a cashier's close (UC-POS-007).
+--   rrhh and operaciones are the first company's human resources (RRHH) and jefatura de operaciones (OPE_JEF), slice 20a: human
+--   resources keep the labour files and prepare the runs, the jefatura validates the period's novedades (BR-PRL-023, BR-PRL-030).
 CREATE TEMP TABLE seed_user (
   tenant_id uuid NOT NULL, email text NOT NULL, name text NOT NULL, profile_code text, active boolean NOT NULL
 ) ON COMMIT DROP;
@@ -99,7 +103,9 @@ INSERT INTO seed_user (tenant_id, email, name, profile_code, active) VALUES
   ('0193a5c2-7d10-7001-8a00-000000000004', 'cajero4@example.test',   'Cajera Práctica',     'CAJERO',   true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'supervisor4@example.test', 'Supervisor Práctica', 'SUPERVISOR_TIENDA', true),
   ('0193a5c2-7d10-7001-8a00-000000000004', 'precios4@example.test',  'Precios Práctica',    'FIN_GER',  true),
-  ('0193a5c2-7d10-7001-8a00-000000000001', 'supervisor@example.test', 'Supervisora de Tienda Demo', 'SUPERVISOR_TIENDA', true);
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'supervisor@example.test', 'Supervisora de Tienda Demo', 'SUPERVISOR_TIENDA', true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'rrhh@example.test',      'Recursos Humanos Demo', 'RRHH',  true),
+  ('0193a5c2-7d10-7001-8a00-000000000001', 'operaciones@example.test', 'Jefatura Operaciones Demo', 'OPE_JEF', true);
 
 -- RLS is forced, so each tenant's users are written with that tenant bound. The trigger on app_user fills
 -- the platform-level list of who is a user where.

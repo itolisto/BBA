@@ -1,0 +1,104 @@
+import type { StatusTone } from '@bba/ui';
+import { formatMoney, formatQuantity } from '@bba/ui';
+
+/** A labour file's states (UC-PRL-004). */
+export const FILE_STATUSES = ['ACTIVO', 'BAJA'] as const;
+export type FileStatus = (typeof FILE_STATUSES)[number];
+
+export const FILE_STATUS_TONE: Readonly<Record<FileStatus, StatusTone>> = { ACTIVO: 'success', BAJA: 'neutral' };
+
+export const SCHEMES = ['TURNOS', 'SALARIO_FIJO'] as const;
+export type Scheme = (typeof SCHEMES)[number];
+
+export const FREQUENCIES = ['QUINCENAL', 'MENSUAL'] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
+
+export const WORK_CENTRES = ['CE1', 'CE2'] as const;
+export const ACTIVITIES = ['NO_AGRICOLA', 'AGRICOLA', 'EXPORTADORA'] as const;
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/** The limits UC-PRL-003 E2 and UC-PRL-041 E2 check, so the form refuses what the API would. */
+export const LIMITS = {
+  employeeCode: 20,
+  position: 80,
+  igssNumber: 20,
+  reason: 500,
+  maxSalary: 100_000_000,
+  maxDivisor: 744,
+  maxBp: 10_000
+} as const;
+
+/** `^[0-9]{1,20}$`, the IGSS number's shape (UC-PRL-003 E2). */
+export const IGSS_PATTERN = /^[0-9]{1,20}$/;
+
+/** An employee code as the API keeps it: one line, no surrounding spaces, no control character (UC-PRL-003 E2). */
+export function employeeCodeValid(code: string): boolean {
+  return code.length >= 1 && code.length <= LIMITS.employeeCode && code === code.trim() && !/[\u0000-\u001f\u007f-\u009f]/.test(code);
+}
+
+/** Basis points as a percentage with two decimals, es-GT style: 483 → "4.83". */
+export function bpText(bp: number): string {
+  const sign = bp < 0 ? '-' : '';
+  const abs = Math.abs(bp);
+  return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/**
+ * A percentage typed with up to two decimals as basis points ("8.33" → 833, "100" → 10000); `null` for anything else, including
+ * more than two decimals or a value outside 0 to 100. Never goes through a float.
+ */
+export function parseBp(text: string): number | null {
+  const match = /^\s*(\d{1,3})(?:[.,](\d{1,2}))?\s*$/.exec(text);
+  if (!match) return null;
+  const whole = Number(match[1]);
+  const decimals = Number((match[2] ?? '').padEnd(2, '0'));
+  const bp = whole * 100 + decimals;
+  return bp <= LIMITS.maxBp ? bp : null;
+}
+
+/** A legal parameter's value in its unit (UC-PRL-002): `BP` a percentage, `CENTS` quetzales, `THOUSANDTHS` a quantity. */
+export function parameterValue(value: number, unit: string): { key: string; value: string } {
+  switch (unit) {
+    case 'BP':
+      return { key: 'payroll.rules.unit.BP', value: bpText(value) };
+    case 'CENTS':
+      return { key: 'payroll.rules.unit.CENTS', value: formatMoney(value) };
+    case 'THOUSANDTHS':
+      return { key: 'payroll.rules.unit.THOUSANDTHS', value: formatQuantity(value) };
+    default:
+      return { key: String(value), value: String(value) };
+  }
+}
+
+/** Vacation days are thousandths (BR-PRL-011): 15000 → "15". */
+export function daysText(thousandths: number): string {
+  return formatQuantity(thousandths);
+}
+
+/** The fields of a labour file UC-PRL-006 may change, as the API names them. */
+export const FILE_FIELDS = [
+  'employeeCode',
+  'scheme',
+  'frequency',
+  'position',
+  'hireDate',
+  'workCentre',
+  'activity',
+  'igssNumber',
+  'restWeekday',
+  'branchId',
+  'costCentreId',
+  'businessLineId',
+  'projectId'
+] as const;
+export type FileField = (typeof FILE_FIELDS)[number];
+export type FileValues = Readonly<Record<FileField, string | number | null>>;
+
+/** UC-PRL-006's merge patch: only the fields whose value differs from the file's (empty: nothing to send, A1). */
+export function fileDiff(before: FileValues, after: FileValues): Partial<Record<FileField, string | number | null>> {
+  const patch: Partial<Record<FileField, string | number | null>> = {};
+  for (const field of FILE_FIELDS) {
+    if ((before[field] ?? null) !== (after[field] ?? null)) patch[field] = after[field] ?? null;
+  }
+  return patch;
+}

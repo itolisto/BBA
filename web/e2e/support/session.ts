@@ -45,6 +45,12 @@ export const USERS = {
    * `price_override.approve`; co-signs a price or a discount at the seller's screen and reviews another person's close.
    */
   supervisor: 'supervisor@example.test',
+  /**
+   * The first company's human resources (RRHH, slice 20a): opens and changes labour files, sets salaries and the payroll policy,
+   * registers employees; and its operations head (OPE_JEF), who validates a period's novedades and sees no salary.
+   */
+  hr: 'rrhh@example.test',
+  operations: 'operaciones@example.test',
   /** Their twins in the second demo company, where specs create customers (a customer is never deleted). */
   sales2: 'ventas2@example.test',
   salesReviewer2: 'revisorventas2@example.test',

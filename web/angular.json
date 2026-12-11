@@ -251,6 +251,22 @@
         }
       }
     },
+    "payroll": {
+      "projectType": "library",
+      "root": "projects/areas/payroll",
+      "sourceRoot": "projects/areas/payroll/src",
+      "prefix": "bba",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/areas/payroll/tsconfig.spec.json",
+            "buildTarget": "web:build:development",
+            "runnerConfig": "vitest-base.config.mts"
+          }
+        }
+      }
+    },
     "assets": {
       "projectType": "library",
       "root": "projects/areas/assets",

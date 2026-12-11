@@ -91,14 +91,16 @@ function sources(dir, found = []) {
   return found;
 }
 const literal = /['"]((?:[a-z][A-Za-z0-9]*)(?:\.[A-Za-z0-9_]+)+)['"]/g;
-const permissionContext = /(?:requirePermission\(|\.can\(|permission:\s*|bbaCan=)$/;
+// A list of codes (`requireAnyPermission('a.b', 'c.d')`, `anyOf: ['a.b']`, slice 20c) is read from its opening.
+const permissionContext =
+  /(?:requirePermission\(|requireAnyPermission\([^)]*|anyOf:\s*\[[^\]]*|alsoRequires:\s*\[[^\]]*|\.can\(|permission:\s*|bbaCan=)$/;
 for (const file of sources(join(ROOT, 'projects'))) {
   const text = readFileSync(file, 'utf8');
   for (const match of text.matchAll(literal)) {
     const key = match[1];
     if (!namespaces.has(key.split('.')[0])) continue;
     // A permission code (`audit.read`) is not a translation key, even when its resource is also an area's namespace.
-    if (permissionContext.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
+    if (permissionContext.test(text.slice(Math.max(0, match.index - 120), match.index))) continue;
     if (!spanish.has(key)) problems.push(`${relative(ROOT, file)}: key ${key} has no translation`);
   }
 }

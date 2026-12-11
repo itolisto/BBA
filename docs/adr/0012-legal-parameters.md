@@ -26,3 +26,15 @@ Option 3. A `legal_parameter` table holds `key`, `valid_from`, `valid_to`, `valu
 ## Acceptance (2026-12-02)
 
 Accepted by the user on the question page (c-14, option a). Until the `legal_parameter` table is built, the dated values the built slices needed live as dated lists in the `tax` module's code (`tax.api.TaxRates`, `tax.api.SalesParameters`, increments 6c-1 and 7b-1), each read by the document's date as this ADR requires; the table replaces them when the first parameter that changes by decree without a release is needed (payroll at the latest), with its migration, the `db/CLAUDE.md` line for a table outside RLS, and the load from `backend/rules/BR-TAX.md`.
+
+## Amendment 1 (2026-12-11): rows load pending the reviewer's signature (Provisional)
+
+- **Status:** Proposed, provisional (slice 20a, the 20-21 list taken under the user's standing decision of 2026-12-11; c-55 a). Needs the user's acceptance.
+- **Context.** Payroll (slice 20) is the first reader that needs the table, and the labour reviewer and the accountant have signed no row yet (c-15 and c-55 unanswered beyond their recommendation). "No parameter row without a signed citation" would leave payroll without its rates.
+- **Decision.**
+  1. The table is built now (`V20261211170000__tax_legal_parameter`, owner `tax`): `key`, `valid_from`, `valid_to` (null: open-ended), `value` (bigint: cents, basis points or thousandths, named by `unit`: `CENTS`, `BP`, `THOUSANDTHS`), `rule_id`, `citation`, and the review: `review` (`PENDIENTE` or `FIRMADO`), with `reviewed_by` (a person's name, text) and `reviewed_on` once signed. No `tenant_id` and no RLS (ADR-0004's exception named here); the application role only reads it. Two rows of one key never overlap in time: a constraint trigger refuses it at commit (an exclusion constraint would need the `btree_gist` extension, which no migration creates).
+  2. A row may load `PENDIENTE`: the application uses it and flags it ("Parámetro pendiente de revisión", BR-PRL-038). The reviewer's signature turns it `FIRMADO` by a later migration, which writes who signed and when; a value changes only by a new dated row.
+  3. A key with no row in force on a document's date refuses (`PRL_LEGAL_PARAMETER_MISSING`); nothing is guessed. Platform staff load the missing row by a migration (the 2027 minimum wages and the 2027 ISR deduction are the first known gaps).
+  4. The rows are loaded from `backend/rules/BR-TAX.md` (and BR-PRL for the payroll recargos and the 12-hour day), never the other way. `tax.api.LegalParameters` reads them by key and date (`find`) and lists the rows in force on a date (`inForce`, "Reglas Guatemala", UC-PRL-002).
+  5. Payroll reads them now. `TaxRates`, `SalesParameters`, `WithholdingParameters` and `LegalCalendar` stay dated lists in code; moving them onto the table is backlog (the 20-21 list's decision 4).
+- **Consequences.** The reviewer step moves after the load instead of before it, which is visible on every screen that uses a pending row. `db/CLAUDE.md` needs its line for a table outside RLS (reported for the orchestrator). `docs/harness.md`'s check that every `BR-TAX` amount has a row is not built yet.

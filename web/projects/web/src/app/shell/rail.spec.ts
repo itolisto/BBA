@@ -12,7 +12,16 @@ const menu: MenuGroup[] = [
       { id: 'journal-register', label: 'b', icon: 'receipt_long', route: '/b', permission: 'journal.read' },
       { id: 'counter', label: 'c', icon: 'sell', route: '/c', permission: 'sale.create', alsoRequires: ['cash.operate'] },
       { id: 'cheque-book', label: 'd', icon: 'sell', route: '/d', permission: 'bank.read', group: 'treasury' },
-      { id: 'quotes', label: 'e', icon: 'description', route: '/e', permission: 'quote.read' }
+      { id: 'quotes', label: 'e', icon: 'description', route: '/e', permission: 'quote.read' },
+      {
+        id: 'attendance',
+        label: 'f',
+        icon: 'event',
+        route: '/f',
+        permission: 'payroll.attendance',
+        anyOf: ['payroll.validate'],
+        group: 'payroll'
+      }
     ]
   }
 ];
@@ -32,6 +41,12 @@ describe('buildRail', () => {
   it('shows an entry that needs several permissions only with all of them', () => {
     expect(ids(buildRail(menu, only('sale.create'), true), 'sales')).not.toContain('counter');
     expect(ids(buildRail(menu, only('sale.create', 'cash.operate'), true), 'sales')).toContain('counter');
+  });
+
+  it('shows an entry with anyOf to a holder of its permission or of any of the others', () => {
+    expect(ids(buildRail(menu, only('payroll.attendance'), true), 'payroll')).toContain('attendance');
+    expect(ids(buildRail(menu, only('payroll.validate'), true), 'payroll')).toContain('attendance');
+    expect(ids(buildRail(menu, only('payroll.read'), true), 'payroll')).not.toContain('attendance');
   });
 
   it('shows "Por atender" and "Mi cuenta" to everyone and nothing else to a user with no permission (TC-AUTH-004-08)', () => {
