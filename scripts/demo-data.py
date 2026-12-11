@@ -749,17 +749,18 @@ def main():
 
     # ---- 8e. Slice 14c-1: a supplier advance paid, applied by an invoice and its rest refunded -------------------------------
     # The purchasing assistant records an advance of Q5,000.00 to La Económica (UC-PAY-029), the treasurer pays it whole by a
-    # cheque with its ANTICIPO line and the finance manager approves (BR-PAY-045, BR-APR-002); the accountant's invoice of
-    # Q3,360.00 applies it (BR-PAY-032), and the supplier gives back the Q1,640.00 left, deposited in BI (UC-PAY-033). The advance
+    # transfer with its ANTICIPO line (as the script pays La Económica) and the finance manager approves (BR-PAY-045,
+    # BR-APR-002); the accountant's invoice of Q3,360.00 applies it (BR-PAY-032), and the supplier gives back the Q1,640.00
+    # left, deposited in BI (UC-PAY-033). The advance
     # ends "Liquidado" at balance 0: an open advance would make every later invoice of the supplier, the presenter's bulk record of
-    # received DTEs among them, ask whether it applies it (UC-PAY-003 E24). The cheque and the deposit's reference are this
+    # received DTEs among them, ask whether it applies it (UC-PAY-003 E24). The transfer's and the deposit's references are this
     # section's own.
     advance = compras.post("/advances", {
         "kind": "PROVEEDOR", "supplierId": sup_economica, "branchId": branches["0101"], "advanceDate": TODAY.isoformat(),
         "amount": money(5000), "purpose": "Anticipo para la compra de insumos de limpieza de diciembre"})
     cheque_seq[0] += 1
     advance_payment = tesoreria.post("/supplier-payments", {
-        "supplierId": sup_economica, "bankAccountId": bi, "method": "CHEQUE", "reference": str(cheque_seq[0]),
+        "supplierId": sup_economica, "bankAccountId": bi, "method": "TRANSFERENCIA", "reference": "TRF-%d" % cheque_seq[0],
         "paymentDate": TODAY.isoformat(), "lines": [{"kind": "ANTICIPO", "advanceId": advance["id"], "amount": advance["amount"]}]})
     advance_payment = finanzas.act("/supplier-payments/%s/approve" % advance_payment["id"])
     applying = invoice(sup_economica, TODAY.isoformat(), expense("Insumos de limpieza contra anticipo", money(3360)),

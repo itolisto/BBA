@@ -850,7 +850,8 @@
       "changed": "El anticipo cambió desde que se leyó (se aplicó, se reintegró o se canceló); elija de nuevo.",
       "referenceUsed": "Esa referencia ya está en uso en esta cuenta bancaria.",
       "amountMismatch": "La línea del banco es de Q {{amount}}: el reintegro debe ser de ese monto.",
-      "save": "Registrar reintegro"
+      "save": "Registrar reintegro",
+      "loadingAdvance": "Leyendo el anticipo y su pago…"
     }
   }
 }

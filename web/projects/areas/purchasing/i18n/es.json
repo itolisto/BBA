@@ -273,7 +273,8 @@
       "project": "Proyecto",
       "vatCredit": "Crédito fiscal IVA",
       "pendingPayments": "En pagos pendientes",
-      "paid": "Pagada"
+      "paid": "Pagada",
+      "advance": "Anticipo aplicado"
     },
     "invoiceLine": {
       "account": "Cuenta",
@@ -325,7 +326,9 @@
           "message": "¿Revisó el soporte de la factura {{number}} y corresponde al documento registrado?",
           "confirm": "Marcar revisado"
         }
-      }
+      },
+      "advanceIsr": "ISR retenido al aplicarlo: Q {{isr}}, por recuperar en el anticipo.",
+      "independent": "Independiente del anticipo del proveedor"
     },
     "differences": {
       "heading": "Diferencias con la orden",

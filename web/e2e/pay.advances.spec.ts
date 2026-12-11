@@ -168,15 +168,15 @@ test.describe('UC-PAY-029 Record an advance', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(advance.number);
       await expect(status(page)).toHaveText('Pendiente de pago');
       await expect(page.getByTestId('pending-note')).toBeVisible();
-      await expect(page.getByTestId('advance-amount')).toContainText('1,500.00');
-      await expect(page.getByTestId('advance-balance')).toContainText('0.00');
+      await expect(page.getByTestId('advance-amount')).toHaveText('Q 1,500.00');
+      await expect(page.getByTestId('advance-balance')).toHaveText('Q 0.00');
       await expect(page.getByTestId('no-payments')).toBeVisible();
 
       // The list, the newest first by date, shows it with its status.
       await page.goto('/compras/anticipos');
       const row = page.getByTestId('advances').locator(`tr[data-number="${advance.number}"]`);
       await expect(row.getByTestId('advance-status')).toHaveText('Pendiente de pago');
-      await expect(row.getByTestId('advance-amount')).toContainText('1,500.00');
+      await expect(row.getByTestId('advance-amount')).toHaveText('Q 1,500.00');
     } finally {
       await finishAdvances(finance, [id]);
     }
@@ -235,6 +235,14 @@ test.describe('UC-PAY-008 Prepare a supplier payment: an advance line', () => {
       await expect(treasury).toHaveURL(/\/compras\/pagos\/[0-9a-f-]{36}$/);
       paymentId = treasury.url().split('/').pop()!;
       const number = (await treasury.getByRole('heading', { level: 1 }).textContent())!.trim();
+      // The payment's page: nothing applied to invoices, the advance's line linked to it, the whole amount to the bank.
+      await expect(treasury.getByTestId('payment-total')).toHaveText('Q 0.00');
+      await expect(treasury.getByTestId('payment-advances')).toHaveText('Q 1,500.00');
+      await expect(treasury.getByTestId('payment-net')).toHaveText('Q 1,500.00');
+      const advanceLine = treasury.getByTestId('payment-lines').locator(`tr[data-advance="${advance.number}"]`);
+      await expect(advanceLine.getByTestId('advance-number')).toContainText(advance.number);
+      await expect(advanceLine.getByTestId('line-amount')).toHaveText('1,500.00');
+      await expect(treasury.getByTestId('lines-total')).toHaveText('Q 1,500.00');
       await actOnPayment(finance, paymentId, 'approve');
 
       // The list's "Neto al banco" is the advance's amount; the advance is paid, its balance whole, and names its payment.
@@ -242,7 +250,7 @@ test.describe('UC-PAY-008 Prepare a supplier payment: an advance line', () => {
       await expect(treasury.locator(`tr[data-number="${number}"]`).getByTestId('payment-bank-amount')).toContainText('1,500.00');
       await treasury.goto(`/compras/anticipos/${advance.id}`);
       await expect(status(treasury)).toHaveText('Pagado');
-      await expect(treasury.getByTestId('advance-balance')).toContainText('1,500.00');
+      await expect(treasury.getByTestId('advance-balance')).toHaveText('Q 1,500.00');
       await expect(treasury.getByTestId('advance-payments').locator(`tr[data-number="${number}"]`)).toHaveCount(1);
       await expect(treasury.getByTestId('pay-advance')).toHaveCount(0);
       await expect(treasury.getByTestId('refund-advance')).toBeVisible();
@@ -288,13 +296,63 @@ test.describe('UC-PAY-003 Record a supplier invoice: the advance it applies', ()
       await expect(page.getByRole('dialog')).toContainText(`Aplica Q 1,120.00 del anticipo ${advance.number}`);
       await confirmDialog(page, 'Contabilizar');
       await expect(page).toHaveURL(/\/compras\/facturas\/[0-9a-f-]{36}$/);
+      // The invoice owes nothing: the advance paid it, and its page says which.
+      await expect(page.getByTestId('invoice-balance')).toHaveText('Q 0.00');
+      await expect(page.getByTestId('invoice-advance')).toContainText(`${advance.number} · Q 1,120.00`);
 
       // The advance shows the invoice and keeps the rest.
       await page.goto(`/compras/anticipos/${advance.id}`);
-      await expect(page.getByTestId('advance-applied')).toContainText('1,120.00');
-      await expect(page.getByTestId('advance-balance')).toContainText('380.00');
+      await expect(page.getByTestId('advance-applied')).toHaveText('Q 1,120.00');
+      await expect(page.getByTestId('advance-balance')).toHaveText('Q 380.00');
       await expect(page.getByTestId('advance-invoices').locator('tr[data-number]')).toHaveCount(1);
     } finally {
+      await finishAdvances(finance, [id]);
+    }
+  });
+
+  test('TC-PAY-003-66 an invoice independent of the open advance on screen', async ({ page, browser }) => {
+    const { treasury, finance } = await people(page, browser);
+    let id: string | null = null;
+    let invoiceId: string | null = null;
+    try {
+      const advance = await createAdvance(page, 150_000);
+      id = advance.id;
+      await payAdvance(treasury, finance, advance);
+
+      await page.goto('/compras/facturas/nueva');
+      await expect(page.getByTestId('form-lines')).toBeVisible();
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      const panel = page.getByTestId('advance-panel');
+      await expect(panel).toContainText(advance.number);
+      await page.getByTestId('dte-series').getByRole('textbox').fill('A');
+      await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
+      await pick(page, page, 'Sucursal', 'ASTRA Zona 12');
+      const line = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      await choose(page, line.getByTestId('line-kind'), 'Gasto o servicio');
+      await line.getByTestId('line-description').getByRole('textbox').fill('Servicio ajeno al anticipo (e2e)');
+      await pick(page, line, 'Cuenta', EXPENSE_ACCOUNT);
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('1');
+      await line.getByTestId('line-price').getByRole('textbox').fill('560.00');
+      // Nothing chosen: the form asks before it posts (E24).
+      await page.getByTestId('post-invoice').click();
+      await expect(page.getByText('Elija si la factura aplica un anticipo o es independiente de ellos.')).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await panel.getByRole('radio', { name: /Independiente del anticipo/ }).click();
+      // The whole total goes to the payables, as with no advance.
+      await expect(page.getByTestId('entry-preview')).toContainText('211010101');
+      await page.getByTestId('post-invoice').click();
+      await confirmDialog(page, 'Contabilizar');
+      await expect(page).toHaveURL(/\/compras\/facturas\/[0-9a-f-]{36}$/);
+      invoiceId = page.url().split('/').pop()!;
+      await expect(page.getByTestId('invoice-balance')).toHaveText('Q 560.00');
+      await expect(page.getByTestId('invoice-advance')).toHaveText('Independiente del anticipo del proveedor');
+
+      // The advance keeps its whole balance and names no invoice.
+      await page.goto(`/compras/anticipos/${advance.id}`);
+      await expect(page.getByTestId('advance-balance')).toHaveText('Q 1,500.00');
+      await expect(page.getByTestId('no-invoices')).toBeVisible();
+    } finally {
+      await voidInvoice(finance, invoiceId);
       await finishAdvances(finance, [id]);
     }
   });
@@ -323,8 +381,8 @@ test.describe('UC-PAY-033 Record an advance refund', () => {
 
       await expect(treasury.getByText(/Reintegro RAN-\d{4}-\d{6} registrado\./)).toBeVisible();
       await expect(dialog).toHaveCount(0);
-      await expect(treasury.getByTestId('advance-refunded')).toContainText('400.00');
-      await expect(treasury.getByTestId('advance-balance')).toContainText('1,100.00');
+      await expect(treasury.getByTestId('advance-refunded')).toHaveText('Q 400.00');
+      await expect(treasury.getByTestId('advance-balance')).toHaveText('Q 1,100.00');
       const row = treasury.getByTestId('advance-refunds').locator('tr[data-number]');
       await expect(row).toHaveCount(1);
 

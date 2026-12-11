@@ -237,6 +237,32 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'purchasing.invoice.balance' | translate }}</dt>
                   <dd class="amount" data-testid="invoice-balance">Q {{ money(i.balance) }}</dd>
                 </div>
+                @if (i.advance; as advance) {
+                  <!-- Slice 14c-1 (BR-PAY-032): the advance the invoice applies, the part it pays and the ISR withheld at it. -->
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.invoice.advance' | translate }}</dt>
+                    <dd data-testid="invoice-advance">
+                      @if (canAdvances) {
+                        <a class="mono link" data-testid="advance-link" [routerLink]="['/compras/anticipos', advance.id]">{{
+                          advance.number
+                        }}</a>
+                      } @else {
+                        <span class="mono">{{ advance.number }}</span>
+                      }
+                      <span class="amount"> · Q {{ money(advance.applied) }}</span>
+                      @if (advance.isr > 0) {
+                        <span class="caption text-secondary">{{
+                          'purchasing.invoicePage.advanceIsr' | translate: { isr: money(advance.isr) }
+                        }}</span>
+                      }
+                    </dd>
+                  </div>
+                } @else if (i.independentOfAdvance) {
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.invoice.advance' | translate }}</dt>
+                    <dd data-testid="invoice-advance">{{ 'purchasing.invoicePage.independent' | translate }}</dd>
+                  </div>
+                }
                 @if (i.pendingPayments > 0) {
                   <div>
                     <dt class="text-caption">{{ 'purchasing.invoice.pendingPayments' | translate }}</dt>
@@ -444,6 +470,7 @@ export class InvoicePage {
   protected readonly canVoid = this.session.can('supplier_invoice.void');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canOrders = this.session.can('purchase_order.read');
+  protected readonly canAdvances = this.session.can('advance.read');
   protected readonly canPost = this.session.can('supplier_invoice.post');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoice = computed(() => {

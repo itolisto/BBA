@@ -101,7 +101,9 @@ const REFERENCE_LENGTH = 40;
                   | translate: { supplier: picked.supplier.legalName, balance: money(picked.balance), amount: money(data.lineAmount) }
               }}
             </p>
-            @if (window(); as span) {
+            @if (detailLoading()) {
+              <bba-spinner [label]="'treasury.lineRefund.loadingAdvance' | translate" />
+            } @else if (window(); as span) {
               <div class="grid">
                 <bba-date-input
                   data-testid="line-refund-date"
@@ -112,7 +114,7 @@ const REFERENCE_LENGTH = 40;
                   name="date"
                 />
               </div>
-            } @else {
+            } @else if (detail()) {
               <bba-banner tone="warning" data-testid="line-refund-no-window">{{ 'treasury.lineRefund.noWindow' | translate }}</bba-banner>
             }
             <bba-field
@@ -201,6 +203,7 @@ export class LineRefundDialog implements OnInit {
   protected readonly advancesHint = signal<string | null>(null);
   /** The advance as read on its own: its payments give the date floor (UC-PAY-033 E9). */
   protected readonly detail = signal<AdvanceResponse | null>(null);
+  protected readonly detailLoading = signal(false);
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
@@ -280,13 +283,17 @@ export class LineRefundDialog implements OnInit {
   private async loadDetail(id: string | null): Promise<void> {
     this.detail.set(null);
     if (!id) return;
+    this.detailLoading.set(true);
     try {
       const advance = await firstValueFrom(this.pay.getAdvance({ path: { id } }));
       if (this.form.controls.advanceId.value !== id) return;
+      this.detailLoading.set(false);
       this.detail.set(advance);
       const window = documentWindow({ min: this.data.min, max: this.data.max }, refundFloor(advance));
       if (window) this.form.controls.date.setValue(window.min);
     } catch (error) {
+      if (this.form.controls.advanceId.value !== id) return;
+      this.detailLoading.set(false);
       this.failure.set({ key: errorKey(toApiError(error).code), params: {} });
     }
   }

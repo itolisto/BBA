@@ -548,7 +548,11 @@
       "amount": "Monto",
       "balanceBefore": "Saldo del anticipo antes",
       "reference": "Referencia",
-      "statementLine": "Línea del estado de cuenta"
+      "statementLine": "Línea del estado de cuenta",
+      "advanceDate": "Fecha del anticipo",
+      "purchaseOrder": "Orden de compra",
+      "purpose": "Propósito",
+      "bankAmount": "Neto al banco"
     },
     "detail": {
       "after": "Después",
