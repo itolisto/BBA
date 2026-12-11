@@ -316,4 +316,43 @@ class BatchApiTest : BillingTestBase() {
                 .size,
         )
     }
+
+    @Test
+    fun `TC-BIL-004-09 one live pre-invoice per day of a contract`() {
+        val c = company()
+        val customer = c.customer()
+        val contract = c.contract(customer, "CT-F")
+        c.rental(contract, 1, 1_000)
+        val fortnight = generate(c, "2026-11", "Q2", listOf(contract.id), c.preparer).andExpect(status().isCreated).billId()
+        // The contract turns monthly with its second fortnight still live: the month overlaps it, so it is billed already.
+        c.owner("UPDATE customer_contract SET frequency = 'MENSUAL', version = version + 1 WHERE id = '${contract.id}'")
+        generate(c, "2026-11", null, listOf(contract.id), c.preparer)
+            .expectError(409, "BIL_BILL_EXISTS")
+            .andExpect(jsonPath("$.params.bill").value(fortnight))
+        val all = generate(c, "2026-11", null, null, c.preparer).andExpect(status().isOk).andExpect(jsonPath("$.batch").isEmpty)
+        assertEquals(listOf("BILLED"), all.read<List<String>>("$.skipped[*].reason"))
+
+        // The database refuses the same to the owner: an overlapping live pre-invoice, and one of another frequency.
+        val monthly = java.util.UUID.randomUUID()
+        val fortnightly = java.util.UUID.randomUUID()
+        c.owner(
+            "INSERT INTO billing_batch (id, tenant_id, number, frequency, period_start, period_end, created_by) VALUES " +
+                "('$monthly', '${c.tenant}', 'FM-2026-000901', 'MENSUAL', '2026-11-01', '2026-11-30', '${java.util.UUID.randomUUID()}')",
+            "INSERT INTO billing_batch (id, tenant_id, number, frequency, period_start, period_end, created_by) VALUES " +
+                "('$fortnightly', '${c.tenant}', 'FM-2026-000902', 'QUINCENAL', '2026-10-01', '2026-10-15', '${java.util.UUID.randomUUID()}')",
+        )
+
+        fun bill(
+            batch: java.util.UUID,
+            from: String,
+            to: String,
+        ): String {
+            val who = java.util.UUID.randomUUID()
+            return "INSERT INTO billing_bill (id, tenant_id, batch_id, contract_id, customer_id, period_start, period_end, invoice_date, " +
+                "description, total, generated_by, created_by, updated_by) VALUES ('${java.util.UUID.randomUUID()}', '${c.tenant}', " +
+                "'$batch', '${contract.id}', '${customer.id}', '$from', '$to', '$to', 'Servicios', 0, '$who', '$who', '$who')"
+        }
+        assertEquals("23514", c.refused(bill(monthly, "2026-11-01", "2026-11-30")), "overlaps the live fortnight")
+        assertEquals("23514", c.refused(bill(fortnightly, "2026-10-01", "2026-10-15")), "a fortnight's batch, a monthly contract")
+    }
 }

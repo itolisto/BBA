@@ -112,7 +112,7 @@ internal class BillingService(
                 named.map { found.getValue(it) }
             }
         // Under the billing lock no other generation writes a pre-invoice, so the live ones read here stay as read.
-        val live = liveBills(candidates.map { it.id }, period.start)
+        val live = liveBills(candidates.map { it.id }, period.start, period.end)
         val first = Snapshot(period, contracts.contractLines(candidates.map { it.id }))
         val firstReasons = candidates.associate { it.id to reason(it, first, live, named != null) }
         if (named != null) refuseNamed(candidates, firstReasons, live)
@@ -274,9 +274,11 @@ internal class BillingService(
         }
     }
 
+    /** The live pre-invoice of each contract whose period overlaps [start]..[end] (a monthly and a fortnightly one never both). */
     private fun liveBills(
         contractIds: Collection<UUID>,
         start: LocalDate,
+        end: LocalDate,
     ): Map<UUID, UUID> =
         if (contractIds.isEmpty()) {
             emptyMap()
@@ -284,12 +286,15 @@ internal class BillingService(
             jdbc
                 .sql(
                     "SELECT contract_id, id FROM billing_bill WHERE tenant_id = :tenant AND contract_id IN (:contracts) " +
-                        "AND period_start = :start AND status IN ${BillingStore.LIVE} ORDER BY contract_id",
+                        "AND period_start <= :end AND period_end >= :start AND status IN ${BillingStore.LIVE} " +
+                        "ORDER BY contract_id, period_start DESC, id",
                 ).param("tenant", TenantContext.require())
                 .param("contracts", contractIds.toSet())
                 .param("start", start)
+                .param("end", end)
                 .query { rs, _ -> rs.getObject(1, UUID::class.java) to rs.getObject(2, UUID::class.java) }
                 .list()
+                .distinctBy { it.first }
                 .toMap()
         }
 
