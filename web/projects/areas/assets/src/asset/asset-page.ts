@@ -401,10 +401,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     }
     .sections {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: var(--space-4);
-      @include bp.down(md) {
-        grid-template-columns: 1fr;
+      @include bp.down(sm) {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
   `

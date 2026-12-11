@@ -67,9 +67,15 @@ SAMPLES = {
     "body": "Partida 2026-000418 contabilizada en el período 2026-11.", "subheading": "Cuentas por pagar",
     "heading": "Plan de cuentas", "title": "Libro diario", "display": "Q 1,284,350.00",
     "overline": "DATOS GENERALES", "code": "110101001 · 1234567-8",
+    "rail-title": "Finanzas y Contabilidad", "splash-signature": "BBA CORE", "splash-title": "Bienvenido",
 }
-STYLE_WEIGHT = {"heading": 600, "title": 700, "display": 700, "overline": 600, "subheading": 600}
-STYLE_LINE = {"heading": "heading", "title": "heading", "display": "tight", "subheading": "heading"}
+STYLE_WEIGHT = {"heading": 600, "title": 700, "display": 700, "overline": 600, "subheading": 600, "splash-title": 700,
+                "rail-title": 800, "splash-signature": 800}
+STYLE_LINE = {"heading": "heading", "title": "heading", "display": "tight", "subheading": "heading", "splash-title": "tight",
+              "rail-title": "heading", "splash-signature": "tight"}
+# ADR-0024: the sizes set in the display face (Open Sans 800), a group of their own; the rest are the body face's.
+DISPLAY_FACE = ("rail-title", "splash-signature")
+STYLE_SPACING = {"title": "title", "display": "title", "splash-title": "splash", "rail-title": "display", "splash-signature": "splash"}
 STYLE_USAGE = {
     "caption": "Metadata, table group headers, tag text, tooltips. The floor: nothing is smaller.",
     "small": "Side navigation items, secondary cells, hints.",
@@ -81,6 +87,9 @@ STYLE_USAGE = {
     "display": "KPI values and the sign-in wordmark only; tabular when a number.",
     "overline": "Field-group labels, uppercase with letter spacing.",
     "code": "Account codes, NIT, document numbers: the only use of the mono family.",
+    "splash-title": "The splash's welcome only (ADR-0024), bold with the splash's letter spacing.",
+    "rail-title": "The rail's group titles only (ADR-0024): Open Sans 800, a fixed 15 px.",
+    "splash-signature": "The splash's signature only (ADR-0024): Open Sans 800 with the splash's letter spacing.",
 }
 
 
@@ -138,20 +147,22 @@ def build_tokens(tokens, foundations):
     }
     scale = tokens["scale"]
     fs, lh = scale["font-size"], scale["line-height"]
-    styles = []
-    for name, size in fs.items():
-        styles.append({
+    def style(name, size):
+        return {
             "name": name, "fontSize": size, "lineHeight": lh[STYLE_LINE.get(name, "body")],
             "fontWeight": STYLE_WEIGHT.get(name, 400), "sample": SAMPLES[name], "usage": STYLE_USAGE[name],
-            **({"letterSpacing": scale["letter-spacing"]["title"]} if name in ("title", "display") else {}),
-        })
+            **({"letterSpacing": scale["letter-spacing"][STYLE_SPACING[name]]} if name in STYLE_SPACING else {}),
+        }
+    styles = [style(name, size) for name, size in fs.items() if name not in DISPLAY_FACE]
+    display_styles = [style(name, fs[name]) for name in DISPLAY_FACE]
     styles.append({"name": "overline", "fontSize": fs["caption"], "lineHeight": lh["body"], "fontWeight": 600,
                    "letterSpacing": scale["letter-spacing"]["overline"], "sample": SAMPLES["overline"], "usage": STYLE_USAGE["overline"]})
     type_ = {
         "fonts": [],
-        "families": {"body": scale["font-family"]["body"], "mono": scale["font-family"]["mono"]},
+        "families": {"body": scale["font-family"]["body"], "display": scale["font-family"]["display"], "mono": scale["font-family"]["mono"]},
         "groups": [
             {"name": "Texto", "family": "body", "note": "Arial, a system font (ADR-0020). Seven sizes, regular and bold (Arial has no others), line heights 1.5 / 1.3 / 1.2.", "styles": styles},
+            {"name": "Display", "family": "display", "note": "Open Sans 800 (ADR-0024), self-hosted in the app (one Latin woff2); not stored here, so the specimens fall back to Arial.", "styles": display_styles},
             {"name": "Identificadores", "family": "mono", "styles": [
                 {"name": "code", "fontSize": fs["body"], "lineHeight": lh["body"], "fontWeight": 400, "sample": SAMPLES["code"], "usage": STYLE_USAGE["code"]}]},
         ],
@@ -163,11 +174,13 @@ def build_tokens(tokens, foundations):
     radius_use = {"sm": "Tags, checkboxes, tooltips, the tree node.", "md": "Small inner shapes (a tooltip, a chart bar).", "lg": "Menus and popovers.",
                   "nav": "Side navigation items and their icon tiles.", "control": "Inputs, selects, the search field.", "button": "Buttons.",
                   "card": "Cards, KPI tiles, the page header, the tables' wrapper.", "dialog": "Dialogs.", "hero": "The home page's hero.",
+                  "ws": "The navy workspace's cards and tables (ADR-0024, 1i).", "ws-control": "The navy workspace's inputs and buttons (ADR-0024, 1i).",
                   "full": "Pills, switches, avatars."}
     radius = {"note": "V136's roles (ADR-0020): soft corners, 10 on controls, 18 on cards, 20 on dialogs, 30 on the hero.", "tokens": [{"name": f"radius-{k}", "value": v, "usage": radius_use[k]} for k, v in scale["radius"].items()]}
     shadow_use = {"sm": "Table surface.", "md": "Drawers.", "lg": "Menus and popovers.", "xl": "Heavy overlays.",
                   "card": "Cards, KPI tiles and the page header at rest (V136's soft shadow).", "button": "The primary button.",
-                  "hero": "The home page's hero.", "dialog": "Dialogs."}
+                  "hero": "The home page's hero.", "dialog": "Dialogs.",
+                  "ws-dialog": "A dialog opened from the navy workspace (ADR-0024, 1i)."}
     shadow = {"note": "V136's cards carry a soft shadow at rest (ADR-0020); tables keep a hairline.", "tokens": [{"name": f"shadow-{k}", "value": v, "usage": shadow_use[k]} for k, v in scale["shadow"].items()]}
     icon_use = {"sm": "Inside tags and compact controls.", "md": "Table cells, menu items, field prefixes, checkboxes.", "lg": "Default: buttons, sidenav, page header.", "xl": "Error states.", "2xl": "Empty states."}
     icon = {"note": "Material Symbols Outlined, weight 400; set font-size, width and height together.", "tokens": [{"name": f"icon-{k}", "value": v, "usage": icon_use[k]} for k, v in scale["icon-size"].items()]}

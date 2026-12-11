@@ -3,14 +3,24 @@
 @use 'sass:map';
 @use 'breakpoint-values' as tokens;
 
+// A size with no bound fails the build: map.get gives null, and a media query with no width never applied
+// (bp.down(md) on three screens until 2026-12-10).
+@function -bound($kind, $size) {
+  $value: map.get(tokens.$breakpoints, '#{$size}-#{$kind}');
+  @if $value == null {
+    @error 'bp: no breakpoint "#{$size}-#{$kind}"; down() takes xs or sm, up() takes md, lg or xl.';
+  }
+  @return $value;
+}
+
 @mixin down($size) {
-  @media (max-width: map.get(tokens.$breakpoints, '#{$size}-max')) {
+  @media (max-width: -bound('max', $size)) {
     @content;
   }
 }
 
 @mixin up($size) {
-  @media (min-width: map.get(tokens.$breakpoints, '#{$size}-min')) {
+  @media (min-width: -bound('min', $size)) {
     @content;
   }
 }
