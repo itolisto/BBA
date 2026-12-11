@@ -449,6 +449,7 @@
       "CASH_DEPOSIT": "Depósito de caja",
       "CASH_SESSION": "Cierre de caja",
       "CASH_DEPOSIT_CORRECTION": "Corrección de depósito de caja",
+      "CASH_SHORTAGE_REPAYMENT": "Reintegro de faltante de caja",
       "RECEIPT_RETURN": "Cheque devuelto",
       "DEPRECIATION_RUN": "Depreciación mensual",
       "STOCK_OPENING": "Carga inicial de inventario",

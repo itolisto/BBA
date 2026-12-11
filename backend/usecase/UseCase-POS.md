@@ -284,6 +284,23 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 
 ---
 
+### Shortage repayments (slice 15b stage 5, built 2026-12-11)
+
+A cashier's shortage repayment (reintegro de faltante de caja, BR-POS-014; the user's D5 and the list's "Raised" 1 to 4).
+
+| Table | Scope | Holds |
+|---|---|---|
+| `cash_shortage_repayment` | tenant, RLS (owner `sales`), no delete grant, delete and truncate refused by triggers | `number` (`RF-YYYY-NNNNNN`, the year of its date, unique per tenant), `debtor_id` (the cashier who owes; the wire's `cashier`), `cash_session_id` (the recorder's `ABIERTA` session it is counted in, composite FK; its branch is the repayment's), `repayment_date` (the business date), `amount` (cents, 1 to 1 000 000 000 000), `reason` (0 to 500), `cost_center_id`, `business_line_id`, `project_id`, `debit_account_id` (the `CASH` role's) and `credit_account_id` (the `CASH_SHORTAGE_RECEIVABLE` role's), both read at the record, `entry_id` (unique), `status` `REGISTRADO` or `ANULADO`, `void_reason`, `voided_by`, `voided_at` (a check: all three set exactly when `ANULADO`), standard columns, `version`; `created_by <> debtor_id` by a check |
+| `cash_session` (again) | as above | `shortage_repayments` (cents, 0 while the session is open by a check; the close freezes its live repayments as it freezes its cash receipts, BR-POS-006; a review's rejection puts it back to 0) |
+
+**Guard and agreement.** `cash_shortage_repayment_guard` (BEFORE): an insert is `REGISTRADO` at version 1, in an `ABIERTA` session whose cashier is `created_by` (BR-POS-004), its author not the debtor, the two accounts the roles' now, and the amount not above `cash_shortage_owed(tenant, debtor)` read under the transaction-level advisory lock on (tenant, cashier) the guard takes too; the only change is `REGISTRADO` → `ANULADO` with its own columns, recorded for its updater with the version up by one, never by its author or its debtor (BR-APR-007). `cash_shortage_repayment_agrees` (deferred constraint triggers on the table and, owned by `sales`, on `journal_entry` `WHEN (document_type = 'CASH_SHORTAGE_REPAYMENT')`, ADR-0016's document pattern): a `REGISTRADO` repayment names its own `POSTED` entry `IN` of two lines of the amount (line 1 Dr `debit_account_id`, line 2 Cr `credit_account_id`, both at the session's branch with the repayment's dimensions), an `ANULADO` one a `VOIDED` entry. `cash_session_totals` (dropped and created again, an OUT column appended) and `cash_session_guard` (restated from stage 4's text) count and freeze `shortage_repayments`; `cash_deposit_insert_check` (restated) lets a deposit take the repaid cash. The ledger's `journal_entry_document_ck` is restated whole from main's latest (`V20261210100300`) with `SALES`/`IN`/`CASH_SHORTAGE_REPAYMENT`/`MAIN` (`V20261210140500__jrn_cash_shortage_repayment_type`); the rest is `V20261210140600__pos_cash_shortage_repayment`.
+
+**What a cashier owes** (`cash_shortage_owed`, invoker): the absolute differences of the cashier's `CERRADA` sessions whose `shortage_bearer` is `CASHIER`, less the cashier's `REGISTRADO` repayments, never below zero; computed from the documents, never stored and never read from the receivable account's balance.
+
+**Lock order:** a record: the session `FOR SHARE` → the advisory lock on (tenant, cashier) → what is owed → `SystemAccounts` → the `RF` counter → `Postings.post` → the insert. A void: the session `FOR SHARE` → the repayment `FOR NO KEY UPDATE` → `Postings.voidFor` → the update. The design said the session `FOR NO KEY UPDATE`; the build holds it `FOR SHARE`, as a counted sale or receipt does, since the close and the deposit take it `FOR NO KEY UPDATE` and so serialise with it, while two repayments into one session need not wait on each other (the advisory lock orders those of one cashier).
+
+**Indexes** (all start with `tenant_id`): `cash_shortage_repayment_debtor_idx (tenant_id, debtor_id, status) INCLUDE (amount)` (what is owed; a cashier's list), `cash_shortage_repayment_session_idx (tenant_id, cash_session_id) INCLUDE (status, amount)` (the session's totals; the FK), `cash_shortage_repayment_date_idx (tenant_id, repayment_date DESC, number DESC, id DESC)` (the list's default order), `cash_shortage_repayment_amount_idx (tenant_id, amount, id)` (the list's sort by amount), the unique `(tenant_id, number)` and `(tenant_id, entry_id)`, one per account FK, partial ones for the dimensions' FKs, and on `cash_session` the partial `cash_session_cashier_shortage_idx (tenant_id, cashier_id) INCLUDE (difference) WHERE shortage_bearer = 'CASHIER'`. **Counts:** none.
+
 ## Use Cases by Actor
 
 ### Cashier Use Cases
@@ -301,6 +318,8 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 | UC-POS-006 | Void a deposit | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/void` | `cash.operate` (with `cash.read` for another person's session) | BR-POS-001, BR-POS-002, BR-POS-007, BR-POS-009, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-TRE-013 |
 | UC-POS-007 | Review a close | `POST /api/v1/cash-sessions/{id}/review` | `cash.operate` with `cash.read` | BR-POS-006, BR-POS-007, BR-POS-008, BR-POS-010, BR-POS-013, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005 |
 | UC-POS-010 | Correct a deposit of a closed session | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/corrections` | `cash.operate` with `cash.read` (`bank.read` for another bank account; `bank.reconcile` too from a statement line) | BR-POS-009, BR-POS-001, BR-POS-002, BR-TRE-008, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-AUD-002, BR-APR-005 |
+| UC-POS-017 | Record a cashier's shortage repayment | `POST /api/v1/cash-shortage-repayments` | `cash.operate` with `cash.read`, never the debtor | BR-POS-014, BR-POS-004, BR-POS-002, BR-NUM-001, BR-NUM-002, BR-COA-007, BR-JRN-018, BR-AUD-002 |
+| UC-POS-019 | Void a shortage repayment | `POST /api/v1/cash-shortage-repayments/{id}/void` | `cash.operate` with `cash.read`, neither its author nor its debtor | BR-POS-014, BR-POS-005, BR-APR-007, BR-JRN-014, BR-JRN-019, BR-AUD-002 |
 | UC-POS-011 | Void a deposit correction | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/corrections/{correctionId}/void` | `cash.operate` with `cash.read` | BR-POS-009, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-AUD-002, BR-APR-005 |
 
 ### Cash administrator Use Cases
@@ -319,6 +338,8 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 | UC-POS-002 | See a cash session | `GET /api/v1/cash-sessions/{id}` | `cash.read` (own sessions with `cash.operate`) | BR-POS-001, BR-POS-002, BR-POS-004, BR-POS-005, BR-POS-007, BR-POS-008, BR-POS-009, BR-POS-013, BR-APR-005 |
 | UC-POS-008 | See the cash settings | `GET /api/v1/cash-settings` | `cash.read`, `cash.operate` or `cash.configure` | BR-POS-007, BR-APR-005 |
 | UC-POS-012 | List the cash terminals | `GET /api/v1/cash-terminals` | `cash.configure`, `cash.read` or `cash.operate` | BR-POS-010, BR-APR-005 |
+| UC-POS-018 | List the shortage repayments | `GET /api/v1/cash-shortage-repayments` | `cash.read` (one's own with `cash.operate`) | BR-POS-014, BR-APR-005 |
+| UC-POS-020 | What each cashier owes | `GET /api/v1/cash-shortages` | `cash.read` (one's own row with `cash.operate`) | BR-POS-014, BR-POS-013, BR-APR-005 |
 
 ---
 
@@ -342,7 +363,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `cashier` | `{ id, name }` |
 | `openedAt`, `openingDate` | RFC 3339 UTC; ISO date (Guatemala) |
 | `openingFloat` | Cents |
-| `cashSales`, `cashReceipts`, `cardSales`, `deposits`, `expectedCash` | Cents: computed now while `ABIERTA`, as the count froze them once `EN_REVISION` or `CERRADA`; `expectedCash` may be below 0 (BR-POS-005) |
+| `cashSales`, `cashReceipts`, `shortageRepayments`, `cardSales`, `deposits`, `expectedCash` | Cents: computed now while `ABIERTA`, as the count froze them once `EN_REVISION` or `CERRADA`; `expectedCash` may be below 0 (BR-POS-005); `shortageRepayments`, since slice 15b stage 5, the live shortage repayments counted in the session (UC-POS-017, BR-POS-014), in the expected cash and the document cash |
 | `pendingCertification` | While `ABIERTA`, the number of its counted sales still `PENDIENTE` or, since the fix round (L3), `ANULACION_PENDIENTE` (which hold the close, UC-POS-005 E5); `0` once counted |
 | `countedCash`, `difference`, `closeNotes`, `closedAt`, `closeDate` | `null` while `ABIERTA`; the count's while `EN_REVISION` |
 | `closedBy` | `{ id, name }` of who counted (the cashier, or a supervisor, BR-POS-008), `null` while `ABIERTA` |
@@ -432,7 +453,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
                "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro", "active": true },
                "cashier": { "id": "…", "name": "Cajera Demo" },
                "openedAt": "2026-11-26T14:02:00Z", "openingDate": "2026-11-26", "openingFloat": 50000,
-               "cashSales": 1250000, "cashReceipts": 300000, "cardSales": 420000, "deposits": 1000000, "expectedCash": 600000,
+               "cashSales": 1250000, "cashReceipts": 300000, "shortageRepayments": 0, "cardSales": 420000, "deposits": 1000000, "expectedCash": 600000,
                "pendingCertification": 0, "countedCash": 595000, "difference": -5000, "closeNotes": "Billete de Q50 faltante",
                "closedAt": "2026-11-27T01:10:00Z", "closeDate": "2026-11-26", "closedBy": { "id": "…", "name": "Cajera Demo" },
                "closeCostCenter": null, "closeBusinessLine": null, "closeProject": null,
@@ -462,7 +483,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
 
 **Goal:** The cashier, or who reads the money, sees everything a session counted, what it deposited and how it closed.
 
-**Description:** Returns the session with its cash sales, card sales, cash receipts and deposits, its expected cash (computed now while open, frozen once closed) and its close. The page (`/ventas/caja/{id}`) shows the header (Número, Sucursal, Cajero, Apertura, Estado, and the close's time and who, and since slice 15b stage 4 "Faltante a cargo de", "Cajero" or "Empresa", for a closed shortage, `shortageBearer`, BR-POS-013), the figures (Fondo inicial, Ventas en efectivo, Cobros en efectivo, Depósitos (−), Efectivo esperado; Ventas con tarjeta apart, "no forman parte del efectivo"; once counted Efectivo contado, Diferencia with "Faltante" or "Sobrante", Observaciones, who counted and the entry's number as a link for `journal.read`; once reviewed who confirmed it and why), and the tables: Ventas (Número, Hora, Cliente, Forma "Efectivo", "Tarjeta" or "Mixto" (with its two parts), Total, Efectivo recibido, Estado FEL; each a link to UC-SAL-002), Cobros en efectivo (Número, Hora, Cliente, Monto, Estado; each a link to UC-SAL-008), Depósitos (Fecha, Cuenta bancaria, Boleta, Monto, Estado "Pendiente de conciliación", Partida). On each deposit of an open session, "Anular depósito" (UC-POS-006) for a user holding `cash.read` and `cash.operate`, disabled for its author. For the session's cashier while it is open: "Registrar depósito" (UC-POS-004) and "Cerrar caja / arqueo" (UC-POS-005), the latter disabled with "Hay {n} venta(s) pendientes de certificar o de anular." while `pendingCertification` is above 0. For a holder of `cash.read` and `cash.operate` who is not its cashier: "Cerrar caja / arqueo" when the session is open and `cashierOrphaned` (UC-POS-005 A5), and "Revisar cierre" (UC-POS-007) when it is `EN_REVISION` and the caller neither opened nor counted it (disabled with the reason otherwise). While `EN_REVISION` the page says the close waits for review and no deposit can be recorded or voided. **10a-2** (designed and built 2026-11-27, backend and web; its test cases are UC-POS-010's, TC-POS-010-18): each deposit shows "Acreditado en su cuenta" (`credited`) and its corrections (Fecha, Tipo "Acreditado en otra cuenta", "Faltante" or "Sobrante", Cuenta for `bank.read`, Monto, Motivo, Estado, Partida, its reconciliation's month), and on a closed session's live deposit "Corregir depósito" (UC-POS-010) for a holder of `cash.read` and `cash.operate`, disabled for the session's cashier, and "Anular corrección" on each live correction (UC-POS-011), disabled for its author and the cashier.
+**Description:** Returns the session with its cash sales, card sales, cash receipts and deposits, its expected cash (computed now while open, frozen once closed) and its close. The page (`/ventas/caja/{id}`) shows the header (Número, Sucursal, Cajero, Apertura, Estado, and the close's time and who, and since slice 15b stage 4 "Faltante a cargo de", "Cajero" or "Empresa", for a closed shortage, `shortageBearer`, BR-POS-013, with, since stage 5, "Ver faltantes de cajeros" when the cashier bears it), the figures (Fondo inicial, Ventas en efectivo, Cobros en efectivo, since slice 15b stage 5 "Reintegros de faltantes" when above 0, Depósitos (−), Efectivo esperado; Ventas con tarjeta apart, "no forman parte del efectivo"; once counted Efectivo contado, Diferencia with "Faltante" or "Sobrante", Observaciones, who counted and the entry's number as a link for `journal.read`; once reviewed who confirmed it and why), and the tables: Ventas (Número, Hora, Cliente, Forma "Efectivo", "Tarjeta" or "Mixto" (with its two parts), Total, Efectivo recibido, Estado FEL; each a link to UC-SAL-002), Cobros en efectivo (Número, Hora, Cliente, Monto, Estado; each a link to UC-SAL-008), Depósitos (Fecha, Cuenta bancaria, Boleta, Monto, Estado "Pendiente de conciliación", Partida). On each deposit of an open session, "Anular depósito" (UC-POS-006) for a user holding `cash.read` and `cash.operate`, disabled for its author. For the session's cashier while it is open: "Registrar depósito" (UC-POS-004) and "Cerrar caja / arqueo" (UC-POS-005), the latter disabled with "Hay {n} venta(s) pendientes de certificar o de anular." while `pendingCertification` is above 0. For a holder of `cash.read` and `cash.operate` who is not its cashier: "Cerrar caja / arqueo" when the session is open and `cashierOrphaned` (UC-POS-005 A5), and "Revisar cierre" (UC-POS-007) when it is `EN_REVISION` and the caller neither opened nor counted it (disabled with the reason otherwise). While `EN_REVISION` the page says the close waits for review and no deposit can be recorded or voided. **10a-2** (designed and built 2026-11-27, backend and web; its test cases are UC-POS-010's, TC-POS-010-18): each deposit shows "Acreditado en su cuenta" (`credited`) and its corrections (Fecha, Tipo "Acreditado en otra cuenta", "Faltante" or "Sobrante", Cuenta for `bank.read`, Monto, Motivo, Estado, Partida, its reconciliation's month), and on a closed session's live deposit "Corregir depósito" (UC-POS-010) for a holder of `cash.read` and `cash.operate`, disabled for the session's cashier, and "Anular corrección" on each live correction (UC-POS-011), disabled for its author and the cashier.
 
 | Field | Value |
 |---|---|
@@ -905,7 +926,7 @@ Every refusal saves nothing and takes no number.
 
 **Goal:** The cashier counts the drawer and closes the session; any shortage or overage is in the books at once.
 
-**Description:** The cashier of an open session, or a supervisor for an orphaned one (A5, BR-POS-008), sends the cash counted (arqueo) and the expected cash the screen showed (BR-POS-006). In one transaction, under the session's lock: the expected cash is computed and must equal what the screen showed (E3); no counted sale may still be pending certification or cancellation (E5); the session's float, cash sales, cash receipts, card sales, deposits, expected cash, count and difference (counted − expected) are frozen; a non-zero difference needs a note and posts one entry through `ledger.api.Postings`: a shortage (faltante) `EG`, crediting the `CASH` role's account and debiting the `CASH_DIFFERENCE` role's (since slice 15b stage 4 the shortage is the company's, `shortageBearer` `COMPANY`, BR-POS-013); an overage (sobrante) `IN`, debiting cash and crediting the `CASH_OVERAGE` role's account (since slice 15b stage 4; `CASH_DIFFERENCE` before), both lines with the session's branch and the dimensions the close names. So the ledger's cash moves as the drawer did. A difference whose absolute value is above the company's limit (UC-POS-008; Q100.00 by default) posts nothing: the session becomes `EN_REVISION` with the count frozen, and a second person confirms or rejects it (A6, UC-POS-007, BR-POS-007). After the count the session's figures never change (but a rejection's, which discards the count): a counted document voided later is reversed outside it (BR-POS-005).
+**Description:** The cashier of an open session, or a supervisor for an orphaned one (A5, BR-POS-008), sends the cash counted (arqueo) and the expected cash the screen showed (BR-POS-006). In one transaction, under the session's lock: the expected cash is computed and must equal what the screen showed (E3); no counted sale may still be pending certification or cancellation (E5); the session's float, cash sales, cash receipts, shortage repayments (since slice 15b stage 5, BR-POS-014), card sales, deposits, expected cash, count and difference (counted − expected) are frozen; a non-zero difference needs a note and posts one entry through `ledger.api.Postings`: a shortage (faltante) `EG`, crediting the `CASH` role's account and debiting the `CASH_DIFFERENCE` role's (since slice 15b stage 4 the shortage is the company's, `shortageBearer` `COMPANY`, BR-POS-013); an overage (sobrante) `IN`, debiting cash and crediting the `CASH_OVERAGE` role's account (since slice 15b stage 4; `CASH_DIFFERENCE` before), both lines with the session's branch and the dimensions the close names. So the ledger's cash moves as the drawer did. A difference whose absolute value is above the company's limit (UC-POS-008; Q100.00 by default) posts nothing: the session becomes `EN_REVISION` with the count frozen, and a second person confirms or rejects it (A6, UC-POS-007, BR-POS-007). After the count the session's figures never change (but a rejection's, which discards the count): a counted document voided later is reversed outside it (BR-POS-005).
 
 **Why the hold while a sale is pending certification:** a counted cash sale still `PENDIENTE` may be rejected (BR-SAL-011, BR-SAL-013). Rejected after the close, its reversal would lower the ledger's cash while the cash stays in the counted drawer, and the corrected invoice issued in the next session would count the same cash again as a false shortage. Rejected before the close, it drops out of the expected cash and the drawer still holds the money for the corrected sale. Held, as a period's close is held by such sales (BR-PER-005). The certifier usually answers within the request; the worker settles the rest. **A pending cancellation holds it too** (L3 of the fix round, the user's call): a counted sale `ANULACION_PENDIENTE` is cancelled or kept by the certifier; cancelled before the close, it drops out of the expected cash (the refund leaves the drawer), after the close it is reversed outside the drawer, so the close waits for the answer as the period's close does (ADR-0018, amendment 1 (b)). What operations do when the certifier is down: "Module Overview", "When the certifier is down".
 
@@ -2230,6 +2251,392 @@ The terminal's shape (`CashTerminalResponse`): `id`; `branch` `{ id, code, name,
 |---|---|---|---|---|---|---|
 | TC-POS-014-01 | Rename, deactivate in use, versions, body, permission | A terminal at version 1; the administrator; a cashier; a user with `cash.read` and `cash.operate` | The same name; a new name; a stale version; `code`, `branchId` and `status: CERRADA`; a random id; the deactivation while the cashier's session is open, then while it is in review; the review confirmed, then the deactivation and the activation; as the other user | `200` with `ETag: "1"` and no event; `200` version 2; `412`; `400` with `UNKNOWN_FIELD` twice and `INVALID_FORMAT`; `404`; `409 POS_TERMINAL_IN_USE` with `sessionId` twice; `200` `INACTIVA`, `200` `ACTIVA`; `403 AUTH_FORBIDDEN` | One `cash_terminal.update` with the name before and after | api |
 
+---
+
+### UC-POS-017: Record a cashier's shortage repayment
+
+**Goal:** A supervisor, the treasurer or the accountant takes at the till the cash a cashier hands over for a shortage the reviewer put on that cashier, so the debt goes down and the cash joins a session that deposits it.
+
+**Description:** Designed and built with slice 15b stage 5 (2026-12-11; the user's D5, the list's "Raised" 1 to 4 on their recommendations by the user's word of 2026-12-11). What a cashier owes is the shortages put on them (BR-POS-013, `shortage_bearer` `CASHIER`) less their live repayments (BR-POS-014). The recorder holds `cash.read` and `cash.operate`, is not the debtor and has their own open session at a branch: the repayment is counted there as a cash receipt is (BR-POS-004), so the repaid cash raises that session's expected cash and the document cash a deposit may take (BR-POS-002), and the close freezes it (`shortageRepayments`, BR-POS-006). It posts at once one entry `IN` (origin `SALES`, document `CASH_SHORTAGE_REPAYMENT`): debit `CASH`, credit `CASH_SHORTAGE_RECEIVABLE`, both with the session's branch. No approval round (BR-POS-009's precedent); its void is UC-POS-019.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash supervisor (`ADMIN`, `TESORERIA`, `CONTADOR`, `SUPERVISOR_TIENDA`) |
+| Trigger | "Registrar reintegro" on "Faltantes de cajeros" (`/ventas/caja/faltantes`) |
+
+**Preconditions:** Permissions `cash.read` and `cash.operate`. The caller's own `ABIERTA` session (the seeds give each branch a spare terminal, `CAJA-03`, for it). The cashier owes something. The roles `CASH` and `CASH_SHORTAGE_RECEIVABLE` name accounts; the period of today open (or the document's date posts today, BR-JRN-018).
+
+**Postconditions (Success):** A `cash_shortage_repayment` `REGISTRADO`, version 1, numbered `RF-YYYY-NNNNNN` (BR-NUM-002), dated the business date; its entry `IN` `POSTED` (line 1 Dr the `CASH` role's account, line 2 Cr the `CASH_SHORTAGE_RECEIVABLE` role's, the amount, the session's branch and the dimensions named); the session's expected cash raised by the amount; what the cashier owes lowered by it; an `audit_event` `cash_shortage_repayment.record` CRITICAL with the number, the cashier, the session's number, the amount and `owedBefore` (BR-AUD-002).
+
+**Rules:** BR-POS-014, BR-POS-004, BR-POS-002, BR-POS-013, BR-NUM-001, BR-NUM-002, BR-COA-007, BR-JRN-013, BR-JRN-018, BR-AUD-002, BR-APR-005
+
+**Prototype:** V231's cashier debts (the user's D5, against the recommendation); no screen ported as is.
+
+**Lock order:** the session `FOR SHARE` (as every counted document's writer holds it; a close takes it `FOR NO KEY UPDATE`, so the two serialise there) → `pg_advisory_xact_lock` on (tenant, cashier) → what is owed read (`cash_shortage_owed`) → `SystemAccounts` (`CASH`, `CASH_SHORTAGE_RECEIVABLE`) → the `RF` counter → `Postings.post` (accounts and dimensions shared, the period shared, the `IN` counter) → the insert (the guard takes the same advisory lock, a no-op in the same transaction). A review that makes a cashier owe more takes no advisory lock: it only raises the bound.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On "Faltantes de cajeros" clicks "Registrar reintegro". The dialog lists the cashiers who owe (never the user), shows "Debe Q…" for the one chosen, the user's own open sessions ("Sesión de caja" with its number and branch; with none, "Necesita una sesión de caja abierta propia para recibir el efectivo." and "Ir a Caja"), "Monto" (up to what is owed), "Motivo (opcional)" (up to 500) and "Dimensiones de la partida". Clicks "Registrar" |
+| 2 | Web | Sends `POST /api/v1/cash-shortage-repayments` with `{ cashierId, sessionId, amount, reason?, costCenterId?, businessLineId?, projectId? }` and one `Idempotency-Key` per intention |
+| 3 | System | Validates the body (E2) and the permission pair (E1); the debtor is not the caller (E4) and is a user of the company (E2) |
+| 4 | System | In one transaction: locks the session `FOR SHARE`; it must be the caller's and `ABIERTA` (E3); checks the dimensions (E2); takes the cashier's advisory lock and reads what the cashier owes (E5); reads the two roles' accounts (E7); takes the `RF` number; posts the entry (E8); inserts the repayment; writes the audit event |
+| 5 | System | Answers `201` with the repayment (UC-POS-018's item) and its `ETag` |
+| 6 | Web | Shows "Reintegro RF-… de Q … registrado." and reloads the balances and the list |
+
+#### Error Flows
+
+Every refusal changes nothing and takes no number.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `cash.operate` (the endpoint) or without `cash.read` (the service): `403` with `params.permission` |
+
+**E2: Invalid body** (at Steps 3 and 4) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `cashierId`, `sessionId` missing (`REQUIRED`) or not a UUID (`INVALID_FORMAT`); an unknown cashier or session, or another company's (`REFERENCE_NOT_FOUND`); `amount` outside 1 to 1 000 000 000 000 (`OUT_OF_RANGE`); `reason` over 500 (`TOO_LONG`) or with a line break (`INVALID_FORMAT`); a dimension unknown, inactive or not allowed (the generic codes); any other field `UNKNOWN_FIELD`. Answers `400` with every field error at once |
+
+**E3: Not the caller's open session** (at Step 4) `POS_SESSION_REQUIRED` (BR-POS-004, BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The session is another person's, `EN_REVISION` or `CERRADA`. Answers `409` with `params.branch` (the session's branch code). The database refuses it too |
+| 2 | Web | The dialog offers only the user's open sessions; with none it says "Necesita una sesión de caja abierta propia para recibir el efectivo." with "Ir a Caja" |
+
+**E4: The debtor records it** (at Step 3) `POS_REPAYMENT_SAME_PERSON` (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `cashierId` is the caller. Answers `422` with `params.role` `DEBTOR`. The database refuses it too |
+
+**E5: Above what is owed** (at Step 4) `POS_REPAYMENT_ABOVE_OWED` (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The amount is above what the cashier owes now (0 included: a shortage the company bears, or one closed within the limit, is owed by no one), read under the cashier's lock, so of two repayments at once whose sum passes the debt one is refused. Answers `422` with `params.owed` and `params.amount`. The database refuses it too |
+| 2 | Web | "El reintegro supera lo que el cajero debe (Q….)." with the figure refreshed |
+
+**E6: Idempotency** (at Step 2) [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same key with the same body answers the first answer again; with another body `422`; while the first runs `409` |
+
+**E7: A role names no account** (at Step 4) `SAL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `CASH` or `CASH_SHORTAGE_RECEIVABLE` names no account. Answers `422` with `params.role` |
+
+**E8: The posting refuses** (at Step 4) `JRN_PERIOD_MISSING`, `JRN_PERIOD_CLOSED`, `JRN_ACCOUNT_INACTIVE`, `JRN_LINE_DIMENSION_REQUIRED`, `JRN_LINE_DIMENSION_INACTIVE` (BR-JRN)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The ledger's answer, `line` 1 the cash account, 2 the receivable |
+
+**E9: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A close of the session, another repayment of the cashier or the counters held past the lock timeout: `503` with `Retry-After: 1` |
+
+#### Alternative Flows
+
+**A1: A partial repayment** (at Step 1) (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Records less than what is owed; the rest stays on the cashier's balance for a later repayment (or, from slice 20, a payroll deduction) |
+
+**A2: The repaid cash deposited** (after Step 6) (BR-POS-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Deposits from the session (UC-POS-004): the repaid cash is part of its document cash, and its close counts it |
+
+#### API Endpoint
+
+`POST /api/v1/cash-shortage-repayments`: synchronous. `@RequiresPermission("cash.operate")`, and the service requires `cash.read` (E1). **`Idempotency-Key` required.**
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "cashierId": "0193…", "sessionId": "0193…", "amount": 1000, "reason": "Primer abono" }
+```
+
+**Sample Response** `201`, `ETag: "1"`:
+
+```json
+{ "id": "0193…", "number": "RF-2026-000001", "status": "REGISTRADO", "cashier": { "id": "0193…", "name": "…" },
+  "session": { "id": "0193…", "number": "CAJ-2026-000042", "branch": { "id": "0193…", "code": "0101", "name": "…" } },
+  "repaymentDate": "2026-12-11", "amount": 1000, "reason": "Primer abono", "costCenterId": null, "businessLineId": null,
+  "projectId": null, "entry": { "id": "0193…", "number": "IN-2026-000120", "status": "POSTED" }, "reversal": null,
+  "voidReason": null, "voidedAt": null, "voidedBy": null, "version": 1, "createdAt": "…", "createdBy": { "id": "0193…", "name": "…" } }
+```
+
+**Error codes:** `POS_SESSION_REQUIRED` (409), `POS_REPAYMENT_SAME_PERSON` (422), `POS_REPAYMENT_ABOVE_OWED` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), the ledger's posting codes, `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-017-01 | The repayment posts and is counted | A shortage of 15 000 on the cashier; the accountant's open session with a float of 5 000 | Repay 6 000 with a reason; then deposits of 6 001 and 6 000 | `201` `RF-2026-…`, `REGISTRADO`; `422 POS_DEPOSIT_ABOVE_EXPECTED`; `201` | The entry `IN` `POSTED` `SALES` of 6 000: Dr cash, Cr the receivable, both at the session's branch; owed 9 000; the session's `shortageRepayments` 6 000, `expectedCash` 11 000; one `cash_shortage_repayment.record` CRITICAL with `owedBefore` 15 000 | api |
+| TC-POS-017-02 | Not above what is owed (E5) | Nothing owed; then a shortage the company bears and one within the limit; then one of 12 000 on the cashier | Repay 1; 1 for each; 12 001; 12 000 | `422 POS_REPAYMENT_ABOVE_OWED` with `owed` 0, `amount` 1; the same twice; with `owed` 12 000; `201` | Owed 0; the `RF` counter at 1 | api |
+| TC-POS-017-03 | A second person with `cash.read` (E1, E4) | The accountant bears a shortage | The accountant repays their own; a cashier and the auditor repay it; the treasurer repays it | `422 POS_REPAYMENT_SAME_PERSON` `DEBTOR`; `403` with `cash.read`; `403`; `201` | | api |
+| TC-POS-017-04 | The recorder's own open session (E2, E3) | Another person's open session; the recorder's closed one and one in review | A repayment into each; unknown cashier and session; a bad body; the recorder's open session at the other branch | `409 POS_SESSION_REQUIRED` with `branch` three times; `400` `cashierId` `REFERENCE_NOT_FOUND`, then `sessionId`; `400` with `INVALID_FORMAT`, `REQUIRED`, `OUT_OF_RANGE`, `TOO_LONG`, `UNKNOWN_FIELD`; `201` | | api |
+| TC-POS-017-05 | The role is named (E7) | `CASH_SHORTAGE_RECEIVABLE` cleared | A repayment | `422 SAL_SYSTEM_ACCOUNT_MISSING` with `role` | No `RF` taken | api |
+| TC-POS-017-06 | Two at once (E5, E9) | 15 000 owed; two recorders' sessions | 10 000 each at once | One `201`, one `422` | Owed 5 000 | api |
+| TC-POS-017-07 | A replayed key (E6) | 15 000 owed | 2 000 twice with one key; 3 000 with it | The same id twice; `422 IDEMPOTENCY_KEY_REUSED` | One `RF`; owed 13 000 | api |
+| TC-POS-017-08 | The database keeps BR-POS-014 | A registered repayment of 4 000 (11 000 owed) | As the owner role: insert 11 001; as the debtor (into another's session, then into the debtor's own open one); into another's session; into the recorder's own closed session; on the wrong account; with a sale's entry; change its amount; a void that changes the amount; a void by the debtor or its author; a void leaving its entry posted; a delete; a truncate; an open session's `shortage_repayments` set | Each refused, the guard or the deferred check naming the failure | | api |
+| TC-POS-017-09 | Repayment on screen | A shortage of Q25.00 the treasurer puts on the seeded cashier (`cajero@`) | The treasurer opens "Faltantes de cajeros", "Registrar reintegro", the cashier, Q10.00, a reason, confirms | The notice "Reintegro RF-… de Q 10.00 registrado."; the row "Registrado" with "Anular" disabled for its author; the treasurer's session shows "Reintegros de faltantes" Q 10.00 | The administrator voids it in `finally` | e2e |
+| TC-POS-017-10 | A session holding a repayment through review (BR-POS-006, BR-POS-007) | 15 000 owed; the treasurer's session takes all of it | Close 11 000 short; the accountant rejects; as the owner role close it freezing 0 repayments; close short again; the accountant confirms on the company | `EN_REVISION` with `shortageRepayments` 15 000 frozen; `ABIERTA`, the column back to 0 and the live figure 15 000; refused ("freezes the totals", BR-POS-014); `EN_REVISION`; `CERRADA` with 15 000 and a difference of −11 000 | Owed 0 | api |
+
+---
+
+### UC-POS-018: List the shortage repayments
+
+**Goal:** See the repayments recorded, by cashier, session, state and date.
+
+**Description:** Designed and built with slice 15b stage 5 (BR-POS-014). `cash.read` reads every repayment; `cash.operate` alone reads those the caller owes or recorded (UC-POS-001's pattern; `@AuthenticatedOnly`, decided by the record).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash reader; a cashier for their own |
+| Trigger | "Faltantes de cajeros", the table "Reintegros" |
+
+**Preconditions:** `cash.read`, or `cash.operate` for one's own.
+
+**Postconditions (Success):** None (read only).
+
+**Rules:** BR-POS-014, BR-APR-005
+
+**Prototype:** none.
+
+**Counts:** none (`hasNext`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/cash-shortage-repayments` with the filters and sort |
+| 2 | System | Reads the rows under RLS, scoped by the permission (A1), sorted, `size + 1` |
+| 3 | System | Answers `200` with the list shape (UC-POS-017's item) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Neither `cash.read` nor `cash.operate`: `403` |
+
+**E2: Invalid query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown status, a bad UUID or date, `from` after `to` (`params.param` `from`); a sort outside the whitelist; a bad size: `400` |
+
+#### Alternative Flows
+
+**A1: A cashier reads their own** (at Step 2) (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | With `cash.operate` and no `cash.read`, only the repayments whose debtor or recorder is the caller |
+
+#### API Endpoint
+
+`GET /api/v1/cash-shortage-repayments`: synchronous, `@AuthenticatedOnly`. Filters: `cashierId`, `sessionId`, `status` (`REGISTRADO`, `ANULADO`, repeatable), `from`, `to` (the repayment's date). Sort: default `-repaymentDate,-number` (then `id`); sortable `repaymentDate`, `number`, `amount`. Offset pagination with `hasNext`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-018-01 | Order, filters, who sees | Three repayments of one date for two cashiers | The default; `sort=amount`; `cashierId`; `sessionId` with `status`; `from` tomorrow; `sort=cashier`; `status=PAGADO`; `from` after `to`; each cashier; a user with neither code | Date then number descending (a tie on the date); by amount; the cashier's two; all three; none; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID` twice (`from`); each cashier's own; `403` | | api |
+
+---
+
+### UC-POS-019: Void a shortage repayment
+
+**Goal:** A third person cancels a repayment recorded by mistake, without erasing it; the cashier owes the amount again.
+
+**Description:** Designed and built with slice 15b stage 5 (BR-POS-014, BR-APR-007). Voids a `REGISTRADO` repayment with a reason: its entry is reversed through `Postings.voidFor(CASH_SHORTAGE_REPAYMENT, id)` on its date while that month is open, else today (BR-JRN-019); the repayment becomes `ANULADO` and stays listed with its reversal. Voided while its session is open, it leaves the session's expected cash; after the session's close the frozen figures stay (BR-POS-005).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash supervisor |
+| Trigger | "Anular" on a repayment of "Faltantes de cajeros"; writes the reason and confirms |
+
+**Preconditions:** `cash.read` and `cash.operate`. The caller neither recorded the repayment nor owes it. The repayment `REGISTRADO`.
+
+**Postconditions (Success):** The repayment `ANULADO` with `void_reason`, `voided_at`, `voided_by`, its `version` one higher; its entry `VOIDED` with a reversal `RV`; what the cashier owes raised by the amount; an `audit_event` `cash_shortage_repayment.void` CRITICAL with the number, the cashier, the amount and the reason.
+
+**Rules:** BR-POS-014, BR-POS-005, BR-APR-007, BR-JRN-004, BR-JRN-014, BR-JRN-019, BR-TRE-013, BR-AUD-002, BR-APR-005
+
+**Prototype:** none.
+
+**Lock order:** the session `FOR SHARE` → the repayment `FOR NO KEY UPDATE` → `refuseVoidByAuthor`, the debtor, the status, the version → `Postings.voidFor` (the period shared, the `RV` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds`) → the conditional update.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular" on a live repayment (disabled with the reason for its author and for its debtor); the dialog names the repayment and its amount, says its entry is reversed and the cashier owes it again, and asks for the reason (required, up to 500). Confirms |
+| 2 | Web | Sends `POST /api/v1/cash-shortage-repayments/{id}/void` with `{ "reason": "…" }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body; in one transaction takes the locks, checks E3 to E5, reverses the entry, updates the row and writes the audit event |
+| 4 | System | Answers `200` with the repayment and its `ETag` |
+| 5 | Web | Shows "Reintegro RF-… anulado." and reloads |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `cash.operate` or `cash.read`: `403` |
+
+**E2: Not found, no reason** (at Step 3) [api] `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown repayment or another company's: `404`. A missing or blank `reason` (`REQUIRED`), over 500 (`TOO_LONG`), a line break (`INVALID_FORMAT`), another field (`UNKNOWN_FIELD`): `400` |
+
+**E3: Its author or its debtor voids it** (at Step 3) `JRN_VOID_BY_AUTHOR`, `POS_REPAYMENT_SAME_PERSON` (BR-APR-007, BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The caller recorded it: `422 JRN_VOID_BY_AUTHOR` with `params.document` `CASH_SHORTAGE_REPAYMENT`. The caller owes it: `422 POS_REPAYMENT_SAME_PERSON` with `role` `DEBTOR`. The database refuses both |
+| 2 | Web | "Anular" disabled with "Usted registró este reintegro: debe anularlo otra persona." or "Este reintegro es suyo: debe anularlo otra persona." |
+
+**E4: Already voided** (at Step 3) `POS_REPAYMENT_STATUS_INVALID` (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The repayment is `ANULADO`, also when two voids run at once. Answers `409` with `params.status` |
+
+**E5: Stale or missing version** (at Steps 2 and 3) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs while the repayment is still `REGISTRADO`: `412` with `params.current`. None: `428` |
+
+**E6: The reversal refuses** (at Step 3) `JRN_PERIOD_CLOSED`, `TRE_ENTRY_RECONCILED`, [api] `SERVICE_UNAVAILABLE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The current month closed too (`409`); the entry matched in a closed bank reconciliation (`409`, BR-TRE-013); a lock held past the timeout (`503`) |
+
+#### Alternative Flows
+
+**A1: Across a closed month** (at Step 3) (BR-JRN-019)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The repayment's month is closed: the reversal is dated today in the current month |
+
+**A2: Its session closed** (at Step 3) (BR-POS-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The session's frozen `shortageRepayments` and expected cash stay; the cash it counted was deposited or is a difference already decided |
+
+#### API Endpoint
+
+`POST /api/v1/cash-shortage-repayments/{id}/void`: synchronous. `@RequiresPermission("cash.operate")`, and the service requires `cash.read`. **`If-Match` required.** `Idempotency-Key` not used: the version guards it.
+
+**Sample Request** `If-Match: "1"`: `{ "reason": "Registrado al cajero equivocado." }`. **Sample Response** `200`, `ETag: "2"`: the repayment with `status` `ANULADO`, `voidReason`, `voidedAt`, `voidedBy`, `reversal: { "number": "RV-2026-000040" }` and `entry.status` `VOIDED`.
+
+**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `POS_REPAYMENT_SAME_PERSON` (422), `POS_REPAYMENT_STATUS_INVALID` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-019-01 | The void reverses, owed again (E3 author, E4, E5) | A repayment of 5 000 by the accountant into their open session | Its author voids it; the cashier; a stale version; no reason; the treasurer; again | `422 JRN_VOID_BY_AUTHOR` `CASH_SHORTAGE_REPAYMENT`; `403`; `412`; `400` `REQUIRED`; `200` `ANULADO` version 2; `409 POS_REPAYMENT_STATUS_INVALID` `ANULADO` | The entry `VOIDED`, its reversal on its date; owed 15 000 again; the session's expected cash back to 0; one `.void` CRITICAL | api |
+| TC-POS-019-02 | The debtor, a closed session (E3 debtor, A2) | The accountant owes; the treasurer records 4 000 into their session | The accountant voids it; the treasurer closes the session; a third person voids it | `422 POS_REPAYMENT_SAME_PERSON` `DEBTOR`; the close `CERRADA` with `shortageRepayments` 4 000 frozen; `200` | Owed again; the closed session's `shortageRepayments` and expected cash stay 4 000 | api |
+| TC-POS-019-03 | Across a closed month (A1) | A repayment of 2026-11-26; ten days later November closed | A third person voids it | `200` | The reversal dated 2026-12-06; the entry's date kept | api |
+
+---
+
+### UC-POS-020: What each cashier owes
+
+**Goal:** See, per cashier, the shortages put on them, what they repaid and what they still owe.
+
+**Description:** Designed and built with slice 15b stage 5 (BR-POS-014). One row per cashier who ever bore a shortage: the count and sum of the `CERRADA` sessions whose `shortage_bearer` is `CASHIER`, the sum of their `REGISTRADO` repayments, and the balance. Computed from the documents on each read; never the receivable account's balance (a manual entry on it is no cashier's debt).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash reader; a cashier for their own row |
+| Trigger | "Faltantes de cajeros" (`/ventas/caja/faltantes`, menu "Ventas"), and the link "Ver faltantes de cajeros" on a session whose shortage the cashier bears |
+
+**Preconditions:** `cash.read`, or `cash.operate` for one's own row.
+
+**Postconditions (Success):** None (read only).
+
+**Rules:** BR-POS-014, BR-POS-013, BR-APR-005
+
+**Prototype:** none.
+
+**Counts:** none: not paged, one row per cashier who ever bore a shortage (a company's cashiers, a few dozen). What a cashier owes is a money figure a decision reads (UC-POS-017's bound), yet it is summed from the documents under the cashier's advisory lock rather than stored (`db/CLAUDE.md`, "Counters", rule 1), as a session's expected cash is by `cash_session_totals`: a stored balance would need every review, repayment and void to write one more row under one more lock, and the sums read few rows through covering indexes; the partial index `cash_session_cashier_shortage_idx` on the borne sessions and the repayments' `(tenant_id, debtor_id, status) INCLUDE (amount)` serve it.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/cash-shortages` (by default `owing=true`) |
+| 2 | System | Sums the borne shortages and the live repayments per cashier under RLS, scoped by the permission (A1), and sorts |
+| 3 | System | Answers `200` with `{ "items": [ { "cashier": { "id", "name" }, "shortageCount", "shortages", "repayments", "balance" } ] }` |
+| 4 | Web | Shows the table "Saldo por cajero" with "Solo con saldo" on, and "Registrar reintegro" for `cash.read` with `cash.operate` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Neither `cash.read` nor `cash.operate`: `403` |
+
+**E2: Invalid query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `owing` not `true` or `false`, a bad `cashierId`; a sort outside the whitelist: `400` |
+
+#### Alternative Flows
+
+**A1: A cashier reads their own row** (at Step 2) (BR-POS-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | With `cash.operate` and no `cash.read`, only the caller's row; another cashier asked for (or another company's) answers an empty list |
+
+**A2: Everyone who ever owed** (at Step 1)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Turns "Solo con saldo" off: `owing=false` adds the cashiers who repaid everything |
+
+#### API Endpoint
+
+`GET /api/v1/cash-shortages`: synchronous, `@AuthenticatedOnly`. Filters: `cashierId`, `owing` (default `true`). Sort: default `-balance` then the cashier's name and id; sortable `balance`, `cashierName`. Not paginated.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-020-01 | The balances | 15 000 borne by cashier 1 with 5 000 repaid; 20 000 by cashier 2; 11 000 of cashier 1 borne by the company | The default; after repaying cashier 1's rest; `owing=false`; after voiding the first repayment; `sort=cashierName`; `sort=shortages`; `owing=yes`; as cashier 2, alone and asking for cashier 1; as another company | Cashier 2 (20 000) then cashier 1 (10 000); cashier 2 alone; both; cashier 1 owes 5 000; both; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; cashier 2's row only, then none; none | The company-borne shortage counts for no one | api |
+
 ## Implementation Status
 
 Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). **Backend implemented 2026-11-26** (committed a528811): package `sales.pos` (`CashSessionController`, `CashSessionService`, `CashSessions`, `PosCodes`), the migrations `V20261126100000__coa_cash_roles`, `V20261126100100__jrn_cash_types`, `V20261126100200__pos_cash_session` and `V20261126100300__tre_movement_no_role_counterpart`, the seeds (`CAJERO`, a cashier per demo company, `CARD_RECEIVABLES` on `112010103`), and the api tests in `integrations` (`integrations.pos`: `CashSessionReadApiTest`, `CashSessionOpenApiTest`, `CashDepositApiTest`, `CashCloseApiTest`). The screens: "Web implemented", below the table. Since 10a stage 2 (2026-11-26): UC-POS-002's deposits carry `reconciliation` (TC-POS-002-09, in `integrations`' `ReconciliationDocumentsApiTest`, which has the statements).
@@ -2250,6 +2657,12 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC-POS-012 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
 | UC-POS-013 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
 | UC-POS-014 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
+| UC-POS-017 | Implemented (backend and web, 2026-12-11, slice 15b stage 5; TC-POS-017-09 written, its e2e not run by the track) |
+| UC-POS-018 | Implemented (backend and web, 2026-12-11, slice 15b stage 5) |
+| UC-POS-019 | Implemented (backend and web, 2026-12-11, slice 15b stage 5) |
+| UC-POS-020 | Implemented (backend and web, 2026-12-11, slice 15b stage 5) |
+
+**Slice 15b stage 5** (2026-12-11, a cashier's shortage repayment, BR-POS-014; the user's D5 and the list's "Raised" 1 to 4 on their recommendations): UC-POS-017..020; UC-POS-001, UC-POS-002 and UC-POS-005 revised (`shortageRepayments`, live while open, frozen at the close; the bearer's link to "Faltantes de cajeros"). Package `sales.pos`, `CashShortageRepayments.kt` (`CashShortageRepaymentService`, `CashShortageRepaymentController`); the ledger's `DocumentType.CASH_SHORTAGE_REPAYMENT`; the series `RF` (`NumCodes.kt`, 32 types); the seeds' third terminal per branch, `CAJA-03`, the spare a recorder opens (Raised 3). Web: "Faltantes de cajeros" (`/ventas/caja/faltantes`, menu entry `cash-shortages` behind `cash.read`; `cash/shortages-page.ts`, `cash/repayment-dialog.ts`, `repayment-rules.ts`), the session's tile "Reintegros de faltantes" and the bearer's link. Departure: the record holds the session `FOR SHARE` ("Shortage repayments", "Lock order"). The page lists the latest 50 repayments (no paging control); a cashier asked for by `cashierId` who is not the caller, or another company's, answers an empty list on UC-POS-020 rather than `404`.
 
 **Slice 15b stage 1** (2026-12-10, the cash terminals, BR-POS-010; the user's D1 and D8): UC-POS-012..014; UC-POS-003 revised (`terminalId`, E3 without `EN_REVISION`, E7, E8, A3), UC-POS-007 (E10), UC-POS-001 and UC-POS-002 (`terminal` and the `terminalId` filter). Migration `V20261210140000__pos_cash_terminal` (`cash_terminal`, `cash_session.terminal_id`, `cash_session_guard` restated from `V20261126110100`, the open indexes); `sales.pos.CashTerminals.kt` (`CashTerminalService`, `CashTerminalController`); `CashSessionService` (the terminal at the opening and at a rejection, the advisory lock per cashier and branch). Seeds: two terminals per branch of the first demo company and the practice company (`db/seeds/160_demo_cash.sql`). Tests: `integrations.pos.CashTerminalApiTest`, and every fixture that opens a session names a terminal (`SaleFixture.terminalOf`, `PosDesk.open`). Web: "Cajas" `/ventas/caja/terminales` (menu "Ventas" for `cash.configure`), the terminal picker in "Apertura de caja", the session's terminal on its page and in the list; e2e `web/e2e/sales.terminals.spec.ts` (TC-POS-013-02), and the e2e helper that opens a session picks a free terminal through the API.
 
@@ -2328,24 +2741,24 @@ For the build:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-POS-001..014 (UC-POS-010 also with `bank.read` and `bank.reconcile`) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-POS-001..014 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013 |
-| `JRN_ACCOUNT_INACTIVE` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
-| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-POS-005, UC-POS-007, UC-POS-010 |
-| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
-| `JRN_PERIOD_CLOSED` | 409 | UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011 |
-| `JRN_VOID_BY_AUTHOR` | 422 | UC-POS-006 (`document` `CASH_DEPOSIT`); UC-POS-011 (`CASH_DEPOSIT_CORRECTION`, 10a-2) |
-| `TRE_ENTRY_RECONCILED` | 409 | UC-POS-006 (BR-TRE-013, raised by treasury; built with 10a); UC-POS-011 (10a-2) |
+| `AUTH_FORBIDDEN` | 403 | UC-POS-001..014, UC-POS-017..020 (UC-POS-010 also with `bank.read` and `bank.reconcile`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-POS-001..014, UC-POS-017..020 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014, UC-POS-017, UC-POS-019 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013, UC-POS-017 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013, UC-POS-017 |
+| `JRN_ACCOUNT_INACTIVE` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-017 |
+| `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-017 |
+| `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-017 |
+| `JRN_PERIOD_CLOSED` | 409 | UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011, UC-POS-017, UC-POS-019 |
+| `JRN_VOID_BY_AUTHOR` | 422 | UC-POS-006 (`document` `CASH_DEPOSIT`); UC-POS-011 (`CASH_DEPOSIT_CORRECTION`, 10a-2); UC-POS-019 (`CASH_SHORTAGE_REPAYMENT`, slice 15b stage 5) |
+| `TRE_ENTRY_RECONCILED` | 409 | UC-POS-006 (BR-TRE-013, raised by treasury; built with 10a); UC-POS-011 (10a-2); UC-POS-019 (slice 15b stage 5) |
 | `TRE_LINE_AMOUNT_MISMATCH` | 422 | UC-POS-010 (10a-2, raised by treasury) |
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-POS-010 (10a-2, raised by treasury) |
 | `TRE_MATCH_ITEM_INVALID` | 422 | UC-POS-010 (10a-2, the deposit's own item) |
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-POS-010 (10a-2) |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-POS-010 (10a-2) |
-| `JRN_PERIOD_MISSING` | 409 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
-| `PAGE_SIZE_INVALID` | 400 | UC-POS-001, UC-POS-012 |
+| `JRN_PERIOD_MISSING` | 409 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-017 |
+| `PAGE_SIZE_INVALID` | 400 | UC-POS-001, UC-POS-012, UC-POS-018 |
 | `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | UC-POS-004 (`available` since the fix round) |
 | `POS_CORRECTION_ABOVE_DEPOSIT` | 422 | UC-POS-010, UC-POS-011 (10a-2) |
 | `POS_CORRECTION_SAME_PERSON` | 422 | UC-POS-010, UC-POS-011 (10a-2) |
@@ -2353,6 +2766,9 @@ For the build:
 | `POS_DEPOSIT_HAS_CORRECTIONS` | 409 | UC-POS-006 (E11), UC-POS-010 (10a-2) |
 | `POS_DEPOSIT_STATUS_INVALID` | 409 | UC-POS-006; UC-POS-010 (10a-2) |
 | `POS_EXPECTED_CHANGED` | 409 | UC-POS-005 |
+| `POS_REPAYMENT_ABOVE_OWED` | 422 | UC-POS-017 (slice 15b stage 5) |
+| `POS_REPAYMENT_SAME_PERSON` | 422 | UC-POS-017, UC-POS-019 (slice 15b stage 5) |
+| `POS_REPAYMENT_STATUS_INVALID` | 409 | UC-POS-019 (slice 15b stage 5) |
 | `POS_REVIEW_SAME_PERSON` | 422 | UC-POS-007 |
 | `POS_SALES_PENDING_CERTIFICATION` | 409 | UC-POS-005 |
 | `POS_SESSION_ALREADY_OPEN` | 409 | UC-POS-003; UC-POS-007 (E10, slice 15b) |
@@ -2360,19 +2776,19 @@ For the build:
 | `POS_SESSION_NOT_IN_REVIEW` | 409 | UC-POS-007 |
 | `POS_SESSION_NOT_OPEN` | 409 | UC-POS-004, UC-POS-005, UC-POS-006 (`status` `CERRADA` or, since the fix round, `EN_REVISION`) |
 | `POS_SESSION_NOT_OWN` | 403 | UC-POS-004, UC-POS-005 |
-| `POS_SESSION_REQUIRED` | 409 | UC-SAL-003 (E18), UC-SAL-009 (E12); tested under UC-POS-003 |
+| `POS_SESSION_REQUIRED` | 409 | UC-SAL-003 (E18), UC-SAL-009 (E12); tested under UC-POS-003; UC-POS-017 (E3, slice 15b stage 5) |
 | `POS_TERMINAL_BUSY` | 409 | UC-POS-003 (E8), UC-POS-007 (E10) (slice 15b) |
 | `POS_TERMINAL_CODE_TAKEN` | 409 | UC-POS-013 (slice 15b) |
 | `POS_TERMINAL_IN_USE` | 409 | UC-POS-014 (slice 15b) |
 | `POS_TERMINAL_UNAVAILABLE` | 422 | UC-POS-003 (E7, slice 15b) |
-| `QUERY_PARAM_INVALID` | 400 | UC-POS-001, UC-POS-008, UC-POS-012 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-POS-002, UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011, UC-POS-014 |
-| `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-POS-004 (`CASH`), UC-POS-005 and UC-POS-007 (`CASH`, `CASH_DIFFERENCE`), UC-POS-010 (`CASH_DIFFERENCE`) |
-| `SERVICE_UNAVAILABLE` | 503 | UC-POS-003..007, UC-POS-010, UC-POS-011, UC-POS-013, UC-POS-014 |
-| `SORT_FIELD_INVALID` | 400 | UC-POS-001, UC-POS-012 |
-| `VALIDATION_FAILED` | 400 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014 |
-| `VERSION_CONFLICT` | 412 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014 |
-| `VERSION_REQUIRED` | 428 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014 |
+| `QUERY_PARAM_INVALID` | 400 | UC-POS-001, UC-POS-008, UC-POS-012, UC-POS-018, UC-POS-020 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-POS-002, UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011, UC-POS-014, UC-POS-019 |
+| `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-POS-004 (`CASH`), UC-POS-005 and UC-POS-007 (`CASH`, `CASH_DIFFERENCE`), UC-POS-010 (`CASH_DIFFERENCE`), UC-POS-017 (`CASH`, `CASH_SHORTAGE_RECEIVABLE`) |
+| `SERVICE_UNAVAILABLE` | 503 | UC-POS-003..007, UC-POS-010, UC-POS-011, UC-POS-013, UC-POS-014, UC-POS-017, UC-POS-019 |
+| `SORT_FIELD_INVALID` | 400 | UC-POS-001, UC-POS-012, UC-POS-018, UC-POS-020 |
+| `VALIDATION_FAILED` | 400 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014, UC-POS-017, UC-POS-019 |
+| `VERSION_CONFLICT` | 412 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014, UC-POS-019 |
+| `VERSION_REQUIRED` | 428 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014, UC-POS-019 |
 
 `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) is raised by UC-JRN-004 for a deposit's, a close's or (10a-2) a correction's entry (TC-POS-010-17). The five `POS_` codes new with 10a-2 are declared by `PosErrorCode` and listed under "POS" in `ERROR_CODES.md` since the build (2026-11-27). `PER_DOCUMENTS_PENDING` (409) with `holder` `CASH_SESSION` is raised by UC-PER-003 for a session in review (fix round). `COA_ACCOUNT_ROLE_TAKEN` (422) is UC-COA-007's (one role per account). UC-TRE-007 answers `REFERENCE_NOT_ALLOWED` on `counterpartAccountId` for the cash account from 7d (TC-POS-004-11); no new code. **Why `SAL_SYSTEM_ACCOUNT_MISSING` and not a POS code:** one code of the `sales` module for "a system role this module's posting needs names no account", so the web has one translation that names the role; its `params.role` gains `CASH_DIFFERENCE` and `CARD_RECEIVABLES`.
 
@@ -2382,8 +2798,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `cash.read` | UC-POS-001, UC-POS-002 (every session), UC-POS-008; with `cash.operate`, UC-POS-006 on another person's session, UC-POS-007, UC-POS-005 A5, UC-POS-010 and UC-POS-011 (10a-2) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
-| `cash.operate` | UC-POS-003..007, UC-POS-010, UC-POS-011 (with `cash.read`, never the session's cashier; 10a-2); UC-POS-001 and UC-POS-002 for one's own sessions; UC-POS-008; the counter (with `sale.create`); a counted sale or receipt (UC-SAL-003 E18, UC-SAL-009 E12, rechecked since the fix round) | `ADMIN`, `CAJERO`, `VENTAS_AUX`, `CONTADOR`, `TESORERIA` (the user's decision 2026-11-26) |
+| `cash.read` | UC-POS-001, UC-POS-002 (every session), UC-POS-008; with `cash.operate`, UC-POS-006 on another person's session, UC-POS-007, UC-POS-005 A5, UC-POS-010 and UC-POS-011 (10a-2), UC-POS-017 and UC-POS-019 (slice 15b stage 5); every cashier's balance and repayment, UC-POS-018 and UC-POS-020 | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `cash.operate` | UC-POS-003..007, UC-POS-010, UC-POS-011 (with `cash.read`, never the session's cashier; 10a-2); UC-POS-017 and UC-POS-019 (with `cash.read`, never the debtor nor, the void, its author; slice 15b stage 5); one's own balance and repayments, UC-POS-018 and UC-POS-020; UC-POS-001 and UC-POS-002 for one's own sessions; UC-POS-008; the counter (with `sale.create`); a counted sale or receipt (UC-SAL-003 E18, UC-SAL-009 E12, rechecked since the fix round) | `ADMIN`, `CAJERO`, `VENTAS_AUX`, `CONTADOR`, `TESORERIA` (the user's decision 2026-11-26) |
 | `cash.configure` | UC-POS-009; UC-POS-008; since slice 15b UC-POS-013, UC-POS-014 (the terminals, D8) and UC-POS-012 | `ADMIN` (fix round 2026-11-26: a code of its own, UC-POS-009 "Description") |
 
-Audit actions written by this module, entity type `cash_session`: `cash_session.open` (INFO), `cash_session.close` (CRITICAL with a difference, INFO without; BR-AUD-002), `cash_session.review` (CRITICAL, fix round); entity type `cash_setting`: `cash_setting.update` (INFO, fix round); entity type `cash_deposit`: `cash_deposit.record` and `cash_deposit.void` (INFO, as a receipt's void); since 10a-2 (built 2026-11-27), entity type `cash_deposit_correction`: `cash_deposit_correction.record` and `cash_deposit_correction.void` (CRITICAL for `FALTANTE` and `SOBRANTE`, INFO for `OTRA_CUENTA`; BR-AUD-002), and treasury's `bank_match.create` for one recorded from a line; since slice 15b, entity type `cash_terminal`: `cash_terminal.create` and `cash_terminal.update` (INFO), and `cash_session.open` names the terminal's code. `bank.read` and `bank.reconcile` (treasury's) gate UC-POS-010's other bank account and statement line (E4). The ledger writes `journal_entry.post` for the entries (UC-JRN).
+Audit actions written by this module, entity type `cash_session`: `cash_session.open` (INFO), `cash_session.close` (CRITICAL with a difference, INFO without; BR-AUD-002), `cash_session.review` (CRITICAL, fix round); entity type `cash_setting`: `cash_setting.update` (INFO, fix round); entity type `cash_deposit`: `cash_deposit.record` and `cash_deposit.void` (INFO, as a receipt's void); since 10a-2 (built 2026-11-27), entity type `cash_deposit_correction`: `cash_deposit_correction.record` and `cash_deposit_correction.void` (CRITICAL for `FALTANTE` and `SOBRANTE`, INFO for `OTRA_CUENTA`; BR-AUD-002), and treasury's `bank_match.create` for one recorded from a line; since slice 15b, entity type `cash_terminal`: `cash_terminal.create` and `cash_terminal.update` (INFO), and `cash_session.open` names the terminal's code; since its stage 5, entity type `cash_shortage_repayment`: `cash_shortage_repayment.record` (with `owedBefore`) and `cash_shortage_repayment.void` (CRITICAL, BR-AUD-002), and `cash_session.close` names `shortageRepayments`. `bank.read` and `bank.reconcile` (treasury's) gate UC-POS-010's other bank account and statement line (E4). The ledger writes `journal_entry.post` for the entries (UC-JRN).

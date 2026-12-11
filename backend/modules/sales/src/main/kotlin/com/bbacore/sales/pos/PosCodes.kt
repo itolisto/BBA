@@ -64,6 +64,15 @@ internal enum class PosErrorCode(
     /** BR-POS-006: the expected cash the close sent is not the session's now; `params.expected` (cents). */
     POS_EXPECTED_CHANGED(409),
 
+    /** BR-POS-014: a repayment above what the cashier owes now (0 included); `params.owed`, `params.amount` (cents). */
+    POS_REPAYMENT_ABOVE_OWED(422),
+
+    /** BR-POS-014: the cashier who owes records or voids their own repayment; `params.role` (`DEBTOR`). */
+    POS_REPAYMENT_SAME_PERSON(422),
+
+    /** BR-POS-014: the repayment is already voided; `params.status`. */
+    POS_REPAYMENT_STATUS_INVALID(409),
+
     /** BR-POS-007, BR-POS-008: the reviewer opened or counted the session; `params.role` (`CASHIER`, `COUNTER`). */
     POS_REVIEW_SAME_PERSON(422),
 

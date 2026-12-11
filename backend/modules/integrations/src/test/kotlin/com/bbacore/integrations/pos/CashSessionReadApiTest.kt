@@ -83,6 +83,7 @@ class CashSessionReadApiTest : SaleTestBase() {
                 "openingFloat",
                 "cashSales",
                 "cashReceipts",
+                "shortageRepayments",
                 "cardSales",
                 "deposits",
                 "expectedCash",

@@ -41,6 +41,15 @@ export const SALES_MENU: MenuGroup = {
       group: 'sales'
     },
     {
+      id: 'cash-shortages',
+      label: 'sales.menu.cashShortages',
+      icon: 'savings',
+      route: '/ventas/caja/faltantes',
+      permission: 'cash.read',
+      // Slice 15b stage 5 (D5, UC-POS-017..020): V231 has no slot for it; after the terminals in Ventas.
+      group: 'sales'
+    },
+    {
       id: 'price-changes',
       label: 'sales.menu.priceChanges',
       icon: 'history',

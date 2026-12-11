@@ -299,9 +299,15 @@ internal data class CashSessionResponse(
     @field:Schema(description = "Cents") val openingFloat: Long,
     @field:Schema(description = "Cents: the live sales received in CASH") val cashSales: Long,
     @field:Schema(description = "Cents: the posted cash receipts") val cashReceipts: Long,
+    @field:Schema(
+        description = "Cents: the live shortage repayments the session counts (BR-POS-014, slice 15b stage 5); frozen at the close",
+    )
+    val shortageRepayments: Long,
     @field:Schema(description = "Cents: the live sales received by CARD, not part of the expected cash") val cardSales: Long,
     @field:Schema(description = "Cents: the deposits not voided") val deposits: Long,
-    @field:Schema(description = "Cents: openingFloat + cashSales + cashReceipts - deposits; may be below 0 (BR-POS-005)")
+    @field:Schema(
+        description = "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
+    )
     val expectedCash: Long,
     @field:Schema(
         description = "While ABIERTA, the counted sales still PENDIENTE or ANULACION_PENDIENTE, which hold the close; 0 once counted",

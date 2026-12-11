@@ -18,7 +18,7 @@ export const freshTerminalCode = (): string => `E2E-${Date.now()}`;
 
 /**
  * Slice 15b (BR-POS-010): a free active terminal at [branch] (an id) for [page]'s user to open a session on (UC-POS-012 A1). The
- * seeds give each branch two (`CAJA-01`, `CAJA-02`); the specs keep several users' sessions open at 0101 (`ensureCashSession`), so
+ * seeds give each branch three (`CAJA-01`, `CAJA-02` and, since stage 5, `CAJA-03`); the specs keep several users' sessions open at 0101 (`ensureCashSession`), so
  * with none free the administrator creates one in a browser context of its own (UC-POS-013), and the run leaves it there: a terminal
  * is never deleted, and the e2e stack is seeded afresh for each run.
  */

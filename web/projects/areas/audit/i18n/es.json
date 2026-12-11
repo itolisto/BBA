@@ -215,6 +215,10 @@
         "record": "Corrección de depósito de caja registrada y contabilizada",
         "void": "Corrección de depósito de caja anulada"
       },
+      "cash_shortage_repayment": {
+        "record": "Reintegro de faltante de caja registrado y contabilizado",
+        "void": "Reintegro de faltante de caja anulado"
+      },
       "dte_import_batch": {
         "import": "Archivo de DTE recibidos de la SAT importado"
       },
@@ -275,6 +279,7 @@
       "bank_statement": "Estado de cuenta",
       "bank_match": "Conciliación bancaria",
       "cash_deposit_correction": "Corrección de depósito de caja",
+      "cash_shortage_repayment": "Reintegro de faltante de caja",
       "dte_import_batch": "Lote de DTE recibidos",
       "dte_import_row": "DTE recibido",
       "dte_item_map": "Equivalencia de proveedor",

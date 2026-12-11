@@ -117,6 +117,13 @@
           <div>
             <dt class="text-caption">{{ 'sales.cash.shortageBearerLabel' | translate }}</dt>
             <dd data-testid="session-bearer">{{ 'sales.cash.shortageBearer.' + bearer | translate }}</dd>
+            @if (bearer === 'CASHIER') {
+              <dd>
+                <a class="link" data-testid="session-shortages-link" routerLink="/ventas/caja/faltantes">{{
+                  'sales.shortages.seeBalances' | translate
+                }}</a>
+              </dd>
+            }
           </div>
         }
         @if (s.reviewedBy; as reviewer) {
@@ -139,6 +146,13 @@
           [label]="'sales.cash.cashReceipts' | translate"
           [value]="'Q ' + money(s.cashReceipts)"
         />
+        @if (s.shortageRepayments > 0) {
+          <bba-kpi-tile
+            data-testid="figure-repayments"
+            [label]="'sales.cash.shortageRepayments' | translate"
+            [value]="'Q ' + money(s.shortageRepayments)"
+          />
+        }
         <bba-kpi-tile data-testid="figure-deposits" [label]="'sales.cash.depositsLess' | translate" [value]="'Q ' + money(s.deposits)" />
         <bba-kpi-tile
           class="expected"

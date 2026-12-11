@@ -3,6 +3,7 @@ import { requireAnyPermission, requirePermission } from '@bba/core';
 import { CashDeskPage } from './cash/cash-desk-page';
 import { CashSessionPage } from './cash/cash-session-page';
 import { CashSessionsPage } from './cash/cash-sessions-page';
+import { ShortagesPage } from './cash/shortages-page';
 import { TerminalsPage } from './cash/terminals-page';
 import { CounterPage } from './counter/counter-page';
 import { PriceChangesPage } from './price-changes/price-changes-page';
@@ -27,7 +28,7 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
 // The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
-// `caja`, `caja/sesiones`, `caja/terminales`, `punto-de-venta`, `cambios-de-precio`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
+// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -52,6 +53,8 @@ export const SALES_ROUTES: Routes = [
   { path: 'caja/sesiones', component: CashSessionsPage, canActivate: canReadSessions },
   // Slice 15b (D8, UC-POS-012..014): the cash terminals, for the administrator.
   { path: 'caja/terminales', component: TerminalsPage, canActivate: [requirePermission('cash.configure')] },
+  // Slice 15b stage 5 (D5, UC-POS-017..020): what the cashiers owe for the shortages put on them, and their repayments.
+  { path: 'caja/faltantes', component: ShortagesPage, canActivate: canReadSessions },
   { path: 'caja/:id', component: CashSessionPage, canActivate: canReadSessions },
   { path: 'cambios-de-precio', component: PriceChangesPage, canActivate: [requirePermission('price_override.read')] },
   { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },

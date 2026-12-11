@@ -94,6 +94,13 @@ enum class DocumentType(
     STOCK_ADJUSTMENT(PostingOrigin.INVENTORY),
 
     /**
+     * A cashier's shortage repayment (UC-POS-017, slice 15b stage 5): its entry `IN` debits the `CASH` role's account and credits
+     * the `CASH_SHORTAGE_RECEIVABLE` role's for the amount, both with the recorder's session's branch and the dimensions it names
+     * (BR-POS-014; the proof is the migration `pos_cash_shortage_repayment`). Voided by UC-POS-019.
+     */
+    CASH_SHORTAGE_REPAYMENT(PostingOrigin.SALES),
+
+    /**
      * A payment of ISR withholdings to SAT (UC-PAY-021, slice 14a stage 3): its entry `EG` debits the accounts the month's
      * withholdings credited (normally the role `ISR_WITHHELD`'s) and credits the bank's ledger account for the total, with no
      * dimension (BR-PAY-027; the proof is the migration `pay_sat_payment`). Voided by UC-PAY-023.

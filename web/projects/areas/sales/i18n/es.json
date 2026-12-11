@@ -8,6 +8,7 @@
       "cashDesk": "Caja",
       "cashSessions": "Sesiones de caja",
       "cashTerminals": "Cajas",
+      "cashShortages": "Faltantes de cajeros",
       "priceChanges": "Cambios de precio",
       "quotes": "Cotizaciones"
     },
@@ -541,6 +542,63 @@
         "INACTIVA": "Inactiva"
       }
     },
+    "shortages": {
+      "title": "Faltantes de cajeros",
+      "intro": "Lo que cada cajero debe por los faltantes de caja que el revisor puso a su cargo, y sus reintegros. Un reintegro entra en efectivo a la sesión abierta de quien lo registra.",
+      "loading": "Cargando los faltantes…",
+      "balances": "Saldo por cajero",
+      "owingOnly": "Solo con saldo",
+      "balancesEmpty": "Ningún cajero debe faltantes.",
+      "cashier": "Cajero",
+      "count": "Sesiones",
+      "shortages": "Faltantes",
+      "repaid": "Reintegrado",
+      "balance": "Saldo",
+      "actions": "Acciones",
+      "repayments": "Reintegros",
+      "repaymentsEmpty": "No hay reintegros registrados.",
+      "number": "Número",
+      "date": "Fecha",
+      "session": "Sesión",
+      "amount": "Monto",
+      "status": "Estado",
+      "entry": "Partida",
+      "more": "Se muestran los {{size}} más recientes.",
+      "seeBalances": "Ver faltantes de cajeros",
+      "statuses": {
+        "REGISTRADO": "Registrado",
+        "ANULADO": "Anulado"
+      },
+      "record": {
+        "open": "Registrar reintegro",
+        "short": "Reintegro",
+        "title": "Registrar reintegro de faltante",
+        "owed": "Debe Q {{amount}}",
+        "session": "Sesión de caja",
+        "sessionHint": "Su propia sesión abierta: el efectivo se deposita con el de esa sesión.",
+        "noSession": "Necesita una sesión de caja abierta propia para recibir el efectivo.",
+        "goToDesk": "Ir a Caja",
+        "reason": "Motivo (opcional)",
+        "dimensions": "Dimensiones de la partida",
+        "note": "El reintegro se contabiliza de inmediato: débito a caja y crédito a la cuenta por cobrar del cajero.",
+        "confirm": "Registrar",
+        "amountPositive": "El monto debe ser al menos Q 0.01.",
+        "aboveOwed": "No puede superar lo que el cajero debe (Q {{owed}}).",
+        "done": "Reintegro {{number}} de Q {{amount}} registrado."
+      },
+      "void": {
+        "open": "Anular",
+        "title": "Anular el reintegro {{number}}",
+        "message": "Se reversará la partida del reintegro de Q {{amount}} y {{cashier}} volverá a deberlo.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular reintegro",
+        "done": "Reintegro {{number}} anulado.",
+        "bar": {
+          "AUTHOR": "Usted registró este reintegro: debe anularlo otra persona.",
+          "DEBTOR": "Este reintegro es suyo: debe anularlo otra persona."
+        }
+      }
+    },
     "cash": {
       "status": {
         "ABIERTA": "Abierta",
@@ -580,11 +638,12 @@
       "openingFloat": "Fondo inicial",
       "cashSales": "Ventas en efectivo",
       "cashReceipts": "Cobros en efectivo",
+      "shortageRepayments": "Reintegros de faltantes",
       "depositsLess": "Depósitos (−)",
       "toDeposit": "Por depositar",
       "toDepositHint": "Lo contado sobre el fondo, menos los depósitos desde el cierre",
       "expectedCash": "Efectivo esperado",
-      "live": "Fondo + ventas + cobros − depósitos, al momento",
+      "live": "Fondo + ventas + cobros + reintegros − depósitos, al momento",
       "frozen": "Como quedó al cierre",
       "cardSales": "Ventas con tarjeta",
       "cardApart": "No forman parte del efectivo",

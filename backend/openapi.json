@@ -3857,6 +3857,24 @@
         "required" : [ "id" ],
         "type" : "object"
       },
+      "CashRepaymentSession" : {
+        "description" : "The session a repayment is counted in (UC-POS-018)",
+        "properties" : {
+          "branch" : {
+            "$ref" : "#/components/schemas/CashDimensionRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "CAJ-YYYY-NNNNNN",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branch", "id", "number" ],
+        "type" : "object"
+      },
       "CashReversalRef" : {
         "properties" : {
           "id" : {
@@ -4150,7 +4168,7 @@
             "type" : [ "integer", "null" ]
           },
           "expectedCash" : {
-            "description" : "Cents: openingFloat + cashSales + cashReceipts - deposits; may be below 0 (BR-POS-005)",
+            "description" : "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4214,6 +4232,11 @@
             "enum" : [ "CASHIER", "COMPANY" ],
             "type" : [ "string", "null" ]
           },
+          "shortageRepayments" : {
+            "description" : "Cents: the live shortage repayments the session counts (BR-POS-014, slice 15b stage 5); frozen at the close",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "status" : {
             "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
             "type" : "string"
@@ -4243,7 +4266,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "status", "updatedAt", "version" ],
+        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "shortageRepayments", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "CashSessionSale" : {
@@ -4341,6 +4364,137 @@
           }
         },
         "required" : [ "differenceLimit", "version" ],
+        "type" : "object"
+      },
+      "CashShortageBalanceResponse" : {
+        "description" : "What a cashier owes for the shortages put on them (UC-POS-020, BR-POS-014)",
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: shortages less repayments, what the cashier owes now",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cashier" : {
+            "$ref" : "#/components/schemas/CashPerson"
+          },
+          "repayments" : {
+            "description" : "Cents: the cashier's live repayments",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortageCount" : {
+            "description" : "The closed sessions whose shortage the cashier bears",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortages" : {
+            "description" : "Cents: those shortages",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "cashier", "repayments", "shortageCount", "shortages" ],
+        "type" : "object"
+      },
+      "CashShortageBalancesResponse" : {
+        "description" : "What each cashier owes (UC-POS-020), not paginated",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashShortageBalanceResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "CashShortageRepaymentResponse" : {
+        "description" : "A cashier's shortage repayment (UC-POS-017..019, BR-POS-014)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cashier" : {
+            "$ref" : "#/components/schemas/CashPerson",
+            "description" : "The debtor: the cashier whose borne shortages it repays"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/CashPerson",
+            "description" : "Who recorded it"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/CashEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "RF-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "repaymentDate" : {
+            "description" : "The business date (Guatemala) of the record",
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "session" : {
+            "$ref" : "#/components/schemas/CashRepaymentSession"
+          },
+          "status" : {
+            "enum" : [ "REGISTRADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "The If-Match of UC-POS-019",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "cashier", "createdAt", "createdBy", "entry", "id", "number", "repaymentDate", "session", "status", "version" ],
         "type" : "object"
       },
       "CashTerminalRef" : {
@@ -7255,7 +7409,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT" ],
             "type" : "string"
           }
         },
@@ -10394,6 +10548,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/CashFlowRubroResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCashShortageRepaymentResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
             },
             "type" : "array"
           },
@@ -16572,6 +16741,43 @@
         "required" : [ "branchId", "rowIds" ],
         "type" : "object"
       },
+      "RecordShortageRepaymentRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to what the cashier owes",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cashierId" : {
+            "description" : "The debtor: a cashier who bears shortages, never the caller",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "Up to 500 characters",
+            "type" : [ "string", "null" ]
+          },
+          "sessionId" : {
+            "description" : "The caller's own ABIERTA session that counts the cash",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "cashierId", "sessionId" ],
+        "type" : "object"
+      },
       "RejectRequest" : {
         "properties" : {
           "reason" : {
@@ -21622,6 +21828,16 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "VoidShortageRepaymentRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "VoidSupplierInvoiceRequest" : {
         "description" : "The body of UC-PAY-004",
         "properties" : {
@@ -24734,6 +24950,220 @@
           }
         },
         "summary" : "UC-POS-009: Change the cash settings",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortage-repayments" : {
+      "get" : {
+        "operationId" : "listCashShortageRepayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cashierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sessionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "REGISTRADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`repaymentDate`, `number`, `amount`, with `-` for descending; default `-repaymentDate,-number`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-018: List the cashiers' shortage repayments (cash.read; cash.operate alone, those one owes or recorded)",
+        "tags" : [ "POS" ]
+      },
+      "post" : {
+        "operationId" : "recordCashShortageRepayment",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordShortageRepaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "The repayment, registered",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-POS-017: Record a cashier's shortage repayment, cash into the recorder's open session, which posts its entry (cash.read too, never the debtor)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortage-repayments/{id}/void" : {
+      "post" : {
+        "operationId" : "voidCashShortageRepayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The repayment's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidShortageRepaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-019: Void a shortage repayment, which reverses its entry (cash.read too; neither its author nor its debtor)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortages" : {
+      "get" : {
+        "operationId" : "listCashShortageBalances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cashierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`true` (the default): only the cashiers who owe something now; `false`: every cashier who bore a shortage",
+          "in" : "query",
+          "name" : "owing",
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "`balance`, `cashierName`, with `-` for descending; default `-balance,cashierName`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageBalancesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-020: What each cashier owes for the shortages put on them (cash.read; cash.operate alone, one's own)",
         "tags" : [ "POS" ]
       }
     },

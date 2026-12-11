@@ -153,10 +153,10 @@ def items(data):
 
 
 def free_terminal(session, branch_id):
-    """Slice 15b (BR-POS-010, UC-POS-012 A1): the first free active terminal of a branch, by code; the seeds give two per branch."""
+    """Slice 15b (BR-POS-010, UC-POS-012 A1): the first free active terminal of a branch, by code; the seeds give three per branch."""
     found = items(session.get("/cash-terminals?branchId=%s&status=ACTIVA&free=true&size=1" % branch_id))
     if not found:
-        raise SystemExit("no free cash terminal at branch %s: the seeds give two per branch (db/seeds/160_demo_cash.sql)" % branch_id)
+        raise SystemExit("no free cash terminal at branch %s: the seeds give three per branch (db/seeds/160_demo_cash.sql)" % branch_id)
     return found[0]["id"]
 
 
@@ -886,6 +886,26 @@ def main():
                   {"productId": products["AB-003"], "direction": "ENTRADA", "quantity": 2000}]})
     made["stock_adjustments"] = (damaged["number"], damaged["status"], exchange["number"], exchange["status"])
     print("stock adjustments: %s %s (damaged, AB-003 x3 at 0301), %s %s (supplier change, waiting)" % made["stock_adjustments"])
+    # ---- 11c. Slice 15b stage 5: a cashier's shortage repayment (after every numbered step of ASTRA's story, so no CAJ, IN or
+    # EG number the manuals cite moves) ------------------------------------------------------------------------------------
+    # UC-POS-017, BR-POS-014: of the Q20.00 shortage §4's review put on the cashier, the cashier hands the supervisor Q10.00 at
+    # the till. The supervisor opens a session of their own on a free terminal of 0101 (CAJA-01 once the cashier's is closed; the
+    # seeds' spare, CAJA-03, is there if the others are taken), records the partial repayment into it (Dr cash, Cr the cashier's
+    # receivable, one IN entry, series RF), and closes it counting the Q10.00: the cashier still owes Q10.00 on "Faltantes de
+    # cajeros".
+    cashier_id = closed["cashier"]["id"]
+    till = supervisor.post("/cash-sessions", {"branchId": branches["0101"], "terminalId": free_terminal(supervisor, branches["0101"]),
+                                               "openingFloat": 0})
+    repayment = supervisor.post("/cash-shortage-repayments", {"cashierId": cashier_id, "sessionId": till["id"], "amount": money(10),
+                                                                "reason": "Primer abono del faltante del cambio",
+                                                                "costCenterId": cost_centres["02"],
+                                                                "businessLineId": lines_of_business["05"]})
+    till_state = supervisor.get("/cash-sessions/" + till["id"])
+    supervisor.act("/cash-sessions/%s/close" % till["id"], {"countedCash": till_state["expectedCash"],
+                                                            "expectedCash": till_state["expectedCash"]})
+    owed = [row for row in supervisor.get("/cash-shortages")["items"] if row["cashier"]["id"] == cashier_id]
+    made["repayment"] = (repayment["number"], q(repayment["amount"]), till["number"], q(owed[0]["balance"]) if owed else q(0))
+    print("shortage repayment: %s of %s into %s; the cashier still owes %s" % made["repayment"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
     p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
@@ -980,7 +1000,7 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
+    for key in ("sales", "quotes", "session1", "repayment", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))
