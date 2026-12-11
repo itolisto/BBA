@@ -256,6 +256,16 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Related / Conflicts | BR-PAY-005, BR-TAX-009, BR-PRL-008 (payroll's holidays will read the same calendar, slice 20) |
 | Last reviewed | 2026-12-10 |
 
+### BR-TAX-026: The tax payment types
+| Field | Value |
+|---|---|
+| Statement | The taxes a company pays to SAT besides the ISR it withholds from its suppliers are a dated list kept in `tax` (`tax.api.TaxPaymentTypes`), each type naming the system role (BR-COA-007) whose account its payment debits: `IVA` (`VAT_DEBIT`), `ISR_PAGAR` (`ISR_PAYABLE`), `ISR_ANUAL` (`ISR_ANNUAL_PAYABLE`), `ISR_TRIMESTRAL` (`ISR_PREPAYMENT`, an asset), `ISO` (`ISO_PAYABLE`) and `IVA_FACTURAS_ESPECIALES` (`VAT_SPECIAL_WITHHELD`), each in force from 2026-01-01. A type not in force on a payment's date cannot be paid (BR-PAY-030). Nothing computes a type's amount: the person types it (a-15, a-16 hold). Not in the list: the ISR withheld from salaries (211020203 "ISR empleados") waits for payroll (slice 20g), which will give it a role and a row; DAI is slice 16's DUCA, a kind of payment of its own; the ISR withheld from suppliers is the kind `ISR_RETENCIONES`, paid with its withholdings (BR-PAY-027). |
+| Source | The user, 2026-12-08 (N-9 b: the other taxes as kinds of 14a's payment to SAT; b1: their accounts closed to bank movements); list 14-v231 (2026-12-08) and the 14-rest list's build stage 3 (2026-12-11), taken under the user's standing decision of 2026-12-11. The types and their accounts are V231's `taxOptions152` L26461 (211020201, 211020202, 211020205, 112020103, 211020209, 211020206). **Provisional**, all of it: the accountant's N-9 (the account of each type, whether the quarterly ISR prepayment debits 112020103, whether IVA's payment needs the month's declaration figure) is unanswered; **not cited as law** (`backend/rules/README.md`, "Law-sourced rules"). |
+| Status | Draft (provisional, N-9) |
+| Enforced by | UC-PAY-026 (the list with each role's account on a date), UC-PAY-020 (E10 `PAY_SAT_TAX_TYPE_UNKNOWN`, E11 `PAY_SYSTEM_ACCOUNT_MISSING` with the type's role); unit tests `TaxPaymentTypesTest`; the database's `sat_payment_tax_type_ck` (the six codes) and `sat_payment_tax_line_agrees` (the six roles), slice 14h, built 2026-12-11 |
+| Related / Conflicts | BR-PAY-030 (the payment), BR-PAY-027 (the payment to SAT it widens), BR-COA-007 (the five roles), BR-TRE-005 (Confirmed; the roles' accounts closed to bank movements, widened by the user's N-9 b1). |
+| Last reviewed | 2026-12-11 |
+
 ### BR-TAX-030: IDP on a purchase
 | Field | Value |
 |---|---|

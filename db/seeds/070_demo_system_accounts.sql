@@ -36,6 +36,11 @@
 -- group at 112040110), and CASH_OVERAGE, a cash overage, names 421010105 "Sobrantes de caja (provisional)" under 4210101 INGRESOS
 -- VARIOS (V41 ends it at 421010104); both company sub-accounts added here as 613010108 is, provisional until the accountant answers
 -- a-32. CASH_DIFFERENCE keeps 613010108 for the shortages the company bears and the deposit corrections.
+-- Since slice 14h (2026-12-11, BR-TAX-026, BR-PAY-030, N-9 b and b1): the five tax roles name existing V41 accounts, those V231's
+-- `taxOptions152` L26461 names: ISR_PAYABLE 211020202 "Isr por pagar", ISR_ANNUAL_PAYABLE 211020205 "ISR por pagar anual",
+-- ISR_PREPAYMENT 112020103 "I.S.R. Pagos Trimestrales" (an asset), ISO_PAYABLE 211020209 "I.S.O." and VAT_SPECIAL_WITHHELD 211020206
+-- "Iva facturas especiales"; all provisional until the accountant answers N-9. Naming them closes them to a bank movement's other
+-- side (BR-TRE-005, the user's N-9 b1) and to an invoice's expense lines (BR-PAY-009). 211020203 "ISR empleados" waits for payroll.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -108,6 +113,8 @@ BEGIN
       ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801'),
       ('FUEL_IDP', '612010161'),
       ('CASH_SHORTAGE_RECEIVABLE', '112040111'), ('CASH_OVERAGE', '421010105'),
+      ('ISR_PAYABLE', '211020202'), ('ISR_ANNUAL_PAYABLE', '211020205'), ('ISR_PREPAYMENT', '112020103'),
+      ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code

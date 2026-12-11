@@ -516,7 +516,8 @@
       "CHEQUE": "Cheque",
       "TRANSFERENCIA": "Transferencia",
       "ACH": "ACH",
-      "ELECTRONICO": "Pago electrónico"
+      "ELECTRONICO": "Pago electrónico",
+      "BANCASAT": "BancaSAT"
     },
     "bankAccountType": {
       "MONETARIA": "Monetaria",
@@ -835,7 +836,7 @@
     },
     "sat": {
       "title": "Pagos a SAT",
-      "subtitle": "Pagos de las retenciones de ISR de un mes y su aprobación por gerencia financiera",
+      "subtitle": "Pagos a SAT de las retenciones de ISR de un mes o de otros impuestos, y su aprobación por gerencia financiera",
       "new": "Nuevo pago a SAT",
       "status": "Estado del pago",
       "search": "Número PSA o referencia",
@@ -857,7 +858,10 @@
       "total": "Total",
       "lines": "Retenciones",
       "statusColumn": "Estado",
-      "entry": "Partida"
+      "entry": "Partida",
+      "concept": "Concepto",
+      "withholdingsCount": "Retenciones ISR: {{count}}",
+      "kindColumn": "Qué se paga"
     },
     "satPage": {
       "loading": "Cargando el pago a SAT…",
@@ -922,7 +926,9 @@
       "advice": {
         "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
         "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
-      }
+      },
+      "subtitleTax": "{{type}} de {{month}} · pago del {{date}}",
+      "taxLine": "Impuesto que paga"
     },
     "satForm": {
       "title": "Nuevo pago a SAT",
@@ -954,6 +960,19 @@
         "message": "Retenciones de {{month}}: Q {{total}} de {{count}} retenciones, desde {{bank}} por BancaSAT.",
         "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, las retenciones quedan «en pago a SAT».",
         "confirm": "Enviar a aprobación"
+      },
+      "kind": "Qué se paga",
+      "taxType": "Tipo de impuesto",
+      "taxMonth": "Mes del impuesto",
+      "amount": "Monto",
+      "account": "Cuenta a debitar",
+      "accountHint": "La del tipo de impuesto, o la de otro impuesto si se paga ahí.",
+      "monthAfterPayment": "El mes del impuesto no puede ser posterior al mes del pago.",
+      "amountPositive": "El monto debe ser mayor que cero.",
+      "confirmTax": {
+        "title": "¿Enviar el pago a SAT a aprobación?",
+        "message": "{{type}} de {{month}}: Q {{total}}, desde {{bank}} por BancaSAT.",
+        "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe."
       }
     },
     "invoiceAndPay": {
@@ -992,6 +1011,18 @@
       "refused": "Factura {{number}} registrada; el pago no se preparó: {{reason}}",
       "retry": "Reintentar pago",
       "paymentForm": "Completar en el formulario de pago"
+    },
+    "satKind": {
+      "ISR_RETENCIONES": "Retenciones ISR",
+      "IMPUESTO": "Otros impuestos"
+    },
+    "satTaxType": {
+      "IVA": "IVA por pagar",
+      "ISR_PAGAR": "ISR por pagar",
+      "ISR_ANUAL": "ISR por pagar anual",
+      "ISR_TRIMESTRAL": "ISR pagos trimestrales",
+      "ISO": "ISO por pagar",
+      "IVA_FACTURAS_ESPECIALES": "IVA facturas especiales"
     }
   }
 }

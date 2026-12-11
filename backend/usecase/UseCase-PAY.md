@@ -273,7 +273,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PAY-008 | Prepare a supplier payment | `POST /api/v1/supplier-payments` | `payment.prepare` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002 |
-| UC-PAY-020 | Prepare a payment of a month's withholdings to SAT | `POST /api/v1/sat-payments` | `payment.prepare` | BR-PAY-027, BR-PAY-005, BR-APR-001, BR-NUM-002 |
+| UC-PAY-020 | Prepare a payment to SAT: a month's withholdings, or since slice 14h another tax | `POST /api/v1/sat-payments` | `payment.prepare` | BR-PAY-027, BR-PAY-030, BR-PAY-005, BR-APR-001, BR-NUM-002; A1, another tax (`IMPUESTO`), built with slice 14h, 2026-12-11 (TC-PAY-020-06, TC-PAY-020-07, `SatTaxPaymentApiTest`) |
 
 ### Accountant Use Cases
 
@@ -295,9 +295,9 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-009 | Approve a supplier payment, which posts it | `POST /api/v1/supplier-payments/{id}/approve` | `payment.approve` | BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-017, BR-PAY-018, BR-TRE-008, BR-APR-001, BR-APR-002, BR-APR-005, BR-SUP-003, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-DIM-002 |
 | UC-PAY-010 | Void a supplier payment | `POST /api/v1/supplier-payments/{id}/void` | `payment.void` | BR-PAY-019, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-TRE-013 |
 | UC-PAY-011 | Reject a supplier payment | `POST /api/v1/supplier-payments/{id}/reject` | `payment.approve` | BR-PAY-017, BR-APR-002, BR-APR-005, BR-NUM-002 |
-| UC-PAY-021 | Approve a payment to SAT, which posts it | `POST /api/v1/sat-payments/{id}/approve` | `payment.approve` | BR-PAY-027, BR-APR-002, BR-TRE-008 |
-| UC-PAY-022 | Reject a payment to SAT | `POST /api/v1/sat-payments/{id}/reject` | `payment.approve` | BR-PAY-027, BR-APR-002 |
-| UC-PAY-023 | Void a payment to SAT | `POST /api/v1/sat-payments/{id}/void` | `payment.void` | BR-PAY-027, BR-APR-007 |
+| UC-PAY-021 | Approve a payment to SAT, which posts it | `POST /api/v1/sat-payments/{id}/approve` | `payment.approve` | BR-PAY-027, BR-APR-002, BR-TRE-008; A1 built with slice 14h (TC-PAY-021-10..12) |
+| UC-PAY-022 | Reject a payment to SAT | `POST /api/v1/sat-payments/{id}/reject` | `payment.approve` | BR-PAY-027, BR-APR-002; revision 14h (TC-PAY-022-04) |
+| UC-PAY-023 | Void a payment to SAT | `POST /api/v1/sat-payments/{id}/void` | `payment.void` | BR-PAY-027, BR-APR-007; A1 built with slice 14h (TC-PAY-023-07) |
 
 ### Treasurer or accountant Use Cases
 
@@ -328,8 +328,9 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-006 | List supplier payments | `GET /api/v1/supplier-payments` | `payment.read` | BR-APR-005 |
 | UC-PAY-007 | See a supplier payment | `GET /api/v1/supplier-payments/{id}` | `payment.read` | BR-APR-002, BR-APR-005 |
 | UC-PAY-016 | List the ISR withholdings | `GET /api/v1/isr-withholdings` | `payment.read` | BR-PAY-005, BR-TAX-025 |
-| UC-PAY-018 | List payments to SAT | `GET /api/v1/sat-payments` | `payment.read` | BR-PAY-027 |
-| UC-PAY-019 | See a payment to SAT | `GET /api/v1/sat-payments/{id}` | `payment.read` | BR-PAY-027 |
+| UC-PAY-018 | List payments to SAT | `GET /api/v1/sat-payments` | `payment.read` | BR-PAY-027; revision 14h (2026-12-11): the `taxType` answer and filter (TC-PAY-018-05) |
+| UC-PAY-019 | See a payment to SAT | `GET /api/v1/sat-payments/{id}` | `payment.read` | BR-PAY-027; revision 14h: the line's kind and account (TC-PAY-019-04) |
+| UC-PAY-026 | List the kinds of payment to SAT and the tax types with their accounts on a date | `GET /api/v1/sat-payment-types` | `payment.read` | BR-TAX-026, BR-PAY-030 |
 | UC-PAY-030 | See a supplier's statement of account | `GET /api/v1/suppliers/{id}/account-statement` | `supplier_invoice.read` + `payment.read` | BR-PAY-040, BR-PAY-007, BR-APR-005 |
 
 ---
@@ -2630,9 +2631,11 @@ Built from the 14a list approved by the user on 2026-12-07 (decisions 1 to 8 wit
 
 **Preconditions:** Permission `payment.read`.
 
-**Rules:** BR-PAY-027, BR-APR-005
+**Rules:** BR-PAY-027, BR-PAY-030, BR-APR-005
 
 **Prototype:** none (V136's "Registrar pago SAT" L6368 has no list).
+
+**Revision 14h** (2026-12-11, BR-PAY-030): every kind is listed; a row answers `taxType` (null for `ISR_RETENCIONES`); a new filter `taxType` (one of BR-TAX-026's codes, E2 otherwise); the screen's column "Retenciones" reads "Concepto", "Retenciones ISR: n" or the tax type's name for an `IMPUESTO` row; the screen adds no kind filter in this slice (the API's `kind` and `taxType` serve one later).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2650,7 +2653,7 @@ Built from the 14a list approved by the user on 2026-12-07 (decisions 1 to 8 wit
 
 #### Alternative Flows
 
-**A1: Filters:** `status` (repeatable), `kind`, `month`, `bankAccountId`, `from` and `to` (the payment date, inclusive), `q` (the PSA number or the reference, ignoring case).
+**A1: Filters:** `status` (repeatable), `kind`, `taxType` (since slice 14h), `month`, `bankAccountId`, `from` and `to` (the payment date, inclusive), `q` (the PSA number or the reference, ignoring case).
 
 #### API Endpoint
 
@@ -2679,6 +2682,7 @@ Built from the 14a list approved by the user on 2026-12-07 (decisions 1 to 8 wit
 | TC-PAY-018-02 | Body and default order | Three payments to SAT (two dated alike) | `GET /sat-payments` | `200`, newest date then number first | Every field of the shape; `entry` null while pending; no `total` in `page` | api |
 | TC-PAY-018-03 | Sort, filters, invalid parameters | Payments in the four states, two months | `sort=total`; `sort=supplier`; `status`; `month`; `q`; `status=X`; `size=201`; `foo=1` | The matching rows; `400` with the codes of E2 | `params.param` names the parameter | api |
 | TC-PAY-018-04 | Tenant isolation and permission | Payments in tenants A and B; a user without `payment.read` | `GET` as B; as the user | Only B's; `403` | | api |
+| TC-PAY-018-05 | The kind and the tax type (revision 14h) | A payment of withholdings, an IVA payment and an ISO payment | `kind=IMPUESTO`; `taxType=ISO`; `kind=ISR_RETENCIONES`; `taxType=IVA_X` | The two tax payments; the ISO one; the withholdings' one; `400 QUERY_PARAM_INVALID` | `taxType` null on the withholdings' row | api |
 
 ---
 
@@ -2695,9 +2699,11 @@ Built from the 14a list approved by the user on 2026-12-07 (decisions 1 to 8 wit
 
 **Preconditions:** Permission `payment.read`.
 
-**Rules:** BR-PAY-027, BR-PAY-029, BR-APR-005
+**Rules:** BR-PAY-027, BR-PAY-029, BR-PAY-030, BR-APR-005
 
 **Prototype:** none.
+
+**Revision 14h** (2026-12-11, BR-PAY-030): each line answers `lineKind` (`RETENCION` or `IMPUESTO`); a `RETENCION` line its `withholding` with `account` null, an `IMPUESTO` line its `account` (`{ id, code, name }`, the account its payment debits) with `withholding` null; the payment answers `taxType`. The page shows, for an `IMPUESTO` payment, the tax type, the month and the account instead of the withholdings table.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2730,6 +2736,7 @@ none.
 | TC-PAY-019-01 | The page on screen | A pending payment to SAT | The finance manager opens it | The withholdings table and "Aprobar" and "Rechazar" | The preparer sees them disabled with the reason | e2e |
 | TC-PAY-019-02 | Body | A pending, a posted and a voided payment | `GET` each | `200` with the lines, the round, the entry and the reversal | `ETag` equals `version`; the withholding data of each line | api |
 | TC-PAY-019-03 | Not found, permission | Another tenant's payment; a user without `payment.read` | `GET` | `404`; `403` | | api |
+| TC-PAY-019-04 | A tax payment's body (revision 14h) | A pending IVA payment | `GET` | `200` with `kind` `IMPUESTO`, `taxType` `IVA`, one line `IMPUESTO` with its `account` and `withholding` null | | api |
 
 ---
 
@@ -2748,9 +2755,11 @@ none.
 
 **Postconditions (Success):** A payment `PENDIENTE_APROBACION` with its `PSA` number, lines, `total`, `line_count`, bank account and `bank_ledger_account_id`; its round 1 `OPEN`, `step_count` 1 with the `SUBMIT` step; each of its withholdings `EN_PAGO_SAT`; no entry; an `audit_event` `sat_payment.prepare` (INFO) with the number, the month, the bank account's name, the payment date, the total and the withholdings' count and ids (at most 200 listed).
 
-**Rules:** BR-PAY-027, BR-PAY-005, BR-APR-001, BR-NUM-002
+**Rules:** BR-PAY-027, BR-PAY-030, BR-TAX-026, BR-PAY-005, BR-APR-001, BR-NUM-002
 
-**Prototype:** "Registrar pago SAT" (V136 `bba19PayRetentionSAT` L5935, L6368): pays every pending record at once with no approval. Deliberate differences: one month, prepared and approved (c-81 b), BancaSAT only (c-83 b).
+**Prototype:** "Registrar pago SAT" (V136 `bba19PayRetentionSAT` L5935, L6368): pays every pending record at once with no approval. Deliberate differences: one month, prepared and approved (c-81 b), BancaSAT only (c-83 b). V231's other taxes (`taxOptions152` L26461): A1.
+
+**Revision 14h** (2026-12-11, BR-PAY-030, BR-TAX-026; gap G-13): the body takes `kind` (`ISR_RETENCIONES`, the default when absent, or `IMPUESTO`); the kind `IMPUESTO` is A1. The audit event's `after` gains `kind`, and for `IMPUESTO` `taxType`, `account` (its code) and `accountChosen` (true when the preparer chose another tax role's account than the type's own).
 
 **Lock order:** the month's `PENDIENTE_SAT` withholdings `FOR NO KEY UPDATE` in id order, the bank account `FOR SHARE`, the `PSA` counter.
 
@@ -2773,7 +2782,7 @@ none.
 
 **E2: Invalid body** (at Step 3) `VALIDATION_FAILED`: `REQUIRED` on `month`, `bankAccountId`, `paymentDate`, `total`, `count`; `INVALID_FORMAT` on `month` and the reference; a `method` other than `BANCASAT`, `NOT_ALLOWED_VALUE`; a date after today or before 2026-01-01, `OUT_OF_RANGE`; any other field, `UNKNOWN_FIELD`.
 
-**E3: Date before a withholding** (at Step 5) `VALIDATION_FAILED` with `OUT_OF_RANGE` on `paymentDate` and `params.min` (the latest withholding's date); a month of more than 10 000 withholdings, `OUT_OF_RANGE` on `count` (a payment to SAT has at most 10 000 lines).
+**E3: Date before a withholding** (at Step 5) `VALIDATION_FAILED` with `OUT_OF_RANGE` on `paymentDate` and `params.min` (the latest withholding's date); a month of more than 10 000 withholdings, `OUT_OF_RANGE` on `count` (a payment to SAT has at most 10 000 lines). For `IMPUESTO` (A1, at Step 3): a `month` after the payment date's month, `OUT_OF_RANGE` on `month` with `params.max` (BR-PAY-030).
 
 **E4: Nothing pending** (at Step 4) `PAY_SAT_NOTHING_PENDING` (BR-PAY-027): `422` with `params.month`.
 
@@ -2785,9 +2794,15 @@ none.
 
 **E9: Reference already used** (at Step 6) `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027, BR-PAY-029, BR-TRE-018): `409`, with `params.payment` (the number of the payment that has it) when the check finds it, none when the registry's unique index refuses a second preparation at once. Since slice 14b the reference is claimed as `BANCASAT` in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018), once per bank account (no longer per company) among the live documents, compared upper-cased without spaces; a rejection, a void or a change frees it. Nothing is saved.
 
+**E10: Tax type not in force** (A1, at Step 4) `PAY_SAT_TAX_TYPE_UNKNOWN` (BR-TAX-026): `422` with `params.taxType` and `params.date`; a code that is not one of BR-TAX-026's types on the payment date. Nothing is saved.
+
+**E11: The type's role names no account** (A1, at Step 4) `PAY_SYSTEM_ACCOUNT_MISSING` (BR-COA-007, BR-PAY-030): `422` with `params.role` (the type's role, for example `ISO_PAYABLE`); only when no `accountId` is sent.
+
+**E12: Account not allowed** (A1, at Step 4) `PAY_SAT_ACCOUNT_NOT_ALLOWED` (BR-PAY-030): `422` with `params.accountId`; an `accountId` that is not the account one of the six tax roles of BR-TAX-026 names now (`ISR_WITHHELD`'s, a bank's or any other refused). No status check is needed: an account a role names stays an active posting account (BR-COA-007, `account_system_role_guard`).
+
 #### Alternative Flows
 
-none.
+**A1: Another tax (kind `IMPUESTO`)** (since slice 14h; BR-PAY-030, BR-TAX-026, N-9 b). The user picks "Otros impuestos" on "Nuevo pago a SAT": Tipo de impuesto (UC-PAY-026's types on the payment date), Mes del impuesto, Monto, Cuenta a debitar (the type's account by default, or another tax role's account, UC-PAY-026), Cuenta bancaria, Fecha del pago, Referencia BancaSAT (optional), Observaciones. The body is `{ "kind": "IMPUESTO", "taxType": "IVA", "month": "2026-11", "bankAccountId": "…", "paymentDate": "2026-12-11", "amount": 1250000, "accountId": null, "method": "BANCASAT", "reference": null, "notes": null }`: `taxType`, `month`, `bankAccountId`, `paymentDate` and `amount` (1 to 1 000 000 000 000 cents) required; `total` and `count` are not fields of this kind (`UNKNOWN_FIELD`), nor `taxType`, `amount` and `accountId` of the kind `ISR_RETENCIONES`. No withholding is read or locked: Step 4 checks the type on the payment date (E10) and resolves the account, the type's role's (E11) or the one sent (E12); Step 5 checks the bank account (E6); Step 6 claims the reference (E9), takes the `PSA` number, inserts the payment (`kind` `IMPUESTO`, `tax_type`, `total` the amount, `line_count` 1) with its one line (`line_kind` `IMPUESTO`, `account_id`, the amount) and opens the round. Nothing computes the amount (a-15, a-16). Two payments of one type and month are allowed (a complementary one). **Lock order:** the bank account `FOR SHARE`, the registry's row, the `PSA` counter.
 
 #### API Endpoint
 
@@ -2807,6 +2822,10 @@ none.
 | TC-PAY-020-02 | Prepared | Two pending withholdings of December, one of November | `POST` for December with their total and count | `201 PENDIENTE_APROBACION` with `PSA-<year>-000001` | The two withholdings `EN_PAGO_SAT` naming it, November's untouched; round `OPEN`, `step_count` 1, `SUBMIT`; `sat_payment.prepare` event; no entry; the bank account not marked | api |
 | TC-PAY-020-03 | The total changed, nothing pending | A withholding posted after the page loaded; a month with none | `POST` with the old total; for the empty month | `409 PAY_SAT_TOTAL_CHANGED` with the current total and count; `422 PAY_SAT_NOTHING_PENDING` | No number taken (the series' last value unchanged) | api |
 | TC-PAY-020-04 | Refusals | A payment date before a withholding's | `method` `TRANSFERENCIA`; a date in the future; before the latest withholding; a 41-character reference; an inactive bank account; no key; the same key and another body; a reference already used; as the finance manager only (no `payment.prepare`) | `400`/`403`/`409`/`422` with the codes (`PAY_SAT_REFERENCE_DUPLICATE`, `IDEMPOTENCY_KEY_REUSED`) | Nothing changes after each; the same key and body replays the answer | api |
+| TC-PAY-020-06 | Another tax prepared (A1) | The five tax roles and `VAT_DEBIT` named | An IVA payment with no account; an ISO payment debiting the ISR payable's account | `201 PENDIENTE_APROBACION` each, `kind` `IMPUESTO`, one line | The line's account the type's role's, then 211020202 with `accountChosen` true in `sat_payment.prepare`; no withholding moved; no entry | api |
+| TC-PAY-020-07 | Another tax refused (A1, E3, E10..E12) | `ISO_PAYABLE` names no account | `taxType` `IVA_X`; ISO with no account; `accountId` the account of `ISR_WITHHELD`, of a bank, of an expense; `total` with `IMPUESTO`; `amount` with `ISR_RETENCIONES`; a month after the payment's month; `amount` 0 | `422 PAY_SAT_TAX_TYPE_UNKNOWN`; `422 PAY_SYSTEM_ACCOUNT_MISSING` with `role` `ISO_PAYABLE`; `422 PAY_SAT_ACCOUNT_NOT_ALLOWED` three times; `400` with `UNKNOWN_FIELD` twice; `400` `OUT_OF_RANGE` on `month`; `400` | Nothing saved; no number taken | api |
+| TC-PAY-020-08 | Another tax on screen (A1) | The demo's first company | The treasurer prepares "Otros impuestos", IVA of the previous month, Q100.00 | The notice; the page shows the type and the account; the finance manager opens it and sees no withholdings table | In `finally` the finance manager rejects it | e2e |
+
 | TC-PAY-020-05 | Concurrent preparations and a void | Two preparations of one month at once; a supplier payment's void at the same time as a preparation | Both | One `201` and one `PAY_SAT_NOTHING_PENDING` or `PAY_SAT_TOTAL_CHANGED`; the void and the preparation serialise on the withholding with no deadlock | Each withholding is in at most one live payment | api |
 
 ---
@@ -2826,9 +2845,11 @@ none.
 
 **Postconditions (Success):** Status `CONTABILIZADO`, `entry_id` set; the round `APPROVED`; the withholdings `PAGADA_SAT`; the bank account's `has_movements` set; an `audit_event` `sat_payment.approve` (INFO) with the number, the total and the entry; the ledger's `journal_entry.post`.
 
-**Rules:** BR-PAY-027, BR-APR-002, BR-TRE-008, BR-JRN-004, BR-JRN-018
+**Rules:** BR-PAY-027, BR-PAY-030, BR-APR-002, BR-TRE-008, BR-JRN-004, BR-JRN-018
 
 **Prototype:** none (V136 posts at once, against legacy 2106).
+
+**Revision 14h** (2026-12-11): A1, the approval of a payment of the kind `IMPUESTO`.
 
 **Lock order:** the payment, its round, the withholdings in id order, the bank account (`BankAccounts.markUsed`), then `Postings.post`.
 
@@ -2851,7 +2872,7 @@ none.
 
 #### Alternative Flows
 
-none.
+**A1: Another tax (kind `IMPUESTO`)** (since slice 14h; BR-PAY-030). Steps 4 and 5 read no withholding and no role: the entry debits the account the line names, fixed at the preparation (a role changed since neither moves nor blocks it; an account made inactive since is refused by the posting, E8), for the amount, "{tax type} {YYYY-MM} · PSA-…", and credits the bank for it, no dimension on either line; its concept "Pago a SAT PSA-… · {tax type} {YYYY-MM} · BANCASAT". Lock order: the payment, its round, the bank account (`markUsed`), the posting.
 
 #### API Endpoint
 
@@ -2873,6 +2894,9 @@ none.
 | TC-PAY-021-06 | The bank account | A payment whose bank account was deactivated or changed its ledger account | Approve | `422 PAY_BANK_ACCOUNT_INACTIVE`; `409 PAY_BANK_ACCOUNT_CHANGED` | `has_movements` is set by a posted payment (BR-TRE-008) | api |
 | TC-PAY-021-07 | The role account | The role names no account | Approve | `422 PAY_SYSTEM_ACCOUNT_MISSING` with `role` `ISR_WITHHELD` | Pending | api |
 | TC-PAY-021-08 | A concurrent void and approval | The same payment | Approve and reject at once | One `200`, the other `409 PAY_SAT_PAYMENT_STATUS_INVALID` or `VERSION_CONFLICT` | | api |
+| TC-PAY-021-10 | Another tax approved and posted (A1) | A pending ISO payment of 75 000 debiting 211020209 | B approves | `200 CONTABILIZADO` | Entry EG dated the payment date, document `SAT_PAYMENT`: line 1 debits 211020209 75 000, line 2 credits the bank's ledger account; the bank account marked; no withholding touched | api |
+| TC-PAY-021-11 | A role changed after the preparation (A1) | A pending IVA payment on 211020201; then `VAT_DEBIT` cleared | Approve; void | `200` each | The entry debits 211020201; the reversal too | api |
+| TC-PAY-021-12 | The database keeps a tax payment's shape (BR-PAY-030) | A posted ISO payment | As the owner role: a second line on an `IMPUESTO` payment; an `IMPUESTO` line on a payment of withholdings; a line with both a withholding and an account; an `IMPUESTO` payment whose line debits an expense account no tax role names; an `IMPUESTO` payment with no tax type, a withholdings' payment with one, a tax type outside the six; then, with the journal's line guards off, the posted payment's debit on another account | Each refused at the statement or at commit | `sat_payment_kind_tax_ck`, `sat_payment_line_shape_ck`, `sat_payment_lines_agree`, `sat_payment_tax_line_agrees`, `sat_payment_tax_type_ck`, `sat_payment_entry_agrees` name the failure | api |
 | TC-PAY-021-09 | The database keeps the order | A pending payment to SAT, then a posted one | As the owner role: a `SAT_PAYMENT` round with `step_count` 2; a `VALIDATE` step; the payment `CONTABILIZADO` with its round `OPEN`; a changed total or bank account; a line changed or deleted; the payment deleted; a withholding paid or freed on its own; a line of another month's withholding; the posted payment annulled with its entry posted; a voided payment's author trail or version changed; then, on a posted payment with the journal's line guards off, a debit on another account, a debit of one cent more and a debit with a branch, a missing debit line, a missing bank line, the bank's credit a cent off and another bank account, each refused by `sat_payment_entry_agrees`; a reference changed on a rejected, voided or pending payment, and any same-status update of one, refused by `sat_payment_guard` | Each refused at the statement or at commit | The application role cannot update the lines or the total (`42501`) | api |
 
 ---
@@ -2899,6 +2923,8 @@ none.
 **Lock order:** the payment, its round, the withholdings in id order.
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018): the rejection releases the payment's BancaSAT reference, if it has one, in the bank reference registry.
+
+**Revision 14h** (2026-12-11, BR-PAY-030): a payment of the kind `IMPUESTO` names no withholding, so its rejection moves none (lock order: the payment, its round).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2932,6 +2958,7 @@ none.
 |---|---|---|---|---|---|---|
 | TC-PAY-022-01 | Reject on screen | A pending payment to SAT | The finance manager rejects with a reason | "Rechazado" with the reason | The withholdings show "Pendiente por enterar" again | e2e |
 | TC-PAY-022-02 | Rejected, withholdings freed, number kept | A pending payment of two withholdings | B rejects; then a new payment of the month | `200 RECHAZADO`; `201` | Withholdings `PENDIENTE_SAT` with no payment named; round `REJECTED` with the reason; `sat_payment.reject` WARNING; no entry; the `PSA` series' value unchanged by the rejection; the new payment takes the next number and the reference of the rejected one can be used again | api |
+| TC-PAY-022-04 | Another tax rejected (revision 14h) | A pending IVA payment | B rejects | `200 RECHAZADO` | No entry, no withholding touched; `sat_payment.reject` | api |
 | TC-PAY-022-03 | Refusals | A payment prepared by A; a posted payment | A rejects; `{}`, a blank reason and 501 characters; the posted one; `If-Match: "0"`; none; another tenant's id; as the treasurer | `422 APR_SEGREGATION_OF_DUTIES`; `400` twice; `409`; `412`; `428`; `404`; `403` | Nothing changes after each | api |
 
 ---
@@ -2959,6 +2986,8 @@ none.
 
 **Revision 14b stage 1** (2026-12-11, BR-TRE-018, decision 14 of the 14-rest list): the void releases the payment's BancaSAT reference in the bank reference registry (until then a voided payment kept it).
 
+**Revision 14h** (2026-12-11, BR-PAY-030): A1.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -2976,7 +3005,7 @@ none.
 
 #### Alternative Flows
 
-none.
+**A1: Another tax (kind `IMPUESTO`)** (since slice 14h; BR-PAY-030): no withholding is locked or returned; the entry is reversed and the reference released as for every kind. Lock order: the payment, then `Postings.voidFor`.
 
 #### API Endpoint
 
@@ -2995,6 +3024,7 @@ none.
 | TC-PAY-023-03 | The supplier payment is voided after | A supplier payment whose withholding is `PAGADA_SAT` | Void the supplier payment (`PAY_ISR_WITHHELD_PAID`); void the SAT payment; void the supplier payment | `409`; `200`; `200` | The withholding is `ANULADA` at the end (BR-PAY-028) | api |
 | TC-PAY-023-04 | A closed month | The entry's month closed, the current month open | Void | `200`; the reversal dated today | | api |
 | TC-PAY-023-05 | The preparer cannot | A posted payment prepared by A (an administrator) | A voids | `422 JRN_VOID_BY_AUTHOR` with `document` `SAT_PAYMENT` | The guard refuses it as the owner role too | api |
+| TC-PAY-023-07 | Another tax voided (A1) | A posted IVA payment prepared by A | B voids; A voids another | `200 ANULADO` with the reversal; `422 JRN_VOID_BY_AUTHOR` | No withholding touched | api |
 | TC-PAY-023-06 | Refusals | A pending payment; a voided one | Void each; no reason; as the treasurer; `If-Match: "0"` | `409`; `400`; `403`; `412` | Nothing changes after each | api |
 
 ---
@@ -3017,6 +3047,8 @@ none.
 **Rules:** BR-PAY-029, BR-PAY-027
 
 **Prototype:** none (V231 keeps the bank reference typed at payment; the late reference is the user's R-23 c).
+
+**Revision 14h** (2026-12-11): served for every kind of payment to SAT (BR-PAY-030's too); nothing in it reads the kind.
 
 **Lock order:** the payment `FOR NO KEY UPDATE`, then (since slice 14b) its entry `FOR NO KEY UPDATE` (`Postings.lockEntry`), so a match, which takes the entry `FOR SHARE`, waits or is seen, then the reconciliation read of the entry, then the registry's row.
 
@@ -3121,6 +3153,75 @@ none.
 | TC-PAY-025-05 | Refusals | A pending `ACH` payment; a voided one; a posted cheque; a posted `TRANSFERENCIA` | Set on each; no `reference`; 41 characters; a bad character in the lot; `status` in the body; as the finance manager (no `payment_reference.update`); `If-Match: "0"`; none; another tenant's id | `409` twice; `422 PAY_REFERENCE_METHOD` twice; `400`s; `403`; `412`; `428`; `404` | Nothing changes after each | api |
 | TC-PAY-025-06 | The reconciliation's book item | A posted `ACH` payment with no reference, a bank statement of its month | `GET /bank-statements/{id}/book-items` before and after the reference and lot are given | `bankReference` and `lot` null, then the new ones | The entry's own reference unchanged (the payment's number) | api |
 | TC-PAY-025-07 | The database's guard | A posted `ACH` payment; a posted cheque | As the application role: change the cheque's reference; the `ACH` payment's reference with `reference_set_at` null; its lot on a pending payment | Each refused by `supplier_payment_guard` or `supplier_payment_reference_set_ck` | | api |
+
+---
+
+### UC-PAY-026: List the kinds of payment to SAT and the tax types with their accounts on a date
+
+**Goal:** The treasurer preparing a payment to SAT sees what can be paid on the payment date: the month's ISR withholdings and each other tax, with the account each would debit.
+
+**Description:** Designed and built with slice 14h (2026-12-11; gap G-13, N-9 b, BR-TAX-026, BR-PAY-030). Answers, for a date (today in Guatemala when none is given), the kind `ISR_RETENCIONES` with the role `ISR_WITHHELD`, then each tax type of BR-TAX-026 in force on that date with its role, and for each the account the role names now (null when it names none). "Nuevo pago a SAT" reads it to offer "Tipo de impuesto" and "Cuenta a debitar" (the type's account by default, or another tax role's account, UC-PAY-020 A1). A fixed catalogue: no paging, filter or sort.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (and every reader of payments) |
+| Trigger | "Nuevo pago a SAT" opens, or its payment date changes |
+
+**Preconditions:** Permission `payment.read`.
+
+**Postconditions (Success):** none (a read).
+
+**Rules:** BR-TAX-026, BR-PAY-030
+
+**Prototype:** V231's `taxOptions152` (L26461), the six taxes with their accounts in the payment form.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/sat-payment-types?date=2026-12-11` |
+| 2 | System | Reads `tax.api.TaxPaymentTypes` on the date, then the account each role names (`ledger.api.SystemAccounts`) with its code and name |
+| 3 | System | Answers `200` with `{ "items": [...], "page": {...} }`, the withholdings' kind first, then the types in the list's order |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (`payment.read`).
+
+**E2: Invalid parameter** `QUERY_PARAM_INVALID` with `params.param`: a `date` that is not `YYYY-MM-DD` or not a calendar date, a repeated `date`, or any other parameter.
+
+#### Alternative Flows
+
+**A1: A date before the first type** (2026-01-01): only the withholdings' kind.
+
+#### API Endpoint
+
+`GET /api/v1/sat-payment-types` (`listSatPaymentTypes`): synchronous.
+
+**Sample Response** `200`:
+
+```json
+{
+  "items": [
+    { "kind": "ISR_RETENCIONES", "taxType": null, "role": "ISR_WITHHELD", "account": { "id": "…", "code": "211020204", "name": "ISR retenido por pagar" } },
+    { "kind": "IMPUESTO", "taxType": "IVA", "role": "VAT_DEBIT", "account": { "id": "…", "code": "211020201", "name": "IVA por pagar" } },
+    { "kind": "IMPUESTO", "taxType": "ISO", "role": "ISO_PAYABLE", "account": null }
+  ],
+  "page": { "size": 7, "hasNext": false }
+}
+```
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-026-01 | The kinds and the types of a date | The five tax roles and `VAT_DEBIT` named, then `ISO_PAYABLE` cleared | `GET ?date=` today; `GET` with no date | `200`, seven items each time | The order, the roles, `ISR_WITHHELD`'s and `VAT_DEBIT`'s accounts, `account` null for ISO | api |
+| TC-PAY-026-02 | Before the first type, invalid parameters | | `date=2025-12-31`; `date=2026-02-30`, `date=11/12/2026`, `sort`, `page`, two dates | The withholdings' kind alone; `400 QUERY_PARAM_INVALID` naming each | | api |
+| TC-PAY-026-03 | Permission | A user without `payment.read` | `GET` | `403` | | api |
+| TC-PAY-026-04 | The list and the database agree | | `GET`; the definitions of `sat_payment_tax_type_ck`, `sat_payment_tax_line_agrees` and `system_account_role_ck` | The check lists the types, the function the types' roles, and every role is one the ledger accepts | A new type or role changes the three together | api |
 
 ---
 
@@ -3464,6 +3565,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-023 | Backend implemented 2026-12-10 (slice 14a stage 3); the void reverses the entry and frees the withholdings (TC-PAY-023-02..06); web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-023-01 written, not run) |
 | UC-PAY-024 | Backend implemented 2026-12-10 (slice 14a stage 3); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-024-02..06); web implemented 2026-12-10 (slice 14a stage 4: "Completar referencia bancaria" and "Cambiar referencia" on the payment's page; e2e TC-PAY-024-01 written, not run) |
 | UC-PAY-025 | Implemented (backend and web) 2026-12-11 (slice 14b stage 1); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-025-02..07, `SupplierPaymentReferenceApiTest`); the page's dialog "Completar referencia bancaria" (e2e TC-PAY-025-01) |
+| UC-PAY-026 | Backend implemented 2026-12-11 (slice 14h; TC-PAY-026-01..04, `SatTaxPaymentApiTest`); read by "Nuevo pago a SAT" |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
 
@@ -3573,7 +3675,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `supplier_invoice.post` | UC-PAY-003, UC-PAY-014, UC-PAY-015 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.approve` | UC-PAY-012, UC-PAY-013 (since slice 12c) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
-| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007, UC-PAY-016, UC-PAY-018, UC-PAY-019 (slice 14a); UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
+| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007, UC-PAY-016, UC-PAY-018, UC-PAY-019 (slice 14a); UC-PAY-026 (slice 14h); UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
 | `payment.prepare` | UC-PAY-008, UC-PAY-020 | `ADMIN`, `TESORERIA` |
 | `payment.approve` | UC-PAY-009, UC-PAY-011, UC-PAY-021, UC-PAY-022 | `ADMIN`, `FIN_GER` |
 | `payment.void` | UC-PAY-010 (new with increment 6c-2), UC-PAY-023 | `ADMIN`, `FIN_GER` |

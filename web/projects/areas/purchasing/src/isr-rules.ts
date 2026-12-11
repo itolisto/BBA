@@ -208,6 +208,49 @@ export function satBody(draft: SatDraft): SatPaymentRequest {
   };
 }
 
+/** What a payment to SAT pays (BR-PAY-030): a month's ISR withholdings, or another tax (slice 14h). */
+export type SatPaymentKind = SatPaymentResponse['kind'];
+export const SAT_KINDS: readonly SatPaymentKind[] = ['ISR_RETENCIONES', 'IMPUESTO'];
+
+/** The preparation page's header for another tax (UC-PAY-020 A1), named like the API's fields. */
+export interface SatTaxDraft {
+  readonly taxType: string;
+  readonly month: string;
+  readonly bankAccountId: string;
+  readonly paymentDate: string;
+  readonly amount: number;
+  /** The account chosen, or null for the type's own (BR-PAY-030). */
+  readonly accountId: string | null;
+  readonly reference: string;
+  readonly notes: string;
+}
+
+/** The body of UC-PAY-020 A1: the kind `IMPUESTO`, texts trimmed, an empty reference, notes or account left out. */
+export function satTaxBody(draft: SatTaxDraft): SatPaymentRequest {
+  const reference = draft.reference.trim();
+  const notes = draft.notes.trim();
+  return {
+    kind: 'IMPUESTO',
+    taxType: draft.taxType,
+    month: draft.month,
+    bankAccountId: draft.bankAccountId,
+    paymentDate: draft.paymentDate,
+    amount: draft.amount,
+    method: 'BANCASAT',
+    ...(draft.accountId ? { accountId: draft.accountId } : {}),
+    ...(reference ? { reference } : {}),
+    ...(notes ? { notes } : {})
+  };
+}
+
+/** The month another tax is paid for by default: the month before [paymentDate]'s, never before January 2026 (BR-PAY-030). */
+export function defaultTaxMonth(paymentDate: string): string {
+  const year = Number(paymentDate.slice(0, 4));
+  const month = Number(paymentDate.slice(5, 7));
+  const previous = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
+  return previous < '2026-01' ? '2026-01' : previous;
+}
+
 /** The earliest date the payment may take (UC-PAY-020 E3): 2026-01-01, or the latest withholding's date. */
 export function minimumSatDate(withholdingDates: readonly string[]): string {
   return withholdingDates.reduce((latest, date) => (date > latest ? date : latest), FIRST_SAT_DATE);

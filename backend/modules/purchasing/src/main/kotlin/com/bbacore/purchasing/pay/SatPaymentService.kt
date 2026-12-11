@@ -33,6 +33,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.treasury.api.BankAccountRef
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
 import com.bbacore.treasury.api.BankReferences
@@ -48,7 +49,9 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * UC-PAY-018..024: the payments of a month's ISR withholdings to SAT (BR-PAY-027). Plain SQL with a lock and a conditional update for
+ * UC-PAY-018..024: the payments of a month's ISR withholdings to SAT (BR-PAY-027) and, since slice 14h, of another tax (the kind
+ * `IMPUESTO`, BR-PAY-030: one tax type for one month, a typed amount, one line debiting the account fixed at the preparation, no
+ * withholding). Plain SQL with a lock and a conditional update for
  * every write, as the supplier payments; the database keeps the same rules (migration `pay_sat_payment`). A payment is prepared (all
  * the month's `PENDIENTE_SAT` withholdings, which become `EN_PAGO_SAT`), approved through the approval engine by another person,
  * which posts its entry through `ledger.api.Postings` in the same transaction (ADR-0016) and makes them `PAGADA_SAT`, or rejected;
@@ -56,7 +59,7 @@ import java.util.UUID
  * posting (BR-PAY-029).
  *
  * Lock order. Prepare: the month's `PENDIENTE_SAT` withholdings `FOR NO KEY UPDATE` in id order, the bank account `FOR SHARE`, the
- * `PSA` counter. Approve: the payment, its round, its withholdings in id order, the bank account `FOR NO KEY UPDATE`
+ * `PSA` counter (an `IMPUESTO` payment: the bank account, the counter). Approve: the payment, its round, its withholdings in id order, the bank account `FOR NO KEY UPDATE`
  * (`BankAccounts.markUsed`), the posting. Reject: the payment, its round, its withholdings. Void: the payment, its withholdings in id
  * order, the void of the entry. A supplier payment's void locks its own withholdings in the same id order after its invoices and
  * supplier, so the two cannot deadlock on a withholding.
@@ -74,6 +77,8 @@ internal class SatPaymentService(
     private val numbers: NumberSequences,
     private val postings: Postings,
     private val systemAccounts: SystemAccounts,
+    /** Since slice 14h: BR-TAX-026, the tax types and their accounts. */
+    private val taxTypes: SatPaymentTypes,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -82,6 +87,7 @@ internal class SatPaymentService(
         val id: UUID,
         val number: String,
         val kind: SatPaymentKind,
+        val taxType: String?,
         val status: SatPaymentStatus,
         val periodMonth: LocalDate,
         val bankAccountId: UUID,
@@ -154,6 +160,10 @@ internal class SatPaymentService(
             conditions += "kind = :kind"
             params["kind"] = it.name
         }
+        filter.taxType?.let {
+            conditions += "tax_type = :taxType"
+            params["taxType"] = it
+        }
         filter.month?.let {
             conditions += "period_month = :month"
             params["month"] = it
@@ -207,6 +217,7 @@ internal class SatPaymentService(
         command: SatPaymentCommand,
         session: CurrentSession,
     ): SatPaymentResponse {
+        if (command.kind == SatPaymentKind.IMPUESTO) return prepareTax(command, session)
         val tenant = TenantContext.require()
         // Step 4: the month's pending withholdings, locked in id order (E4); the total and the count the page showed (E5).
         val pending = lockPending(command.month)
@@ -224,15 +235,7 @@ internal class SatPaymentService(
             errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
         }
         if (pending.size > MAX_LINES) errors += FieldError(COUNT, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_LINES))
-        val bank = bankAccounts.find(listOf(command.bankAccountId), forShare = true)[command.bankAccountId]
-        when {
-            bank == null -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
-            !bank.active -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_INACTIVE)
-            bank.currency != SupplierPaymentService.CURRENCY_GTQ ->
-                errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf("GTQ")))
-        }
-        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        checkNotNull(bank)
+        val bank = shareBank(command.bankAccountId, errors)
         // BR-PAY-027, BR-TRE-018: a BancaSAT reference once per bank account among the live documents (E9).
         val now = clock.instant()
         val id = UuidV7.generate(now)
@@ -301,6 +304,7 @@ internal class SatPaymentService(
                     mapOf(
                         "number" to number,
                         "status" to SatPaymentStatus.PENDIENTE_APROBACION.name,
+                        "kind" to SatPaymentKind.ISR_RETENCIONES.name,
                         "month" to command.month.toString().take(MONTH_TEXT),
                         "bankAccount" to bank.name,
                         "paymentDate" to command.paymentDate.toString(),
@@ -312,6 +316,104 @@ internal class SatPaymentService(
             ),
         )
         return get(id)
+    }
+
+    /**
+     * UC-PAY-020 A1 (BR-PAY-030): a payment of another tax. No withholding is read: the type on the payment date (E10), the account,
+     * the type's role's or the one sent (E11, E12), the bank account (E6), the reference (E9), then the number, the round, the payment
+     * and its one line. Lock order: the bank account `FOR SHARE`, the registry's row, the `PSA` counter.
+     */
+    private fun prepareTax(
+        command: SatPaymentCommand,
+        session: CurrentSession,
+    ): SatPaymentResponse {
+        val tenant = TenantContext.require()
+        val type = taxTypes.type(checkNotNull(command.taxType), command.paymentDate)
+        val accountId = taxTypes.accountFor(type, command.paymentDate, command.accountId)
+        val account = checkNotNull(accounts.find(listOf(accountId))[accountId]) { "a role names an account of the company" }
+        val errors = mutableListOf<FieldError>()
+        // No status check: a role's account stays an active posting account (account_system_role_guard, BR-COA-007).
+        val bank = shareBank(command.bankAccountId, errors)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        command.reference?.let { claimReference(bank.id, it, id, session, replace = false) }
+        val number = numbers.next(SERIES, command.paymentDate.year)
+        val round = approvals.submit(Subject(SubjectType.SAT_PAYMENT, id), session.userId)
+        jdbc
+            .sql(
+                "INSERT INTO sat_payment (id, tenant_id, number, kind, tax_type, period_month, bank_account_id, bank_ledger_account_id, " +
+                    "reference, reference_set_at, reference_set_by, payment_date, total, line_count, notes, current_round_id, " +
+                    "created_at, " +
+                    "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, 'IMPUESTO', :taxType, :month, :bank, :ledger, " +
+                    ":reference, :referenceAt, :referenceBy, :date, :total, 1, :notes, :round, :now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "taxType" to type.code,
+                    "month" to command.month,
+                    "bank" to bank.id,
+                    "ledger" to bank.ledgerAccountId,
+                    "reference" to command.reference,
+                    "referenceAt" to command.reference?.let { now.toSqlTimestamp() },
+                    "referenceBy" to command.reference?.let { session.userId },
+                    "date" to command.paymentDate,
+                    "total" to command.total,
+                    "notes" to command.notes,
+                    "round" to round.id,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        jdbc
+            .sql(
+                "INSERT INTO sat_payment_line (tenant_id, payment_id, line_no, line_kind, account_id, amount) " +
+                    "VALUES (:tenant, :payment, 1, 'IMPUESTO', :account, :amount)",
+            ).param("tenant", tenant)
+            .param("payment", id)
+            .param("account", accountId)
+            .param("amount", command.total)
+            .update()
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "sat_payment.prepare",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to SatPaymentStatus.PENDIENTE_APROBACION.name,
+                        "kind" to SatPaymentKind.IMPUESTO.name,
+                        "taxType" to type.code,
+                        "month" to command.month.toString().take(MONTH_TEXT),
+                        "bankAccount" to bank.name,
+                        "paymentDate" to command.paymentDate.toString(),
+                        "reference" to command.reference,
+                        "total" to command.total,
+                        "account" to account.code,
+                        "accountChosen" to (command.accountId != null && command.accountId != systemAccounts.accountFor(type.role)),
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-020 Step 5 (E6): the bank account `FOR SHARE`, active and in GTQ; throws with [errors] and its own when any. */
+    private fun shareBank(
+        bankAccountId: UUID,
+        errors: MutableList<FieldError>,
+    ): BankAccountRef {
+        val bank = bankAccounts.find(listOf(bankAccountId), forShare = true)[bankAccountId]
+        when {
+            bank == null -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+            !bank.active -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_INACTIVE)
+            bank.currency != SupplierPaymentService.CURRENCY_GTQ ->
+                errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf("GTQ")))
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
+        return checkNotNull(bank)
     }
 
     // ---- UC-PAY-021 ---------------------------------------------------------------------------------------------------------------
@@ -327,11 +429,15 @@ internal class SatPaymentService(
         val row = pending(id, expectedVersion)
         // Step 4: the engine applies BR-APR-002 and closes the one-step round (E2); the withholdings are as prepared (E4).
         approvals.approve(row.roundId, session.userId)
-        val withholdings = lockNamed(id)
-        checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
-        // Step 5: the role account is still named (E5).
-        systemAccounts.accountFor(ROLE_ISR_WITHHELD)
-            ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ISR_WITHHELD))
+        val tax = row.kind == SatPaymentKind.IMPUESTO
+        // A1 (BR-PAY-030): another tax names no withholding and needs no role; its line's account was fixed at the preparation.
+        val withholdings = if (tax) emptyList() else lockNamed(id)
+        if (!tax) {
+            checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
+            // Step 5: the role account is still named (E5).
+            systemAccounts.accountFor(ROLE_ISR_WITHHELD)
+                ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ISR_WITHHELD))
+        }
         // Step 6: the bank account, marked only when still usable (E6, E7).
         val bank = checkNotNull(bankAccounts.markUsed(row.bankAccountId, row.bankLedgerAccountId, session.userId)) { "a foreign key" }
         if (!bank.active) throw ApiException(PayErrorCode.PAY_BANK_ACCOUNT_INACTIVE)
@@ -340,16 +446,28 @@ internal class SatPaymentService(
         // credit last; no dimension on any line.
         val month = row.periodMonth.toString().take(MONTH_TEXT)
         val debits =
-            withholdings
-                .groupBy { it.accountId }
-                .map { (account, group) ->
+            if (tax) {
+                listOf(
                     PostingLine(
-                        accountId = account,
-                        debit = group.sumOf { it.amount },
+                        accountId = taxLineAccount(id),
+                        debit = row.total,
                         credit = 0,
-                        description = "Retenciones ISR $month · ${row.number}",
-                    )
-                }
+                        description = "${row.taxType} $month · ${row.number}",
+                    ),
+                )
+            } else {
+                withholdings
+                    .groupBy { it.accountId }
+                    .map { (account, group) ->
+                        PostingLine(
+                            accountId = account,
+                            debit = group.sumOf { it.amount },
+                            credit = 0,
+                            description = "Retenciones ISR $month · ${row.number}",
+                        )
+                    }
+            }
+        val what = if (tax) "${row.taxType} $month" else "ISR retenciones $month"
         val entry =
             postings.post(
                 PostingCommand(
@@ -357,7 +475,7 @@ internal class SatPaymentService(
                     purpose = PostingPurpose.MAIN,
                     type = SupplierPaymentService.ENTRY_TYPE,
                     date = row.paymentDate,
-                    concept = "Pago a SAT ${row.number} · ISR retenciones $month · ${row.method.name}".take(MAX_CONCEPT),
+                    concept = "Pago a SAT ${row.number} · $what · ${row.method.name}".take(MAX_CONCEPT),
                     reference = row.number,
                     lines =
                         debits +
@@ -371,7 +489,7 @@ internal class SatPaymentService(
                 ),
             )
         setStatus(row, "status = 'CONTABILIZADO', entry_id = :entry", mapOf("entry" to entry.id), session)
-        moveWithholdings(id, WITHHOLDING_IN_SAT, "status = 'PAGADA_SAT'", withholdings.size, session)
+        if (!tax) moveWithholdings(id, WITHHOLDING_IN_SAT, "status = 'PAGADA_SAT'", withholdings.size, session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -384,7 +502,7 @@ internal class SatPaymentService(
                         "number" to row.number,
                         "status" to SatPaymentStatus.CONTABILIZADO.name,
                         "total" to row.total,
-                        "count" to withholdings.size,
+                        "count" to row.lineCount,
                         "entry" to entry.number,
                     ),
             ),
@@ -404,11 +522,14 @@ internal class SatPaymentService(
     ): SatPaymentResponse {
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E3
-        val withholdings = lockNamed(id)
-        checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
+        val tax = row.kind == SatPaymentKind.IMPUESTO // revision 14h: another tax names no withholding
+        val withholdings = if (tax) emptyList() else lockNamed(id)
+        if (!tax) checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
         bankReferences.release(DocumentRef(DocumentType.SAT_PAYMENT, id), session.userId) // BR-TRE-018
-        moveWithholdings(id, WITHHOLDING_IN_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
+        if (!tax) {
+            moveWithholdings(id, WITHHOLDING_IN_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -439,8 +560,9 @@ internal class SatPaymentService(
             throw ApiException(PayErrorCode.PAY_SAT_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        val withholdings = lockNamed(id)
-        checkAsPrepared(row, withholdings, WITHHOLDING_PAID_SAT)
+        val tax = row.kind == SatPaymentKind.IMPUESTO // A1: another tax names no withholding
+        val withholdings = if (tax) emptyList() else lockNamed(id)
+        if (!tax) checkAsPrepared(row, withholdings, WITHHOLDING_PAID_SAT)
         val voided = postings.voidFor(DocumentRef(DocumentType.SAT_PAYMENT, id), reason, session.userId) // E4, E6
         check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
         setStatus(
@@ -449,7 +571,9 @@ internal class SatPaymentService(
             mapOf("reason" to reason),
             session,
         )
-        moveWithholdings(id, WITHHOLDING_PAID_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
+        if (!tax) {
+            moveWithholdings(id, WITHHOLDING_PAID_SAT, "status = 'PENDIENTE_SAT', sat_payment_id = NULL", withholdings.size, session)
+        }
         bankReferences.release(DocumentRef(DocumentType.SAT_PAYMENT, id), session.userId) // BR-TRE-018: a void frees it (c-82 c)
         audit.write(
             AuditEvent(
@@ -542,6 +666,16 @@ internal class SatPaymentService(
             throw ApiException(PayErrorCode.PAY_SAT_REFERENCE_DUPLICATE)
         }
     }
+
+    /** The account the one line of the `IMPUESTO` payment [paymentId] debits, fixed at its preparation (BR-PAY-030). */
+    private fun taxLineAccount(paymentId: UUID): UUID =
+        jdbc
+            .sql(
+                "SELECT account_id FROM sat_payment_line WHERE tenant_id = :tenant AND payment_id = :payment AND line_kind = 'IMPUESTO'",
+            ).param("tenant", TenantContext.require())
+            .param("payment", paymentId)
+            .query(UUID::class.java)
+            .single()
 
     /** The number of the payment to SAT [id]. */
     private fun numberOf(id: UUID): String? =
@@ -679,6 +813,7 @@ internal class SatPaymentService(
             id = rs.getObject("id", UUID::class.java),
             number = rs.getString("number"),
             kind = SatPaymentKind.valueOf(rs.getString("kind")),
+            taxType = rs.getString("tax_type"),
             status = SatPaymentStatus.valueOf(rs.getString("status")),
             periodMonth = rs.getObject("period_month", LocalDate::class.java),
             bankAccountId = rs.getObject("bank_account_id", UUID::class.java),
@@ -704,40 +839,46 @@ internal class SatPaymentService(
             updatedBy = rs.getObject("updated_by", UUID::class.java),
         )
 
-    /** One payment with its lines (UC-PAY-019). */
+    /** One payment with its lines (UC-PAY-019): a withholding's with what it names, an `IMPUESTO` line's with its account. */
     private fun detail(row: Row): SatPaymentResponse {
         val lines =
             jdbc
                 .sql(
-                    "SELECT l.line_no, l.amount, w.id, w.supplier_id, w.invoice_id, w.base, w.withholding_date, w.certificate_number, " +
-                        "p.number AS payment_number, i.number AS invoice_number, i.dte_series, i.dte_number " +
-                        "FROM sat_payment_line l " +
-                        "JOIN isr_withholding w ON w.tenant_id = l.tenant_id AND w.id = l.withholding_id " +
-                        "JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
-                        "JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
+                    "SELECT l.line_no, l.line_kind, l.amount, l.account_id AS line_account_id, " +
+                        "w.id, w.supplier_id, w.invoice_id, w.base, " +
+                        "w.withholding_date, w.certificate_number, p.number AS payment_number, i.number AS invoice_number, i.dte_series, " +
+                        "i.dte_number FROM sat_payment_line l " +
+                        "LEFT JOIN isr_withholding w ON w.tenant_id = l.tenant_id AND w.id = l.withholding_id " +
+                        "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
+                        "LEFT JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
                         "WHERE l.tenant_id = :tenant AND l.payment_id = :payment ORDER BY l.line_no",
                 ).param("tenant", TenantContext.require())
                 .param("payment", row.id)
                 .query { rs, _ -> LineRow(rs) }
                 .list()
-        val supplierMap = suppliers.find(lines.map { it.supplierId }.distinct())
+        val supplierMap = suppliers.find(lines.mapNotNull { it.withholding?.supplierId }.distinct())
+        val accountMap = accounts.find(lines.mapNotNull { it.accountId }.distinct())
         return responses(listOf(row)).single().copy(
             lines =
                 lines.map { line ->
-                    val supplier = supplierMap.getValue(line.supplierId)
                     SatPaymentLineView(
                         lineNo = line.lineNo,
+                        lineKind = line.lineKind,
                         amount = line.amount,
                         withholding =
-                            SatLineWithholding(
-                                id = line.withholdingId,
-                                supplier = WithholdingSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit),
-                                invoice = WithholdingInvoiceRef(line.invoiceId, line.invoiceNumber, line.dteSeries, line.dteNumber),
-                                base = line.base,
-                                withholdingDate = line.withholdingDate,
-                                paymentNumber = line.paymentNumber,
-                                certificateNumber = line.certificateNumber,
-                            ),
+                            line.withholding?.let { w ->
+                                val supplier = supplierMap.getValue(w.supplierId)
+                                SatLineWithholding(
+                                    id = w.id,
+                                    supplier = WithholdingSupplierRef(supplier.id, supplier.code, supplier.legalName, supplier.nit),
+                                    invoice = WithholdingInvoiceRef(w.invoiceId, w.invoiceNumber, w.dteSeries, w.dteNumber),
+                                    base = w.base,
+                                    withholdingDate = w.withholdingDate,
+                                    paymentNumber = w.paymentNumber,
+                                    certificateNumber = w.certificateNumber,
+                                )
+                            },
+                        account = line.accountId?.let { accountMap.getValue(it) }?.let { InvoiceAccountRef(it.id, it.code, it.name) },
                     )
                 },
         )
@@ -747,8 +888,16 @@ internal class SatPaymentService(
         rs: ResultSet,
     ) {
         val lineNo: Int = rs.getInt("line_no")
+        val lineKind: SatPaymentLineKind = SatPaymentLineKind.valueOf(rs.getString("line_kind"))
         val amount: Long = rs.getLong("amount")
-        val withholdingId: UUID = rs.getObject("id", UUID::class.java)
+        val accountId: UUID? = rs.getObject("line_account_id", UUID::class.java)
+        val withholding: LineWithholding? = rs.getObject("id", UUID::class.java)?.let { LineWithholding(it, rs) }
+    }
+
+    private class LineWithholding(
+        val id: UUID,
+        rs: ResultSet,
+    ) {
         val supplierId: UUID = rs.getObject("supplier_id", UUID::class.java)
         val invoiceId: UUID = rs.getObject("invoice_id", UUID::class.java)
         val base: Long = rs.getLong("base")
@@ -784,6 +933,7 @@ internal class SatPaymentService(
                 id = row.id,
                 number = row.number,
                 kind = row.kind,
+                taxType = row.taxType,
                 status = row.status,
                 periodMonth = row.periodMonth,
                 bankAccount = PaymentBankAccountRef(bank.id, bank.name, bank.bankName, bank.accountNumber, bank.active),
@@ -841,7 +991,8 @@ internal class SatPaymentService(
         private const val TRE_REFERENCE_DUPLICATE = "TRE_REFERENCE_DUPLICATE"
 
         private const val COLUMNS =
-            "id, number, kind, status, period_month, bank_account_id, bank_ledger_account_id, method, reference, reference_set_at, " +
+            "id, number, kind, tax_type, status, period_month, bank_account_id, bank_ledger_account_id, method, reference, " +
+                "reference_set_at, " +
                 "reference_set_by, payment_date, currency, total, line_count, notes, current_round_id, entry_id, void_reason, " +
                 "voided_at, voided_by, version, created_at, created_by, updated_at, updated_by"
     }

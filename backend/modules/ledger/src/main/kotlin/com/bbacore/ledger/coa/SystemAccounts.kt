@@ -109,6 +109,27 @@ internal enum class SystemRole {
      * 421010105 "Sobrantes de caja (provisional)", a sub-account under 4210101).
      */
     CASH_OVERAGE,
+
+    /** What a payment to SAT of the ISR payable debits (BR-TAX-026, BR-PAY-030, slice 14h; provisional on N-9: V41's 211020202). */
+    ISR_PAYABLE,
+
+    /** What a payment to SAT of the annual ISR debits (BR-TAX-026, slice 14h; provisional on N-9: V41's 211020205). */
+    ISR_ANNUAL_PAYABLE,
+
+    /**
+     * What a payment to SAT of a quarterly ISR prepayment debits, an asset (BR-TAX-026, slice 14h; provisional on N-9: V41's
+     * 112020103 "I.S.R. Pagos Trimestrales").
+     */
+    ISR_PREPAYMENT,
+
+    /** What a payment to SAT of the ISO debits (BR-TAX-026, slice 14h; provisional on N-9: V41's 211020209 "I.S.O."). */
+    ISO_PAYABLE,
+
+    /**
+     * What a payment to SAT of the IVA withheld on special invoices debits (BR-TAX-026, slice 14h; provisional on N-9: V41's 211020206
+     * "Iva facturas especiales").
+     */
+    VAT_SPECIAL_WITHHELD,
 }
 
 /** The account a role names, as the list shows it. */

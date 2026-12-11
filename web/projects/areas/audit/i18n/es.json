@@ -347,7 +347,12 @@
         "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos",
         "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles",
         "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
-        "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja"
+        "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja",
+        "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
+        "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
+        "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
+        "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
+        "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
@@ -363,6 +368,7 @@
     },
     "field": {
       "account": "Cuenta",
+      "accountChosen": "Cuenta elegida por quien preparó",
       "active": "Activo",
       "address": "Dirección",
       "annulled": "Anulados en la SAT",
@@ -420,6 +426,7 @@
       "isrWithheldAccount": "HABER · ISR retenido",
       "isrWithheldAccountId": "HABER · ISR retenido",
       "isrWithholdingMode": "Retención de ISR",
+      "kind": "Tipo",
       "legacyCode": "Código anterior",
       "legalDocsReviewed": "Documentación legal revisada",
       "legalName": "Razón social",
@@ -474,6 +481,7 @@
       "suggestedCostCenterId": "Centro de costo sugerido",
       "supplier": "Proveedor",
       "supplierId": "Proveedor (identificador)",
+      "taxType": "Tipo de impuesto",
       "total": "Total",
       "tradeName": "Nombre comercial",
       "usualPurchaseType": "Tipo de compra habitual",

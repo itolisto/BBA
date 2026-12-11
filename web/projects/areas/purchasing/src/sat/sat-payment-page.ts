@@ -76,7 +76,12 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
         @if (payment(); as p) {
           <bba-page-header
             [title]="p.number"
-            [subtitle]="'purchasing.satPage.subtitle' | translate: { month: monthLabel(p.periodMonth), date: date(p.paymentDate) }"
+            [subtitle]="
+              p.kind === 'IMPUESTO'
+                ? ('purchasing.satPage.subtitleTax'
+                  | translate: { type: taxTypeLabel(p.taxType), month: monthLabel(p.periodMonth), date: date(p.paymentDate) })
+                : ('purchasing.satPage.subtitle' | translate: { month: monthLabel(p.periodMonth), date: date(p.paymentDate) })
+            "
           >
             <div meta>
               <bba-status-tag data-testid="sat-status" [tone]="tone()" [label]="statusLabel(p.status)" />
@@ -214,52 +219,59 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
             </div>
           </div>
 
-          <bba-card [heading]="'purchasing.satPage.lines' | translate">
-            <bba-table data-testid="sat-lines" [label]="'purchasing.satPage.lines' | translate">
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'purchasing.isr.supplierColumn' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'purchasing.isr.nit' | translate }}</th>
-                  <th scope="col">{{ 'purchasing.isr.invoice' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'purchasing.isr.payment' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'purchasing.isr.date' | translate }}</th>
-                  <th scope="col" class="num hide-xs">{{ 'purchasing.isr.base' | translate }}</th>
-                  <th scope="col" class="num">{{ 'purchasing.isr.amount' | translate }}</th>
-                  <th scope="col" class="hide-xs">{{ 'purchasing.isr.certificate' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of p.lines ?? []; track line.lineNo) {
-                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.withholding.invoice.number">
-                    <th scope="row" class="supplier-cell">{{ line.withholding.supplier.legalName }}</th>
-                    <td class="mono hide-xs">{{ line.withholding.supplier.nit ?? '—' }}</td>
-                    <td class="mono cell-nowrap">
-                      @if (canInvoices) {
-                        <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', line.withholding.invoice.id]">{{
-                          line.withholding.invoice.number
-                        }}</a>
-                      } @else {
-                        {{ line.withholding.invoice.number }}
-                      }
-                    </td>
-                    <td class="mono cell-nowrap hide-xs">{{ line.withholding.paymentNumber }}</td>
-                    <td class="cell-nowrap hide-xs">{{ date(line.withholding.withholdingDate) }}</td>
-                    <td class="num cell-nowrap hide-xs">{{ money(line.withholding.base) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
-                    <td class="mono hide-xs" data-testid="line-certificate">{{ line.withholding.certificateNumber ?? '—' }}</td>
+          @if (p.kind === 'IMPUESTO') {
+            <!-- UC-PAY-019 as revised (slice 14h): another tax's one line, the account its entry debits. -->
+            <bba-card [heading]="'purchasing.satPage.taxLine' | translate">
+              <bba-key-value data-testid="sat-tax-line" [items]="taxLine()" />
+            </bba-card>
+          } @else {
+            <bba-card [heading]="'purchasing.satPage.lines' | translate">
+              <bba-table data-testid="sat-lines" [label]="'purchasing.satPage.lines' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'purchasing.isr.supplierColumn' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'purchasing.isr.nit' | translate }}</th>
+                    <th scope="col">{{ 'purchasing.isr.invoice' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'purchasing.isr.payment' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'purchasing.isr.date' | translate }}</th>
+                    <th scope="col" class="num hide-xs">{{ 'purchasing.isr.base' | translate }}</th>
+                    <th scope="col" class="num">{{ 'purchasing.isr.amount' | translate }}</th>
+                    <th scope="col" class="hide-xs">{{ 'purchasing.isr.certificate' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-              <tfoot>
-                <tr class="totals">
-                  <th scope="row" colspan="2" class="total-label">{{ 'purchasing.sat.total' | translate }}</th>
-                  <td class="hide-xs" colspan="4"></td>
-                  <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total) }}</td>
-                  <td class="hide-xs"></td>
-                </tr>
-              </tfoot>
-            </bba-table>
-          </bba-card>
+                </thead>
+                <tbody>
+                  @for (line of withholdingLines(); track line.lineNo) {
+                    <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.withholding.invoice.number">
+                      <th scope="row" class="supplier-cell">{{ line.withholding.supplier.legalName }}</th>
+                      <td class="mono hide-xs">{{ line.withholding.supplier.nit ?? '—' }}</td>
+                      <td class="mono cell-nowrap">
+                        @if (canInvoices) {
+                          <a class="link" data-testid="invoice-link" [routerLink]="['/compras/facturas', line.withholding.invoice.id]">{{
+                            line.withholding.invoice.number
+                          }}</a>
+                        } @else {
+                          {{ line.withholding.invoice.number }}
+                        }
+                      </td>
+                      <td class="mono cell-nowrap hide-xs">{{ line.withholding.paymentNumber }}</td>
+                      <td class="cell-nowrap hide-xs">{{ date(line.withholding.withholdingDate) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ money(line.withholding.base) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                      <td class="mono hide-xs" data-testid="line-certificate">{{ line.withholding.certificateNumber ?? '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr class="totals">
+                    <th scope="row" colspan="2" class="total-label">{{ 'purchasing.sat.total' | translate }}</th>
+                    <td class="hide-xs" colspan="4"></td>
+                    <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total) }}</td>
+                    <td class="hide-xs"></td>
+                  </tr>
+                </tfoot>
+              </bba-table>
+            </bba-card>
+          }
 
           <p class="text-secondary text-caption trail" data-testid="trail">
             {{ 'purchasing.satPage.trail' | translate: { name: p.preparedBy.name ?? '', created: instant(p.createdAt) } }}
@@ -363,7 +375,9 @@ export class SatPaymentPage {
     const p = this.payment()!;
     const bank = p.bankAccount;
     return [
-      { label: this.t('sat.monthColumn'), value: monthText(monthOf(p.periodMonth)) },
+      { label: this.t('sat.kindColumn'), value: this.label(`satKind.${p.kind}`, p.kind) },
+      ...(p.taxType ? [{ label: this.t('satForm.taxType'), value: this.label(`satTaxType.${p.taxType}`, p.taxType) }] : []),
+      { label: this.t(p.kind === 'IMPUESTO' ? 'satForm.taxMonth' : 'sat.monthColumn'), value: monthText(monthOf(p.periodMonth)) },
       {
         label: this.t('sat.bankAccountColumn'),
         value: `${bank.name} · ${bank.bankName} ${bank.accountNumber}${bank.active ? '' : ` (${this.t('page.inactive').toLowerCase()})`}`
@@ -380,6 +394,24 @@ export class SatPaymentPage {
       { label: this.t('payment.date'), value: formatDate(p.paymentDate) },
       { label: this.t('order.currency'), value: p.currency },
       { label: this.t('order.notes'), value: p.notes ?? null }
+    ];
+  });
+
+  protected taxTypeLabel(code: string | null | undefined): string {
+    return code ? this.label(`satTaxType.${code}`, code) : '';
+  }
+
+  /** A payment of withholdings' lines, each with its withholding (UC-PAY-019). */
+  protected readonly withholdingLines = computed(() =>
+    (this.payment()?.lines ?? []).flatMap((line) => (line.withholding ? [{ ...line, withholding: line.withholding }] : []))
+  );
+
+  /** Another tax's one line: the account its entry debits and the amount (UC-PAY-019 as revised, BR-PAY-030). */
+  protected readonly taxLine = computed<KeyValueItem[]>(() => {
+    const line = this.payment()?.lines?.[0];
+    return [
+      { label: this.t('satForm.account'), value: line?.account ? `${line.account.code} ${line.account.name}` : null },
+      { label: this.t('sat.total'), value: line ? `Q ${formatMoney(line.amount)}` : null }
     ];
   });
 
