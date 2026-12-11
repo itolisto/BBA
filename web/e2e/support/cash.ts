@@ -2,6 +2,7 @@ import { type Page } from '@playwright/test';
 import { headers } from './api';
 import { branchId, productByCode } from './inventory';
 import { BUSINESS_LINE, COST_CENTER, SALE_BRANCH, type SaleJson, dimensionId, finalConsumerId } from './sales';
+import { freeTerminal } from './terminals';
 
 /** Cash session fields the specs read (UC-POS-002). */
 export interface CashSessionJson {
@@ -53,10 +54,11 @@ export async function sessionOf(page: Page, id: string): Promise<CashSessionJson
   return (await answer.json()) as CashSessionJson;
 }
 
-/** Opens a cash session of [page]'s user at the sales' branch (0101) through the API (UC-POS-003), with [float] cents. */
+/** Opens a cash session of [page]'s user at the sales' branch (0101) on a free terminal through the API (UC-POS-003), with [float] cents. */
 export async function openSession(page: Page, float = 0): Promise<CashSessionJson> {
+  const branch = await branchId(page, SALE_BRANCH);
   const answer = await page.request.post('/api/v1/cash-sessions', {
-    data: { branchId: await branchId(page, SALE_BRANCH), openingFloat: float },
+    data: { branchId: branch, terminalId: await freeTerminal(page, branch), openingFloat: float },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);

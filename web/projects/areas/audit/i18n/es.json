@@ -104,6 +104,10 @@
       "cash_setting": {
         "update": "Límite de diferencias de caja cambiado"
       },
+      "cash_terminal": {
+        "create": "Caja (terminal) creada",
+        "update": "Caja (terminal) modificada: nombre o estado"
+      },
       "item_class.create": "Clase de artículos creada",
       "item_class.update": "Clase de artículos modificada",
       "journal_entry": {
@@ -247,6 +251,7 @@
       "cash_deposit": "Depósito de caja",
       "cash_session": "Sesión de caja",
       "cash_setting": "Configuración de caja",
+      "cash_terminal": "Caja (terminal)",
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",

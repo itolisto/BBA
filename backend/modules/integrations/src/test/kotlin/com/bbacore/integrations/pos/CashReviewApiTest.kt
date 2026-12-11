@@ -101,7 +101,7 @@ class CashReviewApiTest : SaleTestBase() {
         t.close(over, counted = 45_001, notes = "Sobrante", by = t.cashier).andExpect(status().isOk).also {
             assertEquals("EN_REVISION", it.read("$.status"))
         }
-        // Nothing counts in a session in review, and its cashier opens no other one at its branch.
+        // Nothing counts in a session in review.
         val sale = t.creditSale(10_000)
         t
             .deposit(
@@ -114,11 +114,7 @@ class CashReviewApiTest : SaleTestBase() {
         t.voidDeposit(above, kept).expectError(409, "POS_SESSION_NOT_OPEN").andExpect(jsonPath("$.params.status").value("EN_REVISION"))
         t.sale(1_000, by = t.cashier2).expectError(409, "POS_SESSION_REQUIRED")
         t.receipt(sale, 1_000, by = t.cashier2).expectError(409, "POS_SESSION_REQUIRED")
-        t
-            .open(t.cashier2)
-            .expectError(409, "POS_SESSION_ALREADY_OPEN")
-            .andExpect(jsonPath("$.params.status").value("EN_REVISION"))
-            .andExpect(jsonPath("$.params.sessionId").value(above))
+        // Since slice 15b (D1) its cashier may open another session at the branch while it waits: TC-POS-003-17.
         // The period of the close date cannot close while the session waits (BR-PER-005, holder CASH_SESSION).
         val today = c.today()
         val period = c.periods.getValue(today.year).getValue(today.monthValue)
@@ -470,7 +466,8 @@ class CashReviewApiTest : SaleTestBase() {
             "UPDATE cash_session SET status = 'ABIERTA', updated_by = $someone, version = version + 1 WHERE id = '$review'",
             expect = "cash_session_close_ck",
         )
-        // A closed session never goes back, and no second open session of the cashier at the branch while one is in review.
+        // A closed session never goes back; a session is opened on a terminal (slice 15b: one in review no longer keeps its cashier
+        // from opening another at the branch, D1, TC-POS-003-17).
         val closed = t.opened(t.cashier, branch = c.b2)
         t.close(closed, counted = 0).andExpect(status().isOk)
         refused("UPDATE cash_session SET status = 'EN_REVISION', version = version + 1 WHERE id = '$closed'", expect = "BR-POS-001")
@@ -478,7 +475,7 @@ class CashReviewApiTest : SaleTestBase() {
             "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, created_by) " +
                 "VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'CAJ-${c.today().year}-900009', '${c.b1}', '$cashier', '${c.today()}', " +
                 "now(), 0, '$cashier')",
-            expect = "cash_session_open_key",
+            expect = "BR-POS-010",
         )
         assertEquals("EN_REVISION", c.row(review)["status"])
     }

@@ -150,6 +150,14 @@ def items(data):
     return data["items"] if isinstance(data, dict) and "items" in data else data
 
 
+def free_terminal(session, branch_id):
+    """Slice 15b (BR-POS-010, UC-POS-012 A1): the first free active terminal of a branch, by code; the seeds give two per branch."""
+    found = items(session.get("/cash-terminals?branchId=%s&status=ACTIVA&free=true&size=1" % branch_id))
+    if not found:
+        raise SystemExit("no free cash terminal at branch %s: the seeds give two per branch (db/seeds/160_demo_cash.sql)" % branch_id)
+    return found[0]["id"]
+
+
 def demo_products(session):
     """090's products of the first company (AB-0nn, SV-0nn), found by code among the catalogue the 140 seed adds."""
     found = []
@@ -392,7 +400,8 @@ def main():
     print("segment discounts: %s" % json.dumps(made["segment_rates"], sort_keys=True))
 
     def counter_session(branch, float_cents, cash_sales, card_sales, associate_sales=()):
-        session = cajero.post("/cash-sessions", {"branchId": branches[branch], "openingFloat": float_cents})
+        session = cajero.post("/cash-sessions", {"branchId": branches[branch], "terminalId": free_terminal(cajero, branches[branch]),
+                                                   "openingFloat": float_cents})
         for lines in cash_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for customer, lines in associate_sales:
@@ -863,7 +872,9 @@ def main():
     p_consumer = next(c for c in items(cajero4.get("/customers?size=50")) if c["nit"] == "CF")["id"]
     p_centres = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/cost-centers?size=50"))}
     p_lines = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/business-lines?size=50"))}
-    practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"], "openingFloat": money(200)})
+    practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"],
+                                                       "terminalId": free_terminal(cajero4, p_branches["0101"]),
+                                                       "openingFloat": money(200)})
     practice_sale = cajero4.post("/sales", {"customerId": p_consumer, "saleDate": TODAY.isoformat(), "branchId": p_branches["0101"],
                                             "costCenterId": p_centres["02"], "businessLineId": p_lines["05"],
                                             "condition": "CONTADO", "receivedIn": {"kind": "CASH"},

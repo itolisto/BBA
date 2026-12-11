@@ -12,6 +12,7 @@ import {
   needsReview,
   reviewBar,
   stockCovers,
+  terminalCodeValid,
   cashSessionListQuery,
   changeOf,
   closeBody,
@@ -312,5 +313,17 @@ describe('the corrections of a deposit (UC-POS-010, UC-POS-011, BR-POS-009)', ()
       targetBankAccountId: OTHER
     });
     expect(oneLine('a\tb\r\nc')).toBe('a b c');
+  });
+});
+
+describe('terminalCodeValid (BR-POS-010)', () => {
+  it('takes 1 to 20 of A-Z, 0-9 and dashes, in capitals as sent', () => {
+    expect(terminalCodeValid('CAJA-01')).toBe(true);
+    expect(terminalCodeValid(' caja-02 ')).toBe(true);
+    expect(terminalCodeValid('A'.repeat(20))).toBe(true);
+    expect(terminalCodeValid('A'.repeat(21))).toBe(false);
+    expect(terminalCodeValid('CAJA 01')).toBe(false);
+    expect(terminalCodeValid('CAJA_01')).toBe(false);
+    expect(terminalCodeValid('')).toBe(false);
   });
 });

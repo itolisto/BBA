@@ -17,6 +17,8 @@ The point of sale's cash sessions (sesiones de caja). A cashier opens a session 
 
 **Increment 10a-2** (designed 2026-11-27, the user's approved list; built 2026-11-27: backend 8f9ff40, web f98a692, security fixes 286a7a7): a deposit of a closed session that the bank credited to another of the company's bank accounts, with another amount or not at all, is corrected, never voided (UC-POS-010, BR-POS-009): `OTRA_CUENTA` moves it to the right bank account (`TB`), `FALTANTE` and `SOBRANTE` post the difference against "Diferencias de caja" (`EG`, `IN`), dated the correction day, optionally from the bank's statement line and matched with it at once (BR-TRE-015, BR-TRE-016); by a holder of `cash.read` and `cash.operate`, never the session's cashier. A correction is voided by another person (UC-POS-011, BR-APR-007). The session's close never changes. The session's page shows each deposit's corrections and what it still credits its bank account (UC-POS-002). Before 10a-2 such a deposit was corrected by a manual entry matched with it (UC-TRE-011 A3, now replaced).
 
+**Slice 15b stage 1** (2026-12-10, answers c-42 and c-93 a, the user's D1 and D8 of 2026-12-10; BR-POS-010): a branch has cash terminals (cajas, UC-POS-012..014, managed with `cash.configure`); "Abrir caja" names a free active terminal of the branch (UC-POS-003), and a terminal holds at most one open session. A session whose close waits for review frees its terminal and its cashier's branch (D1), so with the client's Q0 limit a cashier's next shift is not stopped by the review; a rejection that would reopen it beside another open session on its terminal, or beside its cashier's other open session at the branch, is refused (UC-POS-007 E10). Sessions opened before have no terminal.
+
 **When the certifier is down** (L2: the operational way out of a close held by a pending certification, no new use case): the close is refused while a counted sale is `PENDIENTE` or `ANULACION_PENDIENTE` (UC-POS-005 E5), so the cashier keeps the session open, keeps selling in it (the expected cash keeps counting the pending sales) and closes when the certification worker settles them. The worker retries on its schedule and raises the operations alert of ADR-0018 for a sale pending more than 24 hours; operations (who handles that alert) then restores the certifier or, for a rejection, the system voids the sale and it drops out of the expected cash (BR-POS-005). A cashier whose shift ends hands the drawer to nobody: the session stays open overnight under its own count, and the cashier closes it the next day once the sale is settled (the close's date is then the next day's). Nobody forces a close past a pending sale: the reasons are UC-POS-005's ("Why the hold").
 
 Backend module `sales` (`backend/CLAUDE.md`, "Modules": the prefix POS is a sub-package of `sales`), package `com.bbacore.sales.pos`; no new module edge (`sales` already depends on `ledger`, `org`, `numbering`, `treasury` and `partners`). Web area `sales`: "Caja" `/ventas/caja` (the cashier's own open session and its actions), "Sesiones de caja" `/ventas/caja/sesiones` (the list), `/ventas/caja/{id}` (a session's page, with "Registrar depósito" and "Cerrar caja / arqueo"), and the counter "Punto de venta" `/ventas/punto-de-venta` (below).
@@ -75,7 +77,7 @@ What it reads and writes in other modules, through their `api` only:
 
 **Triggers and checks** (the database keeps the invariants; TC-POS-005-12 and TC-POS-004-09 break each one as the owner role). All in the sales migration `pos_cash_session`, but the ledger's.
 
-- **Status guard** on `cash_session`: an insert is `ABIERTA` at version 1 with none of the close's columns, `cashier_id = created_by`; the changes are `ABIERTA` → `CERRADA` (a close within the limit) and `ABIERTA` → `EN_REVISION` (a close above it), with every close column set as the statement says and `closed_by` the cashier unless the cashier is orphaned (BR-POS-008: an inactive user or one whose profile lacks `cash.operate`, read from `app_user` and `profile_permission`), `EN_REVISION` → `CERRADA` (a confirmation: only the entry and the review's columns), `EN_REVISION` → `ABIERTA` (a rejection: every close column back to `NULL`), and the standard columns; the limit (the company's `cash_setting`, 10 000 without a row) is compared with the absolute difference on leaving `ABIERTA`; a close is written by who counted (`updated_by = closed_by`) and a review by neither the cashier nor who counted, a confirmation naming its writer as reviewer (db-reviewer 2026-11-26, W1 and I1); `CERRADA` is terminal; every other column is frozen. No delete grant. Unique `(tenant_id, cashier_id, branch_id) WHERE status IN ('ABIERTA', 'EN_REVISION')` (one open or in-review session per cashier and branch, BR-POS-001, BR-POS-007).
+- **Status guard** on `cash_session`: an insert is `ABIERTA` at version 1 with none of the close's columns, `cashier_id = created_by`; the changes are `ABIERTA` → `CERRADA` (a close within the limit) and `ABIERTA` → `EN_REVISION` (a close above it), with every close column set as the statement says and `closed_by` the cashier unless the cashier is orphaned (BR-POS-008: an inactive user or one whose profile lacks `cash.operate`, read from `app_user` and `profile_permission`), `EN_REVISION` → `CERRADA` (a confirmation: only the entry and the review's columns), `EN_REVISION` → `ABIERTA` (a rejection: every close column back to `NULL`), and the standard columns; the limit (the company's `cash_setting`, 10 000 without a row) is compared with the absolute difference on leaving `ABIERTA`; a close is written by who counted (`updated_by = closed_by`) and a review by neither the cashier nor who counted, a confirmation naming its writer as reviewer (db-reviewer 2026-11-26, W1 and I1); `CERRADA` is terminal; every other column is frozen. No delete grant. Unique `(tenant_id, cashier_id, branch_id) WHERE status = 'ABIERTA'` (one open session per cashier and branch, BR-POS-001; widened to `EN_REVISION` in the fix round and back to `ABIERTA` alone with slice 15b, D1). Since slice 15b an insert names an active terminal of its branch ("Cash terminals" below).
 - **The close agrees with its documents** (`BEFORE UPDATE` leaving `ABIERTA`, to `CERRADA` or to `EN_REVISION`; a confirmation keeps the frozen figures): `cash_sales`, `cash_receipts`, `card_sales` and `deposits` equal the sums of the session's live documents and deposits at that moment (`cash_session_totals(id)`), so the close cannot freeze figures of its own choosing.
 - **The session and its close entry agree** (ADR-0016, `db/CLAUDE.md`): a deferred constraint trigger on `cash_session` and a sales-owned one on `journal_entry` (`journal_entry_cash_session_tg`, `AFTER INSERT OR UPDATE OF status`, `WHEN (NEW.document_type = 'CASH_SESSION')`), both calling `cash_session_entry_agrees`: `close_entry_id` is set exactly when `difference <> 0` and names a `POSTED` entry that names the session back, of type `EG` when the difference is below 0 and `IN` above, dated `close_date`, of two lines of the difference's absolute value: line 1 on the `CASH` role's account then (credit for `EG`, debit for `IN`), line 2 on the `CASH_DIFFERENCE` role's account, both with the session's branch and the close's three dimensions. No entry names a session that does not name it back; so the entry cannot be voided from the journal (BR-JRN-014).
 - **The deposit's status guard** (UC-POS-006): an insert is `PENDIENTE_CONCILIACION` at version 1; the only change is to `ANULADO`, with `void_reason`, `voided_at` and `voided_by`, only while its session is `ABIERTA`, `voided_by` never `created_by` (BR-APR-007); `ANULADO` is terminal; every other column frozen.
@@ -88,7 +90,7 @@ What it reads and writes in other modules, through their `api` only:
 
 **Lock order** (the same for every writer; it extends the sales' and the receipts' orders, `UseCase-SAL.md`, "Entities"):
 
-- Open (UC-POS-003): the branch `FOR SHARE` → the `CAJ` counter → the insert (the unique open index refuses a second open of the same cashier and branch, also when two run at once).
+- Open (UC-POS-003): the branch `FOR SHARE` → the `CAJ` counter → the insert (the unique open index refuses a second open of the same cashier and branch, also when two run at once). Since slice 15b the terminal and an advisory lock come between the branch and the counter ("Cash terminals", "Lock order").
 - Deposit (UC-POS-004): the session `FOR NO KEY UPDATE` → its expected cash read → the bank account (`markUsed`, `FOR NO KEY UPDATE`, on its first movement, else `FOR SHARE`) → `Postings.post` (the accounts and the branch shared, the period shared, the `IN` counter) → the insert.
 - A deposit's void (UC-POS-006): the session `FOR NO KEY UPDATE` → the deposit `FOR NO KEY UPDATE` → `Postings.voidFor` (the period shared, the `RV` counter, the entry).
 - Close (UC-POS-005): the session `FOR NO KEY UPDATE` → its documents read (statuses, totals, the count pending certification or cancellation) → the company's `cash_setting` row `FOR SHARE` (when it has one) → with a difference within the limit, `Postings.post` (the accounts and dimensions shared, the period shared, the `IN` or `EG` counter); above it, `Postings.checkPeriod` (the period of today shared: a period close waits, then sees the session in review) → the update.
@@ -108,7 +110,7 @@ What it reads and writes in other modules, through their `api` only:
 - `cash_session_opened_idx (tenant_id, opened_at, id)`: the default sort and the date range.
 - `cash_session_cashier_idx (tenant_id, cashier_id, opened_at, id)`: a cashier's own sessions (UC-POS-001 for `cash.operate`, `mine`) and the filter.
 - `cash_session_branch_idx (tenant_id, branch_id, opened_at, id)`: the branch filter and its foreign key.
-- `cash_session_open_key (tenant_id, cashier_id, branch_id) WHERE status IN ('ABIERTA', 'EN_REVISION')` unique (widened in the fix round): BR-POS-001, BR-POS-007, and the lookup of the issuer's open session by UC-SAL-003 and UC-SAL-009 (`status = 'ABIERTA'` implies the predicate).
+- `cash_session_open_key (tenant_id, cashier_id, branch_id) WHERE status = 'ABIERTA'` unique (widened to `EN_REVISION` in the fix round, back to `ABIERTA` alone with slice 15b, D1): BR-POS-001, and the lookup of the issuer's open session by UC-SAL-003 and UC-SAL-009.
 - `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'` (fix round): the period close's hold (`CashSessionPeriodHolds`; 0.02 ms, index only). **Counts:** the hold's count is computed, not stored (`db/CLAUDE.md`, "Counters" rule 1 would store a decision figure): it counts a handful of rows of a partial index under the period's lock, as the sales' hold does, and a stored counter would make every close and review write a counter row.
 - `cash_setting_tenant_key (tenant_id)` unique: the company's one row (UC-POS-008, UC-POS-009, the close).
 - `cash_session_close_entry_key (tenant_id, close_entry_id) WHERE close_entry_id IS NOT NULL` unique; partial indexes for the foreign keys of the close's three dimensions.
@@ -149,14 +151,40 @@ What the corrections read and write in other modules, through their `api` only (
 
 **Indexes** (all start with `tenant_id`), as built (and `cash_deposit_correction_session_idx` for the session's foreign key): `cash_deposit_correction_deposit_idx (tenant_id, cash_deposit_id, created_at, id) INCLUDE (kind, amount, status)` (a deposit's corrections and `credited`, the session's page, the deposit's void check; the foreign key); `cash_deposit_correction_entry_key (tenant_id, entry_id)` unique; partial indexes for the foreign keys of `target_bank_account_id`, `statement_line_id` and the three dimensions; plain ones for `debit_account_id` and `credit_account_id`. **Counts:** none (a deposit's corrections are listed whole).
 
+### Cash terminals (slice 15b stage 1, built 2026-12-10)
+
+The till's drawers (cajas), answer c-42 and c-93 a and the user's D1 of 2026-12-10 (BR-POS-010): a branch has terminals, a session is opened on one, and a terminal holds at most one open session. V231 has none (its POS38 keeps one session per cashier and branch); they come from the client's answers.
+
+| Table | Scope | Holds |
+|---|---|---|
+| `cash_terminal` | tenant, RLS (owner `sales`, package `sales.pos`) | `branch_id` (a composite foreign key to the branch; frozen), `code` (1 to 20 of `A-Z`, `0-9` and `-`, unique per branch, `cash_terminal_branch_code_uq`; frozen), `name` (1 to 60, trimmed, no control character), `status` (`ACTIVA`, `INACTIVA`); standard columns. No delete grant, `TRUNCATE` refused |
+
+`cash_session.terminal_id` (a composite foreign key to `cash_terminal`, `cash_session_terminal_fk`): nullable for the sessions opened before 15b, which keep none and close as before; required on every insert by the session's guard; frozen (not among the guard's own columns).
+
+**Triggers and checks** (the sales migration `V20261210140000__pos_cash_terminal`; TC-POS-012-05 and TC-POS-003-16 break each one as the owner role):
+
+- **The terminal's guard** (`cash_terminal_guard`): an insert is `ACTIVA` at version 1; its id, tenant, branch, code and creation never change; the version goes up by one on every update; a change to `INACTIVA` is refused while a session `ABIERTA` or `EN_REVISION` names it (an `EN_REVISION` one would reopen on it if its review were rejected, BR-POS-010). Its read of the sessions is a plain one: the application's opening locks the terminal first, and the session's guard reads the terminal `FOR SHARE`, so a deactivation and an opening serialise on the terminal's row.
+- **The session's guard** (`cash_session_guard`, `CREATE OR REPLACE` from its live text, `V20261126110100__pos_cash_review`, its trigger and grants kept): its insert branch also requires `terminal_id` and reads the terminal `FOR SHARE`: active and of the session's branch. Every other clause is unchanged (the migration's header carries the diff).
+- **One open session per terminal**: unique `cash_session_terminal_open_key (tenant_id, terminal_id) WHERE status = 'ABIERTA'`.
+- **One open session per cashier and branch** (BR-POS-001 as revised, D1): `cash_session_open_key` back to `(tenant_id, cashier_id, branch_id) WHERE status = 'ABIERTA'` (it was widened to `EN_REVISION` in the 7d fix round), so a session in review frees its cashier's branch.
+
+**Lock order** (it extends the order above):
+
+- Open (UC-POS-003): the branch `FOR SHARE` → the terminal `FOR NO KEY UPDATE` (two openings on one terminal queue here) → a transaction-level advisory lock on (tenant, cashier, branch) (two openings of one cashier at one branch on two terminals queue here) → the cashier's open session at the branch read (E3) → the terminal's open session read (E8) → the `CAJ` counter → the insert (the two unique indexes are the backstop; the guard reads the terminal `FOR SHARE`, held already).
+- A review's rejection (UC-POS-007): the session `FOR NO KEY UPDATE` → its terminal `FOR NO KEY UPDATE` → another open session on it read (E10) → the advisory lock on (tenant, cashier, branch) → the cashier's other open session at the branch read (E10) → the update. A confirmation takes neither.
+- A terminal's change (UC-POS-014): the terminal `FOR NO KEY UPDATE` → its sessions `ABIERTA` or `EN_REVISION` read → the update. Its creation (UC-POS-013): the branch `FOR SHARE` → the insert (`ON CONFLICT` on the code's key).
+- **Why there is no cycle:** a terminal is locked only after the branch (an opening, a creation) or after its own session (a rejection, whose session is `EN_REVISION`, so no opening holds it); an opening holds no session row before the terminal. The advisory lock is taken by the opening and the rejection only, each after the terminal, and nothing waits for a terminal while holding it.
+
+**Indexes** (all start with `tenant_id`): `cash_terminal_branch_code_uq (tenant_id, branch_id, code)` (the code per branch; the branch filter and the foreign key); `cash_terminal_code_idx (tenant_id, code, id)` (UC-POS-012's default sort); `cash_session_terminal_idx (tenant_id, terminal_id, opened_at, id) WHERE terminal_id IS NOT NULL` (UC-POS-001's `terminalId` filter, a terminal's sessions in review at its deactivation, the foreign key); `cash_session_terminal_open_key` (above: the open session each terminal shows, UC-POS-012's `busy`). **Counts:** none (a company has a handful of terminals per branch; the list is paged with `hasNext`).
+
 ## Actors
 
 | Actor | Description |
 |---|---|
 | Cashier | Opens, deposits from and closes their own sessions, and sells at the counter (`cash.operate` with `sale.create`): the new profile `CAJERO`, and `VENTAS_AUX`, `CONTADOR` and `ADMIN` (they take cash today), and `TESORERIA` (the user's decision 2026-11-26: its cash receipts through its own session); `CAJERO`, `CONTADOR`, `TESORERIA` and `ADMIN` record cash receipts (`receipt.create`) |
 | Cash supervisor | Voids a deposit of another person's open session (UC-POS-006), reviews a close above the limit (UC-POS-007), closes an orphaned session (UC-POS-005 A5) and, since increment 10a-2, corrects a closed session's deposit and voids a correction (UC-POS-010, UC-POS-011; another bank account needs `bank.read`, a statement line `bank.reconcile` too, so `CONTADOR` records shortages and overages without a line): `cash.read` with `cash.operate`, that is `TESORERIA`, `CONTADOR`, `ADMIN` and, since slice 15b (D8, the user's decision 2026-12-10), the seeded "Supervisor de tienda" `SUPERVISOR_TIENDA`, company-wide; never the session's cashier |
-| Cash administrator | Sets the company's cash-difference limit (UC-POS-009): `cash.configure`, `ADMIN` only |
-| Cash reader | Reads every session (`cash.read`): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`. A cashier without `cash.read` reads their own sessions with `cash.operate` |
+| Cash administrator | Sets the company's cash-difference limit (UC-POS-009) and, since slice 15b, manages the cash terminals (UC-POS-013, UC-POS-014; D8): `cash.configure`, `ADMIN` only |
+| Cash reader | Reads every session (`cash.read`): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`. A cashier without `cash.read` reads their own sessions with `cash.operate`. The terminals (UC-POS-012) are read with any of `cash.configure`, `cash.read`, `cash.operate` |
 
 Only the cashier of a session deposits from it and closes it (BR-POS-001), but a supervisor closes an orphaned one (BR-POS-008); a close above the limit is confirmed or rejected by someone who neither opened nor counted it (BR-POS-007); a deposit is voided by someone else (UC-POS-006, BR-APR-007): the count is the cashier's own declaration, as in both prototype engines. Voids of what a session counted are UC-SAL-004 and UC-SAL-010, by a finance manager, never by the document's author (BR-APR-007).
 
@@ -261,7 +289,7 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-POS-003 | Open a cash session | `POST /api/v1/cash-sessions` | `cash.operate` | BR-POS-001, BR-POS-004, BR-POS-007, BR-NUM-002, BR-APR-005 |
+| UC-POS-003 | Open a cash session | `POST /api/v1/cash-sessions` | `cash.operate` | BR-POS-001, BR-POS-004, BR-POS-007, BR-POS-010, BR-NUM-002, BR-APR-005 |
 | UC-POS-004 | Deposit cash to a bank account | `POST /api/v1/cash-sessions/{id}/deposits` | `cash.operate` | BR-POS-001, BR-POS-002, BR-POS-007, BR-TRE-002, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005 |
 | UC-POS-005 | Close a cash session | `POST /api/v1/cash-sessions/{id}/close` | `cash.operate` (with `cash.read` for an orphaned session) | BR-POS-001, BR-POS-005, BR-POS-006, BR-POS-007, BR-POS-008, BR-SAL-011, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005 |
 
@@ -270,7 +298,7 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-POS-006 | Void a deposit | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/void` | `cash.operate` (with `cash.read` for another person's session) | BR-POS-001, BR-POS-002, BR-POS-007, BR-POS-009, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-TRE-013 |
-| UC-POS-007 | Review a close | `POST /api/v1/cash-sessions/{id}/review` | `cash.operate` with `cash.read` | BR-POS-006, BR-POS-007, BR-POS-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005 |
+| UC-POS-007 | Review a close | `POST /api/v1/cash-sessions/{id}/review` | `cash.operate` with `cash.read` | BR-POS-006, BR-POS-007, BR-POS-008, BR-POS-010, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005 |
 | UC-POS-010 | Correct a deposit of a closed session | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/corrections` | `cash.operate` with `cash.read` (`bank.read` for another bank account; `bank.reconcile` too from a statement line) | BR-POS-009, BR-POS-001, BR-POS-002, BR-TRE-008, BR-TRE-011, BR-TRE-015, BR-TRE-016, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-AUD-002, BR-APR-005 |
 | UC-POS-011 | Void a deposit correction | `POST /api/v1/cash-sessions/{id}/deposits/{depositId}/corrections/{correctionId}/void` | `cash.operate` with `cash.read` | BR-POS-009, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-AUD-002, BR-APR-005 |
 
@@ -279,6 +307,8 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-POS-009 | Change the cash settings | `PUT /api/v1/cash-settings` | `cash.configure` | BR-POS-007, BR-APR-005 |
+| UC-POS-013 | Create a cash terminal | `POST /api/v1/cash-terminals` | `cash.configure` | BR-POS-010, BR-APR-005 |
+| UC-POS-014 | Change a cash terminal | `PATCH /api/v1/cash-terminals/{id}` | `cash.configure` | BR-POS-010, BR-APR-005 |
 
 ### Cash reader Use Cases
 
@@ -287,6 +317,7 @@ From `prototype-scout`'s inventory of 2026-11-26 (`docs/prototype/…V52…html`
 | UC-POS-001 | List cash sessions | `GET /api/v1/cash-sessions` | `cash.read` (own sessions with `cash.operate`) | BR-POS-001, BR-APR-005 |
 | UC-POS-002 | See a cash session | `GET /api/v1/cash-sessions/{id}` | `cash.read` (own sessions with `cash.operate`) | BR-POS-001, BR-POS-002, BR-POS-004, BR-POS-005, BR-POS-007, BR-POS-008, BR-POS-009, BR-APR-005 |
 | UC-POS-008 | See the cash settings | `GET /api/v1/cash-settings` | `cash.read`, `cash.operate` or `cash.configure` | BR-POS-007, BR-APR-005 |
+| UC-POS-012 | List the cash terminals | `GET /api/v1/cash-terminals` | `cash.configure`, `cash.read` or `cash.operate` | BR-POS-010, BR-APR-005 |
 
 ---
 
@@ -306,6 +337,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `number` | `CAJ-YYYY-NNNNNN` |
 | `status` | `ABIERTA`, `EN_REVISION` (the close waits for review, BR-POS-007), `CERRADA` |
 | `branch` | `{ id, code, name, active }` |
+| `terminal` | `{ id, code, name }` of the terminal it was opened on (slice 15b, BR-POS-010); `null` for a session opened before |
 | `cashier` | `{ id, name }` |
 | `openedAt`, `openingDate` | RFC 3339 UTC; ISO date (Guatemala) |
 | `openingFloat` | Cents |
@@ -363,7 +395,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Answers `400 QUERY_PARAM_INVALID` with `params.param` for: an unknown parameter; a `status` outside its values; a `branchId`, `cashierId`, `depositId` or `correctionId` that is not a UUID; a `from` or `to` that is not a date, or `from` after `to`; `mine` that is not `true` or `false`. A sort field outside the whitelist answers `400 SORT_FIELD_INVALID`, a `size` above 200 `400 PAGE_SIZE_INVALID` |
+| 1 | System | Answers `400 QUERY_PARAM_INVALID` with `params.param` for: an unknown parameter; a `status` outside its values; a `branchId`, `cashierId`, `terminalId`, `depositId` or `correctionId` that is not a UUID; a `from` or `to` that is not a date, or `from` after `to`; `mine` that is not `true` or `false`. A sort field outside the whitelist answers `400 SORT_FIELD_INVALID`, a `size` above 200 `400 PAGE_SIZE_INVALID` |
 
 #### Alternative Flows
 
@@ -371,7 +403,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | Web | Sends any of `branchId`, `cashierId`, `status` (repeatable), `from` and `to` (the opening date, inclusive), `mine` (`true`: the caller's own), `depositId` (the session that holds that deposit: one row or none), `correctionId` (the session that holds that deposit correction: one row or none; the 10a-2 fix round); they are kept in the URL (but `depositId` and `correctionId`, which only the journal entry's page sends) |
+| 1 | Web | Sends any of `branchId`, `cashierId`, `status` (repeatable), `from` and `to` (the opening date, inclusive), `mine` (`true`: the caller's own), `depositId` (the session that holds that deposit: one row or none), `correctionId` (the session that holds that deposit correction: one row or none; the 10a-2 fix round), `terminalId` (the sessions opened on that terminal; slice 15b); they are kept in the URL (but `depositId` and `correctionId`, which only the journal entry's page sends) |
 | 2 | System | Keeps the sessions matching all of them; an id of another tenant matches nothing |
 
 **A2: A cashier without `cash.read`** (at Step 3) (BR-POS-001)
@@ -385,7 +417,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
 
 `GET /api/v1/cash-sessions`: synchronous. **Offset pagination** (`page`, `size`; default 50, at most 200). Access: `@AuthenticatedOnly`, decided by the service ("Who sees a session").
 
-- **Filter whitelist:** `branchId`, `cashierId`, `status` (repeatable: `ABIERTA`, `EN_REVISION`, `CERRADA`), `from` and `to` (opening date; no default), `mine` (`true` or `false`), `depositId` (fix round: the session holding the deposit, through `cash_deposit`'s primary key), `correctionId` (the 10a-2 fix round, 2026-11-27: the session holding the deposit correction, through `cash_deposit_correction`'s primary key, so the journal entry of a `CASH_DEPOSIT_CORRECTION` links to its session as a deposit's does).
+- **Filter whitelist:** `branchId`, `cashierId`, `status` (repeatable: `ABIERTA`, `EN_REVISION`, `CERRADA`), `from` and `to` (opening date; no default), `mine` (`true` or `false`), `depositId` (fix round: the session holding the deposit, through `cash_deposit`'s primary key), `correctionId` (the 10a-2 fix round, 2026-11-27: the session holding the deposit correction, through `cash_deposit_correction`'s primary key, so the journal entry of a `CASH_DEPOSIT_CORRECTION` links to its session as a deposit's does), `terminalId` (slice 15b: the sessions opened on a terminal, through `cash_session_terminal_idx`; TC-POS-003-16).
 - **Answer:** the list shape plus `cashiers` (`[{ id, name }]`, by name then id; `null` without `cash.read`), as the supplier list adds its total (UC-SUP-001).
 - **Sortable fields:** `openedAt`, `number`; default `-openedAt` (opened at descending, then number descending, then `id`).
 - **Indexes:** `openedAt` and the date range by `cash_session_opened_idx`, `number` by `cash_session_number_key`, `cashierId` and `mine` (and A2) by `cash_session_cashier_idx`, `branchId` by `cash_session_branch_idx`. An open row's figures come from `sale_cash_session_idx`, `receipt_cash_session_idx` and `cash_deposit_session_idx` (a page holds a few open sessions, each of one shift).
@@ -544,7 +576,7 @@ The list's items carry this shape. The detail (UC-POS-002) adds `sales`, `receip
 
 **Goal:** The cashier starts selling and collecting cash at a branch, with the float in the drawer.
 
-**Description:** Opens a session at an active branch of the company with an opening float of 0 or more, 0 by default (c-10 (a)), numbered with the next `CAJ` of the year (BR-NUM-002). A person has at most one open session per branch (BR-POS-001); a second branch may have its own. Opening posts nothing: the float is cash the company already holds on the cash account (BR-POS-001). From then on the person's cash sales in Caja and card sales at that branch, and their cash receipts there, need and use this session (BR-POS-004; UC-SAL-003 E18, UC-SAL-009 E12).
+**Description:** Opens a session at an active branch of the company with an opening float of 0 or more, 0 by default (c-10 (a)), numbered with the next `CAJ` of the year (BR-NUM-002). A person has at most one open session per branch (BR-POS-001); a second branch may have its own. Since slice 15b (BR-POS-010) the session is opened on a free active terminal of its branch (`terminalId`), and a session whose close waits for review no longer keeps its cashier from opening another at the branch (D1). Opening posts nothing: the float is cash the company already holds on the cash account (BR-POS-001). From then on the person's cash sales in Caja and card sales at that branch, and their cash receipts there, need and use this session (BR-POS-004; UC-SAL-003 E18, UC-SAL-009 E12).
 
 **7d changes to built use cases** (their test cases are here, so those use cases keep their built status while 7d is designed, the precedent of UC-SAL-009):
 
@@ -561,24 +593,24 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 | Primary Actor | Cashier |
 | Trigger | "Abrir caja" on the counter or on "Caja"; picks the branch and the float; confirms |
 
-**Preconditions:** Permission `cash.operate`; `dimension.read` for the branch picker. No open session of the person at that branch.
+**Preconditions:** Permission `cash.operate`; `dimension.read` for the branch picker. No open session of the person at that branch; a free active terminal at the branch.
 
-**Postconditions (Success):** A session `ABIERTA` with its number, branch, cashier, opening date and time, and float. An `audit_event` `cash_session.open` (INFO) with the number, the branch's code and the float.
+**Postconditions (Success):** A session `ABIERTA` with its number, branch, terminal, cashier, opening date and time, and float. An `audit_event` `cash_session.open` (INFO) with the number, the branch's code, the terminal's code and the float.
 
-**Rules:** BR-POS-001, BR-POS-004, BR-POS-007, BR-NUM-002, BR-APR-005
+**Rules:** BR-POS-001, BR-POS-004, BR-POS-007, BR-POS-010, BR-NUM-002, BR-APR-005
 
 **Prototype:** POS38 `cashOpen38` L10990; classic `abrirCaja` L1191-1200 with its screen L1976-2018. Deliberate differences: the parity tables "Caja" and "Caja y cierre".
 
-**Lock order:** the branch `FOR SHARE` → the `CAJ` counter → the insert ("Entities", "Lock order").
+**Lock order:** the branch `FOR SHARE` → the terminal `FOR NO KEY UPDATE` → the advisory lock on (tenant, cashier, branch) → the `CAJ` counter → the insert ("Entities", "Cash terminals", "Lock order").
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | User | Clicks "Abrir caja". The dialog "Apertura de caja" shows Sucursal (active branches; the branches where the user already has an open session are left out; proposed: the branch of the user's last session) and "Fondo inicial de efectivo (Q)" (0.00), and says that the float must be in the drawer and that the sales and cash receipts of the user at that branch will count in the session. Confirms |
-| 2 | Web | Sends `POST /api/v1/cash-sessions` with `{ branchId, openingFloat }` and an `Idempotency-Key` |
+| 1 | User | Clicks "Abrir caja". The dialog "Apertura de caja" shows Sucursal (active branches; the branches where the user already has an open session are left out; proposed: the branch of the user's last session), "Caja" (the branch's free active terminals, UC-POS-012 A1; since slice 15b) and "Fondo inicial de efectivo (Q)" (0.00), and says that the float must be in the drawer and that the sales and cash receipts of the user at that branch will count in the session. Confirms |
+| 2 | Web | Sends `POST /api/v1/cash-sessions` with `{ branchId, terminalId, openingFloat }` and an `Idempotency-Key` |
 | 3 | System | Validates the body (types, limits, unknown fields refused) |
-| 4 | System | In one transaction: reads the branch `FOR SHARE` (an active branch of the company, E4); checks the user has no open session at the branch (E3); takes the next `CAJ` number of today's year in Guatemala; inserts the session `ABIERTA` with the opening date (today in Guatemala) and time (the clock); inserts the `audit_event` `cash_session.open`; stores the answer for the key. Commits |
+| 4 | System | In one transaction: reads the branch `FOR SHARE` (an active branch of the company, E4); locks the terminal `FOR NO KEY UPDATE` (E7); takes the advisory lock on (tenant, user, branch); checks the user has no open session at the branch (E3) and no open session holds the terminal (E8); takes the next `CAJ` number of today's year in Guatemala; inserts the session `ABIERTA` with the opening date (today in Guatemala) and time (the clock); inserts the `audit_event` `cash_session.open`; stores the answer for the key. Commits |
 | 5 | System | Answers `201` with the session (the detail's shape, UC-POS-002), `Location` and `ETag` |
 | 6 | Web | Shows "Caja {CAJ} abierta. Ya puede registrar ventas y cobros." and the counter (or the session's page from "Caja") |
 
@@ -595,15 +627,15 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Every field error in one answer: `REQUIRED` on `branchId`; `INVALID_FORMAT` on a UUID or a non-integer float; `OUT_OF_RANGE` on `openingFloat` below 0 (`params.min` 0) or above 100 000 000 (`params.max`); `UNKNOWN_FIELD` on `number`, `status`, `cashierId`, `openedAt` or an unknown field. A missing `openingFloat` is 0 |
+| 1 | System | Every field error in one answer: `REQUIRED` on `branchId` and (slice 15b) `terminalId`; `INVALID_FORMAT` on a UUID or a non-integer float; `OUT_OF_RANGE` on `openingFloat` below 0 (`params.min` 0) or above 100 000 000 (`params.max`); `UNKNOWN_FIELD` on `number`, `status`, `cashierId`, `openedAt` or an unknown field. A missing `openingFloat` is 0 |
 | 2 | Web | "El fondo no puede ser negativo." under the field |
 
 **E3: Already open** (at Step 4) `POS_SESSION_ALREADY_OPEN` (BR-POS-001)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The user has an open session at the branch, or one whose close waits for review (BR-POS-007: a rejection would reopen it), also when two openings run at once (the unique open index refuses the second). Answers `409` with `params.session` (its number), `params.sessionId` and `params.status` (`ABIERTA` or `EN_REVISION`); nothing is saved and no number is kept |
-| 2 | Web | "Ya tiene la caja {CAJ} abierta en esta sucursal.", or "La caja {CAJ} de esta sucursal espera la revisión de su cierre: no puede abrir otra hasta que se revise.", with a link to it |
+| 1 | System | The user has an open session at the branch, also when two openings run at once on two terminals (the advisory lock queues them; the unique open index is the backstop). Answers `409` with `params.session` (its number), `params.sessionId` and `params.status` (`ABIERTA`); nothing is saved and no number is kept. A session of the user whose close waits for review no longer refuses it (D1, slice 15b: before, `params.status` `EN_REVISION`) |
+| 2 | Web | "Ya tiene la caja {CAJ} abierta en esta sucursal.", with a link to it |
 
 **E4: The branch cannot be used** (at Step 4) `VALIDATION_FAILED`
 
@@ -621,7 +653,21 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A change of the branch or the `CAJ` counter held past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+| 1 | System | A change of the branch, the terminal or the `CAJ` counter held past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
+
+**E7: The terminal cannot be used** (at Step 4) `VALIDATION_FAILED`, `POS_TERMINAL_UNAVAILABLE` (BR-POS-010; slice 15b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id that is not a terminal of the company: `400 VALIDATION_FAILED` with `REFERENCE_NOT_FOUND` on `terminalId` (checked after the branch). An inactive terminal, or one of another branch: `422 POS_TERMINAL_UNAVAILABLE` with `params.reason` `INACTIVE` or `OTHER_BRANCH`. The database refuses both too (the session's guard) |
+| 2 | Web | "La caja elegida está inactiva." or "La caja elegida es de otra sucursal.", and the terminals read again |
+
+**E8: The terminal is taken** (at Step 4) `POS_TERMINAL_BUSY` (BR-POS-010; slice 15b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another `ABIERTA` session holds the terminal, also when two openings on it run at once (the second waits on the terminal's lock, then sees the first). Answers `409` with `params.terminal` (its code) and `params.session` (the number holding it); nothing saved, no number kept. The unique index `cash_session_terminal_open_key` is the backstop |
+| 2 | Web | "La caja {código} está ocupada por la sesión {CAJ}. Elija otra." and the terminals read again |
 
 #### Alternative Flows
 
@@ -635,32 +681,38 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | Another person has an open session at the branch: the new one opens; each person's documents go to their own session (a drawer per cashier) |
+| 1 | System | Another person has an open session at the branch: the new one opens on another terminal; each person's documents go to their own session (a drawer per cashier) |
+
+**A3: A session of the user in review** (at Step 4) (BR-POS-001, BR-POS-010; D1, slice 15b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The user's session at the branch waits for the review of its close: it frees its terminal and the branch, so the new session opens (on that terminal or another); the documents the user counts go to the new one |
 
 #### API Endpoint
 
-`POST /api/v1/cash-sessions`: synchronous. **`Idempotency-Key` required** (a create that takes a number). Body: `branchId`; `openingFloat` (cents, optional, default 0).
+`POST /api/v1/cash-sessions`: synchronous. **`Idempotency-Key` required** (a create that takes a number). Body: `branchId`; `terminalId` (required since slice 15b); `openingFloat` (cents, optional, default 0).
 
 **Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
 
 **Sample Request**
 
 ```json
-{ "branchId": "0193c1a0-2b00-7a10-8c01-000000000b01", "openingFloat": 50000 }
+{ "branchId": "0193c1a0-2b00-7a10-8c01-000000000b01", "terminalId": "0193c1a0-2b00-7a10-8c01-0000000007e1", "openingFloat": 50000 }
 ```
 
 **Sample Response** `201`, `Location: /api/v1/cash-sessions/{id}`, `ETag: "1"`: the session `CAJ-2026-000015`, `ABIERTA`, `openingFloat` 50000, every figure 0 but `expectedCash` 50000, the close's fields `null`, `sales`, `receipts` and `cashDeposits` `[]` (`receipts` `null` without `receipt.read`), `depositAccounts` the active GTQ bank accounts.
 
-**Error codes:** `VALIDATION_FAILED` (400), `POS_SESSION_ALREADY_OPEN` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `POS_SESSION_ALREADY_OPEN` (409), `POS_TERMINAL_UNAVAILABLE` (422), `POS_TERMINAL_BUSY` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-POS-003-01 | Open on screen | The seeded cashier of the first demo company, no open session | "Punto de venta"; "Abrir caja"; a branch, float 500.00; confirm | The notice with the CAJ number; the counter's header shows the session and "Efectivo esperado Q500.00" | In `finally` the cashier closes it with the count 500.00 (no difference) | e2e |
+| TC-POS-003-01 | Open on screen | The seeded cashier of the first demo company, no open session | "Punto de venta"; "Abrir caja"; a branch, a free terminal (since slice 15b), float 500.00; confirm | The notice with the CAJ number; the counter's header shows the session and "Efectivo esperado Q500.00" | In `finally` the cashier closes it with the count 500.00 (no difference) | e2e |
 | TC-POS-003-02 | Open, number and audit | A new company; the cashier | `{ branchId, openingFloat: 50000 }`; then, with no float, at a second branch | `201` twice, `Location`, `ETag: "1"` | `CAJ-<year>-000001` and `-000002`; `ABIERTA`; `openingFloat` 50000, then 0; `cashier` the caller; `openingDate` today in Guatemala; one `audit_event` `cash_session.open` INFO each with `number`, `branch` and `openingFloat` in `after`; no journal entry | api |
 | TC-POS-003-03 | One open per cashier and branch (E3, A1, A2; `params.status` since the fix round) | Cashier C1 with an open session at branch B1; cashier C2 | C1 opens at B1; C1 at B2; C2 at B1; two openings of C2 at B2 at once | `409 POS_SESSION_ALREADY_OPEN` with `session` and `sessionId`; `201`; `201`; one `201` and one `409` | The refused ones keep no `CAJ` number (the next opening takes the following one) | api |
-| TC-POS-003-04 | Invalid body and branch | An inactive branch | No `branchId`; `openingFloat` −1; 100 000 001; `"abc"`; `"status": "CERRADA"`; an unknown field; a random branch id; the inactive branch | `400 VALIDATION_FAILED` for each | `REQUIRED`, `OUT_OF_RANGE` (`min` 0, `max`), `INVALID_FORMAT`, `UNKNOWN_FIELD` twice, `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`; nothing saved | api |
+| TC-POS-003-04 | Invalid body and branch | An inactive branch | No `branchId` (nor `terminalId`, since slice 15b); a `terminalId` `abc`; `openingFloat` −1; 100 000 001; `"abc"`; `"status": "CERRADA"`; an unknown field; a random branch id; the inactive branch | `400 VALIDATION_FAILED` for each | `REQUIRED` (twice), `INVALID_FORMAT`, `OUT_OF_RANGE` (`min` 0, `max`), `INVALID_FORMAT`, `UNKNOWN_FIELD` twice, `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`; nothing saved | api |
 | TC-POS-003-05 | Cash in Caja needs the author's open session (UC-SAL-003 E18, UC-SAL-009 E12, BR-POS-004) | The accountant (`sale.create`, `receipt.create`, `cash.operate`) with no session; a certified credit sale of a customer; a cashier's open session at branch B1 | As the accountant: a cash sale "Caja" at B1; a card sale at B1; a cash sale on a bank account (with `bank.read` granted by the test); a credit sale; a cash receipt at B1; a receipt by transfer. Then the accountant opens at B2 and sells cash at B1; opens at B1, sells cash, closes, sells cash again | `409 POS_SESSION_REQUIRED` with `params.branch` twice; `201` twice; `409 POS_SESSION_REQUIRED`; `201`; `409 POS_SESSION_REQUIRED` at B1 (the B2 session does not count, nor the cashier's); then `201`, then `409 POS_SESSION_REQUIRED` after the close | Each refusal saves nothing and takes no `VTA`, `REC` or entry number; the accepted cash sale names the accountant's session; as the owner role, a cash sale inserted with no session, with another cashier's session, with a session of another branch or with a closed one is refused, and (L6, fix round) one whose debit is not the `CASH` role's account | api |
 | TC-POS-003-06 | A card sale (UC-SAL-003 A11, BR-POS-003) | An open session; the `CARD_RECEIVABLES` role on `112010103` | A `CONTADO` sale with `receivedIn` `{ kind: "CARD" }` | `201` | The sale entry's debit on `112010103`; `receivedIn.kind` `CARD`; `cashSession` set; the session's `cardSales` raised and `expectedCash` unchanged; `customer_balance` unchanged | api |
 | TC-POS-003-07 | The card role is missing (UC-SAL-003 E10) | An open session; the `CARD_RECEIVABLES` role with no account | A card sale | `422 SAL_SYSTEM_ACCOUNT_MISSING` with `role` `CARD_RECEIVABLES` | Nothing saved, no number taken | api |
@@ -672,6 +724,8 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 | TC-POS-003-13 | Idempotent replay, tenant isolation, no permission | A branch of tenant A; the auditor (`cash.read` only) | The same key and body twice; the same key with another body; no key; as a user of B naming A's branch; as the auditor | The stored `201` twice; `422 IDEMPOTENCY_KEY_REUSED`; `400 VALIDATION_FAILED` naming `Idempotency-Key`; `400 REFERENCE_NOT_FOUND` on `branchId`; `403 AUTH_FORBIDDEN` with `cash.operate` | One session and one number | api |
 | TC-POS-003-14 | The counted document's author holds `cash.operate` (L1, BR-POS-004; fix round) | Cashier C1 with an open session at B1 and a certified credit sale of a customer; then C1's profile changed to one without `cash.operate` (with `sale.create` and `receipt.create`) | As C1: a cash sale at B1; a card sale; a cash receipt at B1; a cash sale on a bank account and a credit sale | `403 AUTH_FORBIDDEN` with `params.permission` `cash.operate` three times; the last two not refused for it | Nothing saved, no number taken by the refusals | api |
 | TC-POS-003-15 | Enter at the counter (P1 of the parity check) | The seeded cashier with an open session; two products whose codes one text contains (one exactly) | Type the exact code and Enter; then a text two products contain and no code equals, and Enter | The exact product added to the ticket; then "Hay varios productos…" and nothing added | The list stays open for the choice | e2e |
+| TC-POS-003-16 | On a terminal (E7, E8; slice 15b) | Terminals `CAJA-01` at B1 and at B2, `CAJA-09` at B1 deactivated; cashiers C1 and C2 and the accountant | C1 names a random terminal; `CAJA-09`; B2's terminal; then B1's `CAJA-01`; `GET /cash-sessions?terminalId=` B1's, B2's and `x`; C2 on B1's `CAJA-01`; C2 and the accountant at once on a new `CAJA-02`; then, as the owner role, a session with no terminal, on the inactive one, on another branch's, a second on the taken one, and a session's terminal changed | `400` with `REFERENCE_NOT_FOUND` on `terminalId`; `422 POS_TERMINAL_UNAVAILABLE` with `reason` `INACTIVE`, then `OTHER_BRANCH`; `201` with `terminal` `{ id, code, name }`; C1's session, none, `400 QUERY_PARAM_INVALID`; `409 POS_TERMINAL_BUSY` with `terminal` and `session`; one `201` and one `409 POS_TERMINAL_BUSY`; the database refuses each (`BR-POS-010`, `cash_session_terminal_open_key`, `BR-POS-001`) | The refusals keep no `CAJ` number; `cash_session.open` names the terminal's code | api |
+| TC-POS-003-17 | A session in review frees its terminal and its cashier's branch (A3; D1) | C1's session on `CAJA-01` at B1 counted 15 000 short, above the limit | C1 opens at B1 on `CAJA-01` again; then sells cash | `201`; the sale counted in the new session | The session in review stays `EN_REVISION` | api |
 
 ### UC-POS-004: Deposit cash to a bank account
 
@@ -1222,14 +1276,14 @@ Every refusal changes nothing and takes no number.
 **Postconditions (Success):**
 
 - Confirmed: the session `CERRADA` with `close_entry_id`, `reviewed_by`, `reviewed_at`, `review_reason`, `version` one higher; the entry `POSTED` (type `EG` or `IN`, origin `SALES`, document `CASH_SESSION`, purpose `MAIN`, the next number of its type for the year of the close date, `reference` the CAJ number, dated `close_date`); the ledger's `journal_entry.post`.
-- Rejected: the session `ABIERTA` with none of the close's columns, `version` one higher; it counts documents and takes deposits again.
+- Rejected: the session `ABIERTA` with none of the close's columns, `version` one higher, on its own terminal (slice 15b); it counts documents and takes deposits again.
 - Either way an `audit_event` `cash_session.review` CRITICAL (BR-AUD-002: a cash-session difference) with the number, the decision, the reason, the count, the expected cash, the difference and the entry's number (confirmed) or `null`.
 
-**Rules:** BR-POS-006, BR-POS-007, BR-POS-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005
+**Rules:** BR-POS-006, BR-POS-007, BR-POS-008, BR-POS-010, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-AUD-002, BR-APR-005
 
 **Prototype:** none: neither engine has a limit or a review (the classic close logs the difference as CRITICO, L1223-1225; POS38 says "Requiere revisión." and nothing reviews it, L10994). The parity table "Caja y cierre".
 
-**Lock order:** the session `FOR NO KEY UPDATE` → a confirmation's `Postings.post` (the accounts and dimensions shared, the period shared, the `IN` or `EG` counter) → the update ("Entities", "Lock order"; the layer of a close).
+**Lock order:** the session `FOR NO KEY UPDATE` → a confirmation's `Postings.post` (the accounts and dimensions shared, the period shared, the `IN` or `EG` counter), or a rejection's terminal `FOR NO KEY UPDATE` and advisory lock (E10, slice 15b) → the update ("Entities", "Lock order"; the layer of a close).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1239,7 +1293,7 @@ Every refusal changes nothing and takes no number.
 | 2 | Web | Sends `POST /api/v1/cash-sessions/{id}/review` with `{ decision, reason }`, `If-Match: "<version>"` and an `Idempotency-Key` |
 | 3 | System | Validates the body (`decision` `CONFIRM` or `REJECT`; `reason` 1 to 500 after trimming; unknown fields refused) |
 | 4 | System | In one transaction: locks the session `FOR NO KEY UPDATE` by its id; checks the caller may see it (E2: `cash.read`, or its own cashier) and it is `EN_REVISION` (E3); checks the caller is neither its cashier nor who counted it (E4), then the version (E5) |
-| 5 | System | Confirm: reads the `CASH` and `CASH_DIFFERENCE` roles' accounts (E6) and posts the entry through `Postings.post` with UC-JRN-001's checks (E7): dated `close_date`; `reference` the CAJ number; `concept` "Faltante de caja {CAJ} · {cajero}" or "Sobrante de caja {CAJ} · {cajero}", cut at 200; line 1 the cash account, line 2 the difference account, both for the absolute difference, with the session's branch and the count's dimensions; updates the session to `CERRADA` with the entry, the reviewer, the time and the reason. Reject: updates the session to `ABIERTA`, every close column `NULL`. Either way raises its version; inserts the `audit_event` `cash_session.review`; stores the answer for the key. Commits |
+| 5 | System | Confirm: reads the `CASH` and `CASH_DIFFERENCE` roles' accounts (E6) and posts the entry through `Postings.post` with UC-JRN-001's checks (E7): dated `close_date`; `reference` the CAJ number; `concept` "Faltante de caja {CAJ} · {cajero}" or "Sobrante de caja {CAJ} · {cajero}", cut at 200; line 1 the cash account, line 2 the difference account, both for the absolute difference, with the session's branch and the count's dimensions; updates the session to `CERRADA` with the entry, the reviewer, the time and the reason. Reject: checks it may reopen (E10), then updates the session to `ABIERTA`, every close column `NULL`. Either way raises its version; inserts the `audit_event` `cash_session.review`; stores the answer for the key. Commits |
 | 6 | System | Answers `200` with the session (UC-POS-002's shape) and the new `ETag` |
 | 7 | Web | "Cierre de la caja {CAJ} confirmado; se registró la partida {número}." or "Cierre de la caja {CAJ} rechazado: la caja quedó abierta para contarla de nuevo." and the page |
 
@@ -1303,6 +1357,13 @@ Every refusal changes nothing and takes no number.
 |---|---|---|
 | 1 | System | A void of a counted document, another review, the counter or a close of the period held past the lock timeout: nothing changes, `503` with `Retry-After: 1` |
 
+**E10: The rejection cannot reopen the session** (at Step 5) `POS_TERMINAL_BUSY`, `POS_SESSION_ALREADY_OPEN` (BR-POS-001, BR-POS-010; D1, slice 15b)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Reject only: the session would reopen on its terminal at its branch. Another `ABIERTA` session holds the terminal: `409 POS_TERMINAL_BUSY` with `params.terminal` and `params.session`; or its cashier has another `ABIERTA` session at the branch: `409 POS_SESSION_ALREADY_OPEN` with `params.session`, `params.sessionId` and `params.status`. The session stays `EN_REVISION`; the reviewer waits for that shift to close (or confirms). A session opened before slice 15b has no terminal and meets only the second. A confirmation is never refused for either |
+| 2 | Web | "La caja {código} está ocupada por la sesión {CAJ}: espere a que se cierre para rechazar." or "El cajero tiene abierta la caja {CAJ} en esta sucursal: espere a que se cierre para rechazar." |
+
 #### Alternative Flows
 
 **A1: A document voided while in review** (before Step 1) (BR-POS-005)
@@ -1331,7 +1392,7 @@ Every refusal changes nothing and takes no number.
 
 **Sample Response** `200`, `ETag: "3"`: the session `CERRADA` with `difference` -15000, `closeEntry` `{ "number": "EG-2026-000044", "status": "POSTED" }`, `reviewedBy` `{ "id": "…", "name": "Tesorería Demo" }`, `reviewedAt`, `reviewReason`.
 
-**Error codes:** `POS_SESSION_NOT_IN_REVIEW` (409), `POS_REVIEW_SAME_PERSON` (422), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `POS_SESSION_NOT_IN_REVIEW` (409), `POS_REVIEW_SAME_PERSON` (422), `POS_TERMINAL_BUSY` (409), `POS_SESSION_ALREADY_OPEN` (409), `SAL_SYSTEM_ACCOUNT_MISSING` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1344,8 +1405,9 @@ Every refusal changes nothing and takes no number.
 | TC-POS-007-05 | Body, status, versions, key, tenant | A session in review at version 2; an open one; a closed one; a session of tenant A | No `decision`; `"decision": "MAYBE"`; no reason; 501 characters; an extra field; `If-Match: "1"`; no `If-Match`; no key; the same key and body twice; the open and the closed ones; A's as a treasurer of B | `400` (`REQUIRED`, `NOT_ALLOWED_VALUE`, `REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`); `412` with `current` 2; `428`; `400` naming `Idempotency-Key`; the stored `200` replayed (one entry); `409 POS_SESSION_NOT_IN_REVIEW` with `status` `ABIERTA`, then `CERRADA`; `404` | No number taken by a refusal | api |
 | TC-POS-007-06 | The confirmation's posting is refused (E6, E7) | A session in review; the `CASH_DIFFERENCE` role unnamed; then named on an account that requires a cost centre the count did not name; then a new count naming a cost centre deactivated before the review | Confirm; confirm; reject; count again and confirm | `422 SAL_SYSTEM_ACCOUNT_MISSING` with `role` `CASH_DIFFERENCE`; `422 JRN_LINE_DIMENSION_REQUIRED` with `line` 2; `200` `ABIERTA`; `422 JRN_LINE_DIMENSION_INACTIVE` (the ledger's code, not a field error) | The session stays `EN_REVISION` after each refusal, no number taken | api |
 | TC-POS-007-07 | A void while in review (A1) | A session with two certified cash sales counted above the limit | The finance manager voids one; then the session is confirmed; another such session: a void, then a rejection | `200` each | Confirmed: the frozen `cashSales` keeps the voided sale and it shows `voidedAfterClose` true; rejected: `cashSales` live again without it | api |
-| TC-POS-007-08 | The database keeps the review | A session in review and one closed within the limit | As the owner role: a close to `CERRADA` above the limit; to `EN_REVISION` within it; a confirmation by the cashier or by who counted; one that changes a frozen figure or the count; one without an entry or a reason; a rejection that keeps a close column; a direct close with a reviewer; `EN_REVISION` to `ABIERTA` of a closed session; a second open session of the cashier at the branch while one is in review | The database refuses each | The guard and the checks name the failure | api |
+| TC-POS-007-08 | The database keeps the review | A session in review and one closed within the limit | As the owner role: a close to `CERRADA` above the limit; to `EN_REVISION` within it; a confirmation by the cashier or by who counted; one that changes a frozen figure or the count; one without an entry or a reason; a rejection that keeps a close column; a direct close with a reviewer; `EN_REVISION` to `ABIERTA` of a closed session; a session of the cashier at the branch with no terminal while one is in review (slice 15b: no longer refused for the review, D1, but for the terminal) | The database refuses each | The guard and the checks name the failure | api |
 | TC-POS-007-09 | At once | A session in review | Two reviews at once (a confirmation and a rejection); a review and a void of a counted sale at once | One `200` and one `409 POS_SESSION_NOT_IN_REVIEW` or `412`; both `200` in either order | One entry at most; no deadlock | api |
+| TC-POS-007-10 | A rejection that cannot reopen (E10; slice 15b) | C1's session on `CAJA-01` at B1 in review; a spare `CAJA-02` | C2 opens on `CAJA-01`; reject; C2 closes; C1 opens on `CAJA-02`; reject; C1 closes; reject | `409 POS_TERMINAL_BUSY` with `terminal` and `session`; `409 POS_SESSION_ALREADY_OPEN` with `sessionId`; then `200` `ABIERTA` on `CAJA-01` | The session stays `EN_REVISION` after each refusal | api |
 
 ### UC-POS-008: See the cash settings
 
@@ -1892,6 +1954,277 @@ Every refusal changes nothing and takes no number.
 
 ---
 
+### UC-POS-012: List the cash terminals
+
+**Goal:** The administrator sees the company's terminals; a cashier picks a free one at "Abrir caja".
+
+**Description:** Written with slice 15b stage 1 (2026-12-10, c-42, c-93 a, BR-POS-010). Returns the company's cash terminals by code, with their branch, state and whether an open session holds them (`busy`). The session holding a terminal (`openSession`: its number and cashier) is named for a holder of `cash.read` or `cash.configure`; a cashier with `cash.operate` alone sees only that the terminal is taken. "Abrir caja" (UC-POS-003) reads the active terminals of the chosen branch with `free=true`; "Cajas" (`/ventas/caja/terminales`, for `cash.configure`) lists them all.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash reader (and the cashier at "Abrir caja") |
+| Trigger | Opens "Cajas"; or picks a branch in "Abrir caja" |
+
+**Preconditions:** Any of `cash.configure`, `cash.read`, `cash.operate`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-POS-010, BR-APR-005
+
+**Prototype:** none (V231 has no terminals; the answers c-42 and c-93 a).
+
+**Counts:** none (paged, `hasNext`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Cajas", or picks a branch in "Abrir caja" |
+| 2 | Web | Sends `GET /api/v1/cash-terminals` with any of `branchId`, `status` (repeatable), `free`, `sort`, `page`, `size` |
+| 3 | System | Checks the session holds one of the three codes (E1); validates the parameters (E2) |
+| 4 | System | Reads the company's terminals with the open session of each (through `cash_session_terminal_open_key`), filtered and sorted, `size + 1` rows |
+| 5 | System | Answers `200` with `items` (the terminal's shape below) and `page` |
+
+The terminal's shape (`CashTerminalResponse`): `id`; `branch` `{ id, code, name, active }`; `code`; `name`; `status` (`ACTIVA`, `INACTIVA`); `busy` (an `ABIERTA` session holds it); `openSession` `{ id, number, cashier { id, name } }` or `null` (for `cash.read` or `cash.configure` only); `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`.
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | None of the three codes: `403` with `params.permission` `cash.configure` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a `branchId` that is not a UUID, a `status` outside its values, `free` other than `true` or `false`, `branchId` or `free` repeated: `400 QUERY_PARAM_INVALID` with `params.param`. A sort field outside the whitelist: `400 SORT_FIELD_INVALID`; a `size` above 200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: A cashier picks a terminal** (at Step 1) (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Abrir caja" sends `branchId`, `status=ACTIVA` and `free=true`; with none it says "Esta sucursal no tiene cajas libres." and does not send UC-POS-003 |
+
+#### API Endpoint
+
+`GET /api/v1/cash-terminals`: synchronous. Access: `@AuthenticatedOnly`, decided by the service (any of the three codes). Offset pagination (`page`, `size` up to 200, 50 by default), `hasNext`, no total.
+
+- **Default sort:** `code` ascending, then `id` (the tie break follows the first key's direction).
+- **Sortable:** `code`, `name` (`-` for descending).
+- **Filter whitelist:** `branchId`, `status` (repeatable: `ACTIVA`, `INACTIVA`), `free` (`true`: no `ABIERTA` session holds it; `false`: one does).
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "…", "branch": { "id": "…", "code": "0101", "name": "Central", "active": true }, "code": "CAJA-01", "name": "Caja 1", "status": "ACTIVA", "busy": true, "openSession": { "id": "…", "number": "CAJ-2026-000015", "cashier": { "id": "…", "name": "Cajero Demo" } }, "version": 1, "createdAt": "…", "createdBy": "…", "updatedAt": "…", "updatedBy": "…" } ], "page": { "page": 1, "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-012-01 | Order, filters, who sees the open session, tenant | Terminals `A` at B1 and at B2, `B` at B1 deactivated; a cashier's session open on B1's `A`; a user with none of the codes; a second company | `GET` as the administrator; `sort=-code`; `sort=branch`; `free=maybe`; `branchId=B1`; `status=INACTIVA`; `free=false`; `free=true&branchId=B1`; as a second cashier (`CAJERO`) with `free=false`; as the user with none; as the second company's administrator | The two `A` by id, then `B`; `B` then the two `A` by id descending; `400 SORT_FIELD_INVALID`; `400 QUERY_PARAM_INVALID`; B1's two; `B`; B1's `A`; `B`; `busy` with `openSession` `null`; `403 AUTH_FORBIDDEN` with `cash.configure`; none | The administrator's `openSession` names the session and its cashier | api |
+| TC-POS-012-05 | The database keeps the terminal | A terminal `DB-1`; then a session open on it | As the owner role: an insert `INACTIVA`; a code `db 2`; the code `DB-1` again at the branch; the code changed; the branch changed; a change without raising the version; a delete; a truncate; the deactivation while the session is open | The database refuses each | `BR-POS-010`, `cash_terminal_code_ck`, `cash_terminal_branch_code_uq` named; the terminal still `ACTIVA` | api |
+
+### UC-POS-013: Create a cash terminal
+
+**Goal:** The administrator adds a till (caja) to a branch.
+
+**Description:** Written with slice 15b stage 1 (2026-12-10, c-42, c-93 a, D8, BR-POS-010). Creates an active terminal at an active branch of the company with a code unique at that branch and a name. Terminals are managed with `cash.configure` (`ADMIN` only, D8: no new code). The demo seeds give each branch of the first demo company and of the practice company two terminals (`CAJA-01`, `CAJA-02`: the cashier's and the supervisor's, list 15b "Raised" 3).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash administrator |
+| Trigger | "Nueva caja" on "Cajas"; picks the branch, types the code and the name; saves |
+
+**Preconditions:** Permission `cash.configure`; `dimension.read` for the branch picker.
+
+**Postconditions (Success):** A terminal `ACTIVA` at version 1; an `audit_event` `cash_terminal.create` (INFO) with the branch's code, the code, the name and the status.
+
+**Rules:** BR-POS-010, BR-APR-005
+
+**Prototype:** none (answers c-42, c-93 a).
+
+**Lock order:** the branch `FOR SHARE` → the insert ("Entities", "Cash terminals").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | In "Nueva caja", picks "Sucursal" (active branches), types "Código" (upper case, digits and dashes) and "Nombre"; saves |
+| 2 | Web | Sends `POST /api/v1/cash-terminals` with `{ branchId, code, name }` and an `Idempotency-Key` |
+| 3 | System | Validates the body (E3) |
+| 4 | System | In one transaction: reads the branch `FOR SHARE` (E4); inserts the terminal `ACTIVA` unless the code is taken at the branch (E5); inserts the `audit_event`; stores the answer for the key. Commits |
+| 5 | System | Answers `201` with the terminal (UC-POS-012's shape), `Location` and `ETag: "1"` |
+| 6 | Web | "Se creó la caja {código} en {sucursal}." and the list |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `cash.configure`: `403` with `params.permission` `cash.configure` |
+| 2 | Web | "Cajas" and "Nueva caja" show only for `cash.configure` |
+
+**E3: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Every field error in one answer: `REQUIRED` on a missing `branchId`, `code` or `name`; `INVALID_FORMAT` on a `branchId` that is not a UUID, a `code` outside `^[A-Z0-9-]{1,20}$` or a name with a control character; `TOO_LONG` on a code over 20 or a name over 60; `UNKNOWN_FIELD` on `status` or any other field: `400` |
+
+**E4: The branch cannot be used** (at Step 4) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `REFERENCE_NOT_FOUND` on `branchId` for an id that is not a branch of the company; `REFERENCE_INACTIVE` for an inactive branch: `400` |
+
+**E5: The code is taken** (at Step 4) `POS_TERMINAL_CODE_TAKEN` (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Another terminal of the branch has the code, also when two creations run at once (the second waits on the unique key and inserts nothing): `409` with `params.code` and `params.branch` (the branch's code) |
+| 2 | Web | "La sucursal {sucursal} ya tiene una caja {código}." under "Código" |
+
+**E6: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-POS-003 E5 |
+
+#### Alternative Flows
+
+**A1: The same code at another branch** (at Step 4) (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A code is unique per branch: `CAJA-01` at two branches are two terminals |
+
+#### API Endpoint
+
+`POST /api/v1/cash-terminals`: synchronous. `@RequiresPermission("cash.configure")`. **`Idempotency-Key` required** (a create). Body: `branchId`, `code`, `name`.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "branchId": "0193c1a0-2b00-7a10-8c01-000000000b01", "code": "CAJA-03", "name": "Caja 3" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/cash-terminals/{id}`, `ETag: "1"`: the terminal `ACTIVA`, `busy` false, `openSession` `null`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `POS_TERMINAL_CODE_TAKEN` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-013-01 | Create, audit, replay, code taken, body, branch, permission | A new company; the administrator; an inactive branch; a user with `cash.read` and `cash.operate` | `CAJA-01` at B1 with a key; the same key and body; the same key with another code; `CAJA-01` at B1 again; at B2; `{}`; a code `caja 1`; 21 characters; a name of 61; `status`; the inactive branch; a random branch; as the other user | `201` with `ETag: "1"` and `Location`; the stored `201`; `422 IDEMPOTENCY_KEY_REUSED`; `409 POS_TERMINAL_CODE_TAKEN` with `code` and `branch`; `201`; `400` with `REQUIRED` three times, `INVALID_FORMAT`, `TOO_LONG` twice, `UNKNOWN_FIELD`, `REFERENCE_INACTIVE`, `REFERENCE_NOT_FOUND`; `403 AUTH_FORBIDDEN` with `cash.configure` | One `cash_terminal.create` INFO with the branch, code and status; two terminals in all | api |
+| TC-POS-013-02 | Terminals on screen | The seeded administrator of the first demo company | "Cajas"; "Nueva caja" at the first branch with a code the run makes; then rename it; "Desactivar"; "Activar" | The notice; the row with its branch and "Activa"; the new name; "Inactiva"; "Activa" | The treasurer (no `cash.configure`) does not find "Cajas" in the menu | e2e |
+
+### UC-POS-014: Change a cash terminal
+
+**Goal:** The administrator renames a till, or takes one out of service and back.
+
+**Description:** Written with slice 15b stage 1 (2026-12-10, BR-POS-010). Changes a terminal's name or state (`ACTIVA`, `INACTIVA`), a merge patch under `If-Match`. Its code and branch never change. A terminal is not deactivated while a session `ABIERTA` or `EN_REVISION` holds it (an `EN_REVISION` one reopens on it if its review is rejected, UC-POS-007 E10); an inactive terminal takes no new session (UC-POS-003 E7) and stays on the sessions it held.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Cash administrator |
+| Trigger | "Cambiar nombre", "Desactivar" or "Activar" on a row of "Cajas" |
+
+**Preconditions:** Permission `cash.configure`.
+
+**Postconditions (Success):** The terminal changed, `version` one higher; an `audit_event` `cash_terminal.update` (INFO) with the code, name and status before and after.
+
+**Rules:** BR-POS-010, BR-APR-005
+
+**Prototype:** none.
+
+**Lock order:** the terminal `FOR NO KEY UPDATE` → its sessions read → the update ("Entities", "Cash terminals").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Renames the terminal in its dialog, or chooses "Desactivar" (confirmed) or "Activar" |
+| 2 | Web | Sends `PATCH /api/v1/cash-terminals/{id}` with `{ name }` or `{ status }` and `If-Match: "<version>"` |
+| 3 | System | Validates the body (E4) and the header (E3) |
+| 4 | System | In one transaction: locks the terminal `FOR NO KEY UPDATE` (E2); checks the version (E3); with nothing changed answers as it is (A1); for a deactivation reads its sessions `ABIERTA` or `EN_REVISION` (E5); updates it, raising the version; inserts the `audit_event`. Commits |
+| 5 | System | Answers `200` with the terminal and the new `ETag` |
+| 6 | Web | "Se actualizó la caja {código}." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `cash.configure`: `403` with `params.permission` `cash.configure` |
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The id does not exist, belongs to another tenant or is not a UUID: `404` |
+
+**E3: Stale or missing version** (at Steps 3 and 4) `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `If-Match` differs from the terminal's version: `412` with `params.current`. No `If-Match`: `428` |
+| 2 | Web | Reloads the list |
+
+**E4: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `null` or blank `name`, `TOO_LONG` over 60; `INVALID_FORMAT` on a `status` other than `ACTIVA` or `INACTIVA`; `UNKNOWN_FIELD` on `code`, `branchId` or any other field: `400` |
+
+**E5: A session holds it** (at Step 4) `POS_TERMINAL_IN_USE` (BR-POS-010)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A deactivation while a session `ABIERTA` or `EN_REVISION` names the terminal: `409` with `params.session` (its number) and `params.sessionId`. The database refuses it too (the terminal's guard) |
+| 2 | Web | "La caja {código} tiene la sesión {CAJ} abierta o en revisión: ciérrela antes de desactivarla." |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 4) [api]
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The same name and status as stored: `200` as it is, same version, no audit event; the version check still applies |
+
+#### API Endpoint
+
+`PATCH /api/v1/cash-terminals/{id}`: synchronous. `@RequiresPermission("cash.configure")`. **`If-Match` required.** `Idempotency-Key` not used (the version guards it). A merge patch: `name`, `status`.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `If-Match: "1"`
+
+```json
+{ "status": "INACTIVA" }
+```
+
+**Sample Response** `200`, `ETag: "2"`: the terminal `INACTIVA`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `POS_TERMINAL_IN_USE` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-POS-014-01 | Rename, deactivate in use, versions, body, permission | A terminal at version 1; the administrator; a cashier; a user with `cash.read` and `cash.operate` | The same name; a new name; a stale version; `code`, `branchId` and `status: CERRADA`; a random id; the deactivation while the cashier's session is open, then while it is in review; the review confirmed, then the deactivation and the activation; as the other user | `200` with `ETag: "1"` and no event; `200` version 2; `412`; `400` with `UNKNOWN_FIELD` twice and `INVALID_FORMAT`; `404`; `409 POS_TERMINAL_IN_USE` with `sessionId` twice; `200` `INACTIVA`, `200` `ACTIVA`; `403 AUTH_FORBIDDEN` | One `cash_terminal.update` with the name before and after | api |
+
 ## Implementation Status
 
 Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by the user that day). **Backend implemented 2026-11-26** (committed a528811): package `sales.pos` (`CashSessionController`, `CashSessionService`, `CashSessions`, `PosCodes`), the migrations `V20261126100000__coa_cash_roles`, `V20261126100100__jrn_cash_types`, `V20261126100200__pos_cash_session` and `V20261126100300__tre_movement_no_role_counterpart`, the seeds (`CAJERO`, a cashier per demo company, `CARD_RECEIVABLES` on `112010103`), and the api tests in `integrations` (`integrations.pos`: `CashSessionReadApiTest`, `CashSessionOpenApiTest`, `CashDepositApiTest`, `CashCloseApiTest`). The screens: "Web implemented", below the table. Since 10a stage 2 (2026-11-26): UC-POS-002's deposits carry `reconciliation` (TC-POS-002-09, in `integrations`' `ReconciliationDocumentsApiTest`, which has the statements).
@@ -1909,6 +2242,11 @@ Designed 2026-11-26 (roadmap increment 7d; the list and its choices approved by 
 | UC-POS-009 | Implemented (backend and web, fix round 2026-11-26) |
 | UC-POS-010 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 1, web below); A1 from a statement line on the reconciliation screen; its departures in "Web of 10a-2"; fix round of 2026-11-27 (the security review, the user's decisions): the deposit's author barred (E5 `DEPOSIT_AUTHOR`, `V20261127160000__pos_correction_deposit_author`, which also refuses a date before the deposit; TC-POS-010-23), a correction's other bank account named only for `bank.read` (L1, TC-POS-010-18) |
 | UC-POS-011 | Implemented (backend and web, 2026-11-27, increment 10a-2; backend stage 1, web below) |
+| UC-POS-012 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
+| UC-POS-013 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
+| UC-POS-014 | Implemented (backend and web, 2026-12-10, slice 15b stage 1) |
+
+**Slice 15b stage 1** (2026-12-10, the cash terminals, BR-POS-010; the user's D1 and D8): UC-POS-012..014; UC-POS-003 revised (`terminalId`, E3 without `EN_REVISION`, E7, E8, A3), UC-POS-007 (E10), UC-POS-001 and UC-POS-002 (`terminal` and the `terminalId` filter). Migration `V20261210140000__pos_cash_terminal` (`cash_terminal`, `cash_session.terminal_id`, `cash_session_guard` restated from `V20261126110100`, the open indexes); `sales.pos.CashTerminals.kt` (`CashTerminalService`, `CashTerminalController`); `CashSessionService` (the terminal at the opening and at a rejection, the advisory lock per cashier and branch). Seeds: two terminals per branch of the first demo company and the practice company (`db/seeds/160_demo_cash.sql`). Tests: `integrations.pos.CashTerminalApiTest`, and every fixture that opens a session names a terminal (`SaleFixture.terminalOf`, `PosDesk.open`). Web: "Cajas" `/ventas/caja/terminales` (menu "Ventas" for `cash.configure`), the terminal picker in "Apertura de caja", the session's terminal on its page and in the list; e2e `web/e2e/sales.terminals.spec.ts` (TC-POS-013-02), and the e2e helper that opens a session picks a free terminal through the API.
 
 **Increment 10a-2** (designed 2026-11-27, the user's approved list, committed 56d700b; built 2026-11-27: backend of stage 1 committed 8f9ff40, web f98a692, security fixes 286a7a7, below): UC-POS-010 and UC-POS-011, with changes to the built UC-POS-002 (a deposit's `credited` and `corrections`, the two actions) and UC-POS-006 (E11), tested under UC-POS-010 so those keep their built status. Built with it: the table `cash_deposit_correction` and its checks ("Entities", "Deposit corrections"), the ledger's migration (`CASH_DEPOSIT_CORRECTION`, `SALES` posting `TB`), `treasury.api.StatementPostings` and the line's claim (BR-TRE-016, `UseCase-TRE.md`), `PosErrorCode`'s five codes (moved from "POS (planned)" in `ERROR_CODES.md`), the deposit's guard refusing the void of a deposit with a live correction, `BookItemDetails` for the new document, the web's dialogs "Corregir depósito" and "Anular corrección" on the session's page and "Corregir depósito de caja" on a statement's line. **The user's decisions of 2026-11-27** (answers to the design): the six departures from the approved list accepted (deposits made after the close correctable, with UC-POS-006 E11; the cashier barred from a correction's void; a line's date window; the overage capped at the deposit's amount; an amount correction from a line only as the first; `customer.block` for a customer's stop, `UseCase-SAL.md`); no review of a correction above the cash-difference limit (BR-POS-009); a match of book items alone whose total is zero (UC-TRE-011 A5, BR-TRE-011, tested under UC-TRE-011, TC-TRE-011-11 to TC-TRE-011-17, moved from TC-POS-010-19..21; since the security fixes free only within one document chain, else `bank.approve`); one claim per statement line, Claude's choice, built with stage 1 (`bank_statement_line_claim`, BR-TRE-016, db-reviewer PASS; the rule stays Draft for the user to confirm).
 
@@ -1985,11 +2323,11 @@ For the build:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-POS-001..011 (UC-POS-010 also with `bank.read` and `bank.reconcile`) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-POS-001..011 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-POS-003..007, UC-POS-009..011 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
+| `AUTH_FORBIDDEN` | 403 | UC-POS-001..014 (UC-POS-010 also with `bank.read` and `bank.reconcile`) |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-POS-001..014 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-POS-003, UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010, UC-POS-013 |
 | `JRN_ACCOUNT_INACTIVE` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
 | `JRN_LINE_DIMENSION_INACTIVE` | 422 | UC-POS-005, UC-POS-007, UC-POS-010 |
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
@@ -2002,7 +2340,7 @@ For the build:
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-POS-010 (10a-2) |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-POS-010 (10a-2) |
 | `JRN_PERIOD_MISSING` | 409 | UC-POS-004, UC-POS-005, UC-POS-007, UC-POS-010 |
-| `PAGE_SIZE_INVALID` | 400 | UC-POS-001 |
+| `PAGE_SIZE_INVALID` | 400 | UC-POS-001, UC-POS-012 |
 | `POS_DEPOSIT_ABOVE_EXPECTED` | 422 | UC-POS-004 (`available` since the fix round) |
 | `POS_CORRECTION_ABOVE_DEPOSIT` | 422 | UC-POS-010, UC-POS-011 (10a-2) |
 | `POS_CORRECTION_SAME_PERSON` | 422 | UC-POS-010, UC-POS-011 (10a-2) |
@@ -2012,20 +2350,24 @@ For the build:
 | `POS_EXPECTED_CHANGED` | 409 | UC-POS-005 |
 | `POS_REVIEW_SAME_PERSON` | 422 | UC-POS-007 |
 | `POS_SALES_PENDING_CERTIFICATION` | 409 | UC-POS-005 |
-| `POS_SESSION_ALREADY_OPEN` | 409 | UC-POS-003 |
+| `POS_SESSION_ALREADY_OPEN` | 409 | UC-POS-003; UC-POS-007 (E10, slice 15b) |
 | `POS_SESSION_NOT_CLOSED` | 409 | UC-POS-010 (10a-2) |
 | `POS_SESSION_NOT_IN_REVIEW` | 409 | UC-POS-007 |
 | `POS_SESSION_NOT_OPEN` | 409 | UC-POS-004, UC-POS-005, UC-POS-006 (`status` `CERRADA` or, since the fix round, `EN_REVISION`) |
 | `POS_SESSION_NOT_OWN` | 403 | UC-POS-004, UC-POS-005 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003 (E18), UC-SAL-009 (E12); tested under UC-POS-003 |
-| `QUERY_PARAM_INVALID` | 400 | UC-POS-001, UC-POS-008 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-POS-002, UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011 |
+| `POS_TERMINAL_BUSY` | 409 | UC-POS-003 (E8), UC-POS-007 (E10) (slice 15b) |
+| `POS_TERMINAL_CODE_TAKEN` | 409 | UC-POS-013 (slice 15b) |
+| `POS_TERMINAL_IN_USE` | 409 | UC-POS-014 (slice 15b) |
+| `POS_TERMINAL_UNAVAILABLE` | 422 | UC-POS-003 (E7, slice 15b) |
+| `QUERY_PARAM_INVALID` | 400 | UC-POS-001, UC-POS-008, UC-POS-012 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-POS-002, UC-POS-004, UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-010, UC-POS-011, UC-POS-014 |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-POS-004 (`CASH`), UC-POS-005 and UC-POS-007 (`CASH`, `CASH_DIFFERENCE`), UC-POS-010 (`CASH_DIFFERENCE`) |
-| `SERVICE_UNAVAILABLE` | 503 | UC-POS-003..007, UC-POS-010, UC-POS-011 |
-| `SORT_FIELD_INVALID` | 400 | UC-POS-001 |
-| `VALIDATION_FAILED` | 400 | UC-POS-003..007, UC-POS-009..011 |
-| `VERSION_CONFLICT` | 412 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011 |
-| `VERSION_REQUIRED` | 428 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-POS-003..007, UC-POS-010, UC-POS-011, UC-POS-013, UC-POS-014 |
+| `SORT_FIELD_INVALID` | 400 | UC-POS-001, UC-POS-012 |
+| `VALIDATION_FAILED` | 400 | UC-POS-003..007, UC-POS-009..011, UC-POS-013, UC-POS-014 |
+| `VERSION_CONFLICT` | 412 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014 |
+| `VERSION_REQUIRED` | 428 | UC-POS-005, UC-POS-006, UC-POS-007, UC-POS-009, UC-POS-011, UC-POS-014 |
 
 `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) is raised by UC-JRN-004 for a deposit's, a close's or (10a-2) a correction's entry (TC-POS-010-17). The five `POS_` codes new with 10a-2 are declared by `PosErrorCode` and listed under "POS" in `ERROR_CODES.md` since the build (2026-11-27). `PER_DOCUMENTS_PENDING` (409) with `holder` `CASH_SESSION` is raised by UC-PER-003 for a session in review (fix round). `COA_ACCOUNT_ROLE_TAKEN` (422) is UC-COA-007's (one role per account). UC-TRE-007 answers `REFERENCE_NOT_ALLOWED` on `counterpartAccountId` for the cash account from 7d (TC-POS-004-11); no new code. **Why `SAL_SYSTEM_ACCOUNT_MISSING` and not a POS code:** one code of the `sales` module for "a system role this module's posting needs names no account", so the web has one translation that names the role; its `params.role` gains `CASH_DIFFERENCE` and `CARD_RECEIVABLES`.
 
@@ -2037,6 +2379,6 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 |---|---|---|
 | `cash.read` | UC-POS-001, UC-POS-002 (every session), UC-POS-008; with `cash.operate`, UC-POS-006 on another person's session, UC-POS-007, UC-POS-005 A5, UC-POS-010 and UC-POS-011 (10a-2) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `cash.operate` | UC-POS-003..007, UC-POS-010, UC-POS-011 (with `cash.read`, never the session's cashier; 10a-2); UC-POS-001 and UC-POS-002 for one's own sessions; UC-POS-008; the counter (with `sale.create`); a counted sale or receipt (UC-SAL-003 E18, UC-SAL-009 E12, rechecked since the fix round) | `ADMIN`, `CAJERO`, `VENTAS_AUX`, `CONTADOR`, `TESORERIA` (the user's decision 2026-11-26) |
-| `cash.configure` | UC-POS-009; UC-POS-008 | `ADMIN` (fix round 2026-11-26: a code of its own, UC-POS-009 "Description") |
+| `cash.configure` | UC-POS-009; UC-POS-008; since slice 15b UC-POS-013, UC-POS-014 (the terminals, D8) and UC-POS-012 | `ADMIN` (fix round 2026-11-26: a code of its own, UC-POS-009 "Description") |
 
-Audit actions written by this module, entity type `cash_session`: `cash_session.open` (INFO), `cash_session.close` (CRITICAL with a difference, INFO without; BR-AUD-002), `cash_session.review` (CRITICAL, fix round); entity type `cash_setting`: `cash_setting.update` (INFO, fix round); entity type `cash_deposit`: `cash_deposit.record` and `cash_deposit.void` (INFO, as a receipt's void); since 10a-2 (built 2026-11-27), entity type `cash_deposit_correction`: `cash_deposit_correction.record` and `cash_deposit_correction.void` (CRITICAL for `FALTANTE` and `SOBRANTE`, INFO for `OTRA_CUENTA`; BR-AUD-002), and treasury's `bank_match.create` for one recorded from a line. `bank.read` and `bank.reconcile` (treasury's) gate UC-POS-010's other bank account and statement line (E4). The ledger writes `journal_entry.post` for the entries (UC-JRN).
+Audit actions written by this module, entity type `cash_session`: `cash_session.open` (INFO), `cash_session.close` (CRITICAL with a difference, INFO without; BR-AUD-002), `cash_session.review` (CRITICAL, fix round); entity type `cash_setting`: `cash_setting.update` (INFO, fix round); entity type `cash_deposit`: `cash_deposit.record` and `cash_deposit.void` (INFO, as a receipt's void); since 10a-2 (built 2026-11-27), entity type `cash_deposit_correction`: `cash_deposit_correction.record` and `cash_deposit_correction.void` (CRITICAL for `FALTANTE` and `SOBRANTE`, INFO for `OTRA_CUENTA`; BR-AUD-002), and treasury's `bank_match.create` for one recorded from a line; since slice 15b, entity type `cash_terminal`: `cash_terminal.create` and `cash_terminal.update` (INFO), and `cash_session.open` names the terminal's code. `bank.read` and `bank.reconcile` (treasury's) gate UC-POS-010's other bank account and statement line (E4). The ledger writes `journal_entry.post` for the entries (UC-JRN).

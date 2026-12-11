@@ -26,8 +26,9 @@ class ReceiptDatabaseApiTest : SaleTestBase() {
         // 7d (BR-POS-004): a cash receipt names an open cash session of its recorder; the forged ones name this one.
         val till = UUID.randomUUID()
         c.owner(
-            "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, created_by) " +
-                "VALUES ('$till', '$t', 'CAJ-${c.today().year}-900001', '${c.b1}', '$user', '${c.today()}', now(), 0, '$user')",
+            "INSERT INTO cash_session (id, tenant_id, number, branch_id, terminal_id, cashier_id, opening_date, opened_at, " +
+                "opening_float, created_by) VALUES ('$till', '$t', 'CAJ-${c.today().year}-900001', '${c.b1}', " +
+                "'${c.newTerminal(c.b1)}', '$user', '${c.today()}', now(), 0, '$user')",
         )
         val other = c.customer()
         val early = d.sale(100_000, date = c.today().minusDays(2))

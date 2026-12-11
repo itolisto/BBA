@@ -94,23 +94,25 @@ class CashSessionOpenApiTest : SaleTestBase() {
         val c = company()
         val t = till(c)
         val inactive = TestDimensions.branch(c.tenant, TestDimensions.region(c.tenant, "02"), "0201", active = false)
+        val term = c.terminalOf(t.cashier, c.b1)
 
         fun refused(
             body: String,
             vararg expected: Pair<String, String>,
         ) = t.open(body = body).expectError(400, "VALIDATION_FAILED").also { assertEquals(expected.toSet(), it.fieldErrors()) }
-        refused("""{"openingFloat":0}""", "branchId" to "REQUIRED")
-        refused("""{"branchId":"${c.b1}","openingFloat":-1}""", "openingFloat" to "OUT_OF_RANGE")
+        refused("""{"openingFloat":0}""", "branchId" to "REQUIRED", "terminalId" to "REQUIRED")
+        refused("""{"branchId":"${c.b1}","terminalId":"abc"}""", "terminalId" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":-1}""", "openingFloat" to "OUT_OF_RANGE")
             .andExpect(jsonPath("$.fieldErrors[0].params.min").value(0))
-        refused("""{"branchId":"${c.b1}","openingFloat":100000001}""", "openingFloat" to "OUT_OF_RANGE")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":100000001}""", "openingFloat" to "OUT_OF_RANGE")
             .andExpect(jsonPath("$.fieldErrors[0].params.max").value(100_000_000))
-        refused("""{"branchId":"${c.b1}","openingFloat":"abc"}""", "openingFloat" to "INVALID_FORMAT")
-        refused("""{"branchId":"abc"}""", "branchId" to "INVALID_FORMAT")
-        refused("""{"branchId":"${c.b1}","status":"CERRADA"}""", "status" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${c.b1}","cashierId":"${UUID.randomUUID()}"}""", "cashierId" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${c.b1}","foo":1}""", "foo" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${UUID.randomUUID()}"}""", "branchId" to "REFERENCE_NOT_FOUND")
-        refused("""{"branchId":"$inactive"}""", "branchId" to "REFERENCE_INACTIVE")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":"abc"}""", "openingFloat" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"abc"}""", "branchId" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","status":"CERRADA"}""", "status" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","cashierId":"${UUID.randomUUID()}"}""", "cashierId" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","foo":1}""", "foo" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${UUID.randomUUID()}"}""", "branchId" to "REFERENCE_NOT_FOUND")
+        refused("""{"terminalId":"$term","branchId":"$inactive"}""", "branchId" to "REFERENCE_INACTIVE")
         assertEquals(emptyList<String>(), c.sessions(), "nothing saved")
         assertNull(c.counter("CAJ"))
     }

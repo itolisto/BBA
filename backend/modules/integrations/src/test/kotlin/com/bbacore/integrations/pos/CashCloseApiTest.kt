@@ -338,10 +338,9 @@ class CashCloseApiTest : SaleTestBase() {
         }
         // A second open session of the cashier at the branch; a session inserted CERRADA.
         refused(
-            "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, created_by) " +
-                "VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'CAJ-${c.today().year}-900001', '${c.b1}', '$cashier', " +
-                "'${c.today()}', now(), " +
-                "0, '$cashier')",
+            "INSERT INTO cash_session (id, tenant_id, number, branch_id, terminal_id, cashier_id, opening_date, opened_at, " +
+                "opening_float, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'CAJ-${c.today().year}-900001', '${c.b1}', " +
+                "'${c.newTerminal(c.b1)}', '$cashier', '${c.today()}', now(), 0, '$cashier')",
             expect = "cash_session_open_key",
         )
         refused(

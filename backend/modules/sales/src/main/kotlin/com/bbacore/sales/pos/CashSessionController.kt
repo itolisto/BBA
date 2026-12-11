@@ -49,7 +49,7 @@ internal class CashSessionController(
         ListSpec(
             sortable = setOf("openedAt", "number"),
             defaultSort = listOf(SortKey("openedAt", descending = true)),
-            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID, CORRECTION_ID),
+            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID, CORRECTION_ID, TERMINAL_ID),
         )
 
     // ---- UC-POS-001, UC-POS-002 -----------------------------------------------------------------------------------------------
@@ -88,6 +88,12 @@ internal class CashSessionController(
         description = "The session that holds this deposit correction (the journal entry of a correction links to it)",
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(
+        name = TERMINAL_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The sessions opened on this terminal (slice 15b)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -120,7 +126,8 @@ internal class CashSessionController(
             }
         val deposit = single(list, DEPOSIT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(DEPOSIT_ID) }
         val correction = single(list, CORRECTION_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CORRECTION_ID) }
-        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit, correction), session)
+        val terminal = single(list, TERMINAL_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(TERMINAL_ID) }
+        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit, correction, terminal), session)
     }
 
     @AuthenticatedOnly
@@ -166,11 +173,12 @@ internal class CashSessionController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         // E2: every fault of the body in one answer; a missing float is 0.
-        val fields = JsonBody.of(body, BRANCH_ID, OPENING_FLOAT)
+        val fields = JsonBody.of(body, BRANCH_ID, OPENING_FLOAT, TERMINAL_ID)
         val branch = fields.uuid(BRANCH_ID)
         val float = if (body?.get(OPENING_FLOAT)?.takeUnless { it.isNull } == null) 0L else fields.integer(OPENING_FLOAT, 0, MAX_FLOAT)
+        val terminal = fields.uuid(TERMINAL_ID)
         fields.validate()
-        val command = OpenCommand(checkNotNull(branch), checkNotNull(float))
+        val command = OpenCommand(checkNotNull(branch), checkNotNull(float), checkNotNull(terminal))
         return idempotency
             .run(key, "POST", PATH, body, session.userId) {
                 val created = service.open(command, session)
@@ -386,6 +394,7 @@ internal class CashSessionController(
         const val FROM = "from"
         const val TO = "to"
         const val MINE = "mine"
+        const val TERMINAL_ID = "terminalId"
         const val OPENING_FLOAT = "openingFloat"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val AMOUNT = "amount"

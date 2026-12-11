@@ -6,6 +6,7 @@ import { SALE_BRANCH, money, saleOf, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 import { openMenuEntry } from './support/menu';
+import { freeTerminal } from './support/terminals';
 
 /**
  * The counter "Punto de venta" (UC-SAL-003 A11 over UC-POS-003) as the seeded cashier of the first demo company (`cajero@`). Each
@@ -30,6 +31,8 @@ test.describe('UC-POS-003 Open a cash session', () => {
   test('TC-POS-003-01 open on screen', async ({ page }) => {
     await signIn(page, USERS.cashier);
     await closeOpenSessions(page);
+    // Slice 15b (BR-POS-010): other specs' sessions at 0101 may hold the seeded terminals; make sure one is free to be proposed.
+    await freeTerminal(page, await branchId(page, SALE_BRANCH));
     try {
       await openMenuEntry(page, 'counter');
       await expect(page.getByRole('heading', { name: 'Punto de venta', level: 1 })).toBeVisible();
@@ -38,6 +41,8 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await expect(dialog.getByRole('heading', { name: 'Apertura de caja' })).toBeVisible();
       await dialog.getByRole('combobox', { name: 'Sucursal' }).click();
       await page.getByRole('option', { name: /^0101/ }).click();
+      // The branch's free terminals, the first proposed (UC-POS-012 A1).
+      await expect(dialog.getByTestId('open-terminal').getByRole('combobox')).not.toHaveText('');
       await dialog.getByTestId('open-float').locator('input').fill('500.00');
       await dialog.getByTestId('confirm-open').getByRole('button').click();
 

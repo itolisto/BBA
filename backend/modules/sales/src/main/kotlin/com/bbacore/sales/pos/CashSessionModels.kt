@@ -30,12 +30,16 @@ internal class CashSessionFilter(
     val depositId: UUID?,
     /** 10a-2 fix round: the session that holds this deposit correction (the journal entry of a correction links to it). */
     val correctionId: UUID? = null,
+    /** Slice 15b (BR-POS-010): the sessions opened on this terminal. */
+    val terminalId: UUID? = null,
 )
 
 /** UC-POS-003's body, parsed. */
 internal class OpenCommand(
     val branchId: UUID,
     val openingFloat: Long,
+    /** BR-POS-010 (slice 15b): the terminal the session opens on. */
+    val terminalId: UUID,
 )
 
 /** UC-POS-004's body, parsed. */
@@ -276,6 +280,8 @@ internal data class CashSessionResponse(
     @field:Schema(description = "CAJ-YYYY-NNNNNN") val number: String,
     val status: CashSessionStatus,
     val branch: CashDimensionRef,
+    @field:Schema(description = "The terminal it was opened on (BR-POS-010, slice 15b); null for a session opened before")
+    val terminal: CashTerminalRef?,
     val cashier: CashPerson,
     val openedAt: Instant,
     @field:Schema(description = "The business date (Guatemala) of the opening") val openingDate: LocalDate,
@@ -342,6 +348,8 @@ internal data class CashSessionResponse(
 internal data class OpenCashSessionRequest(
     val branchId: UUID,
     @field:Schema(description = "Cents, 0 to 100 000 000; default 0") val openingFloat: Long?,
+    @field:Schema(description = "An active terminal of the branch that no ABIERTA session holds (BR-POS-010, slice 15b)")
+    val terminalId: UUID,
 )
 
 /** The body of UC-POS-004. */

@@ -534,7 +534,7 @@ Cash receipts (**Forma de cobro** *Efectivo*) need the recorder's open cash sess
 **Where:** **Side menu → Ventas y Facturación → Facturación tienda · POS**, **→ Caja** and **→ Sesiones de caja**.
 
 ### 12.1 Open, sell, close (cashier)
-1. As `cajero@`: **Caja** → **Abrir caja**: Sucursal `0101`, **Fondo inicial de efectivo (Q)** `300.00`. Toast "Caja CAJ-2026-0000NN abierta con un fondo de Q 300.00." The session tiles: Fondo inicial, Ventas en efectivo, Cobros en efectivo, Depósitos (−), Efectivo esperado, Ventas con tarjeta.
+1. As `cajero@`: **Caja** → **Abrir caja**: Sucursal `0101`, **Caja** `CAJA-01 · Caja 1` (the first free one, proposed; since slice 15b), **Fondo inicial de efectivo (Q)** `300.00`. Toast "Caja CAJ-2026-0000NN abierta con un fondo de Q 300.00." The session tiles: Fondo inicial, Ventas en efectivo, Cobros en efectivo, Depósitos (−), Efectivo esperado, Ventas con tarjeta.
 2. **Punto de venta**: search "Buscar producto" `agua`, add `AB-001 Agua pura 600 ml` × `6`; add `AB-005 Aceite vegetal 1 L` × `1`. Payment «¿Cómo paga el cliente?» *Efectivo*, **Efectivo recibido (Q)** `100.00`; **Vuelto** shows. → **Emitir factura**. Toast "Se emitió la factura VTA-…: certificada. Vuelto: Q …."
 3. Make a second sale paying by **Tarjeta**. Then **Limpiar ticket** shows the counter reset.
 4. **Guard:** a sale to *Consumidor Final* of Q2,500.00 or more is refused (add `SV-001` × `120`).

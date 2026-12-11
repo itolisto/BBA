@@ -86,7 +86,9 @@ internal class PosDesk(
         branch: UUID = c.b1,
         float: Long? = null,
         key: Map<String, String> = key(),
-        body: String = """{"branchId":"$branch"""" + (float?.let { ""","openingFloat":$it""" } ?: "") + "}",
+        terminal: UUID = c.terminalOf(by, branch),
+        body: String =
+            """{"branchId":"$branch","terminalId":"$terminal"""" + (float?.let { ""","openingFloat":$it""" } ?: "") + "}",
     ): ResultActions = by.post(CASH_SESSIONS, body, key)
 
     /** An opened session's id. */

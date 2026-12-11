@@ -190,7 +190,12 @@ const SIZE = 50;
                     <a class="mono link" data-testid="session-link" [routerLink]="['/ventas/caja', session.id]">{{ session.number }}</a>
                     <span class="caption text-secondary inline-sm">{{ session.branch.code }} · {{ session.cashier.name ?? '—' }}</span>
                   </th>
-                  <td class="hide-sm" data-testid="session-branch">{{ session.branch.code }} {{ session.branch.name }}</td>
+                  <td class="hide-sm" data-testid="session-branch">
+                    {{ session.branch.code }} {{ session.branch.name }}
+                    @if (session.terminal; as terminal) {
+                      <span class="caption text-secondary" data-testid="session-terminal">{{ terminal.code }}</span>
+                    }
+                  </td>
                   <td class="mid-col" data-testid="session-cashier">{{ session.cashier.name ?? '—' }}</td>
                   <td class="cell-nowrap hide-xs">{{ instant(session.openedAt) }}</td>
                   <td>

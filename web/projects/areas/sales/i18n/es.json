@@ -7,6 +7,7 @@
       "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
       "cashSessions": "Sesiones de caja",
+      "cashTerminals": "Cajas",
       "priceChanges": "Cambios de precio",
       "quotes": "Cotizaciones"
     },
@@ -489,6 +490,42 @@
       "INACTIVO": "inactivo",
       "BLOQUEADO": "bloqueado"
     },
+    "terminals": {
+      "title": "Cajas",
+      "intro": "Las cajas de cada sucursal en las que se abren las sesiones de caja. Una caja tiene una sola sesión abierta a la vez.",
+      "loading": "Cargando las cajas…",
+      "empty": "No hay cajas: cree una para que los cajeros puedan abrir su sesión.",
+      "allBranches": "Todas las sucursales",
+      "create": "Nueva caja",
+      "createTitle": "Nueva caja",
+      "renameTitle": "Cambiar nombre de la caja {{code}}",
+      "code": "Código",
+      "codeHint": "Letras mayúsculas, números y guiones; hasta 20. No se puede cambiar después.",
+      "codeInvalid": "Use solo letras, números y guiones, sin espacios; hasta 20.",
+      "name": "Nombre",
+      "status": "Estado",
+      "session": "Sesión abierta",
+      "actions": "Acciones",
+      "busy": "En uso",
+      "free": "Libre",
+      "save": "Guardar",
+      "rename": "Cambiar nombre",
+      "deactivate": "Desactivar",
+      "activate": "Activar",
+      "deactivateTitle": "Desactivar la caja {{code}}",
+      "deactivateMessage": "La caja {{code}} de {{branch}} dejará de ofrecerse al abrir una sesión. Sus sesiones anteriores se conservan.",
+      "activateTitle": "Activar la caja {{code}}",
+      "activateMessage": "La caja {{code}} de {{branch}} volverá a ofrecerse al abrir una sesión.",
+      "note": "Una caja no se elimina. No se puede desactivar mientras una sesión está abierta en ella o su cierre espera revisión.",
+      "created": "Caja {{code}} creada.",
+      "renamed": "Caja {{code}} actualizada.",
+      "deactivated": "Caja {{code}} desactivada.",
+      "activated": "Caja {{code}} activada.",
+      "statuses": {
+        "ACTIVA": "Activa",
+        "INACTIVA": "Inactiva"
+      }
+    },
     "cash": {
       "status": {
         "ABIERTA": "Abierta",
@@ -513,6 +550,7 @@
       "openPage": "Ver la página de la sesión",
       "number": "Número",
       "branch": "Sucursal",
+      "terminal": "Caja",
       "cashier": "Cajero",
       "openedAt": "Apertura",
       "closedAt": "Cierre",
@@ -609,11 +647,11 @@
         "floatTooHigh": "El fondo no puede pasar de Q {{max}}.",
         "note": "El fondo debe estar en la gaveta. Desde ahora sus ventas en efectivo y con tarjeta y sus cobros en efectivo en esta sucursal se cuentan en esta caja.",
         "noBranchLeft": "Ya tiene una caja abierta en cada sucursal activa.",
-        "loadFailed": "No se pudieron cargar las sucursales.",
+        "loadFailed": "No se pudieron cargar las sucursales o las cajas.",
         "goToSession": "Ir a la caja {{session}}",
         "confirm": "Abrir caja",
         "done": "Caja {{number}} abierta con un fondo de Q {{float}}. Ya puede registrar ventas y cobros.",
-        "inReview": "La caja {{session}} de esta sucursal espera la revisión de su cierre: no puede abrir otra hasta que se revise."
+        "noTerminal": "No hay cajas libres en esta sucursal: todas están en uso o inactivas. Pida al administrador que active o cree una."
       },
       "deposit": {
         "action": "Registrar depósito",

@@ -515,7 +515,7 @@ Los cobros en efectivo (**Forma de cobro** *Efectivo*) necesitan la sesión de c
 **Dónde:** **Menú lateral → Ventas y Facturación → Facturación tienda · POS**, **→ Caja** y **→ Sesiones de caja**.
 
 ### 12.1 Abrir, vender, cerrar (cajero)
-1. Como `cajero@`: **Caja** → **Abrir caja**: Sucursal `0101`, **Fondo inicial de efectivo (Q)** `300.00`. Aviso "Caja CAJ-2026-0000NN abierta con un fondo de Q 300.00." Los recuadros de la sesión: Fondo inicial, Ventas en efectivo, Cobros en efectivo, Depósitos (−), Efectivo esperado, Ventas con tarjeta.
+1. Como `cajero@`: **Caja** → **Abrir caja**: Sucursal `0101`, **Caja** `CAJA-01 · Caja 1` (la primera libre, propuesta; desde el corte 15b), **Fondo inicial de efectivo (Q)** `300.00`. Aviso "Caja CAJ-2026-0000NN abierta con un fondo de Q 300.00." Los recuadros de la sesión: Fondo inicial, Ventas en efectivo, Cobros en efectivo, Depósitos (−), Efectivo esperado, Ventas con tarjeta.
 2. **Punto de venta**: busque en "Buscar producto" `agua`, agregue `AB-001 Agua pura 600 ml` × `6`; agregue `AB-005 Aceite vegetal 1 L` × `1`. Pago «¿Cómo paga el cliente?» *Efectivo*, **Efectivo recibido (Q)** `100.00`; se muestra el **Vuelto**. → **Emitir factura**. Aviso "Se emitió la factura VTA-…: certificada. Vuelto: Q …."
 3. Haga una segunda venta pagando con **Tarjeta**. Luego **Limpiar ticket** muestra el mostrador reiniciado.
 4. **Control:** una venta a *Consumidor Final* de Q2,500.00 o más se rechaza (agregue `SV-001` × `120`).

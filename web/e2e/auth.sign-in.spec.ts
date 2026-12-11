@@ -74,6 +74,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'counter',
       'cash-desk',
       'cash-sessions',
+      // 15b (UC-POS-012..014): "Cajas", the cash terminals, for cash.configure.
+      'cash-terminals',
       // 12d (UC-SAL-013): the price changes at sale, for price_override.read.
       'price-changes',
       'bank-accounts',

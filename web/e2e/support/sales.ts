@@ -2,6 +2,7 @@ import { type Page, expect } from '@playwright/test';
 import { headers, today } from './api';
 import { branchId, productByCode } from './inventory';
 import { USERS, password } from './session';
+import { freeTerminal } from './terminals';
 
 /** Sale fields the specs read. */
 export interface SaleJson {
@@ -90,7 +91,7 @@ export interface SaleLineSpec {
 
 /**
  * 7d (BR-POS-004): a cash sale in "Caja" or by card, and a cash receipt, need the user's own open cash session at the branch. The
- * session of [page]'s user at [branch] (an id), opened through the API with a float of 0 when there is none (UC-POS-003), and left
+ * session of [page]'s user at [branch] (an id), opened through the API on a free terminal with a float of 0 when there is none (UC-POS-003), and left
  * open: the e2e stack is seeded afresh for each run, the specs run one at a time, and only a balanced close works in the demo
  * (the `CASH_DIFFERENCE` role is unnamed, db/seeds/README.md). The session screens' own specs use the seeded cashiers instead
  * (`sales.cash.spec.ts`, `sales.counter.spec.ts`), so they never meet these sessions.
@@ -101,7 +102,7 @@ export async function ensureCashSession(page: Page, branch: string): Promise<str
   const found = ((await open.json()) as { items: { id: string }[] }).items[0];
   if (found) return found.id;
   const answer = await page.request.post('/api/v1/cash-sessions', {
-    data: { branchId: branch, openingFloat: 0 },
+    data: { branchId: branch, terminalId: await freeTerminal(page, branch), openingFloat: 0 },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);

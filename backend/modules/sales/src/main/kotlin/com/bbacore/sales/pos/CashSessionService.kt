@@ -57,9 +57,10 @@ import java.util.UUID
  *
  * The expected cash (BR-POS-001) is computed, never stored: read through [CashSessions.totals] in a statement of its own after the
  * session is locked, which every writer of a counted document holds `FOR SHARE` (UseCase-POS.md, "Entities"). Lock order
- * ("Lock order"): open, the branch `FOR SHARE` then the `CAJ` counter; a deposit, the session `FOR NO KEY UPDATE`, its expected
- * cash, the bank account (`markUsed` or `FOR SHARE`), the posting; a deposit's void, the session, the deposit, the void of the
- * entry; a close, the session, its documents, with a difference the posting.
+ * ("Lock order"): open, the branch `FOR SHARE`, the terminal `FOR NO KEY UPDATE` and the cashier's advisory lock at the branch
+ * (slice 15b), then the `CAJ` counter; a deposit, the session `FOR NO KEY UPDATE`, its expected cash, the bank account (`markUsed`
+ * or `FOR SHARE`), the posting; a deposit's void, the session, the deposit, the void of the entry; a close, the session, its
+ * documents, with a difference the posting; a review's rejection, the session, its terminal, the cashier's advisory lock.
  */
 @Service
 internal class CashSessionService(
@@ -78,12 +79,14 @@ internal class CashSessionService(
     private val clock: Clock,
     private val settings: CashSettingsService,
     private val grants: UserGrants,
+    private val terminals: CashTerminalService,
 ) {
     private class Row(
         val id: UUID,
         val number: String,
         val status: CashSessionStatus,
         val branchId: UUID,
+        val terminalId: UUID?,
         val cashierId: UUID,
         val openingDate: LocalDate,
         val openedAt: Instant,
@@ -178,6 +181,11 @@ internal class CashSessionService(
                 "id = (SELECT c.cash_session_id FROM cash_deposit_correction c WHERE c.tenant_id = :tenant AND c.id = :correction)"
             params["correction"] = it
         }
+        // Slice 15b: the sessions of a terminal, through cash_session_terminal_idx.
+        filter.terminalId?.let {
+            conditions += "terminal_id = :terminal"
+            params["terminal"] = it
+        }
         val order =
             request.sort.joinToString(", ") { key ->
                 val direction = if (key.descending) " DESC" else " ASC"
@@ -252,21 +260,36 @@ internal class CashSessionService(
             throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(FieldError(BRANCH_ID, branchError)))
         }
         checkNotNull(branch)
+        // E7 (BR-POS-010, slice 15b): the terminal locked FOR NO KEY UPDATE after the branch, so a deactivation or another opening
+        // on it waits; one of the company, active and of the branch.
+        val terminal =
+            terminals.lock(command.terminalId) ?: throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(TERMINAL_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+            )
+        when {
+            terminal.status != CashTerminalStatus.ACTIVA -> throw terminalUnavailable("INACTIVE")
+            terminal.branchId != command.branchId -> throw terminalUnavailable("OTHER_BRANCH")
+        }
+        lockCashierBranch(session.userId, command.branchId)
         openOf(session.userId, command.branchId)?.let { throw alreadyOpen(it) } // E3
+        terminal.sessionId?.let { throw terminalBusy(terminal.code, checkNotNull(terminal.sessionNumber)) } // E8
         val now = clock.instant()
         val today = BusinessDate.today(clock)
         val number = numbers.next(SERIES, today.year)
         val id = UuidV7.generate(now)
-        // E3 when two openings run at once: the unique open index makes the second wait for the first and insert nothing; the
-        // first's session is then read, committed, and the refusal rolls the number back.
+        // E3 when two openings of the cashier at the branch run at once (on two terminals): the unique open index makes the second
+        // wait for the first and insert nothing; the first's session is then read, committed, and the refusal rolls the number back.
+        // Two openings on one terminal wait on its lock instead (E8 above).
         val inserted =
             jdbc
                 .sql(
-                    "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, " +
-                        "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :branch, :user, :date, :now, " +
-                        ":float, :now, :user, :now, :user) ON CONFLICT (tenant_id, cashier_id, branch_id) " +
-                        "WHERE status IN ('ABIERTA', 'EN_REVISION') DO NOTHING",
+                    "INSERT INTO cash_session (id, tenant_id, number, branch_id, terminal_id, cashier_id, opening_date, opened_at, " +
+                        "opening_float, created_at, created_by, updated_at, updated_by) " +
+                        "VALUES (:id, :tenant, :number, :branch, :terminal, :user, :date, :now, :float, :now, :user, :now, :user) " +
+                        "ON CONFLICT (tenant_id, cashier_id, branch_id) WHERE status = 'ABIERTA' DO NOTHING",
                 ).param("id", id)
+                .param("terminal", command.terminalId)
                 .param("tenant", TenantContext.require())
                 .param("number", number)
                 .param("branch", command.branchId)
@@ -282,7 +305,8 @@ internal class CashSessionService(
                 action = "cash_session.open",
                 entityType = ENTITY,
                 entityId = id,
-                after = mapOf("number" to number, "branch" to branch.code, "openingFloat" to command.openingFloat),
+                after =
+                    mapOf("number" to number, "branch" to branch.code, "terminal" to terminal.code, "openingFloat" to command.openingFloat),
             ),
         )
         return detail(checkNotNull(find(id, lock = false)), session)
@@ -528,6 +552,9 @@ internal class CashSessionService(
         if (row.cashierId == session.userId) throw ApiException(PosErrorCode.POS_REVIEW_SAME_PERSON, mapOf("role" to "CASHIER"))
         if (row.closedBy == session.userId) throw ApiException(PosErrorCode.POS_REVIEW_SAME_PERSON, mapOf("role" to "COUNTER"))
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E5
+        // UC-POS-007 E10 (BR-POS-001, BR-POS-010; D1, slice 15b): a rejection reopens the session on its terminal at its branch, which another
+        // session may have taken while it waited: its terminal locked after it (the order of an opening's), then the cashier's.
+        if (command.decision == ReviewDecision.REJECT) refuseReopen(row)
         val now = clock.instant()
         val difference = checkNotNull(row.difference) { "a session in review was counted" }
         val entry =
@@ -538,7 +565,7 @@ internal class CashSessionService(
             } else {
                 null
             }
-        val updated =
+        val statement =
             if (entry != null) {
                 jdbc
                     .sql(
@@ -562,7 +589,7 @@ internal class CashSessionService(
                 .param("tenant", TenantContext.require())
                 .param("id", id)
                 .param("version", row.version)
-                .update()
+        val updated = statement.update()
         check(updated == 1) { "the session was locked, so the conditional update must find it" }
         audit.write(
             AuditEvent(
@@ -824,6 +851,48 @@ internal class CashSessionService(
 
     private fun notOpen(row: Row) = ApiException(PosErrorCode.POS_SESSION_NOT_OPEN, mapOf("status" to row.status.name))
 
+    private fun terminalUnavailable(reason: String) = ApiException(PosErrorCode.POS_TERMINAL_UNAVAILABLE, mapOf("reason" to reason))
+
+    private fun terminalBusy(
+        code: String,
+        session: String,
+    ) = ApiException(PosErrorCode.POS_TERMINAL_BUSY, mapOf("terminal" to code, "session" to session))
+
+    /**
+     * UC-POS-007 E8: a rejection would reopen [row] while another ABIERTA session holds its terminal (`POS_TERMINAL_BUSY`) or its
+     * cashier holds another ABIERTA session at its branch (`POS_SESSION_ALREADY_OPEN`, BR-POS-001 as revised by D1). The terminal is
+     * locked `FOR NO KEY UPDATE`; a session opened before slice 15b has none and meets only the second check.
+     */
+    private fun refuseReopen(row: Row) {
+        row.terminalId?.let { terminals.lock(it) }?.let { t ->
+            if (t.sessionId != null && t.sessionId != row.id) throw terminalBusy(t.code, checkNotNull(t.sessionNumber))
+        }
+        lockCashierBranch(row.cashierId, row.branchId)
+        openOf(row.cashierId, row.branchId)?.takeIf { it.id != row.id }?.let { throw alreadyOpen(it) }
+    }
+
+    /**
+     * BR-POS-001 (D1, slice 15b): a transaction-level advisory lock per company, cashier and branch, taken after the terminal by an
+     * opening and by a review's rejection, the two writes that make a session ABIERTA. Since a session in review no longer holds
+     * `cash_session_open_key`, a rejection and an opening of the same cashier at the branch on another terminal would otherwise both
+     * pass their checks and one fail on the index at its write; serialised here, the second reads the first's session and answers
+     * `POS_SESSION_ALREADY_OPEN`.
+     */
+    private fun lockCashierBranch(
+        cashier: UUID,
+        branch: UUID,
+    ) {
+        jdbc
+            .sql(
+                "SELECT pg_advisory_xact_lock(hashtextextended('sales.cash-open:' || CAST(:tenant AS text) || ':' || " +
+                    "CAST(:cashier AS text) || ':' || CAST(:branch AS text), 0))",
+            ).param("tenant", TenantContext.require())
+            .param("cashier", cashier)
+            .param("branch", branch)
+            .query { _, _ -> 1 }
+            .single()
+    }
+
     private fun alreadyOpen(open: OpenRef) =
         ApiException(
             PosErrorCode.POS_SESSION_ALREADY_OPEN,
@@ -846,8 +915,8 @@ internal class CashSessionService(
     private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
 
     /**
-     * The caller's session at [branch] that is open or waits for review (BR-POS-007: a rejection reopens it), read without a lock
-     * (the pre-check of an opening; the unique index decides).
+     * The caller's ABIERTA session at [branch] (BR-POS-001 as revised by D1, slice 15b: a session waiting for review no longer
+     * counts), read without a lock (the pre-check of an opening and of a review's rejection; the unique index decides).
      */
     private fun openOf(
         cashier: UUID,
@@ -856,7 +925,7 @@ internal class CashSessionService(
         jdbc
             .sql(
                 "SELECT id, number, status FROM cash_session WHERE tenant_id = :tenant AND cashier_id = :cashier " +
-                    "AND branch_id = :branch AND status IN ('ABIERTA', 'EN_REVISION')",
+                    "AND branch_id = :branch AND status = 'ABIERTA'",
             ).param("tenant", TenantContext.require())
             .param("cashier", cashier)
             .param("branch", branch)
@@ -1167,6 +1236,7 @@ internal class CashSessionService(
                 (rows.map { it.cashierId } + rows.mapNotNull { it.closedBy } + rows.mapNotNull { it.reviewedBy }).toSet(),
             )
         val live = sessions.totalsOf(rows.filter { it.status == CashSessionStatus.ABIERTA }.map { it.id })
+        val terminalRefs = terminals.refs(rows.mapNotNull { it.terminalId })
         val remaining = sessions.toDepositOf(rows.filter { it.status == CashSessionStatus.CERRADA }.map { it.id })
 
         fun value(
@@ -1182,6 +1252,7 @@ internal class CashSessionService(
                 number = row.number,
                 status = row.status,
                 branch = CashDimensionRef(branch.id, branch.code, branch.name, branch.active),
+                terminal = row.terminalId?.let { terminalRefs.getValue(it) },
                 cashier = CashPerson(row.cashierId, people[row.cashierId]),
                 openedAt = row.openedAt,
                 openingDate = row.openingDate,
@@ -1226,6 +1297,7 @@ internal class CashSessionService(
             number = rs.getString("number"),
             status = CashSessionStatus.valueOf(rs.getString("status")),
             branchId = rs.getObject("branch_id", UUID::class.java),
+            terminalId = rs.getObject("terminal_id", UUID::class.java),
             cashierId = rs.getObject("cashier_id", UUID::class.java),
             openingDate = rs.getObject("opening_date", LocalDate::class.java),
             openedAt = checkNotNull(rs.instantOrNull("opened_at")),
@@ -1275,6 +1347,7 @@ internal class CashSessionService(
         const val SERIES = "CAJ"
         const val CURRENCY = "GTQ"
         const val BRANCH_ID = "branchId"
+        const val TERMINAL_ID = "terminalId"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val NOTES = "notes"
         private const val TYPE_IN = "IN"
@@ -1291,9 +1364,9 @@ internal class CashSessionService(
             )
 
         private const val COLUMNS =
-            "id, number, status, branch_id, cashier_id, opening_date, opened_at, opening_float, cash_sales, cash_receipts, card_sales, " +
-                "deposits, expected_cash, counted_cash, difference, close_notes, closed_at, closed_by, close_date, close_cost_center_id, " +
-                "close_business_line_id, close_project_id, close_entry_id, reviewed_by, reviewed_at, review_reason, version, created_at, " +
-                "created_by, updated_at, updated_by"
+            "id, number, status, branch_id, terminal_id, cashier_id, opening_date, opened_at, opening_float, cash_sales, cash_receipts, " +
+                "card_sales, deposits, expected_cash, counted_cash, difference, close_notes, closed_at, closed_by, close_date, " +
+                "close_cost_center_id, close_business_line_id, close_project_id, close_entry_id, reviewed_by, reviewed_at, " +
+                "review_reason, version, created_at, created_by, updated_at, updated_by"
     }
 }

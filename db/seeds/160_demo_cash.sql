@@ -3,7 +3,8 @@
 -- The till's settings of the first company (ASTRA's stand-in) and the practice company (slice 15b; UseCase-POS.md, BR-POS-007):
 -- the cash-difference limit at Q0.00 (c-43, D6, user 2026-12-10), so every close with a difference waits for a second person's
 -- review (UC-POS-007). The code's default for a company that never set one stays Q100.00; the second company and the association
--- keep it. Only adds: a company that already has its setting keeps it.
+-- keep it. Since slice 15b stage 1 also two cash terminals per active branch of the same two companies (BR-POS-010). Only adds: a
+-- company that already has its setting or a terminal's code keeps it.
 
 BEGIN;
 
@@ -24,6 +25,15 @@ BEGIN
     INSERT INTO cash_setting (id, tenant_id, difference_limit, created_by, updated_by)
     VALUES (uuidv7(), c.tenant_id, 0, who, who)
     ON CONFLICT (tenant_id) DO NOTHING;
+    -- Two cash terminals per active branch (BR-POS-010, UC-POS-013): CAJA-01 for the cashier, CAJA-02 for the supervisor who
+    -- takes a session too (list 15b, Raised 3). A terminal that already has its code at the branch is left as it is.
+    INSERT INTO cash_terminal (id, tenant_id, branch_id, code, name, created_by, updated_by)
+    SELECT uuidv7(), c.tenant_id, b.id, t.code, t.name, who, who
+      FROM branch b
+     CROSS JOIN (VALUES ('CAJA-01', 'Caja 1'), ('CAJA-02', 'Caja 2')) AS t (code, name)
+     WHERE b.tenant_id = c.tenant_id AND b.active
+     ORDER BY b.code, t.code
+    ON CONFLICT (tenant_id, branch_id, code) DO NOTHING;
   END LOOP;
 END
 $$;

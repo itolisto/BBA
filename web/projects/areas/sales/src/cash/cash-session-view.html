@@ -91,6 +91,12 @@
           <dt class="text-caption">{{ 'sales.cash.branch' | translate }}</dt>
           <dd>{{ s.branch.code }} {{ s.branch.name }}</dd>
         </div>
+        @if (s.terminal; as terminal) {
+          <div>
+            <dt class="text-caption">{{ 'sales.cash.terminal' | translate }}</dt>
+            <dd data-testid="session-terminal">{{ terminal.code }} · {{ terminal.name }}</dd>
+          </div>
+        }
         <div>
           <dt class="text-caption">{{ 'sales.cash.cashier' | translate }}</dt>
           <dd>{{ s.cashier.name ?? '—' }}</dd>
