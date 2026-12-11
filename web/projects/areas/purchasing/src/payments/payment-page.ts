@@ -263,8 +263,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
             </bba-card>
           }
 
-          <bba-card [heading]="'purchasing.paymentPage.lines' | translate">
-            <bba-table data-testid="payment-lines" [label]="'purchasing.paymentPage.lines' | translate">
+          <bba-card
+            [heading]="(advancesOf(p) > 0 ? 'purchasing.paymentPage.linesWithAdvances' : 'purchasing.paymentPage.lines') | translate"
+          >
+            <bba-table
+              data-testid="payment-lines"
+              [label]="(advancesOf(p) > 0 ? 'purchasing.paymentPage.linesWithAdvances' : 'purchasing.paymentPage.lines') | translate"
+            >
               <thead>
                 <tr>
                   <th scope="col">{{ 'purchasing.paymentLine.invoice' | translate }}</th>

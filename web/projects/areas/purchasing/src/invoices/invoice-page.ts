@@ -249,7 +249,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       } @else {
                         <span class="mono">{{ advance.number }}</span>
                       }
-                      <span class="amount"> · Q {{ money(advance.applied) }}</span>
+                      <span class="amount cell-nowrap"> · Q {{ money(advance.applied) }}</span>
                       @if (advance.isr > 0) {
                         <span class="caption text-secondary">{{
                           'purchasing.invoicePage.advanceIsr' | translate: { isr: money(advance.isr) }

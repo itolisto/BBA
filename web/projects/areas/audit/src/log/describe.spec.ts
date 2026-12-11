@@ -41,6 +41,15 @@ describe('the words of an audit event', () => {
     });
     expect(recordText('billing_batch', { number: null }).key).toBe('audit.entity.billing_batch');
     expect(recordText('billing_bill', {}).key).toBe('audit.entity.billing_bill');
+    // Slice 14c-1: an advance and its refund by their numbers.
+    expect(recordText('advance', { number: 'ANT-2026-000001' })).toEqual({
+      key: 'audit.record.advanceNumber',
+      params: { number: 'ANT-2026-000001' }
+    });
+    expect(recordText('advance_refund', { number: 'RAN-2026-000001' })).toEqual({
+      key: 'audit.record.advanceRefundNumber',
+      params: { number: 'RAN-2026-000001' }
+    });
     expect(actionText('billing_bill.discard').key).toBe('audit.action.billing_bill.discard');
     expect(recordText('receipt', { number: 'REC-2026-000001' })).toEqual({
       key: 'audit.record.receiptNumber',

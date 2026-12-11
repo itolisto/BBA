@@ -686,7 +686,8 @@
       "isrWithheld": "ISR retenido",
       "net": "Neto al banco",
       "applied": "Aplicado",
-      "netOf": "Neto al banco: Q {{net}}"
+      "netOf": "Neto al banco: Q {{net}}",
+      "linesWithAdvances": "Facturas y anticipos que paga"
     },
     "paymentForm": {
       "title": "Registrar pago a proveedor",
