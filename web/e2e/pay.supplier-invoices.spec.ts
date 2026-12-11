@@ -275,6 +275,58 @@ test.describe('UC-PAY-003 Record a supplier invoice', () => {
       await finish(team, orderId);
     }
   });
+
+  // Slice 17-rest stage 5 (BR-TAX-030): a fuel purchase's IDP typed on the form, outside the lines and the IVA base, posted to the
+  // role FUEL_IDP (seed 070: the provisional 612010161, a-66), shown on the invoice's page and in its own column of the purchases book.
+  test('TC-PAY-003-54 an invoice with IDP on screen, and its column in the purchases book', async ({ page, browser }) => {
+    await signIn(page, USERS.contador);
+    const finance = await personPage(browser, USERS.finance);
+    let id: string | null = null;
+    try {
+      await page.goto('/compras/facturas/nueva');
+      await expect(page.getByTestId('form-lines')).toBeVisible();
+      await pick(page, page, 'Proveedor', SUPPLIER);
+      await page.getByTestId('dte-series').getByRole('textbox').fill('A');
+      await page.getByTestId('dte-number').getByRole('textbox').fill(freshDte());
+      await pick(page, page, 'Sucursal', 'ASTRA Zona 12');
+      const line = page.getByTestId('form-lines').locator('tr[data-line="1"]');
+      await choose(page, line.getByTestId('line-kind'), 'Gasto o servicio');
+      await line.getByTestId('line-description').getByRole('textbox').fill('Diésel para la planta');
+      await pick(page, line, 'Cuenta', EXPENSE_ACCOUNT);
+      await line.getByTestId('line-quantity').getByRole('textbox').fill('1');
+      await line.getByTestId('line-price').getByRole('textbox').fill('1120.00');
+      await page.getByTestId('invoice-idp').getByRole('textbox').fill('47.00');
+
+      // The lines keep their total; the IDP is a row of its own and the invoice's total carries it.
+      await expect(page.getByTestId('form-total')).toHaveText('Q 1,120.00');
+      await expect(page.getByTestId('form-base')).toHaveText('Q 1,000.00');
+      await expect(page.getByTestId('form-idp')).toHaveText('Q 47.00');
+      await expect(page.getByTestId('form-invoice-total')).toHaveText('Q 1,167.00');
+      const preview = page.getByTestId('entry-preview').locator('tbody tr');
+      await expect(preview).toHaveCount(4);
+      await expect(preview.nth(1)).toContainText('612010161');
+      await expect(preview.nth(1)).toContainText('47.00');
+      await expect(preview.nth(3)).toContainText('211010101');
+      await expect(preview.nth(3)).toContainText('1,167.00');
+
+      await page.getByTestId('post-invoice').click();
+      await confirmDialog(page, 'Contabilizar');
+      await expect(page).toHaveURL(/\/compras\/facturas\/[0-9a-f-]{36}$/);
+      id = page.url().split('/').pop()!;
+      await expect(status(page)).toHaveText('Contabilizada');
+      await expect(page.getByTestId('invoice-total')).toHaveText('Q 1,120.00');
+      await expect(page.getByTestId('invoice-idp')).toHaveText('Q 47.00');
+      await expect(page.getByTestId('invoice-total-idp')).toHaveText('Q 1,167.00');
+      const { number } = await invoiceOf(page, id);
+
+      // The purchases book of this month (its default) shows the IDP in its own column, outside the base and the IVA.
+      await page.goto('/reportes/libro-de-compras');
+      await expect(page.locator(`tr[data-number="${number}"]`).getByTestId('row-idp')).toHaveText('47.00');
+      await expect(page.getByTestId('summary-idp')).toBeVisible();
+    } finally {
+      await voidAll(finance, [id]);
+    }
+  });
 });
 
 test.describe("UC-REP-001 Purchase book: the invoice form's DTE type (slice 11a-1)", () => {
