@@ -38,6 +38,11 @@ class SystemAccountApiTest : CoaApiTest() {
             "FUEL_IDP",
             "CASH_SHORTAGE_RECEIVABLE",
             "CASH_OVERAGE",
+            "ISR_PAYABLE",
+            "ISR_ANNUAL_PAYABLE",
+            "ISR_PREPAYMENT",
+            "ISO_PAYABLE",
+            "VAT_SPECIAL_WITHHELD",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

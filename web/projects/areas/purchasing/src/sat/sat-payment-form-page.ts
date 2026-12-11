@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse } from '@bba/api';
+import type { BankAccountResponse, IsrPendingMonth, IsrWithholdingResponse, SatPaymentTypeView } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -14,6 +14,7 @@ import {
   EmptyStateComponent,
   ErrorStateComponent,
   FieldComponent,
+  MoneyInputComponent,
   PageHeaderComponent,
   type SelectOption,
   SelectComponent,
@@ -24,20 +25,24 @@ import {
   formatMoney,
   todayInGuatemala
 } from '@bba/ui';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import {
   FIRST_SAT_DATE,
   SAT_NOTES_LENGTH,
   SAT_PREVIEW_ROWS,
+  SAT_KINDS,
   SAT_REFERENCE_LENGTH,
   chosenMonth,
+  defaultTaxMonth,
+  monthChoices,
   minimumSatDate,
   monthFilterOf,
   monthOf,
   monthText,
   referenceTextFault,
-  satBody
+  satBody,
+  satTaxBody
 } from '../isr-rules';
 
 const PAGE_SIZE = 200;
@@ -50,6 +55,7 @@ interface Choices {
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; choices: Choices };
 type Withholdings =
   { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; rows: IsrWithholdingResponse[] };
+type TaxTypes = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SatPaymentTypeView[] };
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
 
@@ -60,6 +66,10 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
  * reference, the date (today; not before the latest withholding) and notes. "Enviar a aprobación" asks first, then prepares the
  * payment with one `Idempotency-Key` per body. A month that changed meanwhile (`PAY_SAT_TOTAL_CHANGED`, `PAY_SAT_NOTHING_PENDING`)
  * is read again and said.
+ *
+ * Since slice 14h "Qué se paga" also offers "Otros impuestos" (UC-PAY-020 A1, BR-PAY-030): the tax type in force on the payment date
+ * and its month, the amount typed, and the account to debit, the type's own by default or another tax role's (UC-PAY-026); no
+ * withholding is shown.
  */
 @Component({
   selector: 'bba-sat-payment-form-page',
@@ -71,6 +81,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     BannerComponent,
     FieldComponent,
     DateInputComponent,
+    MoneyInputComponent,
     SelectComponent,
     TableComponent,
     SpinnerComponent,
@@ -97,24 +108,65 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
         @if (choices()?.banks?.length === 0) {
           <!-- UC-PAY-020 A: nothing can be sent without an active bank account. -->
           <bba-banner tone="warning" data-testid="no-bank">{{ 'purchasing.satForm.noBankAccount' | translate }}</bba-banner>
-        } @else if (choices()?.months?.length === 0) {
-          <bba-empty-state
-            icon="request_quote"
-            data-testid="nothing-pending"
-            [title]="'purchasing.satForm.nothingTitle' | translate"
-            [body]="'purchasing.satForm.nothingBody' | translate"
-          />
         } @else {
           <form class="form-stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
             <section class="header" [attr.aria-label]="'purchasing.satForm.header' | translate">
               <div class="form-row">
                 <bba-select
-                  class="month"
-                  data-testid="sat-month"
-                  [label]="'purchasing.satForm.month' | translate"
-                  [control]="monthControl"
-                  [options]="monthOptions()"
+                  class="kind"
+                  data-testid="sat-kind"
+                  [label]="'purchasing.satForm.kind' | translate"
+                  [control]="kind"
+                  [options]="kindOptions()"
                 />
+                @if (isTax()) {
+                  <bba-select
+                    class="tax-type"
+                    data-testid="sat-tax-type"
+                    [label]="'purchasing.satForm.taxType' | translate"
+                    [control]="taxType"
+                    [options]="taxTypeOptions()"
+                  />
+                  <bba-select
+                    class="month"
+                    data-testid="sat-tax-month"
+                    [label]="'purchasing.satForm.taxMonth' | translate"
+                    [control]="taxMonth"
+                    [options]="taxMonthOptions"
+                  />
+                } @else if (choices()?.months?.length) {
+                  <bba-select
+                    class="month"
+                    data-testid="sat-month"
+                    [label]="'purchasing.satForm.month' | translate"
+                    [control]="monthControl"
+                    [options]="monthOptions()"
+                  />
+                }
+              </div>
+              @if (isTax()) {
+                <div class="form-row">
+                  <bba-money-input
+                    class="amount"
+                    data-testid="sat-amount"
+                    name="amount"
+                    [label]="'purchasing.satForm.amount' | translate"
+                    [control]="amount"
+                  />
+                  <bba-select
+                    class="account"
+                    data-testid="sat-account"
+                    [label]="'purchasing.satForm.account' | translate"
+                    [hint]="'purchasing.satForm.accountHint' | translate"
+                    [control]="accountId"
+                    [options]="accountOptions()"
+                  />
+                </div>
+                @if (taxTypes().state === 'error') {
+                  <bba-error-state [compact]="true" [error]="$any(taxTypes()).error" (retry)="loadTypes()" />
+                }
+              }
+              <div class="form-row">
                 <bba-select
                   class="bank"
                   data-testid="sat-bank"
@@ -145,7 +197,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                   data-testid="sat-date"
                   [label]="'purchasing.satForm.date' | translate"
                   [control]="paymentDate"
-                  [min]="minDate()"
+                  [min]="isTax() ? firstDate : minDate()"
                   [max]="today"
                   name="paymentDate"
                 />
@@ -161,49 +213,60 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
               />
             </section>
 
-            @switch (withholdings().state) {
-              @case ('idle') {
-                <p class="text-secondary note" data-testid="choose-month">{{ 'purchasing.satForm.chooseMonth' | translate }}</p>
-              }
-              @case ('loading') {
-                <bba-spinner [label]="'purchasing.satForm.loadingRows' | translate" />
-              }
-              @case ('error') {
-                <bba-error-state [compact]="true" [error]="$any(withholdings()).error" (retry)="loadRows()" />
-              }
-              @default {
-                <bba-table data-testid="sat-withholdings" [label]="'purchasing.satForm.rows' | translate">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ 'purchasing.isr.date' | translate }}</th>
-                      <th scope="col">{{ 'purchasing.isr.supplierColumn' | translate }}</th>
-                      <th scope="col" class="hide-xs">{{ 'purchasing.isr.invoice' | translate }}</th>
-                      <th scope="col" class="hide-xs">{{ 'purchasing.isr.payment' | translate }}</th>
-                      <th scope="col" class="num">{{ 'purchasing.isr.amount' | translate }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of rows(); track row.id) {
-                      <tr [attr.data-invoice]="row.invoice.number">
-                        <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
-                        <th scope="row" class="supplier-cell">{{ row.supplier.legalName }}</th>
-                        <td class="mono hide-xs">{{ row.invoice.number }}</td>
-                        <td class="mono hide-xs">{{ row.paymentNumber }}</td>
-                        <td class="num cell-nowrap">{{ money(row.amount) }}</td>
+            @if (isTax()) {
+              <!-- UC-PAY-020 A1: another tax names no withholding. -->
+            } @else if (choices()?.months?.length === 0) {
+              <bba-empty-state
+                icon="request_quote"
+                data-testid="nothing-pending"
+                [title]="'purchasing.satForm.nothingTitle' | translate"
+                [body]="'purchasing.satForm.nothingBody' | translate"
+              />
+            } @else {
+              @switch (withholdings().state) {
+                @case ('idle') {
+                  <p class="text-secondary note" data-testid="choose-month">{{ 'purchasing.satForm.chooseMonth' | translate }}</p>
+                }
+                @case ('loading') {
+                  <bba-spinner [label]="'purchasing.satForm.loadingRows' | translate" />
+                }
+                @case ('error') {
+                  <bba-error-state [compact]="true" [error]="$any(withholdings()).error" (retry)="loadRows()" />
+                }
+                @default {
+                  <bba-table data-testid="sat-withholdings" [label]="'purchasing.satForm.rows' | translate">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'purchasing.isr.date' | translate }}</th>
+                        <th scope="col">{{ 'purchasing.isr.supplierColumn' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'purchasing.isr.invoice' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'purchasing.isr.payment' | translate }}</th>
+                        <th scope="col" class="num">{{ 'purchasing.isr.amount' | translate }}</th>
                       </tr>
-                    }
-                  </tbody>
-                  <tfoot>
-                    <tr class="totals">
-                      <th scope="row" colspan="4">{{ 'purchasing.satForm.total' | translate: { count: month()?.count ?? 0 } }}</th>
-                      <td class="num cell-nowrap" data-testid="form-total">Q {{ money(month()?.total ?? 0) }}</td>
-                    </tr>
-                  </tfoot>
-                </bba-table>
-                @if (truncated()) {
-                  <p class="text-secondary note" data-testid="rows-truncated">
-                    {{ 'purchasing.satForm.truncated' | translate: { shown: previewRows, count: month()?.count ?? 0 } }}
-                  </p>
+                    </thead>
+                    <tbody>
+                      @for (row of rows(); track row.id) {
+                        <tr [attr.data-invoice]="row.invoice.number">
+                          <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
+                          <th scope="row" class="supplier-cell">{{ row.supplier.legalName }}</th>
+                          <td class="mono hide-xs">{{ row.invoice.number }}</td>
+                          <td class="mono hide-xs">{{ row.paymentNumber }}</td>
+                          <td class="num cell-nowrap">{{ money(row.amount) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                    <tfoot>
+                      <tr class="totals">
+                        <th scope="row" colspan="4">{{ 'purchasing.satForm.total' | translate: { count: month()?.count ?? 0 } }}</th>
+                        <td class="num cell-nowrap" data-testid="form-total">Q {{ money(month()?.total ?? 0) }}</td>
+                      </tr>
+                    </tfoot>
+                  </bba-table>
+                  @if (truncated()) {
+                    <p class="text-secondary note" data-testid="rows-truncated">
+                      {{ 'purchasing.satForm.truncated' | translate: { shown: previewRows, count: month()?.count ?? 0 } }}
+                    </p>
+                  }
                 }
               }
             }
@@ -227,7 +290,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                 data-testid="send-sat-payment"
                 [label]="'purchasing.satForm.send' | translate"
                 [loading]="saving()"
-                [disabled]="saving() || !month()"
+                [disabled]="saving() || (!isTax() && !month())"
               />
             </div>
           </form>
@@ -253,8 +316,14 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
       gap: var(--space-4);
     }
     .month,
-    .bank {
+    .bank,
+    .kind,
+    .tax-type,
+    .account {
       flex: 1 1 16rem;
+    }
+    .amount {
+      flex: 0 1 14rem;
     }
     .method {
       flex: 0 1 12rem;
@@ -308,10 +377,13 @@ export class SatPaymentFormPage implements OnInit {
   private readonly confirm = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
   private readonly destroy = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
 
   protected readonly today = todayInGuatemala();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly withholdings = signal<Withholdings>({ state: 'idle' });
+  /** UC-PAY-026: the tax types in force on the payment date with their accounts, read when "Otros impuestos" is chosen. */
+  protected readonly taxTypes = signal<TaxTypes>({ state: 'loading' });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{
     key: string;
@@ -322,7 +394,13 @@ export class SatPaymentFormPage implements OnInit {
   /** The body the key was last sent with: another body is another intention, with a new key. */
   private sentBody: string | null = null;
 
-  protected readonly monthControl = new FormControl<string | null>(null, Validators.required);
+  protected readonly kind = new FormControl<string | null>('ISR_RETENCIONES');
+  protected readonly monthControl = new FormControl<string | null>(null);
+  protected readonly taxType = new FormControl<string | null>(null);
+  protected readonly taxMonth = new FormControl<string | null>(defaultTaxMonth(this.today));
+  protected readonly amount = new FormControl<number | null>(null);
+  /** The account to debit: the type's own until the user picks another tax role's (BR-PAY-030). */
+  protected readonly accountId = new FormControl<string | null>(null);
   protected readonly bankAccountId = new FormControl<string | null>(null, Validators.required);
   protected readonly method = new FormControl({ value: 'BancaSAT', disabled: true }, { nonNullable: true });
   protected readonly reference = new FormControl('', {
@@ -335,7 +413,6 @@ export class SatPaymentFormPage implements OnInit {
   protected readonly paymentDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SAT_NOTES_LENGTH) });
   protected readonly form = new FormGroup({
-    month: this.monthControl,
     bankAccountId: this.bankAccountId,
     reference: this.reference,
     paymentDate: this.paymentDate,
@@ -345,6 +422,36 @@ export class SatPaymentFormPage implements OnInit {
   protected readonly referenceLength = SAT_REFERENCE_LENGTH;
   protected readonly notesLength = SAT_NOTES_LENGTH;
   protected readonly previewRows = SAT_PREVIEW_ROWS;
+  protected readonly firstDate = FIRST_SAT_DATE;
+  protected readonly taxMonthOptions = monthChoices(this.today);
+
+  private readonly kindChanges = toSignal(this.kind.valueChanges.pipe(startWith(this.kind.value)));
+  protected readonly isTax = computed(() => this.kindChanges() === 'IMPUESTO');
+  protected readonly kindOptions = computed<SelectOption[]>(() =>
+    SAT_KINDS.map((kind) => ({ value: kind, label: this.translate.instant(`purchasing.satKind.${kind}`) as string }))
+  );
+  private readonly taxItems = computed(() => {
+    const state = this.taxTypes();
+    return state.state === 'ready' ? state.items.filter((item) => item.kind === 'IMPUESTO') : [];
+  });
+  protected readonly taxTypeOptions = computed<SelectOption[]>(() =>
+    this.taxItems().map((item) => ({
+      value: item.taxType!,
+      label: this.translate.instant(`purchasing.satTaxType.${item.taxType}`) as string,
+      disabled: !item.account
+    }))
+  );
+  /** The tax roles' accounts, each once (two roles may name the same account). */
+  protected readonly accountOptions = computed<SelectOption[]>(() => {
+    const seen = new Set<string>();
+    const options: SelectOption[] = [];
+    for (const item of this.taxItems()) {
+      if (!item.account || seen.has(item.account.id)) continue;
+      seen.add(item.account.id);
+      options.push({ value: item.account.id, label: `${item.account.code} · ${item.account.name}` });
+    }
+    return options;
+  });
 
   private readonly monthChanges = toSignal(this.monthControl.valueChanges.pipe(startWith(null)));
 
@@ -382,6 +489,18 @@ export class SatPaymentFormPage implements OnInit {
       this.failure.set(null);
       void this.loadRows();
     });
+    this.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((kind) => {
+      this.failure.set(null);
+      if (kind === 'IMPUESTO') void this.loadTypes();
+    });
+    // The types in force are the payment date's; the type's own account follows the type.
+    this.paymentDate.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => {
+      if (this.isTax()) void this.loadTypes();
+    });
+    this.taxType.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((code) => {
+      const own = this.taxItems().find((item) => item.taxType === code)?.account?.id ?? null;
+      this.accountId.setValue(own);
+    });
     void this.start();
   }
 
@@ -411,6 +530,23 @@ export class SatPaymentFormPage implements OnInit {
       const answer = await firstValueFrom(this.treasury.listBankAccounts({ query: { page, size: PAGE_SIZE, active: true } }));
       items.push(...answer.items.filter((account) => account.active && account.currency === 'GTQ'));
       if (!answer.page.hasNext) return items;
+    }
+  }
+
+  /** UC-PAY-026: the tax types in force on the payment date; the first one with an account is chosen when none is. */
+  protected async loadTypes(): Promise<void> {
+    const date = this.paymentDate.value;
+    this.taxTypes.set({ state: 'loading' });
+    try {
+      const answer = await firstValueFrom(this.api.listSatPaymentTypes({ query: { date } }));
+      if (this.paymentDate.value !== date) return;
+      this.taxTypes.set({ state: 'ready', items: answer.items });
+      const current = answer.items.find((item) => item.kind === 'IMPUESTO' && item.taxType === this.taxType.value);
+      if (!current) {
+        this.taxType.setValue(answer.items.find((item) => item.kind === 'IMPUESTO' && item.account)?.taxType ?? null);
+      }
+    } catch (error) {
+      if (this.paymentDate.value === date) this.taxTypes.set({ state: 'error', error: toApiError(error) });
     }
   }
 
@@ -452,6 +588,10 @@ export class SatPaymentFormPage implements OnInit {
     this.failure.set(null);
     for (const control of Object.values(this.form.controls)) control.updateValueAndValidity({ emitEvent: false });
     this.form.markAllAsTouched();
+    if (this.isTax()) {
+      await this.saveTax();
+      return;
+    }
     const month = this.month();
     if (this.form.invalid || !month) {
       this.failure.set({ key: 'purchasing.form.invalid', params: {} });
@@ -491,7 +631,74 @@ export class SatPaymentFormPage implements OnInit {
       reference: this.reference.value,
       notes: this.notes.value
     });
-    const text = JSON.stringify(body);
+    await this.send(JSON.stringify(body), body);
+  }
+
+  /** "Enviar a aprobación" for another tax (UC-PAY-020 A1): type, month and amount required, then asked, then prepared. */
+  private async saveTax(): Promise<void> {
+    const required = [this.taxType, this.taxMonth, this.amount];
+    for (const control of required) {
+      control.markAsTouched();
+      if (control.value === null || control.value === '') control.setErrors({ required: true });
+    }
+    if (this.form.invalid || required.some((control) => control.invalid)) {
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.amount.value! <= 0) {
+      this.amount.setErrors(serverError('purchasing.satForm.amountPositive'));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.paymentDate.value < FIRST_SAT_DATE) {
+      this.paymentDate.setErrors(serverError('purchasing.satForm.dateBeforeWithholding', { date: formatDate(FIRST_SAT_DATE) }));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    if (this.taxMonth.value! > this.paymentDate.value.slice(0, 7)) {
+      this.taxMonth.setErrors(serverError('purchasing.satForm.monthAfterPayment'));
+      this.failure.set({ key: 'purchasing.form.invalid', params: {} });
+      return;
+    }
+    const bank = this.choices()?.banks.find((item) => item.id === this.bankAccountId.value);
+    const type = this.taxItems().find((item) => item.taxType === this.taxType.value);
+    const own = type?.account?.id ?? null;
+    this.saving.set(true);
+    const confirmed = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.satForm.confirmTax.title',
+        message: 'purchasing.satForm.confirmTax.message',
+        warning: 'purchasing.satForm.confirmTax.warning',
+        params: {
+          type: this.translate.instant(`purchasing.satTaxType.${this.taxType.value}`) as string,
+          month: monthText(this.taxMonth.value!),
+          total: formatMoney(this.amount.value!),
+          bank: bank?.name ?? ''
+        },
+        confirmLabel: 'purchasing.satForm.confirm.confirm',
+        icon: 'send'
+      })
+    );
+    if (!confirmed) {
+      this.saving.set(false);
+      return;
+    }
+    const body = satTaxBody({
+      taxType: this.taxType.value!,
+      month: this.taxMonth.value!,
+      bankAccountId: this.bankAccountId.value!,
+      paymentDate: this.paymentDate.value,
+      amount: this.amount.value!,
+      // The type's own account is not sent: the server resolves it, and a choice is audited as one (BR-PAY-030).
+      accountId: this.accountId.value && this.accountId.value !== own ? this.accountId.value : null,
+      reference: this.reference.value,
+      notes: this.notes.value
+    });
+    await this.send(JSON.stringify(body), body);
+  }
+
+  /** Sends [body] with one key per body, then opens the payment, or says the refusal. */
+  private async send(text: string, body: Parameters<PayApi['prepareSatPayment']>[1]): Promise<void> {
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
     this.sentBody = text;
     try {
@@ -510,7 +717,13 @@ export class SatPaymentFormPage implements OnInit {
   /** A refused preparation: field errors under their fields; a month that changed is read again (UC-PAY-020 E4, E5). */
   private async refused(error: ApiError): Promise<void> {
     for (const item of error.fieldErrors) {
-      const control = item.field === 'month' ? this.monthControl : this.form.get(item.field);
+      const control =
+        item.field === 'month'
+          ? this.isTax()
+            ? this.taxMonth
+            : this.monthControl
+          : (({ taxType: this.taxType, amount: this.amount, accountId: this.accountId } as Record<string, FormControl>)[item.field] ??
+            this.form.get(item.field));
       if (control) {
         control.setErrors(serverError(fieldErrorKey(item.code), item.params));
         control.markAsTouched();
@@ -525,6 +738,13 @@ export class SatPaymentFormPage implements OnInit {
         this.failure.set({ key: errorKey(error.code), params });
         return;
       }
+      case 'PAY_SAT_ACCOUNT_NOT_ALLOWED':
+      case 'PAY_SYSTEM_ACCOUNT_MISSING':
+      case 'PAY_SAT_TAX_TYPE_UNKNOWN':
+        // A role or a type changed since the page read them: read them again, then say it.
+        await this.loadTypes();
+        this.failure.set({ key: errorKey(error.code), params });
+        return;
       case 'PAY_SAT_REFERENCE_DUPLICATE':
         this.reference.setErrors(serverError('purchasing.satForm.referenceUsed'));
         this.reference.markAsTouched();

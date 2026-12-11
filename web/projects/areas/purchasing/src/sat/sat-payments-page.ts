@@ -166,7 +166,7 @@ const PAGE_SIZE = 200;
                 <th scope="col" class="hide-xs">{{ 'purchasing.sat.bankAccountColumn' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'purchasing.sat.reference' | translate }}</th>
                 <th class="num" bba-sort-header="total" [label]="'purchasing.sat.total' | translate"></th>
-                <th scope="col" class="num hide-xs">{{ 'purchasing.sat.lines' | translate }}</th>
+                <th scope="col" class="hide-xs">{{ 'purchasing.sat.concept' | translate }}</th>
                 <th scope="col">{{ 'purchasing.sat.statusColumn' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'purchasing.sat.entry' | translate }}</th>
               </tr>
@@ -189,7 +189,16 @@ const PAGE_SIZE = 200;
                     }
                   </td>
                   <td class="num cell-nowrap" data-testid="sat-total">{{ money(payment.total) }}</td>
-                  <td class="num hide-xs" data-testid="sat-lines">{{ payment.lineCount }}</td>
+                  <td class="hide-xs" data-testid="sat-concept">
+                    <!-- Slice 14h: a month's withholdings say how many; another tax says which (BR-PAY-030). -->
+                    @if (payment.kind === 'IMPUESTO') {
+                      {{ label('satTaxType.' + payment.taxType, payment.taxType ?? '') }}
+                    } @else {
+                      <span data-testid="sat-lines">{{
+                        'purchasing.sat.withholdingsCount' | translate: { count: payment.lineCount }
+                      }}</span>
+                    }
+                  </td>
                   <td>
                     <bba-status-tag data-testid="sat-status" [tone]="tone(payment.status)" [label]="statusLabel(payment.status)" />
                   </td>
@@ -442,7 +451,7 @@ export class SatPaymentsPage implements OnInit {
     }
   }
 
-  private label(key: string, raw: string): string {
+  protected label(key: string, raw: string): string {
     const full = `purchasing.${key}`;
     const text = this.translate.instant(full) as string;
     return text === full ? raw : text;
