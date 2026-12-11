@@ -34,12 +34,15 @@ internal fun invoicePaid(
         .toMap()
 }
 
-/** The balance of an invoice (BR-PAY-013): its total less its posted payments; 0 once voided. */
+/**
+ * The balance of an invoice (BR-PAY-013): its [payable] part (its total less the advance it applies, BR-PAY-032, slice 14c-1 part b)
+ * less its posted payments; 0 once voided.
+ */
 internal fun invoiceBalance(
     status: InvoiceStatus,
-    total: Long,
+    payable: Long,
     paid: InvoicePaid?,
-): Long = if (status == InvoiceStatus.CONTABILIZADA) total - (paid?.posted ?: 0) else 0
+): Long = if (status == InvoiceStatus.CONTABILIZADA) payable - (paid?.posted ?: 0) else 0
 
 /** One payment applied to an invoice, as UC-PAY-002 lists it. */
 internal fun invoicePayments(

@@ -235,9 +235,15 @@ const SIZE = 50;
                 <tr [attr.data-id]="row.id" [attr.data-payment]="row.paymentNumber" [attr.data-invoice]="row.invoice.number">
                   <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
                   <td class="cell-nowrap hide-xs">
-                    <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', row.paymentId]">{{
-                      row.paymentNumber
-                    }}</a>
+                    @if (row.paymentId) {
+                      <a class="mono link" data-testid="payment-link" [routerLink]="['/compras/pagos', row.paymentId]">{{
+                        row.paymentNumber
+                      }}</a>
+                    } @else {
+                      <span class="caption text-secondary" data-testid="at-application">{{
+                        'purchasing.isr.atApplication' | translate
+                      }}</span>
+                    }
                   </td>
                   <th scope="row" class="supplier-cell">
                     <span class="block">{{ row.supplier.legalName }}</span>

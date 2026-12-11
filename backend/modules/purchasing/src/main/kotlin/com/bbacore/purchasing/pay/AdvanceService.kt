@@ -64,6 +64,9 @@ internal class AdvanceService(
         val currency: String,
         val amount: Long,
         val balance: Long,
+        val applied: Long,
+        val isr: Long,
+        val refunded: Long,
         val purpose: String,
         val purchaseOrderId: UUID?,
         val accountId: UUID?,
@@ -90,6 +93,8 @@ internal class AdvanceService(
         val status: AdvanceStatus,
         val accountId: UUID?,
         val version: Long,
+        /** c-27 a: the order the advance is for; an invoice applies it only when it bills that order (slice 14c-1 part b). */
+        val purchaseOrderId: UUID? = null,
     )
 
     // ---- UC-PAY-027, UC-PAY-028 ---------------------------------------------------------------------------------------------------
@@ -194,7 +199,44 @@ internal class AdvanceService(
                         amount = rs.getLong("amount"),
                     )
                 }.list()
-        return responses(listOf(row)).single().copy(payments = payments)
+        // Slice 14c-1 part b (BR-PAY-032, BR-PAY-046): the invoices that name it, in any status, newest first.
+        val invoices =
+            jdbc
+                .sql(
+                    "SELECT id, number, status, invoice_date, total, advance_applied, advance_isr FROM supplier_invoice " +
+                        "WHERE tenant_id = :tenant AND advance_id = :advance ORDER BY invoice_date DESC, number DESC, id DESC",
+                ).param("tenant", TenantContext.require())
+                .param("advance", id)
+                .query { rs, _ ->
+                    AdvanceInvoiceRef(
+                        id = rs.getObject("id", UUID::class.java),
+                        number = rs.getString("number"),
+                        status = InvoiceStatus.valueOf(rs.getString("status")),
+                        invoiceDate = rs.getObject("invoice_date", LocalDate::class.java),
+                        total = rs.getLong("total"),
+                        applied = rs.getLong("advance_applied"),
+                        isr = rs.getLong("advance_isr"),
+                    )
+                }.list()
+        // Slice 14c-1 part c (BR-PAY-031): its refunds, in any status, newest first.
+        val refunds =
+            jdbc
+                .sql(
+                    "SELECT id, number, status, refund_date, amount FROM advance_refund " +
+                        "WHERE tenant_id = :tenant AND advance_id = :advance " +
+                        "ORDER BY refund_date DESC, number DESC, id DESC",
+                ).param("tenant", TenantContext.require())
+                .param("advance", id)
+                .query { rs, _ ->
+                    AdvanceRefundRef(
+                        id = rs.getObject("id", UUID::class.java),
+                        number = rs.getString("number"),
+                        status = AdvanceRefundStatus.valueOf(rs.getString("status")),
+                        refundDate = rs.getObject("refund_date", LocalDate::class.java),
+                        amount = rs.getLong("amount"),
+                    )
+                }.list()
+        return responses(listOf(row)).single().copy(payments = payments, invoices = invoices, refunds = refunds)
     }
 
     // ---- UC-PAY-029 ---------------------------------------------------------------------------------------------------------------
@@ -336,7 +378,8 @@ internal class AdvanceService(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT id, number, kind, supplier_id, branch_id, advance_date, amount, status, account_id, version FROM advance " +
+                "SELECT id, number, kind, supplier_id, branch_id, advance_date, amount, status, account_id, version, purchase_order_id " +
+                    "FROM advance " +
                     "WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
@@ -352,6 +395,7 @@ internal class AdvanceService(
                     status = AdvanceStatus.valueOf(rs.getString("status")),
                     accountId = rs.getObject("account_id", UUID::class.java),
                     version = rs.getLong("version"),
+                    purchaseOrderId = rs.getObject("purchase_order_id", UUID::class.java),
                 )
             }.list()
             .associateBy { it.id }
@@ -374,6 +418,64 @@ internal class AdvanceService(
             .query(String::class.java)
             .optional()
             .orElse(null)
+
+    /**
+     * Slice 14c-1 part b (BR-PAY-045, BR-PAY-032): the number of a posted invoice that applies the advance [id], read under the
+     * advance's lock (every application takes it); null when none. A payment that paid it is not voided while one does (UC-PAY-010 E13).
+     */
+    fun applyingInvoice(
+        id: UUID,
+        except: UUID? = null,
+    ): String? =
+        jdbc
+            .sql(
+                "SELECT number FROM supplier_invoice WHERE tenant_id = :tenant AND advance_id = :advance AND status = 'CONTABILIZADA' " +
+                    "AND id IS DISTINCT FROM CAST(:except AS uuid) ORDER BY number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("advance", id)
+            .param("except", except)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /**
+     * Slice 14c-1 part c (BR-PAY-031, BR-PAY-045): the number of a live refund of the advance [id], read under the advance's lock
+     * (every refund and its void take it); null when none. The payment that paid it is not voided while one lives (UC-PAY-010 E13),
+     * and an invoice whose ISR to recover a refund returned is not voided first (UC-PAY-004 E18).
+     */
+    fun liveRefund(id: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT number FROM advance_refund WHERE tenant_id = :tenant AND advance_id = :advance AND status = 'CONTABILIZADO' " +
+                    "ORDER BY number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("advance", id)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /**
+     * N-13 a (slice 14c-1 part b, BR-PAY-032): the numbers of [supplierId]'s open advances an invoice could apply, `PROVEEDOR`,
+     * `PAGADO` and holding a balance, by number; read under the supplier's lock, which every payment and application takes first.
+     */
+    fun openOf(supplierId: UUID): List<String> =
+        jdbc
+            .sql(
+                "SELECT a.number FROM advance a WHERE a.tenant_id = :tenant AND a.supplier_id = :supplier AND a.kind = 'PROVEEDOR' " +
+                    "AND a.status = 'PAGADO' AND advance_balance(a.tenant_id, a.id) > 0 ORDER BY a.number",
+            ).param("tenant", TenantContext.require())
+            .param("supplier", supplierId)
+            .query { rs, _ -> rs.getString("number") }
+            .list()
+
+    /** BR-PAY-045: what the advance [id] holds now (`advance_balance`); read under its lock by an application. */
+    fun balance(id: UUID): Long =
+        jdbc
+            .sql("SELECT advance_balance(:tenant, :id)")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query(Long::class.java)
+            .single()
 
     /** BR-PAY-045: the locked [advance] paid by a posted payment; its account set the first time and kept afterwards. */
     fun markPaid(
@@ -455,6 +557,9 @@ internal class AdvanceService(
             currency = rs.getString("currency"),
             amount = rs.getLong("amount"),
             balance = rs.getLong("balance"),
+            applied = rs.getLong("applied"),
+            isr = rs.getLong("isr"),
+            refunded = rs.getLong("refunded"),
             purpose = rs.getString("purpose"),
             purchaseOrderId = rs.getObject("purchase_order_id", UUID::class.java),
             accountId = rs.getObject("account_id", UUID::class.java),
@@ -504,6 +609,9 @@ internal class AdvanceService(
                 currency = row.currency,
                 amount = row.amount,
                 balance = row.balance,
+                applied = row.applied,
+                refunded = row.refunded,
+                isrToRecover = row.isr,
                 purpose = row.purpose,
                 purchaseOrder = row.purchaseOrderId?.let { orders.getValue(it) }?.let { AdvanceOrderRef(it.id, it.number, it.status) },
                 status = row.status,
@@ -532,9 +640,24 @@ internal class AdvanceService(
         /** BR-PUR-005: an order still being billed. */
         private val OPEN_ORDER = setOf("APROBADA", "FACTURADA_PARCIAL")
 
+        /** BR-PAY-032, BR-PAY-046: what posted invoices apply of an advance and the ISR they withheld from it (its own index). */
+        private const val APPLIED =
+            "(SELECT coalesce(sum(i.advance_applied), 0) FROM supplier_invoice i WHERE i.tenant_id = a.tenant_id " +
+                "AND i.advance_id = a.id AND i.status = 'CONTABILIZADA')"
+        private const val ISR =
+            "(SELECT coalesce(sum(i.advance_isr), 0) FROM supplier_invoice i WHERE i.tenant_id = a.tenant_id " +
+                "AND i.advance_id = a.id AND i.status = 'CONTABILIZADA')"
+
+        /** BR-PAY-031: what live refunds returned of an advance (their own index). */
+        private const val REFUNDED =
+            "(SELECT coalesce(sum(r.amount), 0) FROM advance_refund r WHERE r.tenant_id = a.tenant_id AND r.advance_id = a.id " +
+                "AND r.status = 'CONTABILIZADO')"
+
         private const val COLUMNS =
             "a.id, a.number, a.kind, a.supplier_id, a.branch_id, a.advance_date, a.currency, a.amount, " +
-                "advance_balance(a.tenant_id, a.id) AS balance, a.purpose, a.purchase_order_id, a.account_id, a.status, a.cancel_reason, " +
+                "advance_balance(a.tenant_id, a.id) AS balance, $APPLIED AS applied, $ISR AS isr, $REFUNDED AS refunded, " +
+                "a.purpose, a.purchase_order_id, " +
+                "a.account_id, a.status, a.cancel_reason, " +
                 "a.cancelled_at, a.cancelled_by, a.version, a.created_at, a.created_by, a.updated_at, a.updated_by"
     }
 }

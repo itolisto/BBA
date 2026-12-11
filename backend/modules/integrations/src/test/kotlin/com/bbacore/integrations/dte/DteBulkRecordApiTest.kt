@@ -320,6 +320,31 @@ class DteBulkRecordApiTest : DteTestBase() {
         assertEquals(1_000_000L, (row["isr_base"] as Number).toLong())
     }
 
+    /**
+     * Slice 14c-1 stage b, BR-PAY-032 (N-13 a): a bulk row cannot say it is independent of its supplier's open advances, so it is
+     * refused while the supplier has one. The paid advance is written as the owner with the advance's triggers off for that one
+     * statement (its payment is purchasing's to test).
+     */
+    @Test
+    fun `TC-INT-005-19 a ready row of a supplier with an open advance is refused`() {
+        val c = company()
+        val s = c.supplier()
+        val (batch, rows) = c.batchOf(listOf(c.row(c.nitOf(s), series = "B19", number = "1", date = c.today().minusDays(1))))
+        c.owner(
+            "ALTER TABLE advance DISABLE TRIGGER USER",
+            "INSERT INTO advance (id, tenant_id, number, kind, supplier_id, branch_id, advance_date, amount, purpose, account_id, " +
+                "status, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', 'ANT-${c.today().year}-000001', 'PROVEEDOR', '$s', " +
+                "'${c.b1}', '${c.today().minusDays(2)}', 10000, 'Anticipo', " +
+                "(SELECT id FROM account WHERE tenant_id = '${c.tenant}' ORDER BY code LIMIT 1), 'PAGADO', '${UUID.randomUUID()}')",
+            "ALTER TABLE advance ENABLE TRIGGER USER",
+        )
+        c.bulk(batch, rows).expectError(422, "INT_BULK_ROW_REFUSED").also {
+            assertEquals(1, it.read<Int>("$.params.row"))
+            assertEquals("PAY_ADVANCE_CONFIRMATION_REQUIRED", it.read<String>("$.params.reason"))
+        }
+        assertEquals(0L, (c.query("SELECT count(*) AS n FROM supplier_invoice WHERE supplier_id = ?", s).single()["n"] as Number).toLong())
+    }
+
     @Test
     fun `TC-INT-005-11 a bulk across two years takes each year's numbers in row order, the years ascending`() {
         clock.setTo(Instant.parse("2027-01-05T18:00:00Z"))

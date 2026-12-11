@@ -250,7 +250,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                           <td class="cell-nowrap">{{ date(row.withholdingDate) }}</td>
                           <th scope="row" class="supplier-cell">{{ row.supplier.legalName }}</th>
                           <td class="mono hide-xs">{{ row.invoice.number }}</td>
-                          <td class="mono hide-xs">{{ row.paymentNumber }}</td>
+                          <td class="mono hide-xs">{{ row.paymentNumber ?? ('purchasing.isr.atApplication' | translate) }}</td>
                           <td class="num cell-nowrap">{{ money(row.amount) }}</td>
                         </tr>
                       }

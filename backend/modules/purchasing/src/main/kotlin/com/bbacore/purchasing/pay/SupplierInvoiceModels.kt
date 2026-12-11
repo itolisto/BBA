@@ -154,6 +154,16 @@ internal data class InvoiceIsr(
     @field:Schema(description = "Cents: the ISR its posted payments withheld") val withheld: Long,
 )
 
+@Schema(description = "The advance an invoice applies (BR-PAY-032, BR-PAY-046; slice 14c-1)")
+internal data class InvoiceAdvance(
+    val id: UUID,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    @field:Schema(description = "Cents: the part of the total the advance pays; 0 while the invoice waits (it applies when it posts)")
+    val applied: Long,
+    @field:Schema(description = "Cents: the ISR withheld at the application, kept on the advance as ISR to recover; 0 when none")
+    val isr: Long,
+)
+
 @Schema(description = "A supplier invoice (UC-PAY-001..004). `lines` and `payments` only in the answers about one invoice")
 internal data class SupplierInvoiceResponse(
     val id: UUID,
@@ -192,7 +202,20 @@ internal data class SupplierInvoiceResponse(
     )
     val idp: Long,
     @field:Schema(description = "BR-PAY-041: a NOFEL invoice's support and its review; null on a DTE") val support: InvoiceSupport?,
-    @field:Schema(description = "Cents: the total less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
+    @field:Schema(
+        description =
+            "Cents: what the supplier is owed for it, the total less the advance it applies (BR-PAY-032); while it waits, the total " +
+                "(its advance applies when it posts)",
+    )
+    val payable: Long,
+    @field:Schema(description = "BR-PAY-032: the advance it applies; null when none") val advance: InvoiceAdvance?,
+    @field:Schema(
+        description =
+            "N-13 a: true when the supplier had an open advance and the invoice applies none on purpose; null when it had none or the " +
+                "invoice applies one",
+    )
+    val independentOfAdvance: Boolean?,
+    @field:Schema(description = "Cents: the payable part less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
     @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
     @field:Schema(
         description =
@@ -356,6 +379,10 @@ internal class InvoiceCommand(
      * the IVA base (BR-TAX-024): the invoice's total is the lines' amounts plus it, and its entry debits it to the role FUEL_IDP.
      */
     val idp: Long = 0,
+    /** BR-PAY-032 (slice 14c-1 part b): the paid advance of the supplier the invoice applies, min(total, its open balance). */
+    val advanceId: UUID? = null,
+    /** N-13 a: the invoice applies none of the supplier's open advances on purpose; required while one is open (E24). */
+    val independentOfAdvance: Boolean = false,
 ) {
     /** The lines' amounts, IVA included, without the IDP. */
     val linesTotal: Long get() = lines.sumOf { it.amount }

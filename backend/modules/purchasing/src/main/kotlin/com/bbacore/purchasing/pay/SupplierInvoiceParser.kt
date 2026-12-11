@@ -45,6 +45,8 @@ internal class SupplierInvoiceParser(
                 LINES,
                 IDP,
                 SUPPORT_FILE_ID,
+                ADVANCE_ID,
+                INDEPENDENT_OF_ADVANCE,
             )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
@@ -109,6 +111,18 @@ internal class SupplierInvoiceParser(
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
         // BR-TAX-030 (slice 17-rest stage 5, provisional): the DTE's IDP, optional, 0 when absent or null.
         val idp = body?.get(IDP)?.takeUnless { it.isNull }?.let { fields.integer(IDP, 0, MAX_AMOUNT) } ?: 0L
+        // BR-PAY-032 (slice 14c-1 part b): the advance the invoice applies, or its statement that it is independent of the supplier's
+        // open advances (N-13 a); never both. Whether the supplier has one open is the service's, under the supplier's lock.
+        val advance = fields.optionalUuid(ADVANCE_ID)
+        val independent =
+            body?.get(INDEPENDENT_OF_ADVANCE)?.takeUnless { it.isNull }?.let {
+                if (!it.isBoolean) {
+                    null.also { extra += FieldError(INDEPENDENT_OF_ADVANCE, FieldErrorCode.INVALID_FORMAT, mapOf("format" to "boolean")) }
+                } else {
+                    it.booleanValue()
+                }
+            }
+        if (advance != null && independent == true) extra += FieldError(INDEPENDENT_OF_ADVANCE, FieldErrorCode.NOT_ALLOWED_VALUE)
         // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
         val raw = body?.get(LINES)
         val billing = body?.get(PURCHASE_ORDER_ID)?.let { !it.isNull } ?: false
@@ -206,6 +220,8 @@ internal class SupplierInvoiceParser(
             lines = checkNotNull(parsed).map { checkNotNull(it) },
             supportFileId = support,
             idp = idp,
+            advanceId = advance,
+            independentOfAdvance = independent ?: false,
         )
     }
 
@@ -231,6 +247,8 @@ internal class SupplierInvoiceParser(
         const val LINES = "lines"
         const val IDP = "idp"
         const val SUPPORT_FILE_ID = "supportFileId"
+        const val ADVANCE_ID = "advanceId"
+        const val INDEPENDENT_OF_ADVANCE = "independentOfAdvance"
         const val KIND = "kind"
         const val ORDER_LINE_NO = "orderLineNo"
         const val PRODUCT_ID = "productId"

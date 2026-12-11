@@ -9,7 +9,14 @@ export const MAX_STATEMENT_DAYS = 366;
 export type SupplierMovementKind = SupplierStatementMovement['kind'];
 
 /** The movements' kinds (BR-PAY-040), in the order the use case names them; each has its label at `purchasing.statement.kind.<KIND>`. */
-export const SUPPLIER_MOVEMENT_KINDS: readonly SupplierMovementKind[] = ['INVOICE', 'INVOICE_VOID', 'PAYMENT', 'PAYMENT_VOID'];
+export const SUPPLIER_MOVEMENT_KINDS: readonly SupplierMovementKind[] = [
+  'INVOICE',
+  'INVOICE_VOID',
+  'PAYMENT',
+  'PAYMENT_VOID',
+  'ADVANCE_APPLICATION',
+  'ADVANCE_APPLICATION_VOID'
+];
 
 /** The statement's state as the URL holds it (`/compras/estado-de-cuenta?proveedor=&desde=&hasta=`). */
 export interface StatementUrl {

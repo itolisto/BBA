@@ -13,9 +13,16 @@ import java.util.UUID
 internal class JdbcSystemAccounts(
     private val jdbc: JdbcClient,
 ) : SystemAccounts {
-    override fun accountFor(role: String): UUID? =
+    override fun accountFor(role: String): UUID? = read(role, share = false)
+
+    override fun accountForShare(role: String): UUID? = read(role, share = true)
+
+    private fun read(
+        role: String,
+        share: Boolean,
+    ): UUID? =
         jdbc
-            .sql("SELECT account_id FROM system_account WHERE tenant_id = :tenant AND role = :role")
+            .sql("SELECT account_id FROM system_account WHERE tenant_id = :tenant AND role = :role" + if (share) " FOR SHARE" else "")
             .param("tenant", TenantContext.require())
             .param("role", role)
             .query { rs, _ -> rs.getObject("account_id", UUID::class.java) }

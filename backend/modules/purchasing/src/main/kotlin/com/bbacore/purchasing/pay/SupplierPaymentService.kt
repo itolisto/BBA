@@ -158,7 +158,12 @@ internal class SupplierPaymentService(
         /** BR-PAY-025: null when the invoice carries no ISR. */
         val isrMode: String? = null,
         val isrBase: Long? = null,
-    )
+        /** BR-PAY-032 (slice 14c-1 part b): the part of the total an advance paid; the payable part is [payable]. */
+        val advanceApplied: Long = 0,
+    ) {
+        /** BR-PAY-032: what the supplier is owed for the invoice, the payments' bound. */
+        val payable: Long get() = total - advanceApplied
+    }
 
     // ---- UC-PAY-006, UC-PAY-007 ---------------------------------------------------------------------------------------------------
 
@@ -469,10 +474,12 @@ internal class SupplierPaymentService(
             supplier.id,
             own = id,
         )
-        // BR-PAY-045: the account an advance lives on, the role ADVANCES's at its first payment (E15).
+        // BR-PAY-045: the account an advance lives on, the role ADVANCES's at its first payment (E15). The role's row is held
+        // shared (slice 14c-1 part b) so a change of the role waits for the payment, whose advance_guard checks the account is still
+        // the role's when the advance is marked paid.
         val advancesAccount =
             if (advanceRows.values.any { it.accountId == null }) {
-                systemAccounts.accountFor(ROLE_ADVANCES)
+                systemAccounts.accountForShare(ROLE_ADVANCES)
                     ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ADVANCES))
             } else {
                 null
@@ -661,6 +668,12 @@ internal class SupplierPaymentService(
                     PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
                     mapOf("status" to advance.status.name, "advance" to advance.number),
                 )
+            }
+            // E13 (slice 14c-1 part b, BR-PAY-045, BR-PAY-032): no void while a posted invoice applies the advance, read under its
+            // lock, which every application takes; the invoice is voided first (UC-PAY-004 gives the application back).
+            // Slice 14c-1 part c (BR-PAY-031): nor while a live refund returns part of it; the refund is voided first (UC-PAY-034).
+            (advances.applyingInvoice(advance.id) ?: advances.liveRefund(advance.id))?.let {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_IN_USE, mapOf("advance" to advance.number, "document" to it))
             }
         }
         // BR-PAY-028: the payment's withholdings, locked in id order after the supplier; none may have reached SAT (E11).
@@ -872,7 +885,7 @@ internal class SupplierPaymentService(
         lines.forEach { line ->
             if (line.invoiceId == null) return@forEach
             val invoice = invoices.getValue(line.invoice)
-            val balance = invoiceBalance(invoice.status, invoice.total, paid[invoice.id])
+            val balance = invoiceBalance(invoice.status, invoice.payable, paid[invoice.id])
             val pending = (paid[invoice.id]?.pending ?: 0) - (mine[invoice.id] ?: 0)
             if (line.amount > balance - pending) {
                 throw ApiException(
@@ -1020,7 +1033,14 @@ internal class SupplierPaymentService(
             val invoiceId = line.invoiceId ?: return@mapIndexed LineIsr(0, 0, null) // an ANTICIPO line withholds nothing
             val invoice = invoices.getValue(invoiceId)
             val base = invoice.isrBase
-            val suggested = if (invoice.isrMode != null && base != null) withholding.isrSuggested(base, command.paymentDate) else 0L
+            // BR-PAY-046 (slice 14c-1 part b, a-61 a provisional): an invoice an advance paid part of withheld its ISR whole at the
+            // application; its payment suggests none.
+            val suggested =
+                if (invoice.isrMode != null && base != null && invoice.advanceApplied == 0L) {
+                    withholding.isrSuggested(base, command.paymentDate)
+                } else {
+                    0L
+                }
             val amount = line.isrAmount ?: suggested
             if (amount > suggested) {
                 errors += FieldError("lines[$index].isrAmount", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to suggested))
@@ -1052,10 +1072,10 @@ internal class SupplierPaymentService(
             if (line.isrSuggested == 0L) return@forEach
             val invoice = invoices.getValue(line.invoice)
             val others = (held[invoice.id]?.let { it.posted + it.pending } ?: 0L) - (if (own != null) line.amount else 0L)
-            if (line.amount != invoice.total || others > 0) {
+            if (line.amount != invoice.payable || others > 0) {
                 throw ApiException(
                     PayErrorCode.PAY_ISR_FULL_PAYMENT_REQUIRED,
-                    mapOf("line" to line.lineNo, "invoice" to invoice.number, "total" to invoice.total, "isr" to line.isrSuggested),
+                    mapOf("line" to line.lineNo, "invoice" to invoice.number, "total" to invoice.payable, "isr" to line.isrSuggested),
                 ) // E13
             }
         }
@@ -1120,7 +1140,7 @@ internal class SupplierPaymentService(
         return jdbc
             .sql(
                 "SELECT id, number, supplier_id, status, dte_series, dte_number, invoice_date, due_date, total, entry_id, " +
-                    "isr_mode, isr_base " +
+                    "isr_mode, isr_base, advance_applied " +
                     "FROM supplier_invoice WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
             ).param("tenant", TenantContext.require())
@@ -1139,6 +1159,7 @@ internal class SupplierPaymentService(
                     entryId = rs.getObject("entry_id", UUID::class.java),
                     isrMode = rs.getString("isr_mode"),
                     isrBase = rs.getObject("isr_base", java.lang.Long::class.java)?.toLong(),
+                    advanceApplied = rs.getLong("advance_applied"),
                 )
             }.list()
             .associateBy { it.id }
@@ -1245,7 +1266,7 @@ internal class SupplierPaymentService(
                                     invoiceDate = invoice.invoiceDate,
                                     dueDate = invoice.dueDate,
                                     total = invoice.total,
-                                    balance = invoiceBalance(invoice.status, invoice.total, paid[invoice.id]),
+                                    balance = invoiceBalance(invoice.status, invoice.payable, paid[invoice.id]),
                                     status = invoice.status,
                                 )
                             },

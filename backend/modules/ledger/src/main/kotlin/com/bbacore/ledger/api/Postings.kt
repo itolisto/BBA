@@ -106,6 +106,13 @@ enum class DocumentType(
      * dimension (BR-PAY-027; the proof is the migration `pay_sat_payment`). Voided by UC-PAY-023.
      */
     SAT_PAYMENT(PostingOrigin.PURCHASING),
+
+    /**
+     * An advance's refund (UC-PAY-033, slice 14c-1 part c): its entry `IN` debits the bank's ledger account with no dimension and
+     * credits the account the advance lives on with the advance's branch, for the amount (BR-PAY-031; the proof is the migration
+     * `pay_advance_refund`). Voided by UC-PAY-034.
+     */
+    ADVANCE_REFUND(PostingOrigin.PURCHASING),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
@@ -138,7 +145,7 @@ data class PostingLine(
 )
 
 /**
- * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO` and `EG` for purchasing, `VE`, `IN`, `EG` and `TB` for sales, `DEP` for assets, `AP` and `AJ` for inventory), [reference] what
+ * A module's posting. [type] is the entry type from the catalogue (BR-NUM-001: `IN`, `EG`, `TB` for treasury, `CO`, `EG` and `IN` for purchasing, `VE`, `IN`, `EG` and `TB` for sales, `DEP` for assets, `AP` and `AJ` for inventory), [reference] what
  * the books show beside the number (the document's number, or the bank's reference), [actor] the user the entry is recorded for.
  */
 data class PostingCommand(

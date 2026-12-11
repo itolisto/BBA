@@ -59,6 +59,10 @@
         "cancel": "Anticipo cancelado",
         "create": "Anticipo registrado"
       },
+      "advance_refund": {
+        "record": "Reintegro de anticipo registrado y contabilizado",
+        "void": "Reintegro de anticipo anulado"
+      },
       "auth": {
         "cosign": "Autorización de supervisor",
         "cosign_alert": "Alerta: autorizaciones fallidas con un mismo correo",
@@ -304,6 +308,7 @@
     "entity": {
       "account": "Cuenta",
       "advance": "Anticipo",
+      "advance_refund": "Reintegro de anticipo",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
@@ -426,6 +431,11 @@
     },
     "field": {
       "account": "Cuenta",
+      "advanceApplied": "Anticipo aplicado",
+      "advanceIsr": "ISR por recuperar del anticipo",
+      "independentOfAdvance": "Independiente del anticipo",
+      "advanceReleased": "Aplicación de anticipo devuelta",
+      "advance": "Anticipo",
       "accountChosen": "Cuenta elegida por quien preparó",
       "active": "Activo",
       "address": "Dirección",
@@ -562,7 +572,12 @@
       "periodStart": "Inicio del período",
       "post": "Puesto",
       "reference": "Referencia",
-      "workDate": "Día trabajado"
+      "workDate": "Día trabajado",
+      "bankAccount": "Cuenta bancaria",
+      "refundDate": "Fecha del reintegro",
+      "amount": "Monto",
+      "balanceBefore": "Saldo del anticipo antes",
+      "statementLine": "Línea del estado de cuenta"
     },
     "detail": {
       "after": "Después",
