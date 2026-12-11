@@ -234,6 +234,13 @@ type Line = FormGroup<{ assetId: FormControl<string | null>; unitPrice: FormCont
     .line > bba-money-input {
       flex: 0 1 12rem;
     }
+    // A phone stacks the row (.form-row is a column there), where a flex basis would become a height.
+    .form-row > * {
+      @include bp.down(xs) {
+        flex: 0 0 auto;
+      }
+    }
+
     .line-actions {
       display: flex;
       align-items: center;

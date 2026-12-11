@@ -236,6 +236,7 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
     :host {
       display: flex;
       flex-direction: column;
@@ -263,6 +264,12 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
     }
     .date {
       flex: 0 0 10rem;
+    }
+    // A phone stacks the row (.form-row is a column there), where a flex basis would become a height.
+    .form-row > * {
+      @include bp.down(xs) {
+        flex: 0 0 auto;
+      }
     }
     .note {
       margin: 0;

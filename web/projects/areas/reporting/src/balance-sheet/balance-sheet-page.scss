@@ -9,7 +9,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4);
-  @include bp.down(md) {
+  @include bp.down(sm) {
     grid-template-columns: minmax(0, 1fr);
   }
   // With the comparative's three columns each side needs the whole width.

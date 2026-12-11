@@ -330,9 +330,11 @@ type AnyRow = PreviewRow | XmlPreviewRow;
         display: none;
       }
     }
+    // Hidden below lg, wider than .hide-sm: shown from lg up (there is no bp.down(md), the md range has no max).
     .hide-md {
-      @include bp.down(md) {
-        display: none;
+      display: none;
+      @include bp.up(lg) {
+        display: table-cell;
       }
     }
     .footer {
