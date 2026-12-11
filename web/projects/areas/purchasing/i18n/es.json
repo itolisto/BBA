@@ -221,7 +221,10 @@
       "loading": "Cargando las facturas de proveedor…",
       "emptyTitle": "Aún no hay facturas de proveedor",
       "emptyBody": "Registre la primera con «Registrar factura»: se contabiliza al confirmarla.",
-      "emptyBodyReader": "Las facturas que registre contabilidad aparecerán aquí."
+      "emptyBodyReader": "Las facturas que registre contabilidad aparecerán aquí.",
+      "support": "Soporte",
+      "anySupport": "Todos",
+      "supportPending": "Soporte por revisar"
     },
     "invoiceChip": {
       "CONTABILIZADA": "Contabilizadas",
@@ -244,7 +247,8 @@
     "dteType": {
       "FACT": "Factura",
       "FCAM": "Factura cambiaria",
-      "FPEQ": "Factura pequeño contribuyente"
+      "FPEQ": "Factura pequeño contribuyente",
+      "NOFEL": "Documento no FEL"
     },
     "invoice": {
       "number": "Número",
@@ -306,7 +310,21 @@
       "discarded": "Descartada el {{date}} por {{name}}. Motivo: {{reason}}",
       "isrTag": "Retención ISR · base Q {{base}}",
       "idp": "IDP sobre combustibles",
-      "invoiceTotal": "Total de la factura"
+      "invoiceTotal": "Total de la factura",
+      "support": {
+        "title": "Soporte del documento no FEL",
+        "see": "Ver soporte ({{size}} KB)",
+        "pending": "Soporte por revisar",
+        "reviewed": "Revisado por {{name}} el {{date}}",
+        "review": "Marcar soporte revisado",
+        "barred": "Quien registró la factura no puede marcar su soporte como revisado.",
+        "done": "Soporte marcado como revisado.",
+        "confirm": {
+          "title": "Marcar soporte revisado",
+          "message": "¿Revisó el soporte de la factura {{number}} y corresponde al documento registrado?",
+          "confirm": "Marcar revisado"
+        }
+      }
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -937,6 +955,43 @@
         "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, las retenciones quedan «en pago a SAT».",
         "confirm": "Enviar a aprobación"
       }
+    },
+    "invoiceAndPay": {
+      "title": "Registrar factura y pagar",
+      "subtitle": "Un documento del proveedor y su pago en una sola pantalla",
+      "back": "Volver a pagos",
+      "loading": "Cargando proveedores y cuentas…",
+      "payment": "Pago",
+      "supplier": "Proveedor",
+      "bank": "Cuenta bancaria",
+      "method": "Forma de pago",
+      "reference": "Referencia bancaria",
+      "referenceLater": "Opcional: el banco la da después de pagado",
+      "date": "Fecha de pago",
+      "document": "Documento",
+      "dtes": "DTE recibidos de la SAT listos para registrar",
+      "dtesLoading": "Cargando los DTE recibidos…",
+      "noDtes": "El proveedor no tiene DTE recibidos listos para registrar.",
+      "dte": "DTE",
+      "issued": "Emisión",
+      "total": "Total",
+      "action": "Acción",
+      "use": "Usar",
+      "excluded": {
+        "ORDER": "Registrar en Compras: tiene orden de compra abierta",
+        "ASSET": "Registrar en Compras: proveedor de activos",
+        "DATE": "Registrar en Compras: emisión posterior a la fecha del pago"
+      },
+      "nonFel": "Documento no FEL",
+      "nonFelHint": "Una factura FEL se elige de los DTE recibidos; solo un documento no FEL se digita, con su soporte.",
+      "change": "Elegir otro documento",
+      "dateAfterPayment": "La fecha del documento es posterior a la fecha del pago: corrija una de las dos, o registre el documento en Compras y páguelo después.",
+      "paymentFirst": "Complete la cuenta, la forma de pago, la referencia y la fecha del pago antes de registrar el documento.",
+      "paying": "Factura {{number}} registrada; preparando su pago…",
+      "done": "Factura {{invoice}} registrada y pago {{payment}} preparado.",
+      "refused": "Factura {{number}} registrada; el pago no se preparó: {{reason}}",
+      "retry": "Reintentar pago",
+      "paymentForm": "Completar en el formulario de pago"
     }
   }
 }

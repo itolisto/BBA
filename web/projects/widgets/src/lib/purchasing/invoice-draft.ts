@@ -18,8 +18,25 @@ import { type ComboOption, parseQuantity, quantityText } from '@bba/ui';
 export type InvoiceLineKind = SupplierInvoiceLineRequest['kind'];
 export type InvoiceDteType = SupplierInvoiceRequest['dteType'];
 
-/** BR-PAY-009 (slice 11a-1): the DTE types an invoice records, the regular invoice first (the form's default). */
-export const DTE_TYPES: readonly InvoiceDteType[] = ['FACT', 'FCAM', 'FPEQ'];
+/**
+ * BR-PAY-009 (slice 11a-1): the DTE types an invoice records, the regular invoice first (the form's default); since slice 14b stage 2
+ * `NOFEL`, a non-FEL document typed with its support (BR-PAY-041).
+ */
+export const DTE_TYPES: readonly InvoiceDteType[] = ['FACT', 'FCAM', 'FPEQ', 'NOFEL'];
+
+/** BR-PAY-041: a non-FEL document's support, a PDF or an image of up to 10 MB (the API checks again and reads it back). */
+export const SUPPORT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
+export const SUPPORT_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'] as const;
+export const SUPPORT_MAX = 10_000_000;
+
+export function supportTypeAllowed(type: string): boolean {
+  return (SUPPORT_TYPES as readonly string[]).includes(type);
+}
+
+/** BR-PAY-008, BR-PAY-041: the documents that give no IVA credit, whatever the supplier's regime. */
+export function noVatCredit(type: string | null): boolean {
+  return type === 'FPEQ' || type === 'NOFEL';
+}
 
 /**
  * The type the form preselects for a supplier (Claude's choice, UseCase-PAY.md, "What slice 11a-1 adds"): a small taxpayer's invoice
@@ -150,6 +167,8 @@ export interface InvoiceDraftHeader {
   readonly notes: string;
   /** Cents: the DTE's IDP, outside the lines and the IVA base (BR-TAX-030, slice 17-rest stage 5); 0 or null when none. */
   readonly idp?: number | null;
+  /** BR-PAY-041 (slice 14b stage 2): a NOFEL document's confirmed support; sent only with NOFEL. */
+  readonly supportFileId?: string | null;
 }
 
 /**
@@ -157,7 +176,9 @@ export interface InvoiceDraftHeader {
  * description and account; an order's lines send their order line, a direct invoice none (`UNKNOWN_FIELD` otherwise).
  */
 export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceDraftLine[]): SupplierInvoiceRequest {
-  const authorization = header.dteAuthorization.trim();
+  const nonFel = header.dteType === 'NOFEL';
+  // A non-FEL document has no authorisation and cites its support (BR-PAY-041); a DTE never cites one.
+  const authorization = nonFel ? '' : header.dteAuthorization.trim();
   const notes = header.notes.trim();
   return {
     supplierId: header.supplierId,
@@ -174,6 +195,7 @@ export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceD
     vatCredit: header.vatCredit,
     ...(notes ? { notes } : {}),
     ...(header.idp ? { idp: header.idp } : {}),
+    ...(nonFel && header.supportFileId ? { supportFileId: header.supportFileId } : {}),
     lines: lines.map((line) => {
       const inventory = line.kind === 'INVENTARIO';
       const description = line.description.trim();

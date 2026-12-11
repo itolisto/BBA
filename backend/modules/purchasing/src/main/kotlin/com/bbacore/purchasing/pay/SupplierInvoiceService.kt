@@ -43,6 +43,7 @@ import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
 import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.files.FileStorage
 import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.list.PageInfo
@@ -118,6 +119,8 @@ internal class SupplierInvoiceService(
     private val approvals: Approvals,
     /** Since slice 19a stage 2: the assets of the `ACTIVO_FIJO` lines (BR-AST-005, BR-AST-007, BR-AST-013), implemented by `assets`. */
     private val assetIntake: ObjectProvider<FixedAssetIntake>,
+    /** Since slice 14b stage 2: a NOFEL invoice's support (BR-PAY-041, ADR-0019 as amended). */
+    private val files: FileStorage,
 ) {
     private class Row(
         val id: UUID,
@@ -158,6 +161,9 @@ internal class SupplierInvoiceService(
         val discardReason: String?,
         val discardedAt: Instant?,
         val discardedBy: UUID?,
+        val supportFileId: UUID?,
+        val supportReviewedAt: Instant?,
+        val supportReviewedBy: UUID?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
@@ -262,6 +268,8 @@ internal class SupplierInvoiceService(
         }
         // BR-PAY-013: open is a recorded invoice whose posted payments are below its total (UseCase-PAY.md, "The balance").
         filter.open?.let { conditions += if (it) OPEN_CONDITION else "NOT ($OPEN_CONDITION)" }
+        // BR-PAY-041: "Soporte por revisar", `supplier_invoice_support_pending_idx`'s own predicate written literally.
+        filter.supportPending?.let { conditions += if (it) SUPPORT_PENDING_CONDITION else "NOT ($SUPPORT_PENDING_CONDITION)" }
         val order =
             request.sort.joinToString(", ") { key ->
                 val direction = if (key.descending) " DESC" else " ASC"
@@ -325,6 +333,7 @@ internal class SupplierInvoiceService(
             )
         }
         acceptSupplier(supplier, command.vatCredit, command.dteType)
+        acceptSupport(command, supplier.id, session) // E22, E23
         return post(command, order, supplier, session)
     }
 
@@ -411,11 +420,64 @@ internal class SupplierInvoiceService(
         if (vatCredit && supplier.vatRegime != VAT_GENERAL) {
             throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("vatRegime" to supplier.vatRegime)) // E6
         }
-        // E6 as widened (slice 11a-1; BR-PAY-008, BR-TAX-006): a small taxpayer's DTE gives no IVA credit, whatever the regime.
-        if (vatCredit && dteType == InvoiceDteType.FPEQ) {
+        // E6 as widened (slice 11a-1; BR-PAY-008, BR-TAX-006): a small taxpayer's DTE gives no IVA credit, whatever the regime;
+        // since slice 14b stage 2 nor does a non-FEL document (BR-PAY-041).
+        if (vatCredit && dteType in NO_VAT_TYPES) {
             throw ApiException(PayErrorCode.PAY_VAT_CREDIT_NOT_ALLOWED, mapOf("dteType" to dteType.name)) // E6
         }
     }
+
+    /**
+     * UC-PAY-003 E22, E23 (slice 14b stage 2, BR-PAY-041): a NOFEL invoice cites a support confirmed for its supplier by the person
+     * recording it, which no other invoice cites; read under the supplier's lock, which the clean-up of uncited supports takes before
+     * it releases one (`InvoiceSupportService.releaseUncited`). The deferred `supplier_invoice_support_check` proves it again.
+     */
+    private fun acceptSupport(
+        command: InvoiceCommand,
+        supplierId: UUID,
+        session: CurrentSession,
+    ) {
+        if (command.dteType != InvoiceDteType.NOFEL) return
+        val fileId = command.supportFileId ?: throw ApiException(PayErrorCode.PAY_SUPPORT_REQUIRED) // E22
+        val file =
+            jdbc
+                .sql(
+                    "SELECT f.owner_id, f.created_by, f.status, f.purpose, f.part, EXISTS (SELECT 1 FROM supplier_invoice i " +
+                        "WHERE i.tenant_id = f.tenant_id AND i.support_file_id = f.id) AS cited FROM stored_file f " +
+                        "WHERE f.tenant_id = :tenant AND f.id = :id",
+                ).param("tenant", TenantContext.require())
+                .param("id", fileId)
+                .query { rs, _ ->
+                    SupportFacts(
+                        rs.getObject("owner_id", UUID::class.java),
+                        rs.getObject("created_by", UUID::class.java),
+                        rs.getString("status") == ATTACHED && !rs.getBoolean("cited"),
+                        rs.getString("purpose") == InvoiceSupportService.PURPOSE && rs.getString("part") == InvoiceSupportService.PART,
+                    )
+                }.optional()
+                .orElse(null)
+        if (file == null || !file.purpose) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(SUPPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+            )
+        }
+        val reason =
+            when {
+                file.ownerId != supplierId -> SUPPORT_SUPPLIER
+                !file.usable -> SUPPORT_STATUS
+                file.createdBy != session.userId -> SUPPORT_OWNER
+                else -> null
+            }
+        reason?.let { throw ApiException(PayErrorCode.PAY_SUPPORT_NOT_ALLOWED, mapOf("reason" to it)) } // E23
+    }
+
+    private class SupportFacts(
+        val ownerId: UUID,
+        val createdBy: UUID,
+        val usable: Boolean,
+        val purpose: Boolean,
+    )
 
     /** A LOCAL supplier's NIT: E21 refused any other before this point (BR-SUP-022). */
     private fun localNit(supplier: SupplierTerms): String = checkNotNull(supplier.nit) { "E21: only a LOCAL supplier records an invoice" }
@@ -591,7 +653,7 @@ internal class SupplierInvoiceService(
             when {
                 isrMode == null -> null
                 command.vatCredit -> baseTotal
-                command.dteType != InvoiceDteType.FPEQ && supplier.vatRegime == VAT_GENERAL ->
+                command.dteType !in NO_VAT_TYPES && supplier.vatRegime == VAT_GENERAL ->
                     priced.sumOf { baseOf(it.amount, rate) }
                 else -> linesTotal
             }?.coerceAtLeast(1L)
@@ -634,11 +696,12 @@ internal class SupplierInvoiceService(
                             "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
-                            "posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
+                            "posted_at, posted_by, support_file_id, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                            ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
                             ":lineCount, :notes, :isrMode, :isrBase, :status, " +
-                            ":entry, :round, :fingerprint, :postedAt, :postedBy, :now, :user, :now, :user)",
+                            ":entry, :round, :fingerprint, :postedAt, :postedBy, :support, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
                             "id" to id,
@@ -676,6 +739,7 @@ internal class SupplierInvoiceService(
                             "fingerprint" to fingerprint,
                             "postedAt" to now.toSqlTimestamp().takeIf { posted },
                             "postedBy" to session.userId.takeIf { posted },
+                            "support" to command.supportFileId,
                             "now" to now.toSqlTimestamp(),
                             "user" to session.userId,
                         ),
@@ -734,6 +798,7 @@ internal class SupplierInvoiceService(
                         "status" to status.name,
                         "supplier" to supplier.code,
                         "dteType" to command.dteType.name,
+                        "support" to command.supportFileId?.toString(),
                         "dteSeries" to command.dteSeries,
                         "dteNumber" to command.dteNumber,
                         "invoiceDate" to command.invoiceDate.toString(),
@@ -1806,6 +1871,9 @@ internal class SupplierInvoiceService(
             discardReason = rs.getString("discard_reason"),
             discardedAt = rs.instantOrNull("discarded_at"),
             discardedBy = rs.getObject("discarded_by", UUID::class.java),
+            supportFileId = rs.getObject("support_file_id", UUID::class.java),
+            supportReviewedAt = rs.instantOrNull("support_reviewed_at"),
+            supportReviewedBy = rs.getObject("support_reviewed_by", UUID::class.java),
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1892,6 +1960,26 @@ internal class SupplierInvoiceService(
         )
     }
 
+    /** BR-PAY-041: each support's type, size and download link, from the file store's register (one statement and one signing). */
+    private fun supportsOf(fileIds: List<UUID>): Map<UUID, Triple<String, Long, InvoiceSupportDownload?>> {
+        if (fileIds.isEmpty()) return emptyMap()
+        val links = files.downloadLinks(fileIds)
+        return jdbc
+            .sql("SELECT id, content_type, size FROM stored_file WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *fileIds.toTypedArray()))
+            .query { rs, _ ->
+                val id = rs.getObject("id", UUID::class.java)
+                id to
+                    Triple(
+                        rs.getString("content_type"),
+                        rs.getLong("size"),
+                        links[id]?.let { InvoiceSupportDownload(it.url, it.expiresAt) },
+                    )
+            }.list()
+            .toMap()
+    }
+
     /** The answers of [rows], with what they name read in one call per kind of reference. */
     private fun responses(
         rows: List<Row>,
@@ -1934,11 +2022,12 @@ internal class SupplierInvoiceService(
             }
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val paid = invoicePaid(jdbc, rows.map { it.id })
+        val supports = supportsOf(rows.mapNotNull { it.supportFileId })
         val people =
             actors.namesOf(
                 (
                     rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy } + rows.mapNotNull { it.postedBy } +
-                        rows.mapNotNull { it.discardedBy }
+                        rows.mapNotNull { it.discardedBy } + rows.mapNotNull { it.supportReviewedBy }
                 ).toSet(),
             )
         return rows.map { row ->
@@ -1976,6 +2065,17 @@ internal class SupplierInvoiceService(
                 base = row.baseTotal,
                 vat = row.vatTotal,
                 idp = row.idp,
+                support =
+                    row.supportFileId?.let { file ->
+                        val facts = checkNotNull(supports[file]) { "an invoice's support exists (a foreign key)" }
+                        InvoiceSupport(
+                            facts.first,
+                            facts.second,
+                            facts.third,
+                            row.supportReviewedBy?.let { InvoicePerson(it, people[it]) },
+                            row.supportReviewedAt,
+                        )
+                    },
                 balance = invoiceBalance(row.status, row.total, paid[row.id]),
                 pendingPayments = paid[row.id]?.pending ?: 0,
                 isr =
@@ -2019,6 +2119,18 @@ internal class SupplierInvoiceService(
         private const val ROLE_VAT_CREDIT = "VAT_CREDIT"
         private const val ROLE_FUEL_IDP = "FUEL_IDP"
         private const val ORIGIN_LOCAL = "LOCAL"
+        private const val ATTACHED = "ATTACHED"
+        private const val SUPPORT_FILE_ID = "supportFileId"
+        private const val SUPPORT_SUPPLIER = "SUPPLIER"
+        private const val SUPPORT_STATUS = "STATUS"
+        private const val SUPPORT_OWNER = "OWNER"
+
+        /** BR-PAY-008, BR-PAY-041: the documents that give no IVA credit, whatever the supplier's regime. */
+        private val NO_VAT_TYPES = setOf(InvoiceDteType.FPEQ, InvoiceDteType.NOFEL)
+
+        /** `supplier_invoice_support_pending_idx`'s own predicate (UC-PAY-001's "Soporte por revisar"). */
+        private const val SUPPORT_PENDING_CONDITION =
+            "(support_file_id IS NOT NULL AND support_reviewed_at IS NULL AND status NOT IN ('ANULADA', 'DESCARTADA'))"
 
         private const val MAX_CONCEPT = 200
         private const val MAX_BULK = 50
@@ -2067,6 +2179,7 @@ internal class SupplierInvoiceService(
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
                 "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +
-                "posted_at, posted_by, discard_reason, discarded_at, discarded_by, version, created_at, created_by, updated_at, updated_by"
+                "posted_at, posted_by, discard_reason, discarded_at, discarded_by, support_file_id, support_reviewed_at, " +
+                "support_reviewed_by, version, created_at, created_by, updated_at, updated_by"
     }
 }

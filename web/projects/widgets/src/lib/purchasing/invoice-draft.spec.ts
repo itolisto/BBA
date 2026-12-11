@@ -7,9 +7,11 @@ import {
   fromPending,
   invoiceBody,
   lineAccountOptions,
+  noVatCredit,
   orderLines,
   previewEntry,
   splitAmount,
+  supportTypeAllowed,
   vatCreditAllowed,
   vatRateOn
 } from './invoice-draft';
@@ -133,6 +135,44 @@ describe('invoiceBody (UC-PAY-003)', () => {
     ]);
     expect(body.lines[0]).toEqual({ kind: 'INVENTARIO', productId: ID, quantity: 5_000, unitPrice: 1_000, inBaseUnit: true });
     expect(body.lines[1]).not.toHaveProperty('inBaseUnit');
+  });
+});
+
+describe('a non-FEL document (BR-PAY-041, slice 14b stage 2)', () => {
+  const line = {
+    kind: 'GASTO' as const,
+    orderLineNo: null,
+    productId: null,
+    description: 'Cerrajería',
+    accountId: ID,
+    quantity: '1',
+    unitPrice: 35_000
+  };
+
+  it('sends its support and never an authorisation', () => {
+    const body = invoiceBody({ ...header, dteType: 'NOFEL', dteAuthorization: ID, vatCredit: false, supportFileId: ID }, [line]);
+    expect(body.dteType).toBe('NOFEL');
+    expect(body.supportFileId).toBe(ID);
+    expect(body).not.toHaveProperty('dteAuthorization');
+    expect(body.vatCredit).toBe(false);
+  });
+
+  it('never sends a support on a DTE', () => {
+    const body = invoiceBody({ ...header, supportFileId: ID }, [line]);
+    expect(body).not.toHaveProperty('supportFileId');
+  });
+
+  it("gives no IVA credit, as a small taxpayer's invoice", () => {
+    expect(noVatCredit('NOFEL')).toBe(true);
+    expect(noVatCredit('FPEQ')).toBe(true);
+    expect(noVatCredit('FACT')).toBe(false);
+    expect(noVatCredit(null)).toBe(false);
+  });
+
+  it('takes a PDF or an image as its support', () => {
+    expect(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].every(supportTypeAllowed)).toBe(true);
+    expect(supportTypeAllowed('image/gif')).toBe(false);
+    expect(supportTypeAllowed('')).toBe(false);
   });
 });
 

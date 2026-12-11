@@ -326,6 +326,27 @@ class PurchasesBookApiTest : ReportApiTest() {
         )
     }
 
+    /** Slice 14b stage 2 (BR-PAY-041, BR-REP-004 as revised, provisional): a non-FEL document is not a row of the book nor its CSV. */
+    @Test
+    fun `TC-REP-001-17 a non-FEL document is left out of the book`() {
+        val c = company()
+        val nofel = c.record(listOf(c.expense(35_000)), day(8), vatCredit = false, dteType = "NOFEL", supportFileId = c.support())
+        val plain = c.record(listOf(c.expense(11_200)), day(8))
+        val answer = c.reader.book(*november)
+        val rows = answer.rows()
+        assertTrue(rows.none { it["invoiceId"] == nofel }, "no row for the non-FEL document")
+        assertTrue(rows.any { it["invoiceId"] == plain })
+        assertEquals(rows.sumOf { it.long("total") }, answer.summary("total"), "the summary adds the rows alone")
+        val csv =
+            c.reader
+                .getWith(book, mapOf("Accept" to "text/csv"), *november)
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        assertTrue(!csv.contains(c.stored(nofel)["number"] as String), "nor a line of the CSV")
+        assertTrue(csv.contains(c.stored(plain)["number"] as String))
+    }
+
     /** Slice 17-rest stage 5 (BR-TAX-024, BR-TAX-030, provisional on a-66): the IDP in a column of its own, out of the others. */
     @Test
     fun `TC-REP-001-16 the IDP of a fuel purchase in its own column, in the summary, the CSV and a reversal row`() {

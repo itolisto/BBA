@@ -206,6 +206,12 @@ internal class PurchasesBookService(
         const val PRELIMINARY = true
         const val SMALL_TAXPAYER = "FPEQ"
 
+        /**
+         * Slice 14b stage 2 (BR-PAY-041, BR-REP-004 as revised; provisional, the accountant's): a non-FEL document is no row of the
+         * purchases book, in any of [BOOK]'s branches.
+         */
+        private const val IN_BOOK = "i.dte_type <> 'NOFEL'"
+
         /** The invoice's columns every branch of [BOOK] reads. */
         private const val COLUMNS =
             "i.tenant_id, i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, " +
@@ -235,17 +241,17 @@ internal class PurchasesBookService(
             "SELECT $COLUMNS, e.entry_date AS booked_on, false AS reversal FROM supplier_invoice i " +
                 "JOIN journal_entry e ON e.tenant_id = i.tenant_id AND e.id = i.entry_id " +
                 "WHERE i.tenant_id = :tenant AND i.invoice_date BETWEEN :first AND :last AND i.status IN ('CONTABILIZADA', 'ANULADA') " +
-                "AND e.tenant_id = :tenant AND e.entry_date <= :last AND $KEPT " +
+                "AND e.tenant_id = :tenant AND e.entry_date <= :last AND $KEPT AND $IN_BOOK " +
                 "UNION ALL SELECT $COLUMNS, e.entry_date, false FROM journal_entry e " +
                 "JOIN supplier_invoice i ON i.tenant_id = e.tenant_id AND i.entry_id = e.id " +
                 "WHERE e.tenant_id = :tenant AND e.document_date < e.entry_date AND e.entry_date BETWEEN :first AND :last " +
-                "AND e.document_type = 'SUPPLIER_INVOICE' AND i.tenant_id = :tenant AND $KEPT " +
+                "AND e.document_type = 'SUPPLIER_INVOICE' AND i.tenant_id = :tenant AND $KEPT AND $IN_BOOK " +
                 "UNION ALL SELECT $COLUMNS, r.entry_date, true FROM journal_entry r " +
                 "JOIN journal_entry e ON e.tenant_id = r.tenant_id AND e.id = r.reversal_of " +
                 "JOIN supplier_invoice i ON i.tenant_id = e.tenant_id AND i.entry_id = e.id " +
                 "WHERE r.tenant_id = :tenant AND r.type = 'RV' AND r.entry_date BETWEEN :first AND :last " +
                 "AND e.tenant_id = :tenant AND e.document_type = 'SUPPLIER_INVOICE' AND e.entry_date < :first " +
-                "AND i.tenant_id = :tenant AND i.status = 'ANULADA'"
+                "AND i.tenant_id = :tenant AND i.status = 'ANULADA' AND $IN_BOOK"
 
         /** One invoice's line bases by kind, through the lines' primary key (tenant_id, invoice_id, line_no). */
         private const val BASES =

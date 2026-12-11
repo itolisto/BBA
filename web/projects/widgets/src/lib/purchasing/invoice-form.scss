@@ -130,3 +130,17 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.support {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.support-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}

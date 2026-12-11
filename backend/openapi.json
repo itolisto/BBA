@@ -9748,6 +9748,145 @@
         "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
+      "InvoiceSupport" : {
+        "description" : "BR-PAY-041: a NOFEL invoice's support; its review by another person than the recorder (UC-PAY-037)",
+        "properties" : {
+          "contentType" : {
+            "enum" : [ "application/pdf", "image/jpeg", "image/png", "image/webp" ],
+            "type" : "string"
+          },
+          "download" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceSupportDownload"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
+      "InvoiceSupportDownload" : {
+        "description" : "A presigned `GET` of a support; a PDF's saves the file, an image's opens it (ADR-0019)",
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "url" ],
+        "type" : "object"
+      },
+      "InvoiceSupportFile" : {
+        "description" : "A file the client is about to send: its type and its size in bytes (UC-PAY-035)",
+        "properties" : {
+          "contentType" : {
+            "example" : "application/pdf",
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contentType", "size" ],
+        "type" : "object"
+      },
+      "InvoiceSupportResponse" : {
+        "description" : "UC-PAY-036: a confirmed support, which UC-PAY-003 cites as `supportFileId` (BR-PAY-041)",
+        "properties" : {
+          "contentType" : {
+            "enum" : [ "application/pdf", "image/jpeg", "image/png", "image/webp" ],
+            "type" : "string"
+          },
+          "download" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceSupportDownload"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "description" : "The support's file id: UC-PAY-003's `supportFileId`",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "size" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contentType", "id", "size", "supplierId" ],
+        "type" : "object"
+      },
+      "InvoiceSupportUploadLink" : {
+        "description" : "A presigned `PUT`: send the file's bytes to `url` with exactly `headers` (ADR-0019)",
+        "properties" : {
+          "headers" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "headers", "url" ],
+        "type" : "object"
+      },
+      "InvoiceSupportUploadRequest" : {
+        "description" : "UC-PAY-035: the non-FEL document's support as picked",
+        "properties" : {
+          "file" : {
+            "$ref" : "#/components/schemas/InvoiceSupportFile",
+            "description" : "PDF, JPEG, PNG or WebP, at most 10 000 000 bytes (BR-PAY-041)"
+          }
+        },
+        "required" : [ "file" ],
+        "type" : "object"
+      },
+      "InvoiceSupportUploadResponse" : {
+        "description" : "UC-PAY-035: the upload id, which UC-PAY-036 confirms, and the file's link",
+        "properties" : {
+          "expiresAt" : {
+            "description" : "After this the link and the upload id no longer work",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "file" : {
+            "$ref" : "#/components/schemas/InvoiceSupportUploadLink"
+          },
+          "uploadId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "file", "uploadId" ],
+        "type" : "object"
+      },
       "IsrCertificateRequest" : {
         "description" : "The body of UC-PAY-017: both fields, or both null to clear the certificate",
         "properties" : {
@@ -20435,8 +20574,8 @@
             "type" : "string"
           },
           "dteType" : {
-            "description" : "BR-PAY-009: required; an FPEQ claims no IVA credit (BR-PAY-008)",
-            "enum" : [ "FACT", "FCAM", "FPEQ" ],
+            "description" : "BR-PAY-009: required; an FPEQ or a NOFEL claims no IVA credit (BR-PAY-008), a NOFEL carries no authorisation",
+            "enum" : [ "FACT", "FCAM", "FPEQ", "NOFEL" ],
             "type" : "string"
           },
           "idp" : {
@@ -20474,6 +20613,11 @@
           "supplierId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "supportFileId" : {
+            "description" : "BR-PAY-041: a NOFEL's confirmed support (UC-PAY-036's `id`); required with NOFEL, refused otherwise",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "vatCredit" : {
             "type" : "boolean"
@@ -20560,8 +20704,8 @@
             "type" : "string"
           },
           "dteType" : {
-            "description" : "BR-PAY-009: FACT, FCAM or FPEQ",
-            "enum" : [ "FACT", "FCAM", "FPEQ" ],
+            "description" : "BR-PAY-009: FACT, FCAM, FPEQ, or NOFEL (a non-FEL document, BR-PAY-041)",
+            "enum" : [ "FACT", "FCAM", "FPEQ", "NOFEL" ],
             "type" : "string"
           },
           "dteTypeInferred" : {
@@ -20696,6 +20840,13 @@
           "supplierNit" : {
             "description" : "The supplier's NIT as copied at recording (slice 11a-1); `supplier.nit` is its NIT now",
             "type" : "string"
+          },
+          "support" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceSupport"
+            }, {
+              "type" : "null"
+            } ]
           },
           "total" : {
             "description" : "Cents, IVA and IDP included: base + vat + idp",
@@ -28713,6 +28864,34 @@
         "tags" : [ "INV" ]
       }
     },
+    "/api/v1/invoice-supports/{uploadId}/confirm" : {
+      "put" : {
+        "operationId" : "confirmInvoiceSupport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uploadId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvoiceSupportResponse"
+                }
+              }
+            },
+            "description" : "The support, whose id UC-PAY-003 cites"
+          }
+        },
+        "summary" : "UC-PAY-036: Confirm an uploaded support",
+        "tags" : [ "PAY" ]
+      }
+    },
     "/api/v1/isr-withholdings" : {
       "get" : {
         "operationId" : "listIsrWithholdings",
@@ -34778,6 +34957,13 @@
             "type" : "boolean"
           }
         }, {
+          "description" : "`true`: the live NOFEL invoices whose support waits for its review (BR-PAY-041); `false`: the others",
+          "in" : "query",
+          "name" : "supportPending",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "description" : "The date `isr.suggested` is read at (BR-TAX-009); default today in Guatemala",
           "in" : "query",
           "name" : "isrDate",
@@ -35073,6 +35259,42 @@
           }
         },
         "summary" : "UC-PAY-013: Reject a waiting supplier invoice's differences; it waits for its order's revision",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/supplier-invoices/{id}/support/review" : {
+      "post" : {
+        "operationId" : "reviewSupplierInvoiceSupport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SupplierInvoiceResponse"
+                }
+              }
+            },
+            "description" : "The invoice"
+          }
+        },
+        "summary" : "UC-PAY-037: Mark an invoice's support reviewed, by another person than the recorder",
         "tags" : [ "PAY" ]
       }
     },
@@ -35955,6 +36177,44 @@
         },
         "summary" : "UC-SUP-023: Remove a supplier's document (also needs supplier.block)",
         "tags" : [ "SUP" ]
+      }
+    },
+    "/api/v1/suppliers/{id}/invoice-supports/uploads" : {
+      "post" : {
+        "operationId" : "askInvoiceSupportUpload",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InvoiceSupportUploadRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvoiceSupportUploadResponse"
+                }
+              }
+            },
+            "description" : "The upload id and a presigned PUT"
+          }
+        },
+        "summary" : "UC-PAY-035: Ask to upload a non-FEL document's support for a supplier",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/suppliers/{id}/reactivate" : {

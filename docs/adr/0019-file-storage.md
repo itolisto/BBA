@@ -62,3 +62,12 @@ Status stays Accepted. Accepted by the user on 2026-12-08 with the slice T-SUP l
 - **A removed document keeps its row, not its file.** The owner's row is the record (who removed it, when and why); its file becomes `RELEASED` and the owner's reference to it is cleared in the same transaction, so the nightly clean-up deletes the object and its register row without a foreign key holding them.
 - **The consequence on served bytes, restated.** The store serves an object with its signed type, an image type or PDF, never HTML, so a browser does not run it as a page; a PDF is served as an attachment.
 - `docs/architecture/arquitectura-tecnica.md`, section 3.4.3, gains the PDF and the attachment disposition when the slice is merged (listed in the slice's report).
+
+## Amendment 2 (2026-12-11)
+
+Status stays Accepted. Taken with the 14-rest list (build stage 2 of slice 14b, gap G-14) under the user's standing decision of 2026-12-11 (the recommended option); the number is provisional until the orchestrator gives it.
+
+- **A new purpose, `invoice-support`, owned by `purchasing`.** A non-FEL document's support (UC-PAY-035..037, BR-PAY-041): PDF, JPEG, PNG or WebP up to 10 000 000 bytes, one part `file`, key `t/<tenant>/invoice-support/<supplierId>/<fileId>`. It is owned by the supplier until an invoice cites it, because an invoice posts at its insert and cannot take a file afterwards: the file is uploaded and confirmed first, then cited by the invoice's `support_file_id` (a foreign key to the register), and from then on frozen with the invoice (the invoice's guard refuses any change of the column).
+- **An uncited support is released by the owner's nightly job.** A confirmed support no invoice cites, confirmed more than a day before, is released by `purchasing`'s nightly clean-up under its supplier's lock (the lock the invoice's record holds while it checks the support), and the store's purge deletes it; a cited one is never released (the foreign key would refuse its purge). The store itself still knows nothing of invoices.
+- `docs/architecture/arquitectura-tecnica.md`, section 3.4.3, gains the purpose and the owner's release when the slice is merged (listed in the slice's report).
+

@@ -73,7 +73,8 @@
       "dteType": {
         "FACT": "Factura",
         "FCAM": "Factura cambiaria",
-        "FPEQ": "Factura pequeño contribuyente"
+        "FPEQ": "Factura pequeño contribuyente",
+        "NOFEL": "Documento no FEL"
       },
       "kind": {
         "INVENTARIO": "Inventario",
@@ -124,7 +125,24 @@
       "packHint": "{{presentation}} de {{factor}} · {{units}} unidades",
       "idpHint": "Impuesto a la distribución de petróleo del DTE, fuera de las líneas y de la base del IVA. Opcional.",
       "idpRow": "IDP",
-      "invoiceTotal": "Total de la factura"
+      "invoiceTotal": "Total de la factura",
+      "vatNonFel": "Un documento no FEL no da crédito fiscal.",
+      "support": {
+        "label": "Soporte del documento",
+        "hint": "PDF o imagen (JPG, PNG, WebP) de hasta 10 MB",
+        "sending": "Enviando el soporte…",
+        "see": "Ver",
+        "remove": "Quitar",
+        "noSupplier": "Elija el proveedor antes de adjuntar el soporte.",
+        "wrongType": "El soporte debe ser un PDF o una imagen JPG, PNG o WebP.",
+        "sendFailed": "No se pudo enviar el soporte; intente de nuevo.",
+        "required": "Adjunte el soporte del documento no FEL.",
+        "reason": {
+          "SUPPLIER": "El soporte no corresponde a este proveedor; adjúntelo de nuevo.",
+          "STATUS": "El soporte ya no está disponible; adjúntelo de nuevo.",
+          "OWNER": "El soporte lo subió otra persona; adjúntelo usted."
+        }
+      }
     },
     "presentation": {
       "UNIDAD": "Unidad",

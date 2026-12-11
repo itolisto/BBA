@@ -38,7 +38,8 @@ import {
   invoiceSearchOf,
   invoiceSortOf,
   invoiceStatusFilterOf,
-  openFilterOf
+  openFilterOf,
+  supportFilterOf
 } from '../invoice-rules';
 import { dateFilterOf, idFilterOf, orderPageOf } from '../order-rules';
 import { isPaid } from '../payment-rules';
@@ -128,6 +129,14 @@ const SIZE = 50;
         [control]="open"
         [options]="openOptions"
         [emptyLabel]="'purchasing.invoices.anyBalance' | translate"
+      />
+      <bba-select
+        class="open"
+        data-testid="support-filter"
+        [label]="'purchasing.invoices.support' | translate"
+        [control]="support"
+        [options]="supportOptions"
+        [emptyLabel]="'purchasing.invoices.anySupport' | translate"
       />
       <bba-date-input class="date" [label]="'purchasing.invoices.from' | translate" [control]="from" name="desde" />
       <bba-date-input class="date" [label]="'purchasing.invoices.to' | translate" [control]="to" name="hasta" />
@@ -308,6 +317,7 @@ export class InvoicesPage implements OnInit {
   readonly proveedor = input<string | undefined>();
   readonly oc = input<string | undefined>();
   readonly saldo = input<string | undefined>();
+  readonly soporte = input<string | undefined>();
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
   readonly q = input<string | undefined>();
@@ -333,6 +343,7 @@ export class InvoicesPage implements OnInit {
   protected readonly supplierChoices = signal<ComboOption[]>([]);
   protected readonly supplier = new FormControl<string | null>(null);
   protected readonly open = new FormControl<string | null>(null);
+  protected readonly support = new FormControl<string | null>(null);
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
   protected readonly searchKey = signal(0);
@@ -344,12 +355,16 @@ export class InvoicesPage implements OnInit {
     { value: 'si', label: this.label('invoices.open', 'si') },
     { value: 'no', label: this.label('invoices.closed', 'no') }
   ];
+  protected readonly supportOptions: SelectOption[] = [
+    { value: 'por-revisar', label: this.label('invoices.supportPending', 'por-revisar') }
+  ];
   private generation = 0;
 
   protected readonly statusFilter = computed(() => invoiceStatusFilterOf(this.estado()));
   protected readonly supplierFilter = computed(() => idFilterOf(this.proveedor()));
   protected readonly orderFilter = computed(() => idFilterOf(this.oc()));
   protected readonly openFilter = computed(() => openFilterOf(this.saldo()));
+  protected readonly supportFilter = computed(() => supportFilterOf(this.soporte()));
   protected readonly fromFilter = computed(() => dateFilterOf(this.desde()));
   protected readonly toFilter = computed(() => dateFilterOf(this.hasta()));
   protected readonly qFilter = computed(() => invoiceSearchOf(this.q()));
@@ -359,6 +374,7 @@ export class InvoicesPage implements OnInit {
     () =>
       this.statusFilter().length > 0 ||
       this.openFilter() !== null ||
+      this.supportFilter() ||
       !!(this.supplierFilter() || this.orderFilter() || this.fromFilter() || this.toFilter() || this.qFilter())
   );
 
@@ -368,6 +384,7 @@ export class InvoicesPage implements OnInit {
       this.supplierFilter();
       this.orderFilter();
       this.openFilter();
+      this.supportFilter();
       this.fromFilter();
       this.toFilter();
       this.qFilter();
@@ -381,12 +398,14 @@ export class InvoicesPage implements OnInit {
     this.supplier.setValue(this.supplierFilter(), { emitEvent: false });
     const open = this.openFilter();
     this.open.setValue(open === null ? null : open ? 'si' : 'no', { emitEvent: false });
+    this.support.setValue(this.supportFilter() ? 'por-revisar' : null, { emitEvent: false });
     this.from.setValue(this.fromFilter() ?? '', { emitEvent: false });
     this.to.setValue(this.toFilter() ?? '', { emitEvent: false });
     this.supplier.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ proveedor: value, pagina: null }));
     this.open.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ saldo: value, pagina: null }));
+    this.support.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ soporte: value, pagina: null }));
     this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
     this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
     if (this.canSuppliers) void this.loadSupplierChoices();
@@ -442,10 +461,11 @@ export class InvoicesPage implements OnInit {
   protected clearFilters(): void {
     this.supplier.setValue(null, { emitEvent: false });
     this.open.setValue(null, { emitEvent: false });
+    this.support.setValue(null, { emitEvent: false });
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.searchKey.update((key) => key + 1);
-    this.navigate({ estado: null, proveedor: null, oc: null, saldo: null, desde: null, hasta: null, q: null, pagina: null });
+    this.navigate({ estado: null, proveedor: null, oc: null, saldo: null, soporte: null, desde: null, hasta: null, q: null, pagina: null });
   }
 
   protected create(): void {
@@ -475,6 +495,7 @@ export class InvoicesPage implements OnInit {
           proveedor: this.proveedor(),
           oc: this.oc(),
           saldo: this.saldo(),
+          soporte: this.soporte(),
           desde: this.desde(),
           hasta: this.hasta(),
           q: this.q(),

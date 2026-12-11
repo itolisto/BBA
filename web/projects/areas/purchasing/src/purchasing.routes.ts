@@ -9,6 +9,7 @@ import { OrderPage } from './orders/order-page';
 import { OrdersPage } from './orders/orders-page';
 import { PayablesPage } from './payables/payables-page';
 import { SupplierStatementPage } from './payables/statement-page';
+import { InvoiceAndPayPage } from './payments/invoice-and-pay-page';
 import { PaymentFormPage } from './payments/payment-form-page';
 import { PaymentPage } from './payments/payment-page';
 import { PaymentsPage } from './payments/payments-page';
@@ -39,6 +40,12 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'estado-de-cuenta', component: SupplierStatementPage, canActivate: canReadStatement },
   { path: 'pagos', component: PaymentsPage, canActivate: canReadPayments },
   { path: 'pagos/nuevo', component: PaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
+  // UC-PAY-003 A6 (slice 14b stage 2): both codes, the record's and the payment's.
+  {
+    path: 'pagos/registrar-y-pagar',
+    component: InvoiceAndPayPage,
+    canActivate: [requirePermission('supplier_invoice.post'), requirePermission('payment.prepare')]
+  },
   { path: 'pagos/:id', component: PaymentPage, canActivate: canReadPayments },
   // 14a: the ISR withheld at payment and its payment to SAT (UC-PAY-016..024).
   { path: 'retenciones-isr', component: IsrWithholdingsPage, canActivate: canReadPayments },

@@ -1,3 +1,5 @@
+import type { DteRowResponse } from '@bba/api';
+import type { InvoiceDteType, InvoicePrefill } from '@bba/widgets';
 import type {
   BankAccountResponse,
   SupplierInvoiceResponse,
@@ -357,4 +359,48 @@ export function paymentTimeline(
   else if (payment.status === 'PENDIENTE_APROBACION') approval = { label: texts.approval, state: 'current', detail: texts.waiting };
   else approval = { label: texts.approval, state: 'pending', detail: null };
   return [prepared, approval];
+}
+
+/**
+ * Why a received DTE cannot be recorded on "Registrar factura y pagar" (UC-PAY-003 A6; the 14-rest list, N-13 a, c-54 a): its supplier
+ * has an order open for invoicing (the analysis names one, `ORDER_MATCH` or `OPEN_ORDERS`), the supplier buys assets, or the DTE is
+ * dated after the payment date (V231 "Emisión posterior a la fecha del pago"). Each is recorded in Compras instead.
+ */
+export type DteExclusion = 'ORDER' | 'ASSET' | 'DATE';
+
+export function dteExclusion(
+  row: Pick<DteRowResponse, 'status' | 'issues' | 'issueDate'>,
+  supplier: Pick<SupplierResponse, 'usualPurchaseType'>,
+  paymentDate: string
+): DteExclusion | null {
+  if (row.status === 'CON_OC' || row.issues.some((issue) => issue.code === 'ORDER_MATCH' || issue.code === 'OPEN_ORDERS')) {
+    return 'ORDER';
+  }
+  if (supplier.usualPurchaseType === 'ACTIVO') return 'ASSET';
+  if (paymentDate !== '' && row.issueDate > paymentDate) return 'DATE';
+  return null;
+}
+
+/**
+ * What a picked DTE fixes on the invoice form (UC-INT-004's prefill): its type, series, number, authorisation and date; no IVA credit
+ * for a small taxpayer's DTE (BR-TAX-016) or one whose IVA SAT gives as 0 (BR-INT-005); one expense line of its total less its IDP.
+ */
+export function dtePrefill(row: DteRowResponse, supplierId: string): InvoicePrefill {
+  const idp = row.idp ?? 0;
+  const small = row.dteType === 'FPEQ';
+  const vatZero = row.vat === 0;
+  return {
+    supplierId,
+    dteType: row.dteType as InvoiceDteType,
+    dteSeries: row.series,
+    dteNumber: row.number,
+    dteAuthorization: row.authorization ?? null,
+    invoiceDate: row.issueDate,
+    vatCredit: !small && !vatZero,
+    vatCreditOff: small ? 'SMALL_TAXPAYER' : vatZero ? 'FILE_VAT_ZERO' : null,
+    order: null,
+    suggestedOrders: [],
+    line: { description: `${row.dteType} ${row.series}-${row.number}`, total: row.total - idp },
+    idp: idp > 0 ? idp : null
+  };
 }

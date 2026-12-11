@@ -64,6 +64,8 @@
 -- The employee record's codes (slice 14b stage 4, the 14-rest list, taken under the user's standing decision of 2026-12-11):
 -- employee.read for ADMIN, CONTADOR, FIN_GER, TESORERIA and AUDITOR; employee.create and employee.update for ADMIN and CONTADOR;
 -- employee.verify and employee.block for ADMIN and FIN_GER (UC-SUP-010..015, BR-SUP-023).
+-- The non-FEL document (slice 14b stage 2, the 14-rest list's decision 3): supplier_invoice.post also for TESORERIA, for
+-- "Registrar factura y pagar" (UC-PAY-003 A6) and a support's upload and review (UC-PAY-035..037).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -294,6 +296,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'report.read'),
   ('TESORERIA', 'sale.read'),
   ('TESORERIA', 'supplier.read'),
+  ('TESORERIA', 'supplier_invoice.post'),
   ('TESORERIA', 'supplier_invoice.read'),
   -- FIN_GER
   ('FIN_GER', 'cash.read'),

@@ -1,4 +1,4 @@
-import type { BankAccountResponse, SupplierPaymentResponse } from '@bba/api';
+import type { BankAccountResponse, DteRowResponse, SupplierPaymentResponse } from '@bba/api';
 import {
   availableOf,
   defaultBankAccount,
@@ -6,6 +6,8 @@ import {
   draftIsrTotal,
   draftNetTotal,
   draftPaymentTotal,
+  dteExclusion,
+  dtePrefill,
   invoiceVoidable,
   isPaid,
   isrAdjusted,
@@ -275,5 +277,54 @@ describe('the ISR of a payment line (BR-PAY-026)', () => {
       { invoiceId: 'b', amount: 1_120_000, isrAmount: 50_000 },
       { invoiceId: 'c', amount: 100_000 }
     ]);
+  });
+});
+
+describe('the DTEs offered on "Registrar factura y pagar" (UC-PAY-003 A6, slice 14b stage 2)', () => {
+  const row = (fields: Partial<DteRowResponse> = {}) =>
+    ({
+      status: 'LISTA',
+      issues: [],
+      issueDate: '2026-12-01',
+      dteType: 'FACT',
+      series: 'A',
+      number: '77',
+      authorization: ID,
+      total: 112_000,
+      vat: 12_000,
+      idp: null,
+      ...fields
+    }) as unknown as DteRowResponse;
+  const goods = { usualPurchaseType: 'GASTO' as const };
+
+  it('offers a ready DTE dated on or before the payment', () => {
+    expect(dteExclusion(row(), goods, '2026-12-01')).toBeNull();
+  });
+
+  it('leaves to Compras a DTE with an order open for invoicing', () => {
+    expect(dteExclusion(row({ status: 'CON_OC' }), goods, '2026-12-05')).toBe('ORDER');
+    expect(dteExclusion(row({ issues: [{ code: 'OPEN_ORDERS', params: { count: 1 } }] }), goods, '2026-12-05')).toBe('ORDER');
+  });
+
+  it("leaves to Compras an asset supplier's DTE (c-54 a)", () => {
+    expect(dteExclusion(row(), { usualPurchaseType: 'ACTIVO' }, '2026-12-05')).toBe('ASSET');
+  });
+
+  it('leaves out a DTE dated after the payment (UC-PAY-008 E2)', () => {
+    expect(dteExclusion(row({ issueDate: '2026-12-06' }), goods, '2026-12-05')).toBe('DATE');
+    expect(dteExclusion(row({ issueDate: '2026-12-06' }), goods, '')).toBeNull();
+  });
+
+  it('prefills the form from the picked DTE: one line of its total less its IDP', () => {
+    const prefill = dtePrefill(row({ idp: 4_000, total: 116_000 }), ID);
+    expect(prefill).toMatchObject({ supplierId: ID, dteType: 'FACT', dteSeries: 'A', dteNumber: '77', dteAuthorization: ID });
+    expect(prefill.vatCredit).toBe(true);
+    expect(prefill.line).toEqual({ description: 'FACT A-77', total: 112_000 });
+    expect(prefill.idp).toBe(4_000);
+  });
+
+  it("gives no IVA credit on a small taxpayer's DTE or one SAT gives with no IVA", () => {
+    expect(dtePrefill(row({ dteType: 'FPEQ' }), ID)).toMatchObject({ vatCredit: false, vatCreditOff: 'SMALL_TAXPAYER' });
+    expect(dtePrefill(row({ vat: 0 }), ID)).toMatchObject({ vatCredit: false, vatCreditOff: 'FILE_VAT_ZERO' });
   });
 });

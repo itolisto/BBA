@@ -135,9 +135,10 @@ data class InvoiceState(
 
 /**
  * The type of the DTE a supplier invoice records (BR-PAY-009 as revised, slice 11a-1): a regular invoice, an exchange invoice, or a
- * small taxpayer's invoice, which gives no IVA credit (BR-PAY-008). The glossary's codes, the ones a received DTE row carries.
+ * small taxpayer's invoice, which gives no IVA credit (BR-PAY-008). The glossary's codes, the ones a received DTE row carries. Since
+ * slice 14b stage 2 also `NOFEL`, a non-FEL document typed with its support (BR-PAY-041), never a received DTE.
  */
-enum class InvoiceDteType { FACT, FCAM, FPEQ }
+enum class InvoiceDteType { FACT, FCAM, FPEQ, NOFEL }
 
 /**
  * A valid body of UC-PAY-003 (`SupplierInvoices.parse`), read exactly as `POST /api/v1/supplier-invoices` reads it. Its lines stay
