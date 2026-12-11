@@ -267,6 +267,26 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-003-64 a supplier in MANUAL mode has its ISR withheld at the application too`() {
+        val a = desk()
+        val c = a.c
+        val supplier = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "MANUAL", fiscalVerified = true)
+        val advance = a.advance(500_000, supplier = supplier)
+        val recorded = c.record(a.body(1_120_000, advance, supplier = supplier, vatCredit = true)).andExpect(status().isCreated)
+        val id = recorded.read<String>("$.id")
+        assertEquals(620_000L, recorded.read<Any>("$.payable").cents())
+        assertEquals(50_000L, recorded.read<Any>("$.advance.isr").cents(), "the suggestion, whatever the mode (BR-PAY-046)")
+        assertEquals(0L, recorded.read<Any>("$.isr.suggested").cents())
+        val withholding = c.query("SELECT amount, suggested FROM isr_withholding WHERE invoice_id = ?::uuid", id).single()
+        assertEquals(50_000L, withholding["amount"].cents())
+        assertEquals(50_000L, withholding["suggested"].cents())
+        assertEquals(50_000L, a.get(advance).read<Any>("$.isrToRecover").cents())
+        val payment = a.d.posted(a.paymentBody(invoices = listOf(id to 620_000L), supplier = supplier))
+        assertEquals(0L, a.d.paymentRow(payment)["isr_total"].cents())
+        assertTrue(c.drift().isEmpty())
+    }
+
+    @Test
     fun `TC-PAY-003-63 no ISR withheld at the application without the supplier's verified fiscal profile (E26)`() {
         val a = desk()
         val c = a.c
@@ -409,6 +429,48 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-030-06 the statement shows each application beside its invoice`() {
+        val a = desk()
+        val c = a.c
+        val supplier = c.supplier()
+        val advance = a.advance(500_000, supplier = supplier)
+        val whole = c.recorded(a.body(300_000, advance, supplier = supplier))
+        val part = c.recorded(a.body(400_000, advance, supplier = supplier))
+        c.voided(whole)
+        val statement =
+            a.d
+                .person(INV_READ, PAY_READ)
+                .get("/api/v1/suppliers/$supplier/account-statement", "from" to c.today().toString(), "to" to c.today().toString())
+                .andExpect(status().isOk)
+        val number = a.get(advance).read<String>("$.number")
+
+        fun moves(id: String): List<List<Any?>> =
+            statement
+                .read<List<Map<String, Any?>>>("$.movements[?(@.documentId == '$id')]")
+                .map { listOf(it["kind"], it["charge"].cents(), it["credit"].cents()) }
+        assertEquals(
+            listOf(
+                listOf("INVOICE", 300_000L, 0L),
+                listOf("ADVANCE_APPLICATION", 0L, 300_000L),
+                listOf("INVOICE_VOID", 0L, 300_000L),
+                listOf("ADVANCE_APPLICATION_VOID", 300_000L, 0L),
+            ),
+            moves(whole),
+            "an invoice the advance pays whole shows with its application, and its void gives it back",
+        )
+        assertEquals(listOf(listOf("INVOICE", 400_000L, 0L), listOf("ADVANCE_APPLICATION", 0L, 200_000L)), moves(part))
+        assertEquals(
+            listOf(number),
+            statement.read<List<String>>("$.movements[?(@.kind == 'ADVANCE_APPLICATION' && @.documentId == '$part')].reference"),
+        )
+        assertEquals(0L, statement.read<Any>("$.openingBalance").cents())
+        assertEquals(200_000L, statement.read<Any>("$.closingBalance").cents())
+        assertEquals(200_000L, statement.read<List<Any>>("$.movements[*].balance").last().cents(), "the movements reach the closing")
+        assertEquals(c.balance(supplier), 200_000L, "the closing at today is C-004")
+        assertEquals(listOf(part), statement.read<List<String>>("$.openDocuments[*].id"))
+    }
+
+    @Test
     fun `TC-PAY-003-62 the database keeps the application`() {
         val a = desk()
         val c = a.c
@@ -418,13 +480,16 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
 
         // The guards and checks behind each part of the application, broken one at a time as the owner role, with the BEFORE
         // guards off where they would answer first (each attempt rolls back, the guards with it).
-        fun unguarded(vararg sql: String): String? =
+        fun unguarded(
+            vararg sql: String,
+            tables: List<String> = GUARDS,
+        ): String? =
             c.ownerError(
-                *GUARDS.map { "ALTER TABLE $it DISABLE TRIGGER ${it}_guard_tg" }.toTypedArray(),
+                *tables.map { "ALTER TABLE $it DISABLE TRIGGER ${it}_guard_tg" }.toTypedArray(),
                 *sql,
                 // The deferred checks fire here, before the guards are turned on again (no table alters with pending events).
                 "SET CONSTRAINTS ALL IMMEDIATE",
-                *GUARDS.map { "ALTER TABLE $it ENABLE TRIGGER ${it}_guard_tg" }.toTypedArray(),
+                *tables.map { "ALTER TABLE $it ENABLE TRIGGER ${it}_guard_tg" }.toTypedArray(),
             )
 
         // supplier_invoice_guard: the application is frozen once posted.
@@ -455,6 +520,51 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
                 "UPDATE supplier_invoice SET advance_applied = 400000 WHERE id = '$part'",
             ),
             "its open balance is -200000",
+        )
+        // supplier_invoice_advance_applies: at its posting the invoice applies the least of its total and what the advance held.
+        // The part annulled and posted again (its check's events in order, each reading the rows as they end; the other invoice's
+        // queued last) after the whole one gave back
+        // 100 000: the advance held 300 000 for it, so its 200 000 is refused.
+        refusedWith(
+            unguarded(
+                "UPDATE supplier_invoice SET status = 'ANULADA', void_reason = 'x', voided_at = now(), voided_by = created_by " +
+                    "WHERE id = '$part'",
+                "UPDATE supplier_invoice SET status = 'CONTABILIZADA', void_reason = NULL, voided_at = NULL, voided_by = NULL " +
+                    "WHERE id = '$part'",
+                "UPDATE supplier_invoice SET advance_applied = 200000 WHERE id = '$whole'",
+            ),
+            "it applies 200000 of an advance that held 300000, not the least of that and its total 400000",
+        )
+        // supplier_invoice_entry_agrees: the applied part is credited to the advance's own account (here moved to the expense's).
+        refusedWith(
+            unguarded(
+                "UPDATE supplier_invoice SET version = version WHERE id = '$part'",
+                "UPDATE advance SET account_id = (SELECT l.account_id FROM journal_entry_line l JOIN supplier_invoice i " +
+                    "ON i.tenant_id = l.tenant_id AND i.entry_id = l.entry_id WHERE i.id = '$part' AND l.debit > 0 LIMIT 1), " +
+                    "version = version + 1 WHERE id = '$advance'",
+            ),
+            "its entry credits the advance's account with the applied part and debits it with the ISR withheld",
+        )
+        // advance_agrees: a posted invoice applies it, so it stays paid (its payment's line moved to another advance first, so the
+        // payment's clauses pass).
+        val other = a.advance(10_000, paid = false)
+        refusedWith(
+            unguarded(
+                "UPDATE advance SET status = 'PENDIENTE_PAGO', version = version + 1 WHERE id = '$advance'",
+                "UPDATE supplier_payment_line SET advance_id = '$other' WHERE advance_id = '$advance'",
+                tables = GUARDS + "supplier_payment_line",
+            ),
+            "a posted invoice applies it, so it stays paid",
+        )
+        // supplier_invoice_payments_hold (W3): the payment of the rest of an invoice an advance paid part of withholds no ISR.
+        a.d.posted(a.paymentBody(invoices = listOf(part to 200_000L)))
+        refusedWith(
+            unguarded(
+                "UPDATE supplier_invoice SET version = version WHERE id = '$part'",
+                "UPDATE supplier_payment_line SET isr_suggested = 1 WHERE invoice_id = '$part'",
+                tables = GUARDS + "supplier_payment_line",
+            ),
+            "its ISR was withheld at the advance's application; its payment withholds none",
         )
 
         // The ISR withheld at the application: its withholding is line 1 of its invoice, live while the invoice is posted.

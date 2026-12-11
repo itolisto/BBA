@@ -756,7 +756,9 @@
         "INVOICE": "Factura",
         "INVOICE_VOID": "Anulación de factura",
         "PAYMENT": "Pago",
-        "PAYMENT_VOID": "Anulación de pago"
+        "PAYMENT_VOID": "Anulación de pago",
+        "ADVANCE_APPLICATION": "Aplicación de anticipo",
+        "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo"
       },
       "csv": "Descargar CSV",
       "from": "Desde",

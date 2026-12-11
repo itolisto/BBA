@@ -17,6 +17,15 @@ internal enum class SupplierStatementKind {
 
     /** A payment's void: a charge on the date of the void. */
     PAYMENT_VOID,
+
+    /**
+     * Slice 14c-1 stage b (BR-PAY-032): the part of an invoice an advance pays, a credit on the invoice's date right after its charge;
+     * `reference` is the advance's number.
+     */
+    ADVANCE_APPLICATION,
+
+    /** The application given back by the invoice's void: a charge on the date of the void, right after the void's credit. */
+    ADVANCE_APPLICATION_VOID,
 }
 
 /** The document a movement belongs to. */
