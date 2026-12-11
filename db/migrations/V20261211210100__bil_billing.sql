@@ -25,6 +25,10 @@
 -- Lock order (UC-BIL-004, UC-BIL-008): the company's billing advisory lock (generation only), the pre-invoice FOR UPDATE (rebuild),
 -- payroll's periods FOR SHARE through `payroll.api.VerifiedHours`, then the customers FOR SHARE in id order through
 -- `partners.api.CustomerContracts`, then the FM counter, then these writes. `VerifiedHours` is never read after a customer lock.
+-- A pre-invoice's contract frequency is its batch's at the insert only: a later change of the contract's frequency leaves its
+-- pre-invoices as they are. The one-live-per-day check relies on the application's company-wide advisory lock: `billing_bill_live_uq`
+-- alone closes a same-start race, and a cross-start overlap (a month against its second fortnight) by two direct SQL writers outside
+-- the lock, with the contract's frequency changed between them, is not closed by the database (db-reviewer 2026-12-11).
 --
 -- Standard columns: `billing_extra_service` and `billing_bill` carry the full set; `billing_batch` is written once (`created_*`
 -- only); `billing_bill_line` is written with its pre-invoice, which carries the version and who changed it (as
@@ -286,13 +290,15 @@ BEGIN
                     WHERE bt.tenant_id = NEW.tenant_id AND bt.id = NEW.batch_id
                       AND bt.period_start = NEW.period_start AND bt.period_end = NEW.period_end)
        OR NOT EXISTS (SELECT 1 FROM public.customer_contract c JOIN public.billing_batch bt
+                         -- A contract with no frequency (not batch-billed) never matches: refused on purpose.
                          ON bt.tenant_id = c.tenant_id AND bt.id = NEW.batch_id AND bt.frequency = c.frequency
                        WHERE c.tenant_id = NEW.tenant_id AND c.id = NEW.contract_id AND c.customer_id = NEW.customer_id) THEN
       RAISE EXCEPTION 'billing_bill: a pre-invoice has its batch''s period and its contract''s customer and frequency (BR-BIL-008)'
         USING ERRCODE = 'check_violation';
     END IF;
     -- One live pre-invoice per day of a contract: a monthly and a fortnightly one never overlap (BR-BIL-004, BR-BIL-008). Generations
-    -- of a company are serialised by the application's advisory lock; `billing_bill_live_uq` backs the same start.
+    -- of a company are serialised by the application's advisory lock; `billing_bill_live_uq` backs the same start (the header says
+    -- what a direct writer outside the lock can still race).
     IF EXISTS (SELECT 1 FROM public.billing_bill o
                 WHERE o.tenant_id = NEW.tenant_id AND o.contract_id = NEW.contract_id AND o.id <> NEW.id
                   AND o.status IN ('BORRADOR', 'REVISADA', 'EMITIDA')
