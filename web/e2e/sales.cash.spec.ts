@@ -10,6 +10,7 @@ import {
   freshSlip,
   openSession,
   reviewClose,
+  SEEDED_LIMIT,
   sessionOf,
   setDifferenceLimit,
   voidCorrections
@@ -204,9 +205,13 @@ test.describe('UC-POS-005 Close a cash session', () => {
   test('TC-POS-005-01 close with a shortage on screen', async ({ page, browser }) => {
     await signIn(page, USERS.cashier);
     const finance = await personPage(browser, USERS.finance);
-    // CASH_DIFFERENCE names the provisional 613010108 in the seeds (the 7d fix round, a-32 pending); Q1.00 is within the limit.
+    const admin = await personPage(browser, USERS.admin);
+    // CASH_DIFFERENCE names the provisional 613010108 in the seeds (the 7d fix round, a-32 pending). The seeds set the first
+    // company's limit at Q0.00 (slice 15b, D6), so the spec raises it to Q100.00 for its run: Q1.00 is then within the limit and
+    // posts at once; `finally` puts the seeded limit back.
     const sales: SaleJson[] = [];
     await closeOpenSessions(page);
+    await setDifferenceLimit(admin, 10_000);
     try {
       const session = await openSession(page);
       sales.push(await counterSale(page, 2));
@@ -240,6 +245,7 @@ test.describe('UC-POS-005 Close a cash session', () => {
       expect(closed.difference).toBe(-100);
       expect(closed.closeEntry?.number).toMatch(/^EG-\d{4}-\d{6}$/);
     } finally {
+      await setDifferenceLimit(admin, SEEDED_LIMIT);
       await closeOpenSessions(page);
       await voidSales(
         finance,
@@ -267,15 +273,16 @@ test.describe('UC-POS-005 Close a cash session', () => {
         .getByTestId('close-count')
         .locator('input')
         .fill(money(expected - 15_000));
-      // Q150.00 short is above the default limit of Q100.00 (BR-POS-007): the dialog says the close will wait for review.
+      // Q150.00 short is above the first company's seeded limit of Q0.00 (BR-POS-007, slice 15b D6): the dialog says the close
+      // will wait for review.
       await expect(dialog.getByTestId('close-difference')).toContainText('Faltante de Q 150.00');
-      await expect(dialog.getByTestId('close-above-limit')).toContainText('Q 100.00');
+      await expect(dialog.getByTestId('close-above-limit')).toContainText('Q 0.00');
       await dialog.getByTestId('close-notes').getByRole('textbox').fill('Faltan Q150.00 (e2e)');
       await dialog.getByTestId('confirm-close').getByRole('button').click();
 
       await expect(
         page.getByText(
-          `El cierre de la caja ${session.number} quedó pendiente de revisión: la diferencia de Q 150.00 supera el límite de Q 100.00.`
+          `El cierre de la caja ${session.number} quedó pendiente de revisión: la diferencia de Q 150.00 supera el límite de Q 0.00.`
         )
       ).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/ventas/caja/${session.id}$`));
@@ -323,6 +330,10 @@ test.describe('UC-POS-007 Review a close', () => {
       const dialog = treasury.getByRole('dialog');
       await expect(dialog.getByTestId('review-difference')).toHaveText('Faltante de Q 150.00');
       await dialog.getByTestId('review-reason').getByRole('textbox').fill('Recontado con la cajera: faltan Q150.00 (e2e).');
+      // BR-POS-013 (slice 15b stage 4): a shortage's confirmation names who bears it; without it the dialog says so and sends nothing.
+      await dialog.getByTestId('review-confirm').getByRole('button').click();
+      await expect(dialog.getByTestId('review-bearer')).toContainText('Elija quién asume el faltante.');
+      await dialog.getByTestId('review-bearer').getByRole('radio', { name: 'Cajero' }).check();
       await dialog.getByTestId('review-confirm').getByRole('button').click();
 
       await expect(
@@ -332,7 +343,11 @@ test.describe('UC-POS-007 Review a close', () => {
       await expect(treasury.getByTestId('session-status')).toHaveText('Cerrada');
       await expect(treasury.getByTestId('session-close').getByTestId('close-difference')).toHaveText('Faltante de Q 150.00');
       await expect(treasury.getByTestId('session-reviewed')).toContainText('Recontado con la cajera');
+      await expect(treasury.getByTestId('session-bearer')).toHaveText('Cajero');
       await expect(treasury.getByTestId('review-close')).toHaveCount(0);
+      // UC-POS-001: "Faltante a cargo de" lists it among the cashiers' shortages.
+      await treasury.goto('/ventas/caja/sesiones?cargo=CASHIER');
+      await expect(treasury.locator(`tr[data-id="${session.id}"]`)).toBeVisible();
     } finally {
       if (sessionId) await reviewClose(treasury, sessionId, 'CONFIRM', 'Confirmado al terminar la prueba (e2e).');
       await closeOpenSessions(page);
@@ -349,7 +364,8 @@ test.describe('UC-POS-009 Change the cash settings', () => {
     await signIn(page, USERS.admin);
     try {
       await openMenuEntry(page, 'cash-sessions');
-      await expect(page.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 100.00');
+      // The seeds set the first company's limit at Q0.00 (slice 15b, D6).
+      await expect(page.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 0.00');
 
       for (const [typed, shown] of [
         ['50.00', '50.00'],
@@ -370,7 +386,7 @@ test.describe('UC-POS-009 Change the cash settings', () => {
       await expect(treasury.getByTestId('difference-limit')).toHaveText('Límite de diferencias: Q 100.00');
       await expect(treasury.getByTestId('change-limit')).toHaveCount(0);
     } finally {
-      await setDifferenceLimit(page, 10_000);
+      await setDifferenceLimit(page, SEEDED_LIMIT);
     }
   });
 });

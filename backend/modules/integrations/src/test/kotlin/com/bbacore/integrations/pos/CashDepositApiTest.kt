@@ -601,6 +601,7 @@ class CashDepositApiTest : SaleTestBase() {
         val c = company()
         val t = till(c)
         c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE) // slice 15b stage 4: the overage's role (BR-POS-013)
 
         fun closedWith(
             by: com.bbacore.testsupport.TestClient,

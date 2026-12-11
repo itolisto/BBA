@@ -12,6 +12,7 @@ import {
   needsReview,
   reviewBar,
   stockCovers,
+  terminalCodeValid,
   cashSessionListQuery,
   changeOf,
   closeBody,
@@ -98,6 +99,12 @@ describe('cashSessionListQuery (UC-POS-001 A1)', () => {
       size: 50
     });
     expect(cashSessionListQuery({ desde: '2026-11-30', hasta: '2026-11-01' }, 50)).toMatchObject({ from: '2026-11-01', to: '2026-11-30' });
+  });
+
+  it('sends the shortage bearer (BR-POS-013, slice 15b stage 4), only of its two values', () => {
+    expect(cashSessionListQuery({ cargo: 'CASHIER' }, 50)).toMatchObject({ shortageBearer: 'CASHIER' });
+    expect(cashSessionListQuery({ cargo: 'COMPANY' }, 50)).toMatchObject({ shortageBearer: 'COMPANY' });
+    expect(cashSessionListQuery({ cargo: 'SUPERVISOR' }, 50)).not.toHaveProperty('shortageBearer');
   });
 });
 
@@ -312,5 +319,17 @@ describe('the corrections of a deposit (UC-POS-010, UC-POS-011, BR-POS-009)', ()
       targetBankAccountId: OTHER
     });
     expect(oneLine('a\tb\r\nc')).toBe('a b c');
+  });
+});
+
+describe('terminalCodeValid (BR-POS-010)', () => {
+  it('takes 1 to 20 of A-Z, 0-9 and dashes, in capitals as sent', () => {
+    expect(terminalCodeValid('CAJA-01')).toBe(true);
+    expect(terminalCodeValid(' caja-02 ')).toBe(true);
+    expect(terminalCodeValid('A'.repeat(20))).toBe(true);
+    expect(terminalCodeValid('A'.repeat(21))).toBe(false);
+    expect(terminalCodeValid('CAJA 01')).toBe(false);
+    expect(terminalCodeValid('CAJA_01')).toBe(false);
+    expect(terminalCodeValid('')).toBe(false);
   });
 });

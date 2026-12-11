@@ -354,7 +354,11 @@ class SalePriceCoSignApiTest : SaleTestBase() {
         // On a bank account the till's discount does not apply to the employee; a manual one needs its supervisor.
         val onBank =
             c.issue(
-                c.cash(listOf(line), customer = employee, extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}"""),
+                c.cash(
+                    listOf(line),
+                    customer = employee,
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
+                ),
             )
         onBank.andExpect(status().isCreated)
         assertEquals("NONE", onBank.read("$.discountKind"))

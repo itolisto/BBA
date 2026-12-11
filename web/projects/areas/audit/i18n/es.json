@@ -104,6 +104,10 @@
       "cash_setting": {
         "update": "Límite de diferencias de caja cambiado"
       },
+      "cash_terminal": {
+        "create": "Caja (terminal) creada",
+        "update": "Caja (terminal) modificada: nombre o estado"
+      },
       "item_class.create": "Clase de artículos creada",
       "item_class.update": "Clase de artículos modificada",
       "journal_entry": {
@@ -211,6 +215,10 @@
         "record": "Corrección de depósito de caja registrada y contabilizada",
         "void": "Corrección de depósito de caja anulada"
       },
+      "cash_shortage_repayment": {
+        "record": "Reintegro de faltante de caja registrado y contabilizado",
+        "void": "Reintegro de faltante de caja anulado"
+      },
       "dte_import_batch": {
         "import": "Archivo de DTE recibidos de la SAT importado"
       },
@@ -250,6 +258,7 @@
       "cash_deposit": "Depósito de caja",
       "cash_session": "Sesión de caja",
       "cash_setting": "Configuración de caja",
+      "cash_terminal": "Caja (terminal)",
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",
@@ -273,6 +282,7 @@
       "bank_statement": "Estado de cuenta",
       "bank_match": "Conciliación bancaria",
       "cash_deposit_correction": "Corrección de depósito de caja",
+      "cash_shortage_repayment": "Reintegro de faltante de caja",
       "dte_import_batch": "Lote de DTE recibidos",
       "dte_import_row": "DTE recibido",
       "dte_item_map": "Equivalencia de proveedor",
@@ -321,7 +331,9 @@
         "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario",
         "ASSET_SALE_REVENUE": "Cuenta del sistema: Venta de activos fijos",
         "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos",
-        "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles"
+        "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles",
+        "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
+        "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
@@ -353,6 +365,8 @@
       "budgetable": "Presupuestable",
       "businessLine": "Línea de negocio",
       "cancelledAt": "Anulada en el certificador",
+      "cardAmount": "Parte con tarjeta",
+      "cashAmount": "Parte en efectivo",
       "code": "Código",
       "condition": "Condición",
       "conflictOfInterestReviewed": "Conflicto de interés revisado",
@@ -411,6 +425,7 @@
       "paymentAccount": "PAGO · Cuenta bancaria",
       "paymentAccountId": "PAGO · Cuenta bancaria",
       "paymentMethod": "Método de pago",
+      "paymentReference": "Referencia del pago",
       "phone": "Teléfono",
       "position": "Fila del lote",
       "previousInvoice": "Factura anterior",
@@ -434,6 +449,7 @@
       "saleDate": "Fecha de la venta",
       "satStatus": "Estado en la SAT",
       "series": "Serie del DTE",
+      "shortageBearer": "Faltante a cargo de",
       "sessionsEnded": "Sesiones cerradas",
       "skipped": "Ya importados antes",
       "source": "Origen",

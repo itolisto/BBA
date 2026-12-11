@@ -107,7 +107,7 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 #### API Endpoint
 
-`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 23 types since slice 12e, which added `AP` and `RV`; `COT` since slice 15a and `DEP`, the depreciation's entries, since slice 19a stage 4: 25; `INI`, the opening loads of stock, since slice 12f: 26; `MAF`, the assets' movements, since slice 19b: 27; `BAJ`, an asset's write-off's entries, since slice 19b stage 2: 28): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
+`GET /api/v1/number-series`: synchronous. List shape with a fixed set (the catalogue, 23 types since slice 12e, which added `AP` and `RV`; `COT` since slice 15a and `DEP`, the depreciation's entries, since slice 19a stage 4: 25; `INI`, the opening loads of stock, since slice 12f: 26; `MAF`, the assets' movements, since slice 19b: 27; `BAJ`, an asset's write-off's entries, since slice 19b stage 2: 28; `MP`, `AJI` and `PSA` since T-PRICE stage 2, slice 17-adj and slice 14a: 31; `RF`, a cashier's shortage repayment, since slice 15b stage 5: 32): **not paginated**. Filter whitelist: `year` (integer, default the current year). Sort: `type` ascending, fixed.
 
 **Counts:** none (`lastValue` is the counter itself, read as it is).
 
@@ -130,7 +130,7 @@ Numbering: `correlativo()` L705-708 and the journal's own numbers in `crearParti
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-NUM-001-01 | Series on screen | Entries posted this year | Open the series screen | One row per type with its name (26 types since slice 12f: 19a's `DEP` and 12f's `INI`; 31 since slice 14a's `PSA`, "Pago a SAT"); the journal's row shows the last number | Types without numbers read "—" | e2e |
+| TC-NUM-001-01 | Series on screen | Entries posted this year | Open the series screen | One row per type with its name (26 types since slice 12f: 19a's `DEP` and 12f's `INI`; 31 since slice 14a's `PSA`, "Pago a SAT"; 32 since slice 15b stage 5's `RF`, "Reintegro de faltante de caja"); the journal's row shows the last number | Types without numbers read "—" | e2e |
 | TC-NUM-001-02 | Body and order | Two DI entries and one void this year | `GET ?year=2026` | `200`, every type of the catalogue | Types in order; DI `lastValue` 2 and `lastNumber` `DI-2026-000002`; RV 1 (AJ until slice 12e, D1); the rest 0 and null; `page.hasNext` false | api |
 | TC-NUM-001-03 | Another year | Entries only in 2026 | `GET ?year=2025` | Every type with `lastValue` 0 | | api |
 | TC-NUM-001-04 | Default year | Entries this year | `GET` without `year` | The current year in `America/Guatemala` | A clock at 05:00 UTC on 1 January still answers the year before | api |

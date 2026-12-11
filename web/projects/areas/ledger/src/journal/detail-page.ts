@@ -184,6 +184,9 @@ export class EntryDetailPage implements OnInit {
       const session = this.depositSession();
       return session ? ['/ventas/caja', session] : null;
     }
+    // Slice 15b stage 5: a cashier's shortage repayment opens "Faltantes de cajeros" (UC-POS-018: every repayment for `cash.read`,
+    // one's own for `cash.operate`; the API decides), which lists the repayments.
+    if (document.type === 'CASH_SHORTAGE_REPAYMENT') return this.readsCash() ? ['/ventas/caja/faltantes'] : null;
     // 10a-2: a cheque's return links to its receipt (UC-SAL-008, `receipt.read`).
     if (document.type === 'RECEIPT_RETURN') {
       const receipt = this.returnReceipt();

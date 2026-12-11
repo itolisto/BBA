@@ -35,12 +35,19 @@ internal class SaleFilter(
 
 /**
  * Where a cash sale was received (BR-SAL-014): the CASH role's account, from 7d by card (the CARD_RECEIVABLES role's account,
- * BR-POS-003), or one of the company's bank accounts. A CASH or CARD sale is counted in its issuer's open cash session (BR-POS-004).
+ * BR-POS-003), or one of the company's bank accounts; since slice 15b stage 3 part in Caja and part by card (BR-POS-012). A CASH,
+ * CARD or MIXED sale is counted in its issuer's open cash session (BR-POS-004).
  */
 internal sealed interface ReceivedIn {
     data object Cash : ReceivedIn
 
     data object Card : ReceivedIn
+
+    /** Slice 15b stage 3 (BR-POS-012): both parts above 0; that they add up to the total is the service's check. */
+    data class Mixed(
+        val cashAmount: Long,
+        val cardAmount: Long,
+    ) : ReceivedIn
 
     data class Bank(
         val bankAccountId: UUID,
@@ -76,6 +83,11 @@ internal class SaleCommand(
     val lines: List<SaleLineCommand>,
     /** 7d (BR-POS-003): the cash the customer handed over, only with [ReceivedIn.Cash]; null when not sent. */
     val cashTendered: Long? = null,
+    /**
+     * Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference, required with [ReceivedIn.Card] and
+     * [ReceivedIn.Bank], refused otherwise; null when not sent.
+     */
+    val paymentReference: String? = null,
     /** Slice 12d (BR-SAL-023): the supervisor's co-signature of a manual [discount]. */
     val discountCosignatureId: UUID? = null,
     /** 15a (BR-SAL-031): the quote the sale converts, or null. */
@@ -124,10 +136,16 @@ internal data class SaleBankAccountRef(
             "of bank.read, and is absent otherwise",
 )
 internal data class SaleReceivedIn(
-    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT"])
+    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT", "MIXED"])
     val kind: String,
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val bankAccount: SaleBankAccountRef? = null,
+    @field:Schema(description = "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part in Caja, cents; absent otherwise")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val cashAmount: Long? = null,
+    @field:Schema(description = "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part by card, cents; absent otherwise")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val cardAmount: Long? = null,
 )
 
 @Schema(description = "The DTE's data, each null until the state sets it (BR-SAL-010)")
@@ -254,6 +272,12 @@ internal data class SaleResponse(
     val cashTendered: Long?,
     @field:Schema(description = "7d: cents, cashTendered - total (computed, never stored), or null")
     val change: Long?,
+    @field:Schema(
+        description =
+            "Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference of a CARD or BANK_ACCOUNT sale; " +
+                "null for the others and for the sales issued before",
+    )
+    val paymentReference: String?,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     @field:Schema(description = "Basis points (1200 is 12 %)") val vatRate: Int,
@@ -353,9 +377,19 @@ internal data class SaleRequest(
 )
 
 internal data class ReceivedInRequest(
-    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT"])
+    @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT", "MIXED"])
     val kind: String,
     val bankAccountId: UUID?,
+    @field:Schema(description = "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more; with cardAmount the sale's total exactly")
+    val cashAmount: Long?,
+    @field:Schema(description = "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more")
+    val cardAmount: Long?,
+    @field:Schema(
+        description =
+            "Slice 15b (BR-POS-011): required for CARD, BANK_ACCOUNT and MIXED, refused for CASH; 1 to 30 of letters, digits, dashes, " +
+                "slashes and spaces",
+    )
+    val reference: String?,
 )
 
 internal data class SaleLineRequest(

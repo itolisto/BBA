@@ -55,6 +55,20 @@ describe('the sale of fixed assets (slice 19c, UC-SAL-003 A14)', () => {
       [{ assetId: 'a1', unitPrice: 1 }]
     );
     expect(cash.receivedIn).toEqual({ kind: 'BANK_ACCOUNT', bankAccountId: 'bank' });
+    // Slice 15b (BR-POS-011, D2): the transfer's reference, trimmed.
+    const referenced = assetSaleBody(
+      {
+        customerId: 'c',
+        saleDate: TODAY,
+        branchId: 'b',
+        condition: 'CONTADO',
+        bankAccountId: 'bank',
+        paymentReference: ' TRF-1 ',
+        notes: ''
+      },
+      [{ assetId: 'a1', unitPrice: 1 }]
+    );
+    expect(referenced.receivedIn).toEqual({ kind: 'BANK_ACCOUNT', bankAccountId: 'bank', reference: 'TRF-1' });
     expect(cash.notes).toBe('nota');
     expect(Object.keys(cash.lines[0])).toEqual(['fixedAssetId', 'unitPrice']);
   });

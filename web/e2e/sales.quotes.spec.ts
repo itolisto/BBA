@@ -194,7 +194,7 @@ test.describe('UC-SAL-024 Cancel a quote', () => {
 test.describe('UC-SAL-003 Issue a sale invoice from a quote (A13, with slice 12d)', () => {
   test('TC-SAL-003-52 a converted line off the list asks the supervisor', async ({ page, browser }) => {
     // The one spec that converts a quote: the 15a list's decision 3 seen on the page. AB-010 has its own price Q38.00 at 0101
-    // (seeds, slice 12d); the quote offers it at Q36.00. The supervisor is the commercial manager (`supervisorSigns`).
+    // (seeds, slice 12d); the quote offers it at Q36.00. The supervisor is the store supervisor (`supervisorSigns`).
     await signIn(page, USERS.sales);
     const finance = await personPage(browser, USERS.finance);
     let quoteId: string | null = null;

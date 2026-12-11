@@ -35,6 +35,8 @@ import {
   CASH_SESSION_TONE,
   DEFAULT_CASH_SESSION_SORT,
   DIFFERENCE_TONE,
+  SHORTAGE_BEARERS,
+  bearerFilterOf,
   cashSessionListQuery,
   cashSortOf,
   cashStatusFilterOf,
@@ -137,6 +139,14 @@ const SIZE = 50;
       />
       <bba-date-input class="date" [label]="'sales.cash.sessions.from' | translate" [control]="from" name="desde" />
       <bba-date-input class="date" [label]="'sales.cash.sessions.to' | translate" [control]="to" name="hasta" />
+      <bba-select
+        class="narrow"
+        data-testid="bearer-filter"
+        [label]="'sales.cash.sessions.bearer' | translate"
+        [control]="bearer"
+        [options]="bearerOptions"
+        [emptyLabel]="'sales.cash.sessions.anyBearer' | translate"
+      />
     </bba-filters-bar>
 
     @switch (load().state) {
@@ -190,7 +200,12 @@ const SIZE = 50;
                     <a class="mono link" data-testid="session-link" [routerLink]="['/ventas/caja', session.id]">{{ session.number }}</a>
                     <span class="caption text-secondary inline-sm">{{ session.branch.code }} · {{ session.cashier.name ?? '—' }}</span>
                   </th>
-                  <td class="hide-sm" data-testid="session-branch">{{ session.branch.code }} {{ session.branch.name }}</td>
+                  <td class="hide-sm" data-testid="session-branch">
+                    {{ session.branch.code }} {{ session.branch.name }}
+                    @if (session.terminal; as terminal) {
+                      <span class="caption text-secondary" data-testid="session-terminal">{{ terminal.code }}</span>
+                    }
+                  </td>
                   <td class="mid-col" data-testid="session-cashier">{{ session.cashier.name ?? '—' }}</td>
                   <td class="cell-nowrap hide-xs">{{ instant(session.openedAt) }}</td>
                   <td>
@@ -277,6 +292,7 @@ export class CashSessionsPage implements OnInit {
   readonly estado = input<string | undefined>();
   readonly desde = input<string | undefined>();
   readonly hasta = input<string | undefined>();
+  readonly cargo = input<string | undefined>();
   readonly orden = input<string | undefined>();
   readonly pagina = input<string | undefined>();
 
@@ -305,6 +321,11 @@ export class CashSessionsPage implements OnInit {
   protected readonly status = new FormControl<string | null>(null);
   protected readonly from = new FormControl('', { nonNullable: true });
   protected readonly to = new FormControl('', { nonNullable: true });
+  protected readonly bearer = new FormControl<string | null>(null);
+  protected readonly bearerOptions: SelectOption[] = SHORTAGE_BEARERS.map((value) => ({
+    value,
+    label: this.translate.instant(`sales.cash.shortageBearer.${value}`) as string
+  }));
   protected readonly statusOptions: SelectOption[] = CASH_SESSION_STATUSES.map((value) => ({ value, label: this.statusLabel(value) }));
   private generation = 0;
 
@@ -313,10 +334,12 @@ export class CashSessionsPage implements OnInit {
   protected readonly statusFilter = computed(() => cashStatusFilterOf(this.estado()));
   protected readonly fromFilter = computed(() => dateFilterOf(this.desde()));
   protected readonly toFilter = computed(() => dateFilterOf(this.hasta()));
+  protected readonly bearerFilter = computed(() => bearerFilterOf(this.cargo()));
   protected readonly sort = computed(() => cashSortOf(this.orden()));
   protected readonly page = computed(() => pageOf(this.pagina()));
   protected readonly filtered = computed(
-    () => !!(this.branchFilter() || this.cashierFilter() || this.statusFilter() || this.fromFilter() || this.toFilter())
+    () =>
+      !!(this.branchFilter() || this.cashierFilter() || this.statusFilter() || this.fromFilter() || this.toFilter() || this.bearerFilter())
   );
 
   constructor() {
@@ -326,6 +349,7 @@ export class CashSessionsPage implements OnInit {
       this.statusFilter();
       this.fromFilter();
       this.toFilter();
+      this.bearerFilter();
       this.sort();
       this.page();
       untracked(() => void this.reload());
@@ -338,9 +362,11 @@ export class CashSessionsPage implements OnInit {
     this.status.setValue(this.statusFilter(), { emitEvent: false });
     this.from.setValue(this.fromFilter() ?? '', { emitEvent: false });
     this.to.setValue(this.toFilter() ?? '', { emitEvent: false });
+    this.bearer.setValue(this.bearerFilter(), { emitEvent: false });
     this.branch.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ sucursal: value, pagina: null }));
     this.cashier.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cajero: value, pagina: null }));
     this.status.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ estado: value, pagina: null }));
+    this.bearer.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.navigate({ cargo: value, pagina: null }));
     this.from.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('desde', value));
     this.to.valueChanges.pipe(debounceTime(150), takeUntilDestroyed(this.destroy)).subscribe((value) => this.dateChanged('hasta', value));
     if (this.canBranches) void this.loadBranchChoices();
@@ -388,10 +414,10 @@ export class CashSessionsPage implements OnInit {
   }
 
   protected clearFilters(): void {
-    for (const control of [this.branch, this.cashier, this.status]) control.setValue(null, { emitEvent: false });
+    for (const control of [this.branch, this.cashier, this.status, this.bearer]) control.setValue(null, { emitEvent: false });
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
-    this.navigate({ sucursal: null, cajero: null, estado: null, desde: null, hasta: null, pagina: null });
+    this.navigate({ sucursal: null, cajero: null, estado: null, desde: null, hasta: null, cargo: null, pagina: null });
   }
 
   protected async open(): Promise<void> {
@@ -450,6 +476,7 @@ export class CashSessionsPage implements OnInit {
           estado: this.estado(),
           desde: this.desde(),
           hasta: this.hasta(),
+          cargo: this.cargo(),
           orden: this.orden(),
           pagina: this.pagina()
         },

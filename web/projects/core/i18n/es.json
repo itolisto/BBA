@@ -167,6 +167,9 @@
       "POS_DEPOSIT_HAS_CORRECTIONS": "El depósito tiene {{count}} corrección(es) vigente(s): anúlelas primero.",
       "POS_DEPOSIT_STATUS_INVALID": "El depósito ya está anulado.",
       "POS_EXPECTED_CHANGED": "El efectivo esperado cambió a Q {{expected}} desde que abrió el arqueo. Cuente de nuevo antes de cerrar.",
+      "POS_REPAYMENT_ABOVE_OWED": "El reintegro supera lo que el cajero debe (Q {{owed}}).",
+      "POS_REPAYMENT_SAME_PERSON": "Usted es el cajero que debe este faltante: debe registrar o anular el reintegro otra persona.",
+      "POS_REPAYMENT_STATUS_INVALID": "El reintegro ya está anulado.",
       "POS_REVIEW_SAME_PERSON": "Usted abrió o contó esta caja: debe revisar su cierre otra persona.",
       "POS_SALES_PENDING_CERTIFICATION": "Hay {{count}} venta(s) de esta caja pendientes de certificar o de anular: podrá cerrarla cuando el certificador responda.",
       "POS_SESSION_NOT_CLOSED": "La caja no está cerrada: sus depósitos se anulan mientras está abierta y esperan mientras su cierre está en revisión.",
@@ -175,6 +178,10 @@
       "POS_SESSION_NOT_OPEN": "La caja ya está cerrada o su cierre espera revisión.",
       "POS_SESSION_NOT_OWN": "Solo el cajero de esta caja ({{cashier}}) puede registrar depósitos o cerrarla.",
       "POS_SESSION_REQUIRED": "Abra su caja en la sucursal {{branch}} antes de recibir efectivo o tarjeta.",
+      "POS_TERMINAL_BUSY": "La caja {{terminal}} ya está en uso en la sesión {{session}}: elija otra.",
+      "POS_TERMINAL_CODE_TAKEN": "Ya hay una caja con el código {{code}} en la sucursal {{branch}}.",
+      "POS_TERMINAL_IN_USE": "La sesión {{session}} está abierta o espera la revisión de su cierre en esta caja: no se puede desactivar hasta que se cierre.",
+      "POS_TERMINAL_UNAVAILABLE": "La caja elegida está inactiva o es de otra sucursal: elija otra.",
       "QUERY_PARAM_INVALID": "Un filtro de la lista no es válido.",
       "RATE_LIMITED": "Demasiadas solicitudes. Espere un momento.",
       "RESOURCE_NOT_FOUND": "No se encontró el registro.",
@@ -265,7 +272,8 @@
       "PER_CLOSE_WARNINGS": "El período tiene {{warnings}} advertencia(s) sin confirmar: revise las verificaciones y confirme el cierre.",
       "PER_PERIOD_FUTURE": "El período todavía no ha comenzado.",
       "PER_REOPEN_NOT_PENDING": "La solicitud de reapertura ya fue resuelta.",
-      "PER_REOPEN_PENDING": "El período ya tiene una solicitud de reapertura pendiente."
+      "PER_REOPEN_PENDING": "El período ya tiene una solicitud de reapertura pendiente.",
+      "SAL_MIXED_SUM_MISMATCH": "La suma de efectivo (Q {{cashAmount}}) y tarjeta (Q {{cardAmount}}) debe ser igual al total (Q {{total}})."
     },
     "fieldErrors": {
       "INVALID_FORMAT": "El formato no es válido.",

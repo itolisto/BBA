@@ -20,8 +20,8 @@ import { headers } from './support/api';
 
 /**
  * Slice 12d: prices at sale (BR-SAL-023, BR-SAL-024, UC-SAL-013). The seeds give AB-010 (Carne adobada por libra, base Q39.50) its
- * own price at 0101, Q38.00, and make Lucía Morales Ejemplo an associate (segment SOCIO; db/seeds/README.md). The supervisor is the commercial
- * manager (`comercial@`, COM_GER, `price_override.approve` until slice 15); the password is the demo's, read from the environment.
+ * own price at 0101, Q38.00, and make Lucía Morales Ejemplo an associate (segment SOCIO; db/seeds/README.md). The supervisor is the store
+ * supervisor (`supervisor@`, SUPERVISOR_TIENDA, `price_override.approve` since slice 15b, D8); the password is the demo's, read from the environment.
  * Every sale is voided in `finally` by the finance manager, which gives the stock back; the proofs it used stay used (append-only).
  */
 
@@ -40,7 +40,7 @@ async function addProduct(page: Page, code: string): Promise<void> {
 }
 
 /**
- * The commercial manager authorises, for [page]'s user through the API, 1 unit of [code] at [unitPrice] to [customerId] at 0101;
+ * The store supervisor authorises, for [page]'s user through the API, 1 unit of [code] at [unitPrice] to [customerId] at 0101;
  * the proof's id.
  */
 async function coSignLine(page: Page, customerId: string, code: string, unitPrice: number): Promise<string> {
@@ -55,7 +55,7 @@ async function coSignLine(page: Page, customerId: string, code: string, unitPric
         unitPrice
       },
       reason: 'Precio de la prueba e2e de cambios',
-      email: USERS.commercial,
+      email: USERS.supervisor,
       password: password()
     },
     headers: await headers(page)
@@ -127,6 +127,7 @@ test.describe('UC-SAL-003 Issue a sale invoice (slice 12d)', () => {
       await page.getByTestId('counter-pay').getByRole('button').click();
       await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
       await page.getByRole('option', { name: 'Tarjeta' }).click();
+      await page.getByTestId('counter-reference').getByRole('textbox').fill('VOU-15B');
       const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
       await page.getByTestId('counter-issue').getByRole('button').click();
       const created = await issued;
@@ -209,7 +210,8 @@ test.describe('UC-SAL-013 List the price changes at sale', () => {
       const row = finance.getByTestId('price-changes').locator(`tr[data-sale="${sale.number}"]`);
       await expect(row.getByTestId('change-list')).toHaveText('Q 38.00');
       await expect(row.getByTestId('change-sold')).toHaveText('Q 37.00');
-      await expect(row.getByTestId('change-cosigner')).toContainText('Comercial');
+      // The store supervisor co-signs since slice 15b (D8).
+      await expect(row.getByTestId('change-cosigner')).toContainText('Supervisora de Tienda');
       await expect(row.getByTestId('change-reason')).toHaveText('Precio de la prueba e2e de cambios');
       await expect(row.getByTestId('change-seller')).not.toHaveText('—');
     } finally {

@@ -21,8 +21,9 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // the customers' CLI since 7a, the sales' entry type VE since 7b-1, the journal's AP and RV since slice 12e, the quotes' COT
     // since slice 15a, the depreciation's entry type DEP since slice 19a stage 4, the opening loads of stock INI since slice 12f, the price batches MP since T-PRICE stage 2,
     // the assets' movements MAF since slice 19b, an asset's write-off's entry type BAJ since its stage 2 and the stock adjustments AJI
-    // since slice 17-adj, and the payments to SAT PSA since slice 14a.
-    await expect(page.locator('tbody tr')).toHaveCount(31);
+    // since slice 17-adj, the payments to SAT PSA since slice 14a, and the cashiers' shortage repayments RF since slice 15b stage 5.
+    await expect(page.locator('tbody tr')).toHaveCount(32);
+    await expect(page.locator('tr[data-type="RF"]')).toContainText('Reintegro de faltante de caja');
     await expect(page.locator('tr[data-type="PSA"]')).toContainText('Pago a SAT');
     await expect(page.locator('tr[data-type="TB"]')).toContainText('Partida de traslado bancario');
     await expect(page.locator('tr[data-type="VE"]')).toContainText('Partida de ventas');

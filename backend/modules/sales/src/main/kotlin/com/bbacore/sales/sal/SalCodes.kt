@@ -92,6 +92,12 @@ internal enum class SalErrorCode(
     SAL_FINAL_CONSUMER_LIMIT(422),
 
     /**
+     * BR-POS-012 (slice 15b stage 3): a mixed sale's cash and card parts do not add up to the sale's total; `params.total`,
+     * `params.cashAmount`, `params.cardAmount` (cents).
+     */
+    SAL_MIXED_SUM_MISMATCH(422),
+
+    /**
      * BR-SAL-023, BR-AUTH-011 (slice 12d): a co-signature the sale names was used or expired, or was given for other values;
      * `params.reason` (`USED`, `EXPIRED`, `MISMATCH`) and `params.lineNo`, or `params.field` (`discount`).
      */

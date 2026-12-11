@@ -91,6 +91,12 @@
           <dt class="text-caption">{{ 'sales.cash.branch' | translate }}</dt>
           <dd>{{ s.branch.code }} {{ s.branch.name }}</dd>
         </div>
+        @if (s.terminal; as terminal) {
+          <div>
+            <dt class="text-caption">{{ 'sales.cash.terminal' | translate }}</dt>
+            <dd data-testid="session-terminal">{{ terminal.code }} · {{ terminal.name }}</dd>
+          </div>
+        }
         <div>
           <dt class="text-caption">{{ 'sales.cash.cashier' | translate }}</dt>
           <dd>{{ s.cashier.name ?? '—' }}</dd>
@@ -105,6 +111,19 @@
             <dd data-testid="session-counted-by">
               {{ 'sales.cash.countedByValue' | translate: { when: instant(s.closedAt), name: s.closedBy?.name ?? '—' } }}
             </dd>
+          </div>
+        }
+        @if (s.shortageBearer; as bearer) {
+          <div>
+            <dt class="text-caption">{{ 'sales.cash.shortageBearerLabel' | translate }}</dt>
+            <dd data-testid="session-bearer">{{ 'sales.cash.shortageBearer.' + bearer | translate }}</dd>
+            @if (bearer === 'CASHIER') {
+              <dd>
+                <a class="link" data-testid="session-shortages-link" routerLink="/ventas/caja/faltantes">{{
+                  'sales.shortages.seeBalances' | translate
+                }}</a>
+              </dd>
+            }
           </div>
         }
         @if (s.reviewedBy; as reviewer) {
@@ -127,6 +146,13 @@
           [label]="'sales.cash.cashReceipts' | translate"
           [value]="'Q ' + money(s.cashReceipts)"
         />
+        @if (s.shortageRepayments > 0) {
+          <bba-kpi-tile
+            data-testid="figure-repayments"
+            [label]="'sales.cash.shortageRepayments' | translate"
+            [value]="'Q ' + money(s.shortageRepayments)"
+          />
+        }
         <bba-kpi-tile data-testid="figure-deposits" [label]="'sales.cash.depositsLess' | translate" [value]="'Q ' + money(s.deposits)" />
         <bba-kpi-tile
           class="expected"

@@ -2,6 +2,7 @@ import { type Page, expect } from '@playwright/test';
 import { headers, today } from './api';
 import { branchId, productByCode } from './inventory';
 import { USERS, password } from './session';
+import { freeTerminal } from './terminals';
 
 /** Sale fields the specs read. */
 export interface SaleJson {
@@ -90,7 +91,7 @@ export interface SaleLineSpec {
 
 /**
  * 7d (BR-POS-004): a cash sale in "Caja" or by card, and a cash receipt, need the user's own open cash session at the branch. The
- * session of [page]'s user at [branch] (an id), opened through the API with a float of 0 when there is none (UC-POS-003), and left
+ * session of [page]'s user at [branch] (an id), opened through the API on a free terminal with a float of 0 when there is none (UC-POS-003), and left
  * open: the e2e stack is seeded afresh for each run, the specs run one at a time, and only a balanced close works in the demo
  * (the `CASH_DIFFERENCE` role is unnamed, db/seeds/README.md). The session screens' own specs use the seeded cashiers instead
  * (`sales.cash.spec.ts`, `sales.counter.spec.ts`), so they never meet these sessions.
@@ -101,7 +102,7 @@ export async function ensureCashSession(page: Page, branch: string): Promise<str
   const found = ((await open.json()) as { items: { id: string }[] }).items[0];
   if (found) return found.id;
   const answer = await page.request.post('/api/v1/cash-sessions', {
-    data: { branchId: branch, openingFloat: 0 },
+    data: { branchId: branch, terminalId: await freeTerminal(page, branch), openingFloat: 0 },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);
@@ -180,7 +181,7 @@ export async function voidSales(page: Page, ids: readonly (string | null)[]): Pr
 }
 
 /**
- * Slice 12d (BR-SAL-023, UC-AUTH-015): the commercial manager (COM_GER, `price_override.approve`) authorises a manual discount for
+ * Slice 12d (BR-SAL-023, UC-AUTH-015): the store supervisor (SUPERVISOR_TIENDA since slice 15b, `price_override.approve`) authorises a manual discount for
  * [page]'s user, through the API, at 0101; the proof's id, which lives 5 minutes. The password is the demo's, read from the
  * environment like the sign-in's.
  */
@@ -190,7 +191,7 @@ export async function coSignDiscount(page: Page, options: { customerId: string; 
       purpose: 'SALE_DISCOUNT',
       subject: { branchId: await branchId(page, SALE_BRANCH), ...options },
       reason: 'Descuento autorizado en la prueba e2e',
-      email: USERS.commercial,
+      email: USERS.supervisor,
       password: password()
     },
     headers: await headers(page)
@@ -200,14 +201,14 @@ export async function coSignDiscount(page: Page, options: { customerId: string; 
 }
 
 /**
- * Slice 12d: the supervisor's modal ("Autorización del supervisor") is open on [page]; the commercial manager types their email,
+ * Slice 12d: the supervisor's modal ("Autorización del supervisor") is open on [page]; the store supervisor types their email,
  * the demo password and [reason], [price] first when the modal asks for one (the counter's "Cambiar precio"), and authorises.
  */
 export async function supervisorSigns(page: Page, reason: string, price?: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Autorización del supervisor' });
   await expect(dialog).toBeVisible();
   if (price !== undefined) await dialog.getByTestId('cosign-price').locator('input').fill(price);
-  await dialog.getByTestId('cosign-email').locator('input').fill(USERS.commercial);
+  await dialog.getByTestId('cosign-email').locator('input').fill(USERS.supervisor);
   await dialog.getByTestId('cosign-password').locator('input').fill(password());
   await dialog.getByTestId('cosign-reason').locator('input').fill(reason);
   await dialog.getByTestId('cosign-submit').getByRole('button').click();

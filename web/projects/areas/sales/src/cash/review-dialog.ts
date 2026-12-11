@@ -6,7 +6,16 @@ import { Router } from '@angular/router';
 import type { CashSessionResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { IdempotencyKey, SessionStore, errorKey, toApiError } from '@bba/core';
-import { BannerComponent, ButtonComponent, FieldComponent, StatusTagComponent, formatInstant, formatMoney } from '@bba/ui';
+import {
+  BannerComponent,
+  ButtonComponent,
+  FieldComponent,
+  RadioGroupComponent,
+  StatusTagComponent,
+  formatInstant,
+  formatMoney,
+  type RadioOption
+} from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { DIFFERENCE_TONE, REVIEW_REASON_LENGTH, differenceKind } from '../cash-rules';
@@ -25,8 +34,10 @@ type Decision = 'CONFIRM' | 'REJECT';
 
 /**
  * "Revisar cierre" (UC-POS-007, BR-POS-007): the count of a session in review (the expected cash, the count, the difference, the
- * limit, the notes and who counted) and the reason, required; then "Confirmar cierre" (the difference posts to "Diferencias de
- * caja" on the count's date, the session closes) or "Rechazar cierre" (the count is discarded, the session opens again), the pair of
+ * limit, the notes and who counted) and the reason, required; for a shortage, who bears it (BR-POS-013, slice 15b stage 4: the
+ * cashier, a receivable from them, or the company, a loss), required to confirm; then "Confirmar cierre" (the difference posts on
+ * the count's date to the account of its role, the session closes) or "Rechazar cierre" (the count is discarded, the session opens
+ * again; it names no bearer), the pair of
  * an approval (patterns.md: one filled confirm, an outlined warn reject). Sends the session's version as `If-Match` and one
  * `Idempotency-Key` per decision and reason. A refusal of the posting (a system account, a dimension, the period) is said in the
  * dialog, which stays open so the reviewer may reject instead; a stale or settled session closes it and the page reloads.
@@ -42,6 +53,7 @@ type Decision = 'CONFIRM' | 'REJECT';
     BannerComponent,
     ButtonComponent,
     FieldComponent,
+    RadioGroupComponent,
     StatusTagComponent,
     TranslatePipe
   ],
@@ -79,8 +91,18 @@ type Decision = 'CONFIRM' | 'REJECT';
               <dd>{{ session.closeNotes || '—' }}</dd>
             </div>
           </dl>
-          <p class="text-secondary note">{{ 'sales.cash.review.confirmOption' | translate }}</p>
+          <p class="text-secondary note">
+            {{ (shortage ? 'sales.cash.review.confirmShortage' : 'sales.cash.review.confirmOption') | translate }}
+          </p>
           <p class="text-secondary note">{{ 'sales.cash.review.rejectOption' | translate }}</p>
+          @if (shortage) {
+            <bba-radio-group
+              data-testid="review-bearer"
+              [label]="'sales.cash.review.bearer' | translate"
+              [control]="bearer"
+              [options]="bearers"
+            />
+          }
           <bba-field
             data-testid="review-reason"
             [label]="'sales.cash.review.reason' | translate"
@@ -174,6 +196,14 @@ export class ReviewCloseDialog {
     nonNullable: true,
     validators: [Validators.required, required('sales.cash.review.reasonRequired'), Validators.maxLength(REVIEW_REASON_LENGTH)]
   });
+  /** BR-POS-013: a shortage's confirmation names who bears it; an overage has no bearer. */
+  protected readonly shortage = (this.session.difference ?? 0) < 0;
+  protected readonly bearer = new FormControl<string | null>(null, [Validators.required, required('sales.cash.review.bearerRequired')]);
+  protected readonly bearers: RadioOption[] = (['CASHIER', 'COMPANY'] as const).map((value) => ({
+    value,
+    label: this.translate.instant(`sales.cash.shortageBearer.${value}`) as string,
+    hint: this.translate.instant(`sales.cash.review.bearerHint.${value}`) as string
+  }));
   /** The form's group, so its submit is Angular's (a bare form would submit natively and reload the page). */
   protected readonly form = new FormGroup({ reason: this.reason });
   protected readonly saving = signal<Decision | null>(null);
@@ -207,8 +237,15 @@ export class ReviewCloseDialog {
   protected async decide(decision: Decision): Promise<void> {
     if (this.saving() !== null) return;
     this.reason.markAsTouched();
-    if (this.reason.invalid) return;
-    const body = { decision, reason: this.reason.value.trim() };
+    // The bearer only for a shortage's confirmation (E8): a rejection or an overage sends none.
+    const withBearer = decision === 'CONFIRM' && this.shortage;
+    if (withBearer) this.bearer.markAsTouched();
+    if (this.reason.invalid || (withBearer && this.bearer.invalid)) return;
+    const body = {
+      decision,
+      reason: this.reason.value.trim(),
+      ...(withBearer ? { bearer: this.bearer.value as 'CASHIER' | 'COMPANY' } : {})
+    };
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
     this.sentBody = text;

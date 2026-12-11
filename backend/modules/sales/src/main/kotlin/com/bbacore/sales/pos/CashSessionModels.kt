@@ -15,6 +15,9 @@ internal enum class CashSessionStatus { ABIERTA, EN_REVISION, CERRADA }
 /** UC-POS-007: what a review decides. */
 internal enum class ReviewDecision { CONFIRM, REJECT }
 
+/** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage. */
+internal enum class ShortageBearer { CASHIER, COMPANY }
+
 /** BR-POS-002: a deposit's state (the reconciliation's comes with increment 10). */
 internal enum class CashDepositStatus { PENDIENTE_CONCILIACION, ANULADO }
 
@@ -30,12 +33,18 @@ internal class CashSessionFilter(
     val depositId: UUID?,
     /** 10a-2 fix round: the session that holds this deposit correction (the journal entry of a correction links to it). */
     val correctionId: UUID? = null,
+    /** Slice 15b (BR-POS-010): the sessions opened on this terminal. */
+    val terminalId: UUID? = null,
+    /** Slice 15b stage 4 (BR-POS-013): the closed sessions whose shortage this party bears. */
+    val shortageBearer: ShortageBearer? = null,
 )
 
 /** UC-POS-003's body, parsed. */
 internal class OpenCommand(
     val branchId: UUID,
     val openingFloat: Long,
+    /** BR-POS-010 (slice 15b): the terminal the session opens on. */
+    val terminalId: UUID,
 )
 
 /** UC-POS-004's body, parsed. */
@@ -49,6 +58,8 @@ internal class DepositCommand(
 internal class ReviewCommand(
     val decision: ReviewDecision,
     val reason: String,
+    /** BR-POS-013: a confirmed shortage's bearer; the service refuses it on an overage and requires it on a shortage. */
+    val bearer: ShortageBearer? = null,
 )
 
 /** UC-POS-005's body, parsed. */
@@ -105,12 +116,16 @@ internal data class CashSessionSale(
     val createdAt: Instant,
     val receiverName: String,
     @field:Schema(
-        allowableValues = ["CASH", "CARD", "CREDIT"],
-        description = "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
+        allowableValues = ["CASH", "CARD", "MIXED", "CREDIT"],
+        description =
+            "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004); MIXED (slice 15b " +
+                "stage 3, BR-POS-012): part in Caja, part by card",
     )
     val receivedIn: String,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents; null when not sent") val cashTendered: Long?,
+    @field:Schema(description = "Slice 15b stage 3: a MIXED sale's part in Caja, cents; null otherwise") val cashAmount: Long? = null,
+    @field:Schema(description = "Slice 15b stage 3: a MIXED sale's part by card, cents; null otherwise") val cardAmount: Long? = null,
     val status: SaleStatus,
     val felStatus: FelStatus,
     val voidedAt: Instant?,
@@ -276,15 +291,23 @@ internal data class CashSessionResponse(
     @field:Schema(description = "CAJ-YYYY-NNNNNN") val number: String,
     val status: CashSessionStatus,
     val branch: CashDimensionRef,
+    @field:Schema(description = "The terminal it was opened on (BR-POS-010, slice 15b); null for a session opened before")
+    val terminal: CashTerminalRef?,
     val cashier: CashPerson,
     val openedAt: Instant,
     @field:Schema(description = "The business date (Guatemala) of the opening") val openingDate: LocalDate,
     @field:Schema(description = "Cents") val openingFloat: Long,
     @field:Schema(description = "Cents: the live sales received in CASH") val cashSales: Long,
     @field:Schema(description = "Cents: the posted cash receipts") val cashReceipts: Long,
+    @field:Schema(
+        description = "Cents: the live shortage repayments the session counts (BR-POS-014, slice 15b stage 5); frozen at the close",
+    )
+    val shortageRepayments: Long,
     @field:Schema(description = "Cents: the live sales received by CARD, not part of the expected cash") val cardSales: Long,
     @field:Schema(description = "Cents: the deposits not voided") val deposits: Long,
-    @field:Schema(description = "Cents: openingFloat + cashSales + cashReceipts - deposits; may be below 0 (BR-POS-005)")
+    @field:Schema(
+        description = "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
+    )
     val expectedCash: Long,
     @field:Schema(
         description = "While ABIERTA, the counted sales still PENDIENTE or ANULACION_PENDIENTE, which hold the close; 0 once counted",
@@ -311,6 +334,12 @@ internal data class CashSessionResponse(
     val reviewedBy: CashPerson? = null,
     val reviewedAt: Instant? = null,
     val reviewReason: String? = null,
+    @field:Schema(
+        description =
+            "BR-POS-013 (slice 15b stage 4): who bears the shortage of a CERRADA session, the company for one closed within the " +
+                "limit; null otherwise",
+    )
+    val shortageBearer: ShortageBearer? = null,
     @field:Schema(
         description =
             "UC-POS-002 for a holder of cash.read: true when the cashier is no longer an active user or no longer holds " +
@@ -342,6 +371,8 @@ internal data class CashSessionResponse(
 internal data class OpenCashSessionRequest(
     val branchId: UUID,
     @field:Schema(description = "Cents, 0 to 100 000 000; default 0") val openingFloat: Long?,
+    @field:Schema(description = "An active terminal of the branch that no ABIERTA session holds (BR-POS-010, slice 15b)")
+    val terminalId: UUID,
 )
 
 /** The body of UC-POS-004. */
@@ -392,6 +423,12 @@ internal data class CashSettingsRequest(
 internal data class ReviewCashCloseRequest(
     val decision: ReviewDecision,
     @field:Schema(description = "1 to 500 characters") val reason: String,
+    @field:Schema(
+        description =
+            "BR-POS-013 (slice 15b stage 4): required to confirm a shortage, who bears it (CASHIER: a receivable from the cashier; " +
+                "COMPANY: the loss); refused on an overage and on a rejection",
+    )
+    val bearer: ShortageBearer?,
 )
 
 /** The body of UC-POS-006. */

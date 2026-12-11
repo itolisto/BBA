@@ -38,9 +38,9 @@ class CashSessionReadApiTest : SaleTestBase() {
         val id = UUID.randomUUID()
         val user = c.idOf(cashier)
         c.owner(
-            "INSERT INTO cash_session (id, tenant_id, number, branch_id, cashier_id, opening_date, opened_at, opening_float, created_by) " +
-                "VALUES ('$id', '${c.tenant}', 'CAJ-${date.year}-${"%06d".format(number)}', '$branch', '$user', '$date', " +
-                "'$openedAt', $float, '$user')",
+            "INSERT INTO cash_session (id, tenant_id, number, branch_id, terminal_id, cashier_id, opening_date, opened_at, " +
+                "opening_float, created_by) VALUES ('$id', '${c.tenant}', 'CAJ-${date.year}-${"%06d".format(number)}', '$branch', " +
+                "'${c.newTerminal(branch)}', '$user', '$date', '$openedAt', $float, '$user')",
         )
         return id.toString()
     }
@@ -76,12 +76,14 @@ class CashSessionReadApiTest : SaleTestBase() {
                 "number",
                 "status",
                 "branch",
+                "terminal",
                 "cashier",
                 "openedAt",
                 "openingDate",
                 "openingFloat",
                 "cashSales",
                 "cashReceipts",
+                "shortageRepayments",
                 "cardSales",
                 "deposits",
                 "expectedCash",
@@ -100,6 +102,7 @@ class CashSessionReadApiTest : SaleTestBase() {
                 "reviewedBy",
                 "reviewedAt",
                 "reviewReason",
+                "shortageBearer",
                 "cashierOrphaned",
                 "sales",
                 "receipts",
@@ -355,7 +358,7 @@ class CashSessionReadApiTest : SaleTestBase() {
                         listOf(c.line(c.service, 1000, 7_000)),
                         customer = c.credit,
                         condition = "CONTADO",
-                        extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                        extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                     ),
                     key(),
                 ).andExpect(status().isCreated)

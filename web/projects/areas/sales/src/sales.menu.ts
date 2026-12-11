@@ -32,6 +32,24 @@ export const SALES_MENU: MenuGroup = {
       permission: 'cash.read'
     },
     {
+      id: 'cash-terminals',
+      label: 'sales.menu.cashTerminals',
+      icon: 'point_of_sale',
+      route: '/ventas/caja/terminales',
+      permission: 'cash.configure',
+      // Slice 15b (D8, UC-POS-012..014): V231 has no slot for it; after the sessions in Ventas.
+      group: 'sales'
+    },
+    {
+      id: 'cash-shortages',
+      label: 'sales.menu.cashShortages',
+      icon: 'savings',
+      route: '/ventas/caja/faltantes',
+      permission: 'cash.read',
+      // Slice 15b stage 5 (D5, UC-POS-017..020): V231 has no slot for it; after the terminals in Ventas.
+      group: 'sales'
+    },
+    {
       id: 'price-changes',
       label: 'sales.menu.priceChanges',
       icon: 'history',
