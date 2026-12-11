@@ -117,8 +117,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'pricing',
     label: 'web.menu.group.pricing',
     icon: 'sell',
-    // V231's "Lista de venta" is ours "Listas de precios" until round 4's sale list is built (ADR-0024, deviations of 1g);
-    // "Rentabilidad ABC" (N-3) is built under `price-margins` since T-PRICE stage 3, 12d's margins a tab of its screen.
+    // Every entry is built: "Rentabilidad ABC" (N-3) under `price-margins` and "Integración de precios" (the break-even sheet) under
+    // `price-integration` since T-PRICE stage 3, 12d's margins a tab of its screen; "Lista de venta" is V231's name (gap G-54).
     entries: ['price-batch', 'price-integration', 'price-history', 'price-lists', 'price-margins']
   },
   {
@@ -162,9 +162,8 @@ interface SoonEntry {
 }
 
 /**
- * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. The pricing
- * group's carries its audience (ADR-0024 1h): `stock_cost.read`, as the built entries' `alsoRequires`, so the group stays hidden
- * from whoever may open nothing in it. "Modificar precios" (`price-batch`) is built since T-PRICE stage 2.
+ * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. An entry
+ * may carry its audience's codes (ADR-0024 1h), as the pricing group's did until every one of them was built (gap G-54, 2026-12-11).
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'fx-rates': { label: 'web.menu.soon.fxRates', icon: 'payments' },
@@ -172,7 +171,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
   'cash-flow': { label: 'web.menu.soon.cashFlow', icon: 'trending_up' },
-  'price-integration': { label: 'web.menu.soon.priceIntegration', icon: 'data_table', permissions: ['product.read', 'stock_cost.read'] },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },
   'integrations-centre': { label: 'web.menu.soon.integrationsCentre', icon: 'link' },
   'fel-queue': { label: 'web.menu.soon.felQueue', icon: 'receipt_long' },

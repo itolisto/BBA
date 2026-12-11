@@ -7,7 +7,8 @@
       "transfers": "Traslados de mercadería",
       "catalogue": "Clases y familias",
       "priceBatch": "Modificar precios",
-      "priceLists": "Listas de precios",
+      "priceIntegration": "Integración de precios",
+      "priceLists": "Lista de venta",
       "abcProfitability": "Rentabilidad ABC",
       "priceHistory": "Bitácora de precios",
       "openings": "Carga inicial",
@@ -468,7 +469,7 @@
       "emptyBody": "Aquí aparecen los productos activos y disponibles para ventas con su precio en la sucursal elegida.",
       "noPrice": "Sin precio",
       "tabs": {
-        "lists": "Listas de precios",
+        "lists": "Lista de venta",
         "margins": "Márgenes de venta",
         "history": "Historial de cambios",
         "batch": "Modificar precios",

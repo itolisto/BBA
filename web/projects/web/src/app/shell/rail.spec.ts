@@ -102,7 +102,7 @@ describe('the rail catalogue against the real menu', () => {
     expect(ids(rail, 'payables')[0]).toBe('suppliers');
   });
 
-  it('shows a "Próximamente" that names codes only to a user who holds them all: the pricing group (ADR-0024 1h)', () => {
+  it('shows the pricing group only to a user who sees costs, each entry with its own codes (ADR-0024 1h)', () => {
     // A reader of products without their cost sees no pricing group at all, greyed entries included.
     expect(ids(buildRail(MENU, only('product.read'), true), 'pricing')).toEqual([]);
     expect(ids(buildRail(MENU, only('product.read', 'stock_cost.read'), true), 'pricing')).toEqual([
