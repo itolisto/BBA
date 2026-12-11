@@ -46,7 +46,7 @@
 | Statement | An `INSTITUCIONAL` customer's contract (BR-CLI-016) holds `PUESTO` lines (an active `SERVICIO` item, a schedule, the shift's hours and the monthly contracted hours, in thousandths) and `RENTA` lines (an active `SERVICIO` item and a quantity per billing period); each line has its dated rates (BR-BIL-006). The contract has a billing frequency (`QUINCENAL`, `MENSUAL`, or none when it is not batch-billed), a branch (its sales' branch) and a project, required once it has a `PUESTO` line. The lines belong to `partners` and are replaced as a set; a line or contract that something names (a post assignment, an attendance row, a pre-invoice or a sale) is ended (`valid_to`), never deleted, and its kind and item never change. |
 | Source | The 20-21 list (2026-12-11, taken under the user's standing decision of 2026-12-11): c-126 b (posts and rentals per contract), c-125 b (a project per contract), N-5 d, decisions 13 and 14 |
 | Status | Draft |
-| Enforced by | UC-CLI-023 (E4, E5, A1; TC-CLI-023-01..06), UC-CLI-015 (E6, A2, as revised with 20b), UC-CLI-025 (the list), UC-BIL-001 (E3), UC-BIL-004 (E4); the database (`customer_contract_line`'s checks and guard); designed with slice 20b (2026-12-11) |
+| Enforced by | UC-CLI-023 (E4, E5, A1; TC-CLI-023-01..06), UC-CLI-015 (E6, A2, as revised with 20b), UC-CLI-025 (the list), UC-BIL-001 (E3), UC-BIL-004 (E4); the database (`customer_contract_line`'s checks and guard); designed with slice 20b (2026-12-11); since slice 21a (backlog B-008) the item's kind is refused a change while a line names it, UC-INV-005 E7 (`CONTRACT_LINE`, `product_contract_line_tg`, TC-INV-005-30) |
 | Related / Conflicts | BR-CLI-016, BR-BIL-006, BR-PRL-022 (a guard's post) |
 | Last reviewed | 2026-12-11 |
 

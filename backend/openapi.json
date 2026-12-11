@@ -16566,7 +16566,7 @@
           "history" : {
             "description" : "Only in the product's own answer (UC-INV-002) and only for `product.update`: the sources of its history in this order (`STOCK_MOVEMENT`, `STOCK_TRANSFER`, `STOCK_ADJUSTMENT`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`); empty while its kind may change (BR-INV-010, UC-INV-005 A3); null otherwise",
             "items" : {
-              "enum" : [ "STOCK_MOVEMENT", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "PURCHASE_ORDER", "SUPPLIER_INVOICE", "SALE" ],
+              "enum" : [ "STOCK_MOVEMENT", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "PURCHASE_ORDER", "SUPPLIER_INVOICE", "SALE", "CONTRACT_LINE" ],
               "type" : "string"
             },
             "type" : [ "array", "null" ]

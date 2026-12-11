@@ -48,6 +48,14 @@ internal class JdbcCustomerContracts(
             }.toMap()
     }
 
+    override fun namesProduct(productId: UUID): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM customer_contract_line WHERE tenant_id = :tenant AND product_id = :product)")
+            .param("tenant", TenantContext.require())
+            .param("product", productId)
+            .query(Boolean::class.java)
+            .single()
+
     private fun read(
         condition: String,
         params: Map<String, Any?>,

@@ -72,6 +72,14 @@ interface CustomerContracts {
      * and segment stay as read until the import commits.
      */
     fun linesByRef(keys: Collection<ContractLineKey>): Map<ContractLineKey, ContractLineRef>
+
+    /**
+     * Whether a contract line of the company, of any contract and dates, names the item [productId] (backlog B-008, BR-BIL-005): a
+     * line's item stays a `SERVICIO`, so `inventory` refuses its kind change (UC-INV-005 E7, `ProductHistorySource.CONTRACT_LINE`).
+     * One probe of `customer_contract_line_product_idx`; no lock (the caller holds the product `FOR UPDATE`, which a line's insert
+     * waits for through `ContractServices.share` and its foreign key).
+     */
+    fun namesProduct(productId: UUID): Boolean
 }
 
 /**
