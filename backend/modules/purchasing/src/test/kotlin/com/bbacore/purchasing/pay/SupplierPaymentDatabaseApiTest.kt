@@ -65,10 +65,11 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
                         "SELECT '$t', '$ownRound', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'"
                 ).takeIf { round == null },
                 "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
-                    "reference, payment_date, total, line_count, status, current_round_id, payee_fingerprint, created_by) SELECT '$id', " +
-                    "tenant_id, " +
+                    "reference, payment_date, total, bank_amount, line_count, status, current_round_id, payee_fingerprint, created_by) " +
+                    "SELECT '$id', tenant_id, " +
                     "'PAG-$year-9${(10_000..99_999).random()}', supplier_id, bank_account_id, $ledger, 'TRANSFERENCIA', " +
-                    "'F-$id', payment_date, $total, 1, $status, '${round ?: ownRound}', payee_fingerprint, created_by " +
+                    // Since slice 14c-1 the bank amount is stored (total - ISR + advances; no ISR and no advance here).
+                    "'F-$id', payment_date, $total, $total, 1, $status, '${round ?: ownRound}', payee_fingerprint, created_by " +
                     "FROM supplier_payment WHERE id = '$from'",
                 "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, invoice_id, amount) " +
                     "VALUES ('$t', '$id', 1, '$lineInvoice', $lineAmount)",

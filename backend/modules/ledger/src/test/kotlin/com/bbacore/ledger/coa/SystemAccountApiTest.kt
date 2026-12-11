@@ -43,6 +43,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "ISR_PREPAYMENT",
             "ISO_PAYABLE",
             "VAT_SPECIAL_WITHHELD",
+            "ADVANCES",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

@@ -469,9 +469,9 @@ class SupplierPaymentPrepareApiTest : AbstractApiTest() {
                 "SELECT '${c.tenant}', '$round', 'SUBMIT', created_by, now() FROM supplier_payment WHERE id = '$from'",
             "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
                 "reference, " +
-                "payment_date, total, line_count, current_round_id, payee_fingerprint, created_by) SELECT '$id', tenant_id, " +
+                "payment_date, total, bank_amount, line_count, current_round_id, payee_fingerprint, created_by) SELECT '$id', tenant_id, " +
                 "'PAG-$year-9${(10_000..99_999).random()}', " +
-                "supplier_id, bank_account_id, bank_ledger_account_id, method, '$reference', payment_date, 1, 1, '$round', " +
+                "supplier_id, bank_account_id, bank_ledger_account_id, method, '$reference', payment_date, 1, 1, 1, '$round', " +
                 "payee_fingerprint, created_by " +
                 "FROM supplier_payment WHERE id = '$from'",
         )

@@ -82,6 +82,8 @@ internal class SupplierPaymentService(
     /** Since slice 14b: BR-TRE-018, the registry of bank references, and the reconciliation's matches (BR-PAY-029). */
     private val bankReferences: BankReferences,
     private val bankReconciliations: BankReconciliations,
+    /** Since slice 14c-1: the advances an `ANTICIPO` line pays (BR-PAY-045). */
+    private val advances: AdvanceService,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -122,12 +124,18 @@ internal class SupplierPaymentService(
 
     private class StoredLine(
         val lineNo: Int,
-        val invoiceId: UUID,
+        /** Null on an `ANTICIPO` line (since slice 14c-1). */
+        val invoiceId: UUID?,
         val amount: Long,
         val isrSuggested: Long = 0,
         val isrAmount: Long = 0,
         val isrReason: String? = null,
-    )
+        val kind: PaymentLineKind = PaymentLineKind.APLICACION,
+        val advanceId: UUID? = null,
+    ) {
+        /** The invoice of an `APLICACION` line. */
+        val invoice: UUID get() = checkNotNull(invoiceId) { "an APLICACION line names its invoice" }
+    }
 
     /** BR-PAY-026: what a line of a payment being prepared withholds. */
     private class LineIsr(
@@ -236,23 +244,32 @@ internal class SupplierPaymentService(
         session: CurrentSession,
     ): SupplierPaymentResponse {
         // Step 4: the invoices, locked in id order; each the company's and of the supplier.
-        val invoices = lockInvoices(command.lines.map { it.invoiceId })
+        val applied = command.lines.filter { it.kind == PaymentLineKind.APLICACION }
+        val invoices = lockInvoices(applied.map { checkNotNull(it.invoiceId) })
         val errors = mutableListOf<FieldError>()
         command.lines.forEachIndexed { index, line ->
-            val invoice = invoices[line.invoiceId]
+            val invoice = line.invoiceId?.let { invoices[it] }
             when {
+                line.invoiceId == null -> Unit
                 invoice == null -> errors += FieldError("lines[$index].invoiceId", FieldErrorCode.REFERENCE_NOT_FOUND)
                 invoice.supplierId != command.supplierId ->
                     errors += FieldError("lines[$index].invoiceId", FieldErrorCode.REFERENCE_NOT_ALLOWED)
             }
         }
-        // Step 5: the supplier, locked.
+        // Step 5: the supplier, locked; then (since slice 14c-1) the advances its ANTICIPO lines pay, locked in id order (E3).
         val supplier = suppliers.lock(command.supplierId)
         if (supplier == null) errors.add(0, FieldError(SUPPLIER_ID, FieldErrorCode.REFERENCE_NOT_FOUND))
+        val advanceRows = advances.lockAll(command.lines.mapNotNull { it.advanceId })
+        command.lines.forEachIndexed { index, line ->
+            if (line.advanceId != null && line.advanceId !in advanceRows) {
+                errors += FieldError("lines[$index].advanceId", FieldErrorCode.REFERENCE_NOT_FOUND)
+            }
+        }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3
         checkNotNull(supplier)
-        command.lines
-            .map { invoices.getValue(it.invoiceId) }
+        checkAdvances(command.lines, advanceRows, supplier.id, own = null) // E15, E16
+        applied
+            .map { invoices.getValue(checkNotNull(it.invoiceId)) }
             .firstOrNull { it.status != InvoiceStatus.CONTABILIZADA }
             ?.let {
                 throw ApiException(PayErrorCode.PAY_INVOICE_STATUS_INVALID, mapOf("invoice" to it.number, "status" to it.status.name)) // E4
@@ -267,25 +284,40 @@ internal class SupplierPaymentService(
             bank.currency != CURRENCY_GTQ ->
                 errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(CURRENCY_GTQ)))
         }
-        val latest = command.lines.maxOf { invoices.getValue(it.invoiceId).invoiceDate }
+        // An ANTICIPO line's advance, as an invoice, dated on or before the payment (BR-PAY-045); its amount the advance's whole.
+        val latest =
+            (applied.map { invoices.getValue(checkNotNull(it.invoiceId)).invoiceDate } + advanceRows.values.map { it.advanceDate }).max()
         if (command.paymentDate.isBefore(latest)) {
             errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to latest.toString()))
+        }
+        command.lines.forEachIndexed { index, line ->
+            val advance = line.advanceId?.let { advanceRows.getValue(it) } ?: return@forEachIndexed
+            if (line.amount != advance.amount) {
+                errors +=
+                    FieldError("lines[$index].amount", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to advance.amount, "max" to advance.amount))
+            }
         }
         // BR-PAY-026: the ISR of each line, 0 up to the suggestion at the payment date, with its reason (E11).
         val isr = isrOf(command, invoices, errors)
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E3, E11
         checkNotNull(bank)
-        checkIsr(
+        val stored =
             command.lines.mapIndexed { index, line ->
-                StoredLine(index + 1, line.invoiceId, line.amount, isr[index].suggested, isr[index].amount, isr[index].reason)
-            },
-            supplier,
-            invoices,
-            own = null,
-        ) // E12, E13
+                StoredLine(
+                    index + 1,
+                    line.invoiceId,
+                    line.amount,
+                    isr[index].suggested,
+                    isr[index].amount,
+                    isr[index].reason,
+                    line.kind,
+                    line.advanceId,
+                )
+            }
+        checkIsr(stored, supplier, invoices, own = null) // E12, E13
 
         // Step 7: what each invoice still has available, under its lock (E5).
-        checkAvailable(command.lines.map { StoredLine(0, it.invoiceId, it.amount) }, invoices, own = null)
+        checkAvailable(stored, invoices, own = null)
 
         // Step 8: the cheque number, compared without leading zeros (E8).
         if (command.method == PaymentMethod.CHEQUE) {
@@ -314,13 +346,18 @@ internal class SupplierPaymentService(
         val number = numbers.next(SERIES, command.paymentDate.year)
         val round = approvals.submit(Subject(SubjectType.PAYMENT, id), session.userId)
         val tenant = TenantContext.require()
+        // BR-PAY-006, BR-PAY-045: the total is what the payment applies to payables; the bank pays it less the ISR, plus the advances.
+        val total = applied.sumOf { it.amount }
+        val isrTotal = isr.sumOf { it.amount }
+        val bankAmount = total - isrTotal + command.lines.filter { it.kind == PaymentLineKind.ANTICIPO }.sumOf { it.amount }
         try {
             jdbc
                 .sql(
                     "INSERT INTO supplier_payment (id, tenant_id, number, supplier_id, bank_account_id, bank_ledger_account_id, method, " +
-                        "reference, payment_date, total, isr_total, line_count, notes, current_round_id, payee_fingerprint, created_at, " +
-                        "created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, :supplier, :bank, :ledger, :method, " +
-                        ":reference, :date, :total, :isrTotal, :lineCount, :notes, :round, :payee, :now, :user, :now, :user)",
+                        "reference, payment_date, total, isr_total, bank_amount, line_count, notes, current_round_id, payee_fingerprint, " +
+                        "created_at, created_by, updated_at, updated_by) " +
+                        "VALUES (:id, :tenant, :number, :supplier, :bank, :ledger, :method, " +
+                        ":reference, :date, :total, :isrTotal, :bankAmount, :lineCount, :notes, :round, :payee, :now, :user, :now, :user)",
                 ).params(
                     mapOf(
                         "id" to id,
@@ -332,8 +369,9 @@ internal class SupplierPaymentService(
                         "method" to command.method.name,
                         "reference" to command.reference,
                         "date" to command.paymentDate,
-                        "total" to command.lines.sumOf { it.amount },
-                        "isrTotal" to isr.sumOf { it.amount },
+                        "total" to total,
+                        "isrTotal" to isrTotal,
+                        "bankAmount" to bankAmount,
                         "lineCount" to command.lines.size,
                         "notes" to command.notes,
                         "round" to round.id,
@@ -352,12 +390,15 @@ internal class SupplierPaymentService(
         command.lines.forEachIndexed { index, line ->
             jdbc
                 .sql(
-                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, invoice_id, amount, isr_suggested, isr_amount, " +
-                        "isr_reason) VALUES (:tenant, :payment, :lineNo, :invoice, :amount, :suggested, :isr, :reason)",
+                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, invoice_id, advance_id, amount, " +
+                        "isr_suggested, isr_amount, isr_reason) VALUES (:tenant, :payment, :lineNo, :kind, :invoice, :advance, :amount, " +
+                        ":suggested, :isr, :reason)",
                 ).param("tenant", tenant)
                 .param("payment", id)
                 .param("lineNo", index + 1)
+                .param("kind", line.kind.name)
                 .param("invoice", line.invoiceId)
+                .param("advance", line.advanceId)
                 .param("amount", line.amount)
                 .param("suggested", isr[index].suggested)
                 .param("isr", isr[index].amount)
@@ -379,12 +420,18 @@ internal class SupplierPaymentService(
                         "method" to command.method.name,
                         "reference" to command.reference,
                         "paymentDate" to command.paymentDate.toString(),
-                        "total" to command.lines.sumOf { it.amount },
-                        "isrTotal" to isr.sumOf { it.amount },
+                        "total" to total,
+                        "isrTotal" to isrTotal,
+                        "bankAmount" to bankAmount,
+                        "advances" to
+                            command.lines.mapNotNull { line ->
+                                line.advanceId?.let { mapOf("advance" to advanceRows.getValue(it).number, "amount" to line.amount) }
+                            },
                         "invoices" to
-                            command.lines.mapIndexed { index, it ->
+                            command.lines.mapIndexedNotNull { index, it ->
+                                val invoiceId = it.invoiceId ?: return@mapIndexedNotNull null
                                 mapOf(
-                                    "invoice" to invoices.getValue(it.invoiceId).number,
+                                    "invoice" to invoices.getValue(invoiceId).number,
                                     "amount" to it.amount,
                                     "isrSuggested" to isr[index].suggested,
                                     "isrAmount" to isr[index].amount,
@@ -410,11 +457,27 @@ internal class SupplierPaymentService(
         val row = pending(id, expectedVersion)
         // Step 4: the engine applies BR-APR-002 and closes the one-step round (E3).
         approvals.approve(row.roundId, session.userId)
-        // Step 5: the invoices in id order, then the supplier (E4, E5).
+        // Step 5: the invoices in id order, then the supplier (E4, E5), then (since slice 14c-1) the advances in id order (E14).
         val lines = lines(id)
-        val invoices = lockInvoices(lines.map { it.invoiceId })
+        val invoices = lockInvoices(lines.mapNotNull { it.invoiceId })
         val supplier = checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        val advanceRows = advances.lockAll(lines.mapNotNull { it.advanceId })
         checkSupplier(supplier, row.method)
+        checkAdvances(
+            lines.map { PaymentLineCommand(it.invoiceId, it.amount, kind = it.kind, advanceId = it.advanceId) },
+            advanceRows,
+            supplier.id,
+            own = id,
+        )
+        // BR-PAY-045: the account an advance lives on, the role ADVANCES's at its first payment (E15).
+        val advancesAccount =
+            if (advanceRows.values.any { it.accountId == null }) {
+                systemAccounts.accountFor(ROLE_ADVANCES)
+                    ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_ADVANCES))
+            } else {
+                null
+            }
+        checkAdvanceAccounts(advanceRows.values, advancesAccount)
         // BR-PAY-020: the payee is still the one the payment was prepared for (E11). A payment prepared before the fingerprint was
         // kept has none: it is refused too (fails closed), so it is rejected and prepared again.
         val payee = payeeOf(supplier)
@@ -435,7 +498,18 @@ internal class SupplierPaymentService(
         // the bank last, for the total less the ISR.
         val postingLines =
             lines.map { line ->
-                val invoice = invoices.getValue(line.invoiceId)
+                // BR-PAY-045: an ANTICIPO line debits the advance's account with its branch (the payment's check proves it).
+                line.advanceId?.let { advanceId ->
+                    val advance = advanceRows.getValue(advanceId)
+                    return@map PostingLine(
+                        accountId = advance.accountId ?: checkNotNull(advancesAccount),
+                        debit = line.amount,
+                        credit = 0,
+                        description = "Anticipo ${advance.number}",
+                        branchId = advance.branchId,
+                    )
+                }
+                val invoice = invoices.getValue(line.invoice)
                 val credit =
                     postings.lines(invoice.entryId).firstOrNull { it.credit > 0 }
                         ?: error("an invoice's entry credits its payables account (BR-PAY-012)")
@@ -455,7 +529,7 @@ internal class SupplierPaymentService(
                         accountId = checkNotNull(isrAccountId),
                         debit = 0,
                         credit = line.isrAmount,
-                        description = "Retención ISR factura ${invoices.getValue(line.invoiceId).number}",
+                        description = "Retención ISR factura ${invoices.getValue(line.invoice).number}",
                     )
                 } +
                 PostingLine(
@@ -489,8 +563,10 @@ internal class SupplierPaymentService(
         )
         // BR-PAY-005: one withholding per line with ISR, PENDIENTE_SAT, with the due date of BR-TAX-025.
         withheldLines.forEach { line ->
-            insertWithholding(row, line, invoices.getValue(line.invoiceId), checkNotNull(isrAccountId), session)
+            insertWithholding(row, line, invoices.getValue(line.invoice), checkNotNull(isrAccountId), session)
         }
+        // BR-PAY-045: each advance paid, on the account its line debited.
+        advanceRows.values.forEach { advances.markPaid(it, it.accountId ?: checkNotNull(advancesAccount), session) }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -508,12 +584,13 @@ internal class SupplierPaymentService(
                         "isr" to
                             lines.filter { it.isrSuggested > 0 }.map {
                                 mapOf(
-                                    "invoice" to invoices.getValue(it.invoiceId).number,
+                                    "invoice" to invoices.getValue(it.invoice).number,
                                     "suggested" to it.isrSuggested,
                                     "withheld" to it.isrAmount,
                                     "reason" to it.isrReason,
                                 )
                             },
+                        "advances" to advanceRows.values.sortedBy { it.number }.map { it.number },
                         "entry" to entry.number,
                         // BR-PAY-020: who was paid, the account number masked (ADR-0010: no whole sensitive data in the log).
                         "payee" to
@@ -573,8 +650,19 @@ internal class SupplierPaymentService(
             throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version)) // E6
-        lockInvoices(lines(id).map { it.invoiceId })
+        val stored = lines(id)
+        lockInvoices(stored.mapNotNull { it.invoiceId })
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // BR-PAY-045 (since slice 14c-1): the advances it paid, locked in id order after the supplier, each still paid by it.
+        val advanceRows = advances.lockAll(stored.mapNotNull { it.advanceId })
+        advanceRows.values.sortedBy { it.id }.forEach { advance ->
+            if (advance.status != AdvanceStatus.PAGADO) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
+                    mapOf("status" to advance.status.name, "advance" to advance.number),
+                )
+            }
+        }
         // BR-PAY-028: the payment's withholdings, locked in id order after the supplier; none may have reached SAT (E11).
         val withholdings = lockWithholdings(id)
         withholdings
@@ -583,6 +671,7 @@ internal class SupplierPaymentService(
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), reason, session.userId) // E4
         voidWithholdings(withholdings, session)
         check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
+        advanceRows.values.forEach { advances.markUnpaid(it, session) } // BR-PAY-045: back to PENDIENTE_PAGO
         // BR-TRE-018 (c-82 c): a void frees an ACH or electronic reference; a voided cheque keeps its number (BR-PAY-016).
         if (row.method != PaymentMethod.CHEQUE) bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
         setStatus(
@@ -675,6 +764,85 @@ internal class SupplierPaymentService(
         return row
     }
 
+    /**
+     * BR-PAY-045 (slice 14c-1), under the supplier's and the advances' locks: each `ANTICIPO` line pays an advance of the payment's
+     * supplier (an import's included, an employee's not: `PAY_ADVANCE_NOT_ALLOWED`), still `PENDIENTE_PAGO`
+     * (`PAY_ADVANCE_STATUS_INVALID`) and named by no other payment pending approval ([own], the payment being approved, aside;
+     * `PAY_ADVANCE_IN_USE`). UC-PAY-008 E15, E16; UC-PAY-009 E14.
+     */
+    private fun checkAdvances(
+        lines: List<PaymentLineCommand>,
+        advanceRows: Map<UUID, AdvanceService.Locked>,
+        supplierId: UUID,
+        own: UUID?,
+    ) {
+        lines.mapNotNull { it.advanceId }.forEach { advanceId ->
+            val advance = advanceRows.getValue(advanceId)
+            if (advance.kind == AdvanceKind.EMPLEADO || advance.supplierId != supplierId) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
+                    mapOf("reason" to if (advance.kind == AdvanceKind.EMPLEADO) "KIND" else "SUPPLIER", "advance" to advance.number),
+                )
+            }
+            if (advance.status != AdvanceStatus.PENDIENTE_PAGO) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_STATUS_INVALID,
+                    mapOf("status" to advance.status.name, "advance" to advance.number),
+                )
+            }
+            advances.pendingPayment(advanceId, except = own)?.let {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_IN_USE, mapOf("advance" to advance.number, "document" to it))
+            }
+        }
+    }
+
+    /**
+     * BR-PAY-018 as revised by slice 14c-1, UC-PAY-009 E16: the ledger exempts every debit of a supplier payment from the active and
+     * the required-dimension checks because each copies its invoice's credit line (BR-JRN-015); an advance's debit copies nothing, so
+     * its account is checked here instead, read `FOR SHARE` until the posting: an active posting account that requires no dimension
+     * (the debit carries the advance's branch alone). `PAY_ADVANCE_NOT_ALLOWED` with `reason` `ACCOUNT`.
+     */
+    private fun checkAdvanceAccounts(
+        advanceRows: Collection<AdvanceService.Locked>,
+        advancesAccount: UUID?,
+    ) {
+        if (advanceRows.isEmpty()) return
+        val accountOf = advanceRows.associate { it.id to (it.accountId ?: checkNotNull(advancesAccount)) }
+        val found = accounts.find(accountOf.values.distinct(), forShare = true)
+        advanceRows.sortedBy { it.number }.forEach { advance ->
+            val account = found[accountOf.getValue(advance.id)]
+            if (account == null || !account.usable || account.requiredDimensions.isNotEmpty()) {
+                throw ApiException(
+                    PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
+                    mapOf("reason" to "ACCOUNT", "advance" to advance.number, "account" to (account?.code ?: "")),
+                )
+            }
+        }
+    }
+
+    /** UC-PAY-007: the advances the payment's `ANTICIPO` lines pay, as the page shows them. */
+    private fun advanceRefs(ids: Collection<UUID>): Map<UUID, PaymentAdvanceRef> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT id, number, kind, advance_date, amount, status, purpose FROM advance WHERE tenant_id = :tenant " +
+                    "AND id = ANY(:ids) ORDER BY id",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
+            .query { rs, _ ->
+                PaymentAdvanceRef(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    kind = AdvanceKind.valueOf(rs.getString("kind")),
+                    advanceDate = rs.getObject("advance_date", LocalDate::class.java),
+                    amount = rs.getLong("amount"),
+                    status = AdvanceStatus.valueOf(rs.getString("status")),
+                    purpose = rs.getString("purpose"),
+                )
+            }.list()
+            .associateBy { it.id }
+    }
+
     /** BR-PAY-014, BR-PAY-015: the supplier, read under its lock, is ACTIVO, with verified bank details for an electronic method. */
     private fun checkSupplier(
         supplier: SupplierTerms,
@@ -700,16 +868,17 @@ internal class SupplierPaymentService(
         own: UUID?,
     ) {
         val paid = invoicePaid(jdbc, invoices.keys)
-        val mine = own?.let { lines.associate { it.invoiceId to it.amount } } ?: emptyMap()
-        lines.forEachIndexed { index, line ->
-            val invoice = invoices.getValue(line.invoiceId)
+        val mine = own?.let { lines.filter { it.invoiceId != null }.associate { it.invoice to it.amount } } ?: emptyMap()
+        lines.forEach { line ->
+            if (line.invoiceId == null) return@forEach
+            val invoice = invoices.getValue(line.invoice)
             val balance = invoiceBalance(invoice.status, invoice.total, paid[invoice.id])
             val pending = (paid[invoice.id]?.pending ?: 0) - (mine[invoice.id] ?: 0)
             if (line.amount > balance - pending) {
                 throw ApiException(
                     PayErrorCode.PAY_AMOUNT_ABOVE_BALANCE,
                     mapOf(
-                        "line" to index + 1,
+                        "line" to line.lineNo,
                         "invoice" to invoice.number,
                         "balance" to balance,
                         "pending" to pending,
@@ -848,7 +1017,8 @@ internal class SupplierPaymentService(
         errors: MutableList<FieldError>,
     ): List<LineIsr> =
         command.lines.mapIndexed { index, line ->
-            val invoice = invoices.getValue(line.invoiceId)
+            val invoiceId = line.invoiceId ?: return@mapIndexed LineIsr(0, 0, null) // an ANTICIPO line withholds nothing
+            val invoice = invoices.getValue(invoiceId)
             val base = invoice.isrBase
             val suggested = if (invoice.isrMode != null && base != null) withholding.isrSuggested(base, command.paymentDate) else 0L
             val amount = line.isrAmount ?: suggested
@@ -877,15 +1047,15 @@ internal class SupplierPaymentService(
         if (!supplier.fiscalVerified) {
             throw ApiException(PayErrorCode.PAY_SUPPLIER_FISCAL_NOT_VERIFIED, mapOf("supplier" to supplier.code)) // E12
         }
-        val held = invoicePaid(jdbc, lines.filter { it.isrSuggested > 0 }.map { it.invoiceId })
-        lines.forEachIndexed { index, line ->
-            if (line.isrSuggested == 0L) return@forEachIndexed
-            val invoice = invoices.getValue(line.invoiceId)
+        val held = invoicePaid(jdbc, lines.filter { it.isrSuggested > 0 }.map { it.invoice })
+        lines.forEach { line ->
+            if (line.isrSuggested == 0L) return@forEach
+            val invoice = invoices.getValue(line.invoice)
             val others = (held[invoice.id]?.let { it.posted + it.pending } ?: 0L) - (if (own != null) line.amount else 0L)
             if (line.amount != invoice.total || others > 0) {
                 throw ApiException(
                     PayErrorCode.PAY_ISR_FULL_PAYMENT_REQUIRED,
-                    mapOf("line" to index + 1, "invoice" to invoice.number, "total" to invoice.total, "isr" to line.isrSuggested),
+                    mapOf("line" to line.lineNo, "invoice" to invoice.number, "total" to invoice.total, "isr" to line.isrSuggested),
                 ) // E13
             }
         }
@@ -977,7 +1147,7 @@ internal class SupplierPaymentService(
     private fun lines(paymentId: UUID): List<StoredLine> =
         jdbc
             .sql(
-                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason FROM supplier_payment_line " +
+                "SELECT line_no, invoice_id, amount, isr_suggested, isr_amount, isr_reason, kind, advance_id FROM supplier_payment_line " +
                     "WHERE tenant_id = :tenant AND payment_id = :payment ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("payment", paymentId)
@@ -989,6 +1159,8 @@ internal class SupplierPaymentService(
                     rs.getLong("isr_suggested"),
                     rs.getLong("isr_amount"),
                     rs.getString("isr_reason"),
+                    PaymentLineKind.valueOf(rs.getString("kind")),
+                    rs.getObject("advance_id", UUID::class.java),
                 )
             }.list()
 
@@ -1045,7 +1217,8 @@ internal class SupplierPaymentService(
         permissions: Set<String>,
     ): SupplierPaymentResponse {
         val stored = lines(row.id)
-        val invoices = invoiceRows(stored.map { it.invoiceId }, lock = false)
+        val invoices = invoiceRows(stored.mapNotNull { it.invoiceId }, lock = false)
+        val advanceRefs = advanceRefs(stored.mapNotNull { it.advanceId })
         val paid = invoicePaid(jdbc, invoices.keys)
         val withheld = withholdingsOf(row.id)
         val payee =
@@ -1057,21 +1230,25 @@ internal class SupplierPaymentService(
         return responses(listOf(row)).single().copy(
             lines =
                 stored.map { line ->
-                    val invoice = invoices.getValue(line.invoiceId)
+                    val invoice = line.invoiceId?.let { invoices.getValue(it) }
                     PaymentLineView(
                         lineNo = line.lineNo,
+                        kind = line.kind,
+                        advance = line.advanceId?.let { advanceRefs.getValue(it) },
                         invoice =
-                            PaymentInvoiceRef(
-                                id = invoice.id,
-                                number = invoice.number,
-                                dteSeries = invoice.dteSeries,
-                                dteNumber = invoice.dteNumber,
-                                invoiceDate = invoice.invoiceDate,
-                                dueDate = invoice.dueDate,
-                                total = invoice.total,
-                                balance = invoiceBalance(invoice.status, invoice.total, paid[invoice.id]),
-                                status = invoice.status,
-                            ),
+                            invoice?.let {
+                                PaymentInvoiceRef(
+                                    id = invoice.id,
+                                    number = invoice.number,
+                                    dteSeries = invoice.dteSeries,
+                                    dteNumber = invoice.dteNumber,
+                                    invoiceDate = invoice.invoiceDate,
+                                    dueDate = invoice.dueDate,
+                                    total = invoice.total,
+                                    balance = invoiceBalance(invoice.status, invoice.total, paid[invoice.id]),
+                                    status = invoice.status,
+                                )
+                            },
                         amount = line.amount,
                         isrSuggested = line.isrSuggested,
                         isrAmount = line.isrAmount,
@@ -1164,6 +1341,7 @@ internal class SupplierPaymentService(
         private const val WITHHOLDING_IN_SAT = "EN_PAGO_SAT"
         private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"
         private const val ROLE_ISR_WITHHELD = "ISR_WITHHELD"
+        private const val ROLE_ADVANCES = "ADVANCES"
         private const val MAX_CONCEPT = 200
         private const val CHEQUE_INDEX = "supplier_payment_cheque_uq"
 

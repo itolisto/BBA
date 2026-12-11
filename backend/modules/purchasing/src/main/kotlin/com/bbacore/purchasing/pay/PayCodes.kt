@@ -12,6 +12,11 @@ import org.springframework.stereotype.Component
 internal enum class PayPermission(
     override val code: String,
 ) : PermissionCode {
+    ADVANCE_CANCEL(PayPermissions.ADVANCE_CANCEL),
+    ADVANCE_CREATE(PayPermissions.ADVANCE_CREATE),
+    ADVANCE_READ(PayPermissions.ADVANCE_READ),
+    ADVANCE_REFUND_CREATE(PayPermissions.ADVANCE_REFUND_CREATE),
+    ADVANCE_REFUND_VOID(PayPermissions.ADVANCE_REFUND_VOID),
     ISR_WITHHOLDING_UPDATE(PayPermissions.ISR_WITHHOLDING_UPDATE),
     PAYMENT_APPROVE(PayPermissions.PAYMENT_APPROVE),
     PAYMENT_PREPARE(PayPermissions.PAYMENT_PREPARE),
@@ -21,6 +26,11 @@ internal enum class PayPermission(
 }
 
 internal object PayPermissions {
+    const val ADVANCE_CANCEL = "advance.cancel"
+    const val ADVANCE_CREATE = "advance.create"
+    const val ADVANCE_READ = "advance.read"
+    const val ADVANCE_REFUND_CREATE = "advance_refund.create"
+    const val ADVANCE_REFUND_VOID = "advance_refund.void"
     const val ISR_WITHHOLDING_UPDATE = "isr_withholding.update"
     const val PAYMENT_APPROVE = "payment.approve"
     const val PAYMENT_PREPARE = "payment.prepare"
@@ -43,6 +53,29 @@ internal enum class PayErrorCode(
      * `invoice` (number), `balance`, `pending`, `amount` (cents).
      */
     PAY_AMOUNT_ABOVE_BALANCE(422),
+
+    /**
+     * BR-PAY-045 (slice 14c-1): the supplier has an open advance and the invoice neither applies one nor says it is independent of
+     * them (`independentOfAdvance`, N-13 a); `params.advances` (the open advances' numbers) (UC-PAY-003 E24).
+     */
+    PAY_ADVANCE_CONFIRMATION_REQUIRED(422),
+
+    /**
+     * BR-PAY-045: the advance is held. A payment pending approval already pays it, so another payment cannot name it and it cannot be
+     * cancelled (UC-PAY-008 E16, UC-PAY-009 E14, UC-PAY-040 E4; `params.document`, that payment's number); or (stages b and c) an
+     * invoice applies it or a refund returns part of it, so the payment that paid it is not voided. `params.advance`.
+     */
+    PAY_ADVANCE_IN_USE(409),
+
+    /**
+     * BR-PAY-045, BR-PAY-032: the advance cannot go on this document; `params.reason`: `SUPPLIER` (another supplier's), `BRANCH`
+     * (another branch's), `KIND` (an import's or an employee's on an invoice), `ORDER` (an order's advance on an invoice of another
+     * order); `params.advance` (number).
+     */
+    PAY_ADVANCE_NOT_ALLOWED(422),
+
+    /** BR-PAY-045: the action is not allowed in the advance's status; `params.status`, `params.advance` (number). */
+    PAY_ADVANCE_STATUS_INVALID(409),
 
     /** BR-PAY-018: the bank account's ledger account changed since the payment was prepared. */
     PAY_BANK_ACCOUNT_CHANGED(409),
@@ -130,6 +163,12 @@ internal enum class PayErrorCode(
      * transfer's reference never change (UC-PAY-025 E7); `params.method`.
      */
     PAY_REFERENCE_METHOD(422),
+
+    /** BR-PAY-031 (slice 14c-1): a refund above the advance's open balance; `params.available` (cents). */
+    PAY_REFUND_ABOVE_BALANCE(422),
+
+    /** BR-PAY-031: the action is not allowed in the refund's status; `params.status`. */
+    PAY_REFUND_STATUS_INVALID(409),
 
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),

@@ -349,11 +349,11 @@ class CashSessionOpenApiTest : SaleTestBase() {
         // Fourteen since 10a (CARD_FEES, UC-TRE-015), fifteen since slice T-SUP (SUPPLIERS_FOREIGN), sixteen since slice 19b stage 2
         // (ASSET_WRITE_OFF, UC-AST-013), seventeen since slice 17-adj (INVENTORY_ADJUSTMENT), nineteen since slice 19c (ASSET_SALE_REVENUE
         // and ASSET_SALE_COST), twenty since slice 17-rest stage 5 (FUEL_IDP), twenty-two since slice 15b stage 4
-        // (CASH_SHORTAGE_RECEIVABLE and CASH_OVERAGE), twenty-seven since slice 14h (the five tax roles of BR-TAX-026, last).
-        assertEquals(27, roles.size)
+        // (CASH_SHORTAGE_RECEIVABLE and CASH_OVERAGE), twenty-seven since slice 14h (the five tax roles of BR-TAX-026), twenty-eight since slice 14c-1 (ADVANCES, last).
+        assertEquals(28, roles.size)
         assertEquals(
             listOf("COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF"),
-            roles.dropLast(11).takeLast(6),
+            roles.dropLast(12).takeLast(6),
         )
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CASH_DIFFERENCE')].account"))
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CARD_RECEIVABLES')].account"))
