@@ -316,7 +316,8 @@
         "ASSET_WRITE_OFF": "Cuenta del sistema: Pérdida por baja de activos",
         "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario",
         "ASSET_SALE_REVENUE": "Cuenta del sistema: Venta de activos fijos",
-        "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos"
+        "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos",
+        "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

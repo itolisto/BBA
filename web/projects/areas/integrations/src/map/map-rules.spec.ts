@@ -82,6 +82,11 @@ describe('xmlPrefillLines (UC-INT-004 revision 17-rest)', () => {
     expect(result?.[3]).toEqual({ kind: 'GASTO', description: 'DTE A-1 Proveedor', quantity: 1000, unitPrice: 6_300 });
   });
 
+  it("leaves each line's IDP out of the expense line (slice 17-rest stage 5, BR-TAX-030)", () => {
+    const result = xmlPrefillLines(ROW, [line({ lineNo: 1, kind: 'S', total: 45_000, idp: 4_700, issue: null })]);
+    expect(result).toEqual([{ kind: 'GASTO', description: 'DTE A-1 Proveedor', quantity: 1000, unitPrice: 40_300 }]);
+  });
+
   it('gives nothing for no lines or more lines than an invoice takes', () => {
     expect(xmlPrefillLines(ROW, [])).toBeNull();
     const many = Array.from({ length: 51 }, (_, i) => line({ lineNo: i + 1 }));

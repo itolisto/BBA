@@ -250,7 +250,8 @@
       "emptyBody": "No hay facturas de proveedor contabilizadas con fecha de este mes; el resumen está en cero.",
       "pastEndTitle": "Esta página ya no tiene compras.",
       "pastEndBody": "El mes tiene menos páginas que las que pide el enlace.",
-      "firstPage": "Ir a la primera página"
+      "firstPage": "Ir a la primera página",
+      "idp": "IDP"
     },
     "resultsByDimension": {
       "title": {

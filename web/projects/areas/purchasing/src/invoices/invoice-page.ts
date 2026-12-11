@@ -254,10 +254,23 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               <tfoot>
                 <tr class="totals">
                   <th scope="row" colspan="5">{{ 'purchasing.invoicePage.totals' | translate }}</th>
-                  <td class="num cell-nowrap" data-testid="invoice-total">Q {{ money(i.total) }}</td>
+                  <td class="num cell-nowrap" data-testid="invoice-total">Q {{ money(i.total - i.idp) }}</td>
                   <td class="num cell-nowrap" data-testid="invoice-base">Q {{ money(i.base) }}</td>
                   <td class="num cell-nowrap" data-testid="invoice-vat">Q {{ money(i.vat) }}</td>
                 </tr>
+                <!-- Slice 17-rest stage 5 (BR-TAX-030): the IDP outside the lines, and the invoice's total with it. -->
+                @if (i.idp > 0) {
+                  <tr class="totals">
+                    <th scope="row" colspan="5">{{ 'purchasing.invoicePage.idp' | translate }}</th>
+                    <td class="num cell-nowrap" data-testid="invoice-idp">Q {{ money(i.idp) }}</td>
+                    <td colspan="2"></td>
+                  </tr>
+                  <tr class="totals">
+                    <th scope="row" colspan="5">{{ 'purchasing.invoicePage.invoiceTotal' | translate }}</th>
+                    <td class="num cell-nowrap" data-testid="invoice-total-idp">Q {{ money(i.total) }}</td>
+                    <td colspan="2"></td>
+                  </tr>
+                }
               </tfoot>
             </bba-table>
           </bba-card>

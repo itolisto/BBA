@@ -120,6 +120,13 @@
               [hint]="vatHintKey() | translate: { rate: rateText() }"
             />
           </div>
+          <bba-money-input
+            data-testid="invoice-idp"
+            [label]="'widgets.invoiceForm.field.idp' | translate"
+            [control]="idp"
+            [hint]="'widgets.invoiceForm.idpHint' | translate"
+            name="idp"
+          />
         </div>
         <bba-field
           data-testid="invoice-notes"
@@ -239,11 +246,23 @@
           <tfoot>
             <tr class="totals">
               <th scope="row" colspan="5">{{ 'widgets.invoiceForm.totals' | translate }}</th>
-              <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
+              <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().linesTotal) }}</td>
               <td class="num cell-nowrap" data-testid="form-base">Q {{ formatMoney(summary().base) }}</td>
               <td class="num cell-nowrap" data-testid="form-vat">Q {{ formatMoney(summary().vat) }}</td>
               <td></td>
             </tr>
+            @if (summary().idp > 0) {
+              <tr class="totals">
+                <th scope="row" colspan="5">{{ 'widgets.invoiceForm.idpRow' | translate }}</th>
+                <td class="num cell-nowrap" data-testid="form-idp">Q {{ formatMoney(summary().idp) }}</td>
+                <td colspan="3"></td>
+              </tr>
+              <tr class="totals">
+                <th scope="row" colspan="5">{{ 'widgets.invoiceForm.invoiceTotal' | translate }}</th>
+                <td class="num cell-nowrap" data-testid="form-invoice-total">Q {{ formatMoney(summary().total) }}</td>
+                <td colspan="3"></td>
+              </tr>
+            }
           </tfoot>
         </table>
       </div>

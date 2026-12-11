@@ -413,6 +413,10 @@
         "ASSET_SALE_COST": {
           "name": "Costo en venta de activos",
           "use": "Valor en libros de un activo fijo vendido, en el asiento de su salida"
+        },
+        "FUEL_IDP": {
+          "name": "IDP sobre combustibles",
+          "use": "Impuesto a la distribución de petróleo de una compra de combustible, fuera de la base del IVA (provisional)"
         }
       }
     },

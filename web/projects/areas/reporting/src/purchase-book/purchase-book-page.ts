@@ -61,7 +61,7 @@ const ALL_SIZE = 200;
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // Thirteen columns: the sheets are landscape (`_print.scss`).
+  // Fourteen columns (the IDP's since slice 17-rest stage 5): the sheets are landscape (`_print.scss`).
   host: { class: 'print-landscape' },
   templateUrl: './purchase-book-page.html',
   styleUrl: './purchase-book-page.scss'

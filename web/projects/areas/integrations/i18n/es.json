@@ -221,7 +221,6 @@
       "NOTE_NOT_SUPPORTED": "Las notas de crédito y de débito ({{type}}) todavía no se registran.",
       "TYPE_NOT_SUPPORTED": "El tipo {{type}} no se registra como factura de proveedor.",
       "CURRENCY_NOT_GTQ": "Está en {{currency}}: por ahora solo se registran DTE en quetzales.",
-      "IDP_PRESENT": "Trae IDP de Q {{idp}}: las facturas de combustible todavía no se registran desde aquí.",
       "SUPPLIER_NOT_ACTIVE": "El proveedor está {{status}}.",
       "SUPPLIER_WITHHOLDING": "Al proveedor se le retiene ISR ({{mode}}, régimen {{regime}}) y la retención todavía no está disponible.",
       "ORDER_MATCH": "Órdenes de compra del proveedor pendientes por este mismo total: {{count}}.",
@@ -243,7 +242,6 @@
       "NOTE_NOT_SUPPORTED": "Las notas de crédito y de débito todavía no se registran.",
       "TYPE_NOT_SUPPORTED": "Este tipo de DTE no se registra como factura de proveedor.",
       "CURRENCY_NOT_GTQ": "Está en otra moneda: por ahora solo se registran DTE en quetzales.",
-      "IDP_PRESENT": "Trae IDP: las facturas de combustible todavía no se registran desde aquí.",
       "SUPPLIER_NOT_ACTIVE": "El proveedor no está activo.",
       "SUPPLIER_WITHHOLDING": "Al proveedor se le retiene ISR y la retención todavía no está disponible.",
       "ORDER_MATCH": "Hay órdenes de compra del proveedor pendientes por este mismo total.",
@@ -372,7 +370,8 @@
         "invoiceDate": "la fecha",
         "total": "el total",
         "dteType": "el tipo de DTE",
-        "vatCredit": "el crédito fiscal IVA"
+        "vatCredit": "el crédito fiscal IVA",
+        "idp": "el IDP"
       },
       "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre.",
       "tooManyLines": "El XML trae {{count}} líneas y la factura admite {{max}}: se propone una sola línea de gasto. Revise el detalle en el lote.",
@@ -385,7 +384,8 @@
       "dte": "Serie-número",
       "date": "Fecha de emisión",
       "total": "Total",
-      "vat": "IVA"
+      "vat": "IVA",
+      "idp": "IDP"
     },
     "map": {
       "save": "Guardar equivalencia",

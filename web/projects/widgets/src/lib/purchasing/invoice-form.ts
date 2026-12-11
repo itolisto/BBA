@@ -143,6 +143,11 @@ export interface InvoicePrefill {
    * picked; at most `MAX_INVOICE_LINES`.
    */
   readonly lines?: readonly InvoicePrefillLine[] | null;
+  /**
+   * Cents: the DTE's IDP (slice 17-rest stage 5, BR-TAX-030, provisional on a-66), fixed on the form and outside the lines: `line`'s
+   * total and `lines`' amounts leave it out, and the invoice's total adds it.
+   */
+  readonly idp?: number | null;
 }
 
 /**
@@ -314,6 +319,8 @@ export class InvoiceFormComponent implements OnInit {
   protected readonly purchaseOrderId = new FormControl<string | null>(null);
   protected readonly vatCredit = new FormControl(false, { nonNullable: true });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(INVOICE_NOTES_LENGTH) });
+  /** BR-TAX-030 (slice 17-rest stage 5, provisional): a fuel purchase's IDP, outside the lines and the IVA base; optional. */
+  protected readonly idp = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly lines = new FormArray<Line>([]);
   protected readonly form = new FormGroup({
     supplierId: this.supplierId,
@@ -329,6 +336,7 @@ export class InvoiceFormComponent implements OnInit {
     purchaseOrderId: this.purchaseOrderId,
     vatCredit: this.vatCredit,
     notes: this.notes,
+    idp: this.idp,
     lines: this.lines
   });
 
@@ -395,7 +403,10 @@ export class InvoiceFormComponent implements OnInit {
     this.formChanges();
     const rate = vatRateOn(this.invoiceDate.value);
     const draft = this.draftLines();
-    const totals = draftInvoiceTotals(draft, this.vatCredit.value, rate);
+    const lineTotals = draftInvoiceTotals(draft, this.vatCredit.value, rate);
+    // The invoice's total is the lines' and the IDP (BR-TAX-030): the lines' total is shown under the lines, the invoice's below.
+    const idp = this.idp.value ?? 0;
+    const totals = { ...lineTotals, linesTotal: lineTotals.total, idp, total: lineTotals.total + idp };
     const choices = this.choices();
     const supplier = this.supplier();
     const ref = (id: string | null | undefined) => (id ? (choices?.accounts.get(id) ?? null) : null);
@@ -412,8 +423,10 @@ export class InvoiceFormComponent implements OnInit {
       {
         inventory: choices?.roles.get('INVENTORY') ?? null,
         vat: ref(supplier?.vatCreditAccount?.id) ?? choices?.roles.get('VAT_CREDIT') ?? null,
-        payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null
-      }
+        payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null,
+        idp: choices?.roles.get('FUEL_IDP') ?? null
+      },
+      idp
     );
     return { rate, ...totals, preview };
   });
@@ -540,6 +553,7 @@ export class InvoiceFormComponent implements OnInit {
       row.patchValue({ description: prefill.line.description, quantity: '1', unitPrice: prefill.line.total });
     }
     if (!prefill.vatCredit) this.vatCredit.setValue(false);
+    this.idp.setValue(prefill.idp ? prefill.idp : null);
     // Disabled with their events, so the fields show it; the supplier's and the order's handlers ignore the lock's own events.
     this.locking = true;
     for (const control of [
@@ -549,7 +563,8 @@ export class InvoiceFormComponent implements OnInit {
       this.dteNumber,
       this.dteAuthorization,
       this.invoiceDate,
-      this.vatCredit
+      this.vatCredit,
+      this.idp
     ]) {
       control.disable();
     }
@@ -910,7 +925,8 @@ export class InvoiceFormComponent implements OnInit {
         projectId: value.projectId,
         purchaseOrderId: value.purchaseOrderId,
         vatCredit: value.vatCredit,
-        notes: value.notes
+        notes: value.notes,
+        idp: value.idp
       },
       this.draftLines()
     );

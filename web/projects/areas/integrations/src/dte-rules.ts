@@ -47,7 +47,6 @@ export const ISSUE_CODES = [
   'NOTE_NOT_SUPPORTED',
   'TYPE_NOT_SUPPORTED',
   'CURRENCY_NOT_GTQ',
-  'IDP_PRESENT',
   'SUPPLIER_NOT_ACTIVE',
   'SUPPLIER_WITHHOLDING',
   'ORDER_MATCH',
@@ -264,7 +263,6 @@ export const ISSUE_PARAMS: Readonly<Partial<Record<(typeof ISSUE_CODES)[number],
   NOTE_NOT_SUPPORTED: ['type'],
   TYPE_NOT_SUPPORTED: ['type'],
   CURRENCY_NOT_GTQ: ['currency'],
-  IDP_PRESENT: ['idp'],
   SUPPLIER_NOT_ACTIVE: ['status'],
   SUPPLIER_WITHHOLDING: ['mode', 'regime'],
   ORDER_MATCH: ['count'],
@@ -295,7 +293,7 @@ export function spanishList(items: readonly string[]): string {
 }
 
 /** The money params of the issues (cents in the API), shown as quetzales. */
-const MONEY_PARAMS = ['idp', 'computed', 'file'];
+const MONEY_PARAMS = ['computed', 'file'];
 
 /**
  * An issue's text params: amounts as quetzales; a supplier's status, its withholding mode and regime, a dimension, a role or a
@@ -470,7 +468,8 @@ export function vatCreditOf(row: Pick<DteRowResponse, 'dteType' | 'vat'>): {
 /**
  * The invoice form's prefill from a row (UC-INT-004 step 1): the supplier its NIT names, the DTE's type, series, number, authorisation and
  * date, the IVA credit as [vatCreditOf] says with its reason for the hint, the one suggested order or none, the suggested ones, and
- * the direct line. Null when the row names no supplier the reader can see.
+ * the direct line. Since slice 17-rest stage 5 (BR-TAX-030) the row's IDP, fixed on the form, and the direct line its total less
+ * the IDP. Null when the row names no supplier the reader can see.
  */
 export function invoicePrefill(row: DteRowResponse): InvoicePrefill | null {
   if (!row.supplier) return null;
@@ -487,7 +486,8 @@ export function invoicePrefill(row: DteRowResponse): InvoicePrefill | null {
     vatCreditOff: vat.off,
     order: row.orders.length === 1 ? row.orders[0].id : null,
     suggestedOrders: row.orders.map((order) => order.id),
-    line: { description: dteLineDescription(row), total: row.total }
+    line: { description: dteLineDescription(row), total: row.total - (row.idp ?? 0) },
+    idp: row.idp ?? 0
   };
 }
 
@@ -500,7 +500,8 @@ export function dteFacts(row: DteRowResponse, t: (key: string) => string): { lab
     { label: t('dte.dte'), value: `${row.series}-${row.number}` },
     { label: t('dte.date'), value: formatDate(row.issueDate) },
     { label: t('dte.total'), value: `Q ${formatMoney(row.total)}` },
-    { label: t('dte.vat'), value: row.vat === null || row.vat === undefined ? '—' : `Q ${formatMoney(row.vat)}` }
+    { label: t('dte.vat'), value: row.vat === null || row.vat === undefined ? '—' : `Q ${formatMoney(row.vat)}` },
+    ...(row.idp ? [{ label: t('dte.idp'), value: `Q ${formatMoney(row.idp)}` }] : [])
   ];
 }
 
@@ -520,7 +521,9 @@ export function supplierLineText(line: Pick<DteLineView, 'description' | 'quanti
  * UC-INT-004 revision 17-rest: the form's lines from the row's XML. The resolved goods lines grouped by item and price per base
  * unit, each an inventory line of the summed base quantity at that price; an unresolved goods line an empty inventory line with
  * the supplier's line beside it; the service lines and every unresolved goods line's total one expense line of their sum (so the
- * form's total is the row's while a line is unresolved). Null when there are no lines or more than the invoice takes.
+ * form's total is the row's while a line is unresolved). Each line's IDP is left out (slice 17-rest stage 5, BR-TAX-030): the form
+ * carries the row's IDP apart, and the resolved price is the line's total less its IDP already. Null when there are no lines or more
+ * than the invoice takes.
  */
 export function xmlPrefillLines(
   row: Pick<DteRowResponse, 'series' | 'number' | 'issuer'>,
@@ -540,7 +543,7 @@ export function xmlPrefillLines(
       else grouped.set(key, { productId: resolved.productId, quantity: resolved.baseQuantity, unitPrice: resolved.unitPrice });
       continue;
     }
-    expense += line.total;
+    expense += line.total - (line.idp ?? 0);
     if (line.kind === 'B') {
       open.push({ kind: 'INVENTARIO', productId: null, quantity: null, unitPrice: null, note: supplierLineText(line) });
     }

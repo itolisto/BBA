@@ -45,7 +45,7 @@ type Load =
 const PAGE = 200;
 
 /** The fields of an `INT_ROW_MISMATCH` (E4) whose expected value is cents or a date. */
-const MONEY_FIELDS = new Set(['total']);
+const MONEY_FIELDS = new Set(['total', 'idp']);
 const DATE_FIELDS = new Set(['invoiceDate']);
 
 /**

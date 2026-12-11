@@ -46,7 +46,8 @@
         "businessLine": "Línea de negocio",
         "project": "Proyecto",
         "vatCredit": "Crédito fiscal IVA",
-        "notes": "Observaciones"
+        "notes": "Observaciones",
+        "idp": "IDP (combustibles)"
       },
       "optional": "Opcional",
       "invalid": "Revise los campos marcados.",
@@ -87,7 +88,8 @@
       "role": {
         "INVENTORY": "Inventario",
         "VAT_CREDIT": "IVA crédito fiscal",
-        "SUPPLIERS": "Proveedores"
+        "SUPPLIERS": "Proveedores",
+        "FUEL_IDP": "IDP sobre combustibles"
       },
       "supplierStatus": {
         "PENDIENTE_VALIDACION": "pendiente de revisión",
@@ -107,10 +109,11 @@
         "noAccount": "Sin cuenta",
         "vat": "IVA crédito fiscal",
         "payables": "Cuentas por pagar al proveedor",
-        "note": "Es una vista previa: la partida la arma el sistema al contabilizar, con las cuentas del sistema o las del proveedor."
+        "note": "Es una vista previa: la partida la arma el sistema al contabilizar, con las cuentas del sistema o las del proveedor.",
+        "idp": "IDP sobre combustibles"
       },
       "expected": {
-        "differs": "Las líneas suman Q {{total}} y el DTE dice Q {{expected}} (diferencia Q {{difference}}): ajústelas para contabilizar.",
+        "differs": "La factura suma Q {{total}} y el DTE dice Q {{expected}} (diferencia Q {{difference}}): ajuste las líneas para contabilizar.",
         "matches": "Las líneas suman el total del DTE, Q {{expected}}."
       },
       "vatSmallTaxpayer": "Una factura de pequeño contribuyente (FPEQ) no da crédito fiscal.",
@@ -118,7 +121,10 @@
       "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}}).",
       "inBaseUnit": "En unidades",
       "inUnits": "En unidades sueltas.",
-      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades"
+      "packHint": "{{presentation}} de {{factor}} · {{units}} unidades",
+      "idpHint": "Impuesto a la distribución de petróleo del DTE, fuera de las líneas y de la base del IVA. Opcional.",
+      "idpRow": "IDP",
+      "invoiceTotal": "Total de la factura"
     },
     "presentation": {
       "UNIDAD": "Unidad",

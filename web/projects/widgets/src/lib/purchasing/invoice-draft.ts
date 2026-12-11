@@ -148,6 +148,8 @@ export interface InvoiceDraftHeader {
   readonly purchaseOrderId: string | null;
   readonly vatCredit: boolean;
   readonly notes: string;
+  /** Cents: the DTE's IDP, outside the lines and the IVA base (BR-TAX-030, slice 17-rest stage 5); 0 or null when none. */
+  readonly idp?: number | null;
 }
 
 /**
@@ -171,6 +173,7 @@ export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceD
     ...(header.purchaseOrderId ? { purchaseOrderId: header.purchaseOrderId } : {}),
     vatCredit: header.vatCredit,
     ...(notes ? { notes } : {}),
+    ...(header.idp ? { idp: header.idp } : {}),
     lines: lines.map((line) => {
       const inventory = line.kind === 'INVENTARIO';
       const description = line.description.trim();
@@ -288,17 +291,25 @@ export interface PreviewLine {
 
 /**
  * The entry the invoice will post (BR-PAY-012): one debit per invoice line of its base (an inventory line on its product's inventory
- * account when [account] names it, since slice 12b, else the `INVENTORY` role's), the IVA debit (the supplier's IVA account or the `VAT_CREDIT` role's) when above 0, and the credit of the total (the
- * supplier's payables account or the `SUPPLIERS` role's). A line that cannot be read yet is left out.
+ * account when [account] names it, since slice 12b, else the `INVENTORY` role's), the IDP's debit on the `FUEL_IDP` role's account
+ * when [idp] is above 0 (BR-TAX-030, slice 17-rest stage 5), the IVA debit (the supplier's IVA account or the `VAT_CREDIT` role's)
+ * when above 0, and the credit of the total (the supplier's payables account or the `SUPPLIERS` role's). A line that cannot be read
+ * yet is left out.
  */
 export function previewEntry(
   lines: readonly { readonly kind: InvoiceLineKind; readonly description: string | null; readonly account: RoleAccount | null }[],
   figures: readonly (LineFigures | null)[],
-  accounts: { readonly inventory: RoleAccount | null; readonly vat: RoleAccount | null; readonly payables: RoleAccount | null }
+  accounts: {
+    readonly inventory: RoleAccount | null;
+    readonly vat: RoleAccount | null;
+    readonly payables: RoleAccount | null;
+    readonly idp?: RoleAccount | null;
+  },
+  idp = 0
 ): PreviewLine[] {
   const preview: PreviewLine[] = [];
   let vat = 0;
-  let total = 0;
+  let total = idp;
   lines.forEach((line, index) => {
     const figure = figures[index];
     if (!figure) return;
@@ -313,6 +324,14 @@ export function previewEntry(
     });
   });
   if (preview.length === 0) return preview;
+  if (idp > 0)
+    preview.push({
+      account: accounts.idp ?? null,
+      text: { key: 'widgets.invoiceForm.preview.idp', params: {} },
+      description: null,
+      debit: idp,
+      credit: 0
+    });
   if (vat > 0)
     preview.push({
       account: accounts.vat,

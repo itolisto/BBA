@@ -200,7 +200,9 @@ test.describe('UC-INT-003 See a batch and its analysed rows', () => {
       await giveDebitAccount(admin, [STUDENT.nit]);
       id = await importOnScreen(page, file);
 
-      // The tiles count the whole batch: ready (one, ready for bulk), an unknown NIT and an IDP row, a pending supplier, annulled.
+      // The tiles count the whole batch: ready (one, ready for bulk), an unknown NIT and a row in dollars, a pending supplier,
+      // annulled. (Slice 17-rest stage 5: a row with IDP is no longer an exception, BR-TAX-030; the file's own exception is the
+      // currency now.)
       const tile = (key: string) => page.locator(`[data-tile="${key}"] .figure`);
       await expect(tile('LISTA')).toHaveText('1');
       await expect(tile('bulkReady')).toHaveText('1');
@@ -214,7 +216,7 @@ test.describe('UC-INT-003 See a batch and its analysed rows', () => {
       await expect(row(page, `201-${file.run}`).getByTestId('row-bulk')).toBeVisible();
       await expect(row(page, `202-${file.run}`).getByTestId('row-issue')).toHaveText('Ningún proveedor de la empresa tiene este NIT.');
       await expect(row(page, `203-${file.run}`).getByTestId('row-issue')).toHaveText(
-        'Trae IDP de Q 30.00: las facturas de combustible todavía no se registran desde aquí.'
+        'Está en USD: por ahora solo se registran DTE en quetzales.'
       );
       await expect(row(page, `204-${file.run}`).getByTestId('row-status')).toHaveText('Anulada en SAT');
       await expect(row(page, `205-${file.run}`).getByTestId('row-issue')).toHaveText('El proveedor está pendiente de revisión.');
