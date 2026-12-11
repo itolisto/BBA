@@ -218,6 +218,26 @@
                       {{ 'sales.counter.tenderedBelow' | translate: { total: money(total()) } }}
                     </p>
                   }
+                } @else if (methodValue() === 'MIXED') {
+                  <bba-money-input
+                    data-testid="counter-mixed-cash"
+                    [label]="'sales.form.mixedCash' | translate"
+                    [control]="mixedCash"
+                    name="mixedCash"
+                  />
+                  <dl class="totals">
+                    <div class="grand">
+                      <dt>{{ 'sales.counter.method.CARD' | translate }}</dt>
+                      <dd data-testid="counter-mixed-card">Q {{ money(mixed()?.cardAmount ?? 0) }}</dd>
+                    </div>
+                  </dl>
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceCard' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 } @else if (methodValue() === 'BANK_ACCOUNT') {
                   <bba-select
                     data-testid="counter-bank"
@@ -225,10 +245,24 @@
                     [control]="bankAccountId"
                     [options]="bankOptions()"
                   />
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceBank' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 } @else if (methodValue() === 'CREDIT') {
                   <p class="text-secondary note" data-testid="counter-credit-note">{{ 'sales.counter.creditNote' | translate }}</p>
                 } @else {
                   <p class="text-secondary note">{{ 'sales.counter.cardNote' | translate }}</p>
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceCard' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 }
                 <bba-button
                   variant="filled"

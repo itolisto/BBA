@@ -78,6 +78,8 @@ class ReconciliationDocumentsApiTest : BankDocumentsTestBase() {
         assertEquals("123456", byAmount.getValue(-22_000)["bankReference"])
         assertEquals("Distribuidora La Fe, S.A.", byAmount.getValue(-22_000)["party"])
         assertEquals("SALE", (byAmount.getValue(33_000)["document"] as Map<*, *>)["type"])
+        // Slice 15b (BR-POS-011): a bank-received sale shows its transfer's reference.
+        assertEquals("TRF-15B", byAmount.getValue(33_000)["bankReference"])
         assertEquals("RECEIPT", (byAmount.getValue(44_000)["document"] as Map<*, *>)["type"])
         assertTrue((byAmount.getValue(44_000)["bankReference"] as String).startsWith("TRF-"))
         assertEquals("CASH_DEPOSIT", (byAmount.getValue(55_000)["document"] as Map<*, *>)["type"])

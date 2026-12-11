@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type AbstractControl, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -12,7 +13,7 @@ import { loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { MAX_OPENING_FLOAT, openBranchChoice } from '../cash-rules';
-import { lastSessionBranch, myOpenSessions } from './cash-choices';
+import { freeTerminals, lastSessionBranch, myOpenSessions } from './cash-choices';
 
 /** UC-POS-003 E2: the float is 0 or more and at most Q1,000,000.00, said in the field's own words. */
 function floatRange(control: AbstractControl<number | null>): ValidationErrors | null {
@@ -26,7 +27,8 @@ function floatRange(control: AbstractControl<number | null>): ValidationErrors |
 
 /**
  * "Apertura de caja" (UC-POS-003): the branch (the company's active branches, without those where the user already has an open
- * session; proposed: the branch of the user's last session) and the float, Q0.00 by default; it says the float must be in the drawer
+ * session; proposed: the branch of the user's last session), the terminal (since slice 15b, BR-POS-010: the branch's free active
+ * terminals, UC-POS-012 A1, the first proposed) and the float, Q0.00 by default; it says the float must be in the drawer
  * and that the user's cash sales and cash receipts at that branch count in the session. One `Idempotency-Key` for the dialog's life
  * (a refusal stores nothing). E3, a session already open there, is said with a way to open it. Closes with the opened session.
  */
@@ -63,6 +65,15 @@ function floatRange(control: AbstractControl<number | null>): ValidationErrors |
             [label]="'sales.cash.branch' | translate"
             [control]="form.controls.branchId"
             [options]="branches()"
+          />
+          @if (terminalsLoaded() && form.controls.branchId.value && terminals().length === 0) {
+            <bba-banner tone="info" data-testid="no-terminal">{{ 'sales.cash.open.noTerminal' | translate }}</bba-banner>
+          }
+          <bba-select
+            data-testid="open-terminal"
+            [label]="'sales.cash.terminal' | translate"
+            [control]="form.controls.terminalId"
+            [options]="terminals()"
           />
           <bba-money-input
             data-testid="open-float"
@@ -127,20 +138,47 @@ export class OpenSessionDialog implements OnInit {
   private readonly api = inject(PosApi);
   private readonly dim = inject(DimApi);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly key = new IdempotencyKey();
 
   protected readonly form = new FormGroup({
     branchId: new FormControl<string | null>(null, Validators.required),
+    terminalId: new FormControl<string | null>(null, Validators.required),
     openingFloat: new FormControl<number | null>(0, [Validators.required, floatRange])
   });
   protected readonly branches = signal<SelectOption[]>([]);
+  protected readonly terminals = signal<SelectOption[]>([]);
+  protected readonly terminalsLoaded = signal(false);
   protected readonly loaded = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown>; sessionId?: string } | null>(null);
 
   ngOnInit(): void {
+    this.form.controls.branchId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((branch) => void this.loadTerminals(branch));
     void this.loadChoices();
+  }
+
+  /** UC-POS-012 A1: the free active terminals of [branch], the first proposed; none says so (BR-POS-010). */
+  protected async loadTerminals(branch: string | null): Promise<void> {
+    this.terminalsLoaded.set(false);
+    this.terminals.set([]);
+    this.form.controls.terminalId.setValue(null);
+    if (!branch) return;
+    try {
+      const options = (await freeTerminals(this.api, branch)).map((terminal) => ({
+        value: terminal.id,
+        label: `${terminal.code} · ${terminal.name}`
+      }));
+      if (this.form.controls.branchId.value !== branch) return;
+      this.terminals.set(options);
+      if (options[0]) this.form.controls.terminalId.setValue(options[0].value);
+      this.terminalsLoaded.set(true);
+    } catch {
+      this.loadFailed.set(true);
+    }
   }
 
   protected async loadChoices(): Promise<void> {
@@ -186,7 +224,7 @@ export class OpenSessionDialog implements OnInit {
       const opened = await firstValueFrom(
         this.api.openCashSession(
           { header: { 'Idempotency-Key': this.key.current() } },
-          { branchId: value.branchId!, openingFloat: value.openingFloat ?? 0 }
+          { branchId: value.branchId!, terminalId: value.terminalId!, openingFloat: value.openingFloat ?? 0 }
         )
       );
       this.dialogRef.close(opened);
@@ -201,9 +239,11 @@ export class OpenSessionDialog implements OnInit {
         this.failure.set({ key: 'sales.cash.invalid', params: {} });
       } else if (failure.code === 'POS_SESSION_ALREADY_OPEN') {
         const sessionId = typeof failure.params['sessionId'] === 'string' ? failure.params['sessionId'] : undefined;
-        // E3: a session of the branch whose close waits for review (BR-POS-007) holds the branch as an open one does.
-        const key = failure.params['status'] === 'EN_REVISION' ? 'sales.cash.open.inReview' : errorKey(failure.code);
-        this.failure.set({ key, params: failure.params, ...(sessionId ? { sessionId } : {}) });
+        this.failure.set({ key: errorKey(failure.code), params: failure.params, ...(sessionId ? { sessionId } : {}) });
+      } else if (failure.code === 'POS_TERMINAL_BUSY' || failure.code === 'POS_TERMINAL_UNAVAILABLE') {
+        // E7, E8 (BR-POS-010): another person took the terminal, or it was deactivated; the free ones are read again.
+        this.failure.set({ key: errorKey(failure.code), params: failure.params });
+        void this.loadTerminals(this.form.controls.branchId.value);
       } else {
         this.failure.set({ key: errorKey(failure.code), params: failure.params });
       }

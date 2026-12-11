@@ -1,6 +1,8 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaleDimensionRef, SaleResponse } from '@bba/api';
+import { OrgApi } from '@bba/api/org';
 import { SalApi } from '@bba/api/sal';
 import { type ApiError, IdempotencyKey, SessionStore, toApiError } from '@bba/core';
 import {
@@ -27,6 +29,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { RECEIPT_TONE } from '../receipt-rules';
 import { FEL_TONE, VOID_REASON_LENGTH, collectable, collected, dteOf, isPaid, voidable } from '../sale-rules';
+import { SaleTicketComponent, type TicketIssuer } from './sale-ticket';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; sale: SaleResponse };
 
@@ -41,6 +44,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  * the receipts applied to the sale (links to UC-SAL-008); "Registrar cobro" for `receipt.create` on a certified credit sale with a
  * balance opens UC-SAL-009 with the customer and this sale filled; "Anular venta" is disabled, with the reason said beside it, while a
  * posted receipt applies (UC-SAL-004 E6), read from the balance so it holds for who cannot see the receipts.
+ * Slice 15b stage 6 (D9): "Imprimir ticket" prints the sale's ticket (`bba-sale-ticket`) through the browser, as a quote prints;
+ * while the ticket is shown the screen is `.no-print` and the ticket `.print-only`, its heading the company's legal name and NIT read
+ * once on the first print; the ticket leaves the page when the print dialog closes.
  */
 @Component({
   selector: 'bba-sale-page',
@@ -55,9 +61,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
     TableComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    SaleTicketComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The ticket leaves the page once the print dialog closes, so the screen prints as itself again (Ctrl+P).
+  host: { '(window:afterprint)': 'ticketShown.set(false)' },
   template: `
     @switch (load().state) {
       @case ('loading') {
@@ -73,341 +82,354 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (sale(); as s) {
-          <bba-page-header
-            [title]="s.number"
-            [subtitle]="'sales.page.subtitle' | translate: { receiver: s.receiver.name, date: date(s.saleDate) }"
-          >
-            <div meta class="tags">
-              <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
-              @if (paid()) {
-                <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
-              }
-            </div>
-            <div actions class="header-actions">
-              <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
-              @if (canCollect && collectableNow()) {
-                <bba-button
-                  variant="filled"
-                  icon="paid"
-                  data-testid="collect-sale"
-                  [label]="'sales.page.collect' | translate"
-                  (clicked)="collect(s)"
-                />
-              }
-              @if (canVoid && voidableNow()) {
+          <div class="screen" [class.no-print]="ticketShown()">
+            <bba-page-header
+              [title]="s.number"
+              [subtitle]="'sales.page.subtitle' | translate: { receiver: s.receiver.name, date: date(s.saleDate) }"
+            >
+              <div meta class="tags">
+                <bba-status-tag data-testid="sale-status" [tone]="tone()" [label]="label('felStatus.' + s.felStatus, s.felStatus)" />
+                @if (paid()) {
+                  <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
+                }
+              </div>
+              <div actions class="header-actions">
+                <bba-button variant="text" icon="arrow_back" [label]="'sales.page.back' | translate" (clicked)="back()" />
                 <bba-button
                   variant="outlined"
-                  tone="warn"
-                  icon="block"
-                  data-testid="void-sale"
-                  [label]="'sales.page.void' | translate"
-                  [disabled]="hasCollections() || issuedByMe()"
-                  (clicked)="voidSale(s)"
+                  icon="print"
+                  data-testid="print-ticket"
+                  [label]="'sales.ticket.print' | translate"
+                  [disabled]="printing()"
+                  (clicked)="printTicket()"
                 />
-              }
-            </div>
-          </bba-page-header>
-          @if (canVoid && voidableNow() && issuedByMe()) {
-            <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words, never only in a tooltip. -->
-            <p class="text-secondary note" data-testid="void-barred">{{ 'sales.page.voidBarred' | translate }}</p>
-          } @else if (canVoid && voidableNow() && hasCollections()) {
-            <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
-            <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
-          }
-          @if (s.quote; as quote) {
-            <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
-            <p class="text-secondary note" data-testid="sale-quote">
-              {{ 'sales.page.fromQuote' | translate }}
-              <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>
-            </p>
-          }
+                @if (canCollect && collectableNow()) {
+                  <bba-button
+                    variant="filled"
+                    icon="paid"
+                    data-testid="collect-sale"
+                    [label]="'sales.page.collect' | translate"
+                    (clicked)="collect(s)"
+                  />
+                }
+                @if (canVoid && voidableNow()) {
+                  <bba-button
+                    variant="outlined"
+                    tone="warn"
+                    icon="block"
+                    data-testid="void-sale"
+                    [label]="'sales.page.void' | translate"
+                    [disabled]="hasCollections() || issuedByMe()"
+                    (clicked)="voidSale(s)"
+                  />
+                }
+              </div>
+            </bba-page-header>
+            @if (canVoid && voidableNow() && issuedByMe()) {
+              <!-- UC-SAL-004 E15 (BR-APR-007): the issuer cannot void it; said in words, never only in a tooltip. -->
+              <p class="text-secondary note" data-testid="void-barred">{{ 'sales.page.voidBarred' | translate }}</p>
+            } @else if (canVoid && voidableNow() && hasCollections()) {
+              <!-- UC-SAL-004 E6 (7b-2): a posted receipt applies; the reason is said in words, never only in a tooltip. -->
+              <p class="text-secondary note" data-testid="void-blocked">{{ 'sales.page.hasCollections' | translate }}</p>
+            }
+            @if (s.quote; as quote) {
+              <!-- 15a (UC-SAL-003 A13): the quote the sale converted. -->
+              <p class="text-secondary note" data-testid="sale-quote">
+                {{ 'sales.page.fromQuote' | translate }}
+                <a class="mono" data-testid="sale-quote-link" [routerLink]="['/ventas/cotizaciones', quote.id]">{{ quote.number }}</a>
+              </p>
+            }
 
-          @switch (s.felStatus) {
-            @case ('PENDIENTE') {
-              <bba-banner tone="warning" data-testid="state-note">{{ 'sales.page.note.PENDIENTE' | translate }}</bba-banner>
-            }
-            @case ('RECHAZADO') {
-              <bba-banner tone="danger" data-testid="state-note">{{
-                'sales.page.note.RECHAZADO' | translate: { code: s.fel.rejectCode ?? '—' }
-              }}</bba-banner>
-            }
-            @case ('ANULACION_PENDIENTE') {
-              <bba-banner tone="warning" data-testid="state-note">{{
-                'sales.page.note.ANULACION_PENDIENTE' | translate: { reason: s.voidReason ?? '' }
-              }}</bba-banner>
-            }
-            @case ('ANULADO') {
-              <bba-banner tone="info" data-testid="state-note">{{
-                'sales.page.note.ANULADO'
-                  | translate: { date: instant(s.voidedAt), name: s.voidedBy?.name ?? '—', reason: s.voidReason ?? '' }
-              }}</bba-banner>
-            }
-            @case ('CERTIFICADO') {
-              @if (s.fel.cancelRefusalCode) {
-                <bba-banner tone="warning" data-testid="refusal-note">{{
-                  'sales.page.note.cancelRefused' | translate: { code: s.fel.cancelRefusalCode }
+            @switch (s.felStatus) {
+              @case ('PENDIENTE') {
+                <bba-banner tone="warning" data-testid="state-note">{{ 'sales.page.note.PENDIENTE' | translate }}</bba-banner>
+              }
+              @case ('RECHAZADO') {
+                <bba-banner tone="danger" data-testid="state-note">{{
+                  'sales.page.note.RECHAZADO' | translate: { code: s.fel.rejectCode ?? '—' }
                 }}</bba-banner>
               }
-              @if (canVoid && !voidableNow() && s.voidableUntil) {
-                <p class="text-secondary note" data-testid="window-closed">
-                  {{ 'sales.page.windowClosed' | translate: { date: date(s.voidableUntil) } }}
-                </p>
+              @case ('ANULACION_PENDIENTE') {
+                <bba-banner tone="warning" data-testid="state-note">{{
+                  'sales.page.note.ANULACION_PENDIENTE' | translate: { reason: s.voidReason ?? '' }
+                }}</bba-banner>
+              }
+              @case ('ANULADO') {
+                <bba-banner tone="info" data-testid="state-note">{{
+                  'sales.page.note.ANULADO'
+                    | translate: { date: instant(s.voidedAt), name: s.voidedBy?.name ?? '—', reason: s.voidReason ?? '' }
+                }}</bba-banner>
+              }
+              @case ('CERTIFICADO') {
+                @if (s.fel.cancelRefusalCode) {
+                  <bba-banner tone="warning" data-testid="refusal-note">{{
+                    'sales.page.note.cancelRefused' | translate: { code: s.fel.cancelRefusalCode }
+                  }}</bba-banner>
+                }
+                @if (canVoid && !voidableNow() && s.voidableUntil) {
+                  <p class="text-secondary note" data-testid="window-closed">
+                    {{ 'sales.page.windowClosed' | translate: { date: date(s.voidableUntil) } }}
+                  </p>
+                }
               }
             }
-          }
 
-          <div class="sections">
-            <bba-card [heading]="'sales.page.dte' | translate">
-              <bba-key-value data-testid="sale-dte" [items]="dteFacts()" />
-            </bba-card>
-            <bba-card [heading]="'sales.page.data' | translate">
-              <bba-key-value data-testid="sale-data" [items]="data()" />
-              @if (canCustomers) {
-                <a class="link customer-link" data-testid="customer-link" [routerLink]="['/socios/clientes', s.customer.id]">{{
-                  'sales.page.openCustomer' | translate: { code: s.customer.code }
-                }}</a>
-              }
-              @if (s.cashSession && canSession()) {
-                <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', s.cashSession.id]">{{
-                  'sales.page.openSession' | translate: { number: s.cashSession.number }
-                }}</a>
-              }
-            </bba-card>
-            <bba-card [heading]="'sales.page.accounting' | translate">
-              <dl class="facts">
-                <div>
-                  <dt class="text-caption">{{ 'sales.sale.entry' | translate }}</dt>
-                  <dd>
-                    @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', s.entry.id]">{{
-                        s.entry.number
-                      }}</a>
-                    } @else {
-                      <span class="mono" data-testid="entry-number">{{ s.entry.number }}</span>
-                    }
-                    <span class="text-secondary"> · {{ label('entryStatus.' + s.entry.status, s.entry.status) }}</span>
-                  </dd>
-                </div>
-                @if (s.costEntry; as cost) {
+            <div class="sections">
+              <bba-card [heading]="'sales.page.dte' | translate">
+                <bba-key-value data-testid="sale-dte" [items]="dteFacts()" />
+              </bba-card>
+              <bba-card [heading]="'sales.page.data' | translate">
+                <bba-key-value data-testid="sale-data" [items]="data()" />
+                @if (canCustomers) {
+                  <a class="link customer-link" data-testid="customer-link" [routerLink]="['/socios/clientes', s.customer.id]">{{
+                    'sales.page.openCustomer' | translate: { code: s.customer.code }
+                  }}</a>
+                }
+                @if (s.cashSession && canSession()) {
+                  <a class="link customer-link" data-testid="session-link" [routerLink]="['/ventas/caja', s.cashSession.id]">{{
+                    'sales.page.openSession' | translate: { number: s.cashSession.number }
+                  }}</a>
+                }
+              </bba-card>
+              <bba-card [heading]="'sales.page.accounting' | translate">
+                <dl class="facts">
                   <div>
-                    <dt class="text-caption">{{ 'sales.sale.costEntry' | translate }}</dt>
+                    <dt class="text-caption">{{ 'sales.sale.entry' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="cost-entry-link" [routerLink]="['/contabilidad/partidas', cost.id]">{{
-                          cost.number
+                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', s.entry.id]">{{
+                          s.entry.number
                         }}</a>
                       } @else {
-                        <span class="mono" data-testid="cost-entry-number">{{ cost.number }}</span>
+                        <span class="mono" data-testid="entry-number">{{ s.entry.number }}</span>
                       }
-                      <span class="text-secondary"> · {{ label('entryStatus.' + cost.status, cost.status) }}</span>
+                      <span class="text-secondary"> · {{ label('entryStatus.' + s.entry.status, s.entry.status) }}</span>
                     </dd>
                   </div>
-                }
-                @for (reversal of reversals(); track reversal.id) {
-                  <div>
-                    <dt class="text-caption">{{ 'sales.page.' + reversal.kind | translate }}</dt>
-                    <dd>
-                      @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
-                          reversal.number
-                        }}</a>
-                      } @else {
-                        <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
-                      }
-                    </dd>
-                  </div>
-                }
-                <div>
-                  <dt class="text-caption">{{ 'sales.sale.total' | translate }}</dt>
-                  <dd class="amount" data-testid="sale-total">Q {{ money(s.total) }}</dd>
-                </div>
-                @if (s.condition === 'CREDITO') {
-                  <div>
-                    <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
-                    <dd class="amount" data-testid="sale-balance">
-                      Q {{ money(s.balance) }}
-                      @if (paid()) {
-                        <span class="text-secondary paid-word"> · {{ 'sales.paid' | translate }}</span>
-                      }
-                    </dd>
-                  </div>
-                  <div>
-                    <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
-                    <dd data-testid="due-date">{{ date(s.dueDate) }}</dd>
-                  </div>
-                }
-              </dl>
-            </bba-card>
-          </div>
-
-          @if (s.receipts; as receipts) {
-            <!-- 7b-2: the receipts applied to the sale, for who holds receipt.read (the API sends null otherwise). -->
-            <bba-card data-testid="sale-receipts" [heading]="'sales.page.receipts' | translate">
-              @if (receipts.length === 0) {
-                <p class="text-secondary note" data-testid="no-receipts">{{ 'sales.page.noReceipts' | translate }}</p>
-              } @else {
-                <bba-table [label]="'sales.page.receiptsCaption' | translate">
-                  <thead>
-                    <tr>
-                      <th scope="col">{{ 'sales.receipt.number' | translate }}</th>
-                      <th scope="col" class="hide-xs">{{ 'sales.receipt.date' | translate }}</th>
-                      <th scope="col" class="hide-xs">{{ 'sales.receipt.form' | translate }}</th>
-                      <th scope="col" class="hide-xs">{{ 'sales.receipt.reference' | translate }}</th>
-                      <th scope="col" class="num">{{ 'sales.receipt.applied' | translate }}</th>
-                      <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (receipt of receipts; track receipt.id) {
-                      <tr [attr.data-number]="receipt.number">
-                        <th scope="row" class="cell-nowrap receipt">
-                          <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
-                            receipt.number
+                  @if (s.costEntry; as cost) {
+                    <div>
+                      <dt class="text-caption">{{ 'sales.sale.costEntry' | translate }}</dt>
+                      <dd>
+                        @if (canJournal) {
+                          <a class="mono link" data-testid="cost-entry-link" [routerLink]="['/contabilidad/partidas', cost.id]">{{
+                            cost.number
                           }}</a>
-                        </th>
-                        <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
-                        <td class="hide-xs">{{ label('receiptForm.' + receipt.form, receipt.form) }}</td>
-                        <td class="mono hide-xs">{{ receipt.reference ?? '—' }}</td>
-                        <td class="num cell-nowrap" data-testid="receipt-amount">{{ money(receipt.amount) }}</td>
-                        <td>
-                          <bba-status-tag
-                            data-testid="receipt-status"
-                            [tone]="receiptTone(receipt.status)"
-                            [label]="label('receiptStatus.' + receipt.status, receipt.status)"
-                          />
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </bba-table>
-              }
-            </bba-card>
-          }
-
-          <bba-card [heading]="'sales.page.lines' | translate">
-            <bba-table data-testid="sale-lines" [label]="'sales.page.lines' | translate">
-              <thead>
-                <tr>
-                  <th scope="col" class="num">{{ 'sales.line.no' | translate }}</th>
-                  <th scope="col" class="item">{{ 'sales.line.product' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.quantity' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.unitPrice' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.amount' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.discount' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.base' | translate }}</th>
-                  <th scope="col" class="num">{{ 'sales.line.vat' | translate }}</th>
-                  @if (showCost()) {
-                    <th scope="col" class="num">{{ 'sales.line.cost' | translate }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of s.lines ?? []; track line.lineNo) {
-                  <tr [attr.data-line]="line.lineNo">
-                    <td class="num">{{ line.lineNo }}</td>
-                    <th scope="row" class="item">
-                      @if (line.product; as product) {
-                        <span class="mono">{{ product.code }}</span> {{ product.name }}
-                        @if (product.kind === 'SERVICIO') {
-                          <bba-status-tag class="kind" tone="info" [label]="'sales.line.service' | translate" />
+                        } @else {
+                          <span class="mono" data-testid="cost-entry-number">{{ cost.number }}</span>
                         }
-                      } @else if (line.fixedAsset; as asset) {
-                        <span class="mono" data-testid="line-asset-code">{{ asset.code }}</span> {{ asset.description }}
-                        <bba-status-tag class="kind" tone="info" [label]="'sales.line.fixedAsset' | translate" />
+                        <span class="text-secondary"> · {{ label('entryStatus.' + cost.status, cost.status) }}</span>
+                      </dd>
+                    </div>
+                  }
+                  @for (reversal of reversals(); track reversal.id) {
+                    <div>
+                      <dt class="text-caption">{{ 'sales.page.' + reversal.kind | translate }}</dt>
+                      <dd>
+                        @if (canJournal) {
+                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                            reversal.number
+                          }}</a>
+                        } @else {
+                          <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
+                        }
+                      </dd>
+                    </div>
+                  }
+                  <div>
+                    <dt class="text-caption">{{ 'sales.sale.total' | translate }}</dt>
+                    <dd class="amount" data-testid="sale-total">Q {{ money(s.total) }}</dd>
+                  </div>
+                  @if (s.condition === 'CREDITO') {
+                    <div>
+                      <dt class="text-caption">{{ 'sales.sale.balance' | translate }}</dt>
+                      <dd class="amount" data-testid="sale-balance">
+                        Q {{ money(s.balance) }}
+                        @if (paid()) {
+                          <span class="text-secondary paid-word"> · {{ 'sales.paid' | translate }}</span>
+                        }
+                      </dd>
+                    </div>
+                    <div>
+                      <dt class="text-caption">{{ 'sales.sale.dueDate' | translate }}</dt>
+                      <dd data-testid="due-date">{{ date(s.dueDate) }}</dd>
+                    </div>
+                  }
+                </dl>
+              </bba-card>
+            </div>
+
+            @if (s.receipts; as receipts) {
+              <!-- 7b-2: the receipts applied to the sale, for who holds receipt.read (the API sends null otherwise). -->
+              <bba-card data-testid="sale-receipts" [heading]="'sales.page.receipts' | translate">
+                @if (receipts.length === 0) {
+                  <p class="text-secondary note" data-testid="no-receipts">{{ 'sales.page.noReceipts' | translate }}</p>
+                } @else {
+                  <bba-table [label]="'sales.page.receiptsCaption' | translate">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'sales.receipt.number' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'sales.receipt.date' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'sales.receipt.form' | translate }}</th>
+                        <th scope="col" class="hide-xs">{{ 'sales.receipt.reference' | translate }}</th>
+                        <th scope="col" class="num">{{ 'sales.receipt.applied' | translate }}</th>
+                        <th scope="col">{{ 'sales.receipt.status' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (receipt of receipts; track receipt.id) {
+                        <tr [attr.data-number]="receipt.number">
+                          <th scope="row" class="cell-nowrap receipt">
+                            <a class="mono link" data-testid="receipt-link" [routerLink]="['/ventas/cobros', receipt.id]">{{
+                              receipt.number
+                            }}</a>
+                          </th>
+                          <td class="cell-nowrap hide-xs">{{ date(receipt.receiptDate) }}</td>
+                          <td class="hide-xs">{{ label('receiptForm.' + receipt.form, receipt.form) }}</td>
+                          <td class="mono hide-xs">{{ receipt.reference ?? '—' }}</td>
+                          <td class="num cell-nowrap" data-testid="receipt-amount">{{ money(receipt.amount) }}</td>
+                          <td>
+                            <bba-status-tag
+                              data-testid="receipt-status"
+                              [tone]="receiptTone(receipt.status)"
+                              [label]="label('receiptStatus.' + receipt.status, receipt.status)"
+                            />
+                          </td>
+                        </tr>
                       }
-                      @if (line.description) {
-                        <span class="description text-secondary">{{ line.description }}</span>
-                      }
-                      @if (line.unitPrice !== line.listPrice) {
-                        <span class="description text-secondary text-caption" data-testid="list-price">{{
-                          'sales.line.listPrice' | translate: { price: money(line.listPrice) }
-                        }}</span>
-                      }
-                      @if (line.priceAuthorization; as authorized) {
-                        <span class="description text-secondary text-caption" data-testid="price-authorization">{{
-                          'sales.page.authorizedBy'
-                            | translate
-                              : {
-                                  name: authorized.cosigner.name ?? '—',
-                                  reason: authorized.reason,
-                                  when: instant(authorized.authorizedAt)
-                                }
-                        }}</span>
-                      }
-                    </th>
-                    <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product?.unit ?? '' }}</td>
-                    <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-discount">{{ money(line.discount) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-vat">{{ money(line.vat) }}</td>
+                    </tbody>
+                  </bba-table>
+                }
+              </bba-card>
+            }
+
+            <bba-card [heading]="'sales.page.lines' | translate">
+              <bba-table data-testid="sale-lines" [label]="'sales.page.lines' | translate">
+                <thead>
+                  <tr>
+                    <th scope="col" class="num">{{ 'sales.line.no' | translate }}</th>
+                    <th scope="col" class="item">{{ 'sales.line.product' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.quantity' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.unitPrice' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.amount' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.discount' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.base' | translate }}</th>
+                    <th scope="col" class="num">{{ 'sales.line.vat' | translate }}</th>
                     @if (showCost()) {
-                      <td class="num cell-nowrap" data-testid="line-cost">
-                        {{ line.cost === null || line.cost === undefined ? '—' : money(line.cost) }}
-                      </td>
+                      <th scope="col" class="num">{{ 'sales.line.cost' | translate }}</th>
                     }
                   </tr>
-                }
-              </tbody>
-            </bba-table>
-            <dl class="totals" data-testid="sale-totals">
-              <div>
-                <dt>{{ 'sales.totals.subtotal' | translate }}</dt>
-                <dd data-testid="total-subtotal">Q {{ money(s.subtotal) }}</dd>
-              </div>
-              <div>
-                <dt>
-                  {{
-                    s.discountKind === 'SEGMENT' && s.discountSegment
-                      ? ('sales.totals.discountSegment.' + s.discountSegment | translate: { rate: rateBp(s.segmentRate) })
-                      : s.discountKind === 'ASSOCIATE'
-                        ? ('sales.totals.discountAssociate' | translate: { rate: rateBp(s.associateRate) })
-                        : ('sales.totals.discount' | translate)
-                  }}
-                </dt>
-                <dd data-testid="total-discount">Q {{ money(s.discount) }}</dd>
-              </div>
-              @if (s.discountAuthorization; as authorized) {
+                </thead>
+                <tbody>
+                  @for (line of s.lines ?? []; track line.lineNo) {
+                    <tr [attr.data-line]="line.lineNo">
+                      <td class="num">{{ line.lineNo }}</td>
+                      <th scope="row" class="item">
+                        @if (line.product; as product) {
+                          <span class="mono">{{ product.code }}</span> {{ product.name }}
+                          @if (product.kind === 'SERVICIO') {
+                            <bba-status-tag class="kind" tone="info" [label]="'sales.line.service' | translate" />
+                          }
+                        } @else if (line.fixedAsset; as asset) {
+                          <span class="mono" data-testid="line-asset-code">{{ asset.code }}</span> {{ asset.description }}
+                          <bba-status-tag class="kind" tone="info" [label]="'sales.line.fixedAsset' | translate" />
+                        }
+                        @if (line.description) {
+                          <span class="description text-secondary">{{ line.description }}</span>
+                        }
+                        @if (line.unitPrice !== line.listPrice) {
+                          <span class="description text-secondary text-caption" data-testid="list-price">{{
+                            'sales.line.listPrice' | translate: { price: money(line.listPrice) }
+                          }}</span>
+                        }
+                        @if (line.priceAuthorization; as authorized) {
+                          <span class="description text-secondary text-caption" data-testid="price-authorization">{{
+                            'sales.page.authorizedBy'
+                              | translate
+                                : {
+                                    name: authorized.cosigner.name ?? '—',
+                                    reason: authorized.reason,
+                                    when: instant(authorized.authorizedAt)
+                                  }
+                          }}</span>
+                        }
+                      </th>
+                      <td class="num cell-nowrap">{{ quantity(line.quantity) }} {{ line.product?.unit ?? '' }}</td>
+                      <td class="num cell-nowrap">{{ money(line.unitPrice) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-discount">{{ money(line.discount) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-vat">{{ money(line.vat) }}</td>
+                      @if (showCost()) {
+                        <td class="num cell-nowrap" data-testid="line-cost">
+                          {{ line.cost === null || line.cost === undefined ? '—' : money(line.cost) }}
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </bba-table>
+              <dl class="totals" data-testid="sale-totals">
                 <div>
-                  <dt class="text-secondary text-caption">{{ 'sales.page.discountAuthorization' | translate }}</dt>
-                  <dd class="text-secondary text-caption" data-testid="discount-authorization">
-                    {{
-                      'sales.page.authorizedBy'
-                        | translate
-                          : { name: authorized.cosigner.name ?? '—', reason: authorized.reason, when: instant(authorized.authorizedAt) }
-                    }}
-                  </dd>
+                  <dt>{{ 'sales.totals.subtotal' | translate }}</dt>
+                  <dd data-testid="total-subtotal">Q {{ money(s.subtotal) }}</dd>
                 </div>
-              }
-              <div>
-                <dt>{{ 'sales.totals.base' | translate }}</dt>
-                <dd data-testid="total-base">Q {{ money(s.base) }}</dd>
-              </div>
-              <div class="sub">
-                <dt>{{ 'sales.totals.goods' | translate }}</dt>
-                <dd data-testid="total-goods">Q {{ money(s.goodsBase) }}</dd>
-              </div>
-              <div class="sub">
-                <dt>{{ 'sales.totals.services' | translate }}</dt>
-                <dd data-testid="total-services">Q {{ money(s.servicesBase) }}</dd>
-              </div>
-              <div>
-                <dt>{{ (s.vatExempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rate(s.vatRate) } }}</dt>
-                <dd data-testid="total-vat">Q {{ money(s.vat) }}</dd>
-              </div>
-              <div class="grand">
-                <dt>{{ 'sales.totals.total' | translate }}</dt>
-                <dd data-testid="total-total">Q {{ money(s.total) }}</dd>
-              </div>
-            </dl>
-          </bba-card>
+                <div>
+                  <dt>
+                    {{
+                      s.discountKind === 'SEGMENT' && s.discountSegment
+                        ? ('sales.totals.discountSegment.' + s.discountSegment | translate: { rate: rateBp(s.segmentRate) })
+                        : s.discountKind === 'ASSOCIATE'
+                          ? ('sales.totals.discountAssociate' | translate: { rate: rateBp(s.associateRate) })
+                          : ('sales.totals.discount' | translate)
+                    }}
+                  </dt>
+                  <dd data-testid="total-discount">Q {{ money(s.discount) }}</dd>
+                </div>
+                @if (s.discountAuthorization; as authorized) {
+                  <div>
+                    <dt class="text-secondary text-caption">{{ 'sales.page.discountAuthorization' | translate }}</dt>
+                    <dd class="text-secondary text-caption" data-testid="discount-authorization">
+                      {{
+                        'sales.page.authorizedBy'
+                          | translate
+                            : { name: authorized.cosigner.name ?? '—', reason: authorized.reason, when: instant(authorized.authorizedAt) }
+                      }}
+                    </dd>
+                  </div>
+                }
+                <div>
+                  <dt>{{ 'sales.totals.base' | translate }}</dt>
+                  <dd data-testid="total-base">Q {{ money(s.base) }}</dd>
+                </div>
+                <div class="sub">
+                  <dt>{{ 'sales.totals.goods' | translate }}</dt>
+                  <dd data-testid="total-goods">Q {{ money(s.goodsBase) }}</dd>
+                </div>
+                <div class="sub">
+                  <dt>{{ 'sales.totals.services' | translate }}</dt>
+                  <dd data-testid="total-services">Q {{ money(s.servicesBase) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ (s.vatExempt ? 'sales.totals.vatExempt' : 'sales.totals.vat') | translate: { rate: rate(s.vatRate) } }}</dt>
+                  <dd data-testid="total-vat">Q {{ money(s.vat) }}</dd>
+                </div>
+                <div class="grand">
+                  <dt>{{ 'sales.totals.total' | translate }}</dt>
+                  <dd data-testid="total-total">Q {{ money(s.total) }}</dd>
+                </div>
+              </dl>
+            </bba-card>
 
-          <p class="text-secondary text-caption trail" data-testid="trail">
-            {{ 'sales.page.trail' | translate: { name: s.issuedBy.name ?? '—', created: instant(s.createdAt) } }}
-            @if (s.voidRequestedAt) {
-              {{ 'sales.page.voidTrail' | translate: { name: s.voidRequestedBy?.name ?? '—', when: instant(s.voidRequestedAt) } }}
-            }
-          </p>
+            <p class="text-secondary text-caption trail" data-testid="trail">
+              {{ 'sales.page.trail' | translate: { name: s.issuedBy.name ?? '—', created: instant(s.createdAt) } }}
+              @if (s.voidRequestedAt) {
+                {{ 'sales.page.voidTrail' | translate: { name: s.voidRequestedBy?.name ?? '—', when: instant(s.voidRequestedAt) } }}
+              }
+            </p>
+          </div>
+          @if (ticketShown()) {
+            <bba-sale-ticket [sale]="s" [issuer]="issuer()" />
+          }
         }
       }
     }
@@ -418,6 +440,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
+    }
+    .screen {
+      display: contents;
     }
     .tags {
       display: flex;
@@ -526,12 +551,20 @@ export class SalePage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  private readonly org = inject(OrgApi);
+  private readonly document = inject(DOCUMENT);
 
   protected readonly canVoid = this.session.can('sale.void');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canCustomers = this.session.can('customer.read');
   protected readonly canCollect = this.session.can('receipt.create');
   protected readonly load = signal<Load>({ state: 'loading' });
+  /** The ticket's heading (slice 15b stage 6): the company's name in the system until its profile is read on the first print. */
+  private readonly company = signal<TicketIssuer | null>(null);
+  protected readonly issuer = computed<TicketIssuer>(() => this.company() ?? { name: this.session.me()?.tenant?.name ?? '', nit: null });
+  protected readonly printing = signal(false);
+  /** The ticket is in the page from "Imprimir ticket" until the print dialog closes (`afterprint`). */
+  protected readonly ticketShown = signal(false);
   protected readonly sale = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.sale : null;
@@ -611,6 +644,13 @@ export class SalePage {
             }
           ]
         : []),
+      // Slice 15b stage 3 (BR-POS-012): a mixed sale's two parts.
+      ...(s.receivedIn?.cashAmount !== null && s.receivedIn?.cashAmount !== undefined
+        ? [
+            { label: this.t('sale.cashPart'), value: `Q ${formatMoney(s.receivedIn.cashAmount)}` },
+            { label: this.t('sale.cardPart'), value: `Q ${formatMoney(s.receivedIn.cardAmount ?? 0)}` }
+          ]
+        : []),
       // 7d (UC-SAL-002, TC-POS-002-07): the cash session that counts a sale in "Caja" or by card, the cash tendered and the change.
       ...(s.cashSession ? [{ label: this.t('sale.cashSession'), value: s.cashSession.number, mono: true }] : []),
       ...(s.cashTendered !== null && s.cashTendered !== undefined
@@ -619,6 +659,8 @@ export class SalePage {
             { label: this.t('sale.change'), value: s.change === null || s.change === undefined ? null : `Q ${formatMoney(s.change)}` }
           ]
         : []),
+      // Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference.
+      ...(s.paymentReference ? [{ label: this.t('sale.paymentReference'), value: s.paymentReference, mono: true }] : []),
       { label: this.t('sale.branch'), value: ref(s.branch) },
       { label: this.t('sale.costCenter'), value: ref(s.costCenter) },
       { label: this.t('sale.businessLine'), value: ref(s.businessLine) },
@@ -643,6 +685,28 @@ export class SalePage {
 
   protected date(iso: string): string {
     return formatDate(iso);
+  }
+
+  /** "Imprimir ticket" (D9): the legal name and NIT read once (a refusal keeps the name in the system), then the browser's print. */
+  protected async printTicket(): Promise<void> {
+    if (this.printing()) return;
+    this.printing.set(true);
+    try {
+      if (!this.company()) {
+        try {
+          const company = await firstValueFrom(this.org.getCompany());
+          this.company.set({ name: company.legalName ?? this.issuer().name, nit: company.nit ?? null });
+        } catch {
+          // The heading keeps the company's name in the system.
+        }
+      }
+      this.ticketShown.set(true);
+      // The ticket and the heading just read are on paper after the next task.
+      await new Promise((resolve) => setTimeout(resolve));
+      this.document.defaultView?.print();
+    } finally {
+      this.printing.set(false);
+    }
   }
 
   protected instant(iso: string | null | undefined): string {

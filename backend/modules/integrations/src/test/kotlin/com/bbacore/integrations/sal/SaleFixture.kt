@@ -87,6 +87,8 @@ internal class SalesCompany(
     val accounts: Map<String, UUID> = LedgerSeed.chart(tenant)
     val periods: Map<Int, Map<Int, UUID>> = years.associateWith { LedgerSeed.openYear(tenant, it) }
     private var codes = 100
+    private var terminalNo = 0
+    private val terminals = mutableMapOf<Pair<TestClient, UUID>, UUID>()
 
     init {
         if (roles) {
@@ -389,13 +391,39 @@ internal class SalesCompany(
             "version = price_setting.version + 1",
     )
 
-    /** UC-POS-003 as [by]: a session at [branch] with [float]. */
+    /** UC-POS-003 as [by]: a session at [branch] with [float], on [terminal] (by default the person's own at the branch, slice 15b). */
     fun openSession(
         by: TestClient,
         branch: UUID = b1,
         float: Long = 0,
         key: Map<String, String> = key(),
-    ): ResultActions = by.post(CASH_SESSIONS, """{"branchId":"$branch","openingFloat":$float}""", key)
+        terminal: UUID = terminalOf(by, branch),
+    ): ResultActions = by.post(CASH_SESSIONS, """{"branchId":"$branch","openingFloat":$float,"terminalId":"$terminal"}""", key)
+
+    /**
+     * Slice 15b (BR-POS-010): a new active terminal at [branch], written as the owner; a branch that is not this company's gets an
+     * id of no terminal (an opening naming it is refused for the branch first).
+     */
+    @Synchronized
+    fun newTerminal(
+        branch: UUID,
+        code: String = "T${++terminalNo}",
+    ): UUID {
+        if (query("SELECT id FROM branch WHERE id = ?", branch).isEmpty()) return UUID.randomUUID()
+        val id = UUID.randomUUID()
+        owner(
+            "INSERT INTO cash_terminal (id, tenant_id, branch_id, code, name, created_by, updated_by) " +
+                "VALUES ('$id', '$tenant', '$branch', '$code', 'Caja $code', '${UUID.randomUUID()}', '${UUID.randomUUID()}')",
+        )
+        return id
+    }
+
+    /** The terminal [by] opens their sessions at [branch] on: one per person and branch, made on first use (a replay sends one body). */
+    @Synchronized
+    fun terminalOf(
+        by: TestClient,
+        branch: UUID,
+    ): UUID = terminals.getOrPut(by to branch) { newTerminal(branch) }
 
     /**
      * 7d (BR-POS-004): a cash sale in Caja or by card, and a cash receipt, need the author's open session at the branch. Opened once
@@ -411,7 +439,8 @@ internal class SalesCompany(
     }
 
     /**
-     * The branch of a body that a session counts (CONTADO in CASH or CARD, and since T-PRICE stage 5 a credit sale to a SOCIO), or
+     * The branch of a body that a session counts (CONTADO in CASH, CARD or, since slice 15b stage 3, MIXED, and since T-PRICE stage
+     * 5 a credit sale to a SOCIO), or
      * null; a body that is not JSON counts nothing.
      */
     private fun countedBranch(body: String): UUID? =
@@ -421,7 +450,7 @@ internal class SalesCompany(
             val kind = runCatching { json.read<String?>("$.receivedIn.kind") }.getOrNull() ?: "CASH"
             val socioCredit =
                 condition == "CREDITO" && UUID.fromString(json.read<String>("$.customerId")) in socios
-            if (socioCredit || (condition == "CONTADO" && kind in setOf("CASH", "CARD"))) {
+            if (socioCredit || (condition == "CONTADO" && kind in setOf("CASH", "CARD", "MIXED"))) {
                 UUID.fromString(json.read<String>("$.branchId"))
             } else {
                 null

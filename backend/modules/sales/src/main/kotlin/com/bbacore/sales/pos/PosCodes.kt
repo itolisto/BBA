@@ -64,13 +64,25 @@ internal enum class PosErrorCode(
     /** BR-POS-006: the expected cash the close sent is not the session's now; `params.expected` (cents). */
     POS_EXPECTED_CHANGED(409),
 
+    /** BR-POS-014: a repayment above what the cashier owes now (0 included); `params.owed`, `params.amount` (cents). */
+    POS_REPAYMENT_ABOVE_OWED(422),
+
+    /** BR-POS-014: the cashier who owes records or voids their own repayment; `params.role` (`DEBTOR`). */
+    POS_REPAYMENT_SAME_PERSON(422),
+
+    /** BR-POS-014: the repayment is already voided; `params.status`. */
+    POS_REPAYMENT_STATUS_INVALID(409),
+
     /** BR-POS-007, BR-POS-008: the reviewer opened or counted the session; `params.role` (`CASHIER`, `COUNTER`). */
     POS_REVIEW_SAME_PERSON(422),
 
     /** BR-POS-006, BR-SAL-011: a sale the session counts is still pending certification or cancellation; `params.count`. */
     POS_SALES_PENDING_CERTIFICATION(409),
 
-    /** BR-POS-001, BR-POS-007: an open or in-review session at the branch; `params.session` (number), `params.sessionId`, `params.status`. */
+    /**
+     * BR-POS-001 (D1, slice 15b): an ABIERTA session of the person at the branch, at an opening or a review's rejection that would
+     * reopen another; `params.session` (number), `params.sessionId`, `params.status`.
+     */
     POS_SESSION_ALREADY_OPEN(409),
 
     /** BR-POS-009: a deposit is corrected only once its session is closed; `params.status` (`ABIERTA`, `EN_REVISION`). */
@@ -87,6 +99,21 @@ internal enum class PosErrorCode(
 
     /** BR-POS-004: a cash sale in Caja or by card, or a cash receipt, needs its author's open session at the branch; `params.branch`. */
     POS_SESSION_REQUIRED(409),
+
+    /**
+     * BR-POS-010 (slice 15b): an ABIERTA session already holds the terminal, at an opening or a review's rejection that would reopen
+     * a session on it; `params.terminal` (code), `params.session` (number).
+     */
+    POS_TERMINAL_BUSY(409),
+
+    /** BR-POS-010: another terminal of the branch has the code; `params.code`, `params.branch` (code). */
+    POS_TERMINAL_CODE_TAKEN(409),
+
+    /** BR-POS-010: a terminal's deactivation while a session open or waiting for review holds it; `params.session`, `params.sessionId`. */
+    POS_TERMINAL_IN_USE(409),
+
+    /** BR-POS-010: the terminal named at an opening is inactive or of another branch; `params.reason` (`INACTIVE`, `OTHER_BRANCH`). */
+    POS_TERMINAL_UNAVAILABLE(422),
     ;
 
     override val code: String get() = name

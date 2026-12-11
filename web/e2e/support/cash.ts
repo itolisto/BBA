@@ -2,6 +2,7 @@ import { type Page } from '@playwright/test';
 import { headers } from './api';
 import { branchId, productByCode } from './inventory';
 import { BUSINESS_LINE, COST_CENTER, SALE_BRANCH, type SaleJson, dimensionId, finalConsumerId } from './sales';
+import { freeTerminal } from './terminals';
 
 /** Cash session fields the specs read (UC-POS-002). */
 export interface CashSessionJson {
@@ -9,6 +10,7 @@ export interface CashSessionJson {
   number: string;
   version: number;
   status: 'ABIERTA' | 'EN_REVISION' | 'CERRADA';
+  branch: { id: string; code: string };
   openingFloat: number;
   cashSales: number;
   cardSales: number;
@@ -53,10 +55,14 @@ export async function sessionOf(page: Page, id: string): Promise<CashSessionJson
   return (await answer.json()) as CashSessionJson;
 }
 
-/** Opens a cash session of [page]'s user at the sales' branch (0101) through the API (UC-POS-003), with [float] cents. */
-export async function openSession(page: Page, float = 0): Promise<CashSessionJson> {
+/**
+ * Opens a cash session of [page]'s user at the sales' branch (0101) on a free terminal through the API (UC-POS-003), with [float]
+ * cents; [branch] is 0101's id when the caller read it already (a user without `stock.read`, the treasurer, cannot read it).
+ */
+export async function openSession(page: Page, float = 0, branch?: string): Promise<CashSessionJson> {
+  branch ??= await branchId(page, SALE_BRANCH);
   const answer = await page.request.post('/api/v1/cash-sessions', {
-    data: { branchId: await branchId(page, SALE_BRANCH), openingFloat: float },
+    data: { branchId: branch, terminalId: await freeTerminal(page, branch), openingFloat: float },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`opening a cash session answered ${answer.status()}: ${await answer.text()}`);
@@ -99,7 +105,8 @@ export async function counterSale(page: Page, units: number, kind: 'CASH' | 'CAR
       costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
       businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),
       condition: 'CONTADO',
-      receivedIn: { kind },
+      // Slice 15b (BR-POS-011): a card sale names its voucher's authorisation.
+      receivedIn: kind === 'CARD' ? { kind, reference: `VOU-${Date.now()}` } : { kind },
       ...(tendered !== undefined ? { cashTendered: tendered } : {}),
       lines: [{ productId: product.id, quantity: units * 1000 }]
     },
@@ -144,17 +151,28 @@ export async function closeCounted(page: Page, id: string, counted: number, note
 
 /**
  * Reviews a close waiting for review (UC-POS-007) through the API as [page]'s user (a supervisor: neither its cashier nor who counted
- * it); nothing happens when the session is no longer in review, so a `finally` can always call it.
+ * it); nothing happens when the session is no longer in review, so a `finally` can always call it. A confirmed shortage names its
+ * bearer (BR-POS-013, slice 15b stage 4): [bearer], the company by default; an overage and a rejection name none.
  */
-export async function reviewClose(page: Page, id: string, decision: 'CONFIRM' | 'REJECT', reason: string): Promise<void> {
+export async function reviewClose(
+  page: Page,
+  id: string,
+  decision: 'CONFIRM' | 'REJECT',
+  reason: string,
+  bearer: 'CASHIER' | 'COMPANY' = 'COMPANY'
+): Promise<void> {
   const session = await sessionOf(page, id);
   if (session.status !== 'EN_REVISION') return;
+  const shortage = decision === 'CONFIRM' && (session.difference ?? 0) < 0;
   const answer = await page.request.post(`/api/v1/cash-sessions/${id}/review`, {
-    data: { decision, reason },
+    data: shortage ? { decision, reason, bearer } : { decision, reason },
     headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
   });
   if (!answer.ok()) throw new Error(`reviewing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
 }
+
+/** The first demo company's seeded cash-difference limit, Q0.00 (slice 15b, D6: every close with a difference is reviewed). */
+export const SEEDED_LIMIT = 0;
 
 /** The company's cash-difference limit (UC-POS-008, UC-POS-009) set to [limit] cents through the API as [page]'s user (`cash.configure`). */
 export async function setDifferenceLimit(page: Page, limit: number): Promise<void> {

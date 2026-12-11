@@ -7,6 +7,8 @@
       "counter": "Facturación tienda · POS",
       "cashDesk": "Caja",
       "cashSessions": "Sesiones de caja",
+      "cashTerminals": "Cajas",
+      "cashShortages": "Faltantes de cajeros",
       "priceChanges": "Cambios de precio",
       "quotes": "Cotizaciones"
     },
@@ -35,7 +37,8 @@
     "receivedIn": {
       "CASH": "Caja",
       "CARD": "Tarjeta",
-      "BANK_ACCOUNT": "Banco"
+      "BANK_ACCOUNT": "Banco",
+      "MIXED": "Mixto (efectivo y tarjeta)"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",
@@ -49,7 +52,9 @@
       "COST_OF_SALES": "Costo de ventas",
       "INVENTORY": "Inventario",
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
-      "CASH_DIFFERENCE": "Diferencias de caja"
+      "CASH_DIFFERENCE": "Diferencias de caja",
+      "CASH_SHORTAGE_RECEIVABLE": "Faltantes de caja por cobrar a cajeros",
+      "CASH_OVERAGE": "Sobrantes de caja"
     },
     "list": {
       "title": "Facturas de venta",
@@ -98,7 +103,10 @@
       "costEntry": "Partida de costo",
       "cashSession": "Caja",
       "cashTendered": "Efectivo recibido",
-      "change": "Vuelto"
+      "change": "Vuelto",
+      "paymentReference": "Referencia del pago",
+      "cashPart": "Parte en efectivo",
+      "cardPart": "Parte con tarjeta"
     },
     "line": {
       "no": "No.",
@@ -258,7 +266,16 @@
       "fromQuote": "Desde la cotización {{number}}: sus precios valen hasta el {{until}}; después se usa el precio del día.",
       "fromProspect": "Es de un prospecto ({{name}}, NIT {{nit}}): elija un cliente activo o el consumidor final.",
       "createCustomer": "Solicitar cliente",
-      "creditSegment": "El segmento del cliente compra solo de contado: la venta debe ser de contado."
+      "creditSegment": "El segmento del cliente compra solo de contado: la venta debe ser de contado.",
+      "referenceCard": "Autorización del voucher",
+      "referenceBank": "Referencia de la transferencia",
+      "referenceHint": "Hasta 30 letras, números, guiones, barras o espacios",
+      "referenceRequired": "Escriba la referencia del pago.",
+      "referenceInvalid": "La referencia admite hasta 30 letras, números, guiones, barras o espacios.",
+      "mixedCash": "Efectivo (Q)",
+      "mixedCard": "Tarjeta: Q {{card}}",
+      "mixedHint": "La tarjeta cubre el resto del total; los dos montos deben ser mayores que cero.",
+      "mixedInvalid": "Escriba un monto en efectivo mayor que cero y menor que el total; la tarjeta cubre el resto."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -489,6 +506,99 @@
       "INACTIVO": "inactivo",
       "BLOQUEADO": "bloqueado"
     },
+    "terminals": {
+      "title": "Cajas",
+      "intro": "Las cajas de cada sucursal en las que se abren las sesiones de caja. Una caja tiene una sola sesión abierta a la vez.",
+      "loading": "Cargando las cajas…",
+      "empty": "No hay cajas: cree una para que los cajeros puedan abrir su sesión.",
+      "allBranches": "Todas las sucursales",
+      "create": "Nueva caja",
+      "createTitle": "Nueva caja",
+      "renameTitle": "Cambiar nombre de la caja {{code}}",
+      "code": "Código",
+      "codeHint": "Letras mayúsculas, números y guiones; hasta 20. No se puede cambiar después.",
+      "codeInvalid": "Use solo letras, números y guiones, sin espacios; hasta 20.",
+      "name": "Nombre",
+      "status": "Estado",
+      "session": "Sesión abierta",
+      "actions": "Acciones",
+      "busy": "En uso",
+      "free": "Libre",
+      "save": "Guardar",
+      "rename": "Cambiar nombre",
+      "deactivate": "Desactivar",
+      "activate": "Activar",
+      "deactivateTitle": "Desactivar la caja {{code}}",
+      "deactivateMessage": "La caja {{code}} de {{branch}} dejará de ofrecerse al abrir una sesión. Sus sesiones anteriores se conservan.",
+      "activateTitle": "Activar la caja {{code}}",
+      "activateMessage": "La caja {{code}} de {{branch}} volverá a ofrecerse al abrir una sesión.",
+      "note": "Una caja no se elimina. No se puede desactivar mientras una sesión está abierta en ella o su cierre espera revisión.",
+      "created": "Caja {{code}} creada.",
+      "renamed": "Caja {{code}} actualizada.",
+      "deactivated": "Caja {{code}} desactivada.",
+      "activated": "Caja {{code}} activada.",
+      "statuses": {
+        "ACTIVA": "Activa",
+        "INACTIVA": "Inactiva"
+      }
+    },
+    "shortages": {
+      "title": "Faltantes de cajeros",
+      "intro": "Lo que cada cajero debe por los faltantes de caja que el revisor puso a su cargo, y sus reintegros. Un reintegro entra en efectivo a la sesión abierta de quien lo registra.",
+      "loading": "Cargando los faltantes…",
+      "balances": "Saldo por cajero",
+      "owingOnly": "Solo con saldo",
+      "balancesEmpty": "Ningún cajero debe faltantes.",
+      "cashier": "Cajero",
+      "count": "Sesiones",
+      "shortages": "Faltantes",
+      "repaid": "Reintegrado",
+      "balance": "Saldo",
+      "actions": "Acciones",
+      "repayments": "Reintegros",
+      "repaymentsEmpty": "No hay reintegros registrados.",
+      "number": "Número",
+      "date": "Fecha",
+      "session": "Sesión",
+      "amount": "Monto",
+      "status": "Estado",
+      "entry": "Partida",
+      "more": "Se muestran los {{size}} más recientes.",
+      "seeBalances": "Ver faltantes de cajeros",
+      "statuses": {
+        "REGISTRADO": "Registrado",
+        "ANULADO": "Anulado"
+      },
+      "record": {
+        "open": "Registrar reintegro",
+        "short": "Reintegro",
+        "title": "Registrar reintegro de faltante",
+        "owed": "Debe Q {{amount}}",
+        "session": "Sesión de caja",
+        "sessionHint": "Su propia sesión abierta: el efectivo se deposita con el de esa sesión.",
+        "noSession": "Necesita una sesión de caja abierta propia para recibir el efectivo.",
+        "goToDesk": "Ir a Caja",
+        "reason": "Motivo (opcional)",
+        "dimensions": "Dimensiones de la partida",
+        "note": "El reintegro se contabiliza de inmediato: débito a caja y crédito a la cuenta por cobrar del cajero.",
+        "confirm": "Registrar",
+        "amountPositive": "El monto debe ser al menos Q 0.01.",
+        "aboveOwed": "No puede superar lo que el cajero debe (Q {{owed}}).",
+        "done": "Reintegro {{number}} de Q {{amount}} registrado."
+      },
+      "void": {
+        "open": "Anular",
+        "title": "Anular el reintegro {{number}}",
+        "message": "Se reversará la partida del reintegro de Q {{amount}} y {{cashier}} volverá a deberlo.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular reintegro",
+        "done": "Reintegro {{number}} anulado.",
+        "bar": {
+          "AUTHOR": "Usted registró este reintegro: debe anularlo otra persona.",
+          "DEBTOR": "Este reintegro es suyo: debe anularlo otra persona."
+        }
+      }
+    },
     "cash": {
       "status": {
         "ABIERTA": "Abierta",
@@ -513,6 +623,7 @@
       "openPage": "Ver la página de la sesión",
       "number": "Número",
       "branch": "Sucursal",
+      "terminal": "Caja",
       "cashier": "Cajero",
       "openedAt": "Apertura",
       "closedAt": "Cierre",
@@ -527,11 +638,12 @@
       "openingFloat": "Fondo inicial",
       "cashSales": "Ventas en efectivo",
       "cashReceipts": "Cobros en efectivo",
+      "shortageRepayments": "Reintegros de faltantes",
       "depositsLess": "Depósitos (−)",
       "toDeposit": "Por depositar",
       "toDepositHint": "Lo contado sobre el fondo, menos los depósitos desde el cierre",
       "expectedCash": "Efectivo esperado",
-      "live": "Fondo + ventas + cobros − depósitos, al momento",
+      "live": "Fondo + ventas + cobros + reintegros − depósitos, al momento",
       "frozen": "Como quedó al cierre",
       "cardSales": "Ventas con tarjeta",
       "cardApart": "No forman parte del efectivo",
@@ -581,6 +693,8 @@
         "mine": "Mis sesiones de caja",
         "subtitle": "Aperturas, depósitos y arqueos de caja por sucursal y cajero",
         "anyStatus": "Todas",
+        "bearer": "Faltante a cargo de",
+        "anyBearer": "Cualquiera",
         "from": "Apertura desde",
         "to": "Apertura hasta",
         "loading": "Cargando las sesiones de caja…",
@@ -609,11 +723,11 @@
         "floatTooHigh": "El fondo no puede pasar de Q {{max}}.",
         "note": "El fondo debe estar en la gaveta. Desde ahora sus ventas en efectivo y con tarjeta y sus cobros en efectivo en esta sucursal se cuentan en esta caja.",
         "noBranchLeft": "Ya tiene una caja abierta en cada sucursal activa.",
-        "loadFailed": "No se pudieron cargar las sucursales.",
+        "loadFailed": "No se pudieron cargar las sucursales o las cajas.",
         "goToSession": "Ir a la caja {{session}}",
         "confirm": "Abrir caja",
         "done": "Caja {{number}} abierta con un fondo de Q {{float}}. Ya puede registrar ventas y cobros.",
-        "inReview": "La caja {{session}} de esta sucursal espera la revisión de su cierre: no puede abrir otra hasta que se revise."
+        "noTerminal": "No hay cajas libres en esta sucursal: todas están en uso o inactivas. Pida al administrador que active o cree una."
       },
       "deposit": {
         "action": "Registrar depósito",
@@ -644,9 +758,10 @@
         "countTooHigh": "El conteo no puede pasar de Q {{max}}.",
         "notes": "Observaciones",
         "notesHint": "Obligatorio con una diferencia: explique el faltante o el sobrante",
-        "dimensions": "Dimensiones de la partida de la diferencia",
-        "dimensionRequired": "Obligatorio: la cuenta «Diferencias de caja» lo exige",
-        "warning": "Una diferencia se contabiliza de inmediato en «Diferencias de caja» y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
+        "dimensions": "Dimensiones de la partida del faltante",
+        "dimensionsOverage": "Dimensiones de la partida del sobrante",
+        "dimensionRequired": "Obligatorio: la cuenta de la diferencia lo exige",
+        "warning": "Una diferencia dentro del límite se contabiliza de inmediato (un faltante en «Diferencias de caja», a cargo de la empresa; un sobrante en «Sobrantes de caja») y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
         "conflict": "La caja cambió desde que abrió el arqueo: el efectivo esperado ahora es Q {{expected}}. Cuente de nuevo antes de cerrar.",
         "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: la diferencia no se puede contabilizar. Conserve el conteo y vuelva a intentar cuando esté configurada.",
         "confirm": "Cerrar caja",
@@ -673,7 +788,8 @@
       "saleForm": {
         "CASH": "Efectivo",
         "CARD": "Tarjeta",
-        "CREDIT": "Crédito (socio)"
+        "CREDIT": "Crédito (socio)",
+        "MIXED": "Mixto"
       },
       "receiptVoidedOn": "Anulado el {{when}}: su dinero se devolvió de la caja.",
       "receiptVoidedAfter": "Anulado después del cierre ({{when}}): su devolución se pagó fuera de la caja.",
@@ -682,6 +798,11 @@
       "inReview": "El cierre de esta caja espera la revisión de otra persona: la diferencia supera el límite de la empresa. Mientras tanto no se registran ni se anulan depósitos, y no se cuentan ventas ni cobros en ella.",
       "reviewed": "Revisado por {{name}} el {{when}}. Motivo: {{reason}}",
       "reviewedLabel": "Revisión",
+      "shortageBearerLabel": "Faltante a cargo de",
+      "shortageBearer": {
+        "CASHIER": "Cajero",
+        "COMPANY": "Empresa"
+      },
       "orphaned": "El cajero de esta caja ya no puede cerrarla (usuario inactivo o sin permiso de caja): un supervisor puede contar el efectivo y cerrarla.",
       "frozenCount": "Como quedó en el conteo",
       "review": {
@@ -692,7 +813,14 @@
         "limit": "Límite de diferencias",
         "counter": "Contó",
         "decision": "Decisión",
-        "confirmOption": "Confirmar: la diferencia se contabiliza en «Diferencias de caja» con la fecha del conteo y la caja se cierra",
+        "confirmOption": "Confirmar: el sobrante se contabiliza en «Sobrantes de caja» con la fecha del conteo y la caja se cierra",
+        "confirmShortage": "Confirmar: el faltante se contabiliza con la fecha del conteo según quién lo asume, y la caja se cierra",
+        "bearer": "¿Quién asume el faltante?",
+        "bearerRequired": "Elija quién asume el faltante.",
+        "bearerHint": {
+          "CASHIER": "Queda por cobrar al cajero en «Faltantes de caja por cobrar a cajeros».",
+          "COMPANY": "Es una pérdida de la empresa en «Diferencias de caja»."
+        },
         "rejectOption": "Rechazar: se descarta el conteo y la caja queda abierta para contarla de nuevo",
         "reason": "Motivo de la revisión",
         "warning": "La revisión queda en la bitácora como evento crítico y no se puede deshacer.",
@@ -809,7 +937,8 @@
         "CASH": "Efectivo",
         "CARD": "Tarjeta",
         "BANK_ACCOUNT": "Transferencia",
-        "CREDIT": "Crédito"
+        "CREDIT": "Crédito",
+        "MIXED": "Mixto"
       },
       "tendered": "Efectivo recibido (Q)",
       "change": "Vuelto",
@@ -1107,6 +1236,31 @@
         "confirm": "Emitir factura"
       },
       "done": "Se emitió la factura {{number}}."
+    },
+    "ticket": {
+      "print": "Imprimir ticket",
+      "title": "Factura electrónica",
+      "nit": "NIT {{nit}}",
+      "branch": "Sucursal {{code}} {{name}}",
+      "voided": "ANULADA",
+      "dte": "DTE",
+      "seriesNumber": "Serie {{series}} · Número {{number}}",
+      "notCertified": "Pendiente de certificación",
+      "rejected": "Rechazada por el certificador",
+      "authorization": "Autorización",
+      "certifiedAt": "Certificada",
+      "sale": "Venta",
+      "date": "Fecha",
+      "session": "Caja",
+      "attended": "Atendió",
+      "receiver": "Cliente",
+      "quantity": "Cant.",
+      "description": "Descripción",
+      "amount": "Importe",
+      "unitPrice": "Q {{price}} c/u",
+      "paidBy": "Forma de pago",
+      "credit": "Crédito, vence el {{date}}",
+      "thanks": "Gracias por su compra."
     }
   }
 }

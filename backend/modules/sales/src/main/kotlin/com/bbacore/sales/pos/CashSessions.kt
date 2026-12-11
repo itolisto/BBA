@@ -20,12 +20,14 @@ internal data class CashTotals(
     val cardSales: Long,
     val deposits: Long,
     val pending: Long,
+    /** BR-POS-014 (slice 15b stage 5): the live shortage repayments the session counts. */
+    val shortageRepayments: Long,
 ) {
-    /** BR-POS-001: the float plus the cash sales and the cash receipts less the deposits. */
-    fun expected(openingFloat: Long): Long = openingFloat + cashSales + cashReceipts - deposits
+    /** BR-POS-001: the float plus the cash sales, the cash receipts and the shortage repayments less the deposits. */
+    fun expected(openingFloat: Long): Long = openingFloat + cashSales + cashReceipts + shortageRepayments - deposits
 
     /** BR-POS-002 (fix round of 7d, M1 (a)): what a deposit may take, the documents' cash without the float. */
-    fun available(): Long = cashSales + cashReceipts - deposits
+    fun available(): Long = cashSales + cashReceipts + shortageRepayments - deposits
 }
 
 /**
@@ -79,7 +81,7 @@ internal class CashSessions(
     fun totals(id: UUID): CashTotals =
         jdbc
             .sql(
-                "SELECT cash_sales, cash_receipts, card_sales, deposits, pending FROM cash_session_totals(:tenant, :id)",
+                "SELECT cash_sales, cash_receipts, card_sales, deposits, pending, shortage_repayments FROM cash_session_totals(:tenant, :id)",
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
@@ -89,6 +91,7 @@ internal class CashSessions(
                     rs.getLong("card_sales"),
                     rs.getLong("deposits"),
                     rs.getLong("pending"),
+                    rs.getLong("shortage_repayments"),
                 )
             }.single()
 
@@ -100,7 +103,8 @@ internal class CashSessions(
         if (ids.isEmpty()) return emptyMap()
         return jdbc
             .sql(
-                "SELECT i.id, t.cash_sales, t.cash_receipts, t.card_sales, t.deposits, t.pending FROM unnest(:ids) AS i (id) " +
+                "SELECT i.id, t.cash_sales, t.cash_receipts, t.card_sales, t.deposits, t.pending, t.shortage_repayments " +
+                    "FROM unnest(:ids) AS i (id) " +
                     "CROSS JOIN LATERAL cash_session_totals(:tenant, i.id) AS t ORDER BY i.id",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.distinct().toTypedArray()))
@@ -112,6 +116,7 @@ internal class CashSessions(
                         rs.getLong("card_sales"),
                         rs.getLong("deposits"),
                         rs.getLong("pending"),
+                        rs.getLong("shortage_repayments"),
                     )
             }.list()
             .toMap()

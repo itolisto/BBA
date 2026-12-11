@@ -1,8 +1,10 @@
+import type { AbstractControl, ValidationErrors } from '@angular/forms';
 import type {
   CashDepositCorrectionRequest,
   CashDepositCorrectionResponse,
   CashSessionDeposit,
   CashSessionResponse,
+  CashTerminalResponse,
   CloseCashSessionRequest,
   PriceTier
 } from '@bba/api';
@@ -129,6 +131,8 @@ export interface CashSessionListUrl {
   readonly estado?: string;
   readonly desde?: string;
   readonly hasta?: string;
+  /** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage, `CASHIER` or `COMPANY`. */
+  readonly cargo?: string;
   readonly orden?: string;
   readonly pagina?: string;
 }
@@ -139,9 +143,18 @@ export interface CashSessionQuery {
   readonly status?: CashSessionStatus[];
   readonly from?: string;
   readonly to?: string;
+  readonly shortageBearer?: ShortageBearer;
   readonly sort: string;
   readonly page: number;
   readonly size: number;
+}
+
+/** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage. */
+export type ShortageBearer = 'CASHIER' | 'COMPANY';
+export const SHORTAGE_BEARERS: readonly ShortageBearer[] = ['CASHIER', 'COMPANY'];
+
+export function bearerFilterOf(cargo: string | undefined): ShortageBearer | null {
+  return SHORTAGE_BEARERS.find((bearer) => bearer === cargo) ?? null;
 }
 
 export function cashStatusFilterOf(estado: string | undefined): CashSessionStatus | null {
@@ -159,6 +172,7 @@ export function cashSessionListQuery(url: CashSessionListUrl, size: number): Cas
   const status = cashStatusFilterOf(url.estado);
   const from = dateFilterOf(url.desde);
   const to = dateFilterOf(url.hasta);
+  const bearer = bearerFilterOf(url.cargo);
   const ordered = from && to && from > to ? { from: to, to: from } : { from, to };
   return {
     ...(branch ? { branchId: branch } : {}),
@@ -166,6 +180,7 @@ export function cashSessionListQuery(url: CashSessionListUrl, size: number): Cas
     ...(status ? { status: [status] } : {}),
     ...(ordered.from ? { from: ordered.from } : {}),
     ...(ordered.to ? { to: ordered.to } : {}),
+    ...(bearer ? { shortageBearer: bearer } : {}),
     sort: cashSortOf(url.orden),
     page: pageOf(url.pagina),
     size
@@ -386,4 +401,26 @@ export function correctionBody(draft: {
  */
 export function oneLine(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+}
+
+export type CashTerminalStatus = CashTerminalResponse['status'];
+
+/** Slice 15b (BR-POS-010): an active terminal can take a session; an inactive one is kept with its history. */
+export const CASH_TERMINAL_TONE: Readonly<Record<CashTerminalStatus, StatusTone>> = { ACTIVA: 'success', INACTIVA: 'neutral' };
+
+/** UC-POS-013: a terminal's code, 1 to 20 of A-Z, 0-9 and dashes, and its name, 1 to 60 characters. */
+export const TERMINAL_CODE_MAX = 20;
+export const TERMINAL_NAME_MAX = 60;
+export const TERMINAL_CODE_PATTERN = /^[A-Z0-9-]{1,20}$/;
+
+/** Whether [text], trimmed and in capitals as it is sent, is a terminal code (BR-POS-010). */
+export function terminalCodeValid(text: string): boolean {
+  return TERMINAL_CODE_PATTERN.test(text.trim().toUpperCase());
+}
+
+/** The code field's check, said in its own words; an empty field is the required check's. */
+export function terminalCodeValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value.trim();
+  if (text === '' || terminalCodeValid(text)) return null;
+  return { server: { key: 'sales.terminals.codeInvalid', params: {} } };
 }

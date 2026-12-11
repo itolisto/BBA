@@ -1,4 +1,4 @@
-import type { CashSessionResponse } from '@bba/api';
+import type { CashSessionResponse, CashTerminalResponse } from '@bba/api';
 import { PosApi } from '@bba/api/pos';
 import { firstValueFrom } from 'rxjs';
 
@@ -19,4 +19,12 @@ export async function myOpenSessions(api: PosApi): Promise<CashSessionResponse[]
 export async function lastSessionBranch(api: PosApi): Promise<string | null> {
   const answer = await firstValueFrom(api.listCashSessions({ query: { mine: true, size: 1 } }));
   return answer.items[0]?.branch.id ?? null;
+}
+
+/** Slice 15b (UC-POS-012 A1, BR-POS-010): the active terminals of [branch] no open session holds, by code; "Abrir caja" offers them. */
+export async function freeTerminals(api: PosApi, branch: string): Promise<CashTerminalResponse[]> {
+  const answer = await firstValueFrom(
+    api.listCashTerminals({ query: { branchId: branch, status: ['ACTIVA'], free: true, size: PAGE_SIZE } })
+  );
+  return answer.items;
 }

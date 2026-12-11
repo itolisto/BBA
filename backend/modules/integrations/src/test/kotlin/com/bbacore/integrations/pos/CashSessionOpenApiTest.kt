@@ -94,23 +94,25 @@ class CashSessionOpenApiTest : SaleTestBase() {
         val c = company()
         val t = till(c)
         val inactive = TestDimensions.branch(c.tenant, TestDimensions.region(c.tenant, "02"), "0201", active = false)
+        val term = c.terminalOf(t.cashier, c.b1)
 
         fun refused(
             body: String,
             vararg expected: Pair<String, String>,
         ) = t.open(body = body).expectError(400, "VALIDATION_FAILED").also { assertEquals(expected.toSet(), it.fieldErrors()) }
-        refused("""{"openingFloat":0}""", "branchId" to "REQUIRED")
-        refused("""{"branchId":"${c.b1}","openingFloat":-1}""", "openingFloat" to "OUT_OF_RANGE")
+        refused("""{"openingFloat":0}""", "branchId" to "REQUIRED", "terminalId" to "REQUIRED")
+        refused("""{"branchId":"${c.b1}","terminalId":"abc"}""", "terminalId" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":-1}""", "openingFloat" to "OUT_OF_RANGE")
             .andExpect(jsonPath("$.fieldErrors[0].params.min").value(0))
-        refused("""{"branchId":"${c.b1}","openingFloat":100000001}""", "openingFloat" to "OUT_OF_RANGE")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":100000001}""", "openingFloat" to "OUT_OF_RANGE")
             .andExpect(jsonPath("$.fieldErrors[0].params.max").value(100_000_000))
-        refused("""{"branchId":"${c.b1}","openingFloat":"abc"}""", "openingFloat" to "INVALID_FORMAT")
-        refused("""{"branchId":"abc"}""", "branchId" to "INVALID_FORMAT")
-        refused("""{"branchId":"${c.b1}","status":"CERRADA"}""", "status" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${c.b1}","cashierId":"${UUID.randomUUID()}"}""", "cashierId" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${c.b1}","foo":1}""", "foo" to "UNKNOWN_FIELD")
-        refused("""{"branchId":"${UUID.randomUUID()}"}""", "branchId" to "REFERENCE_NOT_FOUND")
-        refused("""{"branchId":"$inactive"}""", "branchId" to "REFERENCE_INACTIVE")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","openingFloat":"abc"}""", "openingFloat" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"abc"}""", "branchId" to "INVALID_FORMAT")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","status":"CERRADA"}""", "status" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","cashierId":"${UUID.randomUUID()}"}""", "cashierId" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${c.b1}","foo":1}""", "foo" to "UNKNOWN_FIELD")
+        refused("""{"terminalId":"$term","branchId":"${UUID.randomUUID()}"}""", "branchId" to "REFERENCE_NOT_FOUND")
+        refused("""{"terminalId":"$term","branchId":"$inactive"}""", "branchId" to "REFERENCE_INACTIVE")
         assertEquals(emptyList<String>(), c.sessions(), "nothing saved")
         assertNull(c.counter("CAJ"))
     }
@@ -138,7 +140,7 @@ class CashSessionOpenApiTest : SaleTestBase() {
                     listOf(c.line(c.service, 1000, 10_000)),
                     customer = c.credit,
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
                 key(),
             ).andExpect(status().isCreated)
@@ -346,11 +348,12 @@ class CashSessionOpenApiTest : SaleTestBase() {
         val roles = list.read<List<String>>("$.items[*].role")
         // Fourteen since 10a (CARD_FEES, UC-TRE-015), fifteen since slice T-SUP (SUPPLIERS_FOREIGN), sixteen since slice 19b stage 2
         // (ASSET_WRITE_OFF, UC-AST-013), seventeen since slice 17-adj (INVENTORY_ADJUSTMENT), nineteen since slice 19c (ASSET_SALE_REVENUE
-        // and ASSET_SALE_COST), twenty since slice 17-rest stage 5 (FUEL_IDP, last).
-        assertEquals(20, roles.size)
+        // and ASSET_SALE_COST), twenty since slice 17-rest stage 5 (FUEL_IDP), twenty-two since slice 15b stage 4
+        // (CASH_SHORTAGE_RECEIVABLE and CASH_OVERAGE, last).
+        assertEquals(22, roles.size)
         assertEquals(
             listOf("COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF"),
-            roles.dropLast(4).takeLast(6),
+            roles.dropLast(6).takeLast(6),
         )
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CASH_DIFFERENCE')].account"))
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.role=='CARD_RECEIVABLES')].account"))
@@ -423,7 +426,7 @@ class CashSessionOpenApiTest : SaleTestBase() {
                     listOf(c.line(c.service, 1000, 10_000)),
                     customer = c.credit,
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
                 key(),
             ).andExpect(status().isCreated)

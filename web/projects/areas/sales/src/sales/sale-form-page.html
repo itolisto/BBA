@@ -74,6 +74,20 @@
               [options]="receivedOptions()"
               [hint]="receivedHint()"
             />
+            @if (referenceNeeded()) {
+              <bba-field
+                class="received"
+                data-testid="sale-payment-reference"
+                [label]="
+                  (receivedIn.value === 'CARD' || receivedIn.value === 'MIXED' ? 'sales.form.referenceCard' : 'sales.form.referenceBank')
+                    | translate
+                "
+                [control]="paymentReference"
+                [maxLength]="referenceMax"
+                [hint]="'sales.form.referenceHint' | translate"
+                name="paymentReference"
+              />
+            }
           }
           <bba-combobox
             class="dimension"
@@ -247,6 +261,23 @@
               />
               @if (change() !== null) {
                 <p class="change" data-testid="sale-change">{{ 'sales.form.change' | translate: { change: formatMoney(change()!) } }}</p>
+              }
+            </div>
+          }
+          @if (cash() && receivedIn.value === 'MIXED') {
+            <div class="tendered-row">
+              <bba-money-input
+                class="discount"
+                data-testid="sale-mixed-cash"
+                [label]="'sales.form.mixedCash' | translate"
+                [control]="mixedCash"
+                [hint]="'sales.form.mixedHint' | translate"
+                name="mixedCash"
+              />
+              @if (mixedCard() !== null) {
+                <p class="change" data-testid="sale-mixed-card">
+                  {{ 'sales.form.mixedCard' | translate: { card: formatMoney(mixedCard()!) } }}
+                </p>
               }
             </div>
           }

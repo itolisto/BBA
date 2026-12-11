@@ -152,6 +152,14 @@ def items(data):
     return data["items"] if isinstance(data, dict) and "items" in data else data
 
 
+def free_terminal(session, branch_id):
+    """Slice 15b (BR-POS-010, UC-POS-012 A1): the first free active terminal of a branch, by code; the seeds give three per branch."""
+    found = items(session.get("/cash-terminals?branchId=%s&status=ACTIVA&free=true&size=1" % branch_id))
+    if not found:
+        raise SystemExit("no free cash terminal at branch %s: the seeds give three per branch (db/seeds/160_demo_cash.sql)" % branch_id)
+    return found[0]["id"]
+
+
 def demo_products(session):
     """090's products of the first company (AB-0nn, SV-0nn), found by code among the catalogue the 140 seed adds."""
     found = []
@@ -198,6 +206,7 @@ def main():
     logistica = Session("logistica")
     ventas = Session("ventas")
     cajero = Session("cajero")
+    supervisor = Session("supervisor")  # the store supervisor (slice 15b, D8): reviews the cashier's closes
 
     accounts = {}
     page = 1
@@ -393,14 +402,15 @@ def main():
     print("segment discounts: %s" % json.dumps(made["segment_rates"], sort_keys=True))
 
     def counter_session(branch, float_cents, cash_sales, card_sales, associate_sales=()):
-        session = cajero.post("/cash-sessions", {"branchId": branches[branch], "openingFloat": float_cents})
+        session = cajero.post("/cash-sessions", {"branchId": branches[branch], "terminalId": free_terminal(cajero, branches[branch]),
+                                                   "openingFloat": float_cents})
         for lines in cash_sales:
             sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for customer, lines in associate_sales:
             # At the till a SOCIO's sale takes the segment discount by itself (T-PRICE stage 5, BR-SAL-024).
             made["associate_sale"] = sale(cajero, customer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for lines in card_sales:
-            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD"}, branch)
+            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD", "reference": "VOU-000412"}, branch)
         return session
 
     first = counter_session("0101", money(500), [[("AB-001", 12), ("AB-002", 6)], [("AB-003", 10)], [("AB-005", 3)]],
@@ -414,7 +424,14 @@ def main():
     cajero.act("/cash-sessions/%s/close" % first["id"], {"countedCash": expected - money(20), "expectedCash": expected,
                                                         "notes": "Faltante de Q20.00 en el cambio",
                                                         "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"]})
+    # Slice 15b (D6): the first company's limit is Q0.00 (seed 160), so even this Q20.00 shortage waits for a second person's
+    # review (UC-POS-007); the store supervisor confirms it and puts it on the cashier (slice 15b stage 4, BR-POS-013): the shortage
+    # posts to CASH_SHORTAGE_RECEIVABLE, a receivable from the cashier.
+    supervisor.act("/cash-sessions/%s/review" % first["id"], {"decision": "CONFIRM",
+                                                              "reason": "Recontado con la cajera: faltan Q20.00 del cambio.",
+                                                              "bearer": "CASHIER"})
     closed = cajero.get("/cash-sessions/" + first["id"])
+    first_cashier_id = closed["cashier"]["id"]  # `closed` is reused below for the old months' close (part 9)
     card_gross = closed["cardSales"]
     made["session1"] = (closed["number"], closed["status"], deposit, card_gross)
 
@@ -870,6 +887,51 @@ def main():
                   {"productId": products["AB-003"], "direction": "ENTRADA", "quantity": 2000}]})
     made["stock_adjustments"] = (damaged["number"], damaged["status"], exchange["number"], exchange["status"])
     print("stock adjustments: %s %s (damaged, AB-003 x3 at 0301), %s %s (supplier change, waiting)" % made["stock_adjustments"])
+    # ---- 11c. Slice 15b stage 5: a cashier's shortage repayment (after every numbered step of ASTRA's story, so no CAJ, IN or
+    # EG number the manuals cite moves) ------------------------------------------------------------------------------------
+    # UC-POS-017, BR-POS-014: of the Q20.00 shortage §4's review put on the cashier, the cashier hands the supervisor Q10.00 at
+    # the till. The supervisor opens a session of their own on a free terminal of 0101 (CAJA-01 once the cashier's is closed; the
+    # seeds' spare, CAJA-03, is there if the others are taken), records the partial repayment into it (Dr cash, Cr the cashier's
+    # receivable, one IN entry, series RF), and closes it counting the Q10.00: the cashier still owes Q10.00 on "Faltantes de
+    # cajeros".
+    cashier_id = first_cashier_id
+    till = supervisor.post("/cash-sessions", {"branchId": branches["0101"], "terminalId": free_terminal(supervisor, branches["0101"]),
+                                               "openingFloat": 0})
+    repayment = supervisor.post("/cash-shortage-repayments", {"cashierId": cashier_id, "sessionId": till["id"], "amount": money(10),
+                                                                "reason": "Primer abono del faltante del cambio",
+                                                                "costCenterId": cost_centres["02"],
+                                                                "businessLineId": lines_of_business["05"]})
+    till_state = supervisor.get("/cash-sessions/" + till["id"])
+    supervisor.act("/cash-sessions/%s/close" % till["id"], {"countedCash": till_state["expectedCash"],
+                                                            "expectedCash": till_state["expectedCash"]})
+    owed = [row for row in supervisor.get("/cash-shortages")["items"] if row["cashier"]["id"] == cashier_id]
+    made["repayment"] = (repayment["number"], q(repayment["amount"]), till["number"], q(owed[0]["balance"]) if owed else q(0))
+    print("shortage repayment: %s of %s into %s; the cashier still owes %s" % made["repayment"])
+    # Slice 15b stage 6 (the user's addition, 2026-12-11): a counter session at a terminal with one mixed sale, part in Caja and part
+    # by card with the voucher's authorisation (BR-POS-012, UC-SAL-003 A15), closed balanced. The two parts must add up to the total
+    # the server computes, so the script asks it first: a sale whose parts do not add up is refused with the total and takes no number
+    # (UC-SAL-003 E27).
+    mixed_till = cajero.post("/cash-sessions", {"branchId": branches["0101"], "terminalId": free_terminal(cajero, branches["0101"]),
+                                                 "openingFloat": money(100)})
+
+    def mixed_body(cash_part, card_part):
+        return {"customerId": consumer, "saleDate": TODAY.isoformat(), "branchId": branches["0101"],
+                "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"], "condition": "CONTADO",
+                "receivedIn": {"kind": "MIXED", "cashAmount": cash_part, "cardAmount": card_part, "reference": "VOU-000514"},
+                "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in (("AB-001", 4), ("AB-005", 1))]}
+
+    probe, _ = cajero.call("POST", "/sales", mixed_body(1, 1), ok=(422,))
+    if probe.get("code") != "SAL_MIXED_SUM_MISMATCH":
+        sys.exit("the mixed sale's probe answered %s" % json.dumps(probe)[:300])
+    mixed_total = probe["params"]["total"]
+    cash_part = (mixed_total * 6 // 10) // 100 * 100  # about six tenths in Caja, in whole quetzales; the card covers the rest
+    mixed_sale = cajero.post("/sales", mixed_body(cash_part, mixed_total - cash_part))
+    mixed_state = cajero.get("/cash-sessions/" + mixed_till["id"])
+    cajero.act("/cash-sessions/%s/close" % mixed_till["id"], {"countedCash": mixed_state["expectedCash"],
+                                                              "expectedCash": mixed_state["expectedCash"]})
+    made["mixed_sale"] = (mixed_sale["number"], q(mixed_total), q(cash_part), q(mixed_total - cash_part), "VOU-000514",
+                          mixed_till["number"])
+    print("mixed sale: %s total %s (Caja %s, card %s, voucher %s) in %s, closed balanced" % made["mixed_sale"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
     p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
@@ -877,7 +939,9 @@ def main():
     p_consumer = next(c for c in items(cajero4.get("/customers?size=50")) if c["nit"] == "CF")["id"]
     p_centres = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/cost-centers?size=50"))}
     p_lines = {c["code"]: c["id"] for c in items(cajero4.get("/dimensions/business-lines?size=50"))}
-    practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"], "openingFloat": money(200)})
+    practice_session = cajero4.post("/cash-sessions", {"branchId": p_branches["0101"],
+                                                       "terminalId": free_terminal(cajero4, p_branches["0101"]),
+                                                       "openingFloat": money(200)})
     practice_sale = cajero4.post("/sales", {"customerId": p_consumer, "saleDate": TODAY.isoformat(), "branchId": p_branches["0101"],
                                             "costCenterId": p_centres["02"], "businessLineId": p_lines["05"],
                                             "condition": "CONTADO", "receivedIn": {"kind": "CASH"},
@@ -962,7 +1026,7 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
+    for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))

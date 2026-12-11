@@ -31,6 +31,10 @@
 -- The price code (slice 12d, c-64 a, the user's approved list of 2026-12-07, stage 1): sale_price.update for ADMIN and FIN_GER.
 -- The co-signature codes (slice 12d stage 3, decision 2): price_override.approve for ADMIN, FIN_GER and COM_GER (until slice 15);
 -- price_override.read for ADMIN, FIN_GER, AUDITOR and COM_GER.
+-- The store supervisor (slice 15b, D8, user 2026-12-10): the new profile SUPERVISOR_TIENDA (cash.read, cash.operate,
+-- price_override.approve, price_override.read, sale.read, receipt.read, customer.read, product.read, stock.read, account.read,
+-- dimension.read), supervisors company-wide; COM_GER loses price_override.approve (it keeps price_override.read). A database seeded
+-- before keeps COM_GER's grant (seeds only add): recreate it (README.md).
 -- The catalogue codes (user decision 2026-12-01, slice 12a stage 1): item_class.create and item_class.update for ADMIN and LOG_GER;
 -- item_account.update, which names the accounts steering the postings, for ADMIN only (as the system accounts, 2026-11-20).
 -- The returned-cheque code (the user's approved 10a-2 list, 2026-11-27, built with stage 2): receipt.return for ADMIN, TESORERIA and
@@ -80,7 +84,8 @@ INSERT INTO seed_profile (code, name) VALUES
   ('VENTAS_AUX', 'Auxiliar de ventas'),
   ('VENTAS_REV', 'Revisor de ventas'),
   ('COM_GER', 'Gerente comercial'),
-  ('CAJERO', 'Cajero');
+  ('CAJERO', 'Cajero'),
+  ('SUPERVISOR_TIENDA', 'Supervisor de tienda');
 
 CREATE TEMP TABLE seed_profile_permission (profile_code text NOT NULL, permission text NOT NULL) ON COMMIT DROP;
 INSERT INTO seed_profile_permission (profile_code, permission) VALUES
@@ -379,7 +384,6 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('COM_GER', 'customer.approve'),
   ('COM_GER', 'customer.block'),
   ('COM_GER', 'customer.read'),
-  ('COM_GER', 'price_override.approve'),
   ('COM_GER', 'price_override.read'),
   ('COM_GER', 'sale.approve'),
   ('COM_GER', 'sale.read'),
@@ -394,6 +398,18 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CAJERO', 'sale.create'),
   ('CAJERO', 'sale.read'),
   ('CAJERO', 'stock.read'),
+  -- SUPERVISOR_TIENDA (slice 15b, D8, user 2026-12-10)
+  ('SUPERVISOR_TIENDA', 'account.read'),
+  ('SUPERVISOR_TIENDA', 'cash.operate'),
+  ('SUPERVISOR_TIENDA', 'cash.read'),
+  ('SUPERVISOR_TIENDA', 'customer.read'),
+  ('SUPERVISOR_TIENDA', 'dimension.read'),
+  ('SUPERVISOR_TIENDA', 'price_override.approve'),
+  ('SUPERVISOR_TIENDA', 'price_override.read'),
+  ('SUPERVISOR_TIENDA', 'product.read'),
+  ('SUPERVISOR_TIENDA', 'receipt.read'),
+  ('SUPERVISOR_TIENDA', 'sale.read'),
+  ('SUPERVISOR_TIENDA', 'stock.read'),
   -- The fixed-asset codes (the user's approved 19 list, decision 8, 2026-12-07; slice 19a stage 1).
   ('ADMIN', 'fixed_asset.import'),
   ('ADMIN', 'fixed_asset.read'),

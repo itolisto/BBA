@@ -3857,6 +3857,24 @@
         "required" : [ "id" ],
         "type" : "object"
       },
+      "CashRepaymentSession" : {
+        "description" : "The session a repayment is counted in (UC-POS-018)",
+        "properties" : {
+          "branch" : {
+            "$ref" : "#/components/schemas/CashDimensionRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "CAJ-YYYY-NNNNNN",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branch", "id", "number" ],
+        "type" : "object"
+      },
       "CashReversalRef" : {
         "properties" : {
           "id" : {
@@ -4150,7 +4168,7 @@
             "type" : [ "integer", "null" ]
           },
           "expectedCash" : {
-            "description" : "Cents: openingFloat + cashSales + cashReceipts - deposits; may be below 0 (BR-POS-005)",
+            "description" : "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -4209,9 +4227,26 @@
             },
             "type" : [ "array", "null" ]
           },
+          "shortageBearer" : {
+            "description" : "BR-POS-013 (slice 15b stage 4): who bears the shortage of a CERRADA session, the company for one closed within the limit; null otherwise",
+            "enum" : [ "CASHIER", "COMPANY" ],
+            "type" : [ "string", "null" ]
+          },
+          "shortageRepayments" : {
+            "description" : "Cents: the live shortage repayments the session counts (BR-POS-014, slice 15b stage 5); frozen at the close",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "status" : {
             "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
             "type" : "string"
+          },
+          "terminal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashTerminalRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "toDeposit" : {
             "description" : "Cents, once CERRADA: what remains to deposit (the count above the float less the deposits since the close, never below 0; UC-POS-004 A3); null while ABIERTA or EN_REVISION",
@@ -4231,12 +4266,22 @@
             "type" : "integer"
           }
         },
-        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "status", "updatedAt", "version" ],
+        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "shortageRepayments", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "CashSessionSale" : {
         "description" : "A sale the session counts (UC-POS-002), in createdAt order",
         "properties" : {
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3: a MIXED sale's part by card, cents; null otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3: a MIXED sale's part in Caja, cents; null otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "cashTendered" : {
             "description" : "Cents; null when not sent",
             "format" : "int64",
@@ -4258,8 +4303,8 @@
             "type" : "string"
           },
           "receivedIn" : {
-            "description" : "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
-            "enum" : [ "CASH", "CARD", "CREDIT" ],
+            "description" : "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004); MIXED (slice 15b stage 3, BR-POS-012): part in Caja, part by card",
+            "enum" : [ "CASH", "CARD", "MIXED", "CREDIT" ],
             "type" : "string"
           },
           "receiverName" : {
@@ -4319,6 +4364,227 @@
           }
         },
         "required" : [ "differenceLimit", "version" ],
+        "type" : "object"
+      },
+      "CashShortageBalanceResponse" : {
+        "description" : "What a cashier owes for the shortages put on them (UC-POS-020, BR-POS-014)",
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: shortages less repayments, what the cashier owes now",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cashier" : {
+            "$ref" : "#/components/schemas/CashPerson"
+          },
+          "repayments" : {
+            "description" : "Cents: the cashier's live repayments",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortageCount" : {
+            "description" : "The closed sessions whose shortage the cashier bears",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shortages" : {
+            "description" : "Cents: those shortages",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "cashier", "repayments", "shortageCount", "shortages" ],
+        "type" : "object"
+      },
+      "CashShortageBalancesResponse" : {
+        "description" : "What each cashier owes (UC-POS-020), not paginated",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashShortageBalanceResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "CashShortageRepaymentResponse" : {
+        "description" : "A cashier's shortage repayment (UC-POS-017..019, BR-POS-014)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cashier" : {
+            "$ref" : "#/components/schemas/CashPerson",
+            "description" : "The debtor: the cashier whose borne shortages it repays"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/CashPerson",
+            "description" : "Who recorded it"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/CashEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "RF-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "repaymentDate" : {
+            "description" : "The business date (Guatemala) of the record",
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "session" : {
+            "$ref" : "#/components/schemas/CashRepaymentSession"
+          },
+          "status" : {
+            "enum" : [ "REGISTRADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "The If-Match of UC-POS-019",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashPerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "amount", "cashier", "createdAt", "createdBy", "entry", "id", "number", "repaymentDate", "session", "status", "version" ],
+        "type" : "object"
+      },
+      "CashTerminalRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "CashTerminalResponse" : {
+        "description" : "A cash terminal (UC-POS-012..014)",
+        "properties" : {
+          "branch" : {
+            "$ref" : "#/components/schemas/CashDimensionRef"
+          },
+          "busy" : {
+            "description" : "True while an ABIERTA session holds it (BR-POS-010)",
+            "type" : "boolean"
+          },
+          "code" : {
+            "description" : "1 to 20 of A-Z, 0-9 and dashes; unique per branch",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "openSession" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CashTerminalSession"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "ACTIVA", "INACTIVA" ],
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branch", "busy", "code", "createdAt", "createdBy", "id", "name", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "CashTerminalSession" : {
+        "description" : "The session open on a terminal (UC-POS-012), named only for a holder of cash.read or cash.configure",
+        "properties" : {
+          "cashier" : {
+            "$ref" : "#/components/schemas/CashPerson"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "CAJ-YYYY-NNNNNN",
+            "type" : "string"
+          }
+        },
+        "required" : [ "cashier", "id", "number" ],
         "type" : "object"
       },
       "CheckSummary" : {
@@ -4819,6 +5085,24 @@
           }
         },
         "required" : [ "year" ],
+        "type" : "object"
+      },
+      "CreateCashTerminalRequest" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "code" : {
+            "description" : "1 to 20 of A-Z, 0-9 and dashes, unique per branch",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "1 to 60 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "code", "name" ],
         "type" : "object"
       },
       "CreateMatchRequest" : {
@@ -7304,7 +7588,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT" ],
             "type" : "string"
           }
         },
@@ -10524,6 +10808,36 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseCashShortageRepaymentResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseCashTerminalResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CashTerminalResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseCleanupCandidate" : {
         "properties" : {
           "items" : {
@@ -11874,9 +12188,14 @@
             "description" : "Cents, 0 to 100 000 000; default 0",
             "format" : "int64",
             "type" : [ "integer", "null" ]
+          },
+          "terminalId" : {
+            "description" : "An active terminal of the branch that no ABIERTA session holds (BR-POS-010, slice 15b)",
+            "format" : "uuid",
+            "type" : "string"
           }
         },
-        "required" : [ "branchId" ],
+        "required" : [ "branchId", "terminalId" ],
         "type" : "object"
       },
       "OpenFiscalYearRequest" : {
@@ -16522,9 +16841,23 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more; with cardAmount the sale's total exactly",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "kind" : {
-            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT" ],
+            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT", "MIXED" ],
             "type" : "string"
+          },
+          "reference" : {
+            "description" : "Slice 15b (BR-POS-011): required for CARD, BANK_ACCOUNT and MIXED, refused for CASH; 1 to 30 of letters, digits, dashes, slashes and spaces",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "kind" ],
@@ -16671,6 +17004,43 @@
           }
         },
         "required" : [ "branchId", "rowIds" ],
+        "type" : "object"
+      },
+      "RecordShortageRepaymentRequest" : {
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, 1 to what the cashier owes",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "cashierId" : {
+            "description" : "The debtor: a cashier who bears shortages, never the caller",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "Up to 500 characters",
+            "type" : [ "string", "null" ]
+          },
+          "sessionId" : {
+            "description" : "The caller's own ABIERTA session that counts the cash",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "cashierId", "sessionId" ],
         "type" : "object"
       },
       "RejectRequest" : {
@@ -17021,6 +17391,11 @@
       },
       "ReviewCashCloseRequest" : {
         "properties" : {
+          "bearer" : {
+            "description" : "BR-POS-013 (slice 15b stage 4): required to confirm a shortage, who bears it (CASHIER: a receivable from the cashier; COMPANY: the loss); refused on an overage and on a rejection",
+            "enum" : [ "CASHIER", "COMPANY" ],
+            "type" : [ "string", "null" ]
+          },
           "decision" : {
             "enum" : [ "CONFIRM", "REJECT" ],
             "type" : "string"
@@ -17653,8 +18028,18 @@
               "type" : "null"
             } ]
           },
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part by card, cents; absent otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part in Caja, cents; absent otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "kind" : {
-            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT" ],
+            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT", "MIXED" ],
             "type" : "string"
           }
         },
@@ -17906,6 +18291,10 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "paymentReference" : {
+            "description" : "Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference of a CARD or BANK_ACCOUNT sale; null for the others and for the sales issued before",
+            "type" : [ "string", "null" ]
           },
           "project" : {
             "oneOf" : [ {
@@ -21203,7 +21592,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -21488,6 +21877,19 @@
         "required" : [ "closingCredit", "closingDebit", "credit", "debit", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
+      "UpdateCashTerminalRequest" : {
+        "properties" : {
+          "name" : {
+            "description" : "1 to 60 characters",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "ACTIVA", "INACTIVA" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
       "UploadLink" : {
         "description" : "A presigned `PUT`: send the file's bytes to `url` with exactly `headers` (ADR-0019)",
         "properties" : {
@@ -21685,6 +22087,16 @@
       "VoidSaleRequest" : {
         "properties" : {
           "reason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "VoidShortageRepaymentRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
             "type" : "string"
           }
         },
@@ -24249,6 +24661,22 @@
             "type" : "string"
           }
         }, {
+          "description" : "The sessions opened on this terminal (slice 15b)",
+          "in" : "query",
+          "name" : "terminalId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The CERRADA sessions whose shortage this party bears (slice 15b stage 4, BR-POS-013)",
+          "in" : "query",
+          "name" : "shortageBearer",
+          "schema" : {
+            "enum" : [ "CASHIER", "COMPANY" ],
+            "type" : "string"
+          }
+        }, {
           "in" : "query",
           "name" : "page",
           "schema" : {
@@ -24787,6 +25215,384 @@
           }
         },
         "summary" : "UC-POS-009: Change the cash settings",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortage-repayments" : {
+      "get" : {
+        "operationId" : "listCashShortageRepayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cashierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sessionId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "REGISTRADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`repaymentDate`, `number`, `amount`, with `-` for descending; default `-repaymentDate,-number`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-018: List the cashiers' shortage repayments (cash.read; cash.operate alone, those one owes or recorded)",
+        "tags" : [ "POS" ]
+      },
+      "post" : {
+        "operationId" : "recordCashShortageRepayment",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordShortageRepaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "The repayment, registered",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-POS-017: Record a cashier's shortage repayment, cash into the recorder's open session, which posts its entry (cash.read too, never the debtor)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortage-repayments/{id}/void" : {
+      "post" : {
+        "operationId" : "voidCashShortageRepayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The repayment's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VoidShortageRepaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageRepaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-019: Void a shortage repayment, which reverses its entry (cash.read too; neither its author nor its debtor)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-shortages" : {
+      "get" : {
+        "operationId" : "listCashShortageBalances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cashierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`true` (the default): only the cashiers who owe something now; `false`: every cashier who bore a shortage",
+          "in" : "query",
+          "name" : "owing",
+          "schema" : {
+            "default" : true,
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "`balance`, `cashierName`, with `-` for descending; default `-balance,cashierName`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashShortageBalancesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-020: What each cashier owes for the shortages put on them (cash.read; cash.operate alone, one's own)",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-terminals" : {
+      "get" : {
+        "operationId" : "listCashTerminals",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "`true`: no ABIERTA session holds it; `false`: one does",
+          "in" : "query",
+          "name" : "free",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVA", "INACTIVA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`code`, `name`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCashTerminalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-012: List the cash terminals (cash.configure, cash.read or cash.operate)",
+        "tags" : [ "POS" ]
+      },
+      "post" : {
+        "operationId" : "createCashTerminal",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateCashTerminalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashTerminalResponse"
+                }
+              }
+            },
+            "description" : "The terminal, active",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-POS-013: Create a cash terminal at a branch",
+        "tags" : [ "POS" ]
+      }
+    },
+    "/api/v1/cash-terminals/{id}" : {
+      "patch" : {
+        "operationId" : "updateCashTerminal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The terminal's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateCashTerminalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashTerminalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-POS-014: Change a cash terminal's name or deactivate it",
         "tags" : [ "POS" ]
       }
     },
@@ -35218,7 +36024,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
             "type" : "string"
           }
         } ],

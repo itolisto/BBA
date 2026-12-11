@@ -18,6 +18,8 @@ import {
   priceChangeSortOf,
   proposedDimensions,
   requiredDimensions,
+  mixedParts,
+  paymentReferenceValid,
   saleBody,
   saleListQuery,
   saleTotals,
@@ -169,6 +171,43 @@ describe('saleBody (UC-SAL-003)', () => {
     const credit = saleBody({ ...header, condition: 'CREDITO', bankAccountId: BRANCH, discount: 50, notes: 'Nota' }, lines);
     expect(credit.receivedIn).toBeUndefined();
     expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
+  });
+
+  it('15b: sends the trimmed payment reference with a card or a bank account, never with "Caja" (BR-POS-011)', () => {
+    expect(saleBody({ ...header, card: true, paymentReference: ' VOU-1 ' }, lines).receivedIn).toEqual({
+      kind: 'CARD',
+      reference: 'VOU-1'
+    });
+    expect(saleBody({ ...header, bankAccountId: BRANCH, paymentReference: 'TRF 9' }, lines).receivedIn).toEqual({
+      kind: 'BANK_ACCOUNT',
+      bankAccountId: BRANCH,
+      reference: 'TRF 9'
+    });
+    expect(saleBody({ ...header, paymentReference: 'VOU-1' }, lines).receivedIn).toEqual({ kind: 'CASH' });
+    expect(saleBody({ ...header, card: true, paymentReference: '  ' }, lines).receivedIn).toEqual({ kind: 'CARD' });
+    expect([paymentReferenceValid(' VOU 4471/88 '), paymentReferenceValid('VOU_1'), paymentReferenceValid('9'.repeat(31))]).toEqual([
+      true,
+      false,
+      false
+    ]);
+  });
+
+  it('15b stage 3: sends a mixed payment with its parts and its reference (BR-POS-012)', () => {
+    const parts = mixedParts(10_000, 6_000);
+    expect(parts).toEqual({ cashAmount: 6_000, cardAmount: 4_000 });
+    expect(saleBody({ ...header, mixed: parts, paymentReference: ' VOU-9 ' }, lines).receivedIn).toEqual({
+      kind: 'MIXED',
+      cashAmount: 6_000,
+      cardAmount: 4_000,
+      reference: 'VOU-9'
+    });
+    expect([mixedParts(10_000, 0), mixedParts(10_000, 10_000), mixedParts(10_000, null), mixedParts(10_000, 1.5)]).toEqual([
+      null,
+      null,
+      null,
+      null
+    ]);
+    expect(saleBody({ ...header, mixed: null, card: true }, lines).receivedIn).toEqual({ kind: 'CARD' });
   });
 
   it('15a: sends the converted quote only when there is one (UC-SAL-003 A13)', () => {

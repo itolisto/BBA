@@ -266,6 +266,25 @@ export interface SaleDraftHeader {
   readonly notes: string;
   /** 15a (UC-SAL-003 A13): the quote the sale converts. */
   readonly quoteId?: string | null;
+  /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference, sent for a card or bank sale only. */
+  readonly paymentReference?: string | null;
+  /** Slice 15b stage 3 (BR-POS-012): a cash sale paid part in "Caja" and part by card; it wins over `card` and the bank account. */
+  readonly mixed?: MixedParts | null;
+}
+
+/** Slice 15b stage 3 (BR-POS-012): a mixed payment's parts, cents. */
+export interface MixedParts {
+  readonly cashAmount: number;
+  readonly cardAmount: number;
+}
+
+/**
+ * BR-POS-012: the parts of a mixed payment of [total] with [cash] typed: the card part is the rest, never typed. Null until both are
+ * above 0 (the cash typed below the total), which the server requires and checks against its own total (E27).
+ */
+export function mixedParts(total: number, cash: number | null | undefined): MixedParts | null {
+  if (cash === null || cash === undefined || !Number.isInteger(cash) || cash <= 0 || cash >= total) return null;
+  return { cashAmount: cash, cardAmount: total - cash };
 }
 
 export interface SaleDraftLine {
@@ -277,9 +296,36 @@ export interface SaleDraftLine {
   readonly priceCosignatureId?: string | null;
 }
 
-/** Where a cash sale is received (UC-SAL-003 A11): a bank account, the card, or else "Caja". */
-export function receivedKind(header: Pick<SaleDraftHeader, 'bankAccountId' | 'card'>): 'CASH' | 'CARD' | 'BANK_ACCOUNT' {
-  return header.bankAccountId ? 'BANK_ACCOUNT' : header.card ? 'CARD' : 'CASH';
+/** Where a cash sale is received (UC-SAL-003 A11, A15): mixed, a bank account, the card, or else "Caja". */
+export function receivedKind(
+  header: Pick<SaleDraftHeader, 'bankAccountId' | 'card' | 'mixed'>
+): 'CASH' | 'CARD' | 'BANK_ACCOUNT' | 'MIXED' {
+  return header.mixed ? 'MIXED' : header.bankAccountId ? 'BANK_ACCOUNT' : header.card ? 'CARD' : 'CASH';
+}
+
+/** Slice 15b (BR-POS-011): a payment reference as sent, trimmed; the server checks its shape (1 to 30 of A-Z, 0-9, `-`, `/`, space). */
+export const PAYMENT_REFERENCE_MAX = 30;
+export const PAYMENT_REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
+
+/** Whether [text], trimmed, is a payment reference the server takes (BR-POS-011). */
+export function paymentReferenceValid(text: string): boolean {
+  return PAYMENT_REFERENCE_PATTERN.test(text.trim());
+}
+
+/** UC-SAL-003's `receivedIn`: a card or bank sale with its trimmed reference (BR-POS-011), "Caja" with none. */
+function receivedInBody(
+  kind: 'CASH' | 'CARD' | 'BANK_ACCOUNT' | 'MIXED',
+  header: Pick<SaleDraftHeader, 'bankAccountId' | 'paymentReference' | 'mixed'>
+): NonNullable<SaleRequest['receivedIn']> {
+  const reference = header.paymentReference?.trim() ?? '';
+  if (kind === 'CASH') return { kind };
+  const base =
+    kind === 'BANK_ACCOUNT'
+      ? { kind, bankAccountId: header.bankAccountId }
+      : kind === 'MIXED' && header.mixed
+        ? { kind, cashAmount: header.mixed.cashAmount, cardAmount: header.mixed.cardAmount }
+        : { kind };
+  return reference ? { ...base, reference } : base;
 }
 
 /**
@@ -297,7 +343,7 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     ...(header.businessLineId ? { businessLineId: header.businessLineId } : {}),
     ...(header.projectId ? { projectId: header.projectId } : {}),
     condition: header.condition,
-    ...(kind === 'BANK_ACCOUNT' ? { receivedIn: { kind, bankAccountId: header.bankAccountId } } : kind ? { receivedIn: { kind } } : {}),
+    ...(kind ? { receivedIn: receivedInBody(kind, header) } : {}),
     ...(kind === 'CASH' && header.cashTendered !== null && header.cashTendered !== undefined ? { cashTendered: header.cashTendered } : {}),
     ...(header.discount > 0 ? { discount: header.discount } : {}),
     ...(header.discount > 0 && header.discountCosignatureId ? { discountCosignatureId: header.discountCosignatureId } : {}),
@@ -315,6 +361,9 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     })
   };
 }
+
+/** The card part's line as the server writes it (BR-POS-003, BR-POS-012). */
+const CARD_DEBIT_DESCRIPTION = 'Cobro tarjeta pendiente de liquidación';
 
 /** An account as the preview names it. */
 export interface PreviewAccount {
@@ -342,10 +391,21 @@ export interface PreviewLine {
 export function previewEntry(
   lines: readonly { readonly name: string | null; readonly sales: PreviewAccount | null }[],
   totals: SaleTotals,
-  accounts: { readonly debit: PreviewAccount | null; readonly vat: PreviewAccount | null }
+  accounts: {
+    readonly debit: PreviewAccount | null;
+    readonly vat: PreviewAccount | null;
+    /** Slice 15b stage 3 (BR-POS-012, BR-SAL-014): a mixed sale's card part, line 2, on `CARD_RECEIVABLES`'s account. */
+    readonly mixed?: { readonly parts: MixedParts; readonly card: PreviewAccount | null } | null;
+  }
 ): PreviewLine[] {
   if (totals.lines.every((figure) => figure === null)) return [];
-  const preview: PreviewLine[] = [{ account: accounts.debit, description: null, debit: totals.total, credit: 0 }];
+  const mixed = accounts.mixed;
+  const preview: PreviewLine[] = mixed
+    ? [
+        { account: accounts.debit, description: null, debit: mixed.parts.cashAmount, credit: 0 },
+        { account: mixed.card, description: CARD_DEBIT_DESCRIPTION, debit: mixed.parts.cardAmount, credit: 0 }
+      ]
+    : [{ account: accounts.debit, description: null, debit: totals.total, credit: 0 }];
   totals.lines.forEach((figure, index) => {
     if (!figure || figure.base <= 0) return;
     preview.push({ account: lines[index]?.sales ?? null, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });

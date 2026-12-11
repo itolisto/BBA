@@ -3,6 +3,7 @@ package com.bbacore.integrations.pos
 import com.bbacore.integrations.sal.CASH_OPERATE
 import com.bbacore.integrations.sal.CASH_READ
 import com.bbacore.integrations.sal.CASH_SESSIONS
+import com.bbacore.integrations.sal.Codes
 import com.bbacore.integrations.sal.RECEIPTS
 import com.bbacore.integrations.sal.RECEIPT_CREATE
 import com.bbacore.integrations.sal.RECEIPT_READ
@@ -86,7 +87,9 @@ internal class PosDesk(
         branch: UUID = c.b1,
         float: Long? = null,
         key: Map<String, String> = key(),
-        body: String = """{"branchId":"$branch"""" + (float?.let { ""","openingFloat":$it""" } ?: "") + "}",
+        terminal: UUID = c.terminalOf(by, branch),
+        body: String =
+            """{"branchId":"$branch","terminalId":"$terminal"""" + (float?.let { ""","openingFloat":$it""" } ?: "") + "}",
     ): ResultActions = by.post(CASH_SESSIONS, body, key)
 
     /** An opened session's id. */
@@ -105,7 +108,10 @@ internal class PosDesk(
 
     fun version(id: String): Long = session(id).read<Number>("$.version").toLong()
 
-    /** A cash sale (CONTADO) of one service line of [amount] cents to the credit customer, received [kind] (CASH or CARD). */
+    /**
+     * A cash sale (CONTADO) of one service line of [amount] cents to the credit customer, received [kind] (CASH or CARD; a card
+     * sale with its voucher's reference, BR-POS-011).
+     */
     fun sale(
         amount: Long,
         by: TestClient = cashier,
@@ -121,7 +127,10 @@ internal class PosDesk(
                 customer = c.credit,
                 condition = "CONTADO",
                 branch = branch,
-                extra = """"receivedIn":{"kind":"$kind"}""" + (tendered?.let { ""","cashTendered":$it""" } ?: ""),
+                // Slice 15b (BR-POS-011): a card sale names its voucher's authorisation.
+                extra =
+                    """"receivedIn":{"kind":"$kind"${if (kind == "CASH") "" else ""","reference":"VOU-15B""""}}""" +
+                        (tendered?.let { ""","cashTendered":$it""" } ?: ""),
             ),
             key,
         )
@@ -240,5 +249,46 @@ internal class PosDesk(
 
         /** A sub-account the tests give the CASH_DIFFERENCE role (the V41 chart has none; the accountant's question a-32). */
         const val DIFFERENCE = "613010102"
+
+        /** "Cuentas por cobrar varias" (V41), the tests' CASH_SHORTAGE_RECEIVABLE (BR-POS-013; the demo's 112040111 is a-32's). */
+        const val SHORTAGE = "112040101"
+
+        /** "Ingresos Varios" (V41), the tests' CASH_OVERAGE (BR-POS-013; the demo's 421010105 is a-32's). */
+        const val OVERAGE = "421010103"
     }
+}
+
+/**
+ * The statements that write, as the owner, a close entry of [session] by hand (slice 15b stage 4, BR-POS-013): its counter, the entry
+ * of [type] for [amount] dated today, line 1 on the CASH account and line 2 on [line2], each on the side of the difference's sign
+ * ([shortage]), with no dimension but the branch [branch]. The caller adds the session's own update naming the answered id.
+ */
+internal fun SalesCompany.forgedCloseEntry(
+    session: String,
+    type: String,
+    amount: Long,
+    line2: String,
+    shortage: Boolean,
+    branch: UUID = b1,
+): Pair<UUID, Array<String>> {
+    val entry = UUID.randomUUID()
+    val year = today().year
+    val (cashDebit, cashCredit) = if (shortage) 0L to amount else amount to 0L
+    return entry to
+        arrayOf(
+            if (counter(type) == null) {
+                "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$tenant', '$type', $year, 1)"
+            } else {
+                "UPDATE number_sequence SET last_value = last_value + 1 WHERE type = '$type' AND year = $year"
+            },
+            "INSERT INTO journal_entry (id, tenant_id, number, type, origin, entry_date, period_id, status, currency, total, line_count, " +
+                "reference, created_at, created_by, updated_at, updated_by, document_type, document_id, document_purpose) " +
+                "SELECT '$entry', '$tenant', '$type-$year-' || lpad(last_value::text, 6, '0'), '$type', 'SALES', '${today()}', " +
+                "(SELECT id FROM accounting_period WHERE year = $year AND month = ${today().monthValue}), 'POSTED', 'GTQ', $amount, 2, " +
+                "(SELECT number FROM cash_session WHERE id = '$session'), now(), '$tenant', now(), '$tenant', 'CASH_SESSION', " +
+                "'$session', 'MAIN' FROM number_sequence WHERE type = '$type' AND year = $year",
+            "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id) VALUES " +
+                "('$tenant', '$entry', 1, '${account(Codes.CASH)}', $cashDebit, $cashCredit, '$branch'), " +
+                "('$tenant', '$entry', 2, '${account(line2)}', $cashCredit, $cashDebit, '$branch')",
+        )
 }

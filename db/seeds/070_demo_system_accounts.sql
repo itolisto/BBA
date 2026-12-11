@@ -31,6 +31,11 @@
 -- user, 2026-12-10, following a-66's recommendation), provisional until the accountant answers a-66. V41's 612010128 "Impuestos y
 -- contribuciones" stays open to expense lines, and 612010129 "Combustibles y lubricantes" keeps the fuel itself (a role's account is
 -- closed to invoice expense lines, BR-PAY-009).
+-- Since slice 15b stage 4 (2026-12-11, BR-POS-013, c-52 a, D7): CASH_SHORTAGE_RECEIVABLE, a cash shortage the reviewer puts on the
+-- cashier, names 112040111 "Faltantes de caja por cobrar a cajeros (provisional)" under 1120401 OTRAS CUENTAS POR COBRAR (V41 ends that
+-- group at 112040110), and CASH_OVERAGE, a cash overage, names 421010105 "Sobrantes de caja (provisional)" under 4210101 INGRESOS
+-- VARIOS (V41 ends it at 421010104); both company sub-accounts added here as 613010108 is, provisional until the accountant answers
+-- a-32. CASH_DIFFERENCE keeps 613010108 for the shortages the company bears and the deposit corrections.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -79,6 +84,18 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '6120101'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '112040111', 'Faltantes de caja por cobrar a cajeros (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '1120401'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '421010105', 'Sobrantes de caja (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '4210101'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
@@ -90,6 +107,7 @@ BEGIN
       ('INVENTORY_ADJUSTMENT', '612010160'),
       ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801'),
       ('FUEL_IDP', '612010161'),
+      ('CASH_SHORTAGE_RECEIVABLE', '112040111'), ('CASH_OVERAGE', '421010105'),
       ('ISR_WITHHELD', '211020204')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code

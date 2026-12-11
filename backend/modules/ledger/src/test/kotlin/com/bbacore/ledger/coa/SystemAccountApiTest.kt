@@ -36,6 +36,8 @@ class SystemAccountApiTest : CoaApiTest() {
             "ASSET_SALE_REVENUE",
             "ASSET_SALE_COST",
             "FUEL_IDP",
+            "CASH_SHORTAGE_RECEIVABLE",
+            "CASH_OVERAGE",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

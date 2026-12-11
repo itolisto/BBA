@@ -49,7 +49,7 @@ internal class CashSessionController(
         ListSpec(
             sortable = setOf("openedAt", "number"),
             defaultSort = listOf(SortKey("openedAt", descending = true)),
-            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID, CORRECTION_ID),
+            filters = setOf(BRANCH_ID, CASHIER_ID, STATUS, FROM, TO, MINE, DEPOSIT_ID, CORRECTION_ID, TERMINAL_ID, SHORTAGE_BEARER),
         )
 
     // ---- UC-POS-001, UC-POS-002 -----------------------------------------------------------------------------------------------
@@ -88,6 +88,18 @@ internal class CashSessionController(
         description = "The session that holds this deposit correction (the journal entry of a correction links to it)",
         schema = Schema(type = "string", format = "uuid"),
     )
+    @Parameter(
+        name = TERMINAL_ID,
+        `in` = ParameterIn.QUERY,
+        description = "The sessions opened on this terminal (slice 15b)",
+        schema = Schema(type = "string", format = "uuid"),
+    )
+    @Parameter(
+        name = SHORTAGE_BEARER,
+        `in` = ParameterIn.QUERY,
+        description = "The CERRADA sessions whose shortage this party bears (slice 15b stage 4, BR-POS-013)",
+        schema = Schema(implementation = ShortageBearer::class),
+    )
     @Parameter(name = "page", `in` = ParameterIn.QUERY, schema = Schema(type = "integer", minimum = "1", defaultValue = "1"))
     @Parameter(
         name = "size",
@@ -120,7 +132,16 @@ internal class CashSessionController(
             }
         val deposit = single(list, DEPOSIT_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(DEPOSIT_ID) }
         val correction = single(list, CORRECTION_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(CORRECTION_ID) }
-        return service.list(list, CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit, correction), session)
+        val terminal = single(list, TERMINAL_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(TERMINAL_ID) }
+        val bearer =
+            single(list, SHORTAGE_BEARER)?.let { value ->
+                ShortageBearer.entries.firstOrNull { it.name == value } ?: throw invalid(SHORTAGE_BEARER)
+            }
+        return service.list(
+            list,
+            CashSessionFilter(branch, cashier, statuses, from, to, mine, deposit, correction, terminal, bearer),
+            session,
+        )
     }
 
     @AuthenticatedOnly
@@ -166,11 +187,12 @@ internal class CashSessionController(
         @Parameter(hidden = true) session: CurrentSession,
     ): ResponseEntity<JsonNode> {
         // E2: every fault of the body in one answer; a missing float is 0.
-        val fields = JsonBody.of(body, BRANCH_ID, OPENING_FLOAT)
+        val fields = JsonBody.of(body, BRANCH_ID, OPENING_FLOAT, TERMINAL_ID)
         val branch = fields.uuid(BRANCH_ID)
         val float = if (body?.get(OPENING_FLOAT)?.takeUnless { it.isNull } == null) 0L else fields.integer(OPENING_FLOAT, 0, MAX_FLOAT)
+        val terminal = fields.uuid(TERMINAL_ID)
         fields.validate()
-        val command = OpenCommand(checkNotNull(branch), checkNotNull(float))
+        val command = OpenCommand(checkNotNull(branch), checkNotNull(float), checkNotNull(terminal))
         return idempotency
             .run(key, "POST", PATH, body, session.userId) {
                 val created = service.open(command, session)
@@ -302,17 +324,24 @@ internal class CashSessionController(
     ): ResponseEntity<JsonNode> {
         val sessionId = uuid(id)
         // E8: every fault of the body in one answer.
-        val fields = JsonBody.of(body, DECISION, REASON)
+        val fields = JsonBody.of(body, DECISION, REASON, BEARER)
         val decisionText = fields.string(DECISION, required = true, maxLength = MAX_DECISION)
         val reason = fields.string(REASON, required = true, maxLength = MAX_REASON, trim = true)
+        val bearerText = fields.string(BEARER, required = false, maxLength = MAX_DECISION)
         val decision = decisionText?.let { text -> ReviewDecision.entries.firstOrNull { it.name == text } }
+        val bearer = bearerText?.let { text -> ShortageBearer.entries.firstOrNull { it.name == text } }
         val extra =
-            if (decisionText != null && decision == null) {
-                listOf(
-                    FieldError(DECISION, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to ReviewDecision.entries.map { it.name })),
-                )
-            } else {
-                emptyList()
+            buildList {
+                if (decisionText != null && decision == null) {
+                    add(
+                        FieldError(DECISION, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to ReviewDecision.entries.map { it.name })),
+                    )
+                }
+                // BR-POS-013: a bearer of the two values, and never with a rejection (the shortage's sign is the service's, E8).
+                if (bearerText != null && (bearer == null || decision == ReviewDecision.REJECT)) {
+                    val allowed = if (decision == ReviewDecision.REJECT) emptyList() else ShortageBearer.entries.map { it.name }
+                    add(FieldError(BEARER, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to allowed)))
+                }
             }
         try {
             fields.validate()
@@ -321,7 +350,7 @@ internal class CashSessionController(
         }
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         val version = IfMatch.parse(ifMatch) // E5
-        val command = ReviewCommand(checkNotNull(decision), checkNotNull(reason))
+        val command = ReviewCommand(checkNotNull(decision), checkNotNull(reason), bearer)
         return idempotency
             .run(key, "POST", "$PATH/$sessionId/review", body, session.userId) {
                 val reviewed = service.review(sessionId, version, command, session)
@@ -386,6 +415,9 @@ internal class CashSessionController(
         const val FROM = "from"
         const val TO = "to"
         const val MINE = "mine"
+        const val TERMINAL_ID = "terminalId"
+        const val SHORTAGE_BEARER = "shortageBearer"
+        const val BEARER = "bearer"
         const val OPENING_FLOAT = "openingFloat"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val AMOUNT = "amount"

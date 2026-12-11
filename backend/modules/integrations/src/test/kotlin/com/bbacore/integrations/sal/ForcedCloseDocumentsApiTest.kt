@@ -74,8 +74,11 @@ class ForcedCloseDocumentsApiTest : SaleTestBase() {
         val reviewer = signedIn(c.tenant, "cash.read", "cash.operate", "bank.read", "sale.read")
         val version = c.query("SELECT version FROM cash_session WHERE id = ?::uuid", session).single()["version"].long()
         reviewer
-            .post("$CASH_SESSIONS/$session/review", """{"decision":"CONFIRM","reason":"Recontado"}""", ifMatch(version) + key())
-            .andExpect(status().isOk)
+            .post(
+                "$CASH_SESSIONS/$session/review",
+                """{"decision":"CONFIRM","reason":"Recontado","bearer":"COMPANY"}""",
+                ifMatch(version) + key(),
+            ).andExpect(status().isOk)
             .also { assertEquals("CERRADA", it.read("$.status")) }
         val close =
             c

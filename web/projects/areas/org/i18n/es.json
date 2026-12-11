@@ -41,6 +41,7 @@
         "PRV": "Proveedor",
         "PSA": "Pago a SAT",
         "REC": "Recibo",
+        "RF": "Reintegro de faltante de caja",
         "RV": "Partida de reversión",
         "SAT": "Proveedor importado de SAT",
         "TB": "Partida de traslado bancario",
