@@ -101,6 +101,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'price-lists',
       'price-margins',
       'price-history',
+      // Gap G-54: "Integración de precios" opens the break-even sheet.
+      'price-integration',
       // T-PRICE stage 5 (UC-INV-027/028): "Descuentos por segmento", for product.read.
       'segment-discounts',
       // 19a (UC-AST-002, UC-AST-010): the fixed assets' master, location view and book; since stage 4 "Depreciación" (UC-AST-008),

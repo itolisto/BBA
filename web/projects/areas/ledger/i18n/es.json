@@ -451,6 +451,46 @@
       "CUSTOMER": "Cliente",
       "SUPPLIER": "Proveedor",
       "EMPLOYEE": "Empleado"
+    },
+    "fx": {
+      "title": "Tipo de cambio · Banguat",
+      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez y no se modifica.",
+      "official": "Abrir fuente oficial (Banguat, pestaña nueva)",
+      "record": "Registrar tipo de cambio",
+      "recorded": "Tipo de cambio registrado.",
+      "loading": "Cargando tipos de cambio…",
+      "latest": "Último tipo de cambio",
+      "latestCaption": "Del {{date}}",
+      "none": "Aún no hay tipos de cambio registrados.",
+      "from": "Desde",
+      "to": "Hasta",
+      "anySource": "Todas",
+      "date": "Fecha",
+      "rate": "Tipo de cambio (Q por US$1)",
+      "rateHint": "Hasta 6 decimales, con punto o coma. Ejemplo: 7.62635",
+      "rateInvalid": "Escriba un número mayor que 0 y menor que 1,000, con hasta 6 decimales.",
+      "perDollar": "Q por US$1",
+      "source": "Fuente",
+      "sources": {
+        "BANGUAT": "Banguat",
+        "MANUAL": "Manual"
+      },
+      "sourceHint": {
+        "BANGUAT": "El tipo de cambio de referencia que publica el Banco de Guatemala para esa fecha.",
+        "MANUAL": "Otra fuente documentada; indique cuál en la nota."
+      },
+      "note": "Nota de la fuente",
+      "noteRequired": "Nota de la fuente (obligatoria)",
+      "noteHint": "Una línea, hasta 500 caracteres. Por ejemplo, el banco y el documento de donde se tomó.",
+      "recordedBy": "Registrado por",
+      "unknownUser": "Usuario desconocido",
+      "currency": "Moneda",
+      "usd": "Dólar estadounidense (US$)",
+      "save": "Registrar",
+      "cancel": "Cancelar",
+      "emptyTitle": "Sin tipos de cambio",
+      "emptyBody": "Todavía no se ha registrado ningún tipo de cambio.",
+      "emptyBodyRecord": "Registre el tipo de cambio de Banguat de cada fecha que lo necesite."
     }
   }
 }
