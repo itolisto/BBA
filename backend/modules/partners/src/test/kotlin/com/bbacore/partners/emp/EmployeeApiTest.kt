@@ -206,7 +206,7 @@ class EmployeeApiTest : AbstractApiTest() {
     // UC-SUP-011
 
     @Test
-    fun `TC-SUP-011-01 the employee whole, and the api other modules read`() {
+    fun `TC-SUP-011-01 the employee, and the api other modules read`() {
         val c = Company()
         val user = c.idOf(c.reader)
         val id = c.register(fields = """"nit":"12345678","userId":"$user"""")
@@ -220,7 +220,7 @@ class EmployeeApiTest : AbstractApiTest() {
             .andExpect(jsonPath("$.nit").value("12345678"))
             .andExpect(jsonPath("$.bankName").value("Banco demo"))
             .andExpect(jsonPath("$.bankAccountType").value("MONETARIA"))
-            .andExpect(jsonPath("$.bankAccountNumber").value("0001234567"))
+            .andExpect(jsonPath("$.bankAccountNumber").value("****4567"))
             .andExpect(jsonPath("$.bankCode").value(null as Any?))
             .andExpect(jsonPath("$.bankDetailsSetBy").value(c.idOf(c.accountant)))
             .andExpect(jsonPath("$.bankVerified").value(false))
@@ -257,6 +257,33 @@ class EmployeeApiTest : AbstractApiTest() {
         b.reader.get("$path/$theirs").expectError(404, "RESOURCE_NOT_FOUND")
         b.reader.get("$path/abc").expectError(404, "RESOURCE_NOT_FOUND")
         signedIn(a.tenant, "supplier.read").get("$path/$theirs").expectError(403, "AUTH_FORBIDDEN")
+    }
+
+    @Test
+    fun `TC-SUP-011-03 the account number whole only for who changes or verifies it`() {
+        val c = Company()
+        val id = c.register()
+        val blocker = signedIn(c.tenant, READ, BLOCK)
+
+        // A reader alone, in the list and the page, and in the answer of a status change: masked as the audit's.
+        c.reader.get("$path/$id").andExpect(jsonPath("$.bankAccountNumber").value("****4567"))
+        assertEquals(listOf("****4567"), c.reader.get(path).read<List<String>>("$.items[*].bankAccountNumber"))
+        c.status(id, "INACTIVO", by = blocker).andExpect(status().isOk).andExpect(jsonPath("$.bankAccountNumber").value("****4567"))
+        c.status(id, "ACTIVO", "Reingreso", by = blocker).andExpect(status().isOk)
+
+        // `employee.update` or `employee.verify`: whole, in the list, the page and the answers.
+        for (client in listOf(c.accountant, c.manager)) {
+            client.get("$path/$id").andExpect(jsonPath("$.bankAccountNumber").value("0001234567"))
+            assertEquals(listOf("0001234567"), client.get(path).read<List<String>>("$.items[*].bankAccountNumber"))
+        }
+        c.verify(id).andExpect(status().isOk).andExpect(jsonPath("$.bankAccountNumber").value("0001234567"))
+        c
+            .change(id, """{"bankAccountNumber":"0009990001"}""")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.bankAccountNumber").value("0009990001"))
+        c.reader.get("$path/$id").andExpect(jsonPath("$.bankAccountNumber").value("****0001"))
+        // An employee without details reads null for everyone.
+        c.reader.get("$path/${c.register(bank = false)}").andExpect(jsonPath("$.bankAccountNumber").value(null as Any?))
     }
 
     // UC-SUP-012
@@ -447,6 +474,7 @@ class EmployeeApiTest : AbstractApiTest() {
         c
             .verify(id, by = everything)
             .expectError(422, "SUP_EMPLOYEE_BANK_SELF_VERIFY")
+            .andExpect(jsonPath("$.params.reason").value("setBy"))
             .andExpect(jsonPath("$.params.setBy").value(c.idOf(everything)))
 
         // B changes the details: B may not verify them now, and A may.
@@ -454,6 +482,20 @@ class EmployeeApiTest : AbstractApiTest() {
         c.change(id, """{"bankAccountNumber":"0005554443"}""", by = other).andExpect(status().isOk)
         c.verify(id, by = other).expectError(422, "SUP_EMPLOYEE_BANK_SELF_VERIFY")
         c.verify(id, by = everything).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(true))
+    }
+
+    @Test
+    fun `TC-SUP-014-06 never by the employee's own user`() {
+        val c = Company()
+        // The manager is the employee; the accountant set the details, so only the link bars the manager.
+        val id = c.register(fields = """"userId":"${c.idOf(c.manager)}"""")
+        c
+            .verify(id)
+            .expectError(422, "SUP_EMPLOYEE_BANK_SELF_VERIFY")
+            .andExpect(jsonPath("$.params.reason").value("self"))
+            .andExpect(jsonPath("$.params.setBy").doesNotExist())
+        assertEquals(0, auditEvents(c.tenant, "employee.verify_bank").size)
+        c.verify(id, by = signedIn(c.tenant, READ, VERIFY)).andExpect(status().isOk).andExpect(jsonPath("$.bankVerified").value(true))
     }
 
     @Test
@@ -539,6 +581,21 @@ class EmployeeApiTest : AbstractApiTest() {
                 }
             }
         assertEquals(Triple(false, null, b), after)
+
+        // Never by the employee's own user (2026-12-11): linked before, linked or unlinked by this very update; another may.
+        val linked = c.register()
+        val unlinked = c.register()
+        c.change(linked, """{"userId":"$b"}""").andExpect(status().isOk)
+        assertNotNull(refused("UPDATE employee SET bank_verified = true, updated_by = '$b', $bump WHERE id = '$linked'"))
+        assertNotNull(refused("UPDATE employee SET user_id = NULL, bank_verified = true, updated_by = '$b', $bump WHERE id = '$linked'"))
+        assertNotNull(
+            refused(
+                "UPDATE employee SET user_id = NULL, updated_by = '$a', $bump WHERE id = '$linked'",
+                "UPDATE employee SET user_id = '$b', bank_verified = true, updated_by = '$b', $bump WHERE id = '$unlinked'",
+            ),
+        )
+        val third = UUID.fromString(c.idOf(c.reader))
+        assertNull(refused("UPDATE employee SET bank_verified = true, updated_by = '$third', $bump WHERE id = '$linked'"))
 
         // A status change has a reason of its own; a reason changes only with the status; nothing is deleted.
         assertNotNull(refused("UPDATE employee SET status = 'INACTIVO', updated_by = '$b', $bump WHERE id = '$id'"))

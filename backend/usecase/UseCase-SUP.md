@@ -1134,9 +1134,9 @@ Slice 14b stage 4 (gap G-15; the 14-rest list's build stage 4, taken under the u
 | `status` | `ACTIVO` or `INACTIVO` |
 | `statusReason`, `statusChangedAt`, `statusChangedBy` | The last change of status: why, when and by whom; `null` while it never changed |
 | `bankCode` | `null` until slice 14b-5 brings the list of banks |
-| `bankName`, `bankAccountType`, `bankAccountNumber` | Up to 80 characters; `MONETARIA` or `AHORRO`; up to 40 characters. All three or none |
+| `bankName`, `bankAccountType`, `bankAccountNumber` | Up to 80 characters; `MONETARIA` or `AHORRO`; up to 40 characters. All three or none. `bankAccountNumber` whole only for a holder of `employee.update` or `employee.verify`; for `employee.read` alone `****` and its last four characters, masked by the server in every answer (BR-SUP-023, 2026-12-11) |
 | `bankDetailsSetBy`, `bankDetailsSetAt` | Whoever last set or changed the bank details, and when (stamped by the database from the writer); `null` while there are none |
-| `bankVerified`, `bankVerifiedBy`, `bankVerifiedAt` | BR-SUP-023: verified by another person than `bankDetailsSetBy`; cleared by any change of the details |
+| `bankVerified`, `bankVerifiedBy`, `bankVerifiedAt` | BR-SUP-023: verified by another person than `bankDetailsSetBy` and than the linked `user`; cleared by any change of the details |
 | `user` | `{ id, name }`: the company user who is this employee (one employee per user), or `null` |
 
 The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankName`, `bankAccountType`, `bankAccountNumber` and `userId`; `cui` accepts spaces and hyphens between its digits and `nit` punctuation and leading zeros, both stored normalised.
@@ -1233,7 +1233,7 @@ The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankN
 
 **Rules:** BR-SUP-023, BR-APR-005
 
-**Prototype:** V231's "Abrir ficha" (`btShowEmployee` L12721) shows a fixed roster's masked DPI and account. Deliberate: the record's own page, the account shown whole to who may read employees (the payee's details must be checked against the bank's).
+**Prototype:** V231's "Abrir ficha" (`btShowEmployee` L12721) shows a fixed roster's masked DPI and account. Deliberate: the record's own page, the account shown whole to who changes or verifies it (the payee's details must be checked against the bank's), masked as V231's for a reader alone (BR-SUP-023, decided 2026-12-11).
 
 **Counts:** none.
 
@@ -1273,7 +1273,8 @@ The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankN
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-SUP-011-01 | The employee whole | An employee with bank details and a linked user | `GET` | `200` | Every field of the shape; `ETag` `"1"`; `user.name` the user's; `bankDetailsSetBy` its creator | api |
+| TC-SUP-011-01 | The employee, and the api other modules read | An employee with bank details and a linked user | `GET` as a reader | `200` | Every field of the shape, the account number masked (`****4567`); `ETag` `"1"`; `user.name` the user's; `bankDetailsSetBy` its creator; `partners.api.Employees` reads the number whole | api |
+| TC-SUP-011-03 | The account number whole only for who changes or verifies it | An employee with bank details | `GET` the page and the list as a reader, as a holder of `employee.update`, as a holder of `employee.verify`; a status change by a holder of `employee.block` without either; a verification; a change of the number; an employee without details | `200` each | Masked `****` and the last four for the reader and in the status change's answer; whole for the other two, in the verification's and the change's answers; `null` without details | api |
 | TC-SUP-011-02 | Not found and permission | Another company's employee | `GET` it; `GET /abc`; as a user without `employee.read` | `404`; `404`; `403` | | api |
 
 ---
@@ -1442,7 +1443,7 @@ The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankN
 
 **Goal:** A second person confirms the account an employee is paid to, so nobody pays to details only they checked.
 
-**Description:** A holder of `employee.verify` who is not whoever last set the bank details marks them verified (BR-SUP-023, BR-APR-002); the administrator is bound like anyone. The employee must be `ACTIVO` and have bank details not yet verified. The database refuses a verification by the setter and records the verifier itself. Slice 14b stage 4.
+**Description:** A holder of `employee.verify` who is neither whoever last set the bank details nor the user linked to the employee marks them verified (BR-SUP-023, BR-APR-002); the administrator is bound like anyone. The employee must be `ACTIVO` and have bank details not yet verified. The database refuses a verification by the setter or by the linked user (before or by the same update) and records the verifier itself. Slice 14b stage 4.
 
 | Field | Value |
 |---|---|
@@ -1495,11 +1496,12 @@ The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankN
 |---|---|---|
 | 1 | System | `409` |
 
-**E5: Whoever set them** (at Step 3) `SUP_EMPLOYEE_BANK_SELF_VERIFY` (BR-SUP-023, BR-APR-002)
+**E5: The employee's own user, or whoever set them** (at Step 3) `SUP_EMPLOYEE_BANK_SELF_VERIFY` (BR-SUP-023, BR-APR-002)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | The person last set or changed the bank details: `422` with `params.setBy` |
+| 1 | System | The person is the user linked to the employee: `422` with `params.reason` `self` (checked first, 2026-12-11) |
+| 2 | System | The person last set or changed the bank details: `422` with `params.reason` `setBy` and `params.setBy` |
 
 **E6: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
 
@@ -1522,9 +1524,10 @@ none.
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-SUP-014-01 | Verified by another person | An employee whose details its creator set | Verify as another holder of `employee.verify` | `200` | `bankVerified` true, `bankVerifiedBy` the verifier, `bankVerifiedAt` now, `version` 2; `audit_event` `employee.verify_bank` with `****` and the last four digits | api |
-| TC-SUP-014-02 | Not by whoever last set them | An employee created by A; its details then changed by B | Verify as A holding every permission; as B; as A again | `200` as A only after B's change; `422` as B | `SUP_EMPLOYEE_BANK_SELF_VERIFY` with `params.setBy` B; an administrator who set them is refused alike | api |
+| TC-SUP-014-02 | Not by whoever last set them | An employee created by A; its details then changed by B | Verify as A holding every permission; as B; as A again | `200` as A only after B's change; `422` as B | `SUP_EMPLOYEE_BANK_SELF_VERIFY` with `params.reason` `setBy` and `params.setBy` B; an administrator who set them is refused alike | api |
 | TC-SUP-014-03 | Refused in its states | Employees without details, verified, inactive | Verify each; without `employee.verify`; `If-Match` `"9"` | `422`, `409`, `409`, `403`, `412` | `SUP_EMPLOYEE_BANK_MISSING`; `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED`; `SUP_EMPLOYEE_STATUS_INVALID` with `params.status` `INACTIVO` | api |
-| TC-SUP-014-04 | The database keeps BR-SUP-023 (`employee_guard`) | An employee with details set by A | As the owner role: insert one verified, or `INACTIVO`, or with `bank_details_set_by` someone else; verify with `updated_by` A; verify and change the account at once; unverify without a change; verify an inactive one; change the status without a reason, or keeping the last one; change the reason alone; write a trace column as `bba_app`; delete it | Each refused but the insert with a forged setter, which stores the creator | The traces always the writer's: `bank_details_set_by`, `bank_verified_by` and `status_changed_by` stamped from `created_by` or `updated_by`; a change of the account clears the verification whatever the writer sends | api |
+| TC-SUP-014-04 | The database keeps BR-SUP-023 (`employee_guard`) | An employee with details set by A | As the owner role: insert one verified, or `INACTIVO`, or with `bank_details_set_by` someone else; verify with `updated_by` A; verify with `updated_by` the linked user, or unlinking or linking that user in the same update (another user may); verify and change the account at once; unverify without a change; verify an inactive one; change the status without a reason, or keeping the last one; change the reason alone; write a trace column as `bba_app`; delete it | Each refused but the insert with a forged setter, which stores the creator | The traces always the writer's: `bank_details_set_by`, `bank_verified_by` and `status_changed_by` stamped from `created_by` or `updated_by`; a change of the account clears the verification whatever the writer sends | api |
+| TC-SUP-014-06 | Never by the employee's own user | An employee linked to the finance manager, its details set by the accountant | Verify as the finance manager; as another holder of `employee.verify` | `422`; `200` | `SUP_EMPLOYEE_BANK_SELF_VERIFY` with `params.reason` `self` and no `setBy`; no audit event for the refusal | api |
 | TC-SUP-014-05 | Verified on screen by another person | Demo company: an employee whose details the accountant set | The finance manager opens it and "Verificar datos bancarios" | "Verificada" | The accountant's own page offers no verification | e2e |
 
 ---

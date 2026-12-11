@@ -7430,6 +7430,7 @@
       "EmployeeResponse" : {
         "properties" : {
           "bankAccountNumber" : {
+            "description" : "Whole only for a holder of `employee.update` or `employee.verify`; to a reader alone masked to `****` and its last four characters (BR-SUP-023)",
             "type" : [ "string", "null" ]
           },
           "bankAccountType" : {

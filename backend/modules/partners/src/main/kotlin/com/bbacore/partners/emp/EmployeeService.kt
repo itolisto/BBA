@@ -12,6 +12,7 @@ import com.bbacore.partners.common.PartnerText.folded
 import com.bbacore.partners.common.PartnerText.like
 import com.bbacore.partners.common.PartnerText.normaliseNit
 import com.bbacore.partners.sup.SupErrorCode
+import com.bbacore.partners.sup.SupPermissions
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -103,6 +104,7 @@ internal class EmployeeService(
     fun list(
         request: ListRequest,
         filter: EmployeeFilter,
+        session: CurrentSession,
     ): EmployeeListResponse {
         val conditions = mutableListOf("e.tenant_id = :tenant")
         val params = mutableMapOf<String, Any>("tenant" to TenantContext.require())
@@ -155,14 +157,17 @@ internal class EmployeeService(
                 .query(Long::class.java)
                 .single()
         return EmployeeListResponse(
-            responses(rows.take(request.size)),
+            responses(rows.take(request.size), session),
             PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
         )
     }
 
-    /** UC-SUP-011. */
+    /** UC-SUP-011; the account number whole only for [session] holding `employee.update` or `employee.verify` (BR-SUP-023). */
     @Transactional(readOnly = true)
-    fun get(id: UUID): EmployeeResponse = responses(listOf(find(id, lock = false) ?: throw notFound())).single()
+    fun get(
+        id: UUID,
+        session: CurrentSession,
+    ): EmployeeResponse = responses(listOf(find(id, lock = false) ?: throw notFound()), session).single()
 
     /** UC-SUP-012. [values] holds every field (null when absent). */
     @Transactional
@@ -210,7 +215,7 @@ internal class EmployeeService(
                 after = mapOf("code" to code) + fields.associate { it.json to display(it, values[it]) },
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-SUP-013. [values] holds the fields the body sent. */
@@ -226,7 +231,7 @@ internal class EmployeeService(
         val incomplete = bankIncomplete(merged)
         if (incomplete.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = incomplete) // E2
         val changed = values.filter { (field, value) -> row.values[field] != value }
-        if (changed.isEmpty()) return responses(listOf(row)).single() // A1
+        if (changed.isEmpty()) return responses(listOf(row), session).single() // A1
 
         val taken = references(changed, except = id)
         if (taken.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = taken) // E3
@@ -249,7 +254,7 @@ internal class EmployeeService(
                         changed.entries.associate { (field, value) -> field.json to display(field, value) },
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-SUP-014 (BR-SUP-023, BR-APR-002). */
@@ -263,8 +268,12 @@ internal class EmployeeService(
         if (row.status != EmployeeStatus.ACTIVO) throw statusInvalid(row) // E2
         if (!row.hasBank) throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_MISSING) // E3
         if (row.bankVerified) throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_ALREADY_VERIFIED) // E4
-        if (row.bankDetailsSetBy == session.userId) { // E5
-            throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_SELF_VERIFY, mapOf("setBy" to row.bankDetailsSetBy))
+        // E5: never the employee's own user, nor whoever last set the details (BR-SUP-023, BR-APR-002).
+        if (row.values[EmployeeField.USER] == session.userId) {
+            throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_SELF_VERIFY, mapOf("reason" to "self"))
+        }
+        if (row.bankDetailsSetBy == session.userId) {
+            throw ApiException(SupErrorCode.SUP_EMPLOYEE_BANK_SELF_VERIFY, mapOf("reason" to "setBy", "setBy" to row.bankDetailsSetBy))
         }
         write(row, listOf("bank_verified = true"), emptyMap(), session)
         audit.write(
@@ -282,7 +291,7 @@ internal class EmployeeService(
                     ),
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** UC-SUP-015. */
@@ -311,7 +320,7 @@ internal class EmployeeService(
                 severity = if (status == EmployeeStatus.INACTIVO) AuditSeverity.WARNING else AuditSeverity.INFO,
             ),
         )
-        return get(id)
+        return get(id, session)
     }
 
     /** The row is locked, so the conditional update finds it; the version check stays as a second line. */
@@ -439,9 +448,16 @@ internal class EmployeeService(
             updatedBy = rs.getObject("updated_by", UUID::class.java),
         )
 
-    /** The answers of [rows], with the linked users' names read in one call. */
-    private fun responses(rows: List<Row>): List<EmployeeResponse> {
+    /**
+     * The answers of [rows], with the linked users' names read in one call. The account number goes whole only to [session] holding
+     * `employee.update` or `employee.verify`; to a reader alone it goes masked as the audit's (BR-SUP-023, decided 2026-12-11).
+     */
+    private fun responses(
+        rows: List<Row>,
+        session: CurrentSession,
+    ): List<EmployeeResponse> {
         val names = actors.namesOf(rows.mapNotNull { it.values[EmployeeField.USER] as UUID? }.toSet())
+        val whole = session.permissions.any { it == SupPermissions.EMPLOYEE_UPDATE || it == SupPermissions.EMPLOYEE_VERIFY }
         return rows.map { row ->
             val v = row.values
             EmployeeResponse(
@@ -457,7 +473,7 @@ internal class EmployeeService(
                 bankCode = row.bankCode,
                 bankName = v[EmployeeField.BANK_NAME] as String?,
                 bankAccountType = v[EmployeeField.BANK_ACCOUNT_TYPE] as String?,
-                bankAccountNumber = v[EmployeeField.BANK_ACCOUNT_NUMBER] as String?,
+                bankAccountNumber = (v[EmployeeField.BANK_ACCOUNT_NUMBER] as String?).let { if (whole) it else mask(it) },
                 bankDetailsSetBy = row.bankDetailsSetBy,
                 bankDetailsSetAt = row.bankDetailsSetAt,
                 bankVerified = row.bankVerified,

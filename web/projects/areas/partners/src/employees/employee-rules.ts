@@ -23,6 +23,7 @@ export interface EmployeeBankFacts {
   readonly bankAccountNumber?: string | null;
   readonly bankVerified: boolean;
   readonly bankDetailsSetBy?: string | null;
+  readonly user?: { readonly id: string } | null;
 }
 
 export function bankState(employee: EmployeeBankFacts): BankState {
@@ -34,14 +35,15 @@ export const BANK_STATE_TONE: Record<BankState, StatusTone> = { NONE: 'neutral',
 
 /**
  * Why [me] may not verify the employee's bank details now (UC-SUP-014), or null when the button is live. The API decides; the page
- * shows the button disabled with this reason: not active (E2), nothing to verify (E3), already verified (E4), or [me] set them (E5,
- * BR-SUP-023, BR-APR-002).
+ * shows the button disabled with this reason: not active (E2), nothing to verify (E3), already verified (E4), or [me] is the
+ * employee's own user or set them (E5, BR-SUP-023, BR-APR-002).
  */
-export function verifyBar(employee: EmployeeBankFacts, me: string | null): 'inactive' | 'missing' | 'verified' | 'self' | null {
+export function verifyBar(employee: EmployeeBankFacts, me: string | null): 'inactive' | 'missing' | 'verified' | 'linked' | 'self' | null {
   if (employee.status !== 'ACTIVO') return 'inactive';
   const state = bankState(employee);
   if (state === 'NONE') return 'missing';
   if (state === 'VERIFICADA') return 'verified';
+  if (me !== null && employee.user?.id === me) return 'linked';
   if (me !== null && employee.bankDetailsSetBy === me) return 'self';
   return null;
 }

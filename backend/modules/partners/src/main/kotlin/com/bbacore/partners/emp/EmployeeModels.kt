@@ -33,6 +33,11 @@ internal data class EmployeeResponse(
     val bankName: String?,
     @field:Schema(allowableValues = ["MONETARIA", "AHORRO"])
     val bankAccountType: String?,
+    @field:Schema(
+        description =
+            "Whole only for a holder of `employee.update` or `employee.verify`; to a reader alone masked to `****` and its last " +
+                "four characters (BR-SUP-023)",
+    )
     val bankAccountNumber: String?,
     @field:Schema(description = "Who last set or changed the bank details, and when; null while they were never set")
     val bankDetailsSetBy: UUID?,

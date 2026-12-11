@@ -890,6 +890,7 @@
         "inactive": "Inactivo desde el {{date}}. Motivo: {{reason}}",
         "barred": {
           "self": "Usted registró o cambió estos datos bancarios: otra persona debe verificarlos.",
+          "linked": "Usted es este empleado: otra persona debe verificar sus datos bancarios.",
           "inactive": "Un empleado inactivo no se verifica: reactívelo primero."
         },
         "confirmVerify": {

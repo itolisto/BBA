@@ -27,6 +27,11 @@ describe('bankState and verifyBar (UC-SUP-014, BR-SUP-023)', () => {
     expect(verifyBar(employee, 'u1')).toBe('self');
   });
 
+  it("bars the employee's own user, even when another person set the details", () => {
+    expect(verifyBar({ ...employee, user: { id: 'u2' } }, 'u2')).toBe('linked');
+    expect(verifyBar({ ...employee, user: { id: 'u3' } }, 'u2')).toBeNull();
+  });
+
   it('bars an inactive employee, missing details and verified ones', () => {
     expect(verifyBar({ ...employee, status: 'INACTIVO' }, 'u2')).toBe('inactive');
     expect(verifyBar({ ...employee, bankName: null, bankAccountNumber: null }, 'u2')).toBe('missing');

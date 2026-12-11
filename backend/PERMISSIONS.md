@@ -256,9 +256,9 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 |---|---|
 | `employee.block` | Deactivate or reactivate an employee, with a reason (UC-SUP-015; slice 14b stage 4) |
 | `employee.create` | Register an employee (UC-SUP-012; slice 14b stage 4) |
-| `employee.read` | Read employees with their bank details (UC-SUP-010, UC-SUP-011), and an employee's code and name on a manual entry that names it (UC-JRN-003); slice 14b stage 4 |
+| `employee.read` | Read employees with their bank details, the account number masked to its last four characters unless the reader also holds `employee.update` or `employee.verify` (UC-SUP-010, UC-SUP-011, BR-SUP-023), and an employee's code and name on a manual entry that names it (UC-JRN-003); slice 14b stage 4 |
 | `employee.update` | Change an employee, its bank details included (UC-SUP-013; slice 14b stage 4) |
-| `employee.verify` | Verify an employee's bank details, never by whoever last set them (UC-SUP-014, BR-SUP-023; slice 14b stage 4) |
+| `employee.verify` | Verify an employee's bank details, never by whoever last set them nor by the employee's own user (UC-SUP-014, BR-SUP-023; slice 14b stage 4) |
 | `supplier.approve` | Give a supplier final approval, or reject it then (UC-SUP-006, UC-SUP-007) |
 | `supplier.block` | Deactivate, block or reactivate a supplier (UC-SUP-008, UC-SUP-009); since slice T-SUP, with `supplier.update`, remove a supplier's document (UC-SUP-023, a stated exception to one code per action, as `purchase_order.approve_unlimited`: the service checks this second code) |
 | `supplier.create` | Request a new supplier (UC-SUP-003) |

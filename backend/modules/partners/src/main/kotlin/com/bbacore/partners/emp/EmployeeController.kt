@@ -88,7 +88,10 @@ internal class EmployeeController(
         description = "`code`, `name`, with `-` for descending",
         schema = Schema(type = "string"),
     )
-    fun list(request: HttpServletRequest): EmployeeListResponse {
+    fun list(
+        request: HttpServletRequest,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): EmployeeListResponse {
         val list = listSpec.parse(request.parameterMap)
         val q = list.filter(Q)
         if (q.size > 1) throw invalid(Q)
@@ -103,7 +106,7 @@ internal class EmployeeController(
                 .toSet()
         val verified = list.filter(BANK_VERIFIED)
         if (verified.size > 1 || verified.any { it != "true" && it != "false" }) throw invalid(BANK_VERIFIED)
-        return employees.list(list, EmployeeFilter(text, statuses, verified.singleOrNull()?.toBooleanStrict()))
+        return employees.list(list, EmployeeFilter(text, statuses, verified.singleOrNull()?.toBooleanStrict()), session)
     }
 
     @RequiresPermission(SupPermissions.EMPLOYEE_READ)
@@ -111,7 +114,8 @@ internal class EmployeeController(
     @Operation(operationId = "getEmployee", summary = "UC-SUP-011: See an employee")
     fun get(
         @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
-    ): ResponseEntity<EmployeeResponse> = answer(employees.get(uuid(id)))
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<EmployeeResponse> = answer(employees.get(uuid(id), session))
 
     @RequiresPermission(SupPermissions.EMPLOYEE_CREATE)
     @PostMapping

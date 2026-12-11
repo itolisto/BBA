@@ -129,7 +129,7 @@ const REASON_LENGTH = 500;
               }
             }
           </div>
-          @if (session.can('employee.verify') && (bar() === 'self' || bar() === 'inactive')) {
+          @if (session.can('employee.verify') && (bar() === 'self' || bar() === 'linked' || bar() === 'inactive')) {
             <p class="text-secondary barred" data-testid="verify-barred">{{ 'partners.employees.page.barred.' + bar() | translate }}</p>
           }
 
