@@ -112,6 +112,31 @@ BEGIN
     END LOOP;
   END IF;
 
+  -- Slice 20b (UC-CLI-023, BR-BIL-005): the first company's two services billed by contract, each with its own sales account
+  -- (an item's account before the customer's own, R-21 b): the security service on the new provisional company sub-account
+  -- 411020112 "Servicios de seguridad (provisional)" under 4110201 (V41 has none; the list's decision for 20-21), and the vehicle
+  -- rental on V41's 411020103 "Arrendamiento de Vehiculos". Each has the base price every product has (BR-INV-006), the contract
+  -- rate's figure; a contract's sale is billed at its own rate (BR-BIL-006).
+  IF which = 1 THEN
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '411020112', 'Servicios de seguridad (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '4110201'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+    FOR p IN SELECT * FROM (VALUES ('SV-ARR', 'Arrendamiento de vehículo', 'mes', '411020103', 350000::bigint),
+                                   ('SV-SEG', 'Servicio de seguridad por hora', 'hora', '411020112', 4500::bigint))
+             AS v (code, name, unit, account, price) ORDER BY v.code
+    LOOP
+      INSERT INTO product (tenant_id, code, name, category, kind, unit, minimum, purchasable, consumable, sales_account_id)
+      SELECT t, p.code, p.name, 'Servicios', 'SERVICIO', p.unit, 0, false, false, a.id
+      FROM account a WHERE a.tenant_id = t AND a.code = p.account
+      ON CONFLICT (tenant_id, code) DO NOTHING
+      RETURNING id INTO pid;
+      CONTINUE WHEN pid IS NULL;
+      INSERT INTO product_price_tier (tenant_id, product_id, from_quantity, unit_price) VALUES (t, pid, 0, p.price);
+    END LOOP;
+  END IF;
+
   -- One pending transfer in the first company: 24 bottles of water from ASTRA Zona 12 to Escuintla.
   IF which = 1 AND NOT EXISTS (SELECT 1 FROM stock_transfer WHERE tenant_id = t) THEN
     SELECT u.id INTO assistant FROM app_user u WHERE u.tenant_id = t AND u.email = 'compras@example.test';

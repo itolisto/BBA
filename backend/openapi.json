@@ -4939,6 +4939,231 @@
         "required" : [ "differences", "ranAt", "rowsChecked", "status" ],
         "type" : "object"
       },
+      "ContractCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "status" ],
+        "type" : "object"
+      },
+      "ContractLineRatesResponse" : {
+        "properties" : {
+          "line" : {
+            "$ref" : "#/components/schemas/ContractLineView"
+          },
+          "rates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractRateView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "line", "rates" ],
+        "type" : "object"
+      },
+      "ContractLineRequest" : {
+        "properties" : {
+          "description" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "A kept line's id; null or absent for a new line",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "description" : "Never changes on a kept line",
+            "enum" : [ "PUESTO", "RENTA" ],
+            "type" : "string"
+          },
+          "monthlyHours" : {
+            "description" : "A `PUESTO`'s, thousandths of an hour",
+            "format" : "int64",
+            "maximum" : 744000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "productId" : {
+            "description" : "An active `SERVICIO` item; never changes on a kept line",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "A `RENTA`'s, thousandths per billing period",
+            "format" : "int64",
+            "maximum" : 1000000000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "schedule" : {
+            "description" : "A `PUESTO`'s only",
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "shiftHours" : {
+            "description" : "A `PUESTO`'s, thousandths of an hour",
+            "format" : "int64",
+            "maximum" : 24000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kind", "productId" ],
+        "type" : "object"
+      },
+      "ContractLineView" : {
+        "properties" : {
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "ended" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PUESTO", "RENTA" ],
+            "type" : "string"
+          },
+          "monthlyHours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "number" : {
+            "description" : "1 to n within its contract, never given again (BR-BIL-005)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ContractProductRef"
+          },
+          "quantity" : {
+            "description" : "Thousandths of a unit per billing period",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "rate" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ContractRateView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "schedule" : {
+            "type" : [ "string", "null" ]
+          },
+          "shiftHours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "upcoming" : {
+            "description" : "Rates starting after that date (\"Próximas tarifas\", UC-CLI-024 A1), earliest first",
+            "items" : {
+              "$ref" : "#/components/schemas/ContractRateView"
+            },
+            "type" : "array"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ended", "id", "kind", "number", "product", "upcoming", "version" ],
+        "type" : "object"
+      },
+      "ContractLinesRequest" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineRequest"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "ContractProductRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ContractRateRequest" : {
+        "properties" : {
+          "rate" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "maximum" : 100000000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "rate", "validFrom" ],
+        "type" : "object"
+      },
+      "ContractRateView" : {
+        "properties" : {
+          "rate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "rate", "validFrom" ],
+        "type" : "object"
+      },
       "ControlPeriod" : {
         "description" : "A period of the year and what holds its close now (BR-PER-005, BR-PER-008)",
         "properties" : {
@@ -5320,7 +5545,22 @@
       },
       "CustomerContractRequest" : {
         "properties" : {
+          "branchId" : {
+            "description" : "Slice 20b; required with a frequency",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "description" : "Slice 20b; null when not batch-billed",
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "description" : "Slice 20b; required once the contract has a `PUESTO` line",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
@@ -5348,6 +5588,13 @@
       },
       "CustomerContractView" : {
         "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "businessLine" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/CustomerDimensionRef"
@@ -5355,9 +5602,31 @@
               "type" : "null"
             } ]
           },
+          "ended" : {
+            "description" : "Slice 20b: its `validTo` is past (ended, read only)",
+            "type" : "boolean"
+          },
+          "frequency" : {
+            "description" : "Slice 20b: `QUINCENAL`, `MENSUAL`, or null when the contract is not batch-billed (BR-BIL-005)",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lines" : {
+            "description" : "Slice 20b, UC-CLI-023: its posts and rentals by number, each with its rate in force today",
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineView"
+            },
+            "type" : "array"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reference" : {
             "type" : "string"
@@ -5379,7 +5648,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "id", "reference", "unit", "version" ],
+        "required" : [ "ended", "id", "lines", "reference", "unit", "version" ],
         "type" : "object"
       },
       "CustomerContractsRequest" : {
@@ -10597,6 +10866,13 @@
           "position" : {
             "type" : "string"
           },
+          "postAssignments" : {
+            "description" : "Slice 20b, UC-PRL-008: a guard's posts, newest first; at most one open (no `validTo`)",
+            "items" : {
+              "$ref" : "#/components/schemas/PostAssignmentItem"
+            },
+            "type" : "array"
+          },
           "projectId" : {
             "format" : "uuid",
             "type" : [ "string", "null" ]
@@ -10653,7 +10929,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
         "type" : "object"
       },
       "LastPurchaseRef" : {
@@ -14483,6 +14759,55 @@
           }
         },
         "required" : [ "assets", "equity", "liabilities" ],
+        "type" : "object"
+      },
+      "PostAssignmentItem" : {
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "contractReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "customerCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "lineNumber" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "schedule" : {
+            "type" : [ "string", "null" ]
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "description" : "Null while open",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "contractLineId", "validFrom" ],
+        "type" : "object"
+      },
+      "PostAssignmentRequest" : {
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contractLineId", "validFrom" ],
         "type" : "object"
       },
       "PostEntryLineRequest" : {
@@ -19594,6 +19919,85 @@
           }
         },
         "required" : [ "reference" ],
+        "type" : "object"
+      },
+      "ServiceContractItem" : {
+        "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/ContractCustomerRef"
+          },
+          "ended" : {
+            "type" : "boolean"
+          },
+          "frequency" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineView"
+            },
+            "type" : "array"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "customer", "ended", "id", "lines", "reference", "unit", "version" ],
+        "type" : "object"
+      },
+      "ServiceContractListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceContractItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
         "type" : "object"
       },
       "SessionView" : {
@@ -26800,6 +27204,88 @@
         "tags" : [ "CLI" ]
       }
     },
+    "/api/v1/customer-contracts" : {
+      "get" : {
+        "operationId" : "listServiceContracts",
+        "parameters" : [ {
+          "description" : "Default today in Guatemala",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Reference, unit, the customer's code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "frequency",
+          "schema" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default `true`: only the contracts and lines in force on `date`",
+          "in" : "query",
+          "name" : "inForce",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`customer`, `reference`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceContractListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-025: List service contracts",
+        "tags" : [ "CLI" ]
+      }
+    },
     "/api/v1/customers" : {
       "get" : {
         "operationId" : "listCustomers",
@@ -27202,6 +27688,121 @@
           }
         },
         "summary" : "UC-CLI-015: Replace an institutional customer's contracts",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/contracts/{contractId}/lines" : {
+      "put" : {
+        "operationId" : "replaceCustomerContractLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "contractId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContractLinesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerContractView"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "description" : "The customer's new version",
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-023: Replace a contract's lines",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/contracts/{contractId}/lines/{lineId}/rates" : {
+      "post" : {
+        "description" : "Also needs `sale_price.update`, checked by the service.",
+        "operationId" : "addCustomerContractRate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "contractId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContractRateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContractLineRatesResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "summary" : "UC-CLI-024: Set a contract line's rate from a date",
         "tags" : [ "CLI" ]
       }
     },
@@ -30489,6 +31090,58 @@
           }
         },
         "summary" : "UC-PRL-006: Change a labour file (not its salary)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/post-assignments" : {
+      "post" : {
+        "operationId" : "assignLabourFilePost",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PostAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "Created",
+            "headers" : {
+              "ETag" : {
+                "description" : "The file's new version",
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-008: Assign a guard to a post from a date",
         "tags" : [ "PRL" ]
       }
     },

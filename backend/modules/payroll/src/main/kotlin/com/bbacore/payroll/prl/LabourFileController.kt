@@ -213,6 +213,32 @@ internal class LabourFileController(
         return answer(files.terminate(fileId, version, checkNotNull(date), checkNotNull(reason), session))
     }
 
+    @RequiresPermission(PrlPermissions.EMPLOYEE)
+    @PostMapping("/{id}/post-assignments")
+    @Operation(operationId = "assignLabourFilePost", summary = "UC-PRL-008: Assign a guard to a post from a date")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = PostAssignmentRequest::class))])
+    @ApiResponse(
+        responseCode = "201",
+        headers = [Header(name = HttpHeaders.ETAG, description = "The file's new version")],
+        content = [Content(schema = Schema(implementation = LabourFileResponse::class))],
+    )
+    fun assignPost(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<LabourFileResponse> {
+        val fileId = uuid(id)
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, CONTRACT_LINE_ID, VALID_FROM)
+        val line = fields.uuid(CONTRACT_LINE_ID)
+        val from = fields.date(VALID_FROM)
+        fields.validate() // E2
+        val file = files.assignPost(fileId, version, checkNotNull(line), checkNotNull(from), session)
+        return ResponseEntity.status(201).header(HttpHeaders.ETAG, IfMatch.etag(file.version)).body(file)
+    }
+
     // ---- reading ------------------------------------------------------------------------------------------------------------
 
     private fun readOpening(body: JsonNode?): FileOpening {
@@ -338,6 +364,7 @@ internal class LabourFileController(
         private const val MONTHLY_SALARY = "monthlySalary"
         private const val SALARY_FROM = "salaryFrom"
         private const val VALID_FROM = "validFrom"
+        private const val CONTRACT_LINE_ID = "contractLineId"
         private const val TERMINATION_DATE = "terminationDate"
         private const val REASON = "reason"
         private const val MAX_Q = 50

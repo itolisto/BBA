@@ -219,12 +219,12 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 ### BR-PRL-022: Attendance
 | Field | Value |
 |---|---|
-| Statement | A period's attendance comes from the attendance app's file, read in the browser and sent as rows (at most 10 000 a request), each naming a known employee with an `ACTIVO` `TURNOS` labour file and a contract `PUESTO` line in force on its date; a `TURNO` row's post is the guard's assigned post that day and a `RELEVO` may be any post; there is one row per employee, day, post and kind, and an import attaches rows, never replaces them; a row's holiday flag comes from `tax.api.LegalCalendar`, never typed, and its rest-day flag from the file; a correction carries a reason. |
+| Statement | A period's attendance comes from the attendance app's file, read in the browser and sent as rows (at most 10 000 a request), each naming a known employee with an `ACTIVO` `TURNOS` labour file and a contract `PUESTO` line in force on its date; a `TURNO` row's post is the guard's assigned post that day and a `RELEVO` may be any post; there is one row per employee, day, post and kind, and an import attaches rows, never replaces them; a row's holiday flag comes from `tax.api.LegalCalendar`, never typed, and its rest-day flag from the file; a correction carries a reason. A guard's posts follow one another without overlap, none before the hire; while one is open the file stays `TURNOS`, and the termination ends it first (slice 20b). |
 | Source | 20-21 list (2026-12-11), d-06 a (provisional: the app exports a file each quincena; its real layout is unknown); V231 "Asistencia integrada" (`btAttendancePanel` L12671, three simulated apps, not ported) |
 | Status | Draft (provisional on d-06; the labour reviewer: pendiente) |
-| Enforced by | UC-PRL-008 (E4, slice 20b), UC-PRL-011 (E4), UC-PRL-012, UC-PRL-013 (E4) (slice 20c) |
+| Enforced by | UC-PRL-008 (E4, slice 20b), UC-PRL-006 (E2: the hire date and the scheme, slice 20b), UC-PRL-009 (the open post ended), the guards of `payroll_post_assignment` and `payroll_employee` (V20261211150400), UC-PRL-011 (E4), UC-PRL-012, UC-PRL-013 (E4) (slice 20c) |
 | Related / Conflicts | BR-PRL-008 (the holidays), BR-PRL-023, BR-BIL-001 (the verified hours billing reads) |
-| Last reviewed | 2026-12-11 |
+| Last reviewed | 2026-12-11 (slice 20b built: the posts' bars on the file, Statement, Enforced by); 2026-12-11 |
 
 ### BR-PRL-023: Novedades and their validation
 | Field | Value |

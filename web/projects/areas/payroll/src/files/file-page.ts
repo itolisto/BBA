@@ -29,6 +29,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { FILE_STATUS_TONE, type FileStatus, LIMITS, daysText } from '../payroll-rules';
 import { FileDialog, type FileDialogData } from './file-dialog';
+import { PostDialog, type PostDialogData } from './post-dialog';
 import { SalaryDialog, type SalaryDialogData } from './salary-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; file: LabourFileResponse };
@@ -101,6 +102,15 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 [label]="'payroll.page.newSalary' | translate"
                 (clicked)="newSalary()"
               />
+              @if (f.scheme === 'TURNOS' && session.can('customer.read')) {
+                <bba-button
+                  variant="outlined"
+                  icon="work_history"
+                  data-testid="assign-post"
+                  [label]="'payroll.page.assignPost' | translate"
+                  (clicked)="assignPost()"
+                />
+              }
               <bba-button
                 variant="outlined"
                 tone="warn"
@@ -154,6 +164,40 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
               </tbody>
             </bba-table>
           </bba-card>
+
+          @if (f.scheme === 'TURNOS') {
+            <bba-card [heading]="'payroll.page.posts' | translate">
+              @if ((f.postAssignments ?? []).length === 0) {
+                <p class="text-secondary note" data-testid="posts-none">{{ 'payroll.page.postsNone' | translate }}</p>
+              } @else {
+                <bba-table data-testid="posts" [label]="'payroll.page.posts' | translate">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ 'payroll.page.validFrom' | translate }}</th>
+                      <th scope="col">{{ 'payroll.page.validTo' | translate }}</th>
+                      <th scope="col">{{ 'payroll.page.post' | translate }}</th>
+                      <th scope="col" class="hide-sm">{{ 'payroll.page.schedule' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (post of f.postAssignments ?? []; track post.validFrom) {
+                      <tr data-testid="post-row" [attr.data-from]="post.validFrom">
+                        <td class="cell-nowrap">{{ date(post.validFrom) }}</td>
+                        <td class="cell-nowrap">{{ post.validTo ? date(post.validTo) : ('payroll.page.postOpen' | translate) }}</td>
+                        <td>
+                          <span class="mono">{{ post.contractReference }}-{{ post.lineNumber }}</span>
+                          @if (post.description) {
+                            · {{ post.description }}
+                          }
+                        </td>
+                        <td class="hide-sm">{{ post.schedule ?? '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </bba-table>
+              }
+            </bba-card>
+          }
         }
       }
     }
@@ -327,6 +371,23 @@ export class FilePage {
     );
     if (saved) {
       this.toast.success('payroll.page.done.salary');
+      this.load.set({ state: 'ready', file: saved });
+    }
+  }
+
+  /** UC-PRL-008: a guard's post from a date; the open one ends the day before. */
+  protected async assignPost(): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<PostDialog, PostDialogData, LabourFileResponse>(PostDialog, {
+          ...dialogSize('md'),
+          data: { file: this.file()! },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('payroll.page.done.post');
       this.load.set({ state: 'ready', file: saved });
     }
   }

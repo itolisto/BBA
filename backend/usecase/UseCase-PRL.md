@@ -599,7 +599,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 **Postconditions (Success):** The file one version up; an `audit_event` `payroll_employee.update` with the fields before and after.
 
-**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023
+**Rules:** BR-PRL-019, BR-PRL-020, BR-PRL-017, BR-PRL-038, BR-TAX-023, BR-PRL-022 (from 20b)
 
 **Prototype:** None (the demo saves nothing).
 
@@ -625,7 +625,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-PRL-003 E2 for the fields sent; `null` on a required field (`REQUIRED`); `hireDate` after the first salary's date (`OUT_OF_RANGE`); `restWeekday` with `TURNOS` (`NOT_ALLOWED_VALUE`). `400` |
+| 1 | System | As UC-PRL-003 E2 for the fields sent; `null` on a required field (`REQUIRED`); `hireDate` after the first salary's date or, from 20b, after the first post assignment's start (`OUT_OF_RANGE`, `max` the earlier); `restWeekday` with `TURNOS` (`NOT_ALLOWED_VALUE`); from 20b, `scheme` other than `TURNOS` while a post assignment is open (`NOT_ALLOWED_VALUE`, BR-PRL-022; the file's guard refuses it too). `400` |
 
 **E3: File ended** (at Step 2) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
 
@@ -675,6 +675,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 | TC-PRL-006-02 | The new work centre's minimum | A file in CE2 non-agricultural at its minimum (381 690) | `workCentre` `CE1` | `422 PRL_SALARY_BELOW_MINIMUM` | `minimum` 400228; the file unchanged | api |
 | TC-PRL-006-03 | Ended file, taken code, stale version | A `BAJA` file; another file's code | PATCH each; PATCH at an old version | `409`, `409`, `412` | `PRL_EMPLOYEE_NOT_ACTIVE`; `PRL_EMPLOYEE_FILE_EXISTS`; `VERSION_CONFLICT` | api |
 | TC-PRL-006-04 | Another tenant's file | A file of company B | Company A patches it | `404` | | api |
+| TC-PRL-006-05 | A guard's post keeps the file (20b) | A `TURNOS` file with an open post from 2026-03-01 | `hireDate` 2026-03-15; `scheme` `SALARIO_FIJO`; then the same as direct SQL, a `BAJA` with the post open, and an overlapping assignment | `400` twice; the database refuses each | `hireDate` `OUT_OF_RANGE`, `scheme` `NOT_ALLOWED_VALUE`; `23514` from the guards | api |
 
 ---
 
@@ -889,7 +890,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | A field missing; `terminationDate` before the hire date or the last salary's date (`OUT_OF_RANGE`); `reason` too long. `400` |
+| 1 | System | A field missing; `terminationDate` before the hire date or the last salary's date, or (20b) before the open post assignment's start (`OUT_OF_RANGE`); `reason` too long. `400` |
 
 **E3: Already ended** (at Step 2) `PRL_EMPLOYEE_NOT_ACTIVE` (BR-PRL-019)
 
@@ -2880,7 +2881,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-005 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-006 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-007 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-008 | Designed (slice 20b, 2026-12-11) |
+| UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-010 | Designed (slice 20c, 2026-12-11) |
 | UC-PRL-011 | Designed (slice 20c, 2026-12-11) |

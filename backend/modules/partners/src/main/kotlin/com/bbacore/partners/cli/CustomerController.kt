@@ -278,11 +278,11 @@ internal class CustomerController(
 
     /** UC-CLI-015 E2: the set, each contract's fields, its references unique ignoring case and its dates in order. */
     private fun readContracts(body: JsonNode?): List<ContractInput> {
-        val fields = JsonBody.of(body, CustomerContracts.CONTRACTS)
-        val bodies = fields.objects(CustomerContracts.CONTRACTS, CustomerContracts.MAX_CONTRACTS, *CONTRACT_FIELDS)
+        val fields = JsonBody.of(body, CustomerContractStore.CONTRACTS)
+        val bodies = fields.objects(CustomerContractStore.CONTRACTS, CustomerContractStore.MAX_CONTRACTS, *CONTRACT_FIELDS)
         val nodes =
             body
-                ?.get(CustomerContracts.CONTRACTS)
+                ?.get(CustomerContractStore.CONTRACTS)
                 ?.takeIf { it.isArray }
                 ?.toList()
                 .orEmpty()
@@ -293,20 +293,153 @@ internal class CustomerController(
                 emptyList()
             } else {
                 bodies.mapIndexedNotNull { index, item ->
-                    val prefix = "${CustomerContracts.CONTRACTS}[$index]."
+                    val prefix = "${CustomerContractStore.CONTRACTS}[$index]."
                     val reference = item.string(REFERENCE, required = true, maxLength = MAX_REFERENCE, trim = true, singleLine = true)
                     val unit = item.string(UNIT, required = true, maxLength = MAX_UNIT, trim = true, singleLine = true)
                     val line = item.optionalUuid(BUSINESS_LINE_ID)
                     val node = nodes[index]
                     val from = if (node.get(VALID_FROM).let { it == null || it.isNull }) null else item.date(VALID_FROM)
                     val to = if (node.get(VALID_TO).let { it == null || it.isNull }) null else item.date(VALID_TO)
-                    if (reference != null && !seen.add(CustomerContracts.key(reference))) {
+                    if (reference != null && !seen.add(CustomerContractStore.key(reference))) {
                         extra += FieldError(prefix + REFERENCE, FieldErrorCode.NOT_UNIQUE)
                     }
                     if (from != null && to != null && to.isBefore(from)) {
                         extra += FieldError(prefix + VALID_TO, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to from.toString()))
                     }
-                    if (reference == null || unit == null) null else ContractInput(reference, line, unit, from, to)
+                    // Slice 20b: the billing frequency, the sales' branch (required with a frequency) and the project.
+                    val frequency = item.string(FREQUENCY, required = false, maxLength = MAX_CODE)
+                    if (frequency != null && frequency !in CustomerContractStore.FREQUENCIES) {
+                        extra +=
+                            FieldError(
+                                prefix + FREQUENCY,
+                                FieldErrorCode.NOT_ALLOWED_VALUE,
+                                mapOf(
+                                    "allowed" to CustomerContractStore.FREQUENCIES,
+                                ),
+                            )
+                    }
+                    val branch = item.optionalUuid(BRANCH_ID)
+                    val project = item.optionalUuid(PROJECT_ID)
+                    val noBranch = branch == null && node.get(BRANCH_ID).let { it == null || it.isNull }
+                    if (frequency in CustomerContractStore.FREQUENCIES && noBranch) {
+                        extra += FieldError(prefix + BRANCH_ID, FieldErrorCode.REQUIRED)
+                    }
+                    if (reference == null ||
+                        unit == null
+                    ) {
+                        null
+                    } else {
+                        ContractInput(reference, line, unit, from, to, frequency, branch, project)
+                    }
+                }
+            }
+        reader.refuse(fields, extra)
+        return items
+    }
+
+    @RequiresPermission(CliPermissions.CUSTOMER_UPDATE)
+    @PutMapping("/{id}/contracts/{contractId}/lines")
+    @Operation(operationId = "replaceCustomerContractLines", summary = "UC-CLI-023: Replace a contract's lines")
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ContractLinesRequest::class))])
+    @ApiResponse(
+        responseCode = "200",
+        headers = [Header(name = HttpHeaders.ETAG, description = "The customer's new version")],
+        content = [Content(schema = Schema(implementation = CustomerContractView::class))],
+    )
+    fun replaceContractLines(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable contractId: String,
+        @Parameter(description = IF_MATCH_TEXT, required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<CustomerContractView> {
+        val customerId = uuid(id)
+        val contract = uuid(contractId)
+        val version = IfMatch.parse(ifMatch) // E6
+        val items = readLines(body) // E2
+        val (view, newVersion) = customers.replaceContractLines(customerId, contract, version, items, session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(newVersion)).body(view)
+    }
+
+    @RequiresPermission(CliPermissions.CUSTOMER_UPDATE)
+    @PostMapping("/{id}/contracts/{contractId}/lines/{lineId}/rates")
+    @Operation(
+        operationId = "addCustomerContractRate",
+        summary = "UC-CLI-024: Set a contract line's rate from a date",
+        description = "Also needs `sale_price.update`, checked by the service.",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ContractRateRequest::class))])
+    @ApiResponse(responseCode = "201", content = [Content(schema = Schema(implementation = ContractLineRatesResponse::class))])
+    fun addContractRate(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable contractId: String,
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable lineId: String,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ContractLineRatesResponse> {
+        val customerId = uuid(id)
+        val contract = uuid(contractId)
+        val line = uuid(lineId)
+        val fields = JsonBody.of(body, VALID_FROM, RATE)
+        val from = fields.date(VALID_FROM)
+        val rate = fields.integer(RATE, 1, MAX_RATE)
+        fields.validate() // E2
+        val answer = customers.addContractRate(customerId, contract, line, checkNotNull(from), checkNotNull(rate), session)
+        return ResponseEntity.status(201).body(answer)
+    }
+
+    /** UC-CLI-023 E2: the set, each line's fields and ranges, ids unique and line dates in order. */
+    private fun readLines(body: JsonNode?): List<ContractLineInput> {
+        val fields = JsonBody.of(body, CustomerContractStore.LINES)
+        val bodies = fields.objects(CustomerContractStore.LINES, CustomerContractStore.MAX_LINES, *LINE_FIELDS)
+        val nodes =
+            body
+                ?.get(CustomerContractStore.LINES)
+                ?.takeIf { it.isArray }
+                ?.toList()
+                .orEmpty()
+        val extra = mutableListOf<FieldError>()
+        val seen = mutableSetOf<UUID>()
+        val items =
+            if (bodies == null || bodies.size != nodes.size) {
+                emptyList()
+            } else {
+                bodies.mapIndexedNotNull { index, item ->
+                    val prefix = "${CustomerContractStore.LINES}[$index]."
+                    val node = nodes[index]
+
+                    fun absent(field: String) = node.get(field).let { it == null || it.isNull }
+                    val lineId = item.optionalUuid(LINE_ID)
+                    if (lineId != null && !seen.add(lineId)) extra += FieldError(prefix + LINE_ID, FieldErrorCode.NOT_UNIQUE)
+                    val kind = item.string(KIND, required = true, maxLength = MAX_CODE)
+                    if (kind != null && kind !in CustomerContractStore.KINDS) {
+                        extra +=
+                            FieldError(prefix + KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to CustomerContractStore.KINDS))
+                    }
+                    val product = item.uuid(PRODUCT_ID)
+                    val description =
+                        item.string(
+                            DESCRIPTION,
+                            required = false,
+                            maxLength = MAX_DESCRIPTION,
+                            trim = true,
+                            singleLine = true,
+                        )
+                    val schedule = item.string(SCHEDULE, required = false, maxLength = MAX_SCHEDULE, trim = true, singleLine = true)
+                    val shift = if (absent(SHIFT_HOURS)) null else item.integer(SHIFT_HOURS, 1, MAX_SHIFT)
+                    val monthly = if (absent(MONTHLY_HOURS)) null else item.integer(MONTHLY_HOURS, 1, MAX_MONTHLY)
+                    val quantity = if (absent(QUANTITY)) null else item.integer(QUANTITY, 1, MAX_QUANTITY)
+                    val from = if (absent(VALID_FROM)) null else item.date(VALID_FROM)
+                    val to = if (absent(VALID_TO)) null else item.date(VALID_TO)
+                    if (from != null && to != null && to.isBefore(from)) {
+                        extra += FieldError(prefix + VALID_TO, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to from.toString()))
+                    }
+                    if (kind == null || product == null) {
+                        null
+                    } else {
+                        ContractLineInput(lineId, kind, product, description, schedule, shift, monthly, quantity, from, to)
+                    }
                 }
             }
         reader.refuse(fields, extra)
@@ -336,7 +469,27 @@ internal class CustomerController(
         const val VALID_TO = "validTo"
         const val MAX_REFERENCE = 40
         const val MAX_UNIT = 60
-        val CONTRACT_FIELDS = arrayOf(REFERENCE, BUSINESS_LINE_ID, UNIT, VALID_FROM, VALID_TO)
+        const val FREQUENCY = "frequency"
+        const val BRANCH_ID = "branchId"
+        const val PROJECT_ID = "projectId"
+        val CONTRACT_FIELDS = arrayOf(REFERENCE, BUSINESS_LINE_ID, UNIT, VALID_FROM, VALID_TO, FREQUENCY, BRANCH_ID, PROJECT_ID)
+        const val LINE_ID = "id"
+        const val KIND = "kind"
+        const val PRODUCT_ID = "productId"
+        const val DESCRIPTION = "description"
+        const val SCHEDULE = "schedule"
+        const val SHIFT_HOURS = "shiftHours"
+        const val MONTHLY_HOURS = "monthlyHours"
+        const val QUANTITY = "quantity"
+        const val RATE = "rate"
+        const val MAX_DESCRIPTION = 200
+        const val MAX_SCHEDULE = 60
+        const val MAX_SHIFT = 24_000L
+        const val MAX_MONTHLY = 744_000L
+        const val MAX_QUANTITY = 1_000_000_000L
+        const val MAX_RATE = 100_000_000L
+        val LINE_FIELDS =
+            arrayOf(LINE_ID, KIND, PRODUCT_ID, DESCRIPTION, SCHEDULE, SHIFT_HOURS, MONTHLY_HOURS, QUANTITY, VALID_FROM, VALID_TO)
         const val IF_MATCH_TEXT = "The version the client read, quoted: `\"3\"`"
         val STOP_STATUSES = listOf(CustomerStatus.INACTIVO, CustomerStatus.BLOQUEADO)
         val SEGMENTS = CustomerField.SEGMENT.allowed + listOfNotNull(CustomerField.SEGMENT.kept)

@@ -108,25 +108,18 @@ The codes of batch billing (slice 21, UC-BIL-001..013; module `sales`, package `
 
 ### CLI
 
-The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-11-24; module `partners`, package `partners.cli`, enum `CliErrorCode`). A body that names an unknown, inactive or unusable account or dimension answers the generic field codes; the customer's own state answers the codes below.
+The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-11-24; module `partners`, package `partners.cli`, enum `CliErrorCode`), and since slice 20b those of a service contract's lines and rates (UC-CLI-015 as revised, UC-CLI-023..025). A body that names an unknown, inactive or unusable account or dimension answers the generic field codes; the customer's own state answers the codes below.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `CLI_CLEANUP_REFUSED` | 409 | A clean-up names customers that cannot be stopped; nothing changes | `customers` (list of `{code, reason}` by code, the reason `HAS_BALANCE` or `STATUS`) | BR-CLI-015, BR-CLI-009 | UC-CLI-014 (E3) |
+| `CLI_CONTRACT_LINE_KIND_INVALID` | 422 | A contract line's fields do not fit its kind: a `PUESTO` without schedule, shift or monthly hours, a `RENTA` without quantity, or an item that is not an active `SERVICIO` | `line` (1-based), `reason` (`FIELDS`, `NOT_SERVICE`) | BR-BIL-005 | UC-CLI-023 (E4) |
+| `CLI_CONTRACT_PROJECT_REQUIRED` | 422 | A contract with a `PUESTO` line names no project | `contract` (its reference) | BR-BIL-005, BR-CLI-016 | UC-CLI-015 (E6), UC-CLI-023 (E5) |
 | `CLI_FINAL_CONSUMER_FIXED` | 409 | The customer is the company's consumer final: the fields named cannot change, or it cannot be stopped | `fields` (the body's fields refused; absent for a stop) | BR-CLI-007 | UC-CLI-004 (E7), UC-CLI-008 (E6) |
 | `CLI_HAS_BALANCE` | 409 | The customer has a receivables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.CustomerHolds` (implemented by `sales` from `customer_balance`, increment 7b-1) | `balance` (cents) | BR-CLI-009 | UC-CLI-008 (E5, designed and coded with 7a; live with 7b-1, tested under UC-SAL-003) |
 | `CLI_NOT_QUALIFIED` | 422 | The customer lacks what validation needs, at validation or again at final approval; in a batch's bulk step, some members do | `missing` (list of `FISCAL_VERIFIED`, `EXEMPTION_EXPIRED`); in a batch, `members` (list of `{code, missing}`) | BR-CLI-010, BR-CLI-014 | UC-CLI-005, UC-CLI-006 (E5), UC-CLI-012, UC-CLI-017 |
-| `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status; in a batch's bulk step, no member waits at the step | `status`; in a batch, `step` (`VALIDATION`, `APPROVAL`) | BR-CLI-001, BR-CLI-014, BR-CLI-016 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015 (E5), UC-CLI-017, UC-CLI-018; UC-CLI-023 (E3), UC-CLI-024 (E3) (20b, designed) |
-
-### CLI (planned)
-
-The codes of a service contract's lines and rates (slice 20b, UC-CLI-015 as revised, UC-CLI-023..025), written with the text of slices 20 and 21 (2026-12-11); they move under CLI when 20b declares them.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `CLI_CONTRACT_LINE_KIND_INVALID` | 422 | A contract line's fields do not fit its kind: a `PUESTO` without schedule, shift or monthly hours, a `RENTA` without quantity, or an item that is not an active `SERVICIO` | `line` (1-based), `reason` (`FIELDS`, `NOT_SERVICE`) | BR-BIL-005 | UC-CLI-023 (E4) |
-| `CLI_CONTRACT_PROJECT_REQUIRED` | 422 | A contract with a `PUESTO` line names no project | `contract` (its reference) | BR-BIL-005, BR-CLI-016 | UC-CLI-015 (E6), UC-CLI-023 (E5) |
 | `CLI_RATE_BEFORE_BILLED` | 422 | A new rate starts on or before the end of the line's last billed period | `billedThrough` (ISO date) | BR-BIL-006 | UC-CLI-024 (E4) |
+| `CLI_STATUS_INVALID` | 409 | The action is not allowed in the customer's status; in a batch's bulk step, no member waits at the step | `status`; in a batch, `step` (`VALIDATION`, `APPROVAL`) | BR-CLI-001, BR-CLI-014, BR-CLI-016 | UC-CLI-004..009, UC-CLI-012, UC-CLI-015 (E5), UC-CLI-017, UC-CLI-018; UC-CLI-023 (E3), UC-CLI-024 (E3) |
 
 ### COA
 
@@ -330,13 +323,14 @@ The codes of UC-POS-001..014 (cash sessions; UC-POS-007..009 with the fix round 
 
 ### PRL
 
-The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared as each stage builds them: 20a the labour files and the legal parameters (UC-PRL-001..007, 009, 041).
+The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared as each stage builds them: 20a the labour files and the legal parameters (UC-PRL-001..007, 009, 041), 20b a guard's post (UC-PRL-008).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
 | `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
 | `PRL_LEGAL_PARAMETER_MISSING` | 422 | No legal parameter of the key is in force on the date: nothing is guessed, platform staff load the row | `key`, `date` (ISO) | BR-PRL-038, ADR-0012 | UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5), UC-PRL-017 (E6), UC-PRL-020 |
+| `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
 | `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
 
 ### PRL (planned)
@@ -355,7 +349,6 @@ The codes of payroll's later stages (20b..20h), written with the text of slices 
 | `PRL_NOVELTIES_IN_USE` | 409 | The period's novedades are in use: a live run of the period past `BORRADOR`, or a live pre-invoice over its hours | `reason` (`RUN`, `BILL`) | BR-PRL-023 | UC-PRL-016 (E4) |
 | `PRL_NOVELTIES_NOT_VALIDATED` | 409 | A run is prepared only on a `VALIDADO` period | `status` | BR-PRL-030 | UC-PRL-017 (E4) |
 | `PRL_PERIOD_STATUS_INVALID` | 409 | The action is not allowed in the period's novelty status (a `VALIDADO` period is frozen) | `status` | BR-PRL-023 | UC-PRL-011 (E3), UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3), UC-PRL-016 (E3) |
-| `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
 | `PRL_PREPARER_IS_VALIDATOR` | 403 | The preparer of a run validated its period's novedades | none | BR-PRL-030 | UC-PRL-017 (E5), UC-PRL-020 |
 | `PRL_RUN_EXISTS` | 409 | A live `ORDINARIA` run of the period and frequency exists | `run` (its number) | BR-PRL-030 | UC-PRL-017 (E3) |
 | `PRL_RUN_PAID` | 409 | The run is paid; a correction is a `COMPLEMENTARIA` run | none | BR-PRL-032 | UC-PRL-025 (E3) |

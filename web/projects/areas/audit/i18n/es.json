@@ -82,7 +82,10 @@
         "reject": "Cliente rechazado",
         "stop": "Cliente inactivado o bloqueado",
         "update": "Cliente modificado",
-        "validate": "Cliente validado"
+        "validate": "Cliente validado",
+        "contracts": "Contratos del cliente reemplazados",
+        "contract_lines": "Puestos y rentas de un contrato reemplazados",
+        "contract_rate": "Tarifa de una línea de contrato registrada"
       },
       "dimension": {
         "create": "Dimensión creada",
@@ -125,7 +128,8 @@
         "create": "Expediente laboral abierto",
         "update": "Expediente laboral modificado",
         "salary": "Salario registrado desde una fecha",
-        "terminate": "Expediente laboral dado de baja"
+        "terminate": "Expediente laboral dado de baja",
+        "assign_post": "Puesto asignado a un guardia"
       },
       "payroll_settings": {
         "update": "Política de nómina cambiada"

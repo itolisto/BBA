@@ -43,6 +43,17 @@ BEGIN
     INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, created_at, created_by)
     VALUES (uuidv7(), t, fid, f.hire, f.salary, 'INGRESO', now() - interval '3 days', hr);
   END LOOP;
+
+  -- Slice 20b (UC-PRL-008, BR-PRL-022): the guard G-0001 on the hotel's first post (110), from the hire date or the contract's
+  -- start when later. Only while the file has no assignment.
+  INSERT INTO payroll_post_assignment (id, tenant_id, payroll_employee_id, contract_line_id, valid_from, created_at, created_by)
+  SELECT uuidv7(), t, p.id, l.id, greatest(p.hire_date, coalesce(l.valid_from, cc.valid_from, p.hire_date)),
+    now() - interval '2 days', hr
+  FROM payroll_employee p
+  JOIN customer_contract cc ON cc.tenant_id = t AND cc.reference = 'CT-HOTEL-01'
+  JOIN customer_contract_line l ON l.tenant_id = t AND l.contract_id = cc.id AND l.number = 1 AND l.kind = 'PUESTO'
+  WHERE p.tenant_id = t AND p.employee_code = 'G-0001' AND p.status = 'ACTIVO'
+    AND NOT EXISTS (SELECT 1 FROM payroll_post_assignment a WHERE a.tenant_id = t AND a.payroll_employee_id = p.id);
 END
 $$;
 

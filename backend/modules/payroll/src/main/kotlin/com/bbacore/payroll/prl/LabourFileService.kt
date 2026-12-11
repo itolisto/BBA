@@ -8,6 +8,8 @@ import com.bbacore.kernel.SortKey
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.ContractLineRef
+import com.bbacore.partners.api.CustomerContracts
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
 import com.bbacore.platform.api.error.ApiException
@@ -47,6 +49,8 @@ internal class LabourFileService(
     private val settings: PayrollSettingsService,
     private val audit: AuditWriter,
     private val clock: Clock,
+    private val posts: PostAssignments,
+    private val contracts: CustomerContracts,
 ) {
     private class Row(
         val id: UUID,
@@ -240,8 +244,14 @@ internal class LabourFileService(
         errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
         val salaries = salaries(id)
         val first = salaries.minOf { it.validFrom }
-        if (FileField.HIRE_DATE in changed && (merged[FileField.HIRE_DATE] as LocalDate) > first) {
-            errors += FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to first.toString()))
+        // From 20b the guard's posts too (BR-PRL-022): no hire after the first post's start, no scheme but TURNOS while one is open.
+        val assigned = if (FileField.HIRE_DATE in changed || FileField.SCHEME in changed) posts.of(id) else emptyList()
+        val latestHire = listOfNotNull(first, assigned.minOfOrNull { it.validFrom }).min()
+        if (FileField.HIRE_DATE in changed && (merged[FileField.HIRE_DATE] as LocalDate) > latestHire) {
+            errors += FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to latestHire.toString()))
+        }
+        if (FileField.SCHEME in changed && merged[FileField.SCHEME] != PayScheme.TURNOS.name && assigned.any { it.validTo == null }) {
+            errors += FieldError(FileField.SCHEME.json, FieldErrorCode.NOT_ALLOWED_VALUE)
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
         if (FileField.EMPLOYEE_CODE in changed && exists("employee_code = :value", merged[FileField.EMPLOYEE_CODE]!!, except = id)) {
@@ -325,13 +335,16 @@ internal class LabourFileService(
     ): LabourFileResponse {
         val row = locked(id, expectedVersion) // E3, E4
         val last = salaries(id).maxOf { it.validFrom }
-        val min = maxOf(row.hireDate, last)
+        // From 20b the open post assignment ends on the termination date, so the date is not before its start either.
+        val open = posts.of(id).firstOrNull { it.validTo == null }
+        val min = listOfNotNull(row.hireDate, last, open?.validFrom).max()
         if (date < min) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors = listOf(FieldError(TERMINATION_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min.toString()))),
             ) // E2
         }
+        open?.let { posts.end(it.id, date, session.userId) }
         write(
             row,
             listOf("status = :status", "termination_date = :date", "termination_reason = :reason"),
@@ -357,6 +370,83 @@ internal class LabourFileService(
         )
         return get(id)
     }
+
+    // ---- UC-PRL-008 ---------------------------------------------------------------------------------------------------------
+
+    /**
+     * UC-PRL-008 (BR-PRL-022): an `ACTIVO` `TURNOS` file's post from [validFrom], a `PUESTO` line in force with its contract on that
+     * date, read under the customer's shared lock (`CustomerContracts.shareLine`); the open assignment ends the day before.
+     */
+    @Transactional
+    fun assignPost(
+        id: UUID,
+        expectedVersion: Long,
+        lineId: UUID,
+        validFrom: LocalDate,
+        session: CurrentSession,
+    ): LabourFileResponse {
+        val row = locked(id, expectedVersion) // E3, E5
+        if (row.values[FileField.SCHEME] != PayScheme.TURNOS.name) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors =
+                    listOf(
+                        FieldError(
+                            CONTRACT_LINE_ID,
+                            FieldErrorCode.NOT_ALLOWED_VALUE,
+                            mapOf(
+                                "scheme" to row.values[FileField.SCHEME],
+                            ),
+                        ),
+                    ),
+            ) // E2
+        }
+        val existing = posts.of(id)
+        val open = existing.firstOrNull { it.validTo == null }
+        val latest = existing.maxOfOrNull { it.validFrom }
+        val errors =
+            listOfNotNull(
+                FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to row.hireDate.toString())).takeIf {
+                    validFrom <
+                        row.hireDate
+                },
+                latest?.takeIf { validFrom <= it && validFrom >= row.hireDate }?.let {
+                    FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to it.plusDays(1).toString()))
+                },
+            )
+        val line = contracts.shareLine(lineId)
+        val allErrors = errors + listOfNotNull(FieldError(CONTRACT_LINE_ID, FieldErrorCode.REFERENCE_NOT_FOUND).takeIf { line == null })
+        if (allErrors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = allErrors) // E2
+        checkNotNull(line)
+        if (!postInForce(line, validFrom)) throw ApiException(PrlErrorCode.PRL_POST_NOT_IN_FORCE) // E4
+        open?.let { posts.end(it.id, validFrom.minusDays(1), session.userId) }
+        posts.insert(id, line.id, validFrom, session.userId)
+        write(row, emptyList(), emptyMap(), session)
+        val before = open?.let { contracts.line(it.lineId) }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_employee.assign_post",
+                entityType = ENTITY,
+                entityId = id,
+                before =
+                    mapOf(
+                        "employeeCode" to row.code,
+                        "post" to before?.let { postName(it) },
+                        "validFrom" to open?.validFrom?.toString(),
+                    ),
+                after = mapOf("employeeCode" to row.code, "post" to postName(line), "validFrom" to validFrom.toString()),
+            ),
+        )
+        return get(id)
+    }
+
+    private fun postInForce(
+        line: ContractLineRef,
+        date: LocalDate,
+    ): Boolean = line.kind == ContractLineRef.PUESTO && line.customerSegment == ContractLineRef.INSTITUCIONAL && line.inForce(date)
+
+    private fun postName(line: ContractLineRef): String = "${line.customerCode}/${line.contractReference}/${line.number}"
 
     // ---- shared -------------------------------------------------------------------------------------------------------------
 
@@ -538,6 +628,7 @@ internal class LabourFileService(
             status = row.status,
             salaryInForce = salaries.firstOrNull { it.validFrom <= today }?.monthlySalary,
             salaries = salaries,
+            postAssignments = posts.views(posts.of(row.id)),
             vacation = VacationBalance(earned, taken, earned - taken),
             version = row.version,
             createdAt = row.createdAt,
@@ -619,6 +710,7 @@ internal class LabourFileService(
         const val SALARY_FROM = "salaryFrom"
         const val VALID_FROM = "validFrom"
         const val TERMINATION_DATE = "terminationDate"
+        const val CONTRACT_LINE_ID = "contractLineId"
         const val STATUS = "status"
         const val SCHEME = "scheme"
         const val FREQUENCY = "frequency"

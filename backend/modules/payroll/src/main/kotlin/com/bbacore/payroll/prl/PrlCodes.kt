@@ -5,7 +5,7 @@ import com.bbacore.kernel.PermissionCode
 import com.bbacore.platform.api.security.PermissionCatalog
 import org.springframework.stereotype.Component
 
-/** Registry: ERROR_CODES.md, "PRL" (slice 20a; the later stages' codes are under "PRL (planned)" until they are built). */
+/** Registry: ERROR_CODES.md, "PRL" (slices 20a and 20b; the later stages' codes are under "PRL (planned)" until they are built). */
 internal enum class PrlErrorCode(
     override val httpStatus: Int,
 ) : ErrorCode {
@@ -17,6 +17,9 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-038: no legal parameter of the key in force on the date; `params.key`, `params.date`. */
     PRL_LEGAL_PARAMETER_MISSING(422),
+
+    /** BR-PRL-022 (slice 20b): the contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract. */
+    PRL_POST_NOT_IN_FORCE(422),
 
     /** BR-PRL-020, BR-PRL-017: below the minimum wage in force on the salary's date; `params.minimum`, `params.key`. */
     PRL_SALARY_BELOW_MINIMUM(422),

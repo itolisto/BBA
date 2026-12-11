@@ -66,6 +66,25 @@ internal data class FileEmployee(
     val status: String,
 )
 
+/** UC-PRL-008: a guard's post from a date, named as the attendance file names it (customer code, contract reference, number). */
+internal data class PostAssignmentItem(
+    val contractLineId: UUID,
+    val customerCode: String?,
+    val contractReference: String?,
+    val lineNumber: Int?,
+    val description: String?,
+    val schedule: String?,
+    val validFrom: LocalDate,
+    @field:Schema(description = "Null while open")
+    val validTo: LocalDate?,
+)
+
+/** The body of UC-PRL-008. */
+internal data class PostAssignmentRequest(
+    val contractLineId: UUID,
+    val validFrom: LocalDate,
+)
+
 internal data class SalaryItem(
     val validFrom: LocalDate,
     @field:Schema(description = "Cents a month")
@@ -110,6 +129,8 @@ internal data class LabourFileResponse(
     val salaryInForce: Long?,
     @field:Schema(description = "Newest first")
     val salaries: List<SalaryItem>,
+    @field:Schema(description = "Slice 20b, UC-PRL-008: a guard's posts, newest first; at most one open (no `validTo`)")
+    val postAssignments: List<PostAssignmentItem>,
     val vacation: VacationBalance,
     val version: Long,
     val createdAt: Instant,

@@ -46,6 +46,10 @@ DECLARE
   rid uuid;
   num bigint;
   yr int := extract(year FROM (now() AT TIME ZONE 'America/Guatemala'))::int;
+  admin uuid;
+  ct uuid;
+  ln record;
+  lid uuid;
 BEGIN
   PERFORM set_config('app.tenant_id', t::text, true);
   SELECT u.id INTO assistant FROM app_user u WHERE u.tenant_id = t AND u.email = 'ventas@example.test';
@@ -124,6 +128,37 @@ BEGIN
   JOIN business_line bl ON bl.tenant_id = t AND bl.code = v.line
   ORDER BY v.reference
   ON CONFLICT (tenant_id, customer_id, lower(reference)) DO NOTHING;
+
+  -- Slice 20b (UC-CLI-015 as revised, UC-CLI-023, UC-CLI-024; BR-BIL-005, BR-BIL-006): CT-HOTEL-01 billed monthly at the branch
+  -- 0101 on the invented project 001 (a contract with posts names one, E6), with two posts of the security service and one rental
+  -- of the vehicle (090), each with a rate from the year's start (cents, IVA included: per hour, per unit) set by the
+  -- administrator, who alone holds sale_price.update with customer.update. Only while the contract has no line.
+  INSERT INTO project (tenant_id, code, name) VALUES (t, '001', 'Seguridad Hotel Ejemplo') ON CONFLICT (tenant_id, code) DO NOTHING;
+  SELECT u.id INTO admin FROM app_user u WHERE u.tenant_id = t AND u.email = 'admin@example.test';
+  SELECT cc.id INTO ct FROM customer_contract cc JOIN customer c ON c.tenant_id = t AND c.id = cc.customer_id
+   WHERE cc.tenant_id = t AND c.nit = '56781234' AND c.segment = 'INSTITUCIONAL' AND cc.reference = 'CT-HOTEL-01';
+  IF ct IS NOT NULL AND admin IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM customer_contract_line l WHERE l.tenant_id = t AND l.contract_id = ct) THEN
+    UPDATE customer_contract cc
+    SET frequency = 'MENSUAL', branch_id = b.id, project_id = p.id, updated_by = assistant, updated_at = now(), version = cc.version + 1
+    FROM branch b, project p
+    WHERE cc.tenant_id = t AND cc.id = ct AND b.tenant_id = t AND b.code = '0101' AND p.tenant_id = t AND p.code = '001';
+    FOR ln IN SELECT * FROM (VALUES
+      -- number, kind, item, description, schedule, shift and monthly hours (thousandths), quantity (thousandths), rate (cents)
+      (1, 'PUESTO', 'SV-SEG', 'Garita principal', '24x24', 24000::bigint, 360000::bigint, NULL::bigint, 4500::bigint),
+      (2, 'PUESTO', 'SV-SEG', 'Parqueo de visitas', '12x12 diurno', 12000::bigint, 360000::bigint, NULL::bigint, 4200::bigint),
+      (3, 'RENTA', 'SV-ARR', 'Vehículo de supervisión', NULL, NULL::bigint, NULL::bigint, 1000::bigint, 350000::bigint)
+    ) AS v (number, kind, item, description, schedule, shift, monthly, quantity, rate) ORDER BY v.number
+    LOOP
+      lid := uuidv7();
+      INSERT INTO customer_contract_line (id, tenant_id, contract_id, number, kind, product_id, description, schedule, shift_hours,
+        monthly_hours, quantity, created_by, updated_by)
+      SELECT lid, t, ct, ln.number, ln.kind, pr.id, ln.description, ln.schedule, ln.shift, ln.monthly, ln.quantity, assistant, assistant
+      FROM product pr WHERE pr.tenant_id = t AND pr.code = ln.item;
+      INSERT INTO customer_contract_rate (id, tenant_id, contract_line_id, valid_from, rate, created_by)
+      VALUES (uuidv7(), t, lid, make_date(yr, 1, 1), ln.rate, admin);
+    END LOOP;
+  END IF;
 END
 $$;
 

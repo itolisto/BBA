@@ -107,8 +107,16 @@
       "done": {
         "terminated": "Expediente dado de baja.",
         "salary": "Salario registrado.",
-        "saved": "Expediente guardado."
-      }
+        "saved": "Expediente guardado.",
+        "post": "Puesto asignado."
+      },
+      "assignPost": "Asignar puesto",
+      "posts": "Puestos asignados",
+      "postsNone": "El guardia no tiene puesto asignado.",
+      "validTo": "Hasta",
+      "post": "Puesto",
+      "schedule": "Horario",
+      "postOpen": "Vigente"
     },
     "dialog": {
       "openTitle": "Abrir expediente",
@@ -191,6 +199,14 @@
         "saved": "Política guardada.",
         "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
       }
+    },
+    "post": {
+      "title": "Asignar puesto",
+      "intro": "El guardia cubre el puesto desde la fecha indicada; el puesto anterior termina el día antes. Se muestran los puestos de los contratos vigentes en esa fecha.",
+      "validFrom": "Desde",
+      "line": "Puesto (contrato y línea)",
+      "none": "No hay puestos vigentes en esa fecha.",
+      "save": "Asignar"
     }
   }
 }
