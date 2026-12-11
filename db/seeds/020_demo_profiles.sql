@@ -441,6 +441,14 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'cash_flow_map.update'),
   ('FIN_GER', 'cash_flow_map.update');
 
+-- The exchange-rate code (the approved 16 list, 2026-12-08; slice 16a, 2026-12-11): exchange_rate.create for ADMIN, CONTADOR and
+-- FIN_GER (UC-INT-010, BR-INT-003); the rates are read by any session (UC-INT-009). Its own statement, so that other slices'
+-- additions to the list above never touch these lines.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'exchange_rate.create'),
+  ('CONTADOR', 'exchange_rate.create'),
+  ('FIN_GER', 'exchange_rate.create');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

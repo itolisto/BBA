@@ -223,6 +223,9 @@
         "save": "Equivalencia de proveedor guardada",
         "remove": "Equivalencia de proveedor eliminada"
       },
+      "exchange_rate": {
+        "create": "Tipo de cambio registrado"
+      },
       "audit": {
         "export": "Bitácora exportada"
       },
@@ -273,6 +276,7 @@
       "dte_import_batch": "Lote de DTE recibidos",
       "dte_import_row": "DTE recibido",
       "dte_item_map": "Equivalencia de proveedor",
+      "exchange_rate": "Tipo de cambio",
       "audit_log": "Bitácora",
       "company_profile": "Datos de la empresa",
       "fel_establishment": "Establecimiento FEL"

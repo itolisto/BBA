@@ -10,6 +10,8 @@ Written 2026-11-27 (increment 10b, the user's approved list of that day: UC-INT-
 
 **Slice 17-rest (designed 2026-12-10; the approved list `17-rest-v231.md` and the user's answers of that day: decision 1 build the item map, 2 port an XLSX reader, 7 the XML caps, 8 the edge `integrations -> org`).** Three more ways in and one more aid, no posting path changed: (1) the SAT report as **XLSX**, read in the browser by an in-house reader (sheet 1 and its shared strings, through `DecompressionStream`; no dependency) into the same header-by-name reader as the CSV; XLS (binary) is refused ("guarde como XLSX o CSV"); (2) the **per-DTE FEL XML**, several files at once, one DTE each, read in the browser (the tags V231 reads, `parseXml70` L22098: `NumeroAutorizacion` with `Serie` and `Numero`, `Emisor` `NITEmisor` and `NombreEmisor`, `Receptor` `IDReceptor`, `DatosGenerales` `FechaHoraEmision`, `Tipo`, `CodigoMoneda`, `GranTotal`, each `Item` with `BienOServicio`, `Cantidad`, `UnidadMedida`, `Descripcion`, `Total` and its `Impuesto`s by `NombreCorto` and `MontoImpuesto`; a `DOCTYPE` or `ENTITY` refused; amounts as decimal text to cents, never a float; 2 MB a file, at most 200 files and 2 000 lines a load), its rows carrying their **lines** and the **receiver's NIT** (BR-INT-009); (3) the receiver's NIT checked against the company's (`RECEIVER_NOT_COMPANY`, BR-INT-004), the company's NIT read through a new `org.api` read (the module edge `integrations -> org`, decision 8, in `backend/CLAUDE.md`'s table first); (4) the **item map** ("Equivalencias de proveedor", BR-INT-010): a goods line of a supplier's DTE mapped once to our item with a factor, so the record form (UC-INT-004) comes with that line as an inventory line. The server still never parses a file. Stage 5 (the IDP of fuel purchases posted, BR-TAX-024) is separate and waits for slice 14a.
 
+**Slice 16a (designed and built 2026-12-11; the approved list `16-v231.md`, stage 16a, gap G-27; the user's standing decision of 2026-12-11 to take the list's recommended options).** The day's exchange rate: the company records Banguat's reference rate of a date, in quetzales per US dollar, once per date (UC-INT-010), typed from Banguat's official page (`BANGUAT`) or taken from another documented source (`MANUAL`, with its note, BR-INT-003), and every signed-in user reads the rates (UC-INT-009), since a foreign-currency document's form will need the rate of its date (slices 16b and 16c, through `ledger.api.ExchangeRates`). The table and the code are `ledger`'s, which owns the exchange-rate lookup (`backend/CLAUDE.md`, "Modules"; package `com.bbacore.ledger.fx`), the use cases, their tag and their codes INT's (the precedent of UC-INV-015, served by `purchasing` under its use case's tag); the web page "Tipo de cambio · Banguat" is the `ledger` area's (`/contabilidad/tipos-de-cambio`). Banguat's web service (V231's "Consultar Banguat") is slice 16e, with an ADR. A stored rate is never corrected: the list names no such use case (reported with the slice).
+
 **How the file travels** (the pattern of UC-TRE-009, which the user named for 10b). The browser reads the CSV file, finds its header row and its columns **by header name**, with aliases, never by position (below), converts each row (dates ISO, amounts as integer cents built from the decimal text, never through a floating-point number, the SAT state and the DTE type as codes), shows a preview of every row with its errors, and sends the rows as JSON. A request holds at most 2 000 rows, and the web refuses a file whose request would pass 960 000 bytes (a row at the field maximums with an accented name is about 650 bytes; a typical one about 250), with the advice to split the SAT query by dates. The server never parses the file and does not keep it: its name, its SHA-256 (computed by the browser, informational) and its counts go into the batch and the audit event. XLSX and the per-DTE XML are later (`Prototype parity`).
 
 **The SAT export's column names are not known yet**: the user has no sample of the "DTE recibidos" export (backlog item B-004, `docs/backlog.md`: obtain a real export, redacted, and confirm the aliases below against it; the reader was built on them first, `DTE_HEADER_ALIASES`, "Implementation Status"). The reader is written so that only the alias table changes:
@@ -37,7 +39,7 @@ Not written yet, with where each belongs:
 
 - Credit and debit notes received (`NCRE`, `NDEB`): listed as not supported until the notes of increment 7c (BR-INT-004); a note's row is discarded or waits.
 - Fuel invoices with IDP: an exception until slice 17-rest stage 5 (2026-12-10); since then a row's IDP is recorded with the invoice, outside its lines and its IVA base, on the role `FUEL_IDP` (BR-TAX-024, BR-TAX-030, provisional on a-66). IDP rates are not recorded: the amount is the DTE's.
-- Foreign-currency DTEs: an exception until increment 10 (the exchange rate, BR-INT-003).
+- Foreign-currency DTEs: an exception until slice 16b (the rates are stored since slice 16a, BR-INT-003; a USD document's use of them is 16b's).
 - ~~The XLSX export and the per-DTE XML (with its lines)~~: designed with slice 17-rest (2026-12-10, below, "Slice 17-rest"): the XLSX read like the CSV, the per-DTE XML with its lines, and the item map that prefills the record form (UC-INT-011..014). A real export still has to confirm the column names and the XML's tags (backlog B-004).
 - ~~Whether the receiver's NIT is the company's~~: since slice 17-rest an XML's receiver is checked against the company's profile (UC-ORG-001), `RECEIVER_NOT_COMPANY`; a CSV or XLSX row carries no receiver and is still taken as received by the company.
 - The Libro de Compras is UC-REP-001 (slice 11a-1, built 2026-11-30); its comparison with the DTEs received: a later reporting slice (`UseCase-REP.md`, "Not written yet").
@@ -50,6 +52,7 @@ Not written yet, with where each belongs:
 | `dte_import_row` | tenant, RLS (owner `integrations`) | One DTE of a batch, as the file gave it: `batch_id` (a composite foreign key to `dte_import_batch`), `position` (1 to 2 000, its order in the request), `issuer_nit` (normalised as BR-SUP-007: digits with an optional final `K`, without leading zeros), `issuer_name` (1 to 200), `dte_type` (2 to 10 of `[A-Z]`), `series`, `number` (each 1 to 20 of `[A-Za-z0-9-]`, as BR-PAY-009 asks of an invoice), `series_key`, `number_key` (stored generated columns, the two upper-cased, as `supplier_invoice`'s), `authorization` (nullable `uuid`), `issue_date` (2026-01-01 or later), `sat_status` (`VIGENTE`, `ANULADO`), `sat_status_changed_at` (set when a later import found it annulled), `currency` (3 upper-case letters), `total` (cents, 1 to 1 000 000 000 000), `vat`, `idp` (cents, null when the file has no such column, 0 to `total`), `status` (`PENDIENTE`, `REGISTRADA`, `DESCARTADA`: what was done with it; the state the screens show is the analysis', below), `invoice_id` (nullable, a composite foreign key to `supplier_invoice`), `recorded_at`, `recorded_by`, `discard_reason` (1 to 500), `discarded_at`, `discarded_by`; standard columns. Since slice 17-rest: `line_count` (0 to 200, its XML's lines; set once, 0 to n, on a `PENDIENTE` row, BR-INT-009) and `receiver_nit` (null, or BR-SUP-007's form, from the XML only; set with the lines when it was null) |
 | `dte_import_row_line` | tenant, RLS (owner `integrations`), slice 17-rest | One line of a row's XML (BR-INT-009): `row_id` (a composite foreign key to the row; no `batch_id`, built 2026-12-10: the row names its batch), `line_no` (1 to 200), `description` (1 to 500), `unit` (0 to 40), `kind` (`B` goods, `S` service), `quantity` (thousandths of the DTE's unit, 1 to 999 999 999 999), `total` (cents, IVA included, 0 to 1 000 000 000 000), `vat`, `idp`, `other_tax` (cents, 0 or more); `created_at`, `created_by` only (written once with its row's lines, never changed or deleted). Primary key `(tenant_id, row_id, line_no)` |
 | `dte_item_map` | tenant, RLS (owner `integrations`), slice 17-rest | One equivalence (BR-INT-010): `issuer_nit` (BR-SUP-007's form), `description_key` (1 to 200), `unit_key` (0 to 40), `kind` (`B`), `product_id` (a composite foreign key to `product`), `factor` (1 to 100 000); standard columns. Unique `(tenant_id, issuer_nit, description_key, unit_key, kind)`; `dte_item_map_product_idx (tenant_id, product_id)` for the foreign key. A configuration row, not a document: replaced by a save and removed by a hard `DELETE` (granted, as `product_price_tier`'s), the audit event keeping the old values. A product's change never deletes one |
+| `exchange_rate` | tenant, RLS (owner `ledger`), slice 16a | One exchange rate of one date (BR-INT-003): `currency` (`USD`, by a check, c-102 a), `rate_date` (2000-01-01 or later; no later than today, the application's check), `rate` (`numeric(18,6)`, above 0 and below 1 000, ADR-0005), `source` (`BANGUAT`, `MANUAL`), `source_note` (1 to 500, single line; required for `MANUAL`, null or a text for `BANGUAT`); standard columns. Unique `exchange_rate_date_uq (tenant_id, currency, rate_date)`, which serves the list's filters and order and the lookup of `ledger.api.ExchangeRates`. Written once: the application role has `SELECT` and `INSERT` only, so `version` stays 1 and `updated_*` equal `created_*` |
 
 **The row's analysis is computed, never stored** (Claude's choice, for the user's approved "re-run when a batch is opened or before recording"): a read cannot write, and a stored state would be stale the moment a supplier is approved or an invoice recorded by hand. UC-INT-003 analyses the whole batch on each read (at most 2 000 rows, a handful of set queries, below), and UC-INT-004 and UC-INT-005 analyse their rows again under the row's lock before recording. What is stored is only what the user did: `REGISTRADA` with the invoice, `DESCARTADA` with the reason. A `REGISTRADA` row whose invoice was voided since (UC-PAY-004, which purchasing does without knowing the row) is analysed again as if it were pending, and can be recorded again (BR-PAY-002: a voided invoice frees its series and number).
 
@@ -115,6 +118,8 @@ Indexes (all start with `tenant_id`, ADR-0004), named by the query they serve:
 |---|---|
 | Accountant | Imports SAT's file of received DTEs, records its rows as supplier invoices, one at a time or the ready ones in bulk, and discards the rows that are not the company's purchases (`dte_import.create`, and `supplier_invoice.post` to record); profile `CONTADOR` (and `ADMIN`) |
 | Reader | Sees the batches and their analysed rows (`dte_import.read`): `CONTADOR`, `AUDITOR`, `ADMIN`, and since slice T-SUP `TESORERIA` (the user 2026-12-08, for slice 14b's A4 picker); since slice T-SUP also one NIT's rows across batches (UC-INT-008), the supplier's tab "DTE SAT recibidos" |
+| Rate recorder | Records a day's exchange rate (`exchange_rate.create`, slice 16a): `CONTADOR`, `FIN_GER` and `ADMIN` |
+| Signed-in user | Reads the stored exchange rates (UC-INT-009, slice 16a): any session, no permission |
 
 The administrator holds every permission. `dte_import.read` assumes `supplier.read`, `supplier_invoice.read` and `purchase_order.read`, since a row shows the supplier, the invoice and the orders it matches: every profile that holds it holds them (`PERMISSIONS.md`, "INT"), but for `TESORERIA`, which since slice T-SUP holds it without `purchase_order.read`, so its rows carry no orders; a caller without one gets the fields of those facts omitted, the analysis itself unchanged ("Implementation Status", **Visibility**, widened in the fix round of 10b).
 
@@ -194,6 +199,32 @@ From the scout's inventory of 2026-12-10 (lines re-read: L22098, L22120, L22164)
 | The alias saved silently, never listed or removed (`felAliases`) | UC-INT-012 (audited), UC-INT-013, UC-INT-014 ("Equivalencias de proveedor") | deliberate: a person saves, lists and removes them, each save and removal audited |
 | `db().felBatches160` {at, by, files, added, updated, errors}; "N nuevas · N actualizadas · N observaciones" | UC-INT-002 as revised (the batch's counts and the audit event's files) | same in substance: imported, attached, skipped, conflicts |
 
+
+### Tipo de Cambio · Banguat (V231 `VISTAS.tipoCambioBanguat` L15322, `bba-v32-fx-script` L15300-15331: `rateFor` L15312, `latest` L15313, `bba32FetchRate` L15319, `bba32ManualSave` L15320, `bba32OpenBanguat` L15321, `ensureMenu` L15323; slice 16a)
+
+From the scout's inventory of 2026-12-11 (lines re-read: L15310-15323). V231's store is the browser's (`localStorage`), with no server, no audit and no permission check.
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| Menu "Tipo de Cambio · Banguat" in "Finanzas y Contabilidad", after "Partidas masivas" (`ensureMenu` L15323) | The rail's `fx-rates`, "Tipo de cambio · Banguat", in "Finanzas" after "DTE recibidos (SAT)", for every user who holds a permission | same |
+| Hero: "Finanzas y Contabilidad · Moneda extranjera", "Tipo de Cambio · Banco de Guatemala" and its paragraph on quetzal accounting (L15322) | UC-INT-009: the page's header "Tipo de cambio · Banguat" and one line saying what a rate is for | deliberate: the design system's header; the explanation shortened |
+| Tile "Referencia USD / GTQ": the rate of the hard-coded 2026-09-06 or the newest, 5 places, and its date | UC-INT-009: "Último tipo de cambio", the newest stored rate with its date and source | deliberate: no hard-coded date; six places as stored (ADR-0005), trailing zeros past the fifth left out |
+| Tile "Fuente": "Banco de Guatemala" | UC-INT-009: the tile's source, "Banguat" or "Manual" | same |
+| Tile "Estado": `VERIFICADO`, `WEB SERVICE`, `MANUAL VALIDADO`, green or amber | none: the source says it | deliberate: BR-INT-003, a stored rate is final and has no state; `MANUAL` carries its note |
+| Card "Consulta / actualización": "Fecha de referencia", "Tipo de cambio manual (Q por US$1)" (L15322) | UC-INT-010: the dialog "Registrar tipo de cambio": Fecha, Tipo de cambio (Q por US$1), Fuente, Nota de la fuente | deliberate: a dialog (design system); the source chosen and a manual rate's note (BR-INT-003) |
+| The form's defaults: the date 2026-09-06 or the newest, its rate | UC-INT-010: today, the rate empty, "Banguat" | deliberate: no hard-coded date |
+| `bba32ManualSave`: a date and a number above 0, else `alert('Indique fecha y tipo de cambio válido.')`; a comma refused (NaN); no decimal limit | UC-INT-010 E2: each field's error on the form; above 0 and below 1 000, up to six places, a point or a comma as the decimal mark, the date not after today | deliberate: BR-INT-003, the design system (no `alert`); six places as V231's import field (L21900) |
+| "Guardar validación manual": an upsert by date (`upsert` L15316) | UC-INT-010: "Registrar"; a date with a rate refused, `INT_RATE_EXISTS` | deliberate: BR-INT-003, a rate written once |
+| Source text "Registro manual validado contra Banguat", `savedBy`, `savedAt` | UC-INT-010: `source` `MANUAL` with its note; `createdBy` and `createdAt`, and the audit event | same in substance |
+| "Consultar Banguat": the SOAP call `TipoCambioRango` from the browser, "Consultando...", "Actualizado · Q …", "Consulta directa no disponible en este navegador…", "No se encontró tipo de cambio para la fecha.", "Respuesta HTTP …" (L15318-15319) | none | deferred: UC-INT (slice 16e: the call from the server, with an ADR) |
+| "Abrir fuente oficial" (`https://www.banguat.gob.gt/tipo_cambio`, a new tab, L15321) | UC-INT-009: the link "Abrir fuente oficial", a new tab | same |
+| Note "Arquitectura de producción: el servidor de BBA CORE consultará el Web Service … una vez al día …" | none | deliberate: a developer's note; the daily fetch is slice 16e's |
+| Card "Lógica contable" (US$1,000.00 at Q7.62635 = Q7,626.35) | none | deliberate: an explanation; a USD document's conversion is slice 16b's |
+| Table "Historial de tipos de cambio": Fecha, Q / US$1, Fuente, Estado; the first 30 rows | UC-INT-009: Fecha, Q por US$1, Fuente, Nota de la fuente, Registrado por; paged by 50, filtered by dates and source | deliberate: who recorded it and the note; paged instead of cut at 30 |
+| Seeds 2026-09-05 and 2026-09-06 at 7.62635, merged on every load (L15310) | none | deliberate: no rate is seeded; the demo types its rates |
+| `rateFor(date)` exact, else `latest()`, the newest whatever its date (the invoice's use, L15325-15326) | `ledger.api.ExchangeRates.on` (UC-INT-010's TC-INT-010-05): the date's rate, else the last of the 7 days before | deliberate: BR-INT-003 (never a later rate, never an old one) |
+| The point of sale's currency (`posMoneda32` "Quetzales · GTQ", "Dólares · USD"), "TC usado: …", "No existe tipo de cambio para la fecha de la factura." (L15324-15329) | none | deliberate: c-102 a, USD only for foreign purchases and imports |
+
 ---
 
 ## Use Cases by Actor
@@ -208,6 +239,7 @@ From the scout's inventory of 2026-12-10 (lines re-read: L22098, L22120, L22164)
 | UC-INT-006 | Discard a row | `POST /api/v1/dte-batches/{id}/rows/{rowId}/discard` | `dte_import.create` | BR-INT-005, BR-APR-005 |
 | UC-INT-012 | Save a line's equivalence (create or replace) | `PUT /api/v1/dte-item-map` | `dte_import.create` (with `product.read`) | BR-INT-010, BR-INV-017, BR-PUR-008, BR-APR-005 |
 | UC-INT-014 | Remove an equivalence | `DELETE /api/v1/dte-item-map/{id}` | `dte_import.create` | BR-INT-010, BR-APR-005 |
+| UC-INT-010 | Record a day's exchange rate, Banguat's or manual with its source | `POST /api/v1/exchange-rates` | `exchange_rate.create` | BR-INT-003 |
 
 ### Reader Use Cases
 
@@ -218,6 +250,12 @@ From the scout's inventory of 2026-12-10 (lines re-read: L22098, L22120, L22164)
 | UC-INT-008 | List the received DTEs of one NIT | `GET /api/v1/received-dtes` | `dte_import.read` | BR-INT-004, BR-APR-005 |
 | UC-INT-011 | See a row's lines with the map's answer for each | `GET /api/v1/dte-batches/{id}/rows/{rowId}/lines` | `dte_import.read` (with `product.read`) | BR-INT-009, BR-INT-010, BR-APR-005 |
 | UC-INT-013 | List the equivalences | `GET /api/v1/dte-item-map` | `dte_import.read` (with `product.read`) | BR-INT-010, BR-APR-005 |
+
+### Signed-in User Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-INT-009 | List exchange rates | `GET /api/v1/exchange-rates` | signed in (`@AuthenticatedOnly`) | BR-INT-003 |
 
 ---
 
@@ -1156,6 +1194,172 @@ A refusal (E5) `422`: `{ "code": "INT_BULK_ROW_REFUSED", "params": { "row": 5, "
 
 ---
 
+### UC-INT-009: List exchange rates
+
+**Goal:** Anyone who works with a foreign-currency document sees the rates the company has stored, the newest first, and who recorded each.
+
+**Description:** Slice 16a (designed and built 2026-12-11; the approved list `16-v231.md`, gap G-27; BR-INT-003). Returns the company's stored exchange rates (`exchange_rate`, owned by `ledger`, "Entities"), filtered by currency, source and a range of dates, the newest date first. The page "Tipo de cambio · Banguat" (`/contabilidad/tipos-de-cambio`, the rail's `fx-rates` in "Finanzas") shows the newest rate as a tile ("Último tipo de cambio", its date and source) and the table; "Registrar tipo de cambio" (UC-INT-010) for a holder of `exchange_rate.create`, and "Abrir fuente oficial", Banguat's page of the reference rate (`https://www.banguat.gob.gt/tipo_cambio`) in a new tab. Any signed-in user may read the rates (the approved list): a foreign-currency document's form needs the rate of its date whatever its author's profile (slices 16b and 16c).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | Opens "Tipo de cambio · Banguat" |
+
+**Preconditions:** A session (`@AuthenticatedOnly`); no permission.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INT-003
+
+**Prototype:** V231 `VISTAS.tipoCambioBanguat` L15322 (the tiles and "Historial de tipos de cambio"). Deliberate differences: rows of "Prototype parity", "Tipo de Cambio · Banguat".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page; may pick a range of dates and a source |
+| 2 | Web | Sends `GET /api/v1/exchange-rates` with the filters and page of the URL; for the tile, the same with `size=1` |
+| 3 | System | Validates the parameters (E1); reads one page plus one row, ordered |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | Shows the tile and the table: Fecha, Q por US$1 (the rate with its six places, trailing zeros past the fifth left out), Fuente ("Banguat", "Manual"), Nota de la fuente, Registrado por (name, date and time); empty: "Aún no hay tipos de cambio registrados." (filtered: "Ningún tipo de cambio coincide con los filtros.") |
+
+#### Error Flows
+
+**E1: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a repeated one, `currency` other than `USD`, `source` other than `BANGUAT` or `MANUAL`, `from` or `to` not a date, or `from` after `to`: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `SORT_FIELD_INVALID`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+**E2: No session** (at Step 3) [api] `AUTH_UNAUTHENTICATED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `401` |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`GET /api/v1/exchange-rates`: synchronous, tag `INT` (the use case's prefix; served by `ledger`, as UC-INV-015 is by `purchasing`). **Offset pagination** (`page`, `size` up to 200, default 50). Filters: `currency` (`USD`), `source` (`BANGUAT`, `MANUAL`), `from`, `to` (ISO dates, inclusive). Sortable fields: `rateDate`; default `-rateDate`, then the id descending. A currency has one rate per date, so two rows tie only across currencies, and the company has one currency (c-102 a); the id still closes the order. Item: `{ id, version, currency, rateDate, rate, source, sourceNote, createdAt, createdBy, createdByName }`, `rate` a decimal string of six places (`"7.626350"`, `API_CONVENTIONS.md` section 3), `sourceNote` `null` when none. Index: `exchange_rate_date_uq (tenant_id, currency, rate_date)`: with `currency` it serves the filters and the order (backward); without it, the default page is a top-N sort of the company's rows, which number about 260 to 365 a year (0.7 ms at ten years, measured 2026-12-11, the migration's closing comment); no other index.
+
+**Counts:** none (hasNext).
+
+**Sample Response** `200`
+
+```json
+{ "items": [ { "id": "0193d0a1-0000-7000-8000-000000000001", "version": 1, "currency": "USD", "rateDate": "2026-12-11",
+    "rate": "7.626350", "source": "BANGUAT", "sourceNote": null, "createdAt": "2026-12-11T15:02:11Z",
+    "createdBy": "0193a5c2-7d10-7001-8a00-0000000000c1", "createdByName": "Contador demo" } ],
+  "page": { "size": 50, "hasNext": false } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-009-01 | The list, its filters, order and pages (BR-INT-003) | Four rates on four dates, two `MANUAL`, recorded out of date order | none; `source=MANUAL`; `from` and `to` around two of them; `sort=rateDate`; `size=1&page=2` | The newest date first, then by the filters; ascending with the sort; the second row on page 2 with `hasNext` | `rate` as a string of six places; `sourceNote` and `createdByName` | api |
+| TC-INT-009-02 | Invalid parameters | none | `currency=EUR`; `source=WEB`; `from=2026-13-01`; `from` after `to`; `sort=rate`; `size=201`; `foo=1`; `from` twice | `400` each with its code and `param` | | api |
+| TC-INT-009-03 | Any session reads; tenants | Rates in tenant A; a user of A with no permission; a user of B; no session | `GET` as each | `200` with A's rates; `200` empty for B; `401` | Nothing of A in B's answer | api |
+| TC-INT-009-04 | The page on screen | The accountant; a rate the spec records (TC-INT-010-07) | Open "Tipo de cambio · Banguat" from the rail | The tile and the row with its date, rate and source | Not run (written for the orchestrator's e2e gate) | e2e |
+
+### UC-INT-010: Record a day's exchange rate
+
+**Goal:** The accountant stores Banguat's reference rate of a date once, so every foreign-currency document of that date uses the same rate.
+
+**Description:** Slice 16a (designed and built 2026-12-11; the approved list `16-v231.md`, gap G-27; BR-INT-003). Records the rate of one date and currency: `BANGUAT`, typed from Banguat's official page (its web service is slice 16e), or `MANUAL`, from another documented source, with its note. A date has one rate: a second one is refused (`INT_RATE_EXISTS`), whatever its source, and a stored rate is never changed or removed (the list names no correction; a document keeps the rate it used, c-47 b). The date is no later than today in Guatemala. "Registrar tipo de cambio" opens a dialog: Fecha (today by default), Tipo de cambio (Q por US$1) (a point or a comma as the decimal mark, up to six places), Fuente ("Banguat" by default, or "Manual"), Nota de la fuente (required for "Manual"); "Registrar" sends it; the answer adds the row and "Tipo de cambio registrado."
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`exchange_rate.create`: `CONTADOR`, `FIN_GER`, `ADMIN`) |
+| Trigger | "Registrar tipo de cambio" on "Tipo de cambio · Banguat"; "Registrar" |
+
+**Preconditions:** Permission `exchange_rate.create`; `Idempotency-Key`.
+
+**Postconditions (Success):** the rate stored (version 1); an `audit_event` `exchange_rate.create` (INFO), entity type `exchange_rate`, with `currency`, `rateDate`, `rate`, `source` and `sourceNote`.
+
+**Rules:** BR-INT-003
+
+**Prototype:** V231 `bba32ManualSave` L15320 (upsert by date, status MANUAL VALIDADO). Deliberate differences: rows of "Prototype parity", "Tipo de Cambio · Banguat".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types the date, the rate, the source and, for a manual rate, its note; clicks "Registrar" |
+| 2 | Web | Sends `POST /api/v1/exchange-rates` with the body and an `Idempotency-Key` for this intention |
+| 3 | System | Checks `exchange_rate.create` (E1); validates the body (E2) |
+| 4 | System | In one transaction: inserts the rate unless the company has one for that currency and date (E3); writes the audit event |
+| 5 | System | Answers `201` with the rate, `Location: /api/v1/exchange-rates/{id}` and `ETag: "1"` |
+| 6 | Web | Shows "Tipo de cambio registrado." and reads the list again |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-INT-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `exchange_rate.create` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED` (BR-INT-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `currency` missing (`REQUIRED`) or not `USD` (`NOT_ALLOWED_VALUE`, `allowed`); `rateDate` missing or not a date (`REQUIRED`, `INVALID_FORMAT`), before 2000-01-01 or after today in Guatemala (`OUT_OF_RANGE`, `min`, `max`); `rate` missing (`REQUIRED`), not a string of digits with an optional point and at most six places, a JSON number included (`INVALID_FORMAT`), or not above 0 and below 1 000 (`OUT_OF_RANGE`, `min` `"0"`, `max` `"1000"`, both excluded); `source` missing or not `BANGUAT` or `MANUAL`; `sourceNote` missing for `MANUAL` (`REQUIRED`), over 500 characters after trimming (`TOO_LONG`) or with a line break or a control character (`INVALID_FORMAT`); an unknown field (`UNKNOWN_FIELD`). Every error in one answer; nothing stored |
+
+**E3: The date has a rate** (at Step 4) `INT_RATE_EXISTS` (BR-INT-003)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The company has a rate of that currency and date, stored before or by a request committed while this one waited on the unique key: `409` with `params` `id`, `currency`, `rateDate`, `rate` and `source` of the stored rate; nothing stored |
+
+**E4: Missing, replayed or reused key** (at Step 2) [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | No `Idempotency-Key`: `400 VALIDATION_FAILED` naming the header; the same key with the same body: the first answer again, nothing stored twice; with another body: `422 IDEMPOTENCY_KEY_REUSED`; while the first still runs: `409 IDEMPOTENCY_IN_PROGRESS` |
+
+#### Alternative Flows
+
+**A1: Banguat's rate with a note** (at Step 3)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `BANGUAT` rate may carry a note too (where it was read); stored as sent, trimmed |
+
+#### API Endpoint
+
+`POST /api/v1/exchange-rates`: synchronous, tag `INT`. **`Idempotency-Key` required** (a create, `API_CONVENTIONS.md` section 8). No `If-Match` (a create). Body: `currency` (`USD`), `rateDate` (ISO date), `rate` (decimal string, up to six places, above 0 and below 1 000), `source` (`BANGUAT`, `MANUAL`), `sourceNote` (0 to 500, single line; required for `MANUAL`). Answer: UC-INT-009's item. The rate is stored as sent, never rounded (`numeric(18,6)`, ADR-0005). The unique key `exchange_rate_date_uq` answers the race: the insert skips a conflicting row (`ON CONFLICT DO NOTHING`) and the stored rate is read back for E3, never a `500`.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request**
+
+```json
+{ "currency": "USD", "rateDate": "2026-12-11", "rate": "7.62635", "source": "MANUAL",
+  "sourceNote": "Tipo de cambio de referencia publicado en banguat.gob.gt el 11/12/2026" }
+```
+
+**Sample Response** `201`, `Location: /api/v1/exchange-rates/{id}`, `ETag: "1"`: UC-INT-009's item.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `INT_RATE_EXISTS` (409), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-010-01 | Record Banguat's and a manual rate (BR-INT-003) | none | A `BANGUAT` rate of today `"7.62635"` with no note; a `MANUAL` rate of yesterday `"7.8"` with its note padded by spaces | `201` each with `Location` and `ETag: "1"` | `rate` `"7.626350"` and `"7.800000"`; the note trimmed; one `exchange_rate.create` event each with the actor and the five fields | api |
+| TC-INT-010-02 | The body's checks (E2) | none | `currency` `EUR`; `rate` `0`, `"1000"`, `"7.1234567"`, `"7,5"`, the number 7.5, `"-1"`; `rateDate` tomorrow in Guatemala, `1999-12-31`, `2026-02-30`; `source` `WEB`; `MANUAL` with no note, with a note of 501 characters, with a line break; an unknown field | `400 VALIDATION_FAILED` with the field and its code each | Nothing stored | api |
+| TC-INT-010-03 | One rate per date (E3); tenants | A `BANGUAT` rate of a date in tenant A | A `MANUAL` rate of that date in A; two first rates of a new date at once; the date's rate in tenant B | `409 INT_RATE_EXISTS` with the stored rate's `id`, `rate` and `source`; one `201` and one `409`; `201` in B | A's rate unchanged; one row per date | api |
+| TC-INT-010-04 | Permission and the key (E1, E4) | The treasurer (no `exchange_rate.create`); a holder | `POST` as the treasurer; as the holder with no key; the same key and body twice; the same key with another rate | `403` with `exchange_rate.create`; `400` naming the header; `201` twice with one id; `422 IDEMPOTENCY_KEY_REUSED` | One row stored | api |
+| TC-INT-010-05 | The rate of a document's date (`ledger.api.ExchangeRates.on`, BR-INT-003) | Rates on a Friday and the Thursday before, none since | `on` that Friday; the Sunday after; the 7th day after the Friday; the 8th; the Wednesday before the Thursday | The Friday's rate; the Friday's rate with its date; the Friday's; none; none | The answer names the date of the rate used; a later rate is never taken | api |
+| TC-INT-010-06 | The database keeps the rates (BR-INT-003) | none | As the owner: a rate of `EUR`; a rate of 0 and of 1 000; a `MANUAL` rate with no note and with an empty one; a note of 501; a date before 2000; a second rate of a date; as the application role an `UPDATE` and a `DELETE` | Each refused | The checks, the unique key and the grants | api |
+| TC-INT-010-07 | Record a manual rate on screen | The accountant | "Registrar tipo de cambio"; a free date before today, "7,8" and "Manual" with a note; "Registrar" | "Tipo de cambio registrado."; the row "7.80000", "Manual" and the note | Rates cannot be removed, so the spec picks a date with no rate and may run again; not run (written for the orchestrator's e2e gate) | e2e |
+
 ### UC-INT-011: See a row's lines with the map's answer for each
 
 **Goal:** The accountant sees what a received DTE bought, line by line, and which of the company's items each goods line is.
@@ -1546,6 +1750,8 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-005 | Implemented (backend and web) (backend 2026-11-28, stage 2; web 2026-11-28, increment 10b web stage); A3 (a supplier with open orders waits, slice 12c): backend 2026-12-07, stage 3 (`SupplierInvoiceService.recordExpenses`); revision 17-rest (`LINES_PRESENT` out of bulk) designed 2026-12-10 (stage 1) |
 | UC-INT-006 | Implemented (backend and web) (backend 2026-11-27, stage 1; web 2026-11-28, increment 10b web stage) |
 | UC-INT-008 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `ReceivedDtes.kt`, `V20261209000600__int_dte_row_issuer`; the row's shape gains `batch`, `null` in UC-INT-003's batch; `TESORERIA` seeded with `dte_import.read`), web with its stage 4 (the supplier page's tab "DTE SAT recibidos", `partners`' `supplier-dtes.ts`; TC-INT-008-05); UC-INT-007 stays slice 23c's |
+| UC-INT-009 | Implemented (backend and web) (designed and built 2026-12-11, slice 16a: `ledger.fx.ExchangeRateController`, `ExchangeRateService`, migration `V20261211100000__int_exchange_rate`; TC-INT-009-01..03; web: the ledger area's "Tipo de cambio · Banguat", `/contabilidad/tipos-de-cambio`, the rail's entry for any user with a permission; e2e TC-INT-009-04 written, not run) |
+| UC-INT-010 | Implemented (backend and web) (designed and built 2026-12-11, slice 16a: the same, `ledger.api.ExchangeRates` implemented by `ExchangeRateService`, `exchange_rate.create` seeded for `ADMIN`, `CONTADOR` and `FIN_GER`; TC-INT-010-01..06; web: "Registrar tipo de cambio"; e2e TC-INT-010-07 written, not run) |
 | UC-INT-011 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; the endpoint 2026-12-10, stage 3; the lines resolved through the map and the web's panel "Detalle del XML y equivalencias" 2026-12-10, stage 4: `DteLineService`, `DteItemMapService.equivalences`, `purchasing.api.PurchasableProducts`, `map/lines-dialog.ts`; TC-INT-011-01..03) |
 | UC-INT-012 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: `DteItemMapController`, `DteItemMapService`, `DteItemKeys`, migration `V20261210120000__int_dte_item_map`, the web's `map/map-dialog.ts` from a row's lines and from the list; TC-INT-012-01..05, 07; TC-INT-012-06 written, not run) |
 | UC-INT-013 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: "Equivalencias de proveedor", `/integraciones/equivalencias`, `map/equivalences-page.ts`, guarded on `dte_import.read` and `product.read`; TC-INT-013-01, 02; TC-INT-013-03 written, not run) |
@@ -1555,14 +1761,15 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006, UC-INT-008, UC-INT-011..014 |
-| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006, UC-INT-008, UC-INT-011..014 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INT-002, UC-INT-004, UC-INT-005 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INT-002, UC-INT-004, UC-INT-005 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INT-001..006, UC-INT-008..014 |
+| `AUTH_FORBIDDEN` | 403 | UC-INT-001..006, UC-INT-008, UC-INT-010..014 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-010, UC-INT-012, UC-INT-014 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-010 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-010 |
 | `INT_BULK_ROW_REFUSED` | 422 | UC-INT-005 |
 | `INT_DTE_LINES_MISMATCH` | 422 | UC-INT-002 (revision 17-rest, E6) |
 | `INT_MAP_PRODUCT_NOT_ALLOWED` | 422 | UC-INT-012 (slice 17-rest; its `reason` also a line's `PRODUCT_NOT_AVAILABLE` in UC-INT-011) |
+| `INT_RATE_EXISTS` | 409 | UC-INT-010 (slice 16a) |
 | `INT_ROW_MISMATCH` | 422 | UC-INT-004 |
 | `INT_ROW_NOT_READY` | 409 | UC-INT-005 |
 | `INT_ROW_STATUS_INVALID` | 409 | UC-INT-004, UC-INT-006 |
@@ -1574,7 +1781,7 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `JRN_LINE_DIMENSION_REQUIRED` | 422 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_CLOSED` | 409 | UC-INT-004 (from the ledger) |
 | `JRN_PERIOD_MISSING` | 409 | UC-INT-004 (from the ledger) |
-| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-013 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-013 |
 | `PAYLOAD_TOO_LARGE` | 413 | UC-INT-002 |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | UC-INT-004 (from purchasing, since the 10b fix round); inside `INT_BULK_ROW_REFUSED` for UC-INT-005 |
@@ -1586,11 +1793,11 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-INT-004 (from purchasing) |
-| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-011, UC-INT-013 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-011, UC-INT-013 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-INT-003, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-011, UC-INT-014 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
-| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-013 |
-| `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012 |
+| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-013 |
+| `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-010, UC-INT-012 |
 | `VERSION_CONFLICT` | 412 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
 | `VERSION_REQUIRED` | 428 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
 
@@ -1602,7 +1809,8 @@ The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, 
 |---|---|---|
 | `dte_import.read` | UC-INT-001, UC-INT-003, UC-INT-008; UC-INT-011 and UC-INT-013 with `product.read` (slice 17-rest) | `ADMIN`, `CONTADOR`, `AUDITOR`, `TESORERIA` (since slice T-SUP) |
 | `dte_import.create` | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-014; UC-INT-012 with `product.read` (slice 17-rest) | `ADMIN`, `CONTADOR` |
+| `exchange_rate.create` | UC-INT-010 (slice 16a; declared by `ledger`); UC-INT-009 needs no code (any session) | `ADMIN`, `CONTADOR`, `FIN_GER` |
 | `supplier_invoice.post` | also required by UC-INT-004 and UC-INT-005 (checked by the service and by `purchasing.api.SupplierInvoices`) | `ADMIN`, `CONTADOR` |
 | `product.read` | also required by UC-INT-011, UC-INT-012, UC-INT-013 (checked by the service; `inventory`'s code) | as in `PERMISSIONS.md` |
 
-Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged).
+Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged). Since slice 16a the ledger writes `exchange_rate.create` (INFO), entity type `exchange_rate`, for UC-INT-010.

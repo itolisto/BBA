@@ -252,7 +252,11 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Existencias por ubicación | `location` (sort) | The asset list ordered by branch, then cost centre (UC-AST-002) |
 | Libro de activos fijos | `fixedAssetBook` | Each asset's cost, accumulated depreciation and book value at a date, and per class the ledger's balances beside them (UC-AST-010, BR-AST-012) |
 | Nómina | `payroll` | |
-| Tipo de cambio | `exchangeRate` | Banguat |
+| Tipo de cambio | `exchangeRate`; table `exchange_rate` | Banguat's reference rate of one date, in quetzales per US dollar, stored once per date and currency by the company (slice 16a, UC-INT-009, UC-INT-010, BR-INT-003); `rate`, a decimal of up to 6 places (ADR-0005), "Q por US$1" |
+| Fecha del tipo de cambio | `rateDate` | The date a rate is Banguat's reference for |
+| Moneda | `currency`: `GTQ`, `USD` | ISO 4217; a stored rate is only `USD` (c-102 a) |
+| Fuente del tipo de cambio: Banguat / Manual | `source`: `BANGUAT` ("Banguat") / `MANUAL` ("Manual") | `BANGUAT`: the reference Banguat publishes, typed from its official page (fetched by the system from slice 16e); `MANUAL`: another rate, which carries its documented source (BR-INT-003) |
+| Nota de la fuente | `sourceNote` | Where a rate was taken from; required for a `MANUAL` rate (BR-INT-003) |
 | Bitácora | `auditLog` | Table `audit_event` (ADR-0010) |
 | Clave de idempotencia | `idempotencyKey` | Header `Idempotency-Key` (ADR-0009) |
 | Permiso / perfil | `permission` / `profile` | Code `<resource>.<action>`; registry `backend/PERMISSIONS.md` |
