@@ -121,6 +121,15 @@
         "post": "Partida contabilizada",
         "void": "Partida anulada"
       },
+      "payroll_employee": {
+        "create": "Expediente laboral abierto",
+        "update": "Expediente laboral modificado",
+        "salary": "Salario registrado desde una fecha",
+        "terminate": "Expediente laboral dado de baja"
+      },
+      "payroll_settings": {
+        "update": "Política de nómina cambiada"
+      },
       "period": {
         "close": "Período cerrado",
         "reopen": "Reapertura aprobada",
@@ -277,6 +286,8 @@
       "fiscal_year": "Ejercicio",
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
+      "payroll_employee": "Expediente laboral",
+      "payroll_settings": "Política de nómina",
       "product": "Artículo",
       "product_import": "Importación de artículos",
       "project": "Proyecto",
@@ -316,6 +327,7 @@
       "itemClassCode": "Clase {{code}}",
       "periodMonth": "Período {{month}}/{{year}}",
       "productCode": "Artículo {{code}}",
+      "labourFileCode": "Expediente {{code}}",
       "project": "Proyecto {{code}} {{name}}",
       "purchaseOrderNumber": "Orden de compra {{number}}",
       "region": "Región {{code}} {{name}}",

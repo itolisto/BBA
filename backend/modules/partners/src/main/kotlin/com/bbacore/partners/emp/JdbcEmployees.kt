@@ -2,6 +2,9 @@ package com.bbacore.partners.emp
 
 import com.bbacore.partners.api.EmployeeRef
 import com.bbacore.partners.api.Employees
+import com.bbacore.partners.common.PartnerText.fold
+import com.bbacore.partners.common.PartnerText.folded
+import com.bbacore.partners.common.PartnerText.like
 import com.bbacore.platform.api.tenant.TenantContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -33,6 +36,17 @@ internal class JdbcEmployees(
     override fun share(id: UUID): EmployeeRef? = one(id, " FOR SHARE")
 
     override fun lock(id: UUID): EmployeeRef? = one(id, " FOR NO KEY UPDATE")
+
+    override fun idsMatching(text: String): Set<UUID> =
+        jdbc
+            .sql(
+                "SELECT id FROM employee WHERE tenant_id = :tenant AND (${folded("code")} LIKE :q ESCAPE '\\' " +
+                    "OR ${folded("name")} LIKE :q ESCAPE '\\') ORDER BY id",
+            ).param("tenant", TenantContext.require())
+            .param("q", like(fold(text)))
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .list()
+            .toSet()
 
     private fun one(
         id: UUID,

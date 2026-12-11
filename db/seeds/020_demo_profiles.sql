@@ -484,6 +484,58 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'exchange_rate.create'),
   ('FIN_GER', 'exchange_rate.create');
 
+-- The payroll and billing codes (slices 20 and 21, the 20-21 list's decision 19, taken under the user's standing decision of
+-- 2026-12-11; seeded with stage 20a; PERMISSIONS.md, "Seeded profiles"): the new profiles RRHH (human resources) and OPE_JEF
+-- (jefatura de operaciones, who sees no salary), and the payroll and billing codes of the profiles that had others. The billing codes
+-- have no effect until slice 21 declares them (UC-AUTH-004 A2). Their own statements, so that other slices' additions never touch
+-- these lines.
+INSERT INTO seed_profile (code, name) VALUES
+  ('RRHH', 'Recursos humanos'),
+  ('OPE_JEF', 'Jefatura de operaciones');
+
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('RRHH', 'payroll.read'),
+  ('RRHH', 'payroll.settings'),
+  ('RRHH', 'payroll.employee'),
+  ('RRHH', 'payroll.attendance'),
+  ('RRHH', 'payroll.prepare'),
+  ('RRHH', 'employee.read'),
+  ('RRHH', 'employee.create'),
+  ('RRHH', 'employee.update'),
+  ('RRHH', 'customer.read'),
+  ('RRHH', 'dimension.read'),
+  ('OPE_JEF', 'payroll.validate'),
+  ('OPE_JEF', 'billing.read'),
+  ('OPE_JEF', 'billing.prepare'),
+  ('OPE_JEF', 'customer.read'),
+  ('FIN_GER', 'payroll.read'),
+  ('FIN_GER', 'payroll.approve'),
+  ('FIN_GER', 'payroll.void'),
+  ('TESORERIA', 'payroll.pay'),
+  ('CONTADOR', 'payroll.read'),
+  ('CONTADOR', 'billing.read'),
+  ('AUDITOR', 'payroll.read'),
+  ('AUDITOR', 'billing.read'),
+  ('VENTAS_AUX', 'billing.read'),
+  ('VENTAS_AUX', 'billing.prepare'),
+  ('VENTAS_AUX', 'billing.emit'),
+  ('VENTAS_REV', 'billing.read'),
+  ('VENTAS_REV', 'billing.review'),
+  ('COM_GER', 'billing.read'),
+  ('ADMIN', 'payroll.approve'),
+  ('ADMIN', 'payroll.attendance'),
+  ('ADMIN', 'payroll.employee'),
+  ('ADMIN', 'payroll.pay'),
+  ('ADMIN', 'payroll.prepare'),
+  ('ADMIN', 'payroll.read'),
+  ('ADMIN', 'payroll.settings'),
+  ('ADMIN', 'payroll.validate'),
+  ('ADMIN', 'payroll.void'),
+  ('ADMIN', 'billing.emit'),
+  ('ADMIN', 'billing.prepare'),
+  ('ADMIN', 'billing.read'),
+  ('ADMIN', 'billing.review');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

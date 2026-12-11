@@ -32,7 +32,7 @@ Not written yet, with where each belongs:
 - The real certifier, its graphic representation (the DTE's PDF), contingency (BR-INT-002) and the verification of the dated FEL parameters (BR-SAL-001, BR-SAL-008): when a certifier is chosen (a-11, ADR-0018), UC-INT.
 - Exports (FEXP), exempt-sale proration (a-10), customer IVA or ISR withholding (a-09), other DTE types (FCAM, FPEQ, NCRE, NDEB): later increments, after the accountant's answers.
 - A foreign id as the receiver instead of a NIT (BR-TAX-004): with the certifier. A person's CUI is the receiver since T-AR stage 2 (2026-12-08, `receiver_id_kind`, BR-CLI-002 as revised; provisional for the accountant, N-22).
-- Batch billing: UC-BIL (increment 9).
+- Batch billing: UC-BIL, designed with slice 21 (2026-12-11, `UseCase-BIL.md`); its sale side here (UC-SAL-003 A16, E28; UC-SAL-004 A5; UC-SAL-046).
 
 ## Entities
 
@@ -280,6 +280,18 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 
 **Lock order:** a conversion (UC-SAL-003 with `quoteId`) locks the quote `FOR NO KEY UPDATE` before UC-SAL-003's own locks; a change or a cancel locks the quote, then shares the customer and the branch, then reads the products; a creation shares the customer first. The quote always before its customer. The lock is taken by a statement of its own and the quote read (its stored state and its live sale) by the next one: in `READ COMMITTED` a statement keeps the snapshot it started with, so only a later statement sees a conversion committed while the lock was awaited (TC-SAL-022-13).
 
+### A sale naming a contract (slice 21b) and the payroll instalments (slice 20f), designed 2026-12-11
+
+| Table | Scope | Holds |
+|---|---|---|
+| `sale.contract_id`, `sale_line.contract_line_id` | the sale's columns (21b) | The customer's contract a sale names and the contract line each of its lines names (composite foreign keys to `customer_contract` and `customer_contract_line`, BR-BIL-012); frozen after the insert by `sale_guard`; `sale_lines_agree` keeps a line's contract line within the header's contract, and the header's contract the sale's customer's; `sale_cosignatures_agree` exempts a line naming its contract line at the rate in force on the sale's date. The batch billing's tables are `UseCase-BIL.md`'s |
+| `sale_payroll_plan` | tenant, RLS (owner `sales`; 20f) | `sale_id` (unique), `instalments` (5 to 24, BR-PRL-014, BR-PRL-034), `first_period_end` (a pay period's end after the sale date), `set_by`, the standard columns; inserted with a `SOCIO`'s credit sale (UC-SAL-003 A17), changed by UC-SAL-048 |
+| `sale_payroll_deduction` | tenant, RLS (owner `sales`; 20f); append-only but for its release | `sale_id`, `payroll_run_id`, `period_end`, `amount` (cents, above 0), `applied_at`, `released_at` (set by the run's void); written only through `payroll.api.StoreCreditDeductions` (`apply` at the run's approval under the sales' locks in id order, `release` at its void); a live one lowers the sale's open balance as a receipt application does, so C-005 (`customer_balance_write()`), the aging (UC-SAL-006), the statement (UC-SAL-025) and `receipt_application`'s bound read the balance less it; the sale-void guard refuses a sale with a live one (UC-SAL-004 E18) |
+
+What it adds to the modules around it: `sales` implements `payroll.api.StoreCreditDeductions` (`due(employeeCodes, periodEnd)`, `apply`, `release`) and `payroll.api.AttendanceHolds` (`UseCase-BIL.md`), and its part of `partners.api.ContractReferences` (a sale or a pre-invoice naming a contract or a line, and a line's last billed period); it reads the `ACTIVO` labour files by employee code through `payroll.api.EmployeeFiles` (`activeByCodes`: the code, the file and its pay frequency) for UC-SAL-047, and the contracts through `partners.api.CustomerContracts`.
+
+**Lock order (20f):** a payroll run's approval locks the run, then (in `apply`) the sales `FOR NO KEY UPDATE` in id order, then the customers' balance rows through the trigger; UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
+
 ## Actors
 
 | Actor | Description |
@@ -294,6 +306,7 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 | Price-change reader | Sees the prices sold off the list and the manual discounts with who authorised them (`price_override.read`, new with slice 12d): `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b), `ADMIN` |
 | Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `SUPERVISOR_TIENDA` "Supervisor de tienda" (slice 15b, D8, user 2026-12-10; `COM_GER` held it until then), `ADMIN`; never their own sale |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
+| Commercial manager | Lengthens or postpones an associate's payroll instalment plan (`customer.approve`, UC-SAL-048, slice 20f): `COM_GER`, `ADMIN` |
 
 The administrator holds every permission. Issuing and voiding are split by profile, as for supplier invoices: `VENTAS_AUX` and `CONTADOR` issue and cannot void; `FIN_GER` voids and cannot issue. An `ADMIN` may do both. `sale.review` and `sale.approve` keep their grants (`VENTAS_REV`, `COM_GER`) and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). Receipts are split the same way (the user's decision, 2026-11-25): `TESORERIA` and `CONTADOR` record and cannot void; `FIN_GER` voids and cannot record; an `ADMIN` may do both. A receipt needs no approval.
 
@@ -374,7 +387,7 @@ Status: `same`, `deliberate: <reason>` or `deferred: <what it waits for>`.
 | Fiscal request queue `ledgerFiscalView` (L3087, hidden) and the partner notes `notesView` (L3786-3788, conflict #6) | none | deferred: UC-SAL (notes, 7c) |
 | Cotizaciones (V52 L2688; V136 L3080-3082; `quoteToSale` only flips a status) | UC-SAL-020..024, UC-SAL-003 A13 | built with slice 15a (2026-12-07): the parity table "Cotizaciones" below |
 | Caja `VISTAS.caja` (L1976) and Facturación Tienda `POS38` (L10836, L11015, L11060, its own demo engine) | UC-POS-001..006, UC-SAL-003 A11 | built with 7d (c-10 (a), `UseCase-POS.md`, "Prototype parity") |
-| Facturación Masiva (L8562) | none | deferred: UC-BIL (increment 9) |
+| Facturación Masiva (L8562) | UC-BIL-001..013 (`UseCase-BIL.md`, designed with slice 21, 2026-12-11) | designed: its parity table there |
 | V136 (slice 12b): `registrarVenta29` L7453: revenue on the item's sales account, else the customer's, else CTA.VENTAS; the cost entry one debit and one inventory credit per item; the item's business line on its lines, else the customer's (L7453) | UC-SAL-003 revision 12b | same for the cost pairs and the item's business line on its lines; deliberate: the customer's own sales account comes before the item's (D3, the user 2026-12-01; since T-PRICE stage 4 only before the role's, the item's first, as V136 had it: D3 narrowed by R-21 b), the sale's business line (not only the customer's) on the other lines, and an account that requires a dimension refuses the posting (BR-JRN-013) |
 
 ### Anular venta (`anularVenta` L1018, unreachable)
@@ -488,13 +501,13 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-022 | Create a quote | `POST /api/v1/quotes` | `sale.create` | BR-SAL-030, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-001, BR-NUM-002, BR-APR-005 |
 | UC-SAL-023 | Change a quote | `PATCH /api/v1/quotes/{id}` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-CLI-001, BR-INV-006, BR-INV-017, BR-TAX-001, BR-NUM-002, BR-APR-005 |
 | UC-SAL-024 | Cancel a quote | `POST /api/v1/quotes/{id}/cancel` | `sale.create` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
-| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005 |
+| UC-SAL-003 | Issue a sale invoice | `POST /api/v1/sales` | `sale.create` | BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034 |
 
 ### Finance manager Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
-| UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
+| UC-SAL-004 | Void a sale | `POST /api/v1/sales/{id}/void` | `sale.void` | BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034 |
 | UC-SAL-010 | Void a receipt | `POST /api/v1/receipts/{id}/void` | `receipt.void` | BR-SAL-020, BR-SAL-022, BR-CLI-005, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-NUM-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013 |
 | UC-SAL-012 | Void a returned cheque's record | `POST /api/v1/receipts/{id}/return/void` | `receipt.void` | BR-SAL-022, BR-SAL-017, BR-CLI-005, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-TRE-013, BR-TRE-016, BR-APR-005 |
 
@@ -518,8 +531,16 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-002 | See a sale | `GET /api/v1/sales/{id}` | `sale.read` | BR-SAL-005, BR-SAL-010, BR-SAL-017, BR-SAL-023, BR-SAL-024, BR-APR-005 |
 | UC-SAL-020 | List quotes | `GET /api/v1/quotes` | `sale.read` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
 | UC-SAL-021 | See a quote | `GET /api/v1/quotes/{id}` | `sale.read` | BR-SAL-030, BR-SAL-031, BR-APR-005 |
-| UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005 |
-| UC-SAL-025 | See a customer's statement of account | `GET /api/v1/customers/{id}/account-statement` | `sale.read` + `receipt.read` | BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-APR-005 |
+| UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-PRL-034, BR-APR-005 |
+| UC-SAL-025 | See a customer's statement of account | `GET /api/v1/customers/{id}/account-statement` | `sale.read` + `receipt.read` | BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-PRL-034, BR-APR-005 |
+| UC-SAL-046 | See a contract's sales (21b) | `GET /api/v1/customer-contracts/{id}/sales` | `sale.read` | BR-BIL-012, BR-APR-005 |
+| UC-SAL-047 | See the payroll instalments (20f) | `GET /api/v1/payroll-instalments` | `sale.read` | BR-PRL-034, BR-CLI-005, BR-APR-005 |
+
+### Commercial manager Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SAL-048 | Set a sale's payroll instalment plan (20f) | `PUT /api/v1/sales/{id}/payroll-plan` | `customer.approve` | BR-PRL-034, BR-PRL-014, BR-APR-005 |
 
 ### Receipts reader Use Cases
 
@@ -855,7 +876,7 @@ After the commit the request asks the certifier. The sale becomes `CERTIFICADO`,
 - An `audit_event` `sale.issue` (INFO) with: the number; the customer's code; the receiver's NIT (or CUI) and its kind (`receiverIdKind`, T-AR); the sale date; the condition; the total, discount, base and IVA; the number of lines; the branch's and the dimensions' codes; the bank account (or `CASH`); the entries' numbers. The lines are summarised, not copied.
 - Then `sale.certify` (INFO, with the DTE's UUID, series and number) or `sale.reject` (WARNING, with the certifier's code), and the ledger's `journal_entry.post` for each entry.
 
-**Rules:** BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005
+**Rules:** BR-SAL-031, BR-SAL-004, BR-SAL-005, BR-SAL-006, BR-SAL-007, BR-SAL-008, BR-SAL-010, BR-SAL-011, BR-SAL-013, BR-SAL-014, BR-INV-017, BR-SAL-015, BR-SAL-016, BR-POS-003, BR-POS-004, BR-POS-011, BR-POS-012, BR-INT-001, BR-INT-006, BR-TAX-001, BR-TAX-004, BR-CLI-001, BR-CLI-005, BR-CLI-007, BR-CLI-009, BR-CLI-012, BR-INV-002, BR-INV-003, BR-INV-006, BR-INV-009, BR-INV-010, BR-INV-013, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-PER-005, BR-NUM-001, BR-NUM-002, BR-APR-005, BR-BIL-012, BR-PRL-034
 
 **Prototype:** `VISTAS.pos` L1421 with its wrappers L3874, L7002, L7219, and `cobrar` L7221 → `registrarVenta29` L7006 (bound at L7007); `precioAplicable` L902-909. Deliberate differences: the parity table "Nueva venta".
 
@@ -1070,14 +1091,20 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 |---|---|---|
 | 1 | System | `FixedAssetSales.prepare` (the depreciation's advisory lock, the assets in id order `FOR NO KEY UPDATE`, the authorisations `FOR UPDATE`) answers `409 AST_SALE_NOT_AUTHORIZED` with `params.assetId`, `params.code` and `params.reason` (`NONE`: no approved authorisation unused, in force on the sale's date and today, or the asset has one waiting; `PRICE`: the unit price is below it, with `params.minimum`), `409 AST_ASSET_STATUS_INVALID` for an asset that is not `ACTIVO` (sold, written off, pending, void), `409 AST_ASSET_DEPRECIATED` for a sale dated before a later live depreciation run, `409 AST_DEPRECIATION_INCOMPLETE` while a month waits for its depreciation, and `422 AST_SYSTEM_ACCOUNT_MISSING` for the role `ASSET_SALE_REVENUE` or `ASSET_SALE_COST`. An unknown asset, or one named twice, is a field error of its line (`REFERENCE_NOT_FOUND`, `NOT_UNIQUE`). Nothing is written, the number is not taken. Tested by TC-SAL-003-66, TC-SAL-003-67 |
 
-#### Alternative Flows
-
 **E27: A mixed sale's parts do not add up to its total** (at Step 5) `SAL_MIXED_SUM_MISMATCH` (BR-POS-012) (slice 15b stage 3)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | A `MIXED` sale whose `cashAmount` plus `cardAmount` is not exactly the total the server computed (the segment discount taken, BR-SAL-024), after the session is shared: `422` with `params.total`, `params.cashAmount`, `params.cardAmount` (cents); no number is taken. The database refuses it too (`sale_mixed_payment_ck`) |
 | 2 | Web | The counter and "Nueva factura" compute the card part as the total less the cash typed, so they send none off unless the server's total differs from theirs (a segment rate changed since the page read it); when refused, they show "La suma de efectivo (Q {cashAmount}) y tarjeta (Q {cardAmount}) debe ser igual al total (Q {total})." with the server's figures and keep the sale as typed ("Nueva factura" also marks the cash field); the total is read again when the page is opened again |
+
+**E28: The contract is not in force or not the customer's** (at Step 4) `SAL_CONTRACT_NOT_IN_FORCE` (BR-BIL-012) (revision 21b, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `contractId` that is not a contract of the sale's customer, a customer not `INSTITUCIONAL`, a contract not in force on the sale's date, or a line's `contractLineId` that is not a line of that contract in force on that date (or with no rate on it): `422` with `params.contract` (its reference) and, for a line, `params.line` (1-based); nothing is written, the number is not taken. A `contractLineId` with no `contractId` is `400` `lines[n].contractLineId` `NOT_ALLOWED_VALUE` (E2). Tested by TC-SAL-046-03 |
+
+#### Alternative Flows
 
 **A1: The certifier is unreachable or times out** (at Step 13) (BR-SAL-010, BR-SAL-011)
 
@@ -1190,6 +1217,23 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 | 4 | System | Step 9: the entry debits the cash part on line 1 to the `CASH` role's account and the card part on line 2 to `CARD_RECEIVABLES`'s ("Cobro tarjeta pendiente de liquidación"), then the credits as any sale (E10 names `CARD_RECEIVABLES` when it is missing); the sale stores `cash_amount`, `card_amount` and the reference |
 | 5 | System | The session's cash sales and expected cash take the cash part, its card sales the card part (`cash_session_totals`); its sales list shows both. A void takes both out of an open session's figures; a closed session keeps what its close froze. An asset sale is never mixed (A14). Tested by TC-SAL-003-71..74 |
 
+**A16: A sale naming a contract** (at Steps 1, 4 and 5) (BR-BIL-012, BR-SAL-023 as revised) (revision 21b, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | On "Nueva factura", for an `INSTITUCIONAL` customer, "Contrato del servicio" offers the customer's contracts in force on the sale's date, or "Servicio sin contrato" (V231 `selectorContrato` L28550); with a contract each line may pick one of its posts or rentals ("Línea del contrato"), which fills the item, the quantity (a rental's quantity per period) and the rate in force as the unit price. Not at the counter |
+| 2 | Web | Sends `contractId` and, per line, `contractLineId` |
+| 3 | System | Step 4 reads the contract and its lines through `partners.api.CustomerContracts` `FOR SHARE` after the customer's lock (E28); stores `sale.contract_id` and `sale_line.contract_line_id` |
+| 4 | System | Step 5: a line naming a contract line sells that line's item (`productId` must be it, else `lines[n].productId` `NOT_ALLOWED_VALUE`) at the rate in force on the sale's date as its list price, so its unit price equal to the rate needs no co-signature; a unit price other than the rate, a line naming no contract line and a manual discount take their co-signatures as any sale (BR-SAL-023). Each line's project is the contract's, before the customer's default project; its business line the item's |
+| 5 | System | The answer and the sale's page carry `contract` (`{ id, reference }` or `null`) and each line's `contractLine` (`{ id, number }` or `null`); `sale.issue` carries `contractId`; a pre-invoice's emission (UC-BIL-010) sends both and its `billBillId`. The database keeps a line's contract line within the header's contract and customer (`sale_lines_agree` as restated) and exempts such a line at its rate from the co-signature guard (`sale_cosignatures_agree` as restated). Tested by TC-SAL-046-02, TC-BIL-010-02 |
+
+**A17: An associate's credit sale gets its payroll plan** (at Step 12) (BR-PRL-034, BR-PRL-014, BR-SAL-004 as revised) (revision 20f, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `CREDITO` sale to a `SOCIO` customer inserts its default instalment plan (`sale_payroll_plan`: 5 instalments, the first period the first pay period that ends after the sale date) in the sale's transaction; whether the employee code matches an `ACTIVO` labour file is read when deductions are due (UC-SAL-047), not here. A later plan is UC-SAL-048's |
+| 2 | System | E7's credit check reads the customer's balance less the live payroll deductions of its sales (BR-CLI-005 as revised), the same figure C-005 now holds. Tested by TC-SAL-047-02, TC-SAL-047-03 |
+
 #### API Endpoint
 
 `POST /api/v1/sales`: synchronous. The certification is attempted after the commit within the same request, with a timeout of 10 seconds (a setting); A1 covers the rest.
@@ -1197,6 +1241,8 @@ Every refusal of steps 3 to 11 saves nothing, takes no number and calls no certi
 **`Idempotency-Key` required:** it posts entries, moves stock, takes numbers and asks for a DTE.
 
 **Revision 15a:** the body takes an optional `quoteId` (A13; `SaleRequest.quoteId`), and the answer carries `quote` (`{ id, number }` or `null`).
+
+**Revision 21b** (designed 2026-12-11): the body takes an optional `contractId` and each line an optional `contractLineId` (A16, E28); the answer carries `contract` and each line's `contractLine`. **Revision 20f** (designed 2026-12-11): a `SOCIO`'s credit sale answers `payrollPlan` (`{ instalments, firstPeriodEnd }`, A17); `balance` is net of live payroll deductions.
 
 **Body:**
 
@@ -1356,7 +1402,7 @@ A refused cancellation returns the sale to `CERTIFICADO`. An unreachable certifi
 - On credit, `customer_balance` lowered by the total.
 - `audit_event` `sale.void_request` (WARNING, with the number and the reason) and `sale.void` (CRITICAL, with the number, the reason, the reversals' numbers and the DTE's cancellation), and the ledger's `journal_entry.void` and `journal_entry.post`.
 
-**Rules:** BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019
+**Rules:** BR-SAL-001, BR-SAL-009, BR-SAL-010, BR-SAL-012, BR-INT-006, BR-INV-009, BR-INV-013, BR-JRN-005, BR-JRN-014, BR-PER-005, BR-AUD-002, BR-APR-005, BR-APR-007, BR-POS-005, BR-TRE-013, BR-AST-019, BR-BIL-011, BR-PRL-034
 
 **Prototype:** `anularVenta` L1018 with `pedirAnular` L1772, unreachable from the live screen. Deliberate differences: the parity table "Anular venta".
 
@@ -1495,6 +1541,13 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 | 1 | System | An asset sale only (slice 19c), in `FixedAssetSales.checkVoid` before the sale's own period check (E7; the depreciation's advisory lock comes before the period's row, as at the issue): under that lock and the assets' locks, a live run of a month that starts after the sale's date and is still `OPEN` skipped one of its assets that would depreciate in it once `ACTIVO` (a month closed since does not hold it, BR-AST-018). `409` with `params.year` and `params.month` of the latest such month and `params.movement` (the asset's disposal movement); nothing changes and the certifier is not asked. The certifier's rejection, and a certified sale's cancellation once requested, are not refused: the asset returns `ACTIVO` and the close's depreciation check shows the month it missed (user, 2026-12-10). Tested by TC-SAL-004-16 |
 | 2 | Web | Says that month's depreciation is voided first (UC-AST-009) |
 
+**E18: A payroll deduction applies to it** (at Step 4) `SAL_SALE_HAS_PAYROLL_DEDUCTION` (BR-PRL-034) (revision 20f, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Checked beside E6, under the sale's lock: a live `sale_payroll_deduction` (an approved payroll run's, not released) applies to the sale, so `409`; nothing changes and the certifier is not asked. The run's void (UC-PRL-025) releases it first. The database's sale-void guard refuses it too, as it refuses a sale with a receipt applied. Tested by TC-SAL-048-04 |
+| 2 | Web | Says the sale has payroll deductions ("Cuotas de nómina") and names the run |
+
 #### Alternative Flows
 
 **A1: The user cancels** (at Step 1)
@@ -1523,6 +1576,12 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 |---|---|---|
 | 1 | System | A cash sale locks no customer and changes no balance; a sale without products moves no stock and has one entry to reverse |
 
+**A5: A pre-invoice's sale** (at Step 6, and in UC-SAL-003 A2's rejection) (BR-BIL-011) (revision 21b, designed 2026-12-11)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | When the sale is an `EMITIDA` pre-invoice's (`billing_bill.sale_id`), the transaction that sets it `ANULADA` also locks that pre-invoice `FOR UPDATE` (after the sale and the customer), sets it `ANULADA` and gives its extra services back (`PENDIENTE`), raising its version; the contract's period may then be generated again (UC-BIL-004 A2). The same holds for the system's void of a rejected sale. Tested by TC-BIL-010-05, TC-BIL-010-06 |
+
 #### API Endpoint
 
 `POST /api/v1/sales/{id}/void`: synchronous; the cancellation is attempted after the first commit within the request, A2 covers the rest. **`If-Match` required.** **`Idempotency-Key` required** (an action with an external, irreversible effect, `API_CONVENTIONS.md`, section 8). Body `{ "reason": "…" }` (1 to 500 characters).
@@ -1537,7 +1596,7 @@ Every refusal of steps 3 and 4 changes nothing and calls no certifier.
 
 **Sample Response** `200`, `ETag: "4"`: the sale with `"status": "ANULADA"`, `"felStatus": "ANULADO"`, `balance` 0, `voidReason`, `voidRequestedBy`, `voidedAt`, `voidedBy`, `fel.cancelledAt`, both entries `VOIDED`, and `reversal` `{ "number": "RV-2026-000011" }` and `costReversal` `{ "number": "RV-2026-000012" }`.
 
-**Error codes:** `AST_LATER_RUN_SKIPPED` (409, slice 19c, an asset sale), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `SAL_SALE_HAS_PAYROLL_DEDUCTION` (409, 20f, designed), `AST_LATER_RUN_SKIPPED` (409, slice 19c, an asset sale), `TRE_ENTRY_RECONCILED` (409, 10a), `JRN_VOID_BY_AUTHOR` (422), `SAL_STATUS_INVALID` (409), `SAL_FEL_PENDING` (409), `SAL_VOID_WINDOW_CLOSED` (422), `SAL_HAS_COLLECTIONS` (409, live with 7b-2), `SAL_FEL_CANCEL_REFUSED` (422), `SAL_CERTIFIER_NOT_CONFIGURED` (503), `JRN_PERIOD_CLOSED` (409), `INV_MOVEMENT_BEFORE_LAST` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 `INV_MOVEMENT_BEFORE_LAST` comes only from the reversal of step 6, when a product's last movement is dated after today: the sale then stays `ANULACION_PENDIENTE` for the worker and an ops alert. `saleReturn` is an inflow, so no stock check refuses it.
 
@@ -1708,9 +1767,11 @@ The detail (UC-SAL-008) adds `applications` `[{ lineNo, sale: { id, number, dteS
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-PRL-034, BR-APR-005
 
 **Prototype:** `VISTAS.cartera` L1933-1973. Deliberate differences: the parity table "Cuentas por cobrar".
+
+**Revision 20f** (designed 2026-12-11, BR-PRL-034, BR-CLI-005 as revised): a sale's balance at `asOf` is also less its payroll deductions that count at `asOf` (a deduction counts from the day its run was approved until the day the run's void released it), as a receipt application counts; so the aging at today still equals C-005. The answer's shape does not change. Tested by TC-SAL-047-03.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -3307,9 +3368,11 @@ Every refusal changes nothing and takes no number.
 
 **Postconditions (Success):** Nothing changes (the CSV writes `report.export`, A2).
 
-**Rules:** BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-APR-005
+**Rules:** BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-PRL-034, BR-APR-005
 
 **Prototype:** none: V136 has a supplier's statement only (parity table in `UseCase-PAY.md`, UC-PAY-030).
+
+**Revision 20f** (designed 2026-12-11, BR-PRL-034): the movements of step 5 also hold each payroll deduction (`PAYROLL_DEDUCTION`, a credit of its amount on the Guatemala date its run was approved, `number` the run's `NOM-…` and `reference` the pay period, e.g. "Q2 2026-11") and its release (`PAYROLL_DEDUCTION_RELEASE`, a charge on the date the run was voided); the opening and closing are UC-SAL-006's revised cuts, so the statement and the aging still agree. Tested by TC-SAL-047-04.
 
 **Counts:** none. The statement is not paged: the range is at most 366 days of one customer's documents.
 
@@ -3397,6 +3460,236 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-025-05 | The plans at volume | 6 000 credit sales and receipts of 40 customers, 600 returns | The movements over a year; the open documents | Under 12 ms each | `sale_credit_customer_idx` and `receipt_customer_idx` | api (volume) |
 | TC-SAL-025-07 | On screen (A2, A4) | A fresh credit sale to the seeded credit customer, part of it collected by transfer | "Estado de cuenta" on the customer's aging row; "Descargar CSV" | The statement of the customer | The four tiles and the closing row equal the API's answer; the sale a charge of its total, the receipt a credit with its running balance; the sale open for the rest with 0 days past due; the receipt's number opens its page; the file `estado-de-cuenta-cliente-{from}-{to}.csv` | e2e |
 
+### UC-SAL-046: See a contract's sales
+
+**Goal:** A reader sees what has been billed on a service contract: each sale that names it, its period and its balance.
+
+**Description:** Slice 21b (designed 2026-12-11, BR-BIL-012). The sales naming the contract (`sale.contract_id`), from batch billing or typed on "Nueva factura", each with the pre-invoice it came from (its period) when it did. Served by `sales` (only `sales` reads sales); the contract's reference and customer read through `partners.api.CustomerContracts`. Shown on the contract's card ("Facturado") on the customer's page.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (`sale.read`) |
+| Trigger | "Facturado" on a contract's card (UC-CLI-002) |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-BIL-012, BR-APR-005
+
+**Prototype:** V231 `btBillingPanel` L16708 reads a free-text `contrato`; none lists a contract's sales.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/customer-contracts/{id}/sales?from=&to=` |
+| 2 | System | Finds the contract of the tenant (E2); validates the range (E3); reads the page of its sales in one read-only transaction |
+| 3 | System | Answers `200` with `contract` `{ id, reference, customer }`, `items` (`id`, `number`, `saleDate`, `status`, `felStatus`, `total`, `balance`, `bill` `{ id, periodStart, periodEnd }` or `null`) and `page`, and `totals` (`billed`, `balance`) of the live sales of the range |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `sale.read` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not an id, or not a contract of the tenant: `404` |
+
+**E3: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A malformed date, `from` after `to`, an unknown parameter: `400` with `params.param`; an unknown sort; `size` above 200 |
+
+#### Alternative Flows
+
+**A1: The default range** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `from` and `to`: every sale of the contract |
+
+#### API Endpoint
+
+`GET /api/v1/customer-contracts/{id}/sales`: synchronous. **Offset pagination** (`size` up to 200). Filters `from`, `to` (sale dates). Sortable: `saleDate`, `number`; default `saleDate` descending, then `number` descending and the id. Served by `(tenant_id, contract_id, sale_date)` where `contract_id` is set (a partial index).
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-046-01 | A contract's sales | Two emitted pre-invoices' sales of a contract, one voided; a sale typed naming it; a sale of the customer naming no contract | See the contract's sales | `200` | Three sales by date descending; the two batch ones name their periods; the voided one `ANULADA`; `totals` of the live two; the sale with no contract absent | api |
+| TC-SAL-046-02 | A sale naming a contract on "Nueva factura" (UC-SAL-003 A16) | The demo institutional customer's contract with a post at Q115.00 | "Contrato del servicio", the post's line, issue | The sale issued without asking the supervisor | The sale's page names the contract; the contract's "Facturado" lists it | e2e |
+| TC-SAL-046-03 | UC-SAL-003 as revised (A16, E28) | A contract in force with a post at 11500; another customer's contract; an ended contract; a `SOCIO` customer | A line naming the post at 11500; at 12000; the other customer's contract; the ended one; a contract for the `SOCIO`; a `contractLineId` with no `contractId` | `201` with no co-signature; `422 SAL_PRICE_COSIGNATURE_REQUIRED` (E21); `422 SAL_CONTRACT_NOT_IN_FORCE` three times with `contract`; `400` `NOT_ALLOWED_VALUE` | The first's line carries the contract's project and the item's business line; nothing written for the refused | api |
+| TC-SAL-046-04 | Tenancy, permission, parameters | Company B's contract | As company A; without `sale.read`; `from` after `to` | `404`; `403`; `400` | | api |
+
+### UC-SAL-047: See the payroll instalments
+
+**Goal:** A reader sees each associate's credit sale recovered by payroll deduction: its plan, what has been deducted and what the next pay period will deduct; human resources sees the month's total.
+
+**Description:** Slice 20f (designed 2026-12-11, BR-PRL-034; V231's "Cuotas de nómina"). Every `CREDITO` sale of a `SOCIO` customer with an open balance or a deduction in the month: its plan (UC-SAL-048), the deductions so far, the balance less them (BR-CLI-005 as revised), the instalments left and the next instalment (the pay period's end and amount: the balance divided by the instalments left, the last taking the remainder), and whether the customer's employee code matches an `ACTIVO` labour file (`payroll.api.EmployeeFiles`): an unmatched one is listed `SIN_EXPEDIENTE` and not deducted. The summary gives, per pay period ending in the month, the number of sales and the amount due, the figure the payroll run will deduct (`StoreCreditDeductions.due`). Served by `sales`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (`sale.read`) |
+| Trigger | "Cuotas de nómina" (`payroll-instalments`) in the rail's receivables group |
+
+**Preconditions:** Permission `sale.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-PRL-034, BR-CLI-005, BR-APR-005
+
+**Prototype:** V231 "Cuotas de nómina" (L28406-28505; counts only, no person's data): instalments typed per sale, "Conciliar abono" by hand. Deliberate: at least five periods (R-19 a), deducted by the approved run, a receipt lowering the instalments left on its own.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/payroll-instalments?month=&state=&customerId=` |
+| 2 | System | Validates the parameters (E2); reads in one read-only transaction the sales with their plans, live deductions and balances, and the labour files of their employee codes (one call) |
+| 3 | System | Computes each sale's state (`DEDUCIENDO`, `SIN_EXPEDIENTE`, `SALDADA` once its balance is 0 in the month) and next instalment, and the month's summary |
+| 4 | System | Answers `200` with `month`, `items` (`sale` `{ id, number, saleDate, total }`, `customer` `{ id, code, legalName, employeeCode }`, `plan` `{ instalments, firstPeriodEnd }`, `deducted`, `balance`, `instalmentsLeft`, `next` `{ periodEnd, amount }` or `null`, `state`, `version` of the sale), `summary` (`[{ periodEnd, sales, amount }]`, `unmatched` `{ sales, balance }`) and `page` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `sale.read` |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `month` not `YYYY-MM` or before 2026-01; an unknown `state`; a malformed `customerId`; an unknown parameter: `400` with `params.param`; an unknown sort; `size` above 200 |
+
+#### Alternative Flows
+
+**A1: The default month** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `month`: the current month in Guatemala |
+
+**A2: The page** (Web)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | The tiles "Por descontar este mes", "Ventas en cuotas", "Sin expediente"; the table (Socio with the employee code, Factura, Fecha, Total, Descontado, Saldo, Cuotas pendientes, Próxima cuota, Estado); "Cambiar plan" on a row for `customer.approve` (UC-SAL-048); "Imprimir" and "Descargar CSV" (`report.export`, as UC-SAL-025 A2) for human resources |
+
+#### API Endpoint
+
+`GET /api/v1/payroll-instalments`: synchronous. **Offset pagination** (`size` up to 200); the summary covers every row. Filters: `month`, `state` (repeatable), `customerId`. Sortable: `saleDate`, `balance`, `customer`; default the customer's legal name, then the sale date and the id. Volume plan: 2 000 open `SOCIO` sales, read through `sale_credit_customer_idx` and `(tenant_id, sale_id)` on `sale_payroll_deduction`.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-047-01 | Plans and next instalments (BR-PRL-034) | Invented associates only: a Q1,000.00 credit sale with 5 instalments and one deducted; a sale whose customer's employee code matches no file; a sale paid off this month by a receipt | The month | `200` | The first `DEDUCIENDO`, 4 left, next 20000; the second `SIN_EXPEDIENTE` and in `unmatched`; the third `SALDADA`; the summary equals `StoreCreditDeductions.due` for the period | api |
+| TC-SAL-047-02 | The default plan (UC-SAL-003 A17) | A `SOCIO` customer with credit; a `PUBLICO` cash sale | A credit sale on the 20th; the cash sale | `201` each | The first's plan 5 instalments from the first pay period ending after the 20th; the cash sale none | api |
+| TC-SAL-047-03 | A deduction lowers every balance (BR-CLI-005, UC-SAL-006, UC-CLI-001 A3, UC-SAL-003 A17) | A `SOCIO` with limit Q1,000.00 owing Q900.00 | Approve a run deducting Q200.00; read the customer, the aging and C-005; issue a credit sale of Q250.00; void the run; issue it again | The balances Q700.00 everywhere; `201`; balances back to Q900.00; `422 SAL_CREDIT_LIMIT_EXCEEDED` | The drift check empty; a receipt's bound is the balance less the deduction | api |
+| TC-SAL-047-04 | The statement shows deductions (UC-SAL-025) | As above | The statement over the run's approval and its void | `200` | `PAYROLL_DEDUCTION` a credit with the run's number and the period; `PAYROLL_DEDUCTION_RELEASE` a charge; the closing equals the aging | api |
+| TC-SAL-047-05 | Parameters, permission, tenancy | Company B's associate sales | `month=2026-13`; `state=X`; without `sale.read`; as company A | `400`; `400`; `403`; none of B's | | api |
+| TC-SAL-047-06 | On screen | The demo associate's credit sale (an invented person) | Open "Cuotas de nómina" | The row with its plan | "Próxima cuota" and the tile "Por descontar este mes" | e2e |
+
+### UC-SAL-048: Set a sale's payroll instalment plan
+
+**Goal:** The commercial manager lengthens an associate's instalment plan or makes it start later.
+
+**Description:** Slice 20f (designed 2026-12-11, BR-PRL-034, BR-PRL-014). A plan has 5 to 24 instalments and never fewer than 5 (R-19 a); it is never shortened below the instalments already deducted plus one while a balance remains, and its first period moves only while nothing has been deducted, never before the first pay period ending after the sale. The next run's deduction follows it (`StoreCreditDeductions.due`). A plan never changes the sale's total, entry or DTE.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Commercial manager |
+| Trigger | "Cambiar plan" on a row of "Cuotas de nómina" or on the sale's page |
+
+**Preconditions:** Permission `customer.approve`; the sale a `SOCIO`'s `CREDITO` sale with a plan, not `ANULADA`.
+
+**Postconditions (Success):** The plan changed, `set_by` the person; the sale's version one higher; an `audit_event` `sale.payroll_plan` (INFO, the plan before and after).
+
+**Rules:** BR-PRL-034, BR-PRL-014, BR-APR-005
+
+**Prototype:** V231 "Cuotas de nómina" (L28406-28505): any number of instalments typed, no check.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Types the number of instalments and, while nothing is deducted, the first pay period; saves |
+| 2 | Web | Sends `PUT /api/v1/sales/{id}/payroll-plan` with `{ instalments, firstPeriodEnd }` and `If-Match` the sale's version |
+| 3 | System | Validates the body (E2); locks the sale `FOR NO KEY UPDATE`; compares the version (E5); checks it has a plan and may change (E4) |
+| 4 | System | Checks the plan's bounds against the deductions so far (E3); writes the plan, the sale's version and the audit event |
+| 5 | System | Answers `200` with UC-SAL-047's item for the sale and the sale's new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `customer.approve` |
+
+**E2: Invalid body** (at Step 3) `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `instalments` `REQUIRED`, `INVALID_FORMAT` (not an integer); `firstPeriodEnd` `INVALID_FORMAT`; an unknown field `UNKNOWN_FIELD` |
+
+**E3: A plan outside its bounds** (at Step 4) `SAL_PAYROLL_PLAN_INVALID` (BR-PRL-034, BR-PRL-014)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.min` and `params.max`: fewer than 5 or more than 24 instalments, fewer than those deducted plus one while a balance remains, a first period changed after a deduction, or one that is not a pay period's end after the sale date |
+
+**E4: Not a plan's sale** (at Step 3) `SAL_STATUS_INVALID` (BR-PRL-034)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status`: an `ANULADA` sale (or one whose void is pending), or a sale with no plan (not a `SOCIO`'s credit sale) |
+
+**E5: Version or not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412`; `428`; `404` |
+
+#### Alternative Flows
+
+**A1: A sale paid off** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A sale with no balance left keeps its plan as it is: any change is `SAL_PAYROLL_PLAN_INVALID` (nothing is due) |
+
+#### API Endpoint
+
+`PUT /api/v1/sales/{id}/payroll-plan` with `{ "instalments": 8, "firstPeriodEnd": "2026-12-31" }`: synchronous. **`If-Match` required:** the sale's version.
+
+**Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `SAL_PAYROLL_PLAN_INVALID` (422), `SAL_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-048-01 | Lengthened and postponed | A plan of 5, nothing deducted | 8 instalments from the next period; then 6 | `200` each | The next instalment the balance over 8, then 6; two `sale.payroll_plan` events | api |
+| TC-SAL-048-02 | Bounds (E3) | A plan of 6 with 3 deducted | 4; 25; 3; the first period moved; a date that is no period's end | `422 SAL_PAYROLL_PLAN_INVALID` each, `min` 5 and `max` 24 | Nothing changed | api |
+| TC-SAL-048-03 | Status, version, permission, tenancy | A voided sale; a cash sale; a plan at sale version 3 | Each; `If-Match: "2"`; none; as `VENTAS_AUX`; company B's sale | `409` twice; `412`; `428`; `403`; `404` | | api |
+| TC-SAL-048-04 | A sale with a deduction is not voided (UC-SAL-004 E18) | A credit sale deducted by an approved run | Void the sale (another person); void the run; void the sale | `409 SAL_SALE_HAS_PAYROLL_DEDUCTION`; `200`; `200` | The certifier not asked the first time; the database refuses the void request as the owner role while the deduction is live | api |
+| TC-SAL-048-05 | On screen | The demo associate's sale | The commercial manager "Cambiar plan" to 8 | The row's "Cuotas pendientes" 8 | | e2e |
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). **Backend implemented 2026-11-25** (committed 6b33311), with the user's decisions of that day: the grants of `VENTAS_AUX` (`product.read`, `stock.read`), cash sales to the cash account only without `bank.read` (E17, TC-SAL-003-28), ADR-0018 amendment 1, BR-INV-012 widened (a voided sale no longer blocks a purchase's void, TC-PAY-004-12), the book's path `/api/v1/reports/sales-book`. Built:
@@ -3461,6 +3754,11 @@ Departures of the web, for the user:
 | UC-SAL-023 | Implemented (backend and web) 2026-12-07 (slice 15a stages 1 and 3; the e2e spec `sales.quotes.spec.ts` written, not run) |
 | UC-SAL-024 | Implemented (backend and web) 2026-12-07 (slice 15a stages 1 and 3; the e2e spec `sales.quotes.spec.ts` written, not run) |
 | UC-SAL-025 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `sales.statement.spec.ts` written, not run) |
+| UC-SAL-046 | Designed (slice 21b / 20f, 2026-12-11) |
+| UC-SAL-047 | Designed (slice 21b / 20f, 2026-12-11) |
+| UC-SAL-048 | Designed (slice 21b / 20f, 2026-12-11) |
+
+**Slices 21b and 20f** (designed 2026-12-11 with the text of slices 20 and 21, the 20-21 list taken under the user's standing decision of 2026-12-11) change built use cases of this file, each marked in its text, their status above unchanged until built, with their test cases under the new ones: UC-SAL-003 (21b: A16, E28, a sale naming a contract, tested by TC-SAL-046-02, TC-SAL-046-03 and TC-BIL-010-02; 20f: A17, the default plan and the credit limit on the balance less deductions, TC-SAL-047-02, TC-SAL-047-03), UC-SAL-004 (21b: A5, the pre-invoice `ANULADA`, TC-BIL-010-05, TC-BIL-010-06; 20f: E18, TC-SAL-048-04), UC-SAL-006 and UC-SAL-025 (20f: the balance less deductions, the deductions as movements; TC-SAL-047-03, TC-SAL-047-04). The batch billing is `UseCase-BIL.md`.
 
 **Web of 10a-2, built 2026-11-27** (committed f98a692), areas `sales` and `treasury`:
 
@@ -3547,9 +3845,9 @@ Departures of the web, for the user:
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..025 (UC-SAL-025 also with `receipt.read`) |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..025 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
+| `AUTH_FORBIDDEN` | 403 | UC-SAL-001..013 (UC-SAL-011 also with `bank.read` and `bank.reconcile`), UC-SAL-020..025 (UC-SAL-025 also with `receipt.read`), UC-SAL-046..048 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SAL-001..013, UC-SAL-020..025, UC-SAL-046..048 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-048 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-SAL-005 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-011 |
@@ -3568,11 +3866,14 @@ Departures of the web, for the user:
 | `TRE_LINE_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2, raised by treasury) |
 | `TRE_STATEMENT_PREVIOUS_OPEN` | 409 | UC-SAL-011 (10a-2) |
 | `TRE_STATEMENT_STATUS_INVALID` | 409 | UC-SAL-011 (10a-2) |
-| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013 |
+| `PAGE_SIZE_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-046, UC-SAL-047 |
 | `POS_SESSION_REQUIRED` | 409 | UC-SAL-003, UC-SAL-009 (7d, built; BR-POS-004) |
-| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SAL-001, UC-SAL-005, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-025, UC-SAL-046, UC-SAL-047 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SAL-002, UC-SAL-004, UC-SAL-008, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-021, UC-SAL-023, UC-SAL-024, UC-SAL-025, UC-SAL-046, UC-SAL-048 |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | UC-SAL-003, UC-SAL-004 |
+| `SAL_CONTRACT_NOT_IN_FORCE` | 422 | UC-SAL-003 (E28, 21b, designed) |
+| `SAL_PAYROLL_PLAN_INVALID` | 422 | UC-SAL-048 (20f, designed) |
+| `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | UC-SAL-004 (E18, 20f, designed) |
 | `SAL_COSIGNATURE_INVALID` | 422 | UC-SAL-003 (E22, 12d) |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | UC-SAL-003 |
 | `SAL_CREDIT_NOT_ALLOWED` | 422 | UC-SAL-003 |
@@ -3592,14 +3893,14 @@ Departures of the web, for the user:
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
 | `SAL_RETURN_NOT_CHEQUE` | 422 | UC-SAL-011 (10a-2, backend built 2026-11-27) |
 | `SAL_SALE_NOT_COLLECTABLE` | 409 | UC-SAL-009; UC-SAL-012 (10a-2) |
-| `SAL_STATUS_INVALID` | 409 | UC-SAL-004 |
+| `SAL_STATUS_INVALID` | 409 | UC-SAL-004, UC-SAL-048 (20f) |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
 | `SAL_VOID_WINDOW_CLOSED` | 422 | UC-SAL-004 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012 |
-| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020 |
-| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024 |
-| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024 |
-| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024 |
+| `SORT_FIELD_INVALID` | 400 | UC-SAL-001, UC-SAL-006, UC-SAL-007, UC-SAL-013, UC-SAL-020, UC-SAL-046, UC-SAL-047 |
+| `VALIDATION_FAILED` | 400 | UC-SAL-003, UC-SAL-004, UC-SAL-009, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-022, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
+| `VERSION_CONFLICT` | 412 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
+| `VERSION_REQUIRED` | 428 | UC-SAL-004, UC-SAL-010, UC-SAL-011, UC-SAL-012, UC-SAL-023, UC-SAL-024, UC-SAL-048 |
 
 `PER_DOCUMENTS_PENDING` (409) is raised by UC-PER-003 (E7, 7b-1), asked of this module. `CLI_HAS_BALANCE` (409) is raised by UC-CLI-008 (E5), asked of this module's `CustomerHolds`; `JRN_ENTRY_BELONGS_TO_DOCUMENT` (409) by UC-JRN-004 for a sale's, a receipt's or (10a-2) a return's entry (TC-SAL-011-15).
 
@@ -3609,7 +3910,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 
 | Permission | Use cases | Profiles |
 |---|---|---|
-| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a), UC-SAL-025 (15a, with `receipt.read`); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
+| `sale.read` | UC-SAL-001, UC-SAL-002, UC-SAL-006 (7b-2), UC-SAL-020, UC-SAL-021 (15a), UC-SAL-025 (15a, with `receipt.read`), UC-SAL-046 (21b), UC-SAL-047 (20f); the receivables balances on the customer screens (UC-CLI-001, UC-CLI-002, 7b-1) | `ADMIN`, `VENTAS_AUX`, `VENTAS_REV`, `COM_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `sale.create` | UC-SAL-003, UC-SAL-022, UC-SAL-023, UC-SAL-024 (15a: quotes, the approved list) | `ADMIN`, `VENTAS_AUX`, `CONTADOR`; from 7d `CAJERO`; a cash sale in Caja, by card or mixed also needs an open cash session (`cash.operate`, BR-POS-004) |
 | `sale.void` | UC-SAL-004 (new with 7b-1) | `ADMIN`, `FIN_GER` |
 | `report.read` | UC-SAL-005 | `ADMIN`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
@@ -3619,6 +3920,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `price_override.approve` | UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` (the co-signer's code, new with slice 12d); consumed by UC-SAL-003 | `ADMIN`, `FIN_GER`, `SUPERVISOR_TIENDA` (since slice 15b, D8; `COM_GER` until then) |
 | `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b) |
 | `receipt.return` | UC-SAL-011 (new with 10a-2, declared and seeded with its backend, 2026-11-27); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |
+| `customer.approve` | UC-SAL-048 (20f, designed): an associate's instalment plan | `ADMIN`, `COM_GER` |
 
 `sale.review` and `sale.approve` are not used: a sale needs no approval (`PERMISSIONS.md`).
 
@@ -3626,7 +3928,8 @@ Audit actions written by this module, entity type `sale`:
 
 - `sale.issue`, `sale.certify` (INFO);
 - `sale.reject` (WARNING), `sale.void_request` (WARNING), `sale.void_refused` (WARNING);
-- `sale.void` (CRITICAL, BR-AUD-002).
+- `sale.void` (CRITICAL, BR-AUD-002);
+- since 20f (designed) `sale.payroll_plan` (INFO, the plan before and after, UC-SAL-048); since 21b `sale.issue` carries `contractId` and, for a pre-invoice's sale, `billBillId`.
 
 Since slice 12d, `sale.issue` carries `discountKind`, `associateRate` and `cosignedLines`; the co-signatures themselves are audited by `auth` (`auth.cosign`, `auth.cosign_failed`, `auth.cosign_alert`, UC-AUTH-015).
 

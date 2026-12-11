@@ -1,0 +1,196 @@
+{
+  "payroll": {
+    "menu": {
+      "files": "Expedientes",
+      "rules": "Reglas Guatemala"
+    },
+    "status": {
+      "ACTIVO": "Activo",
+      "BAJA": "Baja"
+    },
+    "scheme": {
+      "TURNOS": "Turnos (guardia)",
+      "SALARIO_FIJO": "Salario fijo"
+    },
+    "frequency": {
+      "QUINCENAL": "Quincenal",
+      "MENSUAL": "Mensual"
+    },
+    "workCentre": {
+      "CE1": "Circunscripción 1",
+      "CE2": "Circunscripción 2"
+    },
+    "activity": {
+      "NO_AGRICOLA": "No agrícola",
+      "AGRICOLA": "Agrícola",
+      "EXPORTADORA": "Exportadora y de maquila"
+    },
+    "salaryKind": {
+      "INGRESO": "Ingreso",
+      "CAMBIO": "Cambio"
+    },
+    "weekday": {
+      "1": "Lunes",
+      "2": "Martes",
+      "3": "Miércoles",
+      "4": "Jueves",
+      "5": "Viernes",
+      "6": "Sábado",
+      "7": "Domingo"
+    },
+    "fields": {
+      "employee": "Empleado",
+      "employeeCode": "Código de empleado",
+      "partnerCode": "Código de socio",
+      "scheme": "Esquema",
+      "frequency": "Frecuencia de pago",
+      "position": "Puesto",
+      "hireDate": "Fecha de ingreso",
+      "terminationDate": "Fecha de baja",
+      "terminationReason": "Motivo de la baja",
+      "workCentre": "Circunscripción",
+      "activity": "Actividad",
+      "igssNumber": "Número de afiliación IGSS",
+      "restWeekday": "Día de descanso",
+      "branch": "Sucursal",
+      "costCentre": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "monthlySalary": "Salario mensual",
+      "salaryFrom": "Salario vigente desde",
+      "salaryInForce": "Salario vigente",
+      "status": "Estado"
+    },
+    "list": {
+      "title": "Expedientes",
+      "subtitle": "Expedientes laborales de los empleados: datos de planilla y salario vigente.",
+      "new": "Abrir expediente",
+      "search": "Buscar por código o nombre",
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "scheme": "Esquema",
+      "allSchemes": "Todos los esquemas",
+      "loading": "Cargando expedientes…",
+      "emptyTitle": "Sin expedientes",
+      "emptyBody": "Abra el expediente laboral de un empleado registrado en \"Empleados\".",
+      "count": "{{count}} expedientes",
+      "countFiltered": "{{count}} expedientes con estos filtros"
+    },
+    "page": {
+      "loading": "Cargando expediente…",
+      "back": "Expedientes",
+      "edit": "Editar",
+      "newSalary": "Nuevo salario",
+      "terminate": "Dar de baja",
+      "general": "Datos laborales",
+      "dimensions": "Sucursal y dimensiones",
+      "salaries": "Historial de salarios",
+      "vacation": "Vacaciones",
+      "earned": "Días ganados",
+      "taken": "Días gozados",
+      "balance": "Saldo de días",
+      "vacationNote": "15 días hábiles por cada año completo de servicio (Código de Trabajo, art. 130).",
+      "seeEmployee": "Ver empleado",
+      "validFrom": "Desde",
+      "kind": "Tipo",
+      "reason": "Motivo",
+      "setAt": "Registrado",
+      "terminated": "Dado de baja el {{date}}: {{reason}}",
+      "none": "—",
+      "confirmTerminate": {
+        "title": "Dar de baja",
+        "message": "El expediente de {{name}} ({{code}}) quedará en baja desde la fecha indicada y ya no cambiará.",
+        "confirm": "Confirmar",
+        "reason": "Motivo",
+        "date": "Fecha de baja"
+      },
+      "done": {
+        "terminated": "Expediente dado de baja.",
+        "salary": "Salario registrado.",
+        "saved": "Expediente guardado."
+      }
+    },
+    "dialog": {
+      "openTitle": "Abrir expediente",
+      "editTitle": "Editar expediente {{code}}",
+      "employeeHint": "Un empleado activo de \"Empleados\" sin expediente.",
+      "searchEmployee": "Escriba el nombre o el código del empleado",
+      "frequencyDefault": "La de la política de la empresa",
+      "noRest": "Sin día fijo",
+      "restHint": "Solo para salario fijo; los guardias descansan según su turno.",
+      "none": "Ninguno",
+      "salaryFromHint": "Vacío: desde la fecha de ingreso.",
+      "salaryHint": "Se compara con el salario mínimo vigente de la circunscripción y la actividad.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "conflict": "Otra persona cambió el expediente. Revise los datos y vuelva a guardar.",
+      "unchanged": "No hay cambios que guardar."
+    },
+    "salary": {
+      "title": "Nuevo salario",
+      "intro": "El salario rige desde la fecha indicada; el historial no se modifica.",
+      "validFrom": "Vigente desde",
+      "amount": "Salario mensual",
+      "reason": "Motivo",
+      "save": "Guardar"
+    },
+    "errors": {
+      "belowMinimum": "El salario es menor que el mínimo vigente ({{minimum}}).",
+      "missingParameter": "No hay salario mínimo vigente ({{key}}) para el {{date}}.",
+      "fileExists": {
+        "employeeId": "El empleado ya tiene expediente.",
+        "employeeCode": "Otro expediente ya usa ese código."
+      },
+      "notActive": "El empleado no está activo."
+    },
+    "rules": {
+      "title": "Reglas Guatemala",
+      "subtitle": "Parámetros legales vigentes en una fecha y la política de nómina de la empresa.",
+      "date": "Vigentes al",
+      "loading": "Cargando parámetros…",
+      "legal": "Parámetros legales",
+      "legalNote": "Valores de la ley, iguales para toda empresa. Los marcados \"Pendiente de revisión\" se usan mientras un revisor no los firma.",
+      "key": "Parámetro",
+      "value": "Valor",
+      "from": "Desde",
+      "to": "Hasta",
+      "rule": "Regla",
+      "citation": "Fundamento",
+      "review": "Revisión",
+      "reviewState": {
+        "PENDIENTE": "Pendiente de revisión",
+        "FIRMADO": "Firmado"
+      },
+      "signedBy": "Firmado por {{who}} el {{date}}",
+      "missingTitle": "Sin valor vigente",
+      "missing": "Estos parámetros no tienen valor vigente en esa fecha; una planilla de esa fecha no se podrá calcular: {{keys}}.",
+      "policy": "Política de la empresa",
+      "policyNote": "Decisiones de la empresa, no de la ley: se aplican a las planillas que se calculen después de cambiarlas.",
+      "editPolicy": "Editar política",
+      "neverChanged": "Valores iniciales; nunca se han cambiado.",
+      "changedAt": "Cambiada el {{date}}",
+      "unit": {
+        "BP": "{{value}} %",
+        "CENTS": "{{value}}",
+        "THOUSANDTHS": "{{value}}"
+      },
+      "settings": {
+        "hourDivisor": "Divisor de horas del mes",
+        "hourDivisorHint": "Horas con que se divide el salario mensual para el valor de una hora (30 × 8 = 240).",
+        "aguinaldoBp": "Provisión de aguinaldo",
+        "bono14Bp": "Provisión de bono 14",
+        "severanceBp": "Provisión de indemnización",
+        "vacationBp": "Provisión de vacaciones",
+        "rateHint": "Porcentaje del salario, hasta dos decimales.",
+        "defaultFrequency": "Frecuencia de pago por defecto"
+      },
+      "dialog": {
+        "title": "Editar política de nómina",
+        "rateInvalid": "Escriba un porcentaje de 0 a 100 con hasta dos decimales.",
+        "divisorInvalid": "Escriba un número entero de 1 a 744.",
+        "saved": "Política guardada.",
+        "conflict": "Otra persona cambió la política. Revise los valores y vuelva a guardar."
+      }
+    }
+  }
+}

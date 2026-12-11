@@ -22,9 +22,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | The worker's IGSS share is 4.83 % of the contribution base (EMA 2.00 %, accidents 1.00 %, IVS 1.83 %), whose definition is BR-PRL-002 (conflict #9, decided 2026-12-02, b-02 b: the incentive bonus is outside the base). |
 | Source | Prototype `btPayroll` L4653 (winning; `.0483`), second formula L4225. Law: IGSS news 2022-10-03 states 4.83 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 table, approved by AG 239-2022 (igssgt.org, OCR; percentages derived by arithmetic); IVS slice Acuerdo 1124 art. 40 (igssgt.org, VERIFIED). Answered on the Decisiones page: b-04 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-04 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | BR-TAX-017 (employer share), BR-PRL-001, BR-PRL-002 (conflict #9, decided 2026-12-02). The earlier cite "payroll L4579" was a `<script>` tag; the formulas are L4653 and L4225 |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: the `IGSS_LABORAL_BP` row of `legal_parameter`, BR-PRL-027) |
+| Related / Conflicts | BR-TAX-017 (employer share), BR-PRL-001, BR-PRL-002 (conflict #9, decided 2026-12-02). The earlier cite "payroll L4579" was a `<script>` tag; the formulas are L4653 and L4225. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-003: Credit/debit note window (prototype)
 | Field | Value |
@@ -122,9 +122,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | The employer projects the worker's annual taxable salary, subtracts the single deduction in force and the estimated IGSS contributions, applies 5 % up to Q300,000 and Q15,000 plus 7 % above, and withholds one twelfth each month. |
 | Source | Prototype: not implemented (the only ISR in the prototype is on supplier invoices). Law: LAT arts. 72-81 (SAT consolidated, VERIFIED); Decreto 13-2026 (Diario de Centro América 2026-05-15, SAT scan, OCR, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The single deduction is a dated parameter: before 2026 Q48,000 plus up to Q12,000 as IVA credit on a planilla of invoices; 2026 adds a transitional Q3,024 (Q51,024 in total per the SAT FAQ); from 2027-01-01 it equals 12 monthly non-agricultural minimum wages including the incentive bonus, updated every 1 January (Decreto 13-2026 arts. 1-4). Constancia within ten days of each payment, annual settlement in the first two months. BR-PRL-016 is the payroll side |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-017, UC-PRL-035 (designed, slices 20d and 20g: BR-PRL-028, the bands and the single deduction as `legal_parameter` rows) |
+| Related / Conflicts | The single deduction is a dated parameter: before 2026 Q48,000 plus up to Q12,000 as IVA credit on a planilla of invoices; 2026 adds a transitional Q3,024 (Q51,024 in total per the SAT FAQ); from 2027-01-01 it equals 12 monthly non-agricultural minimum wages including the incentive bonus, updated every 1 January (Decreto 13-2026 arts. 1-4). Constancia within ten days of each payment, annual settlement in the first two months. BR-PRL-016 is the payroll side. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-11-09 |
 
 ### BR-TAX-013: Depreciation maximum rates
 | Field | Value |
@@ -172,9 +172,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | The employer pays 10.67 % of the contribution base to IGSS (EMA 4.00 %, accidents 3.00 %, IVS 3.67 %) and files the electronic payroll and pays, together with the worker's share, no later than the 20th of the month after the salaries. |
 | Source | Prototype: not computed (text "puede parametrizarse" L4702; V41 has account 211020104). Law: IGSS news 2022-10-03 states 10.67 % (igssgt.org, VERIFIED); split from Acuerdo 1520 art. 2 (igssgt.org, OCR, derived); filing and payment Acuerdo 1421 arts. 9-13 (igssgt.org, OCR). Answered on the Decisiones page: b-05 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-05 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | BR-TAX-002, BR-PRL-001. Who is "no obligado" to the IVS programme (7 % / 3 % totals) is pending. A minimum contribution base applies (Acuerdo 1421 art. 5 as reformed); which circumscription applies in 2026 is pending |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: `IGSS_PATRONAL_BP`), UC-PRL-030, UC-PRL-034 (designed, slice 20g: the payment and the IGSS payroll) |
+| Related / Conflicts | BR-TAX-002, BR-PRL-001. Who is "no obligado" to the IVS programme (7 % / 3 % totals) is pending. A minimum contribution base applies (Acuerdo 1421 art. 5 as reformed); which circumscription applies in 2026 is pending. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-018: IRTRA contribution
 | Field | Value |
@@ -182,9 +182,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Private employers registered with IGSS pay IRTRA 1 % of each worker's ordinary and extraordinary monthly salary, as a cost that is never deducted from the worker. |
 | Source | Prototype: not implemented (V41 account 612010108). Law: Decreto 1528 art. 12 as reformed by Decreto 43-92 art. 2 (IRTRA PDF through web.archive.org, 2024 copy, VERIFIED; the IRTRA site blocks direct access) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The IRTRA board decides which activities are subject: pending. BR-TAX-017, BR-TAX-019 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: `IRTRA_BP`) |
+| Related / Conflicts | The IRTRA board decides which activities are subject: pending. BR-TAX-017, BR-TAX-019. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-11-09 |
 
 ### BR-TAX-019: INTECAP contribution
 | Field | Value |
@@ -192,9 +192,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Employers pay INTECAP 1 % of the salaries on the IGSS payroll together with the IGSS payment, and never deduct it from the worker. |
 | Source | Prototype: not implemented. Law: Decreto 17-72 art. 28, 1 % as ceiling (intecap.edu.gt, VERIFIED); collection regulation arts. 5, 7-9 (intecap.edu.gt, undated copy, PARTIAL). Answered on the Decisiones page: b-09 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-09 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | Whether 1 % was revised after the regulation is not verified. BR-TAX-017, BR-TAX-018 |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: `INTECAP_BP`), UC-PRL-030 (designed, slice 20g: paid with the IGSS) |
+| Related / Conflicts | Whether 1 % was revised after the regulation is not verified. BR-TAX-017, BR-TAX-018. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-020: Aguinaldo
 | Field | Value |
@@ -202,9 +202,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Aguinaldo equals 100 % of the ordinary monthly salary for a year of continuous service (proportional for less), paid 50 % in the first half of December and 50 % in the second half of January, or 100 % in December. |
 | Source | Prototype: not computed (V41 account 231010201 only). Law: Decreto 76-78 arts. 1-2, 15 (Mintrab, VERIFIED); ISR exempt up to 100 % of the monthly ordinary salary, LAT art. 70 (SAT, VERIFIED); art. 15: no IGSS, IRTRA or INTECAP. Answered on the Decisiones page: b-14 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-14 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | BR-PRL-016, BR-PRL-013 |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20h: the `AGUINALDO` run, BR-PRL-036) |
+| Related / Conflicts | BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-021: Bono 14
 | Field | Value |
@@ -212,9 +212,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Bono 14 equals 100 % of one month's pay computed on the average ordinary salary of the year ending in June, paid in the first half of July, and proportional for less than a year. |
 | Source | Prototype: not computed (V41 account 231010202 only). Law: Decreto 42-92 arts. 2-3 (Mintrab, VERIFIED); ISR exempt up to 100 % of monthly salary, LAT art. 70 (SAT, VERIFIED). Answered on the Decisiones page: b-15 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-15 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013 |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20h: the `BONO14` run, BR-PRL-036) |
+| Related / Conflicts | Whether Bono 14 is subject to IGSS is pending (no explicit text found). BR-PRL-016, BR-PRL-013. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-TAX-022: Incentive bonus
 | Field | Value |
@@ -222,9 +222,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | Every private-sector worker receives an incentive bonus of Q250.00 per month on top of the salary, paid together with it and not split. |
 | Source | Prototype: flat 25000 cents per month, halved per quincena (`btPayroll` L4653), so the amount agrees. Law: Decreto 37-2001 art. 1 (archived Congress PDF through web.archive.org, OCR, VERIFIED); AG 256-2025 art. 8(e) (Mintrab, OCR) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The cited decree differs between sources (Decreto 78-89 in AG 256-2025, Decreto 37-2001 in Decreto 13-2026); the text of Decreto 78-89 was not found, so its requirements and whether it counts for IGSS and severance are pending. BR-PRL-003 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: `BONIFICACION_INCENTIVO_MES`, BR-PRL-026) |
+| Related / Conflicts | The cited decree differs between sources (Decreto 78-89 in AG 256-2025, Decreto 37-2001 in Decreto 13-2026); the text of Decreto 78-89 was not found, so its requirements and whether it counts for IGSS and severance are pending. BR-PRL-003. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-11-09 |
 
 ### BR-TAX-023: Minimum wage 2026
 | Field | Value |
@@ -232,9 +232,9 @@ Amounts and percentages here change by decreto or acuerdo, so they should be rea
 | Statement | The monthly minimum wage from 2026-01-01 is, in the Guatemala department (CE1): agricultural Q3,791.20, non-agricultural Q4,002.28, export and maquila Q3,409.73; in the rest of the country (CE2): Q3,625.89, Q3,816.90 and Q3,221.10, each plus the Q250.00 incentive bonus, and the rate that applies follows the work centre. |
 | Source | Prototype: no check against a minimum. Law: Acuerdo Gubernativo 256-2025 of 2025-12-19, art. 8 and annex (Mintrab, OCR; figures match the Mintrab minimum-wage page, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | Dated parameter: the 2027 acuerdo is not yet issued and also moves the ISR deduction (BR-TAX-012). For guards posted at client sites the work centre may be the client's site: pending. BR-PRL-017 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a: the six `SALARIO_MINIMO_*` rows of `legal_parameter`, BR-PRL-020) |
+| Related / Conflicts | Dated parameter: the 2027 acuerdo is not yet issued and also moves the ISR deduction (BR-TAX-012). For guards posted at client sites the work centre may be the client's site: pending. BR-PRL-017. Its amounts are rows of `legal_parameter` since slice 20a (ADR-0012 as amended 2026-12-11), loaded `PENDIENTE` until the reviewer signs them (c-55 a, BR-PRL-038); this file stays their home |
+| Last reviewed | 2026-12-11 (slice 20a: Enforced by, the `legal_parameter` rows); 2026-11-09 |
 
 ### BR-TAX-024: IDP outside the IVA base
 | Field | Value |

@@ -32,6 +32,8 @@
       "@bba/org": ["./projects/areas/org/src/public-api.ts"],
       "@bba/partners": ["./projects/areas/partners/src/public-api.ts"],
       "@bba/partners/menu": ["./projects/areas/partners/src/partners.menu.ts"],
+      "@bba/payroll": ["./projects/areas/payroll/src/public-api.ts"],
+      "@bba/payroll/menu": ["./projects/areas/payroll/src/payroll.menu.ts"],
       "@bba/assets": ["./projects/areas/assets/src/public-api.ts"],
       "@bba/assets/menu": ["./projects/areas/assets/src/assets.menu.ts"],
       "@bba/inventory": ["./projects/areas/inventory/src/public-api.ts"],

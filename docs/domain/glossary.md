@@ -255,7 +255,45 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Activo por completar | status `PENDIENTE` | An asset created from a supplier invoice's `ACTIVO_FIJO` line, waiting for its class, location and start month (BR-AST-005, slice 19a stage 2) |
 | Existencias por ubicación | `location` (sort) | The asset list ordered by branch, then cost centre (UC-AST-002) |
 | Libro de activos fijos | `fixedAssetBook` | Each asset's cost, accumulated depreciation and book value at a date, and per class the ledger's balances beside them (UC-AST-010, BR-AST-012) |
-| Nómina | `payroll` | |
+| Nómina | `payroll` | Slice 20: the payroll of all staff, guards by their attendance and administrators on a fixed salary (c-121 b) |
+| Planilla (corrida de nómina) | `payrollRun`; table `payroll_run`; number `NOM-YYYY-NNNNNN` | Slice 20 (2026-12-11): one computation of a pay period's pay for the files of one frequency, prepared by RRHH and approved by another person, which posts its entry PL (UC-PRL-017..025, BR-PRL-030, BR-PRL-031). Kinds `ORDINARIA`, `COMPLEMENTARIA` (adjustment lines with a reason), `AGUINALDO`, `BONO14`. States `BORRADOR` "Borrador", `EN_APROBACION` "En aprobación", `APROBADA` "Aprobada", `PAGADA` "Pagada", `ANULADA` "Anulada" |
+| Línea de planilla / concepto | `payrollRunLine`; `concept` | One employee's amount of one concept in a run: `SALARIO`, `AUSENCIA`, `RELEVO_ORDINARIO`, `HORAS_EXTRA`, `HORAS_DOBLES`, `VACACION`, `BONIFICACION`, `IGSS_LABORAL`, `ISR`, `DESCUENTO_TIENDA`, `IGSS_PATRONAL`, `INTECAP`, `IRTRA`, the four provisions, `AGUINALDO_PAGO`, `BONO14_PAGO`, `AJUSTE` |
+| Expediente laboral | `payrollEmployee`; table `payroll_employee`; menu "Expedientes" | An employee partner's labour data, one per employee (UC-PRL-003..009, BR-PRL-019). States `ACTIVO` "Activo" and `BAJA` "Baja" |
+| Código de empleado (de la empresa) | `employeeCode` | The company's own payroll code of an employee, 1 to 20 characters, unique in the company; a `SOCIO` customer's `employeeCode` matches it (BR-PRL-019, BR-PRL-034). Not the partner's `EMP-` code |
+| Esquema de pago: Turnos / Salario fijo | `scheme`: `TURNOS` / `SALARIO_FIJO` | A guard paid from attendance and shifts, or an administrator on a fixed salary with novedades (c-121 b, BR-PRL-019) |
+| Frecuencia de pago: Quincenal / Mensual | `frequency`: `QUINCENAL` / `MENSUAL` | BR-PRL-004. Also a service contract's billing frequency (BR-BIL-005), null when not batch-billed |
+| Período de pago | `payrollPeriod`; table `payroll_period`; `kind` `Q1` (1-15), `Q2` (16 to month end), `MES` | One per company, kind and month, created on demand (BR-PRL-021) |
+| Centro de trabajo (circunscripción) | `workCentre`: `CE1` (departamento de Guatemala) / `CE2` (resto del país) | Which minimum wage applies (BR-TAX-023) |
+| Actividad (salario mínimo) | `activity`: `NO_AGRICOLA` / `AGRICOLA` / `EXPORTADORA` | The minimum wage's activity (BR-TAX-023); `EXPORTADORA` is "exportadora y de maquila" |
+| Salario mensual (historial) | `payrollSalary`; table `payroll_salary`; `monthlySalary`, `validFrom` | A dated monthly salary, never changed in place; the one in force on a date is the latest `validFrom` on or before it (BR-PRL-020). `kind` `INGRESO` (the opening's) or `CAMBIO` (with a reason) |
+| Baja (de un expediente) | `termination`; `terminationDate`, `terminationReason` | The end of an employment: no run after its date takes the employee (UC-PRL-009, BR-PRL-019) |
+| Día de descanso | `restWeekday` (1 Monday .. 7 Sunday); on a marcación `restDay` | An administrator's weekly rest day; a guard's rest days come from the attendance file (BR-PRL-022) |
+| Configuración de nómina | `payrollSettings`; table `payroll_settings` | The company's payroll policy: the hour divisor, the provision rates and the default frequency (UC-PRL-001, UC-PRL-041; BR-PRL-025, BR-PRL-029) |
+| Divisor de hora | `hourDivisor` | The monthly salary ÷ this number is the hourly rate; 240 = 30 × 8 by default (BR-PRL-025) |
+| Parámetro legal | `legalParameter`; table `legal_parameter` (owner `tax`, shared by every company) | A dated legal rate or amount with its rule and citation (ADR-0012 as amended): `key`, `validFrom`, `validTo`, `value`, `unit` (`CENTS`, `BP`, `THOUSANDTHS`). Screen "Reglas Guatemala" (UC-PRL-002) |
+| Estado de revisión (de un parámetro legal) | `review`: `PENDIENTE` "Pendiente de revisión" / `FIRMADO` "Firmado" | A row loads `PENDIENTE` until the reviewer signs it (c-55 a, BR-PRL-038) |
+| Puesto (de un contrato de servicio) | contract line `kind` `PUESTO` | A post a guard covers at a customer's site: a `SERVICIO` item, a schedule, the shift's hours and the monthly contracted hours, at an hourly rate (BR-BIL-005) |
+| Renta (de un contrato de servicio) | contract line `kind` `RENTA` | A fixed quantity per billing period of a `SERVICIO` item at a unit rate (BR-BIL-005) |
+| Línea de contrato | `customerContractLine`; table `customer_contract_line` | A contract's post or rental (UC-CLI-023) |
+| Tarifa (de una línea de contrato) | `customerContractRate`; table `customer_contract_rate`; `rate`, `validFrom` | Dated, IVA included: per hour for a post, per unit for a rental (BR-BIL-006) |
+| Asignación a puesto | `postAssignment`; table `payroll_post_assignment` | A guard assigned to one post from a date; one open per guard (UC-PRL-008, BR-PRL-022) |
+| Marcación (fila de asistencia) | `attendanceRow`; table `attendance_row` | One employee's work on one day at one post: `kind` `TURNO` "Turno" or `RELEVO` "Relevo", `status` `PRESENTE` or `AUSENCIA`, its hours in thousandths (BR-PRL-022) |
+| Relevo | `RELEVO` | A shift covered by a guard at a post other than the assigned one, or on a rest day (c-122 b, BR-PRL-012, BR-PRL-024) |
+| Importación de asistencia | `attendanceImport`; table `attendance_import` | One attendance file read in the browser and attached to a period (UC-PRL-011, d-06 a provisional) |
+| Novedades | `payrollNovelty`; table `payroll_novelty`; `kind` `AUSENCIA_DIAS`, `VACACION_DIAS`, `HORAS_EXTRA`, `HORAS_DOBLES` | A period's absences, vacation and extra hours of an employee, in thousandths (UC-PRL-014). "Novedades validadas": the period `VALIDADO` (BR-PRL-023) |
+| Estado de novedades | `noveltyStatus`: `ABIERTO` "Abierto" / `VALIDADO` "Validado" / `REABIERTO` "Reabierto" | A period's attendance and novedades, frozen while `VALIDADO` (BR-PRL-023) |
+| Horas verificadas | `verifiedHours` (`payroll.api.VerifiedHours`) | The hours of a `VALIDADO` period per contract line and day, which payroll pays and billing bills (c-123 a, BR-BIL-001) |
+| Boleta de pago | `payslip` | One employee's print of a paid run, with a signature line (UC-PRL-028) |
+| Provisión de prestaciones | `provision`; roles `PROVISION_AGUINALDO`, `PROVISION_BONO14`, `PROVISION_SEVERANCE`, `PROVISION_VACATION` | Aguinaldo, Bono 14, indemnización and vacaciones accrued each run (BR-PRL-029, a-71 a provisional) |
+| Libro de salarios | `salaryBook` | The year's pay per employee (UC-PRL-033, BR-PRL-015) |
+| Constancia de retención de ISR (asalariado) | `isrCertificate` | An employee's ISR on salaries withheld in a year (UC-PRL-044, BR-PRL-016) |
+| Pago de cuotas (IGSS / IRTRA) | `contributionPayment`; table `payroll_contribution_payment`; number `PCS-YYYY-NNNNNN` | A month's IGSS (worker's and employer's shares with INTECAP) or IRTRA paid from a bank, approved by another person (UC-PRL-030, UC-PRL-045, BR-PRL-035) |
+| Cuota de nómina | `salePayrollPlan` (`sale_payroll_plan`), `salePayrollDeduction` (`sale_payroll_deduction`) | An associate's credit sale recovered by payroll deduction in at least five pay periods (BR-PRL-034, BR-PRL-014). Menu "Cuotas de nómina" |
+| Descuento de tienda | concept `DESCUENTO_TIENDA` | A run's deduction of an associate's store credit (BR-PRL-034) |
+| Pre-factura | `billingBill`; table `billing_bill` | One contract's draft invoice of one billing period, reviewed by another person before emission (UC-BIL-004..011, BR-BIL-004, BR-BIL-008) |
+| Lote de facturación | `billingBatch`; number `FM-YYYY-NNNNNN` | One generation of pre-invoices (BR-BIL-013) |
+| Servicio adicional | `billingExtraService` | Hours the customer requested beyond the contract, recorded with its reference (BR-BIL-007) |
+| Cobertura | `coverage` | Verified against contracted hours per contract and post (UC-BIL-012, BR-BIL-001) |
 | Tipo de cambio | `exchangeRate`; table `exchange_rate` | Banguat's reference rate of one date, in quetzales per US dollar, stored once per date and currency by the company (slice 16a, UC-INT-009, UC-INT-010, BR-INT-003); `rate`, a decimal of up to 6 places (ADR-0005), "Q por US$1" |
 | Fecha del tipo de cambio | `rateDate` | The date a rate is Banguat's reference for |
 | Moneda | `currency`: `GTQ`, `USD` | ISO 4217; a stored rate is only `USD` (c-102 a) |

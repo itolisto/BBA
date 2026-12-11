@@ -310,7 +310,9 @@ Since slice 13a each item also carries `"closedWithPending": false, "forced": fa
 
 **Postconditions (Success):** The period is `CLOSED` with `closedAt` and `closedBy`, its `version` is one higher, and a critical `audit_event` `period.close` exists.
 
-**Rules:** BR-PER-002, BR-PER-005, BR-POS-007, BR-AUD-002, BR-APR-005, BR-PER-006, BR-PER-007, BR-PER-009, BR-PER-010
+**Rules:** BR-PER-002, BR-PER-005, BR-POS-007, BR-AUD-002, BR-APR-005, BR-PER-006, BR-PER-007, BR-PER-009, BR-PER-010, BR-PRL-037
+
+**Revised with slice 20 (designed 2026-12-11, built with 20d):** `payroll` implements `ledger.api.PeriodCloseChecks` (`PayrollPeriodChecks`): BLOCKING while a pay period of the month is not `VALIDADO` or its `ORDINARIA` run, for each frequency with active labour files, is not `APROBADA`; WARNING for an approved run unpaid at the month's end (BR-PRL-037).
 
 **Prototype:** `cerrarPeriodo` L2337-2342 (no confirmation, no checks, logs `PERIODO_CERRADO` as CRITICO), button in `ledgerPeriods` L2913. Deliberate differences: the web asks first (a destructive action, `destructive-actions.md`); the action needs the permission in the API and is guarded by the version; the approval plan of BR-APR-001 is not enforced yet (conflict #8).
 
@@ -722,7 +724,9 @@ E7 (7b-1) is tested under UC-SAL-003 (TC-SAL-003-18) and UC-SAL-004 (TC-SAL-004-
 
 **Postconditions (Success):** none; a read.
 
-**Rules:** BR-PER-008, BR-PER-005, BR-REP-008, BR-APR-005
+**Rules:** BR-PER-008, BR-PER-005, BR-REP-008, BR-APR-005, BR-PRL-037
+
+**Revised with slice 20 (designed 2026-12-11, built with 20d):** payroll's two checks join the list (BR-PRL-037), each read with `payroll.read`.
 
 **Prototype:** none (no checks, `cerrarPeriodo` L2337). Deliberate: c-22 c, c-72 b, c-87 c, c-118 b.
 

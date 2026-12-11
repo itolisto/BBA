@@ -2,6 +2,8 @@
 
 Reviewer: a labour lawyer (see `docs/domain/guatemala.md`). Statutory rates and amounts live in `BR-TAX` (IGSS, IRTRA, INTECAP, aguinaldo, Bono 14, incentive bonus, minimum wage, ISR withholding). The prototype payroll is a demo: overtime and double-time hours are hard-coded per employee, relief hours are not paid, and "Procesar planilla" posts nothing (`btProcessPayroll` L4715), so most rules below come from the law with "prototype: not implemented".
 
+Slice 20 (2026-12-11, the 20-21 list taken under the user's standing decision of 2026-12-11) designs payroll: BR-PRL-019..038 below are Draft, each with **the labour reviewer: pendiente** (c-15, c-55 a), and every rate and amount they use is a row of `legal_parameter` (ADR-0012 as amended, BR-PRL-038), loaded `PENDIENTE` until the reviewer signs it.
+
 Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono 14 under IGSS and others) are listed in `docs/domain/guatemala.md`; no rule is written for them until the lawyer answers.
 
 ### BR-PRL-001: IGSS contribution base (law)
@@ -10,7 +12,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The IGSS contribution base is the worker's total salary, including ordinary hours, overtime and bonuses, excluding payments on termination (severance and vacation paid in cash), aguinaldo, and bonuses whose own law excludes them. |
 | Source | Prototype: see BR-PRL-002. Law: Acuerdo 1421 art. 4 as reformed by Acuerdo 1520 (igssgt.org, OCR, re-read 2026-11-09) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-017 (the IGSS base of BR-PRL-027; designed, slice 20d) |
 | Related / Conflicts | BR-PRL-002 (conflict #9, decided by the user 2026-12-02, b-02 b: the incentive bonus is outside the base, as BR-PRL-002 computes; this rule stays as the law's general base), BR-TAX-002, BR-TAX-017. A minimum base applies (art. 5 as reformed, the daytime minimum wage); which circumscription applies in 2026 is pending. IGSS's 2018 note says a bonus not expressly excluded counts as salary |
 | Last reviewed | 2026-11-09 |
 
@@ -20,9 +22,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The employee IGSS deduction is computed on base pay minus the absence deduction plus overtime and double-time pay, excluding the incentive bonus. |
 | Source | Prototype `btPayroll` L4653 (winner); a second sample payroll at L4220-4226 uses the full salary instead. Answered on the Decisiones page: b-02 b; conflict #9 decided (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-02 b; conflict #9 decided, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | BR-PRL-001 (conflict #9): whether the incentive bonus belongs in the base depends on Decreto 78-89, whose text was not found |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-027 computes it; relief and vacation pay in the base, conflict 2b of the 20-21 list) |
+| Related / Conflicts | BR-PRL-001 (conflict #9): whether the incentive bonus belongs in the base depends on Decreto 78-89, whose text was not found. Conflict 2b of the 20-21 list (decided under the user's standing decision of 2026-12-11, `README.md`): relief pay at the ordinary rate (c-122 b) is salary under BR-PRL-001 and joins the base for IGSS, INTECAP and IRTRA (BR-PRL-027); this statement is not edited (labour reviewer flag) |
+| Last reviewed | 2026-12-11 (slice 20 text); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-003: Incentive bonus per pay period
 | Field | Value |
@@ -30,7 +32,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The incentive bonus of BR-TAX-022 is paid every pay period in proportion to the period, half in each quincena. |
 | Source | Prototype `btPayroll` L4653 (`bonus = round(25000 × factor)`), text L4702 |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-010, UC-PRL-017 (designed, slices 20c and 20d) |
 | Related / Conflicts | BR-TAX-022. Proportional payment for partial months or part-time work is pending (Decreto 78-89) |
 | Last reviewed | 2026-11-09 |
 
@@ -40,7 +42,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll runs per quincena (days 1-15 and 16 to month end, each at half of the monthly base and bonus) or for the whole month at the full amounts. |
 | Source | Prototype `btHalfDay` L4634, `btInHalf` L4635, `btPayroll` L4653. Law: Código de Trabajo art. 92, pay period at most a fortnight for manual workers and a month for intellectual and domestic workers (Mintrab edition Oct 2024, per researcher) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-010 (the periods of a frequency), UC-PRL-017 (designed, slices 20c and 20d) |
 | Related / Conflicts | Whether security guards are manual workers for this purpose is a question for the labour lawyer |
 | Last reviewed | 2026-11-09 |
 
@@ -50,7 +52,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The absence deduction is the monthly salary divided by 30 times the days of absence in the period. |
 | Source | Prototype `btPayroll` L4653 (`absDed`), absences from a hard-coded list (`BT_ABSENCES` L4608). No statutory divisor was found in the law. Answered on the Decisiones page: b-18 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-18 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024, BR-PRL-025) |
 | Related / Conflicts | Divisor 30 is a prototype constant, not law. BR-PRL-014 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
@@ -60,7 +62,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Overtime is paid at least 50 % more than the ordinary wage (1.5 times), with the minimum wage as floor, and is shown separately in the salary book. |
 | Source | Prototype `btPayroll` L4653 (`hour × 1.5 × overtime hours`, where hour = salary / 30 / 8 and the hours are hard-coded). Law: Código de Trabajo arts. 121 (re-read 2026-11-09) and 123 (Mintrab edition Oct 2024, VERIFIED) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024, BR-PRL-025; the rate from `legal_parameter` `RECARGO_EXTRA_BP`) |
 | Related / Conflicts | BR-PRL-010 (conflict #10, decided by the user 2026-12-02, b-01 b: ASTRA's guards fall under art. 124(c), so this premium applies to a guard only for the time past 12 hours a day). Art. 124(c) exempts "puestos de vigilancia" from the shift limits, capped at 12 hours |
 | Last reviewed | 2026-11-09 |
 
@@ -70,7 +72,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Hours recorded as double are paid at twice the hourly rate. |
 | Source | Prototype `btPayroll` L4653 (`hour × 2 × double hours`), labelled "especial configurable" L4716; hours hard-coded per employee. Answered on the Decisiones page: b-03 b; conflict #11 decided (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-03 b; conflict #11 decided, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024; the rate from `legal_parameter` `RECARGO_DOBLE_BP`) |
 | Related / Conflicts | BR-PRL-008 (conflict #11) |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
@@ -80,7 +82,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A worker has a paid weekly rest day and the paid holidays of art. 127; when they work on a holiday or rest day they are paid that day and, in addition, the time worked as overtime, and monthly or fortnightly salaries already include the unworked rest days and holidays. |
 | Source | Prototype: not implemented (text only L4702). Law: Código de Trabajo arts. 126-129 (Mintrab edition Oct 2024, VERIFIED per researcher; art. 128 heading re-read) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-011 (a row's holiday from `tax.api.LegalCalendar`, slice 20c), UC-PRL-017 (designed, slice 20d) |
 | Related / Conflicts | BR-PRL-007 (conflict #11, decided by the user 2026-12-02, b-03 b: hours worked on a holiday or rest day are paid at twice the hourly rate, BR-PRL-007). Work of continuous nature may need Inspección General de Trabajo authorisation: pending |
 | Last reviewed | 2026-11-09 |
 
@@ -90,7 +92,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The ordinary day is 8 hours (48 a week) for day work, 6 hours (36) for night work and 7 hours (42) for mixed work, and ordinary plus extraordinary hours may not exceed 12 in a day. |
 | Source | Prototype: text only (L4702); the daily caps are not applied. Law: Código de Trabajo arts. 116-117 and 122 (Mintrab edition Oct 2024, VERIFIED per researcher) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-017 (designed, slice 20d: the 12 hours a day of `JORNADA_MAX_DIA_MILESIMAS`) |
 | Related / Conflicts | Sources disagree on the weekly day-work limit (44 hours in the Constitution art. 102 g, 45 in the Código art. 116, both paid as 48). A mixed day with four or more night hours counts as night work. BR-PRL-010 |
 | Last reviewed | 2026-11-09 |
 
@@ -100,9 +102,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Each scheduled guard shift counts as 12 hours and is paid from the monthly salary; extra pay arises only from hours recorded as overtime or double time. |
 | Source | Prototype `btEvents` L4646 (12 hours per shift, shifts 06:00-18:00 and 18:00-06:00), `btPayroll` L4653; night shifts are only detected by the name starting with "18" and carry no differential. Answered on the Decisiones page: b-01 b; conflict #10 decided (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-01 b; conflict #10 decided, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
-| Related / Conflicts | BR-PRL-006 and BR-PRL-009 (conflict #10, decided by the user 2026-12-02, b-01 b: art. 124(c) applies to ASTRA's guards, so a 12-hour shift is paid from the monthly salary and only the time past 12 hours a day is overtime; this rule wins). BR-PRL-012 (relief hours: c-12 b pays them as overtime; whether every relief hour or only the excess past 12 hours is asked when payroll is designed, review 4i) |
-| Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024) |
+| Related / Conflicts | BR-PRL-006 and BR-PRL-009 (conflict #10, decided by the user 2026-12-02, b-01 b: art. 124(c) applies to ASTRA's guards, so a 12-hour shift is paid from the monthly salary and only the time past 12 hours a day is overtime; this rule wins). BR-PRL-012 (relief hours: c-12 b pays them as overtime; whether every relief hour or only the excess past 12 hours is asked when payroll is designed, review 4i). Conflict 2 of the 20-21 list (decided under the user's standing decision of 2026-12-11, `README.md`): this rule stands for scheduled shifts; relief hours follow c-122 b (user, 2026-12-07) through BR-PRL-012 as revised and BR-PRL-024; this statement is not edited |
+| Last reviewed | 2026-12-11 (slice 20 text); 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-011: Vacations
 | Field | Value |
@@ -110,19 +112,19 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | A worker has 15 working days of paid vacation after each year of continuous service with at least 150 days worked, set by the employer within 60 days of the anniversary, and not payable in cash except on termination. |
 | Source | Prototype: text only (L4702), no accrual. Law: Código de Trabajo arts. 130-134 (Mintrab edition Oct 2024, VERIFIED per researcher). Answered on the Decisiones page: b-22 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-22 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Enforced by | UC-PRL-005 (the vacation balance, slice 20a), UC-PRL-014 (vacation days as novedades, slice 20c), UC-PRL-017 (designed, slice 20d) |
 | Related / Conflicts | BR-PRL-013 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
 ### BR-PRL-012: Relief hours
 | Field | Value |
 |---|---|
-| Statement | The hours covered by a relief guard (RELEVO) are recognised and paid to the guard who covered the post. |
-| Source | Prototype UI text L4712 says they are recognised, but `btEmpStats` L4652 records 12 hours per relief and `btPayroll` L4653 never pays them |
+| Statement | The hours covered by a relief guard (RELEVO) are recognised and paid to the guard who covered the post, at the ordinary hourly rate while the guard's day stays within 12 hours and at 1.5 times past them (c-122 b, BR-PRL-024). |
+| Source | Prototype UI text L4712 says they are recognised, but `btEmpStats` L4652 records 12 hours per relief and `btPayroll` L4653 never pays them. Answered by the user on 2026-12-07: c-122 b |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | The text and the code disagree; ASTRA decides. BR-PRL-006, BR-PRL-010 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-024, c-122 b) |
+| Related / Conflicts | The text and the code disagree; ASTRA decides. BR-PRL-006, BR-PRL-010. Revised with slice 20 (2026-12-11): relief hours are paid per c-122 b, BR-PRL-024 |
+| Last reviewed | 2026-12-11 (slice 20 text); 2026-11-09 |
 
 ### BR-PRL-013: Severance
 | Field | Value |
@@ -130,7 +132,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | On dismissal without just cause the worker receives one month of salary per year of service, proportional for fractions, computed on the average salary of the last six months, with the proportional aguinaldo and Bono 14 included in the base. |
 | Source | Prototype: only the V41 account 231010203 exists. Law: Código de Trabajo art. 82 (Mintrab edition Oct 2024, VERIFIED per researcher); Decreto 76-78 art. 9; Decreto 42-92 art. 4 (Mintrab, VERIFIED). Answered on the Decisiones page: b-23 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-23 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Enforced by | UC-PRL-017 (the severance provision of BR-PRL-029, 9.72 % = (1 + 1/6) / 12; designed, slice 20d). The settlement at termination waits for its own slice (the ids 036 to 040 of UC-PRL kept, the 20-21 list's decision 9) |
 | Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-011 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
 
@@ -140,9 +142,9 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll never deducts fines from wages, and employer-worker debts are recovered in at least five pay periods unless the worker pays faster. |
 | Source | Prototype: an unexplained "other" deduction per employee and period (L4653). Law: Código de Trabajo arts. 60 (e) and 99 (Mintrab edition Oct 2024, VERIFIED per researcher) |
 | Status | Draft |
-| Enforced by | none yet |
-| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005 |
-| Last reviewed | 2026-11-09 |
+| Enforced by | UC-PRL-017 (no deduction but those of BR-PRL-026), UC-SAL-048 (designed, slices 20d and 20f; enforced through BR-PRL-034) |
+| Related / Conflicts | Decreto 52-2010 gives no authority to deduct uniforms or equipment; the security-agency regulation (AG 417-2013) could not be read. BR-PRL-005. Enforced through BR-PRL-034 (slice 20f, R-19 a: at least five periods; V231's instalments not taken); the statement is unchanged |
+| Last reviewed | 2026-12-11 (slice 20 text); 2026-11-09 |
 
 ### BR-PRL-015: Salary book and reports
 | Field | Value |
@@ -150,7 +152,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | An employer with ten or more permanent workers keeps a salary book authorised by the Ministry of Labour, and one with three to nine workers keeps IGSS-model payrolls; wages and benefits of the prior year are reported to the Ministry within the first two months of each year. |
 | Source | Prototype: text only (L4702). Law: Código de Trabajo arts. 102 and 61 (a) (Mintrab edition Oct 2024, VERIFIED per researcher); Acuerdo Ministerial 124-2019 arts. 1-4, electronic authorisation with one folio per worker (Mintrab, OCR). Answered on the Decisiones page: b-24 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-033 (designed, slice 20g) |
 | Related / Conflicts | BR-REP-001. Folio numbering and the contract-registration deadline are pending |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
@@ -160,7 +162,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll applies the ISR withholding of BR-TAX-012, treats aguinaldo and Bono 14 as exempt up to 100 % of the monthly ordinary salary, and gives the worker the withholding certificate. |
 | Source | Prototype: not implemented (no salary ISR). Law: LAT arts. 70 and 78 (SAT, VERIFIED). Answered on the Decisiones page: b-25 a (2026-12-02) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-035, UC-PRL-044 (designed, slice 20g; BR-PRL-028) |
 | Related / Conflicts | BR-TAX-012 (the mechanism, for the accountant), BR-TAX-020, BR-TAX-021 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Source; the answer covers only part of the statement, so it stays Draft); 2026-11-09 |
 
@@ -170,7 +172,7 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | Payroll rejects a salary below the minimum wage of BR-TAX-023 for the worker's activity and work centre. |
 | Source | Prototype: no check exists. Law: Acuerdo Gubernativo 256-2025 art. 8 (Mintrab, OCR) |
 | Status | Draft |
-| Enforced by | none yet |
+| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a; through BR-PRL-020) |
 | Related / Conflicts | BR-TAX-023 |
 | Last reviewed | 2026-11-09 |
 
@@ -180,6 +182,206 @@ Open legal questions (guard overtime under art. 124(c), the hourly divisor, Bono
 | Statement | The employer's share of IGSS, and the IRTRA and INTECAP contributions, are never deducted from the worker, and an agreement to the contrary is void. |
 | Source | Prototype: not implemented. Law: Acuerdo 1421 art. 6 (igssgt.org, OCR); Decreto 1528 art. 12 as reformed (IRTRA via web.archive.org, VERIFIED); INTECAP regulation art. 5 (PARTIAL). Answered on the Decisiones page: b-11 a (2026-12-02) |
 | Status | Confirmed (user, 2026-12-02: b-11 a, on the Decisiones page; the labour reviewer's review) |
-| Enforced by | none yet (gap: payroll is not designed; the answer of 2026-12-02 is recorded for its design) |
+| Enforced by | UC-PRL-017 (designed, slice 20d: BR-PRL-027, the employer's shares never on the worker) |
 | Related / Conflicts | BR-TAX-017, BR-TAX-018, BR-TAX-019 |
 | Last reviewed | 2026-12-02 (answered on the Decisiones page, review 4i: Status); 2026-11-09 |
+
+### BR-PRL-019: The labour file
+| Field | Value |
+|---|---|
+| Statement | Each employee partner has at most one labour file, with a scheme (`TURNOS` for a guard, `SALARIO_FIJO`), a frequency (`QUINCENAL` or `MENSUAL`), a work centre and activity, and an `employeeCode` unique in the company; a file is never deleted, turns `BAJA` with its termination date and reason, and no run of a period starting after that date takes the employee; files and salaries are read only with `payroll.read`. |
+| Source | 20-21 list (2026-12-11), c-121 b, §5f (employees are partners, 14b stage 4); V231 "Expedientes" (`btPeoplePanel` L12685, a demo that saves nothing) |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-003 (E3, E4), UC-PRL-004, UC-PRL-005, UC-PRL-006 (E3), UC-PRL-009 (E3, E4) (slice 20a) |
+| Related / Conflicts | BR-SUP-023 (the employee record), BR-PRL-004, BR-PRL-020, BR-PRL-034 (the code a `SOCIO`'s `employeeCode` matches). A guard (`TURNOS`) is `QUINCENAL` by default (b-20 a), not forced. A re-hire after a `BAJA` is not designed (a file is reopened by no use case yet) |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-020: Salaries are dated and never below the minimum wage
+| Field | Value |
+|---|---|
+| Statement | A labour file's monthly salary is a dated row (`validFrom`, the amount, a reason), never changed in place; the salary in force on a date is the row with the latest `validFrom` on or before it; a salary below the minimum wage of the file's work centre and activity in force on its `validFrom` is refused, and so is a change of work centre or activity that leaves the salary in force below the new minimum; a run flags each employee whose salary or file changed since the last approved run. |
+| Source | 20-21 list (2026-12-11); BR-PRL-017; BR-TAX-023 |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) (slice 20a); UC-PRL-019 (the flag, designed, slice 20d) |
+| Related / Conflicts | BR-PRL-017 (enforced through this rule), BR-PRL-038 (the minimum read from `legal_parameter`; a missing row refuses). The minimum for a guard posted at a client's site follows the file's own work centre (labour point, pendiente) |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-021: Pay periods
+| Field | Value |
+|---|---|
+| Statement | A `QUINCENAL` file is paid in the periods `Q1` (days 1 to 15) and `Q2` (16 to the month's end), each at half of the monthly salary and bonus, and a `MENSUAL` file in the period `MES`; a period is one per company, kind and month, created on demand, and its dates never change. |
+| Source | 20-21 list (2026-12-11); BR-PRL-003, BR-PRL-004; V231 `btHalfDay`, `btInHalf` |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-010, UC-PRL-047 (slice 20c) |
+| Related / Conflicts | BR-PRL-003, BR-PRL-004 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-022: Attendance
+| Field | Value |
+|---|---|
+| Statement | A period's attendance comes from the attendance app's file, read in the browser and sent as rows (at most 10 000 a request), each naming a known employee with an `ACTIVO` `TURNOS` labour file and a contract `PUESTO` line in force on its date; a `TURNO` row's post is the guard's assigned post that day and a `RELEVO` may be any post; there is one row per employee, day, post and kind, and an import attaches rows, never replaces them; a row's holiday flag comes from `tax.api.LegalCalendar`, never typed, and its rest-day flag from the file; a correction carries a reason. |
+| Source | 20-21 list (2026-12-11), d-06 a (provisional: the app exports a file each quincena; its real layout is unknown); V231 "Asistencia integrada" (`btAttendancePanel` L12671, three simulated apps, not ported) |
+| Status | Draft (provisional on d-06; the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-008 (E4, slice 20b), UC-PRL-011 (E4), UC-PRL-012, UC-PRL-013 (E4) (slice 20c) |
+| Related / Conflicts | BR-PRL-008 (the holidays), BR-PRL-023, BR-BIL-001 (the verified hours billing reads) |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-023: Novedades and their validation
+| Field | Value |
+|---|---|
+| Statement | A period's attendance and novedades are validated by a holder of `payroll.validate` who imported, corrected and recorded none of them; a `VALIDADO` period is frozen and its attendance is the verified hours payroll pays and billing bills; a validated period reopens only with a reason, and not while a live run of the period is past `BORRADOR` or a live pre-invoice uses its hours. |
+| Source | 20-21 list (2026-12-11), c-123 a (user, 2026-12-07: one attendance record; three people per run); V231 plan "Nómina" (`PLANS27` L14828: "Jefatura valida") |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-010, UC-PRL-012, UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3, E4), UC-PRL-016 (E3, E4) (slice 20c); UC-BIL-004 (designed, slice 21a); UC-BIL-008, UC-BIL-010, UC-BIL-012 (designed, slice 21) |
+| Related / Conflicts | BR-APR-002 (Confirmed: the validator bar adds to it, not a conflict), BR-PRL-030, BR-BIL-001, BR-BIL-008 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-024: A guard's pay
+| Field | Value |
+|---|---|
+| Statement | A `TURNOS` file's monthly salary pays every scheduled `TURNO` of up to 12 hours a day; the hours of a day past 12 are paid at 1.5 times; a `RELEVO` is paid at the ordinary hourly rate while the day stays within 12 hours and at 1.5 times past them; any hour worked on a holiday or rest day is paid at 2 times; an `AUSENCIA` deducts salary / 30 per day. |
+| Source | 20-21 list (2026-12-11); BR-PRL-010 (b-01 b), BR-PRL-006, BR-PRL-007 (b-03 b), BR-PRL-005 (b-18 a), c-122 b |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-017 (designed, slice 20d) |
+| Related / Conflicts | Conflict 2 of the 20-21 list (BR-PRL-010), decided under the user's standing decision of 2026-12-11 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-025: A fixed salary, the hourly rate and rounding
+| Field | Value |
+|---|---|
+| Statement | A `SALARIO_FIJO` file is paid the period's share of its salary less absences (BR-PRL-005), plus overtime at 1.5 times and double hours at 2 times from its novedades; the hourly rate is the monthly salary / the company's `hourDivisor` (240 by default); each concept of each employee is rounded half up to the cent once, and hours are thousandths. |
+| Source | 20-21 list (2026-12-11); V231 `btPayroll` L12658 (hour = salary / 30 / 8) |
+| Status | Draft (the labour reviewer: pendiente; the divisor 240 for 12-hour guards is a labour point) |
+| Enforced by | UC-PRL-001, UC-PRL-041 (the divisor, slice 20a); UC-PRL-017 (designed, slice 20d) |
+| Related / Conflicts | BR-PRL-005, BR-PRL-006, BR-PRL-007 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-026: The run's net
+| Field | Value |
+|---|---|
+| Statement | An employee's net is the earnings less IGSS laboral, ISR and store deductions; store deductions are cut so the net is never below 0 and the rest stays due; no other deduction exists; the incentive bonus is paid whole with the salary, in proportion to the days employed in a partial period. |
+| Source | 20-21 list (2026-12-11); BR-PRL-014 (no fines; V231's "other" deduction dropped); BR-TAX-022 |
+| Status | Draft (the labour reviewer: pendiente; the bonus for a partial period and the net never below 0 are labour points) |
+| Enforced by | UC-PRL-017, UC-PRL-019 (designed, slice 20d) |
+| Related / Conflicts | BR-PRL-014, BR-PRL-034, BR-TAX-022 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-027: Contributions
+| Field | Value |
+|---|---|
+| Statement | IGSS laboral is the `IGSS_LABORAL_BP` rate of the base of BR-PRL-002 (salary less absences plus overtime and double pay, the bonus excluded), which also holds the relief pay at the ordinary rate and the vacation pay; one base serves the worker's share, the employer's IGSS (`IGSS_PATRONAL_BP`), INTECAP (`INTECAP_BP`) and IRTRA (`IRTRA_BP`), the last three never charged to the worker; aguinaldo and Bono 14 are outside it; each rate is the `legal_parameter` row in force on the period's end date. |
+| Source | 20-21 list (2026-12-11); BR-PRL-001, BR-PRL-002 (b-02 b), BR-TAX-002, BR-TAX-017, BR-TAX-018, BR-TAX-019 |
+| Status | Draft (the labour reviewer: pendiente; Bono 14 outside the base is provisional per BR-TAX-021, the IGSS minimum base is not applied, INTECAP's 1 % unrevised) |
+| Enforced by | UC-PRL-017 (designed, slice 20d) |
+| Related / Conflicts | Conflict 2b of the 20-21 list (BR-PRL-002), decided under the user's standing decision of 2026-12-11; BR-PRL-018 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-028: ISR on salaries
+| Field | Value |
+|---|---|
+| Statement | The run that closes a month (`Q2` or `MES`) withholds ISR: the year's projected taxable income (the taxable pay so far this year, plus the monthly ordinary salary times the months left with this one, plus the aguinaldo and Bono 14 above their exemption) less the single deduction and the worker's IGSS paid and projected, taxed by BR-TAX-012's bands, and the tax less what was withheld so far spread over the months left, never below 0; the incentive bonus is outside the income. |
+| Source | 20-21 list (2026-12-11), a-72 a (provisional: BBA computes the ISR on salaries); BR-TAX-012, BR-PRL-016 |
+| Status | Draft (provisional on a-72; the accountant's flag) |
+| Enforced by | UC-PRL-017, UC-PRL-035 (designed, slices 20d and 20g) |
+| Related / Conflicts | BR-TAX-012, BR-PRL-016, BR-PRL-036 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-029: Provisions
+| Field | Value |
+|---|---|
+| Statement | Each run provisions aguinaldo, Bono 14, severance and vacation on the period's salary at the company's rates (833, 833, 972 and 417 basis points by default: 1/12, 1/12, (1 + 1/6) / 12 and 15/30 / 12), and the vacation days taken are paid as salary but charged to the vacation provision. |
+| Source | 20-21 list (2026-12-11), a-71 a (provisional: every benefit provisioned each run); BR-PRL-011, BR-PRL-013 |
+| Status | Draft (provisional on a-71; the accountant's flag) |
+| Enforced by | UC-PRL-001, UC-PRL-041 (the rates, slice 20a); UC-PRL-017 (designed, slice 20d) |
+| Related / Conflicts | BR-PRL-011, BR-PRL-013, BR-PRL-031, BR-PRL-036 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-030: The run and its approval
+| Field | Value |
+|---|---|
+| Statement | There is one live `ORDINARIA` run per period and frequency, and any number of `COMPLEMENTARIA` runs carrying adjustment lines with a reason; a run is prepared only on a `VALIDADO` period by a holder of `payroll.prepare` who is not its validator, and approved in a `PAYROLL` round of one step by another holder of `payroll.approve` who is neither its preparer nor its validator, so three different people act; a rejection carries a reason and returns the run to `BORRADOR`, which is recomputed or discarded. |
+| Source | 20-21 list (2026-12-11), c-123 a, §5d; V231 plan "Nómina" (`PLANS27` L14828: RRHH prepara, Jefatura valida, Gerencia autoriza) |
+| Status | Draft |
+| Enforced by | UC-PRL-017, UC-PRL-018, UC-PRL-020, UC-PRL-021, UC-PRL-022, UC-PRL-023, UC-PRL-024 (designed, slice 20d) |
+| Related / Conflicts | BR-APR-001 (`PAYROLL` {1}), BR-APR-002 (Confirmed: the validator bar adds to it), BR-PRL-023 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-031: The run's entry
+| Field | Value |
+|---|---|
+| Statement | An approved run posts one entry of type PL, origin `PAYROLL`, document `PAYROLL_RUN`, dated on the period's end (BR-JRN-018), its lines grouped by account and dimensions with no partner: debits to `PAYROLL_SALARIES`, `PAYROLL_INCENTIVE_BONUS`, `PAYROLL_EMPLOYER_CONTRIBUTIONS` and the four provision expense roles; credits to `IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` (employer IGSS with INTECAP), `IRTRA_PAYABLE`, `ISR_SALARIES_WITHHELD`, the four `PROVISION_*` roles, from slice 20f each deducted sale's receivable account, and `SALARIES_PAYABLE` (the net); a guard's salary lines carry each contract's project in proportion to the verified hours there (largest remainder to the cent), an administrator's the file's dimensions; a role that names no account refuses the approval. |
+| Source | 20-21 list (2026-12-11), a-71 a (provisional), c-125 b |
+| Status | Draft (provisional on a-71) |
+| Enforced by | UC-PRL-019 (the entry's preview), UC-PRL-022 (designed, slice 20d) |
+| Related / Conflicts | BR-COA-007 (the sixteen roles), BR-JRN-016 (the receivable lines' exemption, slice 20f), ADR-0016 (amendment to be numbered at 20d's merge) |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-032: A run's void
+| Field | Value |
+|---|---|
+| Statement | An approved run is voided only while unpaid, by a holder of `payroll.void` other than its preparer, which reverses its entry (BR-JRN-019) and releases its store deductions; a correction after payment is a `COMPLEMENTARIA` run. |
+| Source | 20-21 list (2026-12-11), §5d |
+| Status | Draft |
+| Enforced by | UC-PRL-025 (designed, slice 20d) |
+| Related / Conflicts | BR-APR-007, BR-JRN-019 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-033: The run's payment
+| Field | Value |
+|---|---|
+| Statement | An approved run is paid once, for its whole net, from an active GTQ bank account (BR-TRE-008), only while every employee of the run has verified bank details, by one EG entry debiting `SALARIES_PAYABLE` and crediting the bank's account on the payment's date; it gives the bank file and the payslips to sign; it is voided by a holder of `payroll.void` other than its recorder, never while matched in a closed reconciliation (BR-TRE-013), and the run returns to `APROBADA`. |
+| Source | 20-21 list (2026-12-11), c-124 b (one bank movement with a bank file; no cheque per employee) |
+| Status | Draft |
+| Enforced by | UC-PRL-026, UC-PRL-027, UC-PRL-028, UC-PRL-029 (designed, slice 20e) |
+| Related / Conflicts | BR-SUP-023 (the verified bank details), BR-PAY-015's test, BR-TRE-008, BR-TRE-013 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-034: Store credit recovered by payroll deduction
+| Field | Value |
+|---|---|
+| Statement | A `SOCIO` customer's credit sale whose `employeeCode` matches an `ACTIVO` labour file is recovered by payroll deduction in at least five of that employee's pay periods, starting with the first period that ends after the sale; each period deducts the balance / the instalments left, the last the remainder; the worker's own receipt lowers the balance and the instalments are recomputed; a plan is lengthened (up to 24 periods) or started later by `customer.approve`, never shortened below 5; an unmatched `SOCIO` is listed and not deducted; a deduction is applied when its run is approved and released when the run is voided. |
+| Source | 20-21 list (2026-12-11), G-49, N-6 b, R-19 a (BR-PRL-014 as written: V231's Abarrotes in full the next month is not taken); V231 "Cuotas de nómina" (L28409-28505, posts nothing) |
+| Status | Draft (the labour reviewer: pendiente; R-19 a's question whether a written authorisation allows fewer periods) |
+| Enforced by | UC-PRL-017, UC-PRL-022 (designed, slice 20d widened by 20f); UC-SAL-047, UC-SAL-048 (designed, slice 20f); UC-CLI-001, UC-CLI-002, UC-SAL-003, UC-SAL-004, UC-SAL-006, UC-SAL-025 (designed, slice 20f) |
+| Related / Conflicts | BR-PRL-014 (enforced through this rule), BR-CLI-005, BR-SAL-004, BR-JRN-016 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-035: Contribution payments
+| Field | Value |
+|---|---|
+| Statement | A month's `IGSS` payment (the worker's and the employer's shares with INTECAP) and its `IRTRA` payment are each recorded by a holder of `payroll.pay` for what the month's approved runs owe less what was paid, never typed, one live per kind and month; each waits for a one-step approval by another holder of `payroll.approve`, which posts one EG entry debiting the liability and crediting the bank; a rejection carries a reason; it is voided by a holder of `payroll.void` other than its recorder, never while matched; its due date, the 20th of the next month, is shown and blocks nothing; the ISR on salaries is paid through slice 14h's SAT payment. |
+| Source | 20-21 list (2026-12-11), BR-TAX-017, BR-TAX-019; the one-step approval by another person is the coordinator's override at the list's review (2026-12-11), replacing the list's decision 8 (no approval round) |
+| Status | Draft |
+| Enforced by | UC-PRL-030, UC-PRL-031, UC-PRL-032, UC-PRL-042, UC-PRL-043, UC-PRL-045, UC-PRL-046 (designed, slice 20g) |
+| Related / Conflicts | BR-APR-001 (`PAYROLL_CONTRIBUTION` {1}), BR-APR-007, BR-TAX-017, BR-TAX-019, BR-TRE-013 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-036: Aguinaldo and Bono 14 runs
+| Field | Value |
+|---|---|
+| Statement | An `AGUINALDO` run in December pays 100 % of the monthly ordinary salary in proportion to the year's service (BR-TAX-020), and a `BONO14` run in July the average ordinary salary of the year ending in June (BR-TAX-021); each debits its provision and a shortfall goes to its expense role; neither is in the IGSS base; their part above the exemption feeds BR-PRL-028; the 50 % December and 50 % January split is a run for the employees chosen. |
+| Source | 20-21 list (2026-12-11), decision 10 |
+| Status | Draft (the labour reviewer: pendiente) |
+| Enforced by | UC-PRL-017 (designed, slice 20h) |
+| Related / Conflicts | BR-TAX-020, BR-TAX-021, BR-PRL-029 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-037: Payroll's close check
+| Field | Value |
+|---|---|
+| Statement | A month does not close while a period of it is not `VALIDADO` or its `ORDINARIA` run, for each frequency with active labour files, is not `APROBADA` (BLOCKING), and an approved run unpaid at the month's end is a WARNING. |
+| Source | 20-21 list (2026-12-11), decision 20; c-118 b's depreciation check as the model |
+| Status | Draft |
+| Enforced by | UC-PER-003, UC-PER-006, UC-REP-004 (revised, designed with slice 20d) |
+| Related / Conflicts | BR-PER-008 |
+| Last reviewed | 2026-12-11 |
+
+### BR-PRL-038: Legal parameters in payroll
+| Field | Value |
+|---|---|
+| Statement | Every legal rate and amount payroll uses is read from `legal_parameter` at the document's date (a salary's `validFrom`, a period's end); a key with no row in force refuses with `PRL_LEGAL_PARAMETER_MISSING` and nothing is guessed; a row still `PENDIENTE` of the reviewer's signature is used and flagged ("Parámetro pendiente de revisión"). |
+| Source | 20-21 list (2026-12-11), decision 5; ADR-0012 as amended (2026-12-11, provisional: rows load `PENDIENTE`, c-55 a) |
+| Status | Draft |
+| Enforced by | UC-PRL-002, UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5) (slice 20a); UC-PRL-017 (designed, slice 20d) |
+| Related / Conflicts | BR-TAX-002, BR-TAX-012, BR-TAX-017..023 (the amounts' home: the table is loaded from them) |
+| Last reviewed | 2026-12-11 |

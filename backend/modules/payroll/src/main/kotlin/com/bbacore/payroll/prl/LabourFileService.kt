@@ -1,0 +1,646 @@
+package com.bbacore.payroll.prl
+
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.kernel.SortKey
+import com.bbacore.kernel.UuidV7
+import com.bbacore.org.api.DimensionKind
+import com.bbacore.org.api.Dimensions
+import com.bbacore.partners.api.EmployeeRef
+import com.bbacore.partners.api.Employees
+import com.bbacore.platform.api.error.ApiException
+import com.bbacore.platform.api.error.FieldError
+import com.bbacore.platform.api.error.FieldErrorCode
+import com.bbacore.platform.api.error.GenericErrorCode
+import com.bbacore.platform.api.list.ListRequest
+import com.bbacore.platform.api.list.PageInfo
+import com.bbacore.platform.api.persistence.instant
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.security.CurrentSession
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.tax.api.LegalParameters
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
+import java.time.Clock
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * UC-PRL-003..007, UC-PRL-009: the labour files and their dated salaries (BR-PRL-019, BR-PRL-020). Plain SQL under the file's lock
+ * `FOR UPDATE` with a conditional update; the database's guards keep each invariant again. The employee partner is read through
+ * `partners.api.Employees`, the minimum wage through `tax.api.LegalParameters` (BR-PRL-038).
+ */
+@Service
+internal class LabourFileService(
+    private val jdbc: JdbcClient,
+    private val employees: Employees,
+    private val dimensions: Dimensions,
+    private val parameters: LegalParameters,
+    private val settings: PayrollSettingsService,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    private class Row(
+        val id: UUID,
+        val employeeId: UUID,
+        val values: FileValues,
+        val terminationDate: LocalDate?,
+        val terminationReason: String?,
+        val status: FileStatus,
+        val version: Long,
+        val createdAt: java.time.Instant,
+        val createdBy: UUID?,
+        val updatedAt: java.time.Instant,
+        val updatedBy: UUID?,
+    ) {
+        val code: String get() = values[FileField.EMPLOYEE_CODE] as String
+        val hireDate: LocalDate get() = values[FileField.HIRE_DATE] as LocalDate
+    }
+
+    private fun today(): LocalDate = LocalDate.now(clock.withZone(GUATEMALA))
+
+    // ---- UC-PRL-003 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun create(
+        opening: FileOpening,
+        session: CurrentSession,
+    ): LabourFileResponse {
+        val values = opening.values.toMutableMap()
+        // A2: the company's frequency when the body gives none.
+        if (values[FileField.FREQUENCY] == null) values[FileField.FREQUENCY] = settings.get().defaultFrequency.name
+        val hire = values[FileField.HIRE_DATE] as LocalDate
+        val salaryFrom = opening.salaryFrom ?: hire // A3
+        val errors = mutableListOf<FieldError>()
+        // Step 3: the partner shared until the commit, so it is not deactivated under the new file.
+        val employee = employees.share(opening.employeeId)
+        if (employee == null) errors += FieldError(EMPLOYEE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
+        errors += shapeErrors(values)
+        errors += dimensionErrors(values, FileField.entries.filter { it in DIMENSIONS })
+        if (salaryFrom < hire) errors += FieldError(SALARY_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to hire.toString()))
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        checkNotNull(employee)
+        if (employee.status != "ACTIVO") {
+            throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to employee.status)) // E3
+        }
+        if (exists("employee_id = :value", employee.id, except = null)) throw fileExists(EMPLOYEE_ID) // E4
+        if (exists("employee_code = :value", values[FileField.EMPLOYEE_CODE]!!, except = null)) throw fileExists(CODE)
+        checkMinimum(values, salaryFrom, opening.monthlySalary) // E5, E6
+
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val columns = listOf("id", "tenant_id", "employee_id", "status", "created_at", "created_by", "updated_at", "updated_by")
+        val params =
+            mapOf(
+                "id" to id,
+                "tenant_id" to TenantContext.require(),
+                "employee_id" to employee.id,
+                "status" to FileStatus.ACTIVO.name,
+                "created_at" to now.toSqlTimestamp(),
+                "created_by" to session.userId,
+                "updated_at" to now.toSqlTimestamp(),
+                "updated_by" to session.userId,
+            ) + FileField.entries.associate { it.column to values[it] }
+        val all = columns + FileField.entries.map { it.column }
+        try {
+            jdbc
+                .sql("INSERT INTO payroll_employee (${all.joinToString()}) VALUES (${all.joinToString { ":$it" }})")
+                .params(params)
+                .update()
+        } catch (duplicate: DuplicateKeyException) {
+            throw duplicateOf(duplicate) // E4: two requests at once, the unique index decides
+        }
+        insertSalary(id, salaryFrom, opening.monthlySalary, SalaryKind.INGRESO, null, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_employee.create",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf("employeeId" to employee.id, "employeeName" to employee.name) +
+                        FileField.entries.associate { it.json to display(values[it]) } +
+                        mapOf("monthlySalary" to opening.monthlySalary, "salaryFrom" to salaryFrom.toString()),
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- UC-PRL-004 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    fun list(
+        request: ListRequest,
+        q: String?,
+    ): LabourFileListResponse {
+        val conditions = mutableListOf("f.tenant_id = :tenant")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        request.filter(STATUS).takeIf { it.isNotEmpty() }?.let {
+            conditions += "f.status = ANY(:status)"
+            params["status"] = SqlArrayValue("text", *it.toTypedArray())
+        }
+        request.filter(SCHEME).takeIf { it.isNotEmpty() }?.let {
+            conditions += "f.scheme = ANY(:scheme)"
+            params["scheme"] = SqlArrayValue("text", *it.toTypedArray())
+        }
+        request.filter(FREQUENCY).takeIf { it.isNotEmpty() }?.let {
+            conditions += "f.frequency = ANY(:frequency)"
+            params["frequency"] = SqlArrayValue("text", *it.toTypedArray())
+        }
+        request.filter(BRANCH_ID).singleOrNull()?.let {
+            conditions += "f.branch_id = :branch"
+            params["branch"] = UUID.fromString(it)
+        }
+        if (q != null) {
+            // The file's code, or an employee whose name or EMP- code matches (asked of partners; hundreds per company).
+            val matching = employees.idsMatching(q)
+            conditions += "(translate(lower(f.employee_code), 'áéíóúü', 'aeiouu') LIKE :q ESCAPE '\\' OR f.employee_id = ANY(:matching))"
+            params["q"] = like(fold(q))
+            params["matching"] = SqlArrayValue("uuid", *matching.toTypedArray())
+        }
+        val where = conditions.joinToString(" AND ")
+        val order = (request.sort.map { orderOf(it) } + "f.id").joinToString()
+        val total =
+            jdbc
+                .sql("SELECT count(*) FROM payroll_employee f WHERE $where")
+                .params(params)
+                .query(Long::class.java)
+                .single()
+        val rows =
+            jdbc
+                .sql("SELECT $COLUMNS FROM payroll_employee f WHERE $where ORDER BY $order LIMIT :limit OFFSET :offset")
+                .params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> rowOf(rs) }
+                .list()
+        val page = rows.take(request.size)
+        val names = employees.byIds(page.map { it.employeeId })
+        val salaries = salariesInForce(page.map { it.id }, today())
+        return LabourFileListResponse(
+            items =
+                page.map { row ->
+                    LabourFileItem(
+                        id = row.id,
+                        employee = employeeOf(names[row.employeeId], row.employeeId),
+                        employeeCode = row.code,
+                        scheme = PayScheme.valueOf(row.values[FileField.SCHEME] as String),
+                        frequency = PayFrequency.valueOf(row.values[FileField.FREQUENCY] as String),
+                        position = row.values[FileField.POSITION] as String,
+                        branchId = row.values[FileField.BRANCH] as UUID,
+                        hireDate = row.hireDate,
+                        terminationDate = row.terminationDate,
+                        status = row.status,
+                        salaryInForce = salaries[row.id],
+                        version = row.version,
+                    )
+                },
+            page = PageInfo(size = request.size, hasNext = rows.size > request.size, total = total),
+        )
+    }
+
+    private fun orderOf(key: SortKey): String {
+        val column =
+            when (key.field) {
+                "employeeCode" -> "f.employee_code"
+                "hireDate" -> "f.hire_date"
+                else -> error("whitelisted by the list's spec")
+            }
+        return if (key.descending) "$column DESC" else column
+    }
+
+    // ---- UC-PRL-005 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    fun get(id: UUID): LabourFileResponse {
+        val row = find(id, lock = false) ?: throw notFound()
+        return responseOf(row)
+    }
+
+    // ---- UC-PRL-006 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun update(
+        id: UUID,
+        expectedVersion: Long,
+        patch: FileValues,
+        session: CurrentSession,
+    ): LabourFileResponse {
+        val row = locked(id, expectedVersion) // E3, E7
+        val changed = patch.filter { (field, value) -> row.values[field] != value }
+        if (changed.isEmpty()) return responseOf(row) // A1
+        val merged = row.values + changed
+        val errors = shapeErrors(merged).toMutableList()
+        errors += dimensionErrors(merged, changed.keys.filter { it in DIMENSIONS })
+        val salaries = salaries(id)
+        val first = salaries.minOf { it.validFrom }
+        if (FileField.HIRE_DATE in changed && (merged[FileField.HIRE_DATE] as LocalDate) > first) {
+            errors += FieldError(FileField.HIRE_DATE.json, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to first.toString()))
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        if (FileField.EMPLOYEE_CODE in changed && exists("employee_code = :value", merged[FileField.EMPLOYEE_CODE]!!, except = id)) {
+            throw fileExists(CODE) // E4
+        }
+        if (FileField.WORK_CENTRE in changed || FileField.ACTIVITY in changed) {
+            // E5, E6: the salary in force today (or the first, while it starts later) against the new minimum.
+            val date = maxOf(today(), first)
+            val salary = salaries.filter { it.validFrom <= date }.maxBy { it.validFrom }
+            checkMinimum(merged, date, salary.monthlySalary)
+        }
+        val sets = changed.keys.map { "${it.column} = :${it.column}" }
+        try {
+            write(row, sets, changed.mapKeys { it.key.column }, session)
+        } catch (duplicate: DuplicateKeyException) {
+            throw duplicateOf(duplicate)
+        }
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_employee.update",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("employeeCode" to row.code) + changed.keys.associate { it.json to display(row.values[it]) },
+                after = mapOf("employeeCode" to row.code) + changed.entries.associate { (field, value) -> field.json to display(value) },
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- UC-PRL-007 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun addSalary(
+        id: UUID,
+        expectedVersion: Long,
+        validFrom: LocalDate,
+        amount: Long,
+        reason: String,
+        session: CurrentSession,
+    ): LabourFileResponse {
+        val row = locked(id, expectedVersion) // E3, E6
+        val salaries = salaries(id)
+        val errors = mutableListOf<FieldError>()
+        if (validFrom < row.hireDate) {
+            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to row.hireDate.toString()))
+        } else if (salaries.any { it.validFrom == validFrom }) {
+            errors += FieldError(VALID_FROM, FieldErrorCode.NOT_UNIQUE)
+        } else if (validFrom < salaries.minOf { it.validFrom }) {
+            // The opening's salary is the first (BR-PRL-020): a change never goes before it.
+            errors += FieldError(VALID_FROM, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to salaries.minOf { it.validFrom }.toString()))
+        }
+        if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors) // E2
+        checkMinimum(row.values, validFrom, amount) // E4, E5
+        val before = salaries.filter { it.validFrom <= validFrom }.maxByOrNull { it.validFrom }?.monthlySalary
+        insertSalary(id, validFrom, amount, SalaryKind.CAMBIO, reason, session)
+        write(row, emptyList(), emptyMap(), session) // the salary is part of what a reader saw: the file one version up
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_employee.salary",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("employeeCode" to row.code, "monthlySalary" to before),
+                after =
+                    mapOf("employeeCode" to row.code, "validFrom" to validFrom.toString(), "monthlySalary" to amount, "reason" to reason),
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- UC-PRL-009 ---------------------------------------------------------------------------------------------------------
+
+    @Transactional
+    fun terminate(
+        id: UUID,
+        expectedVersion: Long,
+        date: LocalDate,
+        reason: String,
+        session: CurrentSession,
+    ): LabourFileResponse {
+        val row = locked(id, expectedVersion) // E3, E4
+        val last = salaries(id).maxOf { it.validFrom }
+        val min = maxOf(row.hireDate, last)
+        if (date < min) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(TERMINATION_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to min.toString()))),
+            ) // E2
+        }
+        write(
+            row,
+            listOf("status = :status", "termination_date = :date", "termination_reason = :reason"),
+            mapOf("status" to FileStatus.BAJA.name, "date" to date, "reason" to reason),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "payroll_employee.terminate",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("employeeCode" to row.code, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "employeeCode" to row.code,
+                        "status" to FileStatus.BAJA.name,
+                        "terminationDate" to date.toString(),
+                        "reason" to reason,
+                    ),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return get(id)
+    }
+
+    // ---- shared -------------------------------------------------------------------------------------------------------------
+
+    /** BR-PRL-019's cross-field shape: only an administrator has a fixed rest weekday. */
+    private fun shapeErrors(values: FileValues): List<FieldError> =
+        listOfNotNull(
+            FieldError(FileField.REST_WEEKDAY.json, FieldErrorCode.NOT_ALLOWED_VALUE)
+                .takeIf { values[FileField.SCHEME] == PayScheme.TURNOS.name && values[FileField.REST_WEEKDAY] != null },
+        )
+
+    /** The dimension values among [fields] that are not active values of the company, read shared until the commit (BR-PRL-031). */
+    private fun dimensionErrors(
+        values: FileValues,
+        fields: List<FileField>,
+    ): List<FieldError> {
+        val asked = fields.mapNotNull { field -> (values[field] as UUID?)?.let { DIMENSIONS.getValue(field) to (field to it) } }
+        if (asked.isEmpty()) return emptyList()
+        val found = dimensions.findAll(asked.groupBy({ it.first }, { it.second.second }), forShare = true)
+        return asked.mapNotNull { (kind, pair) ->
+            val (field, id) = pair
+            val value = found[kind]?.get(id)
+            when {
+                value == null -> FieldError(field.json, FieldErrorCode.REFERENCE_NOT_FOUND)
+                !value.active -> FieldError(field.json, FieldErrorCode.REFERENCE_INACTIVE)
+                else -> null
+            }
+        }
+    }
+
+    /** BR-PRL-020, BR-PRL-017, BR-PRL-038: [amount] not below the minimum wage of the file's centre and activity on [date]. */
+    private fun checkMinimum(
+        values: FileValues,
+        date: LocalDate,
+        amount: Long,
+    ) {
+        val key = LegalParameters.minimumWageKey(values[FileField.WORK_CENTRE] as String, values[FileField.ACTIVITY] as String)
+        val minimum =
+            parameters.find(key, date)
+                ?: throw ApiException(PrlErrorCode.PRL_LEGAL_PARAMETER_MISSING, mapOf("key" to key, "date" to date.toString()))
+        if (amount < minimum.value) {
+            throw ApiException(PrlErrorCode.PRL_SALARY_BELOW_MINIMUM, mapOf("minimum" to minimum.value, "key" to key))
+        }
+    }
+
+    private fun insertSalary(
+        fileId: UUID,
+        validFrom: LocalDate,
+        amount: Long,
+        kind: SalaryKind,
+        reason: String?,
+        session: CurrentSession,
+    ) {
+        val now = clock.instant()
+        jdbc
+            .sql(
+                "INSERT INTO payroll_salary (id, tenant_id, payroll_employee_id, valid_from, monthly_salary, kind, reason, created_at, " +
+                    "created_by) VALUES (:id, :tenant, :file, :from, :amount, :kind, :reason, :now, :user)",
+            ).param("id", UuidV7.generate(now))
+            .param("tenant", TenantContext.require())
+            .param("file", fileId)
+            .param("from", validFrom)
+            .param("amount", amount)
+            .param("kind", kind.name)
+            .param("reason", reason)
+            .param("now", now.toSqlTimestamp())
+            .param("user", session.userId)
+            .update()
+    }
+
+    private fun write(
+        row: Row,
+        sets: List<String>,
+        params: Map<String, Any?>,
+        session: CurrentSession,
+    ) {
+        val all = sets + listOf("updated_at = :updatedAt", "updated_by = :updatedBy", "version = version + 1")
+        val updated =
+            jdbc
+                .sql("UPDATE payroll_employee SET ${all.joinToString()} WHERE tenant_id = :tenant AND id = :id AND version = :version")
+                .params(
+                    params +
+                        mapOf(
+                            "updatedAt" to clock.instant().toSqlTimestamp(),
+                            "updatedBy" to session.userId,
+                            "tenant" to TenantContext.require(),
+                            "id" to row.id,
+                            "version" to row.version,
+                        ),
+                ).update()
+        check(updated == 1) { "the file was locked, so the conditional update must find it" }
+    }
+
+    private fun locked(
+        id: UUID,
+        expectedVersion: Long,
+    ): Row {
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        if (row.status != FileStatus.ACTIVO) throw ApiException(PrlErrorCode.PRL_EMPLOYEE_NOT_ACTIVE, mapOf("status" to row.status.name))
+        return row
+    }
+
+    private fun find(
+        id: UUID,
+        lock: Boolean,
+    ): Row? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM payroll_employee f WHERE f.tenant_id = :tenant AND f.id = :id" + if (lock) " FOR UPDATE" else "")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rowOf(rs) }
+            .optional()
+            .orElse(null)
+
+    private fun salaries(fileId: UUID): List<SalaryItem> =
+        jdbc
+            .sql(
+                "SELECT valid_from, monthly_salary, kind, reason, created_by, created_at FROM payroll_salary " +
+                    "WHERE tenant_id = :tenant AND payroll_employee_id = :file ORDER BY valid_from DESC",
+            ).param("tenant", TenantContext.require())
+            .param("file", fileId)
+            .query { rs, _ ->
+                SalaryItem(
+                    validFrom = rs.getObject("valid_from", LocalDate::class.java),
+                    monthlySalary = rs.getLong("monthly_salary"),
+                    kind = SalaryKind.valueOf(rs.getString("kind")),
+                    reason = rs.getString("reason"),
+                    setBy = rs.getObject("created_by", UUID::class.java),
+                    setAt = rs.instant("created_at"),
+                )
+            }.list()
+
+    /** The salary in force on [date] of each file: the latest start on or before it, read by the file's unique index. */
+    private fun salariesInForce(
+        fileIds: List<UUID>,
+        date: LocalDate,
+    ): Map<UUID, Long> {
+        if (fileIds.isEmpty()) return emptyMap()
+        return jdbc
+            .sql(
+                "SELECT DISTINCT ON (payroll_employee_id) payroll_employee_id, monthly_salary FROM payroll_salary " +
+                    "WHERE tenant_id = :tenant AND payroll_employee_id = ANY(:ids) AND valid_from <= :date " +
+                    "ORDER BY payroll_employee_id, valid_from DESC",
+            ).param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *fileIds.toTypedArray()))
+            .param("date", date)
+            .query { rs, _ -> rs.getObject("payroll_employee_id", UUID::class.java) to rs.getLong("monthly_salary") }
+            .list()
+            .toMap()
+    }
+
+    private fun responseOf(row: Row): LabourFileResponse {
+        val today = today()
+        val salaries = salaries(row.id)
+        val employee = employees.find(row.employeeId)
+        // BR-PRL-011: 15 days per completed year of service, up to today or the termination; taken from 20c's novedades.
+        val until = row.terminationDate?.let { minOf(it, today) } ?: today
+        val years = if (until < row.hireDate) 0 else Period.between(row.hireDate, until).years
+        val earned = years * DAYS_PER_YEAR
+        val taken = 0L
+        return LabourFileResponse(
+            id = row.id,
+            employee = employeeOf(employee, row.employeeId),
+            employeeCode = row.code,
+            scheme = PayScheme.valueOf(row.values[FileField.SCHEME] as String),
+            frequency = PayFrequency.valueOf(row.values[FileField.FREQUENCY] as String),
+            position = row.values[FileField.POSITION] as String,
+            hireDate = row.hireDate,
+            terminationDate = row.terminationDate,
+            terminationReason = row.terminationReason,
+            workCentre = WorkCentre.valueOf(row.values[FileField.WORK_CENTRE] as String),
+            activity = WorkActivity.valueOf(row.values[FileField.ACTIVITY] as String),
+            igssNumber = row.values[FileField.IGSS_NUMBER] as String?,
+            restWeekday = row.values[FileField.REST_WEEKDAY] as Int?,
+            branchId = row.values[FileField.BRANCH] as UUID,
+            costCentreId = row.values[FileField.COST_CENTRE] as UUID?,
+            businessLineId = row.values[FileField.BUSINESS_LINE] as UUID?,
+            projectId = row.values[FileField.PROJECT] as UUID?,
+            status = row.status,
+            salaryInForce = salaries.firstOrNull { it.validFrom <= today }?.monthlySalary,
+            salaries = salaries,
+            vacation = VacationBalance(earned, taken, earned - taken),
+            version = row.version,
+            createdAt = row.createdAt,
+            createdBy = row.createdBy,
+            updatedAt = row.updatedAt,
+            updatedBy = row.updatedBy,
+        )
+    }
+
+    private fun employeeOf(
+        ref: EmployeeRef?,
+        id: UUID,
+    ): FileEmployee {
+        checkNotNull(ref) { "employee $id: a file's partner is never deleted" }
+        return FileEmployee(ref.id, ref.code, ref.name, ref.status)
+    }
+
+    private fun rowOf(rs: ResultSet): Row =
+        Row(
+            id = rs.getObject("id", UUID::class.java),
+            employeeId = rs.getObject("employee_id", UUID::class.java),
+            values =
+                FileField.entries.associateWith { field ->
+                    when (field) {
+                        FileField.HIRE_DATE -> rs.getObject(field.column, LocalDate::class.java)
+                        FileField.REST_WEEKDAY -> rs.getObject(field.column)?.let { (it as Number).toInt() }
+                        in DIMENSIONS -> rs.getObject(field.column, UUID::class.java)
+                        else -> rs.getString(field.column)
+                    }
+                },
+            terminationDate = rs.getObject("termination_date", LocalDate::class.java),
+            terminationReason = rs.getString("termination_reason"),
+            status = FileStatus.valueOf(rs.getString("status")),
+            version = rs.getLong("version"),
+            createdAt = rs.instant("created_at"),
+            createdBy = rs.getObject("created_by", UUID::class.java),
+            updatedAt = rs.instant("updated_at"),
+            updatedBy = rs.getObject("updated_by", UUID::class.java),
+        )
+
+    /** Whether another file of the company matches [condition] (a constant text; the value is bound). */
+    private fun exists(
+        condition: String,
+        value: Any,
+        except: UUID?,
+    ): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM payroll_employee WHERE tenant_id = :tenant AND $condition AND id IS DISTINCT FROM :except)")
+            .param("tenant", TenantContext.require())
+            .param("value", value)
+            .param("except", except)
+            .query(Boolean::class.java)
+            .single()
+
+    private fun duplicateOf(duplicate: DuplicateKeyException): ApiException {
+        val message = duplicate.mostSpecificCause.message ?: ""
+        return when {
+            message.contains("payroll_employee_employee_uq") -> fileExists(EMPLOYEE_ID)
+            message.contains("payroll_employee_code_uq") -> fileExists(CODE)
+            else -> throw duplicate
+        }
+    }
+
+    private fun fileExists(field: String) = ApiException(PrlErrorCode.PRL_EMPLOYEE_FILE_EXISTS, mapOf("field" to field))
+
+    private fun notFound() = ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+
+    private fun display(value: Any?): Any? =
+        when (value) {
+            null -> null
+            is LocalDate, is UUID -> value.toString()
+            else -> value
+        }
+
+    companion object {
+        const val ENTITY = "payroll_employee"
+        const val EMPLOYEE_ID = "employeeId"
+        const val CODE = "employeeCode"
+        const val SALARY_FROM = "salaryFrom"
+        const val VALID_FROM = "validFrom"
+        const val TERMINATION_DATE = "terminationDate"
+        const val STATUS = "status"
+        const val SCHEME = "scheme"
+        const val FREQUENCY = "frequency"
+        const val BRANCH_ID = "branchId"
+        const val DAYS_PER_YEAR = 15_000L
+        val GUATEMALA: ZoneId = ZoneId.of("America/Guatemala")
+        val DIMENSIONS =
+            mapOf(
+                FileField.BRANCH to DimensionKind.BRANCH,
+                FileField.COST_CENTRE to DimensionKind.COST_CENTER,
+                FileField.BUSINESS_LINE to DimensionKind.BUSINESS_LINE,
+                FileField.PROJECT to DimensionKind.PROJECT,
+            )
+        const val COLUMNS =
+            "f.id, f.employee_id, f.employee_code, f.scheme, f.frequency, f.position, f.hire_date, f.termination_date, " +
+                "f.termination_reason, f.work_centre, f.activity, f.igss_number, f.rest_weekday, f.branch_id, f.cost_centre_id, " +
+                "f.business_line_id, f.project_id, f.status, f.version, f.created_at, f.created_by, f.updated_at, f.updated_by"
+
+        private val ACCENTS = mapOf('á' to 'a', 'é' to 'e', 'í' to 'i', 'ó' to 'o', 'ú' to 'u', 'ü' to 'u')
+
+        fun fold(text: String): String = text.lowercase().map { ACCENTS[it] ?: it }.joinToString("")
+
+        fun like(text: String) = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    }
+}

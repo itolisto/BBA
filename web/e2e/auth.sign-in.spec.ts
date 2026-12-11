@@ -56,6 +56,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'customer-approvals',
       // 14b stage 4 (UC-SUP-010): "Empleados", in Nómina.
       'employees',
+      // 20a (UC-PRL-004, UC-PRL-002): "Expedientes" and "Reglas Guatemala", in Nómina after it.
+      'labour-files',
+      'legal-rules',
       'purchase-orders',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".
