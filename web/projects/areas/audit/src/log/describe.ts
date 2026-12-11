@@ -141,6 +141,9 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     supplier_invoice: () => (value('number') ? { key: 'audit.record.supplierInvoiceNumber', params: { number: value('number') } } : null),
     supplier_payment: () => (value('number') ? { key: 'audit.record.supplierPaymentNumber', params: { number: value('number') } } : null),
     sat_payment: () => (value('number') ? { key: 'audit.record.satPaymentNumber', params: { number: value('number') } } : null),
+    // Slice 14c-1 (UC-PAY-029, -040, -033, -034): an advance's and a refund's events name them by their number.
+    advance: () => (value('number') ? { key: 'audit.record.advanceNumber', params: { number: value('number') } } : null),
+    advance_refund: () => (value('number') ? { key: 'audit.record.advanceRefundNumber', params: { number: value('number') } } : null),
     // Slice 21a (UC-BIL-004): a batch's generation names it by its number (none when nothing was billed); a pre-invoice's and an
     // extra service's events carry no key the list's summary keeps, so they are named by their kind (the detail has the rest).
     billing_batch: () => (value('number') ? { key: 'audit.record.billingBatch', params: { number: value('number') } } : null),

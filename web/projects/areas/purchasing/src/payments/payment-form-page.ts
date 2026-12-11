@@ -10,7 +10,7 @@ import {
   Validators
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import type { BankAccountResponse, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
+import type { AdvanceResponse, BankAccountResponse, SupplierInvoiceResponse, SupplierResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { PayApi } from '@bba/api/pay';
 import { SupApi } from '@bba/api/sup';
@@ -19,6 +19,7 @@ import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, t
 import {
   BannerComponent,
   ButtonComponent,
+  CheckboxComponent,
   type ComboOption,
   ComboboxComponent,
   ConfirmDialogService,
@@ -50,6 +51,8 @@ import {
   CHEQUE_LENGTH,
   REFERENCE_LENGTH,
   availableOf,
+  bankAmountOf,
+  payableAdvances,
   defaultBankAccount,
   defaultMethod,
   draftIsrTotal,
@@ -149,6 +152,7 @@ type Line = ReturnType<typeof newLine>;
     PageHeaderComponent,
     ButtonComponent,
     BannerComponent,
+    CheckboxComponent,
     FieldComponent,
     DateInputComponent,
     MoneyInputComponent,
@@ -166,6 +170,8 @@ type Line = ReturnType<typeof newLine>;
 export class PaymentFormPage implements OnInit {
   /** The supplier chosen from its page or its row of "Cuentas por pagar" (UC-PAY-008 A1). */
   readonly proveedor = input<string | undefined>();
+  /** The advance chosen from its page ("Pagar anticipo", UC-PAY-008 A7): picked once the supplier's advances are read. */
+  readonly anticipo = input<string | undefined>();
 
   private readonly api = inject(PayApi);
   private readonly suppliersApi = inject(SupApi);
@@ -181,6 +187,10 @@ export class PaymentFormPage implements OnInit {
   protected readonly today = todayInGuatemala();
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoices = signal<Invoices>({ state: 'idle' });
+  /** UC-PAY-008 A7 (slice 14c-1): the supplier's advances a payment may pay, for who reads them (`advance.read`). */
+  protected readonly advances = signal<readonly AdvanceResponse[]>([]);
+  protected readonly chosenAdvances = signal<ReadonlySet<string>>(new Set());
+  protected readonly canAdvances = this.session.can('advance.read');
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   private readonly key = new IdempotencyKey();
@@ -274,13 +284,40 @@ export class PaymentFormPage implements OnInit {
     }));
     const total = draftPaymentTotal(drafts);
     const isr = draftIsrTotal(drafts);
+    const advances = this.chosenAdvanceLines();
+    const advanceDates = this.advances()
+      .filter((advance) => this.chosenAdvances().has(advance.id))
+      .map((advance) => advance.advanceDate);
     return {
       total,
       isr,
-      net: total - isr,
-      count: chosen.length,
-      minDate: minimumPaymentDate(chosen.map((row) => row.invoice.invoiceDate))
+      advances: advances.reduce((sum, advance) => sum + advance.amount, 0),
+      net: bankAmountOf(total, isr, advances),
+      count: chosen.length + advances.length,
+      invoices: chosen.length,
+      minDate: minimumPaymentDate([...chosen.map((row) => row.invoice.invoiceDate), ...advanceDates])
     };
+  });
+
+  /** The chosen advances as the body's `ANTICIPO` lines, each paid whole, in the list's order. */
+  private chosenAdvanceLines(): { advanceId: string; amount: number }[] {
+    const chosen = this.chosenAdvances();
+    return this.advances()
+      .filter((advance) => chosen.has(advance.id))
+      .map((advance) => ({ advanceId: advance.id, amount: advance.amount }));
+  }
+
+  protected toggleAdvance(id: string, on: boolean): void {
+    const next = new Set(this.chosenAdvances());
+    if (on) next.add(id);
+    else next.delete(id);
+    this.chosenAdvances.set(next);
+  }
+
+  /** Nothing to pay: no open invoice and no advance waiting for its payment. */
+  protected readonly nothingToPay = computed(() => {
+    this.formChanges();
+    return this.lines.length === 0 && this.advances().length === 0;
   });
 
   /** UC-PAY-008: the ISR columns and totals show once an open invoice is a subject of withholding. */
@@ -351,6 +388,8 @@ export class PaymentFormPage implements OnInit {
   private supplierChanged(): void {
     const supplier = this.supplier();
     this.lines.clear();
+    this.advances.set([]);
+    this.chosenAdvances.set(new Set());
     this.failure.set(null);
     this.invoices.set({ state: 'idle' });
     if (!supplier) {
@@ -384,13 +423,30 @@ export class PaymentFormPage implements OnInit {
         items.push(...answer.items);
         if (!answer.page.hasNext) break;
       }
+      const advances = await this.payableAdvancesOf(supplier);
       if (this.supplierId.value !== supplier) return;
       this.lines.clear();
       for (const invoice of items) this.lines.push(newLine(invoice, keep.get(invoice.id) ?? null));
+      this.advances.set(advances);
+      const asked = this.anticipo();
+      const kept = [...this.chosenAdvances()].filter((id) => advances.some((advance) => advance.id === id));
+      if (asked && advances.some((advance) => advance.id === asked) && !kept.includes(asked)) kept.push(asked);
+      this.chosenAdvances.set(new Set(kept));
       this.invoices.set({ state: 'ready' });
     } catch (error) {
       if (this.supplierId.value === supplier) this.invoices.set({ state: 'error', error: toApiError(error) });
     }
+  }
+
+  /** UC-PAY-008 A7: the supplier's advances waiting for their payment (UC-PAY-027 `status=PENDIENTE_PAGO`), oldest first. */
+  private async payableAdvancesOf(supplier: string): Promise<AdvanceResponse[]> {
+    if (!this.canAdvances) return [];
+    const answer = await firstValueFrom(
+      this.api.listAdvances({
+        query: { supplierId: supplier, status: ['PENDIENTE_PAGO'], kind: ['PROVEEDOR', 'IMPORTACION'], sort: 'advanceDate', size: 100 }
+      })
+    );
+    return payableAdvances(answer.items);
   }
 
   /** The date the invoices' ISR suggestions are read at (BR-TAX-009): the payment's date, when it is a whole real date. */
@@ -530,14 +586,20 @@ export class PaymentFormPage implements OnInit {
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'purchasing.paymentForm.confirm.title',
-        message: summary.isr > 0 ? 'purchasing.paymentForm.confirm.messageIsr' : 'purchasing.paymentForm.confirm.message',
+        message:
+          summary.advances > 0
+            ? 'purchasing.paymentForm.confirm.messageAdvance'
+            : summary.isr > 0
+              ? 'purchasing.paymentForm.confirm.messageIsr'
+              : 'purchasing.paymentForm.confirm.message',
         warning: 'purchasing.paymentForm.confirm.warning',
         params: {
           supplier: supplier.legalName,
           isr: formatMoney(summary.isr),
           net: formatMoney(summary.net),
           total: formatMoney(summary.total),
-          count: summary.count,
+          advances: formatMoney(summary.advances),
+          count: summary.invoices,
           bank: bank?.name ?? '',
           method: this.label(`method.${this.method.value}`, this.method.value ?? ''),
           reference: this.reference.value.trim()
@@ -566,7 +628,8 @@ export class PaymentFormPage implements OnInit {
           amount: row.controls.amount.value,
           ...(subject ? { isrAmount: row.controls.isrAmount.value, isrReason: this.adjusted(row) ? row.controls.isrReason.value : '' } : {})
         };
-      })
+      }),
+      this.chosenAdvanceLines()
     );
     const text = JSON.stringify(body);
     if (this.sentBody !== null && this.sentBody !== text) this.key.renew();
@@ -619,6 +682,15 @@ export class PaymentFormPage implements OnInit {
         const row = this.rowOf(Number(params['line']) - 1);
         if (row) row.controls.amount.markAsTouched();
         this.failure.set({ key: errorKey(error.code), params: figures });
+        return;
+      }
+      case 'PAY_ADVANCE_STATUS_INVALID':
+      case 'PAY_ADVANCE_IN_USE':
+      case 'PAY_ADVANCE_NOT_ALLOWED': {
+        // UC-PAY-008 E15, E16: an advance was paid, cancelled or taken by another payment meanwhile; the advances are read again.
+        this.failure.set({ key: errorKey(error.code), params });
+        const keep = new Map(this.lines.controls.map((row) => [row.controls.invoice.value.id, row.controls.amount.value]));
+        await this.loadInvoices(keep);
         return;
       }
       case 'PAY_SUPPLIER_NOT_ACTIVE':
@@ -678,7 +750,7 @@ export class PaymentFormPage implements OnInit {
   }
 
   /** A label of the area, or the raw code when it has none. */
-  private label(key: string, raw: string): string {
+  protected label(key: string, raw: string): string {
     const full = `purchasing.${key}`;
     const text = this.translate.instant(full) as string;
     return text === full ? raw : text;

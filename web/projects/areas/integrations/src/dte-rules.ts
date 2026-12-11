@@ -432,6 +432,8 @@ export function bulkReasonParams(reasonParams: unknown): Record<string, unknown>
   const params: Record<string, unknown> = { ...((reasonParams as Record<string, unknown> | null) ?? {}) };
   for (const name of ['limit', 'balance', 'total', 'available', 'amount'])
     if (typeof params[name] === 'number') params[name] = formatMoney(params[name] as number);
+  // PAY_ADVANCE_CONFIRMATION_REQUIRED (slice 14c-1) names the supplier's open advances.
+  if (Array.isArray(params['advances'])) params['advances'] = (params['advances'] as unknown[]).map(String).join(', ');
   const errors = params['fieldErrors'];
   if (Array.isArray(errors) && errors.length > 0) {
     const first = errors[0] as { field?: unknown; code?: unknown };

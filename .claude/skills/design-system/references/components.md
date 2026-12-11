@@ -178,6 +178,12 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Supplier payment | `CONTABILIZADO` (approved, its entry posted, UC-PAY-009) | success | Contabilizado (UC-PAY-006) |
 | Supplier payment | `RECHAZADO` (terminal, its number kept, BR-PAY-017) | danger | Rechazado (UC-PAY-011) |
 | Supplier payment | `ANULADO` (its entry reversed, BR-PAY-019) | neutral | Anulado (UC-PAY-010) |
+| Advance (anticipo) | `PENDIENTE_PAGO` (recorded, waits for a payment's `ANTICIPO` line, BR-PAY-045) | warning | Pendiente de pago (UC-PAY-027) |
+| Advance (anticipo) | `PAGADO` with an open balance | info | Pagado (UC-PAY-027) |
+| Advance (anticipo) | `PAGADO` with balance 0 (applied or refunded whole; computed, the 14-rest list), or `LIQUIDADO` | success | Liquidado (UC-PAY-027) |
+| Advance (anticipo) | `CANCELADO` (terminal, its number kept, UC-PAY-040) | neutral | Cancelado (UC-PAY-040) |
+| Advance refund (reintegro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-PAY-031) | success | Contabilizado (UC-PAY-031) |
+| Advance refund (reintegro) | `ANULADO` (its entry reversed, by another person, UC-PAY-034) | neutral | Anulado (UC-PAY-034) |
 | Quote (cotización) | `ABIERTA` (open, its validity not ended, no live sale names it, BR-SAL-030) | info | Abierta (UC-SAL-020, UC-SAL-021) |
 | Quote (cotización) | `VENCIDA` (open, not converted, `validUntil` before today; still convertible at the day's prices) | warning | Vencida (UC-SAL-020, UC-SAL-021) |
 | Quote (cotización) | `CONVERTIDA` (a live sale names it, BR-SAL-031) | success | Convertida (UC-SAL-020, UC-SAL-021) |

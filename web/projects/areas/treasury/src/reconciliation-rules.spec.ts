@@ -15,6 +15,8 @@ import {
   documentWindow,
   lineCorrection,
   oneChain,
+  refundCandidates,
+  refundFloor,
   returnCandidates,
   settlementListQuery,
   statementListQuery,
@@ -391,5 +393,41 @@ describe('suggestionReason (UC-TRE-022, parity-10a P6 and P7)', () => {
     expect(suggestionReason({ reason: 'DATE', days: 1 }).key).toBe('treasury.suggestionReason.DATE_AFTER_ONE');
     expect(suggestionReason({ reason: 'DATE', days: -19 })).toEqual({ key: 'treasury.suggestionReason.DATE_BEFORE', params: { days: 19 } });
     expect(suggestionReason({ reason: 'DATE', days: 4 })).toEqual({ key: 'treasury.suggestionReason.DATE_AFTER', params: { days: 4 } });
+  });
+});
+
+describe('an advance refund from a statement line (UC-PAY-033 A1, slice 14c-1 stage d)', () => {
+  it('offers the paid advances whose balance holds the line, from the later of the advance and its payment', () => {
+    const paid = { status: 'PAGADO', balance: 50_000 };
+    expect(refundCandidates([paid, { status: 'PAGADO', balance: 49_999 }, { status: 'CANCELADO', balance: 90_000 }], 50_000)).toEqual([
+      paid
+    ]);
+    expect(refundCandidates([paid], -50_000)).toEqual([]);
+    expect(
+      refundFloor({
+        advanceDate: '2026-12-01',
+        payments: [
+          { status: 'RECHAZADO', paymentDate: '2026-12-09' },
+          { status: 'CONTABILIZADO', paymentDate: '2026-12-04' }
+        ]
+      })
+    ).toBe('2026-12-04');
+    expect(refundFloor({ advanceDate: '2026-12-01', payments: null })).toBe('2026-12-01');
+  });
+
+  it("treats a refund and its payment, which head no chain, as items that need bank.approve, and says the server's 403 so", () => {
+    expect(
+      oneChain([
+        { entryId: 'refund', chain: null },
+        { entryId: 'payment', chain: null }
+      ])
+    ).toBe(false);
+    expect(selectionOf([], [50_000, -50_000], { oneChain: false, approver: false }).problem).toBe('NEEDS_APPROVER');
+    expect(reconciliationError({ code: 'AUTH_FORBIDDEN', params: { permission: 'bank.approve' } }).key).toBe(
+      'treasury.selectionProblem.NEEDS_APPROVER'
+    );
+    expect(reconciliationError({ code: 'AUTH_FORBIDDEN', params: { permission: 'bank.reconcile' } }).key).not.toBe(
+      'treasury.selectionProblem.NEEDS_APPROVER'
+    );
   });
 });

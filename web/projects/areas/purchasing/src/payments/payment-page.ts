@@ -221,14 +221,25 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     </div>
                   }
                   <div>
-                    <dt class="text-caption">{{ 'purchasing.payment.total' | translate }}</dt>
+                    <dt class="text-caption">
+                      {{ (advancesOf(p) > 0 ? 'purchasing.paymentForm.appliedInvoices' : 'purchasing.payment.total') | translate }}
+                    </dt>
                     <dd class="amount" data-testid="payment-total">Q {{ money(p.total) }}</dd>
                   </div>
+                  @if (advancesOf(p) > 0) {
+                    <!-- Slice 14c-1: the advances it pays go to the bank beside the invoices (BR-PAY-045). -->
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentForm.advancesTotal' | translate }}</dt>
+                      <dd class="amount" data-testid="payment-advances">Q {{ money(advancesOf(p)) }}</dd>
+                    </div>
+                  }
                   @if (p.isrTotal > 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.isrWithheld' | translate }}</dt>
                       <dd class="amount" data-testid="payment-isr">Q {{ money(p.isrTotal) }}</dd>
                     </div>
+                  }
+                  @if (p.isrTotal > 0 || advancesOf(p) > 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.net' | translate }}</dt>
                       <dd class="amount" data-testid="payment-net">Q {{ money(p.bankAmount) }}</dd>
@@ -252,8 +263,13 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
             </bba-card>
           }
 
-          <bba-card [heading]="'purchasing.paymentPage.lines' | translate">
-            <bba-table data-testid="payment-lines" [label]="'purchasing.paymentPage.lines' | translate">
+          <bba-card
+            [heading]="(advancesOf(p) > 0 ? 'purchasing.paymentPage.linesWithAdvances' : 'purchasing.paymentPage.lines') | translate"
+          >
+            <bba-table
+              data-testid="payment-lines"
+              [label]="(advancesOf(p) > 0 ? 'purchasing.paymentPage.linesWithAdvances' : 'purchasing.paymentPage.lines') | translate"
+            >
               <thead>
                 <tr>
                   <th scope="col">{{ 'purchasing.paymentLine.invoice' | translate }}</th>
@@ -293,9 +309,15 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     } @else if (line.advance; as advance) {
                       <!-- Slice 14c-1: an ANTICIPO line pays an advance whole; it has no due date and no balance of its own here. -->
                       <th scope="row" class="invoice">
-                        <span class="mono" data-testid="advance-number">{{
-                          'purchasing.paymentLine.advance' | translate: { number: advance.number }
-                        }}</span>
+                        @if (canAdvances) {
+                          <a class="mono link" data-testid="advance-number" [routerLink]="['/compras/anticipos', advance.id]">{{
+                            'purchasing.paymentLine.advance' | translate: { number: advance.number }
+                          }}</a>
+                        } @else {
+                          <span class="mono" data-testid="advance-number">{{
+                            'purchasing.paymentLine.advance' | translate: { number: advance.number }
+                          }}</span>
+                        }
                         <span class="caption text-secondary">{{ advance.purpose }}</span>
                       </th>
                       <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
@@ -342,7 +364,7 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     {{ (p.isrTotal > 0 ? 'purchasing.paymentPage.applied' : 'purchasing.payment.total') | translate }}
                   </th>
                   <td class="hide-xs" colspan="3"></td>
-                  <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total) }}</td>
+                  <td class="num cell-nowrap" data-testid="lines-total">Q {{ money(p.total + advancesOf(p)) }}</td>
                   @if (p.isrTotal > 0) {
                     <td></td>
                     <td class="num cell-nowrap" data-testid="lines-isr">Q {{ money(p.isrTotal) }}</td>
@@ -448,6 +470,7 @@ export class PaymentPage {
 
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  protected readonly canAdvances = this.session.can('advance.read');
   protected readonly load = signal<Load>({ state: 'loading' });
   /** The advice of the last refused approval (UC-PAY-009 E4, E8), said once under the header. */
   protected readonly advice = signal<{ key: string; params: Record<string, unknown> } | null>(null);
@@ -576,6 +599,11 @@ export class PaymentPage {
 
   protected instant(iso: string): string {
     return iso ? formatInstant(iso) : '';
+  }
+
+  /** Slice 14c-1: what the payment's ANTICIPO lines pay, outside `total` (the invoices' part, BR-PAY-045). */
+  protected advancesOf(p: SupplierPaymentResponse): number {
+    return (p.lines ?? []).filter((line) => !!line.advance).reduce((sum, line) => sum + line.amount, 0);
   }
 
   protected money(cents: number): string {

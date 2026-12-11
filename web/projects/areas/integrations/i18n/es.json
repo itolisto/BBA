@@ -345,7 +345,8 @@
       "dropped": "DTE elegidos que ya no están listos y se dejaron fuera: {{count}}.",
       "bySupplier": "Sumas por proveedor",
       "duplicateAuthorization": "Ya hay una factura vigente con esa autorización del DTE ({{invoice}}).",
-      "nonePicked": "Ninguno de los DTE que eligió sigue listo para registro masivo: cierre, quite la selección y vuelva a elegir."
+      "nonePicked": "Ninguno de los DTE que eligió sigue listo para registro masivo: cierre, quite la selección y vuelva a elegir.",
+      "advanceOpen": "el proveedor tiene anticipos abiertos ({{advances}}): registre esta fila una por una, donde la factura dice si aplica un anticipo o es independiente."
     },
     "record": {
       "title": "Registrar DTE como factura",

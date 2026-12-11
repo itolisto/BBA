@@ -169,6 +169,10 @@ export interface InvoiceDraftHeader {
   readonly idp?: number | null;
   /** BR-PAY-041 (slice 14b stage 2): a NOFEL document's confirmed support; sent only with NOFEL. */
   readonly supportFileId?: string | null;
+  /** BR-PAY-032 (slice 14c-1): the supplier's paid advance the invoice applies, min(total, its balance). */
+  readonly advanceId?: string | null;
+  /** N-13 a (slice 14c-1): the invoice applies none of the supplier's open advances on purpose (UC-PAY-003 E24). */
+  readonly independentOfAdvance?: boolean;
 }
 
 /**
@@ -196,6 +200,8 @@ export function invoiceBody(header: InvoiceDraftHeader, lines: readonly InvoiceD
     ...(notes ? { notes } : {}),
     ...(header.idp ? { idp: header.idp } : {}),
     ...(nonFel && header.supportFileId ? { supportFileId: header.supportFileId } : {}),
+    // UC-PAY-003 E2: an advance and "independiente" never go together; the advance wins.
+    ...(header.advanceId ? { advanceId: header.advanceId } : header.independentOfAdvance ? { independentOfAdvance: true } : {}),
     lines: lines.map((line) => {
       const inventory = line.kind === 'INVENTARIO';
       const description = line.description.trim();
@@ -327,7 +333,8 @@ export function previewEntry(
     readonly payables: RoleAccount | null;
     readonly idp?: RoleAccount | null;
   },
-  idp = 0
+  idp = 0,
+  advance: InvoiceAdvanceDraft | null = null
 ): PreviewLine[] {
   const preview: PreviewLine[] = [];
   let vat = 0;
@@ -362,14 +369,51 @@ export function previewEntry(
       debit: vat,
       credit: 0
     });
-  preview.push({
-    account: accounts.payables,
-    text: { key: 'widgets.invoiceForm.preview.payables', params: {} },
-    description: null,
-    debit: 0,
-    credit: total
-  });
+  // BR-PAY-032 (slice 14c-1): an applied advance takes min(total, balance) off the payables, credited to its own account; no
+  // payables line when it pays the whole. The ISR withheld at the application (BR-PAY-046) is the server's; the note says so.
+  const applied = advance ? advanceApplied(total, advance.balance) : 0;
+  if (total - applied > 0)
+    preview.push({
+      account: accounts.payables,
+      text: { key: 'widgets.invoiceForm.preview.payables', params: {} },
+      description: null,
+      debit: 0,
+      credit: total - applied
+    });
+  if (advance && applied > 0)
+    preview.push({
+      account: advance.account,
+      text: { key: 'widgets.invoiceForm.preview.advance', params: { number: advance.number } },
+      description: null,
+      debit: 0,
+      credit: applied
+    });
   return preview;
+}
+
+/** The advance an invoice applies, as the form shows it: its number, open balance (cents) and the account it lives on. */
+export interface InvoiceAdvanceDraft {
+  readonly number: string;
+  readonly balance: number;
+  readonly account: RoleAccount | null;
+}
+
+/** BR-PAY-032 (R-4 b): what an applied advance pays of the invoice, the lesser of its total and the advance's balance. */
+export function advanceApplied(total: number, balance: number): number {
+  return Math.max(0, Math.min(total, balance));
+}
+
+/** Why an open advance cannot be applied to the invoice as it stands (UC-PAY-003 E25), or null when it can. */
+export type AdvanceBar = 'BRANCH' | 'ORDER' | 'DATE';
+
+export function advanceBar(
+  advance: { readonly branchId: string; readonly orderId: string | null; readonly advanceDate: string },
+  invoice: { readonly branchId: string | null; readonly orderId: string | null; readonly invoiceDate: string }
+): AdvanceBar | null {
+  if (invoice.branchId !== null && advance.branchId !== invoice.branchId) return 'BRANCH';
+  if (advance.orderId !== null && advance.orderId !== invoice.orderId) return 'ORDER';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(invoice.invoiceDate) && invoice.invoiceDate < advance.advanceDate) return 'DATE';
+  return null;
 }
 
 /** Whether the supplier may give IVA credit (BR-PAY-008): only the `GENERAL_12` regime. */

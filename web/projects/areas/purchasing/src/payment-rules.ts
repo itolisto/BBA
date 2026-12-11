@@ -1,4 +1,4 @@
-import type { DteRowResponse } from '@bba/api';
+import type { AdvanceResponse, DteRowResponse } from '@bba/api';
 import type { InvoiceDteType, InvoicePrefill } from '@bba/widgets';
 import type {
   BankAccountResponse,
@@ -234,6 +234,33 @@ export function draftNetTotal(lines: readonly DraftPaymentLine[]): number {
   return draftPaymentTotal(lines) - draftIsrTotal(lines);
 }
 
+/** An advance the payment pays whole (UC-PAY-008 A7): its line's `amount` is the advance's. */
+export interface DraftAdvanceLine {
+  readonly advanceId: string;
+  readonly amount: number;
+}
+
+/**
+ * What the bank pays (UC-PAY-008 A7): the applied total less the ISR withheld, plus the advances paid; `total` counts only the
+ * invoices' lines.
+ */
+export function bankAmountOf(total: number, isr: number, advances: readonly DraftAdvanceLine[]): number {
+  return total - isr + advances.reduce((sum, advance) => sum + advance.amount, 0);
+}
+
+/**
+ * The supplier's advances a payment may pay (UC-PAY-008 A7, E15, E16): `PENDIENTE_PAGO` of kind PROVEEDOR or IMPORTACION, and in
+ * no other payment pending approval.
+ */
+export function payableAdvances<T extends Pick<AdvanceResponse, 'status' | 'kind' | 'payments'>>(advances: readonly T[]): T[] {
+  return advances.filter(
+    (advance) =>
+      advance.status === 'PENDIENTE_PAGO' &&
+      advance.kind !== 'EMPLEADO' &&
+      !(advance.payments ?? []).some((payment) => payment.status === 'PENDIENTE_APROBACION')
+  );
+}
+
 /** The payment's header as the page fills it, named like the API's fields. */
 export interface DraftPaymentHeader {
   readonly supplierId: string;
@@ -250,7 +277,8 @@ export interface DraftPaymentHeader {
  */
 export function paymentBody(
   header: DraftPaymentHeader,
-  lines: readonly DraftPaymentLine[]
+  lines: readonly DraftPaymentLine[],
+  advances: readonly DraftAdvanceLine[] = []
 ): { body: SupplierPaymentRequest; rows: number[] } {
   const rows: number[] = [];
   const sent: SupplierPaymentRequest['lines'] = [];
@@ -265,6 +293,8 @@ export function paymentBody(
       ...(reason ? { isrReason: reason } : {})
     });
   });
+  // UC-PAY-008 A7 (slice 14c-1): each chosen advance after the invoices, paid whole; no invoice and no ISR on its line.
+  for (const advance of advances) sent.push({ kind: 'ANTICIPO', advanceId: advance.advanceId, amount: advance.amount });
   const notes = header.notes.trim();
   return {
     body: {

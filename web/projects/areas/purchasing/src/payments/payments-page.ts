@@ -183,6 +183,7 @@ const PAGE_SIZE = 200;
                 <th scope="col" class="hide-xs">{{ 'purchasing.payment.method' | translate }}</th>
                 <th scope="col" class="wide-col">{{ 'purchasing.payment.reference' | translate }}</th>
                 <th class="num" bba-sort-header="total" [label]="'purchasing.payment.total' | translate"></th>
+                <th scope="col" class="num hide-xs">{{ 'purchasing.payment.bankAmount' | translate }}</th>
                 <th scope="col">{{ 'purchasing.payment.status' | translate }}</th>
                 <th scope="col" class="hide-xs">{{ 'purchasing.payment.entry' | translate }}</th>
               </tr>
@@ -205,6 +206,8 @@ const PAGE_SIZE = 200;
                   <td class="hide-xs">{{ methodLabel(payment.method) }}</td>
                   <td class="mono wide-col" data-testid="payment-reference">{{ payment.reference }}</td>
                   <td class="num cell-nowrap" data-testid="payment-total">{{ money(payment.total) }}</td>
+                  <!-- Slice 14c-1: what the bank pays, the applied total less the ISR plus the advances (UC-PAY-006). -->
+                  <td class="num cell-nowrap hide-xs" data-testid="payment-bank-amount">{{ money(payment.bankAmount) }}</td>
                   <td>
                     <bba-status-tag data-testid="payment-status" [tone]="tone(payment.status)" [label]="statusLabel(payment.status)" />
                   </td>

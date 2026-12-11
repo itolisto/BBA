@@ -485,7 +485,7 @@ def main():
         serial[0] += 1
         return "DM", str(serial[0])
 
-    def invoice(supplier, date, lines, branch="0101", authorization=None, order=None, notes=None, dte_type="FACT"):
+    def invoice(supplier, date, lines, branch="0101", authorization=None, order=None, notes=None, dte_type="FACT", advance=None):
         series, number = next_dte()
         body = {"supplierId": supplier, "branchId": branches[branch], "invoiceDate": date, "dteType": dte_type,
                 "dteSeries": series, "dteNumber": number, "vatCredit": True, "lines": lines}
@@ -495,6 +495,8 @@ def main():
             body["purchaseOrderId"] = order
         if notes:
             body["notes"] = notes
+        if advance:
+            body["advanceId"] = advance  # BR-PAY-032: the supplier's open advance applied, at most its balance
         return contador.post("/supplier-invoices", body)
 
     def goods(target_cents):
@@ -744,6 +746,33 @@ def main():
                    len(waiting["months"]))
     print("ISR withheld: %s of %s paid to SAT (%s); pending %d for %s in %d month(s)" % (
         made["isr"][0], made["isr"][1], made["isr"][2], made["isr"][3], made["isr"][4], made["isr"][5]))
+
+    # ---- 8e. Slice 14c-1: a supplier advance paid, applied by an invoice and its rest refunded -------------------------------
+    # The purchasing assistant records an advance of Q5,000.00 to La Económica (UC-PAY-029), the treasurer pays it whole by a
+    # transfer with its ANTICIPO line (as the script pays La Económica) and the finance manager approves (BR-PAY-045,
+    # BR-APR-002); the accountant's invoice of Q3,360.00 applies it (BR-PAY-032), and the supplier gives back the Q1,640.00
+    # left, deposited in BI (UC-PAY-033). The advance
+    # ends "Liquidado" at balance 0: an open advance would make every later invoice of the supplier, the presenter's bulk record of
+    # received DTEs among them, ask whether it applies it (UC-PAY-003 E24). The transfer's and the deposit's references are this
+    # section's own.
+    advance = compras.post("/advances", {
+        "kind": "PROVEEDOR", "supplierId": sup_economica, "branchId": branches["0101"], "advanceDate": TODAY.isoformat(),
+        "amount": money(5000), "purpose": "Anticipo para la compra de insumos de limpieza de diciembre"})
+    cheque_seq[0] += 1
+    advance_payment = tesoreria.post("/supplier-payments", {
+        "supplierId": sup_economica, "bankAccountId": bi, "method": "TRANSFERENCIA", "reference": "TRF-%d" % cheque_seq[0],
+        "paymentDate": TODAY.isoformat(), "lines": [{"kind": "ANTICIPO", "advanceId": advance["id"], "amount": advance["amount"]}]})
+    advance_payment = finanzas.act("/supplier-payments/%s/approve" % advance_payment["id"])
+    applying = invoice(sup_economica, TODAY.isoformat(), expense("Insumos de limpieza contra anticipo", money(3360)),
+                       notes="Factura que aplica el anticipo %s" % advance["number"], advance=advance["id"])
+    left = contador.get("/advances/" + advance["id"])["balance"]
+    refund = tesoreria.post("/advance-refunds", {
+        "advanceId": advance["id"], "bankAccountId": bi, "refundDate": TODAY.isoformat(), "amount": left,
+        "reference": "DEP-ANT-%s" % TODAY.strftime("%d%m%y")})
+    settled = contador.get("/advances/" + advance["id"])
+    made["advance"] = (advance["number"], q(advance["amount"]), advance_payment["number"], applying["number"], q(left),
+                       refund["number"], q(settled["balance"]))
+    print("advance %s of %s: paid by %s, applied by invoice %s, %s refunded by %s; balance %s" % made["advance"])
 
     # ---- 9. Debit accounts for the received-DTE bulk record (admin; no new approval round) ---------------------------
     for supplier in (sup_economica, sup_estudiante):
@@ -1028,7 +1057,7 @@ def summary(admin, made, today):
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
     for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
-                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget", "stock_adjustments"):
+                "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "advance", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))
     # Track T-AR: the customers by segment, and the clean-up's proposal (UC-CLI-013).
     by_segment = {}

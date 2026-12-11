@@ -461,6 +461,12 @@ export class InvoiceAndPayPage implements OnInit {
       void this.router.navigate(['/compras/facturas', saved.id]);
       return;
     }
+    if (saved.balance === 0) {
+      // Slice 14c-1 (BR-PAY-032): an advance paid the whole invoice, so there is nothing left to pay; its page shows the application.
+      this.toast.success('purchasing.invoiceAndPay.paidByAdvance', { number: saved.number, advance: saved.advance?.number ?? '' });
+      void this.router.navigate(['/compras/facturas', saved.id]);
+      return;
+    }
     this.payKey.renew();
     await this.pay(saved);
   };

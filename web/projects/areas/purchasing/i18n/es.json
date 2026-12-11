@@ -6,7 +6,8 @@
       "payables": "Saldos y vencimientos",
       "supplierPayments": "Pagos a proveedores",
       "isrWithholdings": "Retenciones ISR",
-      "satPayments": "Pagos a SAT"
+      "satPayments": "Pagos a SAT",
+      "advances": "Anticipos"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -272,7 +273,8 @@
       "project": "Proyecto",
       "vatCredit": "Crédito fiscal IVA",
       "pendingPayments": "En pagos pendientes",
-      "paid": "Pagada"
+      "paid": "Pagada",
+      "advance": "Anticipo aplicado"
     },
     "invoiceLine": {
       "account": "Cuenta",
@@ -324,7 +326,9 @@
           "message": "¿Revisó el soporte de la factura {{number}} y corresponde al documento registrado?",
           "confirm": "Marcar revisado"
         }
-      }
+      },
+      "advanceIsr": "ISR retenido al aplicarlo: Q {{isr}}, por recuperar en el anticipo.",
+      "independent": "Independiente del anticipo del proveedor"
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -566,7 +570,8 @@
       "chequeNumber": "Número de cheque",
       "total": "Total",
       "status": "Estado",
-      "entry": "Partida"
+      "entry": "Partida",
+      "bankAmount": "Neto al banco"
     },
     "advanceKind": {
       "PROVEEDOR": "Proveedor",
@@ -681,7 +686,8 @@
       "isrWithheld": "ISR retenido",
       "net": "Neto al banco",
       "applied": "Aplicado",
-      "netOf": "Neto al banco: Q {{net}}"
+      "netOf": "Neto al banco: Q {{net}}",
+      "linesWithAdvances": "Facturas y anticipos que paga"
     },
     "paymentForm": {
       "title": "Registrar pago a proveedor",
@@ -726,7 +732,8 @@
         "message": "{{supplier}}: Q {{total}} de {{count}} facturas, desde {{bank}} por {{method}} {{reference}}.",
         "warning": "Un gerente financiero debe aprobarlo; se contabiliza solo cuando lo apruebe. Mientras tanto, sus montos quedan reservados en las facturas.",
         "confirm": "Enviar a aprobación",
-        "messageIsr": "{{supplier}}: Q {{total}} de {{count}} facturas, con ISR retenido de Q {{isr}}; neto al banco Q {{net}}, desde {{bank}} por {{method}} {{reference}}."
+        "messageIsr": "{{supplier}}: Q {{total}} de {{count}} facturas, con ISR retenido de Q {{isr}}; neto al banco Q {{net}}, desde {{bank}} por {{method}} {{reference}}.",
+        "messageAdvance": "{{supplier}}: Q {{total}} aplicado a facturas y Q {{advances}} en anticipos; neto al banco Q {{net}}, desde {{bank}} por {{method}} {{reference}}."
       },
       "isrSuggested": "ISR sugerido",
       "isrAmount": "ISR a retener",
@@ -737,7 +744,13 @@
       "clearLine": "Quitar",
       "applied": "Aplicado · facturas: {{count}}",
       "isrWithheld": "ISR retenido",
-      "net": "Neto al banco"
+      "net": "Neto al banco",
+      "noOpenInvoicesAdvances": "El proveedor no tiene facturas pendientes; puede pagar sus anticipos.",
+      "advances": "Anticipos por pagar",
+      "advancesHint": "Un anticipo se paga completo: marque los que este pago entrega al proveedor.",
+      "advancePick": "{{number}} · {{kind}} · Q {{amount}} · {{date}}",
+      "appliedInvoices": "Aplicado a facturas",
+      "advancesTotal": "Anticipos"
     },
     "common": {
       "tooLargeToPrint": "Hay demasiadas filas para imprimir desde aquí. Use los filtros para reducirlas."
@@ -1030,7 +1043,8 @@
       "done": "Factura {{invoice}} registrada y pago {{payment}} preparado.",
       "refused": "Factura {{number}} registrada; el pago no se preparó: {{reason}}",
       "retry": "Reintentar pago",
-      "paymentForm": "Completar en el formulario de pago"
+      "paymentForm": "Completar en el formulario de pago",
+      "paidByAdvance": "Factura {{number}} registrada: el anticipo {{advance}} la paga completa, no queda nada por pagar."
     },
     "satKind": {
       "ISR_RETENCIONES": "Retenciones ISR",
@@ -1043,6 +1057,143 @@
       "ISR_TRIMESTRAL": "ISR pagos trimestrales",
       "ISO": "ISO por pagar",
       "IVA_FACTURAS_ESPECIALES": "IVA facturas especiales"
+    },
+    "refundStatus": {
+      "CONTABILIZADO": "Contabilizado",
+      "ANULADO": "Anulado"
+    },
+    "advance": {
+      "number": "Número",
+      "kind": "Tipo",
+      "supplier": "Proveedor",
+      "branch": "Sucursal",
+      "date": "Fecha",
+      "amount": "Monto",
+      "balance": "Saldo",
+      "applied": "Aplicado",
+      "refunded": "Reintegrado",
+      "isrToRecover": "ISR por recuperar",
+      "order": "Orden de compra",
+      "purpose": "Propósito",
+      "account": "Cuenta contable",
+      "status": "Estado"
+    },
+    "refund": {
+      "number": "Número",
+      "date": "Fecha del reintegro",
+      "advance": "Anticipo",
+      "payment": "Pago del anticipo",
+      "bankAccount": "Cuenta bancaria",
+      "reference": "Referencia del depósito",
+      "amount": "Monto reintegrado",
+      "status": "Estado",
+      "entry": "Partida",
+      "reversal": "Partida de reversión",
+      "fromStatement": "Registrado desde el estado de cuenta"
+    },
+    "advances": {
+      "title": "Anticipos",
+      "subtitle": "Anticipos a proveedores y de importación, sus pagos, aplicaciones y reintegros.",
+      "new": "Nuevo anticipo",
+      "tabs": "Vistas de anticipos",
+      "tabAdvances": "Anticipos",
+      "tabRefunds": "Reintegros",
+      "status": "Estado",
+      "search": "Buscar número o propósito",
+      "anyKind": "Todos los tipos",
+      "withBalance": "Con saldo",
+      "loading": "Cargando anticipos…",
+      "emptyTitle": "Sin anticipos",
+      "emptyBody": "Registre un anticipo con «Nuevo anticipo»; tesorería lo paga con un pago a proveedor.",
+      "emptyBodyReader": "Todavía no hay anticipos registrados."
+    },
+    "refunds": {
+      "title": "Reintegros de anticipos",
+      "search": "Buscar RAN, ANT o referencia",
+      "loading": "Cargando reintegros…",
+      "emptyTitle": "Sin reintegros",
+      "emptyBody": "Un reintegro se registra desde la página de un anticipo pagado con saldo, o desde una línea del estado de cuenta."
+    },
+    "advanceDialog": {
+      "title": "Nuevo anticipo",
+      "intro": "El anticipo queda pendiente de pago; no contabiliza nada hasta que un pago a proveedor lo pague.",
+      "kindHint": {
+        "PROVEEDOR": "Dinero entregado al proveedor antes de su factura; una factura lo aplica después.",
+        "IMPORTACION": "Anticipo para una importación; no se vincula a una orden."
+      },
+      "orderHint": "Opcional: una orden aprobada o facturada en parte del proveedor.",
+      "amountInvalid": "El monto debe ser mayor que cero.",
+      "dateInvalid": "La fecha debe estar entre el 01/01/2026 y hoy.",
+      "cancel": "Cancelar",
+      "save": "Registrar anticipo",
+      "done": "Anticipo {{number}} registrado."
+    },
+    "advancePage": {
+      "loading": "Cargando el anticipo…",
+      "back": "Volver a anticipos",
+      "subtitle": "{{supplier}} · {{date}}",
+      "pending": "Pendiente de pago: tesorería lo paga completo con una línea «Anticipo» de un pago a proveedor.",
+      "cancelled": "Cancelado el {{date}} por {{name}}: {{reason}}",
+      "pay": "Pagar anticipo",
+      "refund": "Registrar reintegro",
+      "cancel": "Cancelar anticipo",
+      "data": "Datos del anticipo",
+      "figures": "Montos",
+      "payments": "Pagos",
+      "invoices": "Facturas que lo aplican",
+      "refunds": "Reintegros",
+      "noPayments": "Ningún pago lo ha pagado todavía.",
+      "noInvoices": "Ninguna factura lo aplica todavía.",
+      "noRefunds": "Sin reintegros.",
+      "trail": "Registrado por {{name}} el {{created}}.",
+      "confirm": {
+        "cancel": {
+          "title": "Cancelar anticipo",
+          "message": "Se cancela el anticipo {{number}} a {{supplier}} por Q {{amount}}.",
+          "warning": "El número se conserva y el anticipo ya no se puede pagar.",
+          "confirm": "Cancelar anticipo",
+          "reason": "Motivo de la cancelación"
+        }
+      },
+      "done": {
+        "cancelled": "Anticipo {{number}} cancelado."
+      }
+    },
+    "refundDialog": {
+      "title": "Registrar reintegro del anticipo {{number}}",
+      "subject": "{{supplier}} devuelve dinero del anticipo. Saldo: Q {{balance}}. Fecha desde el {{date}}.",
+      "amountHint": "Hasta el saldo, Q {{balance}}.",
+      "amountInvalid": "El monto debe ser mayor que cero y no pasar del saldo, Q {{balance}}.",
+      "posts": "Al registrarlo se contabiliza una partida de ingreso: el banco contra la cuenta del anticipo.",
+      "cancel": "Cancelar",
+      "save": "Registrar reintegro",
+      "done": "Reintegro {{number}} registrado."
+    },
+    "refundPage": {
+      "loading": "Cargando el reintegro…",
+      "back": "Volver a reintegros",
+      "subtitle": "{{supplier}} · {{date}}",
+      "printTitle": "Comprobante de reintegro",
+      "printCut": "Anticipo {{advance}} · {{date}}",
+      "void": "Anular reintegro",
+      "voidBarred": "Quien registró el reintegro no lo puede anular; lo anula otra persona.",
+      "voided": "Anulado el {{date}} por {{name}}: {{reason}}. Partida de reversión {{reversal}}.",
+      "data": "Datos del reintegro",
+      "openAdvance": "Ver anticipo {{number}}",
+      "openEntry": "Ver partida {{number}}",
+      "signRecorded": "Registró",
+      "signReviewed": "Revisó",
+      "yes": "Sí",
+      "no": "No",
+      "trail": "Registrado por {{name}} el {{created}}.",
+      "confirm": {
+        "title": "Anular reintegro",
+        "message": "Se anula el reintegro {{number}} del anticipo {{advance}} por Q {{amount}}.",
+        "warning": "La partida {{entry}} se revierte y el saldo vuelve al anticipo.",
+        "confirm": "Anular reintegro",
+        "reason": "Motivo de la anulación"
+      },
+      "done": "Reintegro {{number}} anulado."
     }
   }
 }

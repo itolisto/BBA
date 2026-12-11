@@ -10,7 +10,7 @@ import {
   Validators
 } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { AccountResponse, OpenOrderView, SupplierInvoiceRequest, SupplierResponse } from '@bba/api';
+import type { AccountResponse, AdvanceResponse, OpenOrderView, SupplierInvoiceRequest, SupplierResponse } from '@bba/api';
 import { CoaApi } from '@bba/api/coa';
 import { DimApi } from '@bba/api/dim';
 import { InvApi } from '@bba/api/inv';
@@ -31,6 +31,8 @@ import {
   FieldComponent,
   FileUploadComponent,
   MoneyInputComponent,
+  type RadioOption,
+  RadioGroupComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -64,6 +66,8 @@ import {
   MAX_UNIT_PRICE,
   type PreviewLine,
   type RoleAccount,
+  advanceApplied,
+  advanceBar,
   authorizationValid,
   defaultDteType,
   noVatCredit,
@@ -267,6 +271,7 @@ type Line = ReturnType<typeof newLine>;
     ButtonComponent,
     CardComponent,
     FieldComponent,
+    RadioGroupComponent,
     DateInputComponent,
     MoneyInputComponent,
     ComboboxComponent,
@@ -389,6 +394,55 @@ export class InvoiceFormComponent implements OnInit {
   /** Slice 12b: the inventory account of each product an inventory line names, as read ([loadInventoryAccount]). */
   private readonly inventoryAccounts = signal<ReadonlyMap<string, RoleAccount | null>>(new Map());
 
+  /**
+   * Slice 14c-1 stage d (BR-PAY-032, N-13 a): the supplier's open advances (`PROVEEDOR`, `PAGADO`, a balance above 0), read for who
+   * holds `advance.read`; and the numbers a refusal named (UC-PAY-003 E24), for who does not. While either is there the panel asks
+   * "Aplicar anticipo" or "Independiente del anticipo", nothing chosen beforehand.
+   */
+  protected readonly openAdvances = signal<readonly AdvanceResponse[]>([]);
+  protected readonly namedAdvances = signal<readonly string[]>([]);
+  protected readonly advanceChoice = new FormControl<string | null>(null);
+  private readonly advanceChanges = toSignal(this.advanceChoice.valueChanges.pipe(startWith(null)));
+  private advanceGeneration = 0;
+  protected readonly advancePanel = computed(() => this.openAdvances().length > 0 || this.namedAdvances().length > 0);
+  protected readonly advanceNumbers = computed(() => {
+    const numbers = this.openAdvances().map((advance) => advance.number);
+    return (numbers.length > 0 ? numbers : this.namedAdvances()).join(', ');
+  });
+  /** Each open advance (disabled with its reason when the invoice cannot apply it as it stands, E25), then "Independiente". */
+  protected readonly advanceOptions = computed<RadioOption[]>(() => {
+    this.formChanges();
+    const invoice = { branchId: this.branchId.value, orderId: this.purchaseOrderId.value, invoiceDate: this.invoiceDate.value };
+    return [
+      ...this.openAdvances().map((advance) => {
+        const bar = advanceBar(
+          { branchId: advance.branch.id, orderId: advance.purchaseOrder?.id ?? null, advanceDate: advance.advanceDate },
+          invoice
+        );
+        return {
+          value: advance.id,
+          label: this.t('advance.apply', { number: advance.number, balance: formatMoney(advance.balance) }),
+          hint: bar
+            ? this.t(`advance.bar.${bar}`, {
+                branch: advance.branch.name,
+                order: advance.purchaseOrder?.number ?? '',
+                date: formatDate(advance.advanceDate)
+              })
+            : advance.purpose,
+          disabled: bar !== null
+        };
+      }),
+      { value: INDEPENDENT, label: this.t('advance.independent'), hint: this.t('advance.independentHint') }
+    ];
+  });
+  /** The advance chosen and still applicable, or null. */
+  protected readonly chosenAdvance = computed(() => {
+    this.advanceChanges();
+    const id = this.advanceChoice.value;
+    const option = this.advanceOptions().find((item) => item.value === id);
+    return option && !option.disabled ? (this.openAdvances().find((advance) => advance.id === id) ?? null) : null;
+  });
+
   protected readonly choices = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.choices : null;
@@ -462,7 +516,8 @@ export class InvoiceFormComponent implements OnInit {
         payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null,
         idp: choices?.roles.get('FUEL_IDP') ?? null
       },
-      idp
+      idp,
+      this.chosenAdvanceDraft()
     );
     return { rate, ...totals, preview };
   });
@@ -487,6 +542,12 @@ export class InvoiceFormComponent implements OnInit {
     return 'widgets.invoiceForm.vatHint';
   });
 
+  /** What the chosen advance pays of this invoice (BR-PAY-032), shown read only: the API takes no amount. */
+  protected readonly advanceAppliedNow = computed(() => {
+    const advance = this.chosenAdvance();
+    return advance ? advanceApplied(this.summary().total, advance.balance) : 0;
+  });
+
   /** UC-INT-004 E4: the lines' total less the DTE's, or null without a DTE. */
   protected readonly difference = computed(() => {
     const expected = this.expected();
@@ -497,6 +558,12 @@ export class InvoiceFormComponent implements OnInit {
     // The IVA credit follows the supplier's regime (BR-PAY-008): off and disabled until one is chosen.
     this.vatCredit.disable({ emitEvent: false });
     this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.supplierChanged());
+    // Slice 14c-1: the advances follow the supplier even while a received DTE's fields are locked (UC-INT-004).
+    this.supplierId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => {
+      this.advanceChoice.setValue(null);
+      this.namedAdvances.set([]);
+      void this.loadAdvances(id);
+    });
     // Only a change to or from a small taxpayer's DTE re-syncs the credit: FACT to FCAM keeps what the user chose.
     this.dteType.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((type) => {
       const before = this.lastDteType;
@@ -668,6 +735,32 @@ export class InvoiceFormComponent implements OnInit {
     }
     this.openOrders.set([]);
     if (supplier) void this.loadOpenOrders();
+  }
+
+  /** The supplier's open advances (UC-PAY-027 with `open=true`, `PROVEEDOR`), oldest first; none without `advance.read`. */
+  protected async loadAdvances(supplierId: string | null): Promise<void> {
+    const generation = ++this.advanceGeneration;
+    this.openAdvances.set([]);
+    if (!supplierId || !this.session.can('advance.read')) return;
+    try {
+      const answer = await firstValueFrom(
+        this.payments.listAdvances({ query: { supplierId, open: true, kind: ['PROVEEDOR'], sort: 'advanceDate', size: 50 } })
+      );
+      if (generation === this.advanceGeneration && this.supplierId.value === supplierId) this.openAdvances.set(answer.items);
+    } catch {
+      // Unread advances leave no panel: the API then answers E24 and the refusal opens it with the numbers it names.
+    }
+  }
+
+  /** The chosen advance as the preview shows it: its number, balance and the account it lives on (fixed at its payment). */
+  private chosenAdvanceDraft(): { number: string; balance: number; account: RoleAccount | null } | null {
+    const advance = this.chosenAdvance();
+    if (!advance) return null;
+    return {
+      number: advance.number,
+      balance: advance.balance,
+      account: advance.account ? { id: advance.account.id, code: advance.account.code, name: advance.account.name } : null
+    };
   }
 
   /** "Crédito fiscal IVA" on and enabled only when the supplier's regime and the DTE type allow it (BR-PAY-008), else off and disabled. */
@@ -995,6 +1088,14 @@ export class InvoiceFormComponent implements OnInit {
       return;
     }
     if ((this.difference() ?? 0) !== 0) return;
+    // N-13 a: with an open advance the invoice says which applies or that it is independent; nothing is chosen for the person.
+    const choice = this.advanceChoice.value;
+    if (this.advancePanel() && (choice === null || (choice !== INDEPENDENT && !this.chosenAdvance()))) {
+      this.advanceChoice.setErrors({ required: true });
+      this.advanceChoice.markAsTouched();
+      this.failure.set({ key: 'widgets.invoiceForm.advance.choose', params: {} });
+      return;
+    }
     const supplier = this.supplier();
     const summary = this.summary();
     const stock = this.draftLines().some((line) => line.kind === 'INVENTARIO');
@@ -1008,12 +1109,14 @@ export class InvoiceFormComponent implements OnInit {
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'widgets.invoiceForm.confirm.title',
-        message: 'widgets.invoiceForm.confirm.message',
+        message: this.chosenAdvance() ? 'widgets.invoiceForm.confirm.messageAdvance' : 'widgets.invoiceForm.confirm.message',
         warning: stock ? 'widgets.invoiceForm.confirm.stock' : 'widgets.invoiceForm.confirm.noStock',
         params: {
           dte: `${this.dteSeries.value.trim()}-${this.dteNumber.value.trim()}`,
           supplier: supplier?.legalName ?? '',
-          total: formatMoney(summary.total)
+          total: formatMoney(summary.total),
+          advance: this.chosenAdvance()?.number ?? '',
+          applied: formatMoney(this.advanceAppliedNow())
         },
         confirmLabel: 'widgets.invoiceForm.confirm.confirm',
         icon: 'task_alt'
@@ -1041,7 +1144,9 @@ export class InvoiceFormComponent implements OnInit {
         vatCredit: value.vatCredit,
         notes: value.notes,
         idp: value.idp,
-        supportFileId: support?.id ?? null
+        supportFileId: support?.id ?? null,
+        advanceId: this.advancePanel() ? (this.chosenAdvance()?.id ?? null) : null,
+        independentOfAdvance: this.advancePanel() && this.advanceChoice.value === INDEPENDENT
       },
       this.draftLines()
     );
@@ -1150,6 +1255,28 @@ export class InvoiceFormComponent implements OnInit {
           params: { ...params, status: this.t(`supplierStatus.${String(params['status'])}`) }
         });
         return;
+      case 'PAY_ADVANCE_CONFIRMATION_REQUIRED': {
+        // UC-PAY-003 E24: the supplier has open advances the form did not know of; the panel opens with the numbers named.
+        const named = Array.isArray(params['advances']) ? (params['advances'] as unknown[]).map(String) : [];
+        this.namedAdvances.set(named);
+        this.advanceChoice.setValue(null);
+        await this.loadAdvances(this.supplierId.value);
+        this.failure.set({ key: 'widgets.invoiceForm.advance.confirmRequired', params: { advances: this.advanceNumbers() } });
+        return;
+      }
+      case 'PAY_ADVANCE_NOT_ALLOWED':
+      case 'PAY_ADVANCE_STATUS_INVALID':
+        // E25: the advance cannot be applied (its reason), or it changed meanwhile; the advances are read again.
+        this.failure.set({
+          key:
+            error.code === 'PAY_ADVANCE_NOT_ALLOWED'
+              ? `widgets.invoiceForm.advance.reason.${String(params['reason'])}`
+              : errorKey(error.code),
+          params: { ...params, status: String(params['status'] ?? '') }
+        });
+        this.advanceChoice.setValue(null);
+        await this.loadAdvances(this.supplierId.value);
+        return;
       case 'PAY_ORDER_NOT_OPEN':
         // UC-PAY-003 E7: the order changed meanwhile; the supplier's open orders are read again.
         this.failure.set({ key: errorKey(error.code), params });
@@ -1174,3 +1301,6 @@ export class InvoiceFormComponent implements OnInit {
     return this.translate.instant(`widgets.invoiceForm.${key}`, params) as string;
   }
 }
+
+/** The panel's choice for an invoice that applies none of the supplier's open advances (N-13 a). */
+const INDEPENDENT = 'INDEPENDIENTE';

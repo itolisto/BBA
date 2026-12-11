@@ -291,7 +291,7 @@
       "TOO_MANY": "Se concilian hasta 200 líneas o partidas a la vez.",
       "UNBALANCED": "Los totales deben ser iguales al centavo.",
       "ITEMS_NOT_ZERO": "Sin línea del banco, las partidas elegidas deben sumar cero.",
-      "NEEDS_APPROVER": "Sin línea del banco solo se compensan partidas de un mismo documento (un depósito y sus correcciones, un recibo y su devolución, o las líneas de una partida). Otras las concilia quien aprueba en bancos."
+      "NEEDS_APPROVER": "Sin línea del banco solo se compensan partidas de un mismo documento (un depósito y sus correcciones, un recibo y su devolución, o las líneas de una partida). Otras, como el pago de un anticipo y su reintegro, las concilia quien aprueba en bancos."
     },
     "reportGroup": {
       "DEPOSITOS_EN_TRANSITO": "Depósitos en tránsito",
@@ -493,7 +493,10 @@
       "returnCheque": "Cheque devuelto",
       "returnChequeOf": "Registrar un cheque devuelto desde la línea del {{date}} de Q {{amount}}",
       "correctionRecorded": "Se registró la corrección del depósito {{slip}} con la partida {{entry}} y se concilió con la línea.",
-      "returnRecorded": "Se registró el cheque devuelto del cobro {{number}} con la partida {{entry}} y se concilió con la línea."
+      "returnRecorded": "Se registró el cheque devuelto del cobro {{number}} con la partida {{entry}} y se concilió con la línea.",
+      "recordRefund": "Registrar reintegro de anticipo",
+      "recordRefundOf": "Registrar reintegro de anticipo con la línea del {{date}} por Q {{amount}}",
+      "refundRecorded": "Reintegro {{number}} registrado y conciliado con la línea; partida {{entry}}."
     },
     "closeDialog": {
       "title": "Cerrar la conciliación de {{period}}",
@@ -830,6 +833,25 @@
         "conflict": "Otra persona cambió el rubro de esta cuenta mientras tanto. Revise la elección y guarde de nuevo.",
         "save": "Asignar"
       }
+    },
+    "lineRefund": {
+      "title": "Registrar reintegro de anticipo",
+      "loading": "Buscando anticipos con saldo…",
+      "advance": "Anticipo",
+      "balanceShort": "saldo",
+      "balance": "{{supplier}} devuelve Q {{amount}} de un saldo de Q {{balance}}.",
+      "date": "Fecha del reintegro",
+      "reference": "Referencia del depósito",
+      "note": "El reintegro se contabiliza (el banco contra la cuenta del anticipo) y queda conciliado con esta línea.",
+      "noWindow": "El anticipo o su pago es posterior a la ventana de esta línea: no se puede registrar con ella.",
+      "none": "Ningún anticipo pagado tiene saldo de Q {{amount}} o más.",
+      "noneInLatest": "Ninguno de los últimos {{count}} anticipos con saldo cubre Q {{amount}}.",
+      "latestOnly": "Se muestran los últimos {{count}} anticipos con saldo.",
+      "changed": "El anticipo cambió desde que se leyó (se aplicó, se reintegró o se canceló); elija de nuevo.",
+      "referenceUsed": "Esa referencia ya está en uso en esta cuenta bancaria.",
+      "amountMismatch": "La línea del banco es de Q {{amount}}: el reintegro debe ser de ese monto.",
+      "save": "Registrar reintegro",
+      "loadingAdvance": "Leyendo el anticipo y su pago…"
     }
   }
 }

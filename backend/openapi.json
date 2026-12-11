@@ -23387,6 +23387,11 @@
       "SupplierInvoiceRequest" : {
         "description" : "The body of UC-PAY-003",
         "properties" : {
+          "advanceId" : {
+            "description" : "BR-PAY-032 (slice 14c-1): a paid PROVEEDOR advance of the supplier the invoice applies, min(total, its open balance); not with independentOfAdvance (UC-PAY-003 E2, E25)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
@@ -23428,6 +23433,10 @@
             "maximum" : 1000000000000,
             "minimum" : 0,
             "type" : [ "integer", "null" ]
+          },
+          "independentOfAdvance" : {
+            "description" : "N-13 a (slice 14c-1): true when the invoice applies none of the supplier's open advances on purpose; required while one is open and no advanceId is given (UC-PAY-003 E24); default false",
+            "type" : [ "boolean", "null" ]
           },
           "invoiceDate" : {
             "description" : "Not after today in Guatemala, not before 2026-01-01",

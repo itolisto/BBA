@@ -427,7 +427,9 @@
       "dteNumber": "DTE recibido {{number}}",
       "payrollPeriod": "Período de nómina {{kind}} {{month}}",
       "attendanceRow": "Asistencia de {{code}} del {{date}}",
-      "billingBatch": "Lote de pre-facturas {{number}}"
+      "billingBatch": "Lote de pre-facturas {{number}}",
+      "advanceNumber": "Anticipo {{number}}",
+      "advanceRefundNumber": "Reintegro de anticipo {{number}}"
     },
     "field": {
       "account": "Cuenta",
@@ -578,7 +580,11 @@
       "refundDate": "Fecha del reintegro",
       "amount": "Monto",
       "balanceBefore": "Saldo del anticipo antes",
-      "statementLine": "Línea del estado de cuenta"
+      "statementLine": "Línea del estado de cuenta",
+      "advanceDate": "Fecha del anticipo",
+      "purchaseOrder": "Orden de compra",
+      "purpose": "Propósito",
+      "bankAmount": "Neto al banco"
     },
     "detail": {
       "after": "Después",
