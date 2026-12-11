@@ -76,6 +76,11 @@ internal class SaleCommand(
     val lines: List<SaleLineCommand>,
     /** 7d (BR-POS-003): the cash the customer handed over, only with [ReceivedIn.Cash]; null when not sent. */
     val cashTendered: Long? = null,
+    /**
+     * Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference, required with [ReceivedIn.Card] and
+     * [ReceivedIn.Bank], refused otherwise; null when not sent.
+     */
+    val paymentReference: String? = null,
     /** Slice 12d (BR-SAL-023): the supervisor's co-signature of a manual [discount]. */
     val discountCosignatureId: UUID? = null,
     /** 15a (BR-SAL-031): the quote the sale converts, or null. */
@@ -254,6 +259,12 @@ internal data class SaleResponse(
     val cashTendered: Long?,
     @field:Schema(description = "7d: cents, cashTendered - total (computed, never stored), or null")
     val change: Long?,
+    @field:Schema(
+        description =
+            "Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference of a CARD or BANK_ACCOUNT sale; " +
+                "null for the others and for the sales issued before",
+    )
+    val paymentReference: String?,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
     @field:Schema(description = "Basis points (1200 is 12 %)") val vatRate: Int,
@@ -356,6 +367,12 @@ internal data class ReceivedInRequest(
     @field:Schema(allowableValues = ["CASH", "CARD", "BANK_ACCOUNT"])
     val kind: String,
     val bankAccountId: UUID?,
+    @field:Schema(
+        description =
+            "Slice 15b (BR-POS-011): required for CARD and BANK_ACCOUNT, refused for CASH; 1 to 30 of letters, digits, dashes, " +
+                "slashes and spaces",
+    )
+    val reference: String?,
 )
 
 internal data class SaleLineRequest(

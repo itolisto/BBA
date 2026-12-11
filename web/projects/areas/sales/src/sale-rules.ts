@@ -266,6 +266,8 @@ export interface SaleDraftHeader {
   readonly notes: string;
   /** 15a (UC-SAL-003 A13): the quote the sale converts. */
   readonly quoteId?: string | null;
+  /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference, sent for a card or bank sale only. */
+  readonly paymentReference?: string | null;
 }
 
 export interface SaleDraftLine {
@@ -280,6 +282,26 @@ export interface SaleDraftLine {
 /** Where a cash sale is received (UC-SAL-003 A11): a bank account, the card, or else "Caja". */
 export function receivedKind(header: Pick<SaleDraftHeader, 'bankAccountId' | 'card'>): 'CASH' | 'CARD' | 'BANK_ACCOUNT' {
   return header.bankAccountId ? 'BANK_ACCOUNT' : header.card ? 'CARD' : 'CASH';
+}
+
+/** Slice 15b (BR-POS-011): a payment reference as sent, trimmed; the server checks its shape (1 to 30 of A-Z, 0-9, `-`, `/`, space). */
+export const PAYMENT_REFERENCE_MAX = 30;
+export const PAYMENT_REFERENCE_PATTERN = /^[A-Za-z0-9/ -]{1,30}$/;
+
+/** Whether [text], trimmed, is a payment reference the server takes (BR-POS-011). */
+export function paymentReferenceValid(text: string): boolean {
+  return PAYMENT_REFERENCE_PATTERN.test(text.trim());
+}
+
+/** UC-SAL-003's `receivedIn`: a card or bank sale with its trimmed reference (BR-POS-011), "Caja" with none. */
+function receivedInBody(
+  kind: 'CASH' | 'CARD' | 'BANK_ACCOUNT',
+  header: Pick<SaleDraftHeader, 'bankAccountId' | 'paymentReference'>
+): NonNullable<SaleRequest['receivedIn']> {
+  const reference = header.paymentReference?.trim() ?? '';
+  if (kind === 'CASH') return { kind };
+  const base = kind === 'BANK_ACCOUNT' ? { kind, bankAccountId: header.bankAccountId } : { kind };
+  return reference ? { ...base, reference } : base;
 }
 
 /**
@@ -297,7 +319,7 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     ...(header.businessLineId ? { businessLineId: header.businessLineId } : {}),
     ...(header.projectId ? { projectId: header.projectId } : {}),
     condition: header.condition,
-    ...(kind === 'BANK_ACCOUNT' ? { receivedIn: { kind, bankAccountId: header.bankAccountId } } : kind ? { receivedIn: { kind } } : {}),
+    ...(kind ? { receivedIn: receivedInBody(kind, header) } : {}),
     ...(kind === 'CASH' && header.cashTendered !== null && header.cashTendered !== undefined ? { cashTendered: header.cashTendered } : {}),
     ...(header.discount > 0 ? { discount: header.discount } : {}),
     ...(header.discount > 0 && header.discountCosignatureId ? { discountCosignatureId: header.discountCosignatureId } : {}),

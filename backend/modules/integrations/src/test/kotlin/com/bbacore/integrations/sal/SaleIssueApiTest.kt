@@ -118,7 +118,7 @@ class SaleIssueApiTest : SaleTestBase() {
             c.entryLines(c.entries(cash.read("$.id")).single { it["document_purpose"] == "MAIN" }["id"]).first()["code"],
         )
 
-        val bankBody = c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""")
+        val bankBody = c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""")
         val banked = c.issue(bankBody).andExpect(status().isCreated)
         assertEquals("BANK_ACCOUNT", banked.read("$.receivedIn.kind"))
         assertEquals(c.bank.toString(), banked.read("$.receivedIn.bankAccount.id"))
@@ -137,11 +137,11 @@ class SaleIssueApiTest : SaleTestBase() {
         c.issue(bankBody).andExpect(status().isCreated)
         // The inactive account; an unknown one. (A bank account in another currency cannot exist: bank_account_currency_ck.)
         c
-            .issue(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.closedBank}"}"""))
+            .issue(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.closedBank}","reference":"TRF-15B"}"""))
             .expectError(400, "VALIDATION_FAILED")
             .also { assertEquals(setOf("receivedIn.bankAccountId" to "REFERENCE_INACTIVE"), it.fieldErrors()) }
         c
-            .issue(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${UUID.randomUUID()}"}"""))
+            .issue(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${UUID.randomUUID()}","reference":"TRF-15B"}"""))
             .expectError(400, "VALIDATION_FAILED")
             .also { assertEquals(setOf("receivedIn.bankAccountId" to "REFERENCE_NOT_FOUND"), it.fieldErrors()) }
         assertEquals(0, c.balance(c.finalConsumer))
@@ -152,7 +152,7 @@ class SaleIssueApiTest : SaleTestBase() {
         val c = company()
         // The seller holds no bank.read: Caja is offered and issued, a bank account is refused on the server.
         c.issue(c.cash(), by = c.seller).andExpect(status().isCreated)
-        val bankBody = c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""")
+        val bankBody = c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""")
         val before = c.counter("VTA")
         c
             .issue(bankBody, by = c.seller)
@@ -505,7 +505,7 @@ class SaleIssueApiTest : SaleTestBase() {
             .issue(
                 other.cash(
                     lines = listOf(other.line(c.goods)),
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
             ).expectError(400, "VALIDATION_FAILED")
             .also {

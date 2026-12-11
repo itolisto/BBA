@@ -30,8 +30,9 @@ internal class SalesBookItems(
     override fun details(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
         val found = mutableMapOf<DocumentRef, BookItemDetail>()
         ids(documents, DocumentType.SALE).takeIf { it.isNotEmpty() }?.let { ids ->
-            rows("SELECT id, receiver_name AS a, NULL::text AS b FROM sale", ids).forEach { (id, name, _) ->
-                found[DocumentRef(DocumentType.SALE, id)] = BookItemDetail(null, name)
+            // Slice 15b (BR-POS-011, UC-TRE-021): a bank-received sale shows its transfer's reference; one issued before has none.
+            rows("SELECT id, payment_reference AS a, receiver_name AS b FROM sale", ids).forEach { (id, reference, name) ->
+                found[DocumentRef(DocumentType.SALE, id)] = BookItemDetail(reference, name)
             }
         }
         ids(documents, DocumentType.RECEIPT).takeIf { it.isNotEmpty() }?.let { ids ->

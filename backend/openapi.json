@@ -16395,6 +16395,10 @@
           "kind" : {
             "enum" : [ "CASH", "CARD", "BANK_ACCOUNT" ],
             "type" : "string"
+          },
+          "reference" : {
+            "description" : "Slice 15b (BR-POS-011): required for CARD and BANK_ACCOUNT, refused for CASH; 1 to 30 of letters, digits, dashes, slashes and spaces",
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "kind" ],
@@ -17776,6 +17780,10 @@
           },
           "number" : {
             "type" : "string"
+          },
+          "paymentReference" : {
+            "description" : "Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference of a CARD or BANK_ACCOUNT sale; null for the others and for the sales issued before",
+            "type" : [ "string", "null" ]
           },
           "project" : {
             "oneOf" : [ {

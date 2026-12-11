@@ -225,10 +225,24 @@
                     [control]="bankAccountId"
                     [options]="bankOptions()"
                   />
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceBank' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 } @else if (methodValue() === 'CREDIT') {
                   <p class="text-secondary note" data-testid="counter-credit-note">{{ 'sales.counter.creditNote' | translate }}</p>
                 } @else {
                   <p class="text-secondary note">{{ 'sales.counter.cardNote' | translate }}</p>
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceCard' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 }
                 <bba-button
                   variant="filled"

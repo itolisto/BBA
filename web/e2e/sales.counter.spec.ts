@@ -98,6 +98,7 @@ test.describe('UC-POS-003 Open a cash session', () => {
       await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
       await page.getByRole('option', { name: 'Tarjeta' }).click();
       await expect(page.getByTestId('counter-tendered')).toHaveCount(0);
+      await page.getByTestId('counter-reference').getByRole('textbox').fill('VOU-15B');
       const second = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
       await page.getByTestId('counter-issue').getByRole('button').click();
       const card = (await (await second).json()) as { id: string; number: string };

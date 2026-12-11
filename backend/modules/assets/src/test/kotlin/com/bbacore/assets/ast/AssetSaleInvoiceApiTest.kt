@@ -263,7 +263,10 @@ class AssetSaleInvoiceApiTest : AbstractApiTest() {
         val cash = """"customerId":"${s.desk.customer}","saleDate":"2026-06-15","branchId":"${s.c.b1}","condition":"CONTADO""""
         fault("{$cash,\"lines\":[${line("\"unitPrice\":5")}]}", "receivedIn" to "REQUIRED")
         fault("{$cash,\"receivedIn\":{\"kind\":\"CASH\"},\"lines\":[${line("\"unitPrice\":5")}]}", "receivedIn" to "NOT_ALLOWED_VALUE")
-        fault("{$cash,\"receivedIn\":{\"kind\":\"CARD\"},\"lines\":[${line("\"unitPrice\":5")}]}", "receivedIn" to "NOT_ALLOWED_VALUE")
+        fault(
+            "{$cash,\"receivedIn\":{\"kind\":\"CARD\",\"reference\":\"VOU-1\"},\"lines\":[${line("\"unitPrice\":5")}]}",
+            "receivedIn" to "NOT_ALLOWED_VALUE",
+        )
         assertEquals(0, s.query("SELECT id FROM sale").size)
     }
 
@@ -278,7 +281,7 @@ class AssetSaleInvoiceApiTest : AbstractApiTest() {
                 s.desk.body(
                     listOf(s.desk.line(id, 800_000)),
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${s.desk.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${s.desk.bank}","reference":"TRF-15B"}""",
                 ),
             ).andExpect(status().isCreated)
             .andExpect(jsonPath("$.condition").value("CONTADO"))

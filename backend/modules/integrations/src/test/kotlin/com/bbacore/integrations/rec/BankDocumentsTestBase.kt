@@ -130,7 +130,7 @@ abstract class BankDocumentsTestBase : SaleTestBase() {
                     listOf(c.line(c.service, 1000, amount)),
                     customer = c.finalConsumer,
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
             )
 

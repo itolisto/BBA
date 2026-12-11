@@ -39,6 +39,7 @@ internal class SaleRow(
     val receivedIn: String?,
     val cashSessionId: UUID?,
     val cashTendered: Long?,
+    val paymentReference: String?,
     val debitAccountId: UUID,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
@@ -286,6 +287,7 @@ internal class SaleReads(
                 quote = row.quoteId?.let { SaleQuoteRef(it, quotes.getValue(it)) },
                 cashTendered = row.cashTendered,
                 change = row.cashTendered?.let { it - row.total },
+                paymentReference = row.paymentReference,
                 vatExempt = row.vatExempt,
                 exemptionDocument = row.exemptionDocument,
                 vatRate = row.vatRateBp,
@@ -365,6 +367,7 @@ internal class SaleReads(
             receivedIn = rs.getString("received_in"),
             cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
             cashTendered = rs.getObject("cash_tendered", java.lang.Long::class.java)?.toLong(),
+            paymentReference = rs.getString("payment_reference"),
             debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
             vatExempt = rs.getBoolean("vat_exempt"),
             exemptionDocument = rs.getString("exemption_document"),
@@ -424,7 +427,7 @@ internal class SaleReads(
             "id, number, status, fel_status, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, due_date, " +
                 "stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
-                "debit_account_id, vat_exempt, " +
+                "payment_reference, debit_account_id, vat_exempt, " +
                 "exemption_document, vat_rate_bp, currency, subtotal, discount, discount_kind, associate_rate_bp, " +
                 "discount_segment, segment_rate_bp, discount_cosignature_id, " +
                 "total, base_total, vat_total, goods_base, services_base, " +

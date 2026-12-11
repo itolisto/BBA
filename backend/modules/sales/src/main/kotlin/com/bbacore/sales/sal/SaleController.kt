@@ -307,6 +307,7 @@ internal class SaleController(
                     }
             }
         val receivedIn = receivedIn(body?.get(RECEIVED_IN), condition, extra)
+        val paymentReference = paymentReference(body?.get(RECEIVED_IN), condition, receivedIn, extra)
         // 7d (BR-POS-003): the cash tendered, only on a cash sale received in Caja; at least the total is the service's check.
         val cashTendered =
             optionalInteger(body?.get(CASH_TENDERED), CASH_TENDERED, 1, SaleService.MAX_AMOUNT, extra)?.let {
@@ -446,6 +447,7 @@ internal class SaleController(
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
             cashTendered = cashTendered,
+            paymentReference = paymentReference,
             discountCosignatureId = discountProof,
             quoteId = quote,
         )
@@ -471,7 +473,7 @@ internal class SaleController(
                     )
             }
         }
-        node.propertyNames().filterNot { it in setOf(KIND, BANK_ACCOUNT_ID) }.sorted().take(MAX_UNKNOWN).forEach {
+        node.propertyNames().filterNot { it in setOf(KIND, BANK_ACCOUNT_ID, REFERENCE) }.sorted().take(MAX_UNKNOWN).forEach {
             extra += FieldError("$RECEIVED_IN.$it", FieldErrorCode.UNKNOWN_FIELD)
         }
         val kind = node.get(KIND)
@@ -506,6 +508,35 @@ internal class SaleController(
                             mapOf("allowed" to listOf(SaleReads.RECEIVED_CASH, SaleReads.RECEIVED_CARD, SaleReads.RECEIVED_BANK)),
                         )
                 }
+        }
+    }
+
+    /**
+     * Slice 15b (BR-POS-011): `receivedIn.reference`, the card voucher's authorisation or the transfer's reference, trimmed: required
+     * for `CARD` and `BANK_ACCOUNT` (`REQUIRED`, also when blank), refused for `CASH` (`NOT_ALLOWED_VALUE`); 1 to 30 of letters,
+     * digits, dashes, slashes and spaces (`TOO_LONG` with `max`, else `INVALID_FORMAT`), a deposit slip's shape (BR-POS-002). A
+     * form that did not parse, or a credit sale (whose `receivedIn` is refused already), adds nothing here.
+     */
+    private fun paymentReference(
+        node: JsonNode?,
+        condition: SaleCondition?,
+        receivedIn: ReceivedIn?,
+        extra: MutableList<FieldError>,
+    ): String? {
+        if (node == null || !node.isObject || condition == SaleCondition.CREDITO) return null
+        val path = "$RECEIVED_IN.$REFERENCE"
+        val value = node.get(REFERENCE)?.takeUnless { it.isNull }
+        val needed = receivedIn is ReceivedIn.Card || receivedIn is ReceivedIn.Bank
+        if (receivedIn == null) return null
+        if (!needed) return null.also { if (value != null) extra += FieldError(path, FieldErrorCode.NOT_ALLOWED_VALUE) }
+        if (value == null) return null.also { extra += FieldError(path, FieldErrorCode.REQUIRED) }
+        if (!value.isString) return null.also { extra += FieldError(path, FieldErrorCode.INVALID_FORMAT) }
+        val text = value.stringValue().trim()
+        return when {
+            text.isEmpty() -> null.also { extra += FieldError(path, FieldErrorCode.REQUIRED) }
+            text.length > MAX_REFERENCE -> null.also { extra += FieldError(path, FieldErrorCode.TOO_LONG, mapOf("max" to MAX_REFERENCE)) }
+            !REFERENCE_FORMAT.matches(text) -> null.also { extra += FieldError(path, FieldErrorCode.INVALID_FORMAT) }
+            else -> text
         }
     }
 
@@ -578,6 +609,11 @@ internal class SaleController(
         const val CASH_TENDERED = "cashTendered"
         const val KIND = "kind"
         const val BANK_ACCOUNT_ID = "bankAccountId"
+        const val REFERENCE = "reference"
+
+        /** Slice 15b (BR-POS-011): a payment reference, a deposit slip's shape (BR-POS-002). */
+        const val MAX_REFERENCE = 30
+        val REFERENCE_FORMAT = Regex("^[A-Za-z0-9/ -]{1,30}$")
         const val DISCOUNT = "discount"
         const val DISCOUNT_COSIGNATURE_ID = "discountCosignatureId"
         const val PRICE_COSIGNATURE_ID = "priceCosignatureId"

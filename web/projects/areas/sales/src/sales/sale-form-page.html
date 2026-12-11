@@ -74,6 +74,17 @@
               [options]="receivedOptions()"
               [hint]="receivedHint()"
             />
+            @if (referenceNeeded()) {
+              <bba-field
+                class="received"
+                data-testid="sale-payment-reference"
+                [label]="(receivedIn.value === 'CARD' ? 'sales.form.referenceCard' : 'sales.form.referenceBank') | translate"
+                [control]="paymentReference"
+                [maxLength]="referenceMax"
+                [hint]="'sales.form.referenceHint' | translate"
+                name="paymentReference"
+              />
+            }
           }
           <bba-combobox
             class="dimension"

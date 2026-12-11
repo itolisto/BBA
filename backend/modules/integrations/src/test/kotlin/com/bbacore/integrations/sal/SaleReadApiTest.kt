@@ -255,7 +255,7 @@ class SaleReadApiTest : SaleTestBase() {
     @Test
     fun `TC-SAL-002-05 the bank account of a cash sale only for bank-read (L3)`() {
         val c = company()
-        val id = c.issued(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}"""))
+        val id = c.issued(c.cash(extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}"""))
         // The accountant holds bank.read: the account is named, on the page and in the list.
         val named = c.accountant.get("$SALES/$id").andExpect(status().isOk)
         assertEquals("BANK_ACCOUNT", named.read("$.receivedIn.kind"))

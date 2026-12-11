@@ -18,6 +18,7 @@ import {
   priceChangeSortOf,
   proposedDimensions,
   requiredDimensions,
+  paymentReferenceValid,
   saleBody,
   saleListQuery,
   saleTotals,
@@ -169,6 +170,25 @@ describe('saleBody (UC-SAL-003)', () => {
     const credit = saleBody({ ...header, condition: 'CREDITO', bankAccountId: BRANCH, discount: 50, notes: 'Nota' }, lines);
     expect(credit.receivedIn).toBeUndefined();
     expect(credit).toMatchObject({ discount: 50, notes: 'Nota' });
+  });
+
+  it('15b: sends the trimmed payment reference with a card or a bank account, never with "Caja" (BR-POS-011)', () => {
+    expect(saleBody({ ...header, card: true, paymentReference: ' VOU-1 ' }, lines).receivedIn).toEqual({
+      kind: 'CARD',
+      reference: 'VOU-1'
+    });
+    expect(saleBody({ ...header, bankAccountId: BRANCH, paymentReference: 'TRF 9' }, lines).receivedIn).toEqual({
+      kind: 'BANK_ACCOUNT',
+      bankAccountId: BRANCH,
+      reference: 'TRF 9'
+    });
+    expect(saleBody({ ...header, paymentReference: 'VOU-1' }, lines).receivedIn).toEqual({ kind: 'CASH' });
+    expect(saleBody({ ...header, card: true, paymentReference: '  ' }, lines).receivedIn).toEqual({ kind: 'CARD' });
+    expect([paymentReferenceValid(' VOU 4471/88 '), paymentReferenceValid('VOU_1'), paymentReferenceValid('9'.repeat(31))]).toEqual([
+      true,
+      false,
+      false
+    ]);
   });
 
   it('15a: sends the converted quote only when there is one (UC-SAL-003 A13)', () => {

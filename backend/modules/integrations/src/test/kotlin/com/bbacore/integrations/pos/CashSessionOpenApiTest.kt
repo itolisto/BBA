@@ -140,7 +140,7 @@ class CashSessionOpenApiTest : SaleTestBase() {
                     listOf(c.line(c.service, 1000, 10_000)),
                     customer = c.credit,
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
                 key(),
             ).andExpect(status().isCreated)
@@ -425,7 +425,7 @@ class CashSessionOpenApiTest : SaleTestBase() {
                     listOf(c.line(c.service, 1000, 10_000)),
                     customer = c.credit,
                     condition = "CONTADO",
-                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}"}""",
+                    extra = """"receivedIn":{"kind":"BANK_ACCOUNT","bankAccountId":"${c.bank}","reference":"TRF-15B"}""",
                 ),
                 key(),
             ).andExpect(status().isCreated)

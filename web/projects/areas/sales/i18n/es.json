@@ -99,7 +99,8 @@
       "costEntry": "Partida de costo",
       "cashSession": "Caja",
       "cashTendered": "Efectivo recibido",
-      "change": "Vuelto"
+      "change": "Vuelto",
+      "paymentReference": "Referencia del pago"
     },
     "line": {
       "no": "No.",
@@ -259,7 +260,12 @@
       "fromQuote": "Desde la cotización {{number}}: sus precios valen hasta el {{until}}; después se usa el precio del día.",
       "fromProspect": "Es de un prospecto ({{name}}, NIT {{nit}}): elija un cliente activo o el consumidor final.",
       "createCustomer": "Solicitar cliente",
-      "creditSegment": "El segmento del cliente compra solo de contado: la venta debe ser de contado."
+      "creditSegment": "El segmento del cliente compra solo de contado: la venta debe ser de contado.",
+      "referenceCard": "Autorización del voucher",
+      "referenceBank": "Referencia de la transferencia",
+      "referenceHint": "Hasta 30 letras, números, guiones, barras o espacios",
+      "referenceRequired": "Escriba la referencia del pago.",
+      "referenceInvalid": "La referencia admite hasta 30 letras, números, guiones, barras o espacios."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",

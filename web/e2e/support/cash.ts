@@ -101,7 +101,8 @@ export async function counterSale(page: Page, units: number, kind: 'CASH' | 'CAR
       costCenterId: await dimensionId(page, 'cost-centers', COST_CENTER.code),
       businessLineId: await dimensionId(page, 'business-lines', BUSINESS_LINE.code),
       condition: 'CONTADO',
-      receivedIn: { kind },
+      // Slice 15b (BR-POS-011): a card sale names its voucher's authorisation.
+      receivedIn: kind === 'CARD' ? { kind, reference: `VOU-${Date.now()}` } : { kind },
       ...(tendered !== undefined ? { cashTendered: tendered } : {}),
       lines: [{ productId: product.id, quantity: units * 1000 }]
     },

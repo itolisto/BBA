@@ -127,6 +127,7 @@ test.describe('UC-SAL-003 Issue a sale invoice (slice 12d)', () => {
       await page.getByTestId('counter-pay').getByRole('button').click();
       await page.getByRole('combobox', { name: '¿Cómo paga el cliente?' }).click();
       await page.getByRole('option', { name: 'Tarjeta' }).click();
+      await page.getByTestId('counter-reference').getByRole('textbox').fill('VOU-15B');
       const issued = page.waitForResponse((response) => response.url().endsWith('/api/v1/sales') && response.request().method() === 'POST');
       await page.getByTestId('counter-issue').getByRole('button').click();
       const created = await issued;

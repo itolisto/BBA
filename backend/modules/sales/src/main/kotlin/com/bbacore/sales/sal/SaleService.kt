@@ -702,7 +702,7 @@ internal class SaleService(
                 "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, " +
                     "due_date, stock_date, " +
                     "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
-                    "cash_tendered, debit_account_id, vat_exempt, " +
+                    "cash_tendered, payment_reference, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
@@ -710,7 +710,8 @@ internal class SaleService(
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
-                    ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :debit, :exempt, :exemption, " +
+                    ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :paymentReference, :debit, " +
+                    ":exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :now, :user, :now, :user)",
             ).params(
@@ -740,6 +741,7 @@ internal class SaleService(
                         },
                     "cashSession" to cashSession?.id,
                     "cashTendered" to command.cashTendered,
+                    "paymentReference" to command.paymentReference,
                     "quote" to command.quoteId,
                     "assetSale" to assetSale,
                     "debit" to debitAccount,
@@ -853,6 +855,7 @@ internal class SaleService(
                             },
                         "cashSession" to cashSession?.number,
                         "cashTendered" to command.cashTendered,
+                        "paymentReference" to command.paymentReference,
                         "quoteId" to command.quoteId?.toString(),
                         "quote" to quoteNumber,
                         "entry" to entry.number,

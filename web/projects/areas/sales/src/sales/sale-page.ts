@@ -619,6 +619,8 @@ export class SalePage {
             { label: this.t('sale.change'), value: s.change === null || s.change === undefined ? null : `Q ${formatMoney(s.change)}` }
           ]
         : []),
+      // Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference.
+      ...(s.paymentReference ? [{ label: this.t('sale.paymentReference'), value: s.paymentReference, mono: true }] : []),
       { label: this.t('sale.branch'), value: ref(s.branch) },
       { label: this.t('sale.costCenter'), value: ref(s.costCenter) },
       { label: this.t('sale.businessLine'), value: ref(s.businessLine) },

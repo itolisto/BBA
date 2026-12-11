@@ -74,6 +74,7 @@ import {
   segmentDiscount,
   segmentDiscountOf,
   type SegmentRates,
+  PAYMENT_REFERENCE_MAX,
   availableCredit,
   dimensionField,
   discountProofKey,
@@ -85,6 +86,7 @@ import {
   listPriceOf,
   previewEntry,
   proposedDimensions,
+  paymentReferenceValid,
   requiredDimensions,
   saleBody,
   saleTotals,
@@ -241,6 +243,9 @@ export class SaleFormPage implements OnInit {
   protected readonly receivedIn = new FormControl<string | null>(this.canCash ? CASH : null, Validators.required);
   /** 7d (BR-POS-003): the cash the customer handed over, for "Caja" only; optional on this page. */
   protected readonly cashTendered = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
+  /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference; checked at the issue. */
+  protected readonly paymentReference = new FormControl('', { nonNullable: true });
+  protected readonly referenceMax = PAYMENT_REFERENCE_MAX;
   protected readonly discount = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_NOTES_LENGTH) });
   protected readonly lines = new FormArray<Line>([]);
@@ -254,6 +259,7 @@ export class SaleFormPage implements OnInit {
     condition: this.condition,
     receivedIn: this.receivedIn,
     cashTendered: this.cashTendered,
+    paymentReference: this.paymentReference,
     discount: this.discount,
     notes: this.notes,
     lines: this.lines
@@ -377,6 +383,12 @@ export class SaleFormPage implements OnInit {
   protected readonly cash = computed(() => {
     this.formChanges();
     return this.condition.value !== 'CREDITO';
+  });
+
+  /** Slice 15b (BR-POS-011): a cash sale by card or on a bank account asks for its payment reference. */
+  protected readonly referenceNeeded = computed(() => {
+    this.formChanges();
+    return this.condition.value !== 'CREDITO' && !!this.receivedIn.value && this.receivedIn.value !== CASH;
   });
 
   /** The figures, the accounts the postings use, the dimensions they require and the sale entry's preview. */
@@ -778,6 +790,11 @@ export class SaleFormPage implements OnInit {
     if (this.receivedIn.value === CASH && !isCredit(this.condition.value) && tendered !== null && tendered < summary.totals.total) {
       this.cashTendered.setErrors(serverError('sales.form.tenderedBelow', { total: formatMoney(summary.totals.total) }));
     }
+    if (this.referenceNeeded() && !paymentReferenceValid(this.paymentReference.value)) {
+      this.paymentReference.setErrors(
+        serverError(this.paymentReference.value.trim() ? 'sales.form.referenceInvalid' : 'sales.form.referenceRequired')
+      );
+    }
     if (this.discountTooHigh()) {
       this.discount.setErrors(serverError('sales.form.discountAbove', { max: formatMoney(summary.totals.subtotal) }));
     }
@@ -821,6 +838,7 @@ export class SaleFormPage implements OnInit {
         bankAccountId: value.receivedIn && value.receivedIn !== CASH && value.receivedIn !== CARD ? value.receivedIn : null,
         card: value.receivedIn === CARD,
         cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
+        paymentReference: value.receivedIn !== CASH ? value.paymentReference : null,
         discount: this.segmentAtTill() ? 0 : (value.discount ?? 0),
         discountCosignatureId: this.segmentAtTill() ? null : (this.discountProof?.id ?? null),
         notes: value.notes,
@@ -1094,6 +1112,7 @@ export class SaleFormPage implements OnInit {
 
   /** The control an API field error names (`saleDate`, `receivedIn.bankAccountId`, `lines[1].unitPrice`); a whole line's on its price. */
   private controlOf(path: string): AbstractControl | null {
+    if (path === 'receivedIn.reference') return this.paymentReference;
     const { line, field } = fieldPath(path);
     if (line === null) return path === 'lines' ? null : this.form.get(field);
     const row = this.lines.at(line);

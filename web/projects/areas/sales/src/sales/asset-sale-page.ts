@@ -1,6 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormArray, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { AstApi } from '@bba/api/ast';
 import { CliApi } from '@bba/api/cli';
@@ -32,7 +40,7 @@ import { loadDimensionOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, startWith } from 'rxjs';
 import { MAX_ASSET_LINES, type SellableAsset, assetSaleBody, assetSaleTotal, belowMinimum, sellableAssets } from '../asset-sale-rules';
-import { SALE_NOTES_LENGTH } from '../sale-rules';
+import { PAYMENT_REFERENCE_MAX, SALE_NOTES_LENGTH, paymentReferenceValid } from '../sale-rules';
 import { loadBankAccounts, loadCustomers } from './sale-choices';
 
 const PAGE_SIZE = 200;
@@ -56,6 +64,13 @@ type Line = FormGroup<{ assetId: FormControl<string | null>; unitPrice: FormCont
  * customer's segment. The lines are the assets with an approved authorisation in force, read for `fixed_asset.read`; the server
  * decides again at the invoice. The request is sent with one `Idempotency-Key` kept across a retry and renewed after a refusal.
  */
+/** Slice 15b (BR-POS-011): the transfer's reference, required and of the server's shape. */
+function referenceValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const text = control.value ?? '';
+  if (!text.trim()) return serverError('sales.form.referenceRequired');
+  return paymentReferenceValid(text) ? null : serverError('sales.form.referenceInvalid');
+}
+
 @Component({
   selector: 'bba-asset-sale-page',
   imports: [
@@ -128,6 +143,14 @@ type Line = FormGroup<{ assetId: FormControl<string | null>; unitPrice: FormCont
                   [label]="'sales.assetSale.bank' | translate"
                   [control]="form.controls.bankAccountId"
                   [options]="choices()?.banks ?? []"
+                />
+                <bba-field
+                  data-testid="asset-sale-reference"
+                  [label]="'sales.form.referenceBank' | translate"
+                  [control]="form.controls.paymentReference"
+                  [maxLength]="referenceMax"
+                  [hint]="'sales.form.referenceHint' | translate"
+                  name="paymentReference"
                 />
               }
             </div>
@@ -270,6 +293,7 @@ export class AssetSalePage implements OnInit {
   protected readonly today = todayInGuatemala();
   protected readonly maxLines = MAX_ASSET_LINES;
   protected readonly notesLength = SALE_NOTES_LENGTH;
+  protected readonly referenceMax = PAYMENT_REFERENCE_MAX;
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly choices = computed(() => {
     const load = this.load();
@@ -285,6 +309,8 @@ export class AssetSalePage implements OnInit {
     branchId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     condition: new FormControl<'CREDITO' | 'CONTADO'>('CREDITO', { nonNullable: true }),
     bankAccountId: new FormControl<string | null>(null),
+    /** Slice 15b (BR-POS-011, D2): the transfer's reference of a sale received on a bank account. */
+    paymentReference: new FormControl('', { nonNullable: true }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(SALE_NOTES_LENGTH)] }),
     lines: this.lines
   });
@@ -312,6 +338,10 @@ export class AssetSalePage implements OnInit {
       bank.setValidators(condition === 'CONTADO' ? [Validators.required] : []);
       if (condition !== 'CONTADO') bank.setValue(null, { emitEvent: false });
       bank.updateValueAndValidity({ emitEvent: false });
+      const reference = this.form.controls.paymentReference;
+      reference.setValidators(condition === 'CONTADO' ? [referenceValidator] : []);
+      if (condition !== 'CONTADO') reference.setValue('', { emitEvent: false });
+      reference.updateValueAndValidity({ emitEvent: false });
     });
   }
 
@@ -416,6 +446,7 @@ export class AssetSalePage implements OnInit {
         branchId: value.branchId!,
         condition: value.condition,
         bankAccountId: value.bankAccountId,
+        paymentReference: value.paymentReference,
         notes: value.notes
       },
       value.lines.map((line) => ({ assetId: line.assetId!, unitPrice: line.unitPrice! }))
@@ -458,6 +489,8 @@ export class AssetSalePage implements OnInit {
       saleDate: this.form.controls.saleDate,
       branchId: this.form.controls.branchId,
       receivedIn: this.form.controls.bankAccountId,
+      'receivedIn.bankAccountId': this.form.controls.bankAccountId,
+      'receivedIn.reference': this.form.controls.paymentReference,
       notes: this.form.controls.notes
     };
     return names[path];

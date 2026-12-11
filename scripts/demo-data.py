@@ -408,7 +408,7 @@ def main():
             # At the till a SOCIO's sale takes the segment discount by itself (T-PRICE stage 5, BR-SAL-024).
             made["associate_sale"] = sale(cajero, customer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CASH"}, branch)
         for lines in card_sales:
-            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD"}, branch)
+            sale(cajero, consumer, TODAY.isoformat(), lines, "CONTADO", {"kind": "CARD", "reference": "VOU-000412"}, branch)
         return session
 
     first = counter_session("0101", money(500), [[("AB-001", 12), ("AB-002", 6)], [("AB-003", 10)], [("AB-005", 3)]],

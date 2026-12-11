@@ -62,6 +62,8 @@ import {
   idFilterOf,
   proposedDimensions,
   requiredDimensions,
+  PAYMENT_REFERENCE_MAX,
+  paymentReferenceValid,
   saleBody,
   saleTotals,
   vatRateOn
@@ -194,6 +196,9 @@ export class CounterPage implements OnInit {
   protected readonly method = new FormControl<string | null>('CASH');
   protected readonly tendered = new FormControl<number | null>(null);
   protected readonly bankAccountId = new FormControl<string | null>(null);
+  /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference. */
+  protected readonly reference = new FormControl('', { nonNullable: true });
+  protected readonly referenceMax = PAYMENT_REFERENCE_MAX;
 
   protected readonly methodValue = toSignal(this.method.valueChanges.pipe(startWith(this.method.value)), { initialValue: 'CASH' });
   private readonly tenderedValue = toSignal(this.tendered.valueChanges.pipe(startWith(null)), { initialValue: null });
@@ -639,6 +644,12 @@ export class CounterPage implements OnInit {
       this.failure.set({ key: 'sales.counter.chooseBank', params: {} });
       return;
     }
+    if ((method === 'CARD' || method === 'BANK_ACCOUNT') && !paymentReferenceValid(this.reference.value)) {
+      this.reference.markAsTouched();
+      const key = this.reference.value.trim() ? 'sales.form.referenceInvalid' : 'sales.form.referenceRequired';
+      this.failure.set({ key, params: {} });
+      return;
+    }
     // N-18: after the ticket was read again at new list prices, the cashier confirms the new total before charging it.
     // A ticket changed since (a line added, removed or its quantity changed) has been looked at again: no question then.
     const changed = this.repriced();
@@ -675,6 +686,7 @@ export class CounterPage implements OnInit {
         bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
         card: method === 'CARD',
         cashTendered: method === 'CASH' ? this.tendered.value : null,
+        paymentReference: method === 'CARD' || method === 'BANK_ACCOUNT' ? this.reference.value : null,
         discount: 0,
         notes: ''
       },
@@ -701,6 +713,7 @@ export class CounterPage implements OnInit {
       this.repriced.set(null);
       this.paying.set(false);
       this.tendered.setValue(null);
+      this.reference.setValue('');
       this.method.setValue('CASH');
       this.customerId.setValue(choices.customers.find((c) => c.finalConsumer)?.id ?? null);
       await this.refreshSessions();

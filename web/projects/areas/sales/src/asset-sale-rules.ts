@@ -45,6 +45,8 @@ export interface AssetSaleDraft {
   readonly condition: 'CREDITO' | 'CONTADO';
   /** The bank account a cash sale is received on: never Caja or card (BR-AST-017, user 2026-12-09). */
   readonly bankAccountId: string | null;
+  /** Slice 15b (BR-POS-011, D2): the transfer's reference of a sale received on a bank account. */
+  readonly paymentReference?: string | null;
   readonly notes: string;
 }
 
@@ -60,7 +62,13 @@ export function assetSaleBody(draft: AssetSaleDraft, lines: readonly AssetSaleDr
     branchId: draft.branchId,
     condition: draft.condition,
     ...(draft.condition === 'CONTADO' && draft.bankAccountId
-      ? { receivedIn: { kind: 'BANK_ACCOUNT' as const, bankAccountId: draft.bankAccountId } }
+      ? {
+          receivedIn: {
+            kind: 'BANK_ACCOUNT' as const,
+            bankAccountId: draft.bankAccountId,
+            ...(draft.paymentReference?.trim() ? { reference: draft.paymentReference.trim() } : {})
+          }
+        }
       : {}),
     ...(notes ? { notes } : {}),
     lines: lines.map((line) => ({ fixedAssetId: line.assetId, unitPrice: line.unitPrice }))

@@ -107,7 +107,10 @@ internal class PosDesk(
 
     fun version(id: String): Long = session(id).read<Number>("$.version").toLong()
 
-    /** A cash sale (CONTADO) of one service line of [amount] cents to the credit customer, received [kind] (CASH or CARD). */
+    /**
+     * A cash sale (CONTADO) of one service line of [amount] cents to the credit customer, received [kind] (CASH or CARD; a card
+     * sale with its voucher's reference, BR-POS-011).
+     */
     fun sale(
         amount: Long,
         by: TestClient = cashier,
@@ -123,7 +126,10 @@ internal class PosDesk(
                 customer = c.credit,
                 condition = "CONTADO",
                 branch = branch,
-                extra = """"receivedIn":{"kind":"$kind"}""" + (tendered?.let { ""","cashTendered":$it""" } ?: ""),
+                // Slice 15b (BR-POS-011): a card sale names its voucher's authorisation.
+                extra =
+                    """"receivedIn":{"kind":"$kind"${if (kind == "CASH") "" else ""","reference":"VOU-15B""""}}""" +
+                        (tendered?.let { ""","cashTendered":$it""" } ?: ""),
             ),
             key,
         )
