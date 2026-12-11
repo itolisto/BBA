@@ -15,6 +15,15 @@ internal enum class CliErrorCode(
      */
     CLI_CLEANUP_REFUSED(409),
 
+    /**
+     * BR-BIL-005 (slice 20b): a contract line's fields do not fit its kind, or a new line's item is not an active `SERVICIO`;
+     * `params.line` (1-based in the body) and `params.reason` (`FIELDS`, `NOT_SERVICE`).
+     */
+    CLI_CONTRACT_LINE_KIND_INVALID(422),
+
+    /** BR-BIL-005 (slice 20b): a contract with a `PUESTO` line names no project; `params.contract` (its reference). */
+    CLI_CONTRACT_PROJECT_REQUIRED(422),
+
     /** BR-CLI-007: the consumer final's fields named in `params.fields` cannot change, or it cannot be stopped. */
     CLI_FINAL_CONSUMER_FIXED(409),
 
@@ -23,6 +32,9 @@ internal enum class CliErrorCode(
 
     /** BR-CLI-010: the customer lacks what validation needs; `params.missing` lists it. */
     CLI_NOT_QUALIFIED(422),
+
+    /** BR-BIL-006 (slice 20b): a new rate starts on or before the end of the line's last billed period; `params.billedThrough`. */
+    CLI_RATE_BEFORE_BILLED(422),
 
     /** BR-CLI-001: the action is not allowed in the customer's status. */
     CLI_STATUS_INVALID(409),

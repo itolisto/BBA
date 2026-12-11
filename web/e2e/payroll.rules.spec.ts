@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+import { headers } from './support/api';
+import { openMenuEntry } from './support/menu';
+import { USERS, signIn } from './support/session';
+
+// "Reglas Guatemala" reads the legal parameters every company shares (V20261211170000, each row "Pendiente de revisión" until a
+// reviewer signs it) and the company's own payroll policy. The policy spec puts the defaults back in `finally`.
+
+const DEFAULTS = { hourDivisor: 240, aguinaldoBp: 833, bono14Bp: 833, severanceBp: 972, vacationBp: 417, defaultFrequency: 'QUINCENAL' };
+
+test.describe('UC-PRL-001, UC-PRL-002, UC-PRL-041 Reglas Guatemala', () => {
+  test('TC-PRL-002-04 The legal parameters on screen', async ({ page }) => {
+    await signIn(page, USERS.hr);
+    await openMenuEntry(page, 'legal-rules');
+    await expect(page.getByRole('heading', { name: 'Reglas Guatemala', level: 1 })).toBeVisible();
+    await page.getByLabel('Vigentes al').fill('30/11/2026');
+    const table = page.getByTestId('legal-parameters');
+    const igss = table.locator('tr[data-key="IGSS_LABORAL_BP"]');
+    await expect(igss.getByTestId('parameter-value')).toHaveText('4.83 %');
+    await expect(igss.getByTestId('parameter-review')).toHaveText('Pendiente de revisión');
+    await expect(table.locator('tr[data-key="SALARIO_MINIMO_CE1_NO_AGRICOLA"]').getByTestId('parameter-value')).toHaveText('4,002.28');
+    await expect(page.getByTestId('missing')).toHaveCount(0);
+
+    // 2027 has no minimum wage yet: the screen says which keys a run of that date would refuse.
+    await page.getByLabel('Vigentes al').fill('15/01/2027');
+    await expect(page.getByTestId('missing')).toContainText('SALARIO_MINIMO_CE1_NO_AGRICOLA');
+  });
+
+  test('TC-PRL-041-04 The policy changed on screen', async ({ page }) => {
+    await signIn(page, USERS.hr);
+    await page.goto('/nomina/reglas');
+    try {
+      await page.getByTestId('edit-policy').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Divisor de horas del mes').fill('232');
+      await dialog.getByTestId('save-settings').click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('policy')).toContainText('232');
+      await expect(page.getByTestId('policy-changed')).toContainText('Cambiada el');
+    } finally {
+      const current = (await (await page.request.get('/api/v1/payroll/settings')).json()) as { version: number; hourDivisor: number };
+      if (current.hourDivisor !== DEFAULTS.hourDivisor)
+        await page.request.put('/api/v1/payroll/settings', {
+          headers: await headers(page, { 'If-Match': `"${current.version}"` }),
+          data: DEFAULTS
+        });
+    }
+  });
+});

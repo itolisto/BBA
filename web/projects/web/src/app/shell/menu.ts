@@ -7,6 +7,7 @@ import { INVENTORY_MENU } from '@bba/inventory/menu';
 import { LEDGER_MENU } from '@bba/ledger/menu';
 import { ORG_MENU } from '@bba/org/menu';
 import { PARTNERS_MENU } from '@bba/partners/menu';
+import { PAYROLL_MENU } from '@bba/payroll/menu';
 import { PURCHASING_MENU } from '@bba/purchasing/menu';
 import { REPORTING_MENU } from '@bba/reporting/menu';
 import { SALES_MENU } from '@bba/sales/menu';
@@ -23,6 +24,7 @@ export const MENU: readonly MenuGroup[] = [
   INTEGRATIONS_MENU,
   INVENTORY_MENU,
   ASSETS_MENU,
+  PAYROLL_MENU,
   ORG_MENU,
   AUTH_MENU,
   AUDIT_MENU

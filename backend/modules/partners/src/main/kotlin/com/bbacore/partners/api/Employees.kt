@@ -45,4 +45,11 @@ interface Employees {
      * to the employee takes it before it reads the details it pays to, so they cannot change or lose their verification under it.
      */
     fun lock(id: UUID): EmployeeRef?
+
+    /**
+     * The ids of the employees whose code or name contains [text] (accents and case folded, as UC-SUP-010's `q`), read without a
+     * lock: a module that lists its own rows by employee (payroll's labour files, UC-PRL-004) filters on them. A company has
+     * hundreds of employees, so the answer is bounded by the company.
+     */
+    fun idsMatching(text: String): Set<UUID>
 }

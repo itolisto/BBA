@@ -299,6 +299,16 @@ internal data class CustomerContractView(
     val validFrom: LocalDate?,
     val validTo: LocalDate?,
     val version: Long,
+    @field:Schema(description = "Slice 20b: `QUINCENAL`, `MENSUAL`, or null when the contract is not batch-billed (BR-BIL-005)")
+    val frequency: String?,
+    @field:Schema(description = "Slice 20b: the branch its sales carry")
+    val branch: CustomerDimensionRef?,
+    @field:Schema(description = "Slice 20b: required once the contract has a `PUESTO` line (BR-BIL-005)")
+    val project: CustomerDimensionRef?,
+    @field:Schema(description = "Slice 20b: its `validTo` is past (ended, read only)")
+    val ended: Boolean,
+    @field:Schema(description = "Slice 20b, UC-CLI-023: its posts and rentals by number, each with its rate in force today")
+    val lines: List<ContractLineView>,
 )
 
 /** One contract of UC-CLI-015's body, as read. */
@@ -308,7 +318,149 @@ internal data class ContractInput(
     val unit: String,
     val validFrom: LocalDate?,
     val validTo: LocalDate?,
+    val frequency: String? = null,
+    val branchId: UUID? = null,
+    val projectId: UUID? = null,
 )
+
+/** An item of a contract line (UC-CLI-023). */
+internal data class ContractProductRef(
+    val id: UUID,
+    val code: String,
+    val name: String,
+)
+
+/** A rate from a date (BR-BIL-006): cents, IVA included, per hour of a post or per unit of a rental. */
+internal data class ContractRateView(
+    val validFrom: LocalDate,
+    val rate: Long,
+)
+
+/** A post or a rental of a contract (UC-CLI-023's line). */
+internal data class ContractLineView(
+    val id: UUID,
+    @field:Schema(description = "1 to n within its contract, never given again (BR-BIL-005)")
+    val number: Int,
+    @field:Schema(allowableValues = ["PUESTO", "RENTA"])
+    val kind: String,
+    val product: ContractProductRef,
+    val description: String?,
+    val schedule: String?,
+    @field:Schema(description = "Thousandths of an hour")
+    val shiftHours: Long?,
+    @field:Schema(description = "Thousandths of an hour")
+    val monthlyHours: Long?,
+    @field:Schema(description = "Thousandths of a unit per billing period")
+    val quantity: Long?,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+    val ended: Boolean,
+    @field:Schema(description = "The rate in force on the date read (today on a customer's page), or null")
+    val rate: ContractRateView?,
+    @field:Schema(description = "Rates starting after that date (\"Próximas tarifas\", UC-CLI-024 A1), earliest first")
+    val upcoming: List<ContractRateView>,
+    val version: Long,
+)
+
+/** One line of UC-CLI-023's body, as read. */
+internal data class ContractLineInput(
+    val id: UUID?,
+    val kind: String,
+    val productId: UUID,
+    val description: String?,
+    val schedule: String?,
+    val shiftHours: Long?,
+    val monthlyHours: Long?,
+    val quantity: Long?,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+)
+
+/** The body of UC-CLI-023, for the OpenAPI document (the endpoint reads it field by field). */
+internal data class ContractLinesRequest(
+    @field:ArraySchema(maxItems = 100)
+    val lines: List<ContractLineRequest>,
+)
+
+internal data class ContractLineRequest(
+    @field:Schema(description = "A kept line's id; null or absent for a new line")
+    val id: UUID?,
+    @field:Schema(allowableValues = ["PUESTO", "RENTA"], description = "Never changes on a kept line")
+    val kind: String,
+    @field:Schema(description = "An active `SERVICIO` item; never changes on a kept line")
+    val productId: UUID,
+    @field:Schema(maxLength = 200)
+    val description: String?,
+    @field:Schema(maxLength = 60, description = "A `PUESTO`'s only")
+    val schedule: String?,
+    @field:Schema(minimum = "1", maximum = "24000", description = "A `PUESTO`'s, thousandths of an hour")
+    val shiftHours: Long?,
+    @field:Schema(minimum = "1", maximum = "744000", description = "A `PUESTO`'s, thousandths of an hour")
+    val monthlyHours: Long?,
+    @field:Schema(minimum = "1", maximum = "1000000000", description = "A `RENTA`'s, thousandths per billing period")
+    val quantity: Long?,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+)
+
+/** The body of UC-CLI-024. */
+internal data class ContractRateRequest(
+    val validFrom: LocalDate,
+    @field:Schema(minimum = "1", maximum = "100000000", description = "Cents, IVA included")
+    val rate: Long,
+)
+
+/** UC-CLI-024's answer: the line and every rate, newest first. */
+internal data class ContractLineRatesResponse(
+    val line: ContractLineView,
+    val rates: List<ContractRateView>,
+)
+
+/** UC-CLI-025: the customer of a listed contract. */
+internal data class ContractCustomerRef(
+    val id: UUID,
+    val code: String,
+    val legalName: String,
+    val status: String,
+)
+
+/** UC-CLI-025: a contract of the list, with its customer and its lines with the rate in force on the date read. */
+internal data class ServiceContractItem(
+    val id: UUID,
+    val customer: ContractCustomerRef,
+    val reference: String,
+    val businessLine: CustomerDimensionRef?,
+    val unit: String,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+    val version: Long,
+    val frequency: String?,
+    val branch: CustomerDimensionRef?,
+    val project: CustomerDimensionRef?,
+    val ended: Boolean,
+    val lines: List<ContractLineView>,
+) {
+    companion object {
+        fun of(
+            customer: ContractCustomerRef,
+            contract: CustomerContractView,
+        ) = ServiceContractItem(
+            contract.id,
+            customer,
+            contract.reference,
+            contract.businessLine,
+            contract.unit,
+            contract.validFrom,
+            contract.validTo,
+            contract.version,
+            contract.frequency,
+            contract.branch,
+            contract.project,
+            contract.ended,
+            contract.lines,
+        )
+    }
+}
 
 /** The body of UC-CLI-015, for the OpenAPI document (the endpoint reads it field by field). */
 internal data class CustomerContractsRequest(
@@ -325,6 +477,12 @@ internal data class CustomerContractRequest(
     val validFrom: LocalDate?,
     @field:Schema(description = "Not before `validFrom`")
     val validTo: LocalDate?,
+    @field:Schema(allowableValues = ["QUINCENAL", "MENSUAL"], description = "Slice 20b; null when not batch-billed")
+    val frequency: String?,
+    @field:Schema(description = "Slice 20b; required with a frequency")
+    val branchId: UUID?,
+    @field:Schema(description = "Slice 20b; required once the contract has a `PUESTO` line")
+    val projectId: UUID?,
 )
 
 /** UC-CLI-013: one customer of the clean-up's proposal (BR-CLI-015). */

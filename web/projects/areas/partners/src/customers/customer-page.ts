@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type {
+  ContractLineView,
   CustomerAccountRef,
+  CustomerContractView,
   ReceiptResponse,
   CustomerDimensionRef,
   CustomerResponse,
@@ -34,11 +36,14 @@ import {
   formatDate,
   formatInstant,
   formatMoney,
+  formatQuantity,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ROUND_TONE, barredReason, peopleOf } from '../suppliers/supplier-rules';
+import { ContractLinesDialog, type ContractLinesDialogData } from './contract-lines-dialog';
+import { ContractRateDialog, type ContractRateDialogData } from './contract-rate-dialog';
 import { ContractsDialog, type ContractsDialogData } from './contracts-dialog';
 import { CustomerDialog, type CustomerDialogData } from './customer-dialog';
 import { ACCOUNT_ROLES, STATUS_TONE, actionsOf, currentRound, missingQualifications, rejectionOf, timelineOf } from './customer-rules';
@@ -438,6 +443,9 @@ const REASON_LENGTH = 500;
                       <th scope="col">{{ 'partners.contracts.unit' | translate }}</th>
                       <th scope="col">{{ 'partners.contracts.validFrom' | translate }}</th>
                       <th scope="col">{{ 'partners.contracts.validTo' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.frequency' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.branch' | translate }}</th>
+                      <th scope="col">{{ 'partners.contracts.project' | translate }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -449,11 +457,102 @@ const REASON_LENGTH = 500;
                         </td>
                         <td>{{ contract.unit }}</td>
                         <td>{{ contract.validFrom ? date(contract.validFrom) : '—' }}</td>
-                        <td>{{ contract.validTo ? date(contract.validTo) : '—' }}</td>
+                        <td>
+                          {{ contract.validTo ? date(contract.validTo) : '—' }}
+                          @if (contract.ended) {
+                            <bba-status-tag tone="neutral" [label]="'partners.contracts.ended' | translate" />
+                          }
+                        </td>
+                        <td>{{ contract.frequency ? ('partners.contracts.frequencies.' + contract.frequency | translate) : '—' }}</td>
+                        <td>{{ contract.branch ? contract.branch.code + ' · ' + contract.branch.name : '—' }}</td>
+                        <td>{{ contract.project ? contract.project.code + ' · ' + contract.project.name : '—' }}</td>
                       </tr>
                     }
                   </tbody>
                 </bba-table>
+                @for (contract of c.contracts ?? []; track contract.id) {
+                  <section class="contract-lines" data-testid="contract-lines" [attr.data-reference]="contract.reference">
+                    <div class="lines-head">
+                      <h3>{{ 'partners.contracts.lines.title' | translate: { reference: contract.reference } }}</h3>
+                      @if (canEditContracts() && !contract.ended) {
+                        <bba-button
+                          data-testid="edit-lines"
+                          icon="edit"
+                          [label]="'partners.contracts.lines.edit' | translate"
+                          (clicked)="editLines(contract)"
+                        />
+                      }
+                    </div>
+                    @if (contract.lines.length === 0) {
+                      <p class="text-secondary none">{{ 'partners.contracts.lines.none' | translate }}</p>
+                    } @else {
+                      <bba-table [label]="'partners.contracts.lines.title' | translate: { reference: contract.reference }">
+                        <thead>
+                          <tr>
+                            <th scope="col" class="num">{{ 'partners.contracts.lines.number' | translate }}</th>
+                            <th scope="col">{{ 'partners.contracts.lines.kind' | translate }}</th>
+                            <th scope="col">{{ 'partners.contracts.lines.service' | translate }}</th>
+                            <th scope="col">{{ 'partners.contracts.lines.schedule' | translate }}</th>
+                            <th scope="col" class="num">{{ 'partners.contracts.lines.amount' | translate }}</th>
+                            <th scope="col" class="num">{{ 'partners.contracts.lines.rate' | translate }}</th>
+                            <th scope="col">
+                              <span class="visually-hidden">{{ 'partners.contracts.lines.actions' | translate }}</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (line of contract.lines; track line.id) {
+                            <tr data-testid="contract-line-row" [attr.data-number]="line.number">
+                              <th scope="row" class="num mono">{{ line.number }}</th>
+                              <td>
+                                {{ 'partners.contracts.lines.kinds.' + line.kind | translate }}
+                                @if (line.ended) {
+                                  <bba-status-tag tone="neutral" [label]="'partners.contracts.ended' | translate" />
+                                }
+                              </td>
+                              <td>
+                                <span class="mono">{{ line.product.code }}</span> · {{ line.product.name }}
+                                @if (line.description) {
+                                  <span class="text-secondary"> — {{ line.description }}</span>
+                                }
+                              </td>
+                              <td>{{ line.schedule ?? '—' }}</td>
+                              <td class="num">
+                                {{
+                                  line.kind === 'PUESTO'
+                                    ? ('partners.contracts.lines.hours' | translate: { hours: quantity(line.monthlyHours) })
+                                    : quantity(line.quantity)
+                                }}
+                              </td>
+                              <td class="num" data-testid="line-rate">
+                                {{ line.rate ? money(line.rate.rate) : '—' }}
+                                @if (line.upcoming.length > 0) {
+                                  <span class="text-secondary upcoming">
+                                    {{
+                                      'partners.contracts.lines.upcoming'
+                                        | translate: { rate: money(line.upcoming[0].rate), date: date(line.upcoming[0].validFrom) }
+                                    }}
+                                  </span>
+                                }
+                              </td>
+                              <td>
+                                @if (canSetRates() && !line.ended && !contract.ended) {
+                                  <bba-button
+                                    variant="text"
+                                    icon="sell"
+                                    data-testid="new-rate"
+                                    [label]="'partners.contracts.rates.new' | translate"
+                                    (clicked)="newRate(contract, line)"
+                                  />
+                                }
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </bba-table>
+                    }
+                  </section>
+                }
               }
               @if (c.segment !== 'INSTITUCIONAL') {
                 <p class="text-secondary" data-testid="contracts-kept">{{ 'partners.contracts.kept' | translate }}</p>
@@ -501,6 +600,25 @@ const REASON_LENGTH = 500;
     .barred,
     .none {
       margin: 0;
+    }
+    .contract-lines {
+      margin-top: var(--space-4);
+    }
+    .lines-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      margin-bottom: var(--space-2);
+    }
+    .lines-head h3 {
+      margin: 0;
+      font-size: var(--font-size-subheading);
+      font-weight: var(--font-weight-semibold);
+    }
+    .upcoming {
+      display: block;
+      font-size: var(--font-size-small);
     }
     .card-actions {
       display: flex;
@@ -873,6 +991,47 @@ export class CustomerPage {
     }
     this.toast.success('partners.customers.done.rejected');
     await this.reload();
+  }
+
+  /** UC-CLI-023: a contract's posts and rentals saved in place. */
+  protected async editLines(contract: CustomerContractView): Promise<void> {
+    const customer = this.customer()!;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<ContractLinesDialog, ContractLinesDialogData, boolean>(ContractLinesDialog, {
+          ...dialogSize('lg', { look: 'navy' }),
+          data: { customer, contract },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) this.toast.success('partners.contracts.lines.saved');
+    await this.reload();
+  }
+
+  /** UC-CLI-024: a line's rate from a date (with `sale_price.update`). */
+  protected async newRate(contract: CustomerContractView, line: ContractLineView): Promise<void> {
+    const customer = this.customer()!;
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<ContractRateDialog, ContractRateDialogData, boolean>(ContractRateDialog, {
+          ...dialogSize('sm', { look: 'navy' }),
+          data: { customerId: customer.id, contract, line },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) this.toast.success('partners.contracts.rates.saved');
+    await this.reload();
+  }
+
+  /** UC-CLI-024 needs `sale_price.update` besides `customer.update`. */
+  protected canSetRates(): boolean {
+    return this.canEditContracts() && this.session.can('sale_price.update');
+  }
+
+  protected quantity(thousandths: number | null | undefined): string {
+    return thousandths === null || thousandths === undefined ? '—' : formatQuantity(thousandths);
   }
 
   /** UC-CLI-015: the contracts saved in place; the customer's status and round stay as they are. */

@@ -818,6 +818,240 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "AttendanceImportRequest" : {
+        "properties" : {
+          "fileName" : {
+            "type" : "string"
+          },
+          "fileSha256" : {
+            "description" : "64 lowercase hex characters",
+            "type" : "string"
+          },
+          "rows" : {
+            "description" : "1 to 2 500 rows (the body at most 1 MB)",
+            "items" : {
+              "$ref" : "#/components/schemas/AttendanceRowRequest"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "fileName", "fileSha256", "rows" ],
+        "type" : "object"
+      },
+      "AttendanceImportResponse" : {
+        "properties" : {
+          "fileName" : {
+            "type" : "string"
+          },
+          "fileSha256" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rowCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fileName", "fileSha256", "id", "periodId", "periodVersion", "rowCount" ],
+        "type" : "object"
+      },
+      "AttendanceRowItem" : {
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "contractReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "correctedReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "customerCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "end" : {
+            "type" : [ "string", "null" ]
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "holiday" : {
+            "type" : "boolean"
+          },
+          "hours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "TURNO", "RELEVO" ],
+            "type" : "string"
+          },
+          "lineNumber" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "postDescription" : {
+            "type" : [ "string", "null" ]
+          },
+          "restDay" : {
+            "type" : "boolean"
+          },
+          "start" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PRESENTE", "AUSENCIA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contractLineId", "date", "employeeCode", "fileId", "holiday", "hours", "id", "kind", "restDay", "status", "version" ],
+        "type" : "object"
+      },
+      "AttendanceRowPatch" : {
+        "properties" : {
+          "end" : {
+            "description" : "`HH:MM`; null clears it",
+            "type" : [ "string", "null" ]
+          },
+          "hours" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "TURNO", "RELEVO" ],
+            "type" : [ "string", "null" ]
+          },
+          "reason" : {
+            "description" : "1 to 200 characters, required",
+            "type" : "string"
+          },
+          "restDay" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "start" : {
+            "description" : "`HH:MM`; null clears it",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PRESENTE", "AUSENCIA" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "AttendanceRowRequest" : {
+        "properties" : {
+          "contractReference" : {
+            "type" : "string"
+          },
+          "customerCode" : {
+            "type" : "string"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "end" : {
+            "description" : "`HH:MM`, optional",
+            "type" : [ "string", "null" ]
+          },
+          "hours" : {
+            "description" : "Thousandths of an hour, 0 to 24 000 (0 for an absence)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "kind" : {
+            "enum" : [ "TURNO", "RELEVO" ],
+            "type" : "string"
+          },
+          "postNumber" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "restDay" : {
+            "description" : "False when absent",
+            "type" : [ "boolean", "null" ]
+          },
+          "start" : {
+            "description" : "`HH:MM`, optional",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PRESENTE", "AUSENCIA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "contractReference", "customerCode", "date", "employeeCode", "hours", "kind", "postNumber", "status" ],
+        "type" : "object"
+      },
+      "AttendanceTotals" : {
+        "properties" : {
+          "absences" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "holidayHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reliefHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shiftHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "absences", "employeeCode", "fileId", "holidayHours", "reliefHours", "shiftHours" ],
+        "type" : "object"
+      },
       "AuditEventDetailResponse" : {
         "properties" : {
           "action" : {
@@ -5202,6 +5436,231 @@
         "required" : [ "differences", "ranAt", "rowsChecked", "status" ],
         "type" : "object"
       },
+      "ContractCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "legalName", "status" ],
+        "type" : "object"
+      },
+      "ContractLineRatesResponse" : {
+        "properties" : {
+          "line" : {
+            "$ref" : "#/components/schemas/ContractLineView"
+          },
+          "rates" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractRateView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "line", "rates" ],
+        "type" : "object"
+      },
+      "ContractLineRequest" : {
+        "properties" : {
+          "description" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "A kept line's id; null or absent for a new line",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "kind" : {
+            "description" : "Never changes on a kept line",
+            "enum" : [ "PUESTO", "RENTA" ],
+            "type" : "string"
+          },
+          "monthlyHours" : {
+            "description" : "A `PUESTO`'s, thousandths of an hour",
+            "format" : "int64",
+            "maximum" : 744000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "productId" : {
+            "description" : "An active `SERVICIO` item; never changes on a kept line",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "A `RENTA`'s, thousandths per billing period",
+            "format" : "int64",
+            "maximum" : 1000000000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "schedule" : {
+            "description" : "A `PUESTO`'s only",
+            "maxLength" : 60,
+            "type" : [ "string", "null" ]
+          },
+          "shiftHours" : {
+            "description" : "A `PUESTO`'s, thousandths of an hour",
+            "format" : "int64",
+            "maximum" : 24000,
+            "minimum" : 1,
+            "type" : [ "integer", "null" ]
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kind", "productId" ],
+        "type" : "object"
+      },
+      "ContractLineView" : {
+        "properties" : {
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "ended" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PUESTO", "RENTA" ],
+            "type" : "string"
+          },
+          "monthlyHours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "number" : {
+            "description" : "1 to n within its contract, never given again (BR-BIL-005)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/ContractProductRef"
+          },
+          "quantity" : {
+            "description" : "Thousandths of a unit per billing period",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "rate" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ContractRateView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "schedule" : {
+            "type" : [ "string", "null" ]
+          },
+          "shiftHours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "upcoming" : {
+            "description" : "Rates starting after that date (\"Próximas tarifas\", UC-CLI-024 A1), earliest first",
+            "items" : {
+              "$ref" : "#/components/schemas/ContractRateView"
+            },
+            "type" : "array"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "ended", "id", "kind", "number", "product", "upcoming", "version" ],
+        "type" : "object"
+      },
+      "ContractLinesRequest" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineRequest"
+            },
+            "maxItems" : 100,
+            "type" : "array"
+          }
+        },
+        "required" : [ "lines" ],
+        "type" : "object"
+      },
+      "ContractProductRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ContractRateRequest" : {
+        "properties" : {
+          "rate" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "maximum" : 100000000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "rate", "validFrom" ],
+        "type" : "object"
+      },
+      "ContractRateView" : {
+        "properties" : {
+          "rate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "rate", "validFrom" ],
+        "type" : "object"
+      },
       "ControlPeriod" : {
         "description" : "A period of the year and what holds its close now (BR-PER-005, BR-PER-008)",
         "properties" : {
@@ -5583,7 +6042,22 @@
       },
       "CustomerContractRequest" : {
         "properties" : {
+          "branchId" : {
+            "description" : "Slice 20b; required with a frequency",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "description" : "Slice 20b; null when not batch-billed",
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "description" : "Slice 20b; required once the contract has a `PUESTO` line",
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
@@ -5611,6 +6085,13 @@
       },
       "CustomerContractView" : {
         "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "businessLine" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/CustomerDimensionRef"
@@ -5618,9 +6099,31 @@
               "type" : "null"
             } ]
           },
+          "ended" : {
+            "description" : "Slice 20b: its `validTo` is past (ended, read only)",
+            "type" : "boolean"
+          },
+          "frequency" : {
+            "description" : "Slice 20b: `QUINCENAL`, `MENSUAL`, or null when the contract is not batch-billed (BR-BIL-005)",
+            "type" : [ "string", "null" ]
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "lines" : {
+            "description" : "Slice 20b, UC-CLI-023: its posts and rentals by number, each with its rate in force today",
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineView"
+            },
+            "type" : "array"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reference" : {
             "type" : "string"
@@ -5642,7 +6145,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "id", "reference", "unit", "version" ],
+        "required" : [ "ended", "id", "lines", "reference", "unit", "version" ],
         "type" : "object"
       },
       "CustomerContractsRequest" : {
@@ -7660,6 +8163,28 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "EmployeeNovelties" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : [ "string", "null" ]
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NoveltyItem"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "employeeCode", "fileId", "items" ],
+        "type" : "object"
+      },
       "EmployeeRequest" : {
         "properties" : {
           "bankAccountNumber" : {
@@ -8465,6 +8990,27 @@
             "type" : [ "integer", "null" ]
           }
         },
+        "type" : "object"
+      },
+      "FileEmployee" : {
+        "properties" : {
+          "code" : {
+            "description" : "`EMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVO", "INACTIVO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "status" ],
         "type" : "object"
       },
       "FixedAssetBookResponse" : {
@@ -10631,6 +11177,311 @@
         },
         "type" : "object"
       },
+      "LabourFileItem" : {
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileEmployee"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "salaryInForce" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "scheme" : {
+            "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVO", "BAJA" ],
+            "type" : "string"
+          },
+          "terminationDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branchId", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "scheme", "status", "version" ],
+        "type" : "object"
+      },
+      "LabourFileListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LabourFileItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "LabourFilePatch" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
+            "type" : [ "string", "null" ]
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCentreId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "restWeekday" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "scheme" : {
+            "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+            "type" : [ "string", "null" ]
+          },
+          "workCentre" : {
+            "enum" : [ "CE1", "CE2" ],
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "LabourFileRequest" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCentreId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : [ "string", "null" ]
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "monthlySalary" : {
+            "description" : "Cents a month, 1 to 100 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "restWeekday" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "salaryFrom" : {
+            "description" : "On or after `hireDate`; `hireDate` when absent",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "scheme" : {
+            "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+            "type" : "string"
+          },
+          "workCentre" : {
+            "enum" : [ "CE1", "CE2" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "activity", "branchId", "employeeCode", "employeeId", "hireDate", "monthlySalary", "position", "scheme", "workCentre" ],
+        "type" : "object"
+      },
+      "LabourFileResponse" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "NO_AGRICOLA", "AGRICOLA", "EXPORTADORA" ],
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "costCentreId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "employee" : {
+            "$ref" : "#/components/schemas/FileEmployee"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "hireDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "igssNumber" : {
+            "type" : [ "string", "null" ]
+          },
+          "position" : {
+            "type" : "string"
+          },
+          "postAssignments" : {
+            "description" : "Slice 20b, UC-PRL-008: a guard's posts, newest first; at most one open (no `validTo`)",
+            "items" : {
+              "$ref" : "#/components/schemas/PostAssignmentItem"
+            },
+            "type" : "array"
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "restWeekday" : {
+            "description" : "1 Monday to 7 Sunday; null for a guard",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "salaries" : {
+            "description" : "Newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/SalaryItem"
+            },
+            "type" : "array"
+          },
+          "salaryInForce" : {
+            "description" : "Cents a month in force today in Guatemala; null while the first salary starts later",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "scheme" : {
+            "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "ACTIVO", "BAJA" ],
+            "type" : "string"
+          },
+          "terminationDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "terminationReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "vacation" : {
+            "$ref" : "#/components/schemas/VacationBalance"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "workCentre" : {
+            "enum" : [ "CE1", "CE2" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "activity", "branchId", "createdAt", "employee", "employeeCode", "frequency", "hireDate", "id", "position", "postAssignments", "salaries", "scheme", "status", "updatedAt", "vacation", "version", "workCentre" ],
+        "type" : "object"
+      },
       "LastPurchaseRef" : {
         "description" : "A product's last net purchase (BR-INV-028)",
         "properties" : {
@@ -10791,6 +11642,71 @@
           }
         },
         "required" : [ "closing", "credit", "debit" ],
+        "type" : "object"
+      },
+      "LegalParameterItem" : {
+        "properties" : {
+          "citation" : {
+            "type" : "string"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "review" : {
+            "description" : "`PENDIENTE` until the reviewer signs it (still used, flagged), then `FIRMADO`",
+            "type" : "string"
+          },
+          "reviewedBy" : {
+            "type" : [ "string", "null" ]
+          },
+          "reviewedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "ruleId" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "enum" : [ "CENTS", "BP", "THOUSANDTHS" ],
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "value" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "citation", "key", "review", "ruleId", "unit", "validFrom", "value" ],
+        "type" : "object"
+      },
+      "LegalParametersResponse" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LegalParameterItem"
+            },
+            "type" : "array"
+          },
+          "missing" : {
+            "description" : "The keys payroll needs with no row in force on the date: what a run of that date would refuse",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "date", "items", "missing" ],
         "type" : "object"
       },
       "LightBands" : {
@@ -12626,6 +13542,56 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "NoveltiesRequest" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NoveltyItem"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "NoveltiesResponse" : {
+        "properties" : {
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/NoveltyItem"
+            },
+            "type" : "array"
+          },
+          "periodVersion" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fileId", "items", "periodVersion" ],
+        "type" : "object"
+      },
+      "NoveltyItem" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "AUSENCIA_DIAS", "VACACION_DIAS", "HORAS_EXTRA", "HORAS_DOBLES" ],
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths of a day (AUSENCIA_DIAS, VACACION_DIAS) or of an hour (HORAS_EXTRA, HORAS_DOBLES); 0 removes it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "kind", "quantity" ],
+        "type" : "object"
+      },
       "NumberSeriesResponse" : {
         "properties" : {
           "lastNumber" : {
@@ -14007,6 +14973,218 @@
         "required" : [ "number", "status", "stepCount" ],
         "type" : "object"
       },
+      "PayrollPeriodAttendanceResponse" : {
+        "properties" : {
+          "novelties" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeeNovelties"
+            },
+            "type" : "array"
+          },
+          "period" : {
+            "$ref" : "#/components/schemas/PayrollPeriodResponse"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttendanceRowItem"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AttendanceTotals"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "novelties", "period", "rows", "totals" ],
+        "type" : "object"
+      },
+      "PayrollPeriodListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PayrollPeriodResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "PayrollPeriodRequest" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`, from 2000-01 to December of next year",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "month" ],
+        "type" : "object"
+      },
+      "PayrollPeriodResponse" : {
+        "properties" : {
+          "attendanceRows" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "contributed" : {
+            "description" : "The caller imported, corrected or recorded something of it, so cannot validate it (BR-PRL-023)",
+            "type" : "boolean"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "Q1", "Q2", "MES" ],
+            "type" : "string"
+          },
+          "month" : {
+            "description" : "`YYYY-MM`",
+            "type" : "string"
+          },
+          "novelties" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "noveltyStatus" : {
+            "enum" : [ "ABIERTO", "VALIDADO", "REABIERTO" ],
+            "type" : "string"
+          },
+          "reopenReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "reopenedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reopenedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "reopenedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validatedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "validatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validatedByName" : {
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "attendanceRows", "contributed", "endDate", "id", "kind", "month", "novelties", "noveltyStatus", "startDate", "version" ],
+        "type" : "object"
+      },
+      "PayrollReopenRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 200 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "PayrollSettingsRequest" : {
+        "properties" : {
+          "aguinaldoBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "bono14Bp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "defaultFrequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "hourDivisor" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "severanceBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "vacationBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp" ],
+        "type" : "object"
+      },
+      "PayrollSettingsResponse" : {
+        "properties" : {
+          "aguinaldoBp" : {
+            "description" : "Provision rates in basis points of the period's salary (BR-PRL-029)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "bono14Bp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "defaultFrequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "hourDivisor" : {
+            "description" : "Hours a monthly salary is divided by for the hourly rate (BR-PRL-025)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "severanceBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "vacationBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "version" : {
+            "description" : "0 while the company never changed its settings (the defaults)",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "aguinaldoBp", "bono14Bp", "defaultFrequency", "hourDivisor", "severanceBp", "vacationBp", "version" ],
+        "type" : "object"
+      },
       "PendingBatch" : {
         "description" : "A batch of received DTEs with alerts (UC-INT-003's `counts.alert`)",
         "properties" : {
@@ -14384,6 +15562,55 @@
           }
         },
         "required" : [ "assets", "equity", "liabilities" ],
+        "type" : "object"
+      },
+      "PostAssignmentItem" : {
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "contractReference" : {
+            "type" : [ "string", "null" ]
+          },
+          "customerCode" : {
+            "type" : [ "string", "null" ]
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "lineNumber" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "schedule" : {
+            "type" : [ "string", "null" ]
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "validTo" : {
+            "description" : "Null while open",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "contractLineId", "validFrom" ],
+        "type" : "object"
+      },
+      "PostAssignmentRequest" : {
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contractLineId", "validFrom" ],
         "type" : "object"
       },
       "PostEntryLineRequest" : {
@@ -17989,6 +19216,53 @@
         "required" : [ "number", "openedAt", "status", "steps" ],
         "type" : "object"
       },
+      "SalaryItem" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "INGRESO", "CAMBIO" ],
+            "type" : "string"
+          },
+          "monthlySalary" : {
+            "description" : "Cents a month",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "setAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "setBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "monthlySalary", "setAt", "validFrom" ],
+        "type" : "object"
+      },
+      "SalaryRequest" : {
+        "properties" : {
+          "monthlySalary" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "monthlySalary", "reason", "validFrom" ],
+        "type" : "object"
+      },
       "SaleAssetRef" : {
         "description" : "Slice 19c (BR-AST-017): the asset a line of an asset sale sold, its code and description as the sale copied them",
         "properties" : {
@@ -19448,6 +20722,85 @@
           }
         },
         "required" : [ "reference" ],
+        "type" : "object"
+      },
+      "ServiceContractItem" : {
+        "properties" : {
+          "branch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "businessLine" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/ContractCustomerRef"
+          },
+          "ended" : {
+            "type" : "boolean"
+          },
+          "frequency" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ContractLineView"
+            },
+            "type" : "array"
+          },
+          "project" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/CustomerDimensionRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "validFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "validTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "customer", "ended", "id", "lines", "reference", "unit", "version" ],
+        "type" : "object"
+      },
+      "ServiceContractListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ServiceContractItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
         "type" : "object"
       },
       "SessionView" : {
@@ -22282,6 +23635,19 @@
         "required" : [ "id", "name" ],
         "type" : "object"
       },
+      "TerminationRequest" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "terminationDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason", "terminationDate" ],
+        "type" : "object"
+      },
       "TransferProduct" : {
         "description" : "A product as a transfer names it",
         "properties" : {
@@ -22666,6 +24032,26 @@
           }
         },
         "required" : [ "email", "id", "name" ],
+        "type" : "object"
+      },
+      "VacationBalance" : {
+        "properties" : {
+          "balance" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "earned" : {
+            "description" : "15 days per completed year of service, in thousandths",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taken" : {
+            "description" : "The file's `VACACION_DIAS` novedades, in thousandths (from slice 20c)",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "balance", "earned", "taken" ],
         "type" : "object"
       },
       "VoidBankMovementRequest" : {
@@ -26888,6 +28274,88 @@
         "tags" : [ "CLI" ]
       }
     },
+    "/api/v1/customer-contracts" : {
+      "get" : {
+        "operationId" : "listServiceContracts",
+        "parameters" : [ {
+          "description" : "Default today in Guatemala",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Reference, unit, the customer's code or name",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "frequency",
+          "schema" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          }
+        }, {
+          "description" : "Default `true`: only the contracts and lines in force on `date`",
+          "in" : "query",
+          "name" : "inForce",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "1-based",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`customer`, `reference`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceContractListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-CLI-025: List service contracts",
+        "tags" : [ "CLI" ]
+      }
+    },
     "/api/v1/customers" : {
       "get" : {
         "operationId" : "listCustomers",
@@ -27290,6 +28758,121 @@
           }
         },
         "summary" : "UC-CLI-015: Replace an institutional customer's contracts",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/contracts/{contractId}/lines" : {
+      "put" : {
+        "operationId" : "replaceCustomerContractLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "contractId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContractLinesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomerContractView"
+                }
+              }
+            },
+            "description" : "OK",
+            "headers" : {
+              "ETag" : {
+                "description" : "The customer's new version",
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-CLI-023: Replace a contract's lines",
+        "tags" : [ "CLI" ]
+      }
+    },
+    "/api/v1/customers/{id}/contracts/{contractId}/lines/{lineId}/rates" : {
+      "post" : {
+        "description" : "Also needs `sale_price.update`, checked by the service.",
+        "operationId" : "addCustomerContractRate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "contractId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lineId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ContractRateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ContractLineRatesResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "summary" : "UC-CLI-024: Set a contract line's rate from a date",
         "tags" : [ "CLI" ]
       }
     },
@@ -30367,6 +31950,853 @@
         },
         "summary" : "UC-PAY-005: See the payables aged by supplier",
         "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/payroll/employees" : {
+      "get" : {
+        "operationId" : "listLabourFiles",
+        "parameters" : [ {
+          "description" : "The file's code, the employee's name or EMP- code",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ACTIVO", "BAJA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "scheme",
+          "schema" : {
+            "items" : {
+              "enum" : [ "TURNOS", "SALARIO_FIJO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "frequency",
+          "schema" : {
+            "items" : {
+              "enum" : [ "QUINCENAL", "MENSUAL" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`employeeCode` or `hireDate`, `-` for descending; default `employeeCode`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-004: List labour files",
+        "tags" : [ "PRL" ]
+      },
+      "post" : {
+        "operationId" : "openLabourFile",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LabourFileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "The new file, ACTIVO, with its first salary",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-003: Open an employee's labour file",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}" : {
+      "get" : {
+        "operationId" : "getLabourFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-005: See a labour file",
+        "tags" : [ "PRL" ]
+      },
+      "patch" : {
+        "operationId" : "updateLabourFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LabourFilePatch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-006: Change a labour file (not its salary)",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/post-assignments" : {
+      "post" : {
+        "operationId" : "assignLabourFilePost",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PostAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "Created",
+            "headers" : {
+              "ETag" : {
+                "description" : "The file's new version",
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-008: Assign a guard to a post from a date",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/salaries" : {
+      "post" : {
+        "operationId" : "addLabourFileSalary",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SalaryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "The file with its new salary",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-007: Set a salary from a date",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/employees/{id}/termination" : {
+      "post" : {
+        "operationId" : "terminateLabourFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The file's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TerminationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LabourFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-009: End an employment",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/legal-parameters" : {
+      "get" : {
+        "operationId" : "listLegalParameters",
+        "parameters" : [ {
+          "description" : "Today in Guatemala when absent",
+          "in" : "query",
+          "name" : "date",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LegalParametersResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-002: The legal parameters in force on a date",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods" : {
+      "get" : {
+        "operationId" : "listPayrollPeriods",
+        "parameters" : [ {
+          "description" : "`YYYY-MM`",
+          "in" : "query",
+          "name" : "month",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "Q1", "Q2", "MES" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "noveltyStatus",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ABIERTO", "VALIDADO", "REABIERTO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`startDate`, `-` for descending; default `-startDate`, then kind",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollPeriodListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-010: List pay periods with their novelty state (payroll.read, payroll.validate or payroll.attendance)",
+        "tags" : [ "PRL" ]
+      },
+      "post" : {
+        "operationId" : "openPayrollPeriod",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollPeriodRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollPeriodResponse"
+                }
+              }
+            },
+            "description" : "The new period, ABIERTO; `200` with the period as it is, and no `Location`, when it existed",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PRL-047: Open a pay period",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/attendance" : {
+      "get" : {
+        "operationId" : "getPayrollAttendance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A labour file's id",
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "contractLineId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollPeriodAttendanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-012: See a period's attendance and novedades (payroll.attendance or payroll.validate)",
+        "tags" : [ "PRL" ]
+      },
+      "post" : {
+        "operationId" : "importPayrollAttendance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AttendanceImportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceImportResponse"
+                }
+              }
+            },
+            "description" : "The import; the period's new version in `periodVersion`"
+          }
+        },
+        "summary" : "UC-PRL-011: Import an attendance file for a period",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/attendance/{rowId}" : {
+      "patch" : {
+        "operationId" : "correctPayrollAttendanceRow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rowId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The row's version as the client read it, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AttendanceRowPatch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceRowItem"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-013: Correct an attendance row",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/novelties/{employeeId}" : {
+      "put" : {
+        "operationId" : "replacePayrollNovelties",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The labour file's id",
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The period's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NoveltiesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NoveltiesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-014: Record an employee's novedades of a period",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/reopen" : {
+      "post" : {
+        "operationId" : "reopenPayrollPeriod",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The period's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollReopenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollPeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-016: Reopen a validated period with a reason",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/periods/{id}/validate" : {
+      "post" : {
+        "operationId" : "validatePayrollPeriod",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The period's version as the client read it, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollPeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-015: Validate a period's novedades",
+        "tags" : [ "PRL" ]
+      }
+    },
+    "/api/v1/payroll/settings" : {
+      "get" : {
+        "operationId" : "getPayrollSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-001: See the company's payroll settings",
+        "tags" : [ "PRL" ]
+      },
+      "put" : {
+        "operationId" : "setPayrollSettings",
+        "parameters" : [ {
+          "description" : "The settings' version as UC-PRL-001 gave it, quoted; `\"0\"` when never set",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayrollSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayrollSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PRL-041: Change the company's payroll settings",
+        "tags" : [ "PRL" ]
       }
     },
     "/api/v1/period-reopen-requests/{id}/approve" : {
