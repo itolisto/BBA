@@ -4,6 +4,7 @@ import com.bbacore.partners.cli.CustomerTestBase
 import com.bbacore.testsupport.LedgerSeed
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -159,5 +160,85 @@ class JournalPartnerApiTest : CustomerTestBase() {
                 .query("SELECT 1 FROM journal_entry_line WHERE entry_id = ? AND partner_id IS NULL", reversal["id"])
                 .firstOrNull(),
         )
+    }
+
+    @Test
+    fun `TC-JRN-001-56 an employee as the partner, of any status, and only of the company`() {
+        val b = Books()
+        val staff = signedIn(b.c.tenant, "employee.read", "employee.create", "employee.block")
+
+        fun employee(
+            client: TestClient,
+            cui: String,
+        ): String =
+            client
+                .post(
+                    "/api/v1/employees",
+                    """{"name":"Colaborador demo del diario","cui":"$cui"}""",
+                    mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                ).andExpect(status().isCreated)
+                .read("$.id")
+        val worker = employee(staff, "1000000004561")
+        staff
+            .post("/api/v1/employees/$worker/status", """{"status":"INACTIVO","reason":"Baja de prueba"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val stranger = Company()
+        val theirs = employee(signedIn(stranger.tenant, "employee.read", "employee.create"), "1000000004562")
+        TestTenants.asOwner(b.c.tenant) {
+            it.createStatement().executeUpdate("UPDATE account SET partner_kind = 'EMPLOYEE' WHERE id = '${b.payables}'")
+        }
+
+        // E21: the account requires an employee, the entry names a supplier; E19: another company's employee is not found.
+        b
+            .post(b.body(b.partner("SUPPLIER", b.supplier)))
+            .expectError(422, "JRN_PARTNER_KIND_MISMATCH")
+            .andExpect(jsonPath("$.params.partnerKind").value("EMPLOYEE"))
+        b
+            .post(b.body(b.partner("EMPLOYEE", theirs)))
+            .expectError(400, "VALIDATION_FAILED")
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("partner.id"))
+            .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
+
+        // The inactive employee is accepted, copied to the lines, and named for who may read employees.
+        val id: String =
+            b
+                .post(b.body(b.partner("EMPLOYEE", worker)))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.partner.kind").value("EMPLOYEE"))
+                .read("$.id")
+        assertEquals(
+            setOf("EMPLOYEE" to UUID.fromString(worker)),
+            b.c
+                .query("SELECT partner_kind, partner_id FROM journal_entry_line WHERE entry_id = ?", UUID.fromString(id))
+                .map { it["partner_kind"] to it["partner_id"] }
+                .toSet(),
+        )
+        b.post(b.body(null, debit = b.cash)).andExpect(status().isCreated)
+        signedIn(b.c.tenant, "journal.read", "employee.read")
+            .get("/api/v1/journal-entries/$id")
+            .andExpect(jsonPath("$.partner.name").value("Colaborador demo del diario"))
+            .andExpect(jsonPath("$.partner.code").exists())
+        b.reader
+            .get("/api/v1/journal-entries/$id")
+            .andExpect(jsonPath("$.partner.id").value(worker))
+            .andExpect(jsonPath("$.partner.name").value(null as Any?))
+        b.reader
+            .get(
+                "/api/v1/journal-entries",
+                "from" to "$year-01-01",
+                "to" to "$year-12-31",
+                "partnerKind" to "EMPLOYEE",
+                "partnerId" to worker,
+            ).andExpect { assertEquals(listOf(id), JsonPath.read<List<String>>(it.response.contentAsString, "$.items[*].id")) }
+
+        // Its reversal names the employee.
+        b.voider
+            .post("/api/v1/journal-entries/$id/void", """{"reason":"Empleado equivocado"}""", mapOf("If-Match" to "\"1\""))
+            .andExpect(status().isOk)
+        val reversal =
+            b.c
+                .query("SELECT partner_kind, partner_id FROM journal_entry WHERE reversal_of = ?", UUID.fromString(id))
+                .single()
+        assertEquals("EMPLOYEE" to UUID.fromString(worker), reversal["partner_kind"] to reversal["partner_id"])
     }
 }

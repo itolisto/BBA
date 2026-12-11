@@ -32,6 +32,15 @@ export const PARTNERS_MENU: MenuGroup = {
       icon: 'fact_check',
       route: '/socios/clientes/aprobaciones',
       permission: 'customer.read'
+    },
+    {
+      // Slice 14b stage 4 (UC-SUP-010): V231 has no employee master, so no slot in the rail's catalogue; it sits in "Nómina".
+      id: 'employees',
+      label: 'partners.menu.employees',
+      icon: 'groups',
+      route: '/socios/empleados',
+      permission: 'employee.read',
+      group: 'payroll'
     }
   ]
 };

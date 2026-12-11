@@ -67,7 +67,7 @@ internal data class AccountResponse(
     val defaultProject: DimensionRef?,
     @field:Schema(
         description = "BR-COA-008: the kind of partner a manual entry's line on the account names; null for none",
-        allowableValues = ["CUSTOMER", "SUPPLIER"],
+        allowableValues = ["CUSTOMER", "SUPPLIER", "EMPLOYEE"],
     )
     val partnerKind: String?,
     @field:Schema(description = "The official catalogue's note on the account, in words; null for most accounts")
@@ -150,7 +150,7 @@ internal data class AccountPatchRequest(
     val defaultProjectId: UUID?,
     @field:Schema(
         description = "BR-COA-008: the kind of partner a manual entry's line on the account must name, or null for none",
-        allowableValues = ["CUSTOMER", "SUPPLIER"],
+        allowableValues = ["CUSTOMER", "SUPPLIER", "EMPLOYEE"],
     )
     val partnerKind: String?,
 )
@@ -320,7 +320,7 @@ internal class AccountController(
         const val NAME_LENGTH = 200
         const val PARTNER_KIND = "partnerKind"
         const val KIND_LENGTH = 20
-        val PARTNER_KINDS = listOf("CUSTOMER", "SUPPLIER")
+        val PARTNER_KINDS = listOf("CUSTOMER", "SUPPLIER", "EMPLOYEE")
         val DIGITS = Regex("[0-9]+")
     }
 }

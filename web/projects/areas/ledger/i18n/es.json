@@ -458,7 +458,8 @@
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",
-      "SUPPLIER": "Proveedor"
+      "SUPPLIER": "Proveedor",
+      "EMPLOYEE": "Empleado"
     },
     "fx": {
       "title": "Tipo de cambio · Banguat",
