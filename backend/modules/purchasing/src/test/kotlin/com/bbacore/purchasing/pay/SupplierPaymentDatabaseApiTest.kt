@@ -216,17 +216,17 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
         )
         val p1 = pending()
         refused(*approveBySql(p1, setStatus = false), expect = "is that payment's entry")
-        refused(*approveBySql(p1, bankAccount = "'${c.account(Codes.OTHER_BANK)}'"), expect = "copies a credit line")
+        refused(*approveBySql(p1, bankAccount = "'${c.account(Codes.OTHER_BANK)}'"), expect = "copies the payables credit")
         val fresh = c.bankAccount("111020104", "Sin movimientos", true)
         val p2 = d.prepared(d.body(listOf(invoice to 10_000L), bank = fresh))
         refused(*approveBySql(p2, mark = false), expect = "BR-TRE-008")
 
         // BR-JRN-015, narrow: an inactive account or value on a debit line is refused unless it is the invoice's credit line's.
         c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.OTHER_EXPENSE)}'")
-        val stray = refused(*approveBySql(p1, debitAccount = "'${c.account(Codes.OTHER_EXPENSE)}'"), expect = "copies a credit line")
+        val stray = refused(*approveBySql(p1, debitAccount = "'${c.account(Codes.OTHER_EXPENSE)}'"), expect = "copies the payables credit")
         assertTrue(!stray.contains("journal_entry_line: a manual entry"), "the ledger's guard let the debit line through: $stray")
         val inactive = TestDimensions.costCenter(t, "97", active = false)
-        refused(*approveBySql(p1, debitCostCenter = "'$inactive'"), expect = "copies a credit line")
+        refused(*approveBySql(p1, debitCostCenter = "'$inactive'"), expect = "copies the payables credit")
         c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(Codes.OTHER_BANK)}'")
         refused(*approveBySql(p1, bankAccount = "'${c.account(Codes.OTHER_BANK)}'"), expect = "active posting accounts")
         refused(*approveBySql(p1, documentId = UUID.randomUUID().toString()), expect = "is that payment's entry")
@@ -265,7 +265,8 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
         val p3 = d.prepared(d.body(listOf(bare to 10_000L)))
         c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '${c.account(Codes.SUPPLIERS)}'")
         c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE id = '${c.account(Codes.OTHER_PAYABLES)}'")
-        val strayLine = refused(*approveBySql(p3, debitAccount = "'${c.account(Codes.OTHER_PAYABLES)}'"), expect = "copies a credit line")
+        val strayLine =
+            refused(*approveBySql(p3, debitAccount = "'${c.account(Codes.OTHER_PAYABLES)}'"), expect = "copies the payables credit")
         assertTrue(!strayLine.contains("journal_entry_line: a manual line"), "the ledger's guard refused it first: $strayLine")
         refused(
             "INSERT INTO number_sequence (tenant_id, type, year, last_value) VALUES ('$t', 'DI', $year, 1) " +

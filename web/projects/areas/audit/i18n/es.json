@@ -409,6 +409,11 @@
     },
     "field": {
       "account": "Cuenta",
+      "advanceApplied": "Anticipo aplicado",
+      "advanceIsr": "ISR por recuperar del anticipo",
+      "independentOfAdvance": "Independiente del anticipo",
+      "advanceReleased": "Aplicación de anticipo devuelta",
+      "advance": "Anticipo",
       "accountChosen": "Cuenta elegida por quien preparó",
       "active": "Activo",
       "address": "Dirección",

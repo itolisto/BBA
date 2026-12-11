@@ -38,8 +38,9 @@ internal class IsrWithholdingService(
 ) {
     private class Row(
         val id: UUID,
-        val paymentId: UUID,
-        val paymentNumber: String,
+        val sourceType: String,
+        val paymentId: UUID?,
+        val paymentNumber: String?,
         val lineNo: Int,
         val supplierId: UUID,
         val invoiceId: UUID,
@@ -105,7 +106,8 @@ internal class IsrWithholdingService(
         val rows =
             jdbc
                 .sql(
-                    "SELECT $COLUMNS FROM isr_withholding w JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
+                    "SELECT $COLUMNS FROM isr_withholding w " +
+                        "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.payment_id " +
                         "JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
                         "LEFT JOIN sat_payment s ON s.tenant_id = w.tenant_id AND s.id = w.sat_payment_id " +
                         "WHERE ${conditions.joinToString(" AND ")} ORDER BY $order LIMIT :limit OFFSET :offset",
@@ -210,6 +212,7 @@ internal class IsrWithholdingService(
                         "certificateDate" to date?.toString(),
                         "payment" to row.paymentNumber,
                         "invoice" to row.invoiceNumber,
+                        "source" to row.sourceType,
                     ),
             ),
         )
@@ -224,7 +227,8 @@ internal class IsrWithholdingService(
     ): Row? =
         jdbc
             .sql(
-                "SELECT $COLUMNS FROM isr_withholding w JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
+                "SELECT $COLUMNS FROM isr_withholding w " +
+                    "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.payment_id " +
                     "JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
                     "LEFT JOIN sat_payment s ON s.tenant_id = w.tenant_id AND s.id = w.sat_payment_id " +
                     "WHERE w.tenant_id = :tenant AND w.id = :id" + if (lock) " FOR NO KEY UPDATE OF w" else "",
@@ -237,7 +241,8 @@ internal class IsrWithholdingService(
     private fun row(rs: ResultSet): Row =
         Row(
             id = rs.getObject("id", UUID::class.java),
-            paymentId = rs.getObject("source_id", UUID::class.java),
+            sourceType = rs.getString("source_type"),
+            paymentId = rs.getObject("payment_id", UUID::class.java),
             paymentNumber = rs.getString("payment_number"),
             lineNo = rs.getInt("line_no"),
             supplierId = rs.getObject("supplier_id", UUID::class.java),
@@ -271,6 +276,7 @@ internal class IsrWithholdingService(
             val supplier = supplierMap.getValue(row.supplierId)
             IsrWithholdingResponse(
                 id = row.id,
+                sourceType = row.sourceType,
                 paymentId = row.paymentId,
                 paymentNumber = row.paymentNumber,
                 lineNo = row.lineNo,
@@ -304,7 +310,8 @@ internal class IsrWithholdingService(
         const val ENTITY = "isr_withholding"
 
         private const val COLUMNS =
-            "w.id, w.source_id, p.number AS payment_number, w.line_no, w.supplier_id, w.invoice_id, i.number AS invoice_number, " +
+            "w.id, w.source_type, w.payment_id, p.number AS payment_number, w.line_no, w.supplier_id, w.invoice_id, " +
+                "i.number AS invoice_number, " +
                 "i.dte_series, i.dte_number, w.base, w.suggested, w.amount, w.withholding_date, w.period_month, w.due_date, " +
                 "w.certificate_number, w.certificate_date, w.status, w.sat_payment_id, s.number AS sat_number, s.status AS sat_status, " +
                 "w.version"

@@ -849,7 +849,7 @@ internal class SatPaymentService(
                         "w.withholding_date, w.certificate_number, p.number AS payment_number, i.number AS invoice_number, i.dte_series, " +
                         "i.dte_number FROM sat_payment_line l " +
                         "LEFT JOIN isr_withholding w ON w.tenant_id = l.tenant_id AND w.id = l.withholding_id " +
-                        "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.source_id " +
+                        "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.payment_id " +
                         "LEFT JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
                         "WHERE l.tenant_id = :tenant AND l.payment_id = :payment ORDER BY l.line_no",
                 ).param("tenant", TenantContext.require())
@@ -903,7 +903,7 @@ internal class SatPaymentService(
         val base: Long = rs.getLong("base")
         val withholdingDate: LocalDate = rs.getObject("withholding_date", LocalDate::class.java)
         val certificateNumber: String? = rs.getString("certificate_number")
-        val paymentNumber: String = rs.getString("payment_number")
+        val paymentNumber: String? = rs.getString("payment_number")
         val invoiceNumber: String = rs.getString("invoice_number")
         val dteSeries: String = rs.getString("dte_series")
         val dteNumber: String = rs.getString("dte_number")

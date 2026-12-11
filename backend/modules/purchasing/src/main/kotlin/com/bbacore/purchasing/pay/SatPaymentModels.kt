@@ -30,7 +30,10 @@ internal data class SatLineWithholding(
     val invoice: WithholdingInvoiceRef,
     @field:Schema(description = "Cents: the invoice's base, without IVA") val base: Long,
     val withholdingDate: LocalDate,
-    @field:Schema(description = "The supplier payment that withheld it, `PAG-YYYY-NNNNNN`") val paymentNumber: String,
+    @field:Schema(
+        description = "The supplier payment that withheld it, `PAG-YYYY-NNNNNN`; null for an invoice's (BR-PAY-046, slice 14c-1)",
+    )
+    val paymentNumber: String?,
     val certificateNumber: String?,
 )
 

@@ -157,9 +157,12 @@ export function isPaid(invoice: Pick<SupplierInvoiceResponse, 'status' | 'balanc
   return invoice.status === 'CONTABILIZADA' && invoice.balance === 0;
 }
 
-/** UC-PAY-004 E4, E12: an invoice may be voided only while nothing is paid on it and no payment is pending. */
-export function invoiceVoidable(invoice: Pick<SupplierInvoiceResponse, 'status' | 'balance' | 'total' | 'pendingPayments'>): boolean {
-  return invoice.status === 'CONTABILIZADA' && invoice.balance === invoice.total && invoice.pendingPayments === 0;
+/**
+ * UC-PAY-004 E4, E12: an invoice may be voided only while nothing is paid on it and no payment is pending; since slice 14c-1 the
+ * balance is of its payable part (the total less what an advance pays).
+ */
+export function invoiceVoidable(invoice: Pick<SupplierInvoiceResponse, 'status' | 'balance' | 'payable' | 'pendingPayments'>): boolean {
+  return invoice.status === 'CONTABILIZADA' && invoice.balance === invoice.payable && invoice.pendingPayments === 0;
 }
 
 /** BR-PAY-015: a method the supplier may be paid by now. */

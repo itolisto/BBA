@@ -253,7 +253,9 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
                           {{ line.withholding.invoice.number }}
                         }
                       </td>
-                      <td class="mono cell-nowrap hide-xs">{{ line.withholding.paymentNumber }}</td>
+                      <td class="mono cell-nowrap hide-xs">
+                        {{ line.withholding.paymentNumber ?? ('purchasing.isr.atApplication' | translate) }}
+                      </td>
                       <td class="cell-nowrap hide-xs">{{ date(line.withholding.withholdingDate) }}</td>
                       <td class="num cell-nowrap hide-xs">{{ money(line.withholding.base) }}</td>
                       <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>

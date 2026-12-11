@@ -37,8 +37,15 @@ internal data class WithholdingInvoiceRef(
 @Schema(description = "One ISR withheld from a supplier (UC-PAY-016)")
 internal data class IsrWithholdingResponse(
     val id: UUID,
-    val paymentId: UUID,
-    @field:Schema(description = "`PAG-YYYY-NNNNNN`") val paymentNumber: String,
+    @field:Schema(
+        description =
+            "What withheld it: `SUPPLIER_PAYMENT`, a supplier payment's line, or `SUPPLIER_INVOICE`, an invoice applying an advance " +
+                "(BR-PAY-046, slice 14c-1)",
+        allowableValues = ["SUPPLIER_PAYMENT", "SUPPLIER_INVOICE"],
+    )
+    val sourceType: String,
+    @field:Schema(description = "The supplier payment that withheld it; null for an invoice's") val paymentId: UUID?,
+    @field:Schema(description = "`PAG-YYYY-NNNNNN`; null for an invoice's") val paymentNumber: String?,
     val lineNo: Int,
     val supplier: WithholdingSupplierRef,
     val invoice: WithholdingInvoiceRef,

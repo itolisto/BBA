@@ -10,4 +10,12 @@ import java.util.UUID
 interface SystemAccounts {
     /** The account [role] names (`CASH`, `BANK`, `RECEIVABLES`, `VAT_CREDIT`, `INVENTORY`, `SUPPLIERS`...), or null when none. */
     fun accountFor(role: String): UUID?
+
+    /**
+     * [accountFor] with the role's row held `FOR SHARE` until the caller's transaction ends (slice 14c-1 part b): for a caller whose
+     * own guard checks, at its write, that the account is still the one the role names (an advance's first payment, `advance_guard`),
+     * so a change of the role (UC-COA-007, which locks the account and then the role's row) waits for it instead of making that
+     * guard refuse. Null when the role names no account.
+     */
+    fun accountForShare(role: String): UUID?
 }

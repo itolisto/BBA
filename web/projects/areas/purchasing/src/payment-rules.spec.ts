@@ -71,9 +71,12 @@ describe('the figures of an invoice', () => {
     expect(availableOf({ balance: 100_000, pendingPayments: 120_000 })).toBe(0);
     expect(isPaid({ status: 'CONTABILIZADA', balance: 0 })).toBe(true);
     expect(isPaid({ status: 'ANULADA', balance: 0 })).toBe(false);
-    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, total: 100, pendingPayments: 0 })).toBe(true);
-    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 60, total: 100, pendingPayments: 0 })).toBe(false);
-    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, total: 100, pendingPayments: 1 })).toBe(false);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, payable: 100, pendingPayments: 0 })).toBe(true);
+    // An advance paid part of it: the balance is of the payable part (slice 14c-1); one it paid whole leaves 0 of 0.
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 40, payable: 40, pendingPayments: 0 })).toBe(true);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 0, payable: 0, pendingPayments: 0 })).toBe(true);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 60, payable: 100, pendingPayments: 0 })).toBe(false);
+    expect(invoiceVoidable({ status: 'CONTABILIZADA', balance: 100, payable: 100, pendingPayments: 1 })).toBe(false);
   });
 });
 
