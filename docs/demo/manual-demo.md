@@ -632,7 +632,7 @@ Three lines stay pending. Each one has a button on its row:
 **Where:** **Side menu → Finanzas y Contabilidad → Base única SAT/FEL** (the page «DTE recibidos (SAT)»), as `contador@` (also `admin@`; `auditor@` reads); step 6 as `logistica@`.
 
 **Do**
-1. **Importar archivo de SAT** → «Archivo CSV de DTE recibidos» → choose `docs/demo/out/dte-recibidos-sat.csv` (CSV or TXT up to 5 MB; XLSX is not supported). The columns are found by their names (NIT emisor, Nombre emisor, Tipo de DTE, Serie, Número DTE, Número de autorización, Fecha emisión, Estado, Moneda, Total, IVA, IDP). **Separador decimal de los montos** `.` → **Vista previa** → **Importar**. Toast "Se importaron 6 DTE."
+1. **Importar archivo de SAT** → «Archivo de DTE recibidos (CSV, XLSX o XML)» → choose `docs/demo/out/dte-recibidos-sat.csv` (up to 5 MB; since slice 17-rest SAT's XLSX, whose first sheet is read, and FEL XML files, one DTE each with its lines, are read too). The columns are found by their names (NIT emisor, Nombre emisor, Tipo de DTE, Serie, Número DTE, Número de autorización, Fecha emisión, Estado, Moneda, Total, IVA, IDP). **Separador decimal de los montos** `.` → **Vista previa** → **Importar**. Toast "Se importaron 6 DTE."
 2. The **Lote de DTE recibidos** page shows tiles and the analysis of each row:
    - **Lista** ×3: a supplier of the company, no order matched, the supplier has a debit account (ready for bulk): El Estudiante's Q224.00 and Q560.00, and La Económica's **Q896.00**, which carries the note "El proveedor tiene … órdenes abiertas, ninguna por este total." (La Económica has approved orders not yet invoiced: `OC-2026-000006`, and `OC-2026-000002` until §8.1 invoices it).
    - **Con OC sugerida** ×1: La Económica's invoice of Q2,240.00 matches the pending amount of `OC-2026-000006`.
@@ -662,7 +662,7 @@ Three lines stay pending. Each one has a button on its row:
 - **Carga inicial** (slice 12f, written from the code, not rehearsed): the three loads of the story, `INI-2026-000001..3`, one per branch 0201, 0301 and 0401, dated 02/01/2026, recorded by `logistica@` against `311010101 Socios`, each with its AP entry. Open one: its lines with the unit cost, the entry (a link for who reads the journal) and **Anular carga**, disabled for `logistica@` «Usted registró esta carga…» (BR-APR-007). Live, as `logistica@`: **Nueva carga** with the good created in §16.3 at any branch (a good that already moved at the branch is refused, «ya tiene movimientos en esa sucursal»), or **Elegir archivo CSV** with an unknown code to show the row marked before anything is sent. `admin@` voids a load with a reason: the entry is reversed with an RV on the cut date and the kardex shows **Anulación de carga inicial**. Voiding one of the story's loads changes Inventario and Socios above.
 
 ### 16.2 The catalogue: classes and families
-**Clases y familias** (menu **Inventarios de mercadería**) is the one tree every item hangs from. The load seeds the prototype's five classes (`AB` Abarrotes, `SO` Souvenirs, `RE` Repuestos y llantas, `IN` Insumos y otros, `SV` Servicios) with their families (`AB/BEB` Bebidas, `AB/SNK` Golosinas y snacks, `AB/DES` Despensa…), 29 nodes in all.
+**Clases y familias** (menu **Inventarios de mercadería**) is the one tree every item hangs from. The load seeds the prototype's five classes (`AB` Abarrotes, `SO` Souvenirs, `RE` Repuestos y llantas, `IN` Insumos y otros, `SV` Servicios) with their families (`AB/BEB` Bebidas, `AB/SNK` Golosinas y snacks, `AB/DES` Despensa…), 164 nodes in all with the subfamilies (slice 12g, §1.3).
 
 1. Click the class **AB Abarrotes**: its families open below it, each with its item count ("1 artículo"). Click the family **Bebidas**: the card shows the path `AB/BEB` and the accounts it applies, each tagged **Heredada** (the family takes the class's inventory account `113010201`, cost account `511010101`, sales account `411010101` and business line `05`).
 2. **Desplegar todo**: under `SO` the family `SO/PRO` Promocionales shows **Inactivo** (an inactive node is not offered to new items).
@@ -765,7 +765,7 @@ As `finanzas@`: **Cuentas por cobrar → Descuentos por segmento**. One row per 
 
 ## 16c. Fixed assets (slice 19a; written from the code)
 
-**Say:** "The fixed assets the company already owned are loaded once, with the depreciation they already carry, and the register is checked against the ledger at any date. The monthly depreciation is the next stage; today the system knows the assets, where they are and what they are worth."
+**Say:** "The fixed assets the company already owned are loaded once, with the depreciation they already carry, and the register is checked against the ledger at any date. Each month's depreciation posts one entry, and a transfer, a write-off or a sale moves or takes out the asset with its own approval."
 
 **Where:** **Side menu → Activos Fijos → Maestro de activos fijos | Existencias por ubicación | Libro de activos fijos**. `contador@` and `admin@` load, change and void; `finanzas@`, `logistica@` and `auditor@` read.
 
