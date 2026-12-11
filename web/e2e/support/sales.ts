@@ -180,7 +180,7 @@ export async function voidSales(page: Page, ids: readonly (string | null)[]): Pr
 }
 
 /**
- * Slice 12d (BR-SAL-023, UC-AUTH-015): the commercial manager (COM_GER, `price_override.approve`) authorises a manual discount for
+ * Slice 12d (BR-SAL-023, UC-AUTH-015): the store supervisor (SUPERVISOR_TIENDA since slice 15b, `price_override.approve`) authorises a manual discount for
  * [page]'s user, through the API, at 0101; the proof's id, which lives 5 minutes. The password is the demo's, read from the
  * environment like the sign-in's.
  */
@@ -190,7 +190,7 @@ export async function coSignDiscount(page: Page, options: { customerId: string; 
       purpose: 'SALE_DISCOUNT',
       subject: { branchId: await branchId(page, SALE_BRANCH), ...options },
       reason: 'Descuento autorizado en la prueba e2e',
-      email: USERS.commercial,
+      email: USERS.supervisor,
       password: password()
     },
     headers: await headers(page)
@@ -200,14 +200,14 @@ export async function coSignDiscount(page: Page, options: { customerId: string; 
 }
 
 /**
- * Slice 12d: the supervisor's modal ("Autorización del supervisor") is open on [page]; the commercial manager types their email,
+ * Slice 12d: the supervisor's modal ("Autorización del supervisor") is open on [page]; the store supervisor types their email,
  * the demo password and [reason], [price] first when the modal asks for one (the counter's "Cambiar precio"), and authorises.
  */
 export async function supervisorSigns(page: Page, reason: string, price?: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Autorización del supervisor' });
   await expect(dialog).toBeVisible();
   if (price !== undefined) await dialog.getByTestId('cosign-price').locator('input').fill(price);
-  await dialog.getByTestId('cosign-email').locator('input').fill(USERS.commercial);
+  await dialog.getByTestId('cosign-email').locator('input').fill(USERS.supervisor);
   await dialog.getByTestId('cosign-password').locator('input').fill(password());
   await dialog.getByTestId('cosign-reason').locator('input').fill(reason);
   await dialog.getByTestId('cosign-submit').getByRole('button').click();

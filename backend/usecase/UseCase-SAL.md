@@ -291,8 +291,8 @@ The database keeps the rules for every writer (migration `V20261207233000__sal_q
 | Returns recorder | Records that the bank returned a cheque (`receipt.return`, new with increment 10a-2, built 2026-11-27): `TESORERIA`, `FIN_GER` (and `ADMIN`); from the bank's statement line also `bank.read` and `bank.reconcile` (`TESORERIA`, `ADMIN`) |
 | Collector | Records receipts (`receipt.create`, new with increment 7b-2): profiles `TESORERIA` and `CONTADOR` (and `ADMIN`); a bank form needs `bank.read` too, which `CONTADOR` does not hold, so the accountant records cash receipts only (UC-SAL-009 E4) |
 | Receipts reader | Sees receipts (`receipt.read`, new with increment 7b-2): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, `ADMIN`; not the sales profiles, which see each sale's balance only |
-| Price-change reader | Sees the prices sold off the list and the manual discounts with who authorised them (`price_override.read`, new with slice 12d): `FIN_GER`, `AUDITOR`, `COM_GER`, `ADMIN` |
-| Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `COM_GER` (until slice 15), `ADMIN`; never their own sale |
+| Price-change reader | Sees the prices sold off the list and the manual discounts with who authorised them (`price_override.read`, new with slice 12d): `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b), `ADMIN` |
+| Supervisor | Co-signs, on the seller's screen, a line off its list price or a manual discount (`price_override.approve`, new with slice 12d; UC-AUTH-015): `FIN_GER`, `SUPERVISOR_TIENDA` "Supervisor de tienda" (slice 15b, D8, user 2026-12-10; `COM_GER` held it until then), `ADMIN`; never their own sale |
 | Certifier (system) | The FEL certifier behind `sales.api.FelCertifier`, called after the commit by the request and by `SaleFelWorker`; no person |
 
 The administrator holds every permission. Issuing and voiding are split by profile, as for supplier invoices: `VENTAS_AUX` and `CONTADOR` issue and cannot void; `FIN_GER` voids and cannot issue. An `ADMIN` may do both. `sale.review` and `sale.approve` keep their grants (`VENTAS_REV`, `COM_GER`) and gate nothing: a sale needs no approval (the user's decision, 2026-11-24). Receipts are split the same way (the user's decision, 2026-11-25): `TESORERIA` and `CONTADOR` record and cannot void; `FIN_GER` voids and cannot record; an `ADMIN` may do both. A receipt needs no approval.
@@ -3573,8 +3573,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `receipt.read` | UC-SAL-007, UC-SAL-008 (new with 7b-2); UC-SAL-025 (15a, with `sale.read`); a sale's `receipts` (UC-SAL-002) and the customer's receipts (UC-CLI-002) | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`; from 7d `CAJERO` |
 | `receipt.create` | UC-SAL-009 (new with 7b-2); a bank form needs `bank.read` too; from 7d a cash receipt needs an open cash session (`cash.operate`, BR-POS-004; `TESORERIA` holds it, the user's decision 2026-11-26) | `ADMIN`, `TESORERIA`, `CONTADOR`; from 7d `CAJERO` |
 | `receipt.void` | UC-SAL-010 (new with 7b-2); UC-SAL-012 (10a-2, never the return's author) | `ADMIN`, `FIN_GER` |
-| `price_override.approve` | UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` (the co-signer's code, new with slice 12d); consumed by UC-SAL-003 | `ADMIN`, `FIN_GER`, `COM_GER` (until slice 15) |
-| `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER` |
+| `price_override.approve` | UC-AUTH-015's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` (the co-signer's code, new with slice 12d); consumed by UC-SAL-003 | `ADMIN`, `FIN_GER`, `SUPERVISOR_TIENDA` (since slice 15b, D8; `COM_GER` until then) |
+| `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b) |
 | `receipt.return` | UC-SAL-011 (new with 10a-2, declared and seeded with its backend, 2026-11-27); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |
 
 `sale.review` and `sale.approve` are not used: a sale needs no approval (`PERMISSIONS.md`).

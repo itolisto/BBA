@@ -8,7 +8,7 @@ Files run in name order and are idempotent. They only add (or fill a column that
 |---|---|
 | `000_guard.sql` | Nothing; refuses to continue outside a local or test database |
 | `010_demo_tenants.sql` | Four demo tenants: the second one for a person with users in two companies (BR-AUTH-005), since slice 23a the Asociación Solidarista, and since T-PRICE the practice company (both below) |
-| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, with their permissions, in the four tenants. Kept in step with that file by hand |
+| `020_demo_profiles.sql` | The eight confirmed profiles of `backend/PERMISSIONS.md` and, since increment 7a, the three sales profiles, and since increment 7d `CAJERO`, and since slice 15b `SUPERVISOR_TIENDA` (with `COM_GER` no longer co-signing), with their permissions, in the four tenants. Kept in step with that file by hand |
 | `030_demo_users.sql` | The demo people and their users (below) |
 | `040_demo_chart.sql` | The V41 chart of accounts in the four tenants, from `data/chart_of_accounts_v41.csv`. Run from this directory: it reads the file by a relative path |
 | `050_demo_periods.sql` | The fiscal year 2026 opened (twelve open periods) in the four tenants |
@@ -24,6 +24,7 @@ Files run in name order and are idempotent. They only add (or fill a column that
 | `130_demo_fixed_asset_classes.sql` | The fixed-asset classes in both companies (slice 19a, UC-AST-001, BR-AST-001): the nine own-property classes of the V41 chart with their asset (121010101-109), accumulated (121010185-193) and expense (612010144-152) accounts at the ISR law's maximum rates (BR-TAX-013), **provisional** until the accountant answers a-69 (answer a assumed), codes ours; and three opening assets of the first company (UC-AST-006's shape: depreciated through December 2025, first month January 2026), numbered from the AF counter of 2026. An asset whose previous code exists is not loaded again |
 | `140_demo_astra_items.sql` | The client's item master in the first company only (slice 12g; the user's decision of 2026-12-08, V231 round 6, N-2): the 2,574 goods of `data/astra_items.csv` on the families and subfamilies of `data/astra_item_nodes.csv` (below), for purchase, not for sale, with no price, cost or stock. Run from this directory: it reads the file by a relative path |
 | `150_demo_cash_flow_map.sql` | The cash-flow rubros and their default map of accounts, in the four tenants (slice 18e, UC-TRE-026..031, BR-TRE-017; below). **Provisional**, for the accountant's question a-67 |
+| `160_demo_cash.sql` | The till's settings (slice 15b): the cash-difference limit at Q0.00 in the first company and the practice company (c-43, D6, user 2026-12-10), so every close with a difference waits for a second person's review; the other two keep the code's default, Q100.00 |
 | `data/chart_of_accounts_v41.csv` | The official V41 chart of accounts, as data. Also read by the backend's `ledger` tests |
 
 ## Demo users
@@ -52,7 +53,8 @@ It is written here on purpose, like the local-only database passwords in `docker
 | `revisorventas@example.test`, `revisorventas2@example.test` | the first, the second | `VENTAS_REV` | Validates or rejects a customer under review (UC-CLI-005, UC-CLI-007) |
 | `comercial@example.test`, `comercial2@example.test` | the first, the second | `COM_GER` | Approves, rejects, stops and reactivates customers (UC-CLI-006..009) |
 | `admin3@example.test`, `contador3@example.test`, `auditor3@example.test` | Asociación Solidarista Demo | `ADMIN`, `CONTADOR`, `AUDITOR` (slice 23a) | The third company's own people, so no user of the first two is asked to choose a company |
-| `cajero4@example.test`, `supervisor4@example.test`, `precios4@example.test` | Empresa de práctica | `CAJERO`, `COM_GER`, `FIN_GER` (T-PRICE, N-4 b) | The practice company's cashier, the supervisor who co-signs a price off the list, and its price manager |
+| `cajero4@example.test`, `supervisor4@example.test`, `precios4@example.test` | Empresa de práctica | `CAJERO`, `SUPERVISOR_TIENDA` (since slice 15b; `COM_GER` before), `FIN_GER` (T-PRICE, N-4 b) | The practice company's cashier, the supervisor who co-signs a price off the list and reviews a close, and its price manager |
+| `supervisor@example.test` | Empresa Demo, S.A. | `SUPERVISOR_TIENDA` (slice 15b, D8) | The store supervisor: co-signs a price or a discount at the seller's screen, reviews another person's close (UC-POS-007), voids or corrects another person's deposit |
 | `cajero@example.test`, `cajero2@example.test` | the first, the second | `CAJERO` (increment 7d) | Opens, deposits from and closes their own cash sessions; sells for cash or by card and records cash receipts through them (UC-POS-001..005, UC-SAL-003, UC-SAL-009) |
 
 Five wrong passwords from one address, for any emails, lock sign-in from that address for 15 minutes (BR-AUTH-003); a success does not reset the count, so a few mistyped passwords while trying the users above are remembered for 15 minutes.

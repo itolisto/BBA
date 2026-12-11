@@ -196,6 +196,7 @@ def main():
     logistica = Session("logistica")
     ventas = Session("ventas")
     cajero = Session("cajero")
+    supervisor = Session("supervisor")  # the store supervisor (slice 15b, D8): reviews the cashier's closes
 
     accounts = {}
     page = 1
@@ -412,6 +413,10 @@ def main():
     cajero.act("/cash-sessions/%s/close" % first["id"], {"countedCash": expected - money(20), "expectedCash": expected,
                                                         "notes": "Faltante de Q20.00 en el cambio",
                                                         "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"]})
+    # Slice 15b (D6): the first company's limit is Q0.00 (seed 160), so even this Q20.00 shortage waits for a second person's
+    # review (UC-POS-007); the store supervisor confirms it and the shortage posts.
+    supervisor.act("/cash-sessions/%s/review" % first["id"], {"decision": "CONFIRM",
+                                                              "reason": "Recontado con la cajera: faltan Q20.00 del cambio."})
     closed = cajero.get("/cash-sessions/" + first["id"])
     card_gross = closed["cardSales"]
     made["session1"] = (closed["number"], closed["status"], deposit, card_gross)

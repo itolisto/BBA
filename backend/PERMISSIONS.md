@@ -308,13 +308,19 @@ Added by a later prototype patch (V52 L6958-6960), and in BR-APR-005's list sinc
 |---|---|
 | `VENTAS_AUX` | `customer.read`, `customer.create`, `customer.update`, `account.read`, `dimension.read`, `product.read`, `stock.read`, `sale.create`, `sale.read`, `cash.operate` |
 | `VENTAS_REV` | `customer.read`, `customer.review`, `sale.read`, `sale.review` |
-| `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve`, `price_override.approve`, `price_override.read` |
+| `COM_GER` | `customer.read`, `customer.approve`, `customer.block`, `sale.read`, `sale.approve`, `price_override.read` (`price_override.approve` until slice 15b, D8) |
 
 Added with increment 7d (the user's decision, 2026-11-26), not in the prototype's RBAC (`PROFILES27` has no till code; its legacy role CAJERO held `pos`, `ver` and `caja`, L623-627); seeded with the build of 7d (`db/seeds/020_demo_profiles.sql`, one cashier user per demo company in `030_demo_users.sql`):
 
 | Profile | Permissions |
 |---|---|
 | `CAJERO` | `cash.operate`, `sale.create`, `sale.read`, `customer.read`, `product.read`, `stock.read`, `account.read`, `dimension.read`, `receipt.create`, `receipt.read`, `stock_adjustment.read`, `stock_adjustment.create` |
+
+Added with slice 15b (D8, the user's decision 2026-12-10; c-101 a), not in the prototype's RBAC; seeded with stage 0 (`db/seeds/020_demo_profiles.sql`; the practice company's `supervisor4@example.test` moved to it from `COM_GER`, and the first company's `supervisor@example.test` in `030_demo_users.sql`). Supervisors are company-wide: no branch scope exists. It reviews another person's close (UC-POS-007), voids another person's deposit (UC-POS-006), corrects a closed session's deposit (UC-POS-010) and co-signs a price or a discount at the seller's screen (UC-AUTH-015), all by codes it holds; no new code. `COM_GER` loses `price_override.approve`, which it held from slice 12d until 15b, and keeps `price_override.read`:
+
+| Profile | Permissions |
+|---|---|
+| `SUPERVISOR_TIENDA` | `cash.read`, `cash.operate`, `price_override.approve`, `price_override.read`, `sale.read`, `receipt.read`, `customer.read`, `product.read`, `stock.read`, `account.read`, `dimension.read` |
 
 The customer codes (UC-CLI-001..009, designed with increment 7a on 2026-11-24): `customer.create` and `customer.update` with `VENTAS_AUX`, `customer.review` with `VENTAS_REV`, `customer.approve` and `customer.block` with `COM_GER`, as in the prototype (and `ADMIN`); `customer.read` reaches, besides those three and `ADMIN`, `CONTADOR`, `TESORERIA` and `AUDITOR`, as `supplier.read` does (not `FIN_GER`, which `supplier.read` does not reach either). Seeded with the build of increment 7a (2026-11-24). The segregation of duties of BR-APR-002 still binds: an `ADMIN` who requested a customer cannot validate or approve it, and whoever reactivates a blocked customer submits its new round. `VENTAS_AUX` also holds `account.read` and `dimension.read` (user decision 2026-11-24, after the design of 7a), so the sales assistant gives a customer its own accounts and dimensions, as `COMPRAS_AUX` gives a supplier its accounts; the customer dialog offers them only to who may read them.
 
@@ -336,7 +342,7 @@ The `dimension.*` codes (UC-DIM, user decision 2026-11-20 with increment 2): `di
 
 The price code (slice 12d, c-64 a, the user's approved list of 2026-12-07; seeded with stage 1): `sale_price.update` goes to `ADMIN` and `FIN_GER`, the profiles V136's `PRICE67` lets set prices (`canEdit` L15362). It covers every price: a branch's price, the base and tier prices (which leave `product.update`, UC-INV-005 as revised), a new product's first prices (UC-INV-004: `LOG_GER` still creates products, which start at 0, "Sin precio", until a holder prices them) and each segment's discount rate. The price list, the history and the settings are read with `product.read`, the costs and margins in them with `stock_cost.read`.
 
-The co-signature codes (slice 12d stage 3, the user's approved list of 2026-12-07, decision 2; seeded): `price_override.approve` goes to `ADMIN`, `FIN_GER` and `COM_GER` until slice 15, which gives it to "Supervisor de tienda" (c-101) and decides whether `COM_GER` keeps it; `price_override.read` to `ADMIN`, `FIN_GER`, `AUDITOR` and whoever holds `.approve`. The requester of a co-signature needs `sale.create` (the purpose's code, UC-AUTH-015), and a sale shows who authorised its prices and discount to `sale.read` (UC-SAL-002).
+The co-signature codes (slice 12d stage 3, the user's approved list of 2026-12-07, decision 2; seeded): `price_override.approve` went to `ADMIN`, `FIN_GER` and `COM_GER` until slice 15b, which gives it to "Supervisor de tienda" (`SUPERVISOR_TIENDA`, c-101 a) and takes it from `COM_GER` (D8, the user's decision 2026-12-10); `price_override.read` to `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER` and whoever holds `.approve`. The requester of a co-signature needs `sale.create` (the purpose's code, UC-AUTH-015), and a sale shows who authorised its prices and discount to `sale.read` (UC-SAL-002).
 
 The stock adjustment codes (slice 17-adj, designed 2026-12-08; the approved T-INV list, decision 1 of the user 2026-12-08; seeded with the design): `stock_adjustment.read` to `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CAJERO`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `stock_adjustment.create` to the same but `AUDITOR` (V231 L27562); `stock_adjustment.approve` to `ADMIN`, `LOG_GER`, `FIN_GER` and `COMPRAS_REV`. `COMPRAS_REV` gains no `stock_cost.read`: it sees an adjustment's values and average costs on that adjustment only (BR-INV-030), and nothing of costs elsewhere. A requester never decides its own adjustment (BR-APR-002).
 

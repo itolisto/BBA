@@ -20,8 +20,8 @@ import { headers } from './support/api';
 
 /**
  * Slice 12d: prices at sale (BR-SAL-023, BR-SAL-024, UC-SAL-013). The seeds give AB-010 (Carne adobada por libra, base Q39.50) its
- * own price at 0101, Q38.00, and make Lucía Morales Ejemplo an associate (segment SOCIO; db/seeds/README.md). The supervisor is the commercial
- * manager (`comercial@`, COM_GER, `price_override.approve` until slice 15); the password is the demo's, read from the environment.
+ * own price at 0101, Q38.00, and make Lucía Morales Ejemplo an associate (segment SOCIO; db/seeds/README.md). The supervisor is the store
+ * supervisor (`supervisor@`, SUPERVISOR_TIENDA, `price_override.approve` since slice 15b, D8); the password is the demo's, read from the environment.
  * Every sale is voided in `finally` by the finance manager, which gives the stock back; the proofs it used stay used (append-only).
  */
 
@@ -40,7 +40,7 @@ async function addProduct(page: Page, code: string): Promise<void> {
 }
 
 /**
- * The commercial manager authorises, for [page]'s user through the API, 1 unit of [code] at [unitPrice] to [customerId] at 0101;
+ * The store supervisor authorises, for [page]'s user through the API, 1 unit of [code] at [unitPrice] to [customerId] at 0101;
  * the proof's id.
  */
 async function coSignLine(page: Page, customerId: string, code: string, unitPrice: number): Promise<string> {
@@ -55,7 +55,7 @@ async function coSignLine(page: Page, customerId: string, code: string, unitPric
         unitPrice
       },
       reason: 'Precio de la prueba e2e de cambios',
-      email: USERS.commercial,
+      email: USERS.supervisor,
       password: password()
     },
     headers: await headers(page)

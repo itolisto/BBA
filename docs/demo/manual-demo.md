@@ -35,7 +35,8 @@ Use **`admin@example.test`** for any single-user tour: it holds every permission
 | Logistics manager | `logistica@` | `LOG_GER` | Approves suppliers; approves orders up to Q25,000 in one step; authorises or rejects a supplier invoice's differences with its order; authorises stock transfers; creates products (without prices) |
 | Sales assistant | `ventas@` | `VENTAS_AUX` | Requests and edits customers; issues sales (credit or counter); quotes |
 | Sales reviewer | `revisorventas@` | `VENTAS_REV` | Validates customers |
-| Commercial manager | `comercial@` | `COM_GER` | Approves and blocks customers; co-signs a price or a discount at the seller's screen |
+| Commercial manager | `comercial@` | `COM_GER` | Approves and blocks customers; reads the price changes (since slice 15b no longer co-signs) |
+| Store supervisor | `supervisor@` | `SUPERVISOR_TIENDA` | Co-signs a price or a discount at the seller's screen; reviews a cashier's close; voids or corrects another person's deposit (slice 15b) |
 | Cashier | `cajero@` | `CAJERO` | Opens, deposits from and closes cash sessions; sells at the counter; collects cash |
 | Auditor | `auditor@` | `AUDITOR` | Read-only everywhere, plus the audit log (no export), the approval plans and the price changes |
 | One person, two companies | `externo@` | `AUDITOR` in Empresa Demo, `ADMIN` in Otra Empresa Demo | Shows the company picker at sign-in |
@@ -73,7 +74,7 @@ Loaded by `db/seeds` (the base) and `scripts/demo-data.py` (the story, loaded on
 | Quotes | `COT-2026-000001` *Abierta*, Q1,375.00, for the prospect *Constructora Peñón, S.A.* (two lines, a Q50.00 discount, valid 15 days): the live act of §10.5; `COT-2026-000002` *Convertida*, the hotel's, Q5,070.00, converted into `VTA-2026-000005` at its quoted prices |
 | Prices | Branch prices: `AB-010` at 0101 (Q38.00), `AB-005` and `AB-003` at 0201 (seeded) and `AB-009` at 0101 set to **Q32.50** by `finanzas@` in the load; **Historial de cambios** has 4 rows, plus the lines of the price batch at 0201 (§16d.3, written from the code). Segment discounts set by the load (the discount segments *Socio* = *Empleado asociado*, *Empleado* = *Empleado no asociado*, *Institucional*): 5 %, 10 % and 3 % (the seeded rates are 5 %, 0 and 0: the load raises the other two so every segment can be shown, §16b.5). The practice company has one cash sale by `cajero4@` at 0101, its session open (§16d.7) |
 | Receivables aging | Q11,686.96, all *Corriente*: Hotel del Lago Q5,070.00, Fundación Maya Q6,607.46 (its Q1,590.00, the discounted Q17.46 and the laptop's Q5,000.00) and Lucía Morales Q9.50 |
-| Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC, card sales Q241.00; `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage, above the Q100.00 limit; it holds the associate's sale). Nobody has an open session |
+| Cash sessions | `CAJ-2026-000001` (Zona 12) *Cerrada*, deposited Q246.00 to BAC, card sales Q241.00, its Q20.00 shortage confirmed by `supervisor@` (the limit is Q0.00 since slice 15b, so every difference is reviewed); `CAJ-2026-000002` (Escuintla) **waiting for review** (a Q350.00 shortage; it holds the associate's sale). Nobody has an open session |
 | Bank | BI Monetaria principal and BAC Monetaria quetzales. **November of BAC is reconciled and closed** (closing Q8,500.00: the transfer in and the cheque out). **December of BAC is left for you to import** (§14) |
 | Inventory | 8 products at 4 branches (three opening loads `INI-2026-000001..3` at 0201, 0301 and 0401), each on a family of the seeded catalogue (5 classes, 164 nodes with the families and subfamilies, one family inactive; the catalogue's 2,567 items from the client's own list are in the catalogue without stock or cost, slice 12g), none with a photo; 2 flagged *Bajo*; `TRA-2026-000001` (24 × AB-001, 0101→0201) *Pendiente*; `TRA-2026-000002` (30 × AB-003, 0101→0301) *Completado* |
 | Budget (slice 18c; written from the code, not rehearsed) | **Presupuesto 2026**: *Versión 1* *Aprobada* (the original, by `contador@`, approved by `finanzas@`: seven accounts of the story, each annual amount in twelve equal parts) and *Versión 2* **En aprobación**, a modification raising December's *Servicios de Mensajeria* (`411020105`) by Q10,000.00, waiting for `finanzas@` or `admin@` (§17b). The seven accounts are marked *Cuenta presupuestable* |
@@ -145,7 +146,7 @@ The **short path** (≈ 45 min) is marked ★; the **full tour** is about 90 min
 | 12 ★ | 7 | Bank reconciliation and card settlement | `tesoreria@`, `finanzas@` | §14 |
 | 13 | 4 | DTEs received from SAT | `contador@`, `logistica@` | §15 |
 | 14 | 3 | Stock, low flags and a transfer | `compras@`, `logistica@` | §16 |
-| 15 ★ | 6 | Prices per branch, the segment discount, the supervisor's co-signature | `finanzas@`, `ventas@`, `cajero@`, `comercial@` | §16b |
+| 15 ★ | 6 | Prices per branch, the segment discount, the supervisor's co-signature | `finanzas@`, `ventas@`, `cajero@`, `supervisor@` | §16b |
 | 16 | 5 | Fixed assets: classes, register, opening load, asset book | `contador@`, `logistica@` | §16c |
 | 17 | 4 | Books, statements, purchases and sales books, result by dimension | `contador@` | §17 |
 | 18 ★ | 4 | Dashboards: Inicio, Junta directiva, Centro de control | `admin@` | §18 |
@@ -497,7 +498,7 @@ Show the control: issue a small sale as `admin@` and open it as `admin@`: **Anul
 **Ventas y Facturación → Cotizaciones** (`COT-2026-000001` *Abierta*, Q1,375.00; `COT-2026-000002` *Convertida*, Q5,070.00, into `VTA-2026-000005`): chips *Abiertas, Vencidas, Convertidas, Anuladas*; a quote reads *Vencida* once its validity ended and is still convertible at the day's prices.
 1. As `ventas@`: open `COT-2026-000001` (the prospect's). **Imprimir** shows the print layout without the menu (the browser saves it as a PDF).
 2. **Editar**: change *Validez (días)* to `30`, add a line `SV-001` × `2` → **Guardar cambios**; the total changes and the version moves on.
-3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. The quote carries a discount, a manual discount on the sale: **Emitir factura** asks for the supervisor first (**Autorización del supervisor**: `comercial@` or `finanzas@` types their own email and password at the seller's screen, §16b), and so does any line whose quoted price differs from its list price at the branch. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
+3. **Convertir a venta** opens **Nueva factura** with the quote's branch, discount and lines at the quoted prices, and a note: the quote is a prospect's, so pick an active customer (or *Consumidor Final* under Q2,500.00); **Solicitar cliente** opens the customer request with the prospect's name and NIT. The quote carries a discount, a manual discount on the sale: **Emitir factura** asks for the supervisor first (**Autorización del supervisor**: `supervisor@` or `finanzas@` types their own email and password at the seller's screen, §16b), and so does any line whose quoted price differs from its list price at the branch. Issue it as in §10.1: the quote turns *Convertida* and the sale's page links it.
 4. **Anular** (with a reason) on another open quote: it keeps its number and shows who cancelled it and why.
 
 **Say:** "A quote moves no stock, credit or account; the sale checks everything again when it is issued. A quote carries no authorisation: a quoted price that differs from today's list price at the branch, or the quote's discount, needs the supervisor at conversion, as on any sale."
@@ -538,13 +539,13 @@ Cash receipts (**Forma de cobro** *Efectivo*) need the recorder's open cash sess
 3. Make a second sale paying by **Tarjeta**. Then **Limpiar ticket** shows the counter reset.
 4. **Guard:** a sale to *Consumidor Final* of Q2,500.00 or more is refused (add `SV-001` × `120`).
 5. **Registrar depósito**: the account `BI Monetaria principal` (not BAC: keep BAC's December statement as loaded, §14), **Monto del depósito (Q)** `100.00` (the float cannot be deposited: "Disponible para depositar" says how much there is), **Número de boleta** `BOL-9001`.
-6. **Cerrar caja / arqueo**: type **Conteo físico de efectivo (Q)** equal to **Efectivo esperado** → toast "Caja … cerrada: cuadra." (A shortage inside Q100.00 posts at once and says "se registró la partida"; Observaciones are required when there is a difference.)
+6. **Cerrar caja / arqueo**: type **Conteo físico de efectivo (Q)** equal to **Efectivo esperado** → toast "Caja … cerrada: cuadra." (Since slice 15b the company's limit is Q0.00, so any difference waits for another person's review, §12.2; Observaciones are required when there is a difference.)
 
-### 12.2 Review a close that is over the limit (treasury)
-`CAJ-2026-000002` (Escuintla) closed with a shortage of Q350.00, above the Q100.00 limit, so it waits and posted nothing (its sales did post, among them the associate's sale `VTA-2026-000013`, §16b). As `cajero@` open it: **Revisar cierre** is disabled ("Usted abrió esta caja: debe revisarla otra persona."). As `tesoreria@` (or `contador@`, `admin@`): **Sesiones de caja** (filter the state *Pendiente de revisión*) → open it → **Revisar cierre** → **Confirmar cierre** with «Motivo de la revisión» `Conteo verificado con el cajero`. The shortage posts to *Diferencias de caja* (an `EG` entry). **Rechazar cierre** would reopen it for a new count.
+### 12.2 Review a close that is over the limit (store supervisor)
+`CAJ-2026-000002` (Escuintla) closed with a shortage of Q350.00, above the Q0.00 limit, so it waits and posted nothing (its sales did post, among them the associate's sale `VTA-2026-000013`, §16b). As `cajero@` open it: **Revisar cierre** is disabled ("Usted abrió esta caja: debe revisarla otra persona."). As `supervisor@` (or `tesoreria@`, `contador@`, `admin@`): **Sesiones de caja** (filter the state *Pendiente de revisión*) → open it → **Revisar cierre** → **Confirmar cierre** with «Motivo de la revisión» `Conteo verificado con el cajero`. The shortage posts to *Diferencias de caja* (an `EG` entry). **Rechazar cierre** would reopen it for a new count.
 
 **More to know**
-- **Límite de diferencias** (as `admin@`, **Guardar límite**) sets the Q100.00 limit; `admin@` is the only one who changes it.
+- **Límite de diferencias** (as `admin@`, **Guardar límite**) sets the limit, Q0.00 in the seeds (slice 15b, D6; a company that never set one has Q100.00); `admin@` is the only one who changes it.
 - A session's deposit appears as a book item of the bank account; it is what the reconciliation of §14 matches (`CAJ-2026-000001` deposited Q246.00 to BAC).
 - A closed session's deposit can be corrected when the bank credited something else (**Corregir depósito**: "Se acreditó en otra cuenta", "…menos o nada", "…más"); it is not part of the scripted path.
 - `finanzas@` reads sessions but cannot review or void them (no cash operation permission).
@@ -743,9 +744,9 @@ As `finanzas@`: **Cuentas por cobrar → Descuentos por segmento**. One row per 
 
 ### 16b.3 A price off the list: the supervisor's co-signature
 1. As `ventas@`: **Nueva factura** (§10.1), a line `AB-001` × `24`; change **Precio unitario (IVA incluido)** from Q4.00 to `3.75`. The line says "Precio de lista Q 4.00: requiere autorización del supervisor".
-2. **Emitir factura** → the dialog **Autorización del supervisor** («El supervisor escribe su correo, su contraseña y el motivo. La contraseña no se guarda en esta pantalla.») with the line («Línea 1 · AB-001 …: Q 3.75 (lista Q 4.00)»). The supervisor, `comercial@` (or `finanzas@`), types **Correo del supervisor**, their own **Contraseña** (the demo password, §1.2) and **Motivo** `Cliente frecuente, pedido grande` → **Autorizar**. Then the sale is issued as in §10.1, and its page shows "Autorizado por … el …: …".
+2. **Emitir factura** → the dialog **Autorización del supervisor** («El supervisor escribe su correo, su contraseña y el motivo. La contraseña no se guarda en esta pantalla.») with the line («Línea 1 · AB-001 …: Q 3.75 (lista Q 4.00)»). The supervisor, `supervisor@` (or `finanzas@`), types **Correo del supervisor**, their own **Contraseña** (the demo password, §1.2) and **Motivo** `Cliente frecuente, pedido grande` → **Autorizar**. Then the sale is issued as in §10.1, and its page shows "Autorizado por … el …: …".
 3. A manual **Descuento (Q)** on the sale asks the same, once for the whole sale. At the counter, **Cambiar precio de …** on a ticket line opens the same dialog with **Precio nuevo (con IVA)**.
-4. As `finanzas@` (or `comercial@`, `auditor@`, `admin@`): **Ventas y Facturación → Cambios de precio** lists every line sold off its list price and every manual discount: **Factura**, **Precio de lista**, **Vendido a**, **Vendedor**, **Autorizó**, **Motivo**; filters **Sucursal**, **Tipo** (*Precio de línea*, *Descuento manual*), **Desde**, **Hasta**. After the load it is empty ("Sin cambios de precio") until you do step 2.
+4. As `finanzas@` (or `supervisor@`, `comercial@`, `auditor@`, `admin@`): **Ventas y Facturación → Cambios de precio** lists every line sold off its list price and every manual discount: **Factura**, **Precio de lista**, **Vendido a**, **Vendedor**, **Autorizó**, **Motivo**; filters **Sucursal**, **Tipo** (*Precio de línea*, *Descuento manual*), **Desde**, **Hasta**. After the load it is empty ("Sin cambios de precio") until you do step 2.
 
 **The controls:** the seller cannot authorise their own price, even holding the permission; the co-signature is good for that line, those values and that sale only; repeated wrong passwords lock the pair for some minutes ("Demasiados intentos fallidos con este supervisor desde su usuario…"), and these limits are the co-signature's own: they never touch the supervisor's sign-in. Every attempt is in the audit log.
 
@@ -919,7 +920,7 @@ Open **http://localhost:18025** (Mailpit): the email "Invitación a Empresa Demo
 Other actions on a row: **Editar** (name and profile), **Reenviar invitación**, **Desactivar** (the person is signed out of this company at once). You cannot change your own profile or deactivate yourself, and the company must keep at least one active user manager.
 
 ### 19.2 Profiles
-Tab **Perfiles y permisos**: one card per profile (twelve: ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR, VENTAS_AUX, VENTAS_REV, COM_GER, CAJERO), the number of users and the permissions grouped by resource (e.g. "Partidas: Ver, Contabilizar, Anular"). Read-only by decision. The page's other tabs, **Planes de autorización** and **Segregación de funciones**, are in §19b.
+Tab **Perfiles y permisos**: one card per profile (thirteen: ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER, AUDITOR, VENTAS_AUX, VENTAS_REV, COM_GER, CAJERO, SUPERVISOR_TIENDA), the number of users and the permissions grouped by resource (e.g. "Partidas: Ver, Contabilizar, Anular"). Read-only by decision. The page's other tabs, **Planes de autorización** and **Segregación de funciones**, are in §19b.
 
 ### 19.3 Audit log
 As `admin@` or `auditor@`: **Side menu → Auditoría y Control → Bitácora de auditoría**. Filter **Severidad** (*Alerta y crítico*), **Desde / Hasta**, **Usuario**, **Evento**. Click a row → **Evento de la bitácora** with **Qué cambió** (Campo / Antes / Después), network address, browser and trace id. *Período cerrado* and *Período reabierto* are **Crítico**. **Ver historial del registro** follows one record over time. Reading the log is not itself logged; exporting it is (§19b).
@@ -961,7 +962,7 @@ Built and demonstrable: everything above. **Not built yet**, so do not show or i
 - **IVA withholding** and the other withholdings (the ISR withheld at payment is built, §8.5), **credit notes** (sales or purchases), **receiving goods**, quote attachments.
 - **Payroll**, SAT/Banguat integrations other than the received-DTE file import, billing of hours.
 - **Fixed assets, the rest of them** (§16c is built): no **monthly depreciation** or its entry, no asset recorded from a supplier invoice, no **transfers**, **write-offs** or **sale** of an asset.
-- **Prices:** price lists other than the public (branch) and store ones; a store supervisor profile (the co-signature is `comercial@`'s and `finanzas@`'s for now).
+- **Prices:** price lists other than the public (branch) and store ones.
 - **Foreign-currency bank accounts**, **cheque printing** and the cheque register (customer cheques returned are built).
 - **Stock adjustments, physical counts, opening stock from the screen.**
 - The catalogue's **accounts are provisional**: which accounts and business line each class takes is the accountant's pending question (a-42); the demo uses the prototype's values.
@@ -993,8 +994,8 @@ The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V2
 | Payables aging | Cuentas por pagar → Saldos y vencimientos | `contador@`, `finanzas@`, `tesoreria@`, `auditor@` |
 | Supplier payments | Cuentas por pagar → Pagos a proveedores | prepare `tesoreria@`; approve and void `finanzas@` |
 | Retenciones ISR, Pagos a SAT | Cuentas por pagar → Retenciones ISR, Pagos a SAT | read `payment.read`; certificate `contador@`; prepare `tesoreria@`; approve and void `finanzas@` |
-| Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; co-sign a price or a discount `comercial@`, `finanzas@`; void `finanzas@` |
-| Price changes at sale | Ventas y Facturación → Cambios de precio | `finanzas@`, `comercial@`, `auditor@`, `admin@` |
+| Sales | Ventas y Facturación → Facturación y ventas | issue `ventas@`, `contador@`, `cajero@`; co-sign a price or a discount `supervisor@`, `finanzas@`; void `finanzas@` |
+| Price changes at sale | Ventas y Facturación → Cambios de precio | `finanzas@`, `supervisor@`, `comercial@`, `auditor@`, `admin@` |
 | Quotes | Ventas y Facturación → Cotizaciones | create, change, cancel and convert `ventas@`, `contador@`; read the sales profiles |
 | Receivables aging | Cuentas por cobrar → Saldos y vencimientos | sales profiles, `contador@`, `tesoreria@`, `finanzas@`, `auditor@` |
 | Statements of account | **Estado de cuenta** on an aging row or the partner's page | customers `sale.read` + `receipt.read`; suppliers `supplier_invoice.read` + `payment.read` (e.g. `finanzas@`) |
@@ -1031,7 +1032,7 @@ The side menu has fifteen groups (the prototype V231's, ADR-0024; our screens V2
 | The invoice is refused for the credit limit | The seeded suppliers have a Q25,000.00 limit; use `OC-2026-000002` or raise the limit on the supplier page (which sends it back to approval) |
 | "Ya hay una factura registrada con esa autorización del DTE." | The authorisation (UUID) was already used. Type a new one (§8.1) |
 | A cash sale says a session is required | The cashier has no open session at that branch (§12.1) |
-| "No se puede cerrar la caja…" or the close waits | A shortage above the limit waits for review by another person (§12.2) |
+| "No se puede cerrar la caja…" or the close waits | A difference above the limit (Q0.00 in the seeds) waits for review by another person (§12.2) |
 | The statement import says a line is a duplicate | The same date, amount and reference were imported before; choose **Omitir las ya importadas e importar las demás** |
 | Closing a reconciliation fails | The typed **Saldo final según el banco** is not the opening balance plus the lines ("falta o sobra una línea, o el saldo escrito no es el del banco"), a matched entry was voided since, or a matched sale still waits for the certifier |
 | The SAT file shows every row as *Excepción* | The suppliers' NITs are not the company's: reload the demo data, or use the file the script wrote |

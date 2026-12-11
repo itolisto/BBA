@@ -156,6 +156,9 @@ export async function reviewClose(page: Page, id: string, decision: 'CONFIRM' | 
   if (!answer.ok()) throw new Error(`reviewing ${session.number} answered ${answer.status()}: ${await answer.text()}`);
 }
 
+/** The first demo company's seeded cash-difference limit, Q0.00 (slice 15b, D6: every close with a difference is reviewed). */
+export const SEEDED_LIMIT = 0;
+
 /** The company's cash-difference limit (UC-POS-008, UC-POS-009) set to [limit] cents through the API as [page]'s user (`cash.configure`). */
 export async function setDifferenceLimit(page: Page, limit: number): Promise<void> {
   const current = (await (await page.request.get('/api/v1/cash-settings')).json()) as { differenceLimit: number; version: number };
