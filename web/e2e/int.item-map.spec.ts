@@ -86,8 +86,13 @@ test.describe("UC-INT-012 Save a line's equivalence", () => {
       await pick(page, editor, 'Artículo interno', good.name);
       await editor.getByTestId('map-factor').getByRole('textbox').fill('12');
       await editor.getByTestId('map-save').click();
-      // The confirmation opens over the lines and the editor, each with a button of that name: the last dialog's is the one.
-      await page.getByRole('dialog').last().getByRole('button', { name: 'Guardar equivalencia', exact: true }).click();
+      // The confirmation opens over the lines and the editor, each with a button of that name: the confirmation is the one with
+      // its question (the overlay's order in the page is not the stacking order, so .last() may name the editor under the backdrop).
+      await page
+        .getByRole('dialog')
+        .filter({ hasText: '¿Guardar equivalencia para este NIT' })
+        .getByRole('button', { name: 'Guardar equivalencia', exact: true })
+        .click();
       await expect(page.getByText('Equivalencia guardada.')).toBeVisible();
       await expect(editor).toHaveCount(0);
       // 2 boxes of 12 = 24 units at Q 20.00 each: the line resolves to the item.
