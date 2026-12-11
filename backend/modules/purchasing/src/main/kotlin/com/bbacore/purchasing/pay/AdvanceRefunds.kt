@@ -42,7 +42,6 @@ import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.treasury.api.BankAccountRef
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReferences
-import com.bbacore.treasury.api.BookItemChains
 import com.bbacore.treasury.api.HeldStatementLine
 import com.bbacore.treasury.api.StatementPostings
 import com.bbacore.treasury.api.VoucherKind
@@ -62,9 +61,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
-import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -91,7 +88,11 @@ internal data class RefundAdvanceRef(
     @field:Schema(description = "Cents: what the advance holds now (BR-PAY-045)") val balance: Long,
 )
 
-@Schema(description = "The supplier payment that paid the advance when the refund was recorded (the reconciliation's chain head)")
+@Schema(
+    description =
+        "The supplier payment that paid the advance when the refund was recorded " +
+            "(no reconciliation chain: matched alone with it only with bank.approve)",
+)
 internal data class RefundPaymentRef(
     val id: UUID,
     @field:Schema(description = "`PAG-YYYY-NNNNNN`") val number: String,
@@ -672,51 +673,6 @@ internal class AdvanceRefundService(
                 "r.statement_line_id, r.entry_id, r.void_reason, r.voided_at, r.voided_by, r.version, r.created_at, r.created_by, " +
                 "r.updated_at, r.updated_by"
     }
-}
-
-/**
- * `treasury.api.BookItemChains` for the advances' refunds (UC-TRE-011 A5, UC-TRE-021; slice 14c-1 part c): a refund belongs to the
- * chain of the supplier payment that paid its advance when it was recorded (`advance_refund.payment_id`, frozen by its guard), and
- * such a payment heads its own. Read by primary key or the payment's index, without a lock.
- */
-@Component
-@Transactional(propagation = Propagation.MANDATORY)
-internal class AdvanceRefundBookItemChains(
-    private val jdbc: JdbcClient,
-) : BookItemChains {
-    override fun chains(documents: Collection<DocumentRef>): Map<DocumentRef, DocumentRef> {
-        val found = mutableMapOf<DocumentRef, DocumentRef>()
-        val refunds = documents.filter { it.type == DocumentType.ADVANCE_REFUND }.map { it.id }.distinct()
-        if (refunds.isNotEmpty()) {
-            read(
-                "SELECT id AS document, payment_id AS head FROM advance_refund WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id",
-                refunds,
-            ).forEach { (id, head) ->
-                found[DocumentRef(DocumentType.ADVANCE_REFUND, id)] = DocumentRef(DocumentType.SUPPLIER_PAYMENT, head)
-            }
-        }
-        val payments = documents.filter { it.type == DocumentType.SUPPLIER_PAYMENT }.map { it.id }.distinct()
-        if (payments.isNotEmpty()) {
-            read(
-                "SELECT DISTINCT payment_id AS document, payment_id AS head FROM advance_refund WHERE tenant_id = :tenant " +
-                    "AND payment_id = ANY(:ids) ORDER BY payment_id",
-                payments,
-            ).forEach { (id, _) -> found[DocumentRef(DocumentType.SUPPLIER_PAYMENT, id)] = DocumentRef(DocumentType.SUPPLIER_PAYMENT, id) }
-        }
-        return found
-    }
-
-    /** [select] is one of this class's own texts, never a client's. */
-    private fun read(
-        select: String,
-        ids: List<UUID>,
-    ): List<Pair<UUID, UUID>> =
-        jdbc
-            .sql(select)
-            .param("tenant", TenantContext.require())
-            .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
-            .query { rs, _ -> rs.getObject("document", UUID::class.java) to rs.getObject("head", UUID::class.java) }
-            .list()
 }
 
 /** UC-PAY-031..034: an advance's refunds (BR-PAY-031, slice 14c-1). */

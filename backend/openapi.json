@@ -19019,7 +19019,7 @@
         "type" : "object"
       },
       "RefundPaymentRef" : {
-        "description" : "The supplier payment that paid the advance when the refund was recorded (the reconciliation's chain head)",
+        "description" : "The supplier payment that paid the advance when the refund was recorded (no reconciliation chain: matched alone with it only with bank.approve)",
         "properties" : {
           "id" : {
             "format" : "uuid",

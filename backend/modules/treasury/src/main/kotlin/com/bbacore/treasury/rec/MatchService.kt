@@ -112,8 +112,7 @@ internal class MatchService(
 
     /**
      * UC-TRE-011 A5: whether every one of [items] belongs to one document chain: all of one entry, or all of documents whose module
-     * names one head (`treasury.api.BookItemChains`: a deposit and its corrections, a receipt and its returns, a supplier
-     * payment and its advance's refunds). A document no module
+     * names one head (`treasury.api.BookItemChains`: a deposit and its corrections, a receipt and its returns). A document no module
      * answers (treasury's own, a manual entry) has no chain beyond its entry: no durable link ties a manual entry to the entry it
      * corrects (its reference is free text). An entry and its own reversal, and nothing else, are one chain too, whatever posted the
      * entry (BR-TRE-011 as revised, user decision 2026-12-07, conflict #13): the ledger vouches for the pair (`reversal_of` and

@@ -322,7 +322,8 @@ class AdvanceRefundApiTest : AbstractApiTest() {
         // The line is taken: a second refund from it is refused.
         a.record(a.body(advance, 120_000, line = line), by = a.treasurer).refused(409, "TRE_LINE_STATUS_INVALID")
 
-        // UC-TRE-021: the refund's book item shows its reference and the supplier, in the chain of the payment that paid the advance.
+        // UC-TRE-021: the refund's book item shows its reference and the supplier; it is in no chain, nor is the payment (security
+        // review of stage c: a refund recorded by hand is not backed by a bank credit, so it never joins its payment's chain).
         fun items(matched: Boolean): List<Map<String, Any?>> =
             a.treasurer
                 .get("/api/v1/bank-statements/$statement/book-items", "size" to "200", "matched" to "$matched")
@@ -332,9 +333,9 @@ class AdvanceRefundApiTest : AbstractApiTest() {
         assertEquals(recorded.read<String>("$.reference"), item["bankReference"])
         assertEquals(recorded.read<String>("$.supplier.legalName"), item["party"])
         val payment = a.payment.getValue(advance)
-        assertEquals(mapOf("type" to "SUPPLIER_PAYMENT", "id" to payment), item["chain"])
+        assertNull(item["chain"])
         val paid = items(false).single { (it["document"] as Map<*, *>?)?.get("id") == payment }
-        assertEquals(mapOf("type" to "SUPPLIER_PAYMENT", "id" to payment), paid["chain"], "the payment heads its own chain")
+        assertNull(paid["chain"], "a refund gives its payment no chain")
 
         // The void releases the claim (BR-TRE-016); the match stays, its entry and the reversal both posted (UC-TRE-011 A2).
         a.void(id, by = a.treasurer).refused(422, "JRN_VOID_BY_AUTHOR")
@@ -698,7 +699,7 @@ class AdvanceRefundApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-033-07 the payment and its advance's refund are one chain, matched as book items alone without bank approve`() {
+    fun `TC-PAY-033-07 a payment and its advance's refund are not one chain, so matched alone they need bank approve`() {
         val a = desk()
         val c = a.c
         val advance = a.advance(100_000)
@@ -716,12 +717,27 @@ class AdvanceRefundApiTest : AbstractApiTest() {
         val body =
             """{"lineIds":[],"items":[{"entryId":"${paymentLine["entry_id"]}","lineNo":${paymentLine["line_no"]}},""" +
                 """{"entryId":"${a.row(refund)["entry_id"]}","lineNo":1}]}"""
-        val match = a.treasurer.post("/api/v1/bank-statements/$statement/matches", body, key())
+        // Without bank.approve: two chains (UC-TRE-011 A5, E1).
+        a.treasurer
+            .post("/api/v1/bank-statements/$statement/matches", body, key())
+            .refused(403, "AUTH_FORBIDDEN")
+        assertEquals(
+            0,
+            c
+                .query("SELECT count(*) AS n FROM bank_match WHERE statement_id = ?::uuid", statement)
+                .single()["n"]
+                .long()
+                ?.toInt(),
+        )
+        // With it, the approver matches them.
+        val approver = a.d.person("bank.read", "bank.reconcile", "bank.approve")
+        val match = approver.post("/api/v1/bank-statements/$statement/matches", body, key())
         check(match.andReturn().response.status in setOf(200, 201)) { match.body() }
+        val matchId = match.read<String>("$.id")
         assertEquals(
             2,
             c
-                .query("SELECT count(*) AS n FROM bank_match_item WHERE active")
+                .query("SELECT count(*) AS n FROM bank_match_item WHERE match_id = ?::uuid AND active", matchId)
                 .single()["n"]
                 .long()
                 ?.toInt(),
