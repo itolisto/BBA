@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { ChartPage } from './chart/chart-page';
 import { SystemAccountsPage } from './chart/system-accounts-page';
+import { FxRatesPage } from './fx/fx-rates-page';
 import { EntryDetailPage } from './journal/detail-page';
 import { EntryPage } from './journal/entry-page';
 import { RegisterPage } from './journal/register-page';
@@ -14,5 +15,7 @@ export const LEDGER_ROUTES: Routes = [
   { path: 'partidas', component: RegisterPage, canActivate: [requirePermission('journal.read')] },
   { path: 'nueva-partida', component: EntryPage, canActivate: [requirePermission('journal.post')] },
   { path: 'partidas/:id', component: EntryDetailPage, canActivate: [requirePermission('journal.read')] },
-  { path: 'periodos', component: PeriodsPage, canActivate: [requirePermission('period.read')] }
+  { path: 'periodos', component: PeriodsPage, canActivate: [requirePermission('period.read')] },
+  // UC-INT-009: any signed-in user reads the rates, so no permission guard (the rail's entry is the shell's `ALWAYS`, slice 16a).
+  { path: 'tipos-de-cambio', component: FxRatesPage }
 ];

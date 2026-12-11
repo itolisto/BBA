@@ -32,13 +32,20 @@ interface AlwaysEntry {
 
 /**
  * Entries every signed-in user has, with no permission (ADR-0024): "Por atender" first (1a), "Inicio ejecutivo" (UC-REP-003, its
- * tiles each by its own code, so only a user who holds some permission gets the entry) and "Mi cuenta", the last of Configuración (1c).
+ * tiles each by its own code, so only a user who holds some permission gets the entry), "Tipo de cambio · Banguat" (UC-INT-009, slice
+ * 16a: any session reads the rates; recording one needs `exchange_rate.create`, checked on the page) and "Mi cuenta", the last of
+ * Configuración (1c).
  */
 export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
   pending: { link: { kind: 'link', id: 'pending', label: 'web.menu.pending', icon: 'inbox', route: '/por-atender' }, group: 'dashboards' },
   'executive-home': {
     link: { kind: 'link', id: 'executive-home', label: 'web.menu.executiveHome', icon: 'home', route: '/tableros/inicio-ejecutivo' },
     group: 'dashboards',
+    withPermission: true
+  },
+  'fx-rates': {
+    link: { kind: 'link', id: 'fx-rates', label: 'web.menu.fxRates', icon: 'payments', route: '/contabilidad/tipos-de-cambio' },
+    group: 'finance',
     withPermission: true
   },
   'my-account': {
@@ -164,10 +171,10 @@ interface SoonEntry {
 /**
  * V231 screens we have not built: shown greyed out with "Próximamente" until an area declares an entry with the same id. The pricing
  * group's carries its audience (ADR-0024 1h): `stock_cost.read`, as the built entries' `alsoRequires`, so the group stays hidden
- * from whoever may open nothing in it. "Modificar precios" (`price-batch`) is built since T-PRICE stage 2.
+ * from whoever may open nothing in it. "Modificar precios" (`price-batch`) is built since T-PRICE stage 2, and "Tipo de cambio · Banguat"
+ * (`fx-rates`, in `ALWAYS`) since slice 16a.
  */
 export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
-  'fx-rates': { label: 'web.menu.soon.fxRates', icon: 'payments' },
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },

@@ -19,13 +19,13 @@
         "treasury": "Tesorería y Bancos"
       },
       "executiveHome": "Inicio ejecutivo",
+      "fxRates": "Tipo de cambio · Banguat",
       "myAccount": "Mi cuenta",
       "pending": "Por atender",
       "soon": {
         "cashFlow": "Flujo de caja histórico y proyectado",
         "creditDebitNotes": "Notas de crédito / débito",
         "felQueue": "SAT / FEL / DTE",
-        "fxRates": "Tipo de cambio · Banguat",
         "imports": "Importaciones",
         "integrationsCentre": "Centro de integraciones",
         "payroll": "Nómina y Operación de Guardias",
