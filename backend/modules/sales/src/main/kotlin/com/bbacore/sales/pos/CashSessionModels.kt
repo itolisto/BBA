@@ -109,12 +109,16 @@ internal data class CashSessionSale(
     val createdAt: Instant,
     val receiverName: String,
     @field:Schema(
-        allowableValues = ["CASH", "CARD", "CREDIT"],
-        description = "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
+        allowableValues = ["CASH", "CARD", "MIXED", "CREDIT"],
+        description =
+            "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004); MIXED (slice 15b " +
+                "stage 3, BR-POS-012): part in Caja, part by card",
     )
     val receivedIn: String,
     @field:Schema(description = "Cents") val total: Long,
     @field:Schema(description = "Cents; null when not sent") val cashTendered: Long?,
+    @field:Schema(description = "Slice 15b stage 3: a MIXED sale's part in Caja, cents; null otherwise") val cashAmount: Long? = null,
+    @field:Schema(description = "Slice 15b stage 3: a MIXED sale's part by card, cents; null otherwise") val cardAmount: Long? = null,
     val status: SaleStatus,
     val felStatus: FelStatus,
     val voidedAt: Instant?,

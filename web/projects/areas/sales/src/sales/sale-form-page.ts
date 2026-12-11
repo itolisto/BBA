@@ -76,6 +76,7 @@ import {
   type SegmentRates,
   PAYMENT_REFERENCE_MAX,
   availableCredit,
+  mixedParts,
   dimensionField,
   discountProofKey,
   exemptionExpired,
@@ -102,6 +103,10 @@ import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from './s
 const CASH = 'CASH';
 /** 7d (UC-SAL-003 A11): "Recibido en" for a card sale, to the card receivable (BR-POS-003). */
 const CARD = 'CARD';
+/** Slice 15b stage 3 (BR-POS-012): part in "Caja", part by card. */
+const MIXED = 'MIXED';
+/** The forms a cash session counts (BR-POS-004): "Caja", "Tarjeta" and, since slice 15b stage 3, "Mixto". */
+const inSession = (value: string | null): boolean => value === CASH || value === CARD || value === MIXED;
 
 interface Choices {
   readonly customers: readonly CustomerResponse[];
@@ -245,6 +250,8 @@ export class SaleFormPage implements OnInit {
   protected readonly cashTendered = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference; checked at the issue. */
   protected readonly paymentReference = new FormControl('', { nonNullable: true });
+  /** Slice 15b stage 3 (BR-POS-012): a mixed payment's cash part; the card part is the rest of the total, never typed. */
+  protected readonly mixedCash = new FormControl<number | null>(null);
   protected readonly referenceMax = PAYMENT_REFERENCE_MAX;
   protected readonly discount = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_NOTES_LENGTH) });
@@ -260,6 +267,7 @@ export class SaleFormPage implements OnInit {
     receivedIn: this.receivedIn,
     cashTendered: this.cashTendered,
     paymentReference: this.paymentReference,
+    mixedCash: this.mixedCash,
     discount: this.discount,
     notes: this.notes,
     lines: this.lines
@@ -327,7 +335,8 @@ export class SaleFormPage implements OnInit {
     ...(this.canCash
       ? [
           { value: CASH, label: this.t('receivedIn.CASH') },
-          { value: CARD, label: this.t('receivedIn.CARD') }
+          { value: CARD, label: this.t('receivedIn.CARD') },
+          { value: MIXED, label: this.t('receivedIn.MIXED') }
         ]
       : []),
     ...(this.choices()?.bankAccounts ?? []).map((account) => ({ value: account.id, label: `${account.name} · ${account.bankName}` }))
@@ -347,7 +356,7 @@ export class SaleFormPage implements OnInit {
   protected readonly counted = computed(() => {
     this.formChanges();
     if (this.condition.value === 'CREDITO') return this.customer()?.segment === 'SOCIO';
-    return this.receivedIn.value === CASH || this.receivedIn.value === CARD;
+    return inSession(this.receivedIn.value);
   });
 
   /** 7d (E18): the user's open session at the chosen branch, or null; "Caja" and "Tarjeta" need it. */
@@ -364,6 +373,13 @@ export class SaleFormPage implements OnInit {
   protected readonly branchCode = computed(() => {
     this.formChanges();
     return this.choices()?.branchOptions.find((option) => option.value === this.branchId.value)?.code ?? '';
+  });
+
+  /** Slice 15b stage 3 (BR-POS-012): a mixed payment's card part, the total less the cash typed, or null while it is not valid. */
+  protected readonly mixedCard = computed(() => {
+    this.formChanges();
+    if (this.receivedIn.value !== MIXED) return null;
+    return mixedParts(this.summary().totals.total, this.mixedCash.value)?.cardAmount ?? null;
   });
 
   /** BR-POS-003: the change for "Caja", never below 0. */
@@ -413,6 +429,7 @@ export class SaleFormPage implements OnInit {
       ref ? { id: ref.id, code: ref.code, name: ref.name } : null;
     const bank = !credit ? (choices?.bankAccounts.find((account) => account.id === this.receivedIn.value) ?? null) : null;
     const card = !credit && this.receivedIn.value === CARD;
+    const isMixed = !credit && this.receivedIn.value === MIXED;
     const debit = credit
       ? (named(customer?.receivablesAccount) ?? role('RECEIVABLES'))
       : bank
@@ -441,13 +458,16 @@ export class SaleFormPage implements OnInit {
         businessLine: !!effective?.businessLine
       };
     });
+    // Slice 15b stage 3 (BR-POS-012): a mixed sale's card part on CARD_RECEIVABLES's account, line 2 (its cash part is `debit`).
+    const cardPart = isMixed ? role('CARD_RECEIVABLES') : null;
+    const parts = isMixed ? mixedParts(totals.total, this.mixedCash.value) : null;
     const required = new Set([
-      ...requiredDimensions([debit, totals.vat > 0 ? vat : null].map(flags)),
+      ...requiredDimensions([debit, cardPart, totals.vat > 0 ? vat : null].map(flags)),
       ...itemRequiredDimensions(
         items.map((item) => ({ accounts: [item.sales, item.cost, item.inventory].map(flags), businessLine: item.businessLine }))
       )
     ]);
-    const preview: PreviewLine[] = previewEntry(items, totals, { debit, vat });
+    const preview: PreviewLine[] = previewEntry(items, totals, { debit, vat, mixed: parts ? { parts, card: cardPart } : null });
     return { rate, exempt, totals, preview, required, goods };
   });
 
@@ -473,13 +493,19 @@ export class SaleFormPage implements OnInit {
       if (value === 'CREDITO') this.receivedIn.setValue(this.receivedOptions()[0]?.value ?? null, { emitEvent: false });
       this.receivedIn.setValidators(value === 'CREDITO' ? null : Validators.required);
       this.receivedIn.updateValueAndValidity({ emitEvent: false });
+      this.paymentReference.updateValueAndValidity({ emitEvent: false });
+      this.mixedCash.updateValueAndValidity({ emitEvent: false });
     });
     // Slice 12d (BR-INV-024): another branch has its own list prices.
     this.branchId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.repriceAll());
     // 7d (BR-POS-004): "Caja" or "Tarjeta" propose the branch of the user's open session when the branch has none of its own.
     this.receivedIn.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (value !== CASH) this.cashTendered.setValue(null, { emitEvent: false });
-      if (value === CASH || value === CARD) this.proposeSessionBranch();
+      if (value !== MIXED) this.mixedCash.setValue(null, { emitEvent: false });
+      // A refusal set on a field the new form hides no longer holds the form back.
+      this.paymentReference.updateValueAndValidity({ emitEvent: false });
+      this.mixedCash.updateValueAndValidity({ emitEvent: false });
+      if (inSession(value)) this.proposeSessionBranch();
     });
     void this.start();
   }
@@ -620,7 +646,7 @@ export class SaleFormPage implements OnInit {
    */
   private proposeSessionBranch(): boolean {
     const choices = this.choices();
-    if (!choices || this.condition.value === 'CREDITO' || (this.receivedIn.value !== CASH && this.receivedIn.value !== CARD)) return false;
+    if (!choices || this.condition.value === 'CREDITO' || !inSession(this.receivedIn.value)) return false;
     if (choices.sessions.some((item) => item.branch.id === this.branchId.value)) return true;
     const first = choices.sessions.find((item) => choices.branchOptions.some((option) => option.value === item.branch.id));
     if (!first) return false;
@@ -790,6 +816,9 @@ export class SaleFormPage implements OnInit {
     if (this.receivedIn.value === CASH && !isCredit(this.condition.value) && tendered !== null && tendered < summary.totals.total) {
       this.cashTendered.setErrors(serverError('sales.form.tenderedBelow', { total: formatMoney(summary.totals.total) }));
     }
+    if (this.receivedIn.value === MIXED && !isCredit(this.condition.value) && !mixedParts(summary.totals.total, this.mixedCash.value)) {
+      this.mixedCash.setErrors(serverError('sales.form.mixedInvalid'));
+    }
     if (this.referenceNeeded() && !paymentReferenceValid(this.paymentReference.value)) {
       this.paymentReference.setErrors(
         serverError(this.paymentReference.value.trim() ? 'sales.form.referenceInvalid' : 'sales.form.referenceRequired')
@@ -835,7 +864,8 @@ export class SaleFormPage implements OnInit {
         businessLineId: value.businessLineId,
         projectId: value.projectId,
         condition: (value.condition ?? 'CONTADO') as SaleCondition,
-        bankAccountId: value.receivedIn && value.receivedIn !== CASH && value.receivedIn !== CARD ? value.receivedIn : null,
+        bankAccountId: value.receivedIn && !inSession(value.receivedIn) ? value.receivedIn : null,
+        mixed: value.receivedIn === MIXED ? mixedParts(summary.totals.total, value.mixedCash) : null,
         card: value.receivedIn === CARD,
         cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
         paymentReference: value.receivedIn !== CASH ? value.paymentReference : null,
@@ -1035,6 +1065,14 @@ export class SaleFormPage implements OnInit {
           params: { limit: money('limit'), balance: money('balance'), total: money('total') }
         });
         return;
+      case 'SAL_MIXED_SUM_MISMATCH':
+        // E27 (slice 15b stage 3): the server's total differs from the page's (a list price moved): the parts are typed again.
+        this.mixedCash.setErrors(serverError('sales.form.mixedInvalid'));
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { total: money('total'), cashAmount: money('cashAmount'), cardAmount: money('cardAmount') }
+        });
+        return;
       case 'SAL_FINAL_CONSUMER_LIMIT':
         // E9: the receiver must be identified: pick the customer above, or request it where customers are requested.
         this.failure.set({
@@ -1113,6 +1151,7 @@ export class SaleFormPage implements OnInit {
   /** The control an API field error names (`saleDate`, `receivedIn.bankAccountId`, `lines[1].unitPrice`); a whole line's on its price. */
   private controlOf(path: string): AbstractControl | null {
     if (path === 'receivedIn.reference') return this.paymentReference;
+    if (path === 'receivedIn.cashAmount' || path === 'receivedIn.cardAmount') return this.mixedCash;
     const { line, field } = fieldPath(path);
     if (line === null) return path === 'lines' ? null : this.form.get(field);
     const row = this.lines.at(line);

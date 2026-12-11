@@ -267,6 +267,9 @@ class AssetSaleInvoiceApiTest : AbstractApiTest() {
             "{$cash,\"receivedIn\":{\"kind\":\"CARD\",\"reference\":\"VOU-1\"},\"lines\":[${line("\"unitPrice\":5")}]}",
             "receivedIn" to "NOT_ALLOWED_VALUE",
         )
+        // Slice 15b stage 3 (BR-POS-012): never a mixed payment.
+        val mixed = """"receivedIn":{"kind":"MIXED","cashAmount":2,"cardAmount":3,"reference":"VOU-1"}"""
+        fault("{$cash,$mixed,\"lines\":[${line("\"unitPrice\":5")}]}", "receivedIn" to "NOT_ALLOWED_VALUE")
         assertEquals(0, s.query("SELECT id FROM sale").size)
     }
 

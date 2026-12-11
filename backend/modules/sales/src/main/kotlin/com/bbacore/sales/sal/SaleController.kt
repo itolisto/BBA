@@ -473,11 +473,24 @@ internal class SaleController(
                     )
             }
         }
-        node.propertyNames().filterNot { it in setOf(KIND, BANK_ACCOUNT_ID, REFERENCE) }.sorted().take(MAX_UNKNOWN).forEach {
-            extra += FieldError("$RECEIVED_IN.$it", FieldErrorCode.UNKNOWN_FIELD)
-        }
+        node
+            .propertyNames()
+            .filterNot {
+                it in setOf(KIND, BANK_ACCOUNT_ID, REFERENCE, CASH_AMOUNT, CARD_AMOUNT)
+            }.sorted()
+            .take(MAX_UNKNOWN)
+            .forEach {
+                extra += FieldError("$RECEIVED_IN.$it", FieldErrorCode.UNKNOWN_FIELD)
+            }
         val kind = node.get(KIND)
         val bank = node.get(BANK_ACCOUNT_ID)?.takeUnless { it.isNull }
+        // Slice 15b stage 3 (BR-POS-012): the two parts of a MIXED sale, refused with any other form.
+        val mixed = kind != null && kind.isString && kind.stringValue() == SaleReads.RECEIVED_MIXED
+        if (!mixed) {
+            listOf(CASH_AMOUNT, CARD_AMOUNT).filter { node.get(it)?.isNull == false }.forEach {
+                extra += FieldError("$RECEIVED_IN.$it", FieldErrorCode.NOT_ALLOWED_VALUE)
+            }
+        }
         return when {
             kind == null || kind.isNull -> null.also { extra += FieldError("$RECEIVED_IN.$KIND", FieldErrorCode.REQUIRED) }
             kind.isString && kind.stringValue() == SaleReads.RECEIVED_CASH -> {
@@ -487,6 +500,12 @@ internal class SaleController(
             kind.isString && kind.stringValue() == SaleReads.RECEIVED_CARD -> {
                 if (bank != null) extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
                 ReceivedIn.Card
+            }
+            mixed -> {
+                if (bank != null) extra += FieldError("$RECEIVED_IN.$BANK_ACCOUNT_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                val cash = part(node.get(CASH_AMOUNT), "$RECEIVED_IN.$CASH_AMOUNT", extra)
+                val card = part(node.get(CARD_AMOUNT), "$RECEIVED_IN.$CARD_AMOUNT", extra)
+                if (cash != null && card != null) ReceivedIn.Mixed(cash, card) else null
             }
             kind.isString && kind.stringValue() == SaleReads.RECEIVED_BANK -> {
                 val id = bank?.takeIf { it.isString }?.let { JsonBody.parseUuid(it.stringValue()) }
@@ -505,7 +524,15 @@ internal class SaleController(
                         FieldError(
                             "$RECEIVED_IN.$KIND",
                             FieldErrorCode.NOT_ALLOWED_VALUE,
-                            mapOf("allowed" to listOf(SaleReads.RECEIVED_CASH, SaleReads.RECEIVED_CARD, SaleReads.RECEIVED_BANK)),
+                            mapOf(
+                                "allowed" to
+                                    listOf(
+                                        SaleReads.RECEIVED_CASH,
+                                        SaleReads.RECEIVED_CARD,
+                                        SaleReads.RECEIVED_BANK,
+                                        SaleReads.RECEIVED_MIXED,
+                                    ),
+                            ),
                         )
                 }
         }
@@ -526,8 +553,14 @@ internal class SaleController(
         if (node == null || !node.isObject || condition == SaleCondition.CREDITO) return null
         val path = "$RECEIVED_IN.$REFERENCE"
         val value = node.get(REFERENCE)?.takeUnless { it.isNull }
-        val needed = receivedIn is ReceivedIn.Card || receivedIn is ReceivedIn.Bank
-        if (receivedIn == null) return null
+        val needed = receivedIn is ReceivedIn.Card || receivedIn is ReceivedIn.Bank || receivedIn is ReceivedIn.Mixed
+        // A MIXED form whose parts did not parse still asks for its reference, so the answer carries every field error at once.
+        val mixedKind = node.get(KIND)?.let { it.isString && it.stringValue() == SaleReads.RECEIVED_MIXED } == true
+        if (receivedIn == null && !mixedKind) return null
+        if (receivedIn == null) {
+            if (node.get(REFERENCE)?.takeUnless { it.isNull } == null) extra += FieldError(path, FieldErrorCode.REQUIRED)
+            return null
+        }
         if (!needed) return null.also { if (value != null) extra += FieldError(path, FieldErrorCode.NOT_ALLOWED_VALUE) }
         if (value == null) return null.also { extra += FieldError(path, FieldErrorCode.REQUIRED) }
         if (!value.isString) return null.also { extra += FieldError(path, FieldErrorCode.INVALID_FORMAT) }
@@ -538,6 +571,16 @@ internal class SaleController(
             !REFERENCE_FORMAT.matches(text) -> null.also { extra += FieldError(path, FieldErrorCode.INVALID_FORMAT) }
             else -> text
         }
+    }
+
+    /** Slice 15b stage 3 (BR-POS-012): a MIXED sale's part, required, a whole number of cents from 1 to [SaleService.MAX_AMOUNT]. */
+    private fun part(
+        value: JsonNode?,
+        path: String,
+        extra: MutableList<FieldError>,
+    ): Long? {
+        if (value == null || value.isNull) return null.also { extra += FieldError(path, FieldErrorCode.REQUIRED) }
+        return optionalInteger(value, path, 1, SaleService.MAX_AMOUNT, extra)
     }
 
     /** An optional whole number within [min]..[max]: absent or `null` is null; the rest as `JsonBody.integer` answers it. */
@@ -606,6 +649,8 @@ internal class SaleController(
         const val BUSINESS_LINE_ID = "businessLineId"
         const val PROJECT_ID = "projectId"
         const val RECEIVED_IN = "receivedIn"
+        const val CASH_AMOUNT = "cashAmount"
+        const val CARD_AMOUNT = "cardAmount"
         const val CASH_TENDERED = "cashTendered"
         const val KIND = "kind"
         const val BANK_ACCOUNT_ID = "bankAccountId"

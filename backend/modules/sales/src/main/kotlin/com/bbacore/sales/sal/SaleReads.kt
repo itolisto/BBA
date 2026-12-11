@@ -35,11 +35,14 @@ internal class SaleRow(
     val dimensions: Map<DimensionKind, UUID?>,
     val condition: SaleCondition,
     val bankAccountId: UUID?,
-    /** 7d: `CASH`, `CARD` or `BANK_ACCOUNT` on a CONTADO sale; null on credit. */
+    /** 7d: `CASH`, `CARD` or `BANK_ACCOUNT` on a CONTADO sale (since slice 15b stage 3 also `MIXED`); null on credit. */
     val receivedIn: String?,
     val cashSessionId: UUID?,
     val cashTendered: Long?,
     val paymentReference: String?,
+    /** Slice 15b stage 3 (BR-POS-012): a MIXED sale's two parts. */
+    val cashAmount: Long?,
+    val cardAmount: Long?,
     val debitAccountId: UUID,
     val vatExempt: Boolean,
     val exemptionDocument: String?,
@@ -276,7 +279,8 @@ internal class SaleReads(
                 receivedIn =
                     when {
                         row.condition == SaleCondition.CREDITO -> null
-                        row.bankAccountId == null -> SaleReceivedIn(row.receivedIn ?: RECEIVED_CASH)
+                        row.bankAccountId == null ->
+                            SaleReceivedIn(row.receivedIn ?: RECEIVED_CASH, cashAmount = row.cashAmount, cardAmount = row.cardAmount)
                         !namesBanks -> SaleReceivedIn(RECEIVED_BANK)
                         else ->
                             banks.getValue(row.bankAccountId).let {
@@ -368,6 +372,8 @@ internal class SaleReads(
             cashSessionId = rs.getObject("cash_session_id", UUID::class.java),
             cashTendered = rs.getObject("cash_tendered", java.lang.Long::class.java)?.toLong(),
             paymentReference = rs.getString("payment_reference"),
+            cashAmount = rs.getObject("cash_amount", java.lang.Long::class.java)?.toLong(),
+            cardAmount = rs.getObject("card_amount", java.lang.Long::class.java)?.toLong(),
             debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
             vatExempt = rs.getBoolean("vat_exempt"),
             exemptionDocument = rs.getString("exemption_document"),
@@ -414,6 +420,7 @@ internal class SaleReads(
         const val RECEIVED_CASH = "CASH"
         const val RECEIVED_BANK = "BANK_ACCOUNT"
         const val RECEIVED_CARD = "CARD"
+        const val RECEIVED_MIXED = "MIXED"
 
         val DIMENSION_COLUMN =
             linkedMapOf(
@@ -427,6 +434,7 @@ internal class SaleReads(
             "id, number, status, fel_status, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, due_date, " +
                 "stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, cash_tendered, " +
+                "cash_amount, card_amount, " +
                 "payment_reference, debit_account_id, vat_exempt, " +
                 "exemption_document, vat_rate_bp, currency, subtotal, discount, discount_kind, associate_rate_bp, " +
                 "discount_segment, segment_rate_bp, discount_cosignature_id, " +

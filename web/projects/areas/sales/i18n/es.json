@@ -36,7 +36,8 @@
     "receivedIn": {
       "CASH": "Caja",
       "CARD": "Tarjeta",
-      "BANK_ACCOUNT": "Banco"
+      "BANK_ACCOUNT": "Banco",
+      "MIXED": "Mixto (efectivo y tarjeta)"
     },
     "entryStatus": {
       "POSTED": "Contabilizada",
@@ -100,7 +101,9 @@
       "cashSession": "Caja",
       "cashTendered": "Efectivo recibido",
       "change": "Vuelto",
-      "paymentReference": "Referencia del pago"
+      "paymentReference": "Referencia del pago",
+      "cashPart": "Parte en efectivo",
+      "cardPart": "Parte con tarjeta"
     },
     "line": {
       "no": "No.",
@@ -265,7 +268,11 @@
       "referenceBank": "Referencia de la transferencia",
       "referenceHint": "Hasta 30 letras, números, guiones, barras o espacios",
       "referenceRequired": "Escriba la referencia del pago.",
-      "referenceInvalid": "La referencia admite hasta 30 letras, números, guiones, barras o espacios."
+      "referenceInvalid": "La referencia admite hasta 30 letras, números, guiones, barras o espacios.",
+      "mixedCash": "Efectivo (Q)",
+      "mixedCard": "Tarjeta: Q {{card}}",
+      "mixedHint": "La tarjeta cubre el resto del total; los dos montos deben ser mayores que cero.",
+      "mixedInvalid": "Escriba un monto en efectivo mayor que cero y menor que el total; la tarjeta cubre el resto."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -717,7 +724,8 @@
       "saleForm": {
         "CASH": "Efectivo",
         "CARD": "Tarjeta",
-        "CREDIT": "Crédito (socio)"
+        "CREDIT": "Crédito (socio)",
+        "MIXED": "Mixto"
       },
       "receiptVoidedOn": "Anulado el {{when}}: su dinero se devolvió de la caja.",
       "receiptVoidedAfter": "Anulado después del cierre ({{when}}): su devolución se pagó fuera de la caja.",
@@ -853,7 +861,8 @@
         "CASH": "Efectivo",
         "CARD": "Tarjeta",
         "BANK_ACCOUNT": "Transferencia",
-        "CREDIT": "Crédito"
+        "CREDIT": "Crédito",
+        "MIXED": "Mixto"
       },
       "tendered": "Efectivo recibido (Q)",
       "change": "Vuelto",

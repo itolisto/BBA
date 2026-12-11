@@ -611,6 +611,13 @@ export class SalePage {
             }
           ]
         : []),
+      // Slice 15b stage 3 (BR-POS-012): a mixed sale's two parts.
+      ...(s.receivedIn?.cashAmount !== null && s.receivedIn?.cashAmount !== undefined
+        ? [
+            { label: this.t('sale.cashPart'), value: `Q ${formatMoney(s.receivedIn.cashAmount)}` },
+            { label: this.t('sale.cardPart'), value: `Q ${formatMoney(s.receivedIn.cardAmount ?? 0)}` }
+          ]
+        : []),
       // 7d (UC-SAL-002, TC-POS-002-07): the cash session that counts a sale in "Caja" or by card, the cash tendered and the change.
       ...(s.cashSession ? [{ label: this.t('sale.cashSession'), value: s.cashSession.number, mono: true }] : []),
       ...(s.cashTendered !== null && s.cashTendered !== undefined

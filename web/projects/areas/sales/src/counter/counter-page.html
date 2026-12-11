@@ -218,6 +218,26 @@
                       {{ 'sales.counter.tenderedBelow' | translate: { total: money(total()) } }}
                     </p>
                   }
+                } @else if (methodValue() === 'MIXED') {
+                  <bba-money-input
+                    data-testid="counter-mixed-cash"
+                    [label]="'sales.form.mixedCash' | translate"
+                    [control]="mixedCash"
+                    name="mixedCash"
+                  />
+                  <dl class="totals">
+                    <div class="grand">
+                      <dt>{{ 'sales.counter.method.CARD' | translate }}</dt>
+                      <dd data-testid="counter-mixed-card">Q {{ money(mixed()?.cardAmount ?? 0) }}</dd>
+                    </div>
+                  </dl>
+                  <bba-field
+                    data-testid="counter-reference"
+                    [label]="'sales.form.referenceCard' | translate"
+                    [control]="reference"
+                    [maxLength]="referenceMax"
+                    name="paymentReference"
+                  />
                 } @else if (methodValue() === 'BANK_ACCOUNT') {
                   <bba-select
                     data-testid="counter-bank"

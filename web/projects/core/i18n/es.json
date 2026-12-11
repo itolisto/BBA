@@ -268,7 +268,8 @@
       "PER_CLOSE_WARNINGS": "El período tiene {{warnings}} advertencia(s) sin confirmar: revise las verificaciones y confirme el cierre.",
       "PER_PERIOD_FUTURE": "El período todavía no ha comenzado.",
       "PER_REOPEN_NOT_PENDING": "La solicitud de reapertura ya fue resuelta.",
-      "PER_REOPEN_PENDING": "El período ya tiene una solicitud de reapertura pendiente."
+      "PER_REOPEN_PENDING": "El período ya tiene una solicitud de reapertura pendiente.",
+      "SAL_MIXED_SUM_MISMATCH": "La suma de efectivo (Q {{cashAmount}}) y tarjeta (Q {{cardAmount}}) debe ser igual al total (Q {{total}})."
     },
     "fieldErrors": {
       "INVALID_FORMAT": "El formato no es válido.",

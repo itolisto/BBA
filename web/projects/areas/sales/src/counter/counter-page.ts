@@ -63,6 +63,7 @@ import {
   proposedDimensions,
   requiredDimensions,
   PAYMENT_REFERENCE_MAX,
+  mixedParts,
   paymentReferenceValid,
   saleBody,
   saleTotals,
@@ -71,7 +72,7 @@ import {
 import { loadAccounts, loadBankAccounts, loadCustomers, loadProducts } from '../sales/sale-choices';
 
 /** The payment forms of the counter (BR-POS-003): "Transferencia" only for `bank.read` (UC-SAL-003 E17). */
-type Method = 'CASH' | 'CARD' | 'BANK_ACCOUNT' | 'CREDIT';
+type Method = 'CASH' | 'CARD' | 'MIXED' | 'BANK_ACCOUNT' | 'CREDIT';
 
 interface Choices {
   readonly customers: readonly CustomerResponse[];
@@ -199,9 +200,12 @@ export class CounterPage implements OnInit {
   /** Slice 15b (BR-POS-011): the card voucher's authorisation or the transfer's reference. */
   protected readonly reference = new FormControl('', { nonNullable: true });
   protected readonly referenceMax = PAYMENT_REFERENCE_MAX;
+  /** Slice 15b stage 3 (BR-POS-012): "Mixto": the cash typed; the card part is the rest of the total, shown, never typed. */
+  protected readonly mixedCash = new FormControl<number | null>(null);
 
   protected readonly methodValue = toSignal(this.method.valueChanges.pipe(startWith(this.method.value)), { initialValue: 'CASH' });
   private readonly tenderedValue = toSignal(this.tendered.valueChanges.pipe(startWith(null)), { initialValue: null });
+  private readonly mixedCashValue = toSignal(this.mixedCash.valueChanges.pipe(startWith(null)), { initialValue: null });
   private readonly customerValue = toSignal(this.customerId.valueChanges.pipe(startWith(null)), { initialValue: null });
 
   protected readonly choices = computed(() => {
@@ -224,6 +228,7 @@ export class CounterPage implements OnInit {
   protected readonly methodOptions = computed<SelectOption[]>(() => [
     { value: 'CASH', label: this.t('counter.method.CASH') },
     { value: 'CARD', label: this.t('counter.method.CARD') },
+    { value: 'MIXED', label: this.t('counter.method.MIXED') },
     ...(this.canBanks ? [{ value: 'BANK_ACCOUNT', label: this.t('counter.method.BANK_ACCOUNT') }] : []),
     ...(this.creditOffered() ? [{ value: 'CREDIT', label: this.t('counter.method.CREDIT') }] : [])
   ]);
@@ -279,7 +284,7 @@ export class CounterPage implements OnInit {
    */
   protected readonly segmentSaving = computed(() => {
     const method = this.methodValue();
-    const counted = method === 'CASH' || method === 'CARD' || method === 'CREDIT';
+    const counted = method === 'CASH' || method === 'CARD' || method === 'MIXED' || method === 'CREDIT';
     return segmentDiscountOf(this.customer()?.segment, counted, this.rates());
   });
   protected savingRateText(): string {
@@ -287,6 +292,8 @@ export class CounterPage implements OnInit {
     return saving === null ? '—' : formatQuantity(saving.rateBp * 10);
   }
   protected readonly cashMethod = computed(() => this.methodValue() === 'CASH');
+  /** Slice 15b stage 3 (BR-POS-012): the card part of "Mixto", the total less the cash typed; null until both are above 0. */
+  protected readonly mixed = computed(() => (this.methodValue() === 'MIXED' ? mixedParts(this.total(), this.mixedCashValue()) : null));
   protected readonly change = computed(() => (this.cashMethod() ? changeOf(this.tenderedValue(), this.total()) : null));
   /** TC-POS-003-11: "Emitir factura" waits until the cash received covers the total. */
   protected readonly short = computed(() => this.cashMethod() && !tenderedCovers(this.tenderedValue(), this.total()));
@@ -644,7 +651,12 @@ export class CounterPage implements OnInit {
       this.failure.set({ key: 'sales.counter.chooseBank', params: {} });
       return;
     }
-    if ((method === 'CARD' || method === 'BANK_ACCOUNT') && !paymentReferenceValid(this.reference.value)) {
+    if (method === 'MIXED' && !this.mixed()) {
+      this.mixedCash.markAsTouched();
+      this.failure.set({ key: 'sales.form.mixedInvalid', params: {} });
+      return;
+    }
+    if ((method === 'CARD' || method === 'MIXED' || method === 'BANK_ACCOUNT') && !paymentReferenceValid(this.reference.value)) {
       this.reference.markAsTouched();
       const key = this.reference.value.trim() ? 'sales.form.referenceInvalid' : 'sales.form.referenceRequired';
       this.failure.set({ key, params: {} });
@@ -686,7 +698,8 @@ export class CounterPage implements OnInit {
         bankAccountId: method === 'BANK_ACCOUNT' ? this.bankAccountId.value : null,
         card: method === 'CARD',
         cashTendered: method === 'CASH' ? this.tendered.value : null,
-        paymentReference: method === 'CARD' || method === 'BANK_ACCOUNT' ? this.reference.value : null,
+        paymentReference: method === 'CARD' || method === 'MIXED' || method === 'BANK_ACCOUNT' ? this.reference.value : null,
+        mixed: method === 'MIXED' ? this.mixed() : null,
         discount: 0,
         notes: ''
       },
@@ -714,6 +727,7 @@ export class CounterPage implements OnInit {
       this.paying.set(false);
       this.tendered.setValue(null);
       this.reference.setValue('');
+      this.mixedCash.setValue(null);
       this.method.setValue('CASH');
       this.customerId.setValue(choices.customers.find((c) => c.finalConsumer)?.id ?? null);
       await this.refreshSessions();
@@ -745,6 +759,8 @@ export class CounterPage implements OnInit {
     const goods = this.ticket().some((line) => choices.products.get(line.productId)?.kind === 'PRODUCTO');
     const posted = [
       debit,
+      // Slice 15b stage 3 (BR-POS-012): "Mixto" debits Caja (above) and the card part on CARD_RECEIVABLES's account.
+      method === 'MIXED' ? role('CARD_RECEIVABLES') : null,
       salesRef,
       this.summary().totals.vat > 0 ? vat : null,
       goods ? role('COST_OF_SALES') : null,
@@ -850,6 +866,15 @@ export class CounterPage implements OnInit {
       case 'SAL_CREDIT_NOT_ALLOWED':
         this.failure.set({ key: params['reason'] === 'SEGMENT' ? 'sales.form.creditSegment' : errorKey(error.code), params });
         return;
+      case 'SAL_MIXED_SUM_MISMATCH': {
+        // E27 (slice 15b stage 3): the server's total differs from the ticket's: the cashier types the cash part again.
+        const money = (name: string) => (typeof params[name] === 'number' ? formatMoney(params[name] as number) : params[name]);
+        this.failure.set({
+          key: errorKey(error.code),
+          params: { total: money('total'), cashAmount: money('cashAmount'), cardAmount: money('cardAmount') }
+        });
+        return;
+      }
       case 'SAL_FINAL_CONSUMER_LIMIT':
         this.failure.set({
           key: errorKey(error.code),

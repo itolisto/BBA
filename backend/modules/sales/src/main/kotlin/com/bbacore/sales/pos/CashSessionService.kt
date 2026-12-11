@@ -997,7 +997,8 @@ internal class CashSessionService(
             } else {
                 jdbc
                     .sql(
-                        "SELECT id, number, created_at, receiver_name, received_in, total, cash_tendered, status, fel_status, voided_at " +
+                        "SELECT id, number, created_at, receiver_name, received_in, total, cash_tendered, cash_amount, card_amount, " +
+                            "status, fel_status, voided_at " +
                             "FROM sale WHERE tenant_id = :tenant AND cash_session_id = :session ORDER BY created_at, id",
                     ).param("tenant", tenant)
                     .param("session", row.id)
@@ -1011,6 +1012,8 @@ internal class CashSessionService(
                             receivedIn = rs.getString("received_in") ?: RECEIVED_CREDIT,
                             total = rs.getLong("total"),
                             cashTendered = rs.getObject("cash_tendered", java.lang.Long::class.java)?.toLong(),
+                            cashAmount = rs.getObject("cash_amount", java.lang.Long::class.java)?.toLong(),
+                            cardAmount = rs.getObject("card_amount", java.lang.Long::class.java)?.toLong(),
                             status = SaleStatus.valueOf(rs.getString("status")),
                             felStatus = FelStatus.valueOf(rs.getString("fel_status")),
                             voidedAt = voidedAt,

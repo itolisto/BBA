@@ -439,7 +439,8 @@ internal class SalesCompany(
     }
 
     /**
-     * The branch of a body that a session counts (CONTADO in CASH or CARD, and since T-PRICE stage 5 a credit sale to a SOCIO), or
+     * The branch of a body that a session counts (CONTADO in CASH, CARD or, since slice 15b stage 3, MIXED, and since T-PRICE stage
+     * 5 a credit sale to a SOCIO), or
      * null; a body that is not JSON counts nothing.
      */
     private fun countedBranch(body: String): UUID? =
@@ -449,7 +450,7 @@ internal class SalesCompany(
             val kind = runCatching { json.read<String?>("$.receivedIn.kind") }.getOrNull() ?: "CASH"
             val socioCredit =
                 condition == "CREDITO" && UUID.fromString(json.read<String>("$.customerId")) in socios
-            if (socioCredit || (condition == "CONTADO" && kind in setOf("CASH", "CARD"))) {
+            if (socioCredit || (condition == "CONTADO" && kind in setOf("CASH", "CARD", "MIXED"))) {
                 UUID.fromString(json.read<String>("$.branchId"))
             } else {
                 null

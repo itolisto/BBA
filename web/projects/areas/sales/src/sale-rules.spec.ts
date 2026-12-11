@@ -18,6 +18,7 @@ import {
   priceChangeSortOf,
   proposedDimensions,
   requiredDimensions,
+  mixedParts,
   paymentReferenceValid,
   saleBody,
   saleListQuery,
@@ -189,6 +190,24 @@ describe('saleBody (UC-SAL-003)', () => {
       false,
       false
     ]);
+  });
+
+  it('15b stage 3: sends a mixed payment with its parts and its reference (BR-POS-012)', () => {
+    const parts = mixedParts(10_000, 6_000);
+    expect(parts).toEqual({ cashAmount: 6_000, cardAmount: 4_000 });
+    expect(saleBody({ ...header, mixed: parts, paymentReference: ' VOU-9 ' }, lines).receivedIn).toEqual({
+      kind: 'MIXED',
+      cashAmount: 6_000,
+      cardAmount: 4_000,
+      reference: 'VOU-9'
+    });
+    expect([mixedParts(10_000, 0), mixedParts(10_000, 10_000), mixedParts(10_000, null), mixedParts(10_000, 1.5)]).toEqual([
+      null,
+      null,
+      null,
+      null
+    ]);
+    expect(saleBody({ ...header, mixed: null, card: true }, lines).receivedIn).toEqual({ kind: 'CARD' });
   });
 
   it('15a: sends the converted quote only when there is one (UC-SAL-003 A13)', () => {

@@ -4244,6 +4244,16 @@
       "CashSessionSale" : {
         "description" : "A sale the session counts (UC-POS-002), in createdAt order",
         "properties" : {
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3: a MIXED sale's part by card, cents; null otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3: a MIXED sale's part in Caja, cents; null otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "cashTendered" : {
             "description" : "Cents; null when not sent",
             "format" : "int64",
@@ -4265,8 +4275,8 @@
             "type" : "string"
           },
           "receivedIn" : {
-            "description" : "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004)",
-            "enum" : [ "CASH", "CARD", "CREDIT" ],
+            "description" : "CREDIT: a SOCIO's credit sale counted in the session, which adds to none of its figures (BR-POS-004); MIXED (slice 15b stage 3, BR-POS-012): part in Caja, part by card",
+            "enum" : [ "CASH", "CARD", "MIXED", "CREDIT" ],
             "type" : "string"
           },
           "receiverName" : {
@@ -16392,12 +16402,22 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): MIXED only, 1 or more; with cardAmount the sale's total exactly",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "kind" : {
-            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT" ],
+            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT", "MIXED" ],
             "type" : "string"
           },
           "reference" : {
-            "description" : "Slice 15b (BR-POS-011): required for CARD and BANK_ACCOUNT, refused for CASH; 1 to 30 of letters, digits, dashes, slashes and spaces",
+            "description" : "Slice 15b (BR-POS-011): required for CARD, BANK_ACCOUNT and MIXED, refused for CASH; 1 to 30 of letters, digits, dashes, slashes and spaces",
             "type" : [ "string", "null" ]
           }
         },
@@ -17527,8 +17547,18 @@
               "type" : "null"
             } ]
           },
+          "cardAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part by card, cents; absent otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "cashAmount" : {
+            "description" : "Slice 15b stage 3 (BR-POS-012): a MIXED sale's part in Caja, cents; absent otherwise",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
           "kind" : {
-            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT" ],
+            "enum" : [ "CASH", "CARD", "BANK_ACCOUNT", "MIXED" ],
             "type" : "string"
           }
         },

@@ -247,7 +247,10 @@ internal class SaleService(
         // E18 (fix round of 7d, L1, BR-POS-004): a sale counted in a cash session needs its issuer to hold cash.operate now, so a
         // person whose permission was removed with a session still open cannot keep counting in it. A SOCIO's credit sale is counted
         // in one too (T-PRICE stage 5), so it asks the same once the customer is read (step 4, below).
-        val countedInCash = !credit && (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card)
+        // Slice 15b stage 3 (BR-POS-012): a mixed sale is counted as a sale in Caja or by card.
+        val countedInCash =
+            !credit &&
+                (command.receivedIn is ReceivedIn.Cash || command.receivedIn is ReceivedIn.Card || command.receivedIn is ReceivedIn.Mixed)
         if (countedInCash && PosPermissions.CASH_OPERATE !in session.permissions) {
             throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PosPermissions.CASH_OPERATE))
         }
@@ -466,6 +469,16 @@ internal class SaleService(
                 )
             }
         }
+        // Slice 15b stage 3 (BR-POS-012, E27): a mixed sale's parts add up exactly to the total the server computed, its segment
+        // discount taken; no change.
+        (command.receivedIn as? ReceivedIn.Mixed)?.let {
+            if (it.cashAmount + it.cardAmount != total) {
+                throw ApiException(
+                    SalErrorCode.SAL_MIXED_SUM_MISMATCH,
+                    mapOf("total" to total, "cashAmount" to it.cashAmount, "cardAmount" to it.cardAmount),
+                )
+            }
+        }
 
         // Step 6: the consumer-final limit (BR-TAX-004), the credit limit under the customer's lock (BR-SAL-004, BR-SAL-011).
         if (customer.finalConsumer) {
@@ -506,6 +519,9 @@ internal class SaleService(
                 command.receivedIn is ReceivedIn.Card -> roleAccount(ROLE_CARD_RECEIVABLES) // 7d, BR-POS-003
                 else -> roleAccount(ROLE_CASH)
             }
+        // Slice 15b stage 3 (BR-POS-012, BR-SAL-014): a mixed sale's card part, line 2 of its entry.
+        val mixed = command.receivedIn as? ReceivedIn.Mixed
+        val cardPartAccount = mixed?.let { roleAccount(ROLE_CARD_RECEIVABLES) }
         // Slice 12b (BR-SAL-014, BR-SAL-015, BR-INV-015): each line's accounts and business line from its item, read plainly (they
         // follow the item at each posting), at the sale's branch (T-PRICE stage 4, R-21 b). The item's sales account first (its
         // own, its node's for the branch, its node's); the customer's own only where the item's would be the role's (D3 narrowed,
@@ -626,7 +642,16 @@ internal class SaleService(
                     concept = concept,
                     reference = number,
                     lines =
-                        listOf(posting(debitAccount, total, 0, debitDescription)) +
+                        (
+                            if (mixed == null) {
+                                listOf(posting(debitAccount, total, 0, debitDescription))
+                            } else {
+                                listOf(
+                                    posting(debitAccount, mixed.cashAmount, 0, null),
+                                    posting(checkNotNull(cardPartAccount), mixed.cardAmount, 0, CARD_DEBIT_DESCRIPTION),
+                                )
+                            }
+                        ) +
                             priced.withIndex().filter { it.value.figures.base > 0 }.map { (index, line) ->
                                 // An asset's revenue carries the asset's own branch and cost centre, as its disposal entry does (BR-AST-017).
                                 val asset = line.asset
@@ -702,7 +727,7 @@ internal class SaleService(
                 "INSERT INTO sale (id, tenant_id, number, customer_id, receiver_nit, receiver_id_kind, receiver_name, sale_date, " +
                     "due_date, stock_date, " +
                     "branch_id, cost_center_id, business_line_id, project_id, condition, bank_account_id, received_in, cash_session_id, " +
-                    "cash_tendered, payment_reference, debit_account_id, vat_exempt, " +
+                    "cash_tendered, cash_amount, card_amount, payment_reference, debit_account_id, vat_exempt, " +
                     "exemption_document, vat_rate_bp, subtotal, discount, discount_kind, discount_segment, " +
                     "segment_rate_bp, discount_cosignature_id, " +
                     "total, base_total, vat_total, goods_base, services_base, " +
@@ -710,7 +735,8 @@ internal class SaleService(
                     "VALUES (:id, :tenant, :number, :customer, :receiverNit, :receiverIdKind, :receiverName, :saleDate, :dueDate, " +
                     ":stockDate, " +
                     ":branch, :costCenter, " +
-                    ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, :paymentReference, :debit, " +
+                    ":businessLine, :project, :condition, :bank, :receivedIn, :cashSession, :cashTendered, " +
+                    ":cashAmount, :cardAmount, :paymentReference, :debit, " +
                     ":exempt, :exemption, " +
                     ":rate, :subtotal, :discount, :discountKind, :discountSegment, :segmentRate, :discountProof, :total, " +
                     ":base, :vat, :goods, :services, :lineCount, :notes, :entry, :costEntry, :quote, :assetSale, :now, :user, :now, :user)",
@@ -738,10 +764,13 @@ internal class SaleService(
                             ReceivedIn.Cash -> SaleReads.RECEIVED_CASH
                             ReceivedIn.Card -> SaleReads.RECEIVED_CARD
                             is ReceivedIn.Bank -> SaleReads.RECEIVED_BANK
+                            is ReceivedIn.Mixed -> SaleReads.RECEIVED_MIXED
                         },
                     "cashSession" to cashSession?.id,
                     "cashTendered" to command.cashTendered,
                     "paymentReference" to command.paymentReference,
+                    "cashAmount" to mixed?.cashAmount,
+                    "cardAmount" to mixed?.cardAmount,
                     "quote" to command.quoteId,
                     "assetSale" to assetSale,
                     "debit" to debitAccount,
@@ -851,8 +880,11 @@ internal class SaleService(
                                 credit -> null
                                 bank != null -> bank.name
                                 command.receivedIn is ReceivedIn.Card -> SaleReads.RECEIVED_CARD
+                                mixed != null -> SaleReads.RECEIVED_MIXED
                                 else -> SaleReads.RECEIVED_CASH
                             },
+                        "cashAmount" to mixed?.cashAmount,
+                        "cardAmount" to mixed?.cardAmount,
                         "cashSession" to cashSession?.number,
                         "cashTendered" to command.cashTendered,
                         "paymentReference" to command.paymentReference,
