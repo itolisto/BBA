@@ -1,4 +1,4 @@
-import type { MenuGroup, RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
+import type { MenuEntry, MenuGroup, RailGroup, RailGroupId, RailLink, RailSoon } from '@bba/core';
 
 /**
  * The rail the side navigation shows (ADR-0024 1g): V231's 15 groups, in V231's order, each with the ids of its entries in V231's
@@ -185,14 +185,15 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
 };
 
 /**
- * The rail for one user (UC-AUTH-004 step 5): a built entry needs its permission and every one of `alsoRequires`; a "Próximamente"
+ * The rail for one user (UC-AUTH-004 step 5): a built entry needs its permission or one of `anyOf`, and every one of `alsoRequires`; a "Próximamente"
  * entry shows only when `showSoon` (the user holds at least one permission, so a user with none still sees an empty menu) and the
  * user holds every code it names; a "Próximamente" is never shown for an id an area declares, even one the user may not open; a group
  * with nothing left is not shown.
  */
 export function buildRail(menu: readonly MenuGroup[], can: (permission: string) => boolean, showSoon: boolean): RailGroup[] {
   const declared = menu.flatMap((area) => area.entries);
-  const openable = new Map(declared.filter((entry) => [entry.permission, ...(entry.alsoRequires ?? [])].every(can)).map((e) => [e.id, e]));
+  const opens = (entry: MenuEntry) => [entry.permission, ...(entry.anyOf ?? [])].some(can) && (entry.alsoRequires ?? []).every(can);
+  const openable = new Map(declared.filter(opens).map((e) => [e.id, e]));
   const declaredIds = new Set(declared.map((entry) => entry.id));
   const listed = new Set(RAIL.flatMap((group) => group.entries));
 

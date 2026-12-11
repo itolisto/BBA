@@ -3,7 +3,7 @@ import type { StatusTone } from '@bba/ui';
 /** The actions the backend writes today (each use case's "Audit actions"); one not listed shows its raw code. */
 export const ACTIONS: readonly string[] =
   // One string, not a list of literals: these are codes of the API, not translation keys (npm run i18n:check reads literals).
-  'account.create account.update audit.export auth.cosign auth.cosign_alert auth.cosign_failed auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_match.create bank_match.remove bank_movement.create bank_movement.void bank_statement.close bank_statement.discard bank_statement.import bank_statement.reopen card_settlement.create card_settlement.void cash_deposit.record cash_deposit.void cash_deposit_correction.record cash_deposit_correction.void cash_session.close cash_session.open cash_session.review cash_setting.update cash_shortage_repayment.record cash_shortage_repayment.void cash_terminal.create cash_terminal.update company.update customer.approve customer.contract_lines customer.contract_rate customer.contracts customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update dte_import_batch.import dte_import_row.discard dte_import_row.record dte_import_row.sat_annulled dte_item_map.remove dte_item_map.save employee.create employee.deactivate employee.reactivate employee.update employee.verify_bank establishment.create establishment.update exchange_rate.create fiscal_year.open invoice_support.confirm isr_withholding.update item_class.create item_class.update journal_entry.post journal_entry.void payroll_employee.assign_post payroll_employee.create payroll_employee.salary payroll_employee.terminate payroll_employee.update payroll_settings.update period.close period.reopen period.reopen_reject period.reopen_request product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.return receipt.return_void receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request sat_payment.approve sat_payment.prepare sat_payment.reference sat_payment.reject sat_payment.void stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.authorize supplier_invoice.compare supplier_invoice.discard supplier_invoice.record supplier_invoice.reject_difference supplier_invoice.support_review supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reference supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
+  'account.create account.update attendance_import.create attendance_row.update audit.export auth.cosign auth.cosign_alert auth.cosign_failed auth.password_change auth.password_check_failed auth.password_reset auth.password_reset_requested auth.session_revoked auth.sign_in auth.sign_in_failed auth.sign_in_locked auth.sign_out bank_account.create bank_account.update bank_match.create bank_match.remove bank_movement.create bank_movement.void bank_statement.close bank_statement.discard bank_statement.import bank_statement.reopen card_settlement.create card_settlement.void cash_deposit.record cash_deposit.void cash_deposit_correction.record cash_deposit_correction.void cash_session.close cash_session.open cash_session.review cash_setting.update cash_shortage_repayment.record cash_shortage_repayment.void cash_terminal.create cash_terminal.update company.update customer.approve customer.contract_lines customer.contract_rate customer.contracts customer.create customer.reactivate customer.reject customer.stop customer.update customer.validate dimension.create dimension.delete dimension.update dte_import_batch.import dte_import_row.discard dte_import_row.record dte_import_row.sat_annulled dte_item_map.remove dte_item_map.save employee.create employee.deactivate employee.reactivate employee.update employee.verify_bank establishment.create establishment.update exchange_rate.create fiscal_year.open invoice_support.confirm isr_withholding.update item_class.create item_class.update journal_entry.post journal_entry.void payroll_employee.assign_post payroll_employee.create payroll_employee.salary payroll_employee.terminate payroll_employee.update payroll_novelty.update payroll_period.create payroll_period.reopen payroll_period.validate payroll_settings.update period.close period.reopen period.reopen_reject period.reopen_request product.create product.update purchase_order.approve purchase_order.cancel purchase_order.create purchase_order.reject purchase_order.review purchase_order.submit purchase_order.update receipt.record receipt.return receipt.return_void receipt.void report.export sale.certify sale.issue sale.reject sale.void sale.void_refused sale.void_request sat_payment.approve sat_payment.prepare sat_payment.reference sat_payment.reject sat_payment.void stock_transfer.approve stock_transfer.create stock_transfer.reject supplier.approve supplier.create supplier.deactivate supplier.reactivate supplier.reject supplier.update supplier.validate supplier_invoice.authorize supplier_invoice.compare supplier_invoice.discard supplier_invoice.record supplier_invoice.reject_difference supplier_invoice.support_review supplier_invoice.void supplier_payment.approve supplier_payment.prepare supplier_payment.reference supplier_payment.reject supplier_payment.void system_account.update user.accept user.invitation_resend user.invite user.update'.split(
     ' '
   );
 
@@ -40,6 +40,9 @@ export const ENTITY_TYPES = [
   'item_class',
   'journal_entry',
   'payroll_employee',
+  'payroll_period',
+  'attendance_import',
+  'attendance_row',
   'payroll_settings',
   'product',
   'project',
@@ -57,6 +60,18 @@ export const ENTITY_TYPES = [
   'invoice_support',
   'system_account'
 ] as const;
+
+/** A pay period as "Q1 11/2026" from its kind and its month's first day (`2026-11-01`). */
+function periodText(kind: string | null, month: string | null): Text | null {
+  const match = month ? /^(\d{4})-(\d{2})/.exec(month) : null;
+  return kind && match ? { key: 'audit.record.payrollPeriod', params: { kind, month: `${match[2]}/${match[1]}` } } : null;
+}
+
+/** An ISO day as DD/MM/YYYY. */
+function dayText(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
+}
 
 /** The dimension tables, named in the log by their code (UC-DIM-002..004 write `code` in every event). */
 const DIMENSIONS = ['region', 'branch', 'cost_center', 'business_line', 'project'];
@@ -108,6 +123,14 @@ export function recordText(entityType: string, summary: Record<string, unknown>)
     // Slice 20a (UC-PRL-003..009): a labour file's events name it by the company's employee code.
     payroll_employee: () =>
       value('employeeCode') ? { key: 'audit.record.labourFileCode', params: { code: value('employeeCode') } } : null,
+    // Slice 20c (UC-PRL-047, UC-PRL-011, UC-PRL-015, UC-PRL-016): a period's and an import's events name the period by its kind and
+    // month (`month` is the month's first day); a corrected row by its employee code and day. Novedades are the labour file's events.
+    payroll_period: () => periodText(value('kind'), value('month')),
+    attendance_import: () => periodText(value('kind'), value('month')),
+    attendance_row: () =>
+      value('employeeCode') && value('date')
+        ? { key: 'audit.record.attendanceRow', params: { code: value('employeeCode'), date: dayText(value('date')!) } }
+        : null,
     item_class: () => (value('code') ? { key: 'audit.record.itemClassCode', params: { code: value('code') } } : null),
     purchase_order: () => (value('number') ? { key: 'audit.record.purchaseOrderNumber', params: { number: value('number') } } : null),
     supplier_invoice: () => (value('number') ? { key: 'audit.record.supplierInvoiceNumber', params: { number: value('number') } } : null),

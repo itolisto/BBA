@@ -59,6 +59,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 20a (UC-PRL-004, UC-PRL-002): "Expedientes" and "Reglas Guatemala", in Nómina after it.
       'labour-files',
       'legal-rules',
+      // 20c (UC-PRL-010): "Asistencia y novedades", after them.
+      'attendance',
       'purchase-orders',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".

@@ -62,9 +62,14 @@ interface CustomerContracts {
     /** The same, its customer held `FOR SHARE` (a contract is written under the customer's lock), for a write that names the line. */
     fun shareLine(id: UUID): ContractLineRef?
 
+    /** The lines of the company among [ids], by id, in one statement (the attendance's page, slice 20c); an unknown id is absent. */
+    fun lines(ids: Collection<UUID>): Map<UUID, ContractLineRef>
+
     /**
      * The lines named by the attendance file's keys, set-based (one statement): the customer's code and the contract's reference
-     * compared as stored (the reference ignoring case, BR-CLI-016). A key with no line is absent from the answer.
+     * compared as stored (the reference ignoring case, BR-CLI-016). A key with no line is absent from the answer. The lines'
+     * customers are held `FOR SHARE` (a contract and its lines are written under the customer's lock), so a line's dates, kind
+     * and segment stay as read until the import commits.
      */
     fun linesByRef(keys: Collection<ContractLineKey>): Map<ContractLineKey, ContractLineRef>
 }

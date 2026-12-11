@@ -972,7 +972,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 #### API Endpoint
 
-`POST /api/v1/payroll/periods`: synchronous. **`Idempotency-Key` required** (a create, `API_CONVENTIONS.md` section 8); a second key for the same kind and month answers the existing period, `200`.
+`POST /api/v1/payroll/periods`: synchronous. **`Idempotency-Key` required** (a create, `API_CONVENTIONS.md` section 8); a second key for the same kind and month answers the existing period, `200` (the OpenAPI document declares the `201` alone, whose body it shares, so the generated web client has one success type). The answer is UC-PRL-010's item.
 
 ```json
 { "kind": "Q1", "month": "2026-11" }
@@ -1032,16 +1032,17 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 #### API Endpoint
 
-`GET /api/v1/payroll/periods`: synchronous; offset paging; filters `month`, `kind`, `noveltyStatus`; sortable `startDate`, default `-startDate`, then `kind`, then id.
+`GET /api/v1/payroll/periods`: synchronous; offset paging; filters `month`, `kind`, `noveltyStatus`; sortable `startDate`, default `-startDate`, then `kind`, then id. Each item names its validator and its reopener (`validatedByName`, `reopenedByName`, from `audit.api.ActorDirectory`) and says whether the caller is among its contributors (`contributed`: the web disables "Validar novedades" for them, BR-PRL-023); the contributors themselves are not sent.
 
 ```json
 { "items": [ { "id": "0193…", "kind": "Q1", "month": "2026-11", "startDate": "2026-11-01", "endDate": "2026-11-15",
-               "noveltyStatus": "ABIERTO", "validatedBy": null, "validatedAt": null, "attendanceRows": 42, "novelties": 1,
-               "version": 3 } ],
+               "noveltyStatus": "ABIERTO", "validatedBy": null, "validatedByName": null, "validatedAt": null,
+               "reopenReason": null, "reopenedBy": null, "reopenedByName": null, "reopenedAt": null, "contributed": false,
+               "attendanceRows": 42, "novelties": 1, "version": 3 } ],
   "page": 1, "size": 50, "total": 1 }
 ```
 
-**Counts:** `COUNT` for the page (a few dozen periods a year); the rows and novedades per period by `COUNT` on their period index (hundreds of rows a period; measured by the volume test).
+**Counts:** `COUNT` for the page (a few dozen periods a year). A period's rows are the sum of its imports' `row_count` (`attendance_import_period_idx`), not a `COUNT` of the rows: an import's `row_count` is proved at commit against its rows, a row enters only an import of its own transaction, and rows are never deleted nor moved (V20261211150500). Measured by `PeriodApiTest`'s volume test (`-PvolumeTests`, 2026-12-11) at 48 quincenas of about 9 000 rows (the launch tenant, 600 guards): a `COUNT` of a page of 50 periods' rows took 98.9 ms, above `db/CLAUDE.md`'s rule 3 (20 % of the 60 ms budget); the sum takes 0.18 ms, and the page of 50 through the API 4 to 6 ms (median of 5). The novedades per period by `COUNT` on `payroll_novelty_period_uq` (a few per employee).
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400).
 
@@ -1058,7 +1059,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 **Goal:** Human resources load the attendance app's file of a period, so its shifts and reliefs are recorded once (c-123 a).
 
-**Description:** Slice 20c (d-06 a, provisional: the app exports a file each quincena, its layout unknown). The browser reads the file (CSV by header name with aliases, like the SAT import) and sends its rows: `employeeCode`, `customerCode`, `contractReference`, `postNumber`, `date`, `start` and `end` (`HH:MM`, optional), `hours` (thousandths, 0 to 24 000), `kind` (`TURNO`, `RELEVO`), `status` (`PRESENTE`, `AUSENCIA`) and `restDay`; at most 10 000 rows, with the file's name and SHA-256. Every row is checked (BR-PRL-022): a known `ACTIVO` `TURNOS` labour file (`UNKNOWN_EMPLOYEE`), a known contract `PUESTO` line in force on the date (`UNKNOWN_POST`, resolved in one call to `partners.api.CustomerContracts.linesByRef`), for a `TURNO` the guard's assigned post that day (`NOT_ASSIGNED`), the date within the period (`OUT_OF_PERIOD`), the hours in range and an `AUSENCIA` with 0 hours (`HOURS_OUT_OF_RANGE`), and no second row of the same employee, date, post and kind in the file or the period (`DUPLICATE`). Any issue refuses the whole file with every row's issues; nothing is written. Otherwise the rows are attached (an import never replaces rows), each `holiday` taken from `tax.api.LegalCalendar` and never typed, and the importer joins the period's `contributors`. Only while the period is `ABIERTO` or `REABIERTO`.
+**Description:** Slice 20c (d-06 a, provisional: the app exports a file each quincena, its layout unknown). The browser reads the file (CSV by header name with aliases, like the SAT import) and sends its rows: `employeeCode`, `customerCode`, `contractReference`, `postNumber`, `date`, `start` and `end` (`HH:MM`, optional), `hours` (thousandths, 0 to 24 000), `kind` (`TURNO`, `RELEVO`), `status` (`PRESENTE`, `AUSENCIA`) and `restDay`; at most 2 500 rows, with the file's name and SHA-256 (slice 20c: the list's 10 000 does not fit the platform's 1 MB body limit, `API_CONVENTIONS.md` section 12; a row at its fields' maximums is about 355 bytes, so the web also refuses a request over 960 000 bytes, as UC-INT-002, and says to split the file by dates or customers: an import attaches its rows, so a quincena of the launch tenant, about 9 000 rows, comes in four imports). Every row is checked (BR-PRL-022): a known `TURNOS` labour file hired on or before the date and not terminated before it (`UNKNOWN_EMPLOYEE`; a `BAJA` file still takes its rows up to its termination date, slice 20c), of the period's frequency (a `QUINCENAL` file in a `Q1` or `Q2` period, a `MENSUAL` one in `MES`; otherwise `OUT_OF_PERIOD`), a known contract `PUESTO` line in force on the date (`UNKNOWN_POST`, resolved in one call to `partners.api.CustomerContracts.linesByRef`), for a `TURNO` the guard's assigned post that day (`NOT_ASSIGNED`), the date within the period (`OUT_OF_PERIOD`), the hours in range and an `AUSENCIA` with 0 hours (`HOURS_OUT_OF_RANGE`), and no second row of the same employee, date, post and kind in the file or the period (`DUPLICATE`). Any issue refuses the whole file with every row's issues (a row with several issues is listed once per issue; `row` is the row's index in the request, from 0); nothing is written. Otherwise the rows are attached (an import never replaces rows), each `holiday` taken from `tax.api.LegalCalendar` and never typed, and the importer joins the period's `contributors`. Only while the period is `ABIERTO` or `REABIERTO`.
 
 | Field | Value |
 |---|---|
@@ -1081,7 +1082,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 | 2 | System | Reads the body; locks the period `FOR NO KEY UPDATE`; checks its status |
 | 3 | System | Resolves the codes, posts and assignments set-based; checks every row |
 | 4 | System | Inserts the import and its rows with their holiday flag; adds the importer to the contributors; raises the period's version; writes the audit event |
-| 5 | System | `201` with the import (its id and row count) |
+| 5 | System | `201` with the import (its id, file name, hash, row count and the period's new `periodVersion`) |
 
 #### Error Flows
 
@@ -1095,7 +1096,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `fileName` or `rows` missing, no rows or over 10 000 (`OUT_OF_RANGE`), `fileSha256` not 64 hex characters, a row's field missing or malformed (on `rows[n].<field>`). `400` |
+| 1 | System | `fileName` or `rows` missing, no rows or over 2 500 (`OUT_OF_RANGE`; a body over 1 MB is `413 PAYLOAD_TOO_LARGE` before it is read), `fileSha256` not 64 hex characters, a row's field missing or malformed (on `rows[n].<field>`). `400` |
 
 **E3: Period frozen** (at Step 2) `PRL_PERIOD_STATUS_INVALID` (BR-PRL-023)
 
@@ -1141,7 +1142,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 | TC-PRL-011-01 | Imported, then the same request again | A guard assigned to a post; an open `Q1` | Three rows, one on 2026-11-01 (All Saints, a holiday) | `201` both | Three rows; the holiday flagged; the importer a contributor; one import on replay | api |
 | TC-PRL-011-02 | Every row issue at once | As above; a second import | Rows: an unknown code, an unknown post, a `TURNO` at another post, 2026-11-20, 25 000 hours, a duplicate of an imported row | `422 PRL_ATTENDANCE_ROW_INVALID` | Six issues by row; nothing written | api |
 | TC-PRL-011-03 | A relief anywhere, a frozen period | A guard assigned elsewhere; a `VALIDADO` period | A `RELEVO` at another post; any row | `201`, `409` | The relief taken; `PRL_PERIOD_STATUS_INVALID` | api |
-| TC-PRL-011-04 | Imported on screen | Human resources; the demo period | "Importar asistencia", a CSV file | The rows in the matrix | | e2e |
+| TC-PRL-011-04 | Imported on screen | Human resources; a guard of the spec's own on the hotel's first post; its own `Q1` of 2026-10 | "Importar asistencia", a CSV file of three rows | The marks in the matrix, the totals | | e2e |
 
 ---
 
@@ -1149,7 +1150,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 **Goal:** Human resources and the operations head check a period's attendance by guard, by post and by day, and each employee's novedades, before the validation.
 
-**Description:** Slice 20c. The period with its rows (employee code and name, customer, contract and post, date, kind, status, hours, rest day, holiday, correction reason), filtered by `employeeId` or `contractLineId`, ordered by employee code, date, post, kind, then id; the novedades per employee; and the totals per employee (shift hours, relief hours, absences, holiday hours). Not paged: one period's rows (at most a few thousand, measured by the volume test). No salary is shown, so the operations head sees attendance only (BR-PRL-019). Open to a holder of `payroll.attendance` or `payroll.validate`.
+**Description:** Slice 20c. The period with its rows (employee code and name, customer, contract and post, date, kind, status, hours, rest day, holiday, correction reason), filtered by `employeeId` or `contractLineId`, ordered by employee code, date, post, kind, then id; the novedades per employee; and the totals per employee (shift hours, relief hours, absences, holiday hours). Not paged: one period's rows, about 9 000 a quincena at the launch tenant (four imports of UC-PRL-011's bound). Measured by `PeriodApiTest`'s volume test (2026-12-11): a quincena of 9 000 rows through the API in 77 to 85 ms (median of 5), above the 60 ms budget; recorded, not held to it, as a whole quincena's matrix is read when a person opens it (the filters `employeeId` and `contractLineId` bound it). The four imports that filled it took 176 to 233 ms each (2 100 to 2 400 rows, every row through `attendance_row_guard` and the duplicate check against the rows already there). No salary is shown, so the operations head sees attendance only (BR-PRL-019). Open to a holder of `payroll.attendance` or `payroll.validate`.
 
 | Field | Value |
 |---|---|
@@ -1288,7 +1289,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 
 **Goal:** Human resources record an employee's days of absence and vacation and the overtime and double hours of a period, mostly for staff on a fixed salary.
 
-**Description:** Slice 20c. A whole replacement of the employee's novedades of the period: `AUSENCIA_DIAS`, `VACACION_DIAS`, `HORAS_EXTRA`, `HORAS_DOBLES`, each a quantity in thousandths (0 removes it; days up to the period's days, hours up to 24 000 a day of the period) with a `reason`, for an `ACTIVO` file (or one ended within the period), at the period's version, while it is `ABIERTO` or `REABIERTO`. Vacation days count against the balance (UC-PRL-005; a balance below zero is shown, not refused: the labour reviewer's point). The recorder joins the period's `contributors`.
+**Description:** Slice 20c. A whole replacement of the employee's novedades of the period: `AUSENCIA_DIAS`, `VACACION_DIAS`, `HORAS_EXTRA`, `HORAS_DOBLES`, each a quantity in thousandths (0 removes it; days up to the period's days, hours up to 24 000 a day of the period) with a `reason`, for an `ACTIVO` file (or one ended within the period) of the period's frequency (`NOT_ALLOWED_VALUE` on `employeeId` otherwise, slice 20c), at the period's version, while it is `ABIERTO` or `REABIERTO`. The answer is the employee's novedades now and the period's new version (`periodVersion`, also the `ETag`); they are replaced by deleting the employee's rows of the period and inserting the kept ones. Vacation days count against the balance (UC-PRL-005; a balance below zero is shown, not refused: the labour reviewer's point). The recorder joins the period's `contributors`.
 
 | Field | Value |
 |---|---|
@@ -1355,7 +1356,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 |---|---|---|---|---|---|---|
 | TC-PRL-014-01 | Recorded, then replaced | An open period; an administrator's file | Overtime and vacation; then absence alone | `200` twice | The second leaves one row; the vacation balance moves on the file; the recorder a contributor | api |
 | TC-PRL-014-02 | Refused | A frozen period; an open one | Any; a kind twice; a file ended before the period | `409`, `400`, `400` | | api |
-| TC-PRL-014-03 | On screen | Human resources; the demo period | "Novedades", overtime, "Guardar" | The employee's totals | | e2e |
+| TC-PRL-014-03 | On screen | Human resources; an administrator's file of the spec's own; its own `MES` of 2026-08 | "Registrar novedades", the employee, overtime, "Guardar novedades" | The employee's novedades | | e2e |
 
 ---
 
@@ -1426,7 +1427,7 @@ Ids: the list's UC-PRL-001, 031 and 035 each had several endpoints; one endpoint
 | TC-PRL-015-01 | Validated; the rows frozen | An imported period; a validator who did nothing in it | Validate; then a correction, a novelty and an import | `200`; then `409` three times | `VALIDADO` with who and when; `VerifiedHours` answers its hours; the guards refuse a direct `UPDATE` of a row | api |
 | TC-PRL-015-02 | A contributor, twice | The importer holds `payroll.validate` too; a validated period | The importer validates; validate again | `403`, `409` | `PRL_VALIDATOR_IS_CONTRIBUTOR`; `PRL_PERIOD_STATUS_INVALID` | api |
 | TC-PRL-015-03 | The database bars a contributor | A period with a contributor | `UPDATE` to `VALIDADO` with `validated_by` the contributor, as the owner | Refused by the guard | | api |
-| TC-PRL-015-04 | On screen | The operations head | "Validar novedades", "Confirmar" | "Validado" | | e2e |
+| TC-PRL-015-04 | On screen | The operations head; a `MES` of 2026-07 opened by human resources (reopened afterwards) | "Validar novedades", "Validar" | "Validado" | | e2e |
 
 ---
 
@@ -2883,13 +2884,13 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-007 | Implemented (backend and web, slice 20a, 2026-12-11) |
 | UC-PRL-008 | Implemented (backend and web, slice 20b, 2026-12-11) |
 | UC-PRL-009 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-010 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-011 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-012 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-013 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-014 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-015 | Designed (slice 20c, 2026-12-11) |
-| UC-PRL-016 | Designed (slice 20c, 2026-12-11) |
+| UC-PRL-010 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-011 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-012 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-013 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-014 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-015 | Implemented (backend and web, slice 20c, 2026-12-11) |
+| UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-017 | Designed (slice 20d, 2026-12-11) |
 | UC-PRL-018 | Designed (slice 20d, 2026-12-11) |
 | UC-PRL-019 | Designed (slice 20d, 2026-12-11) |
@@ -2915,4 +2916,4 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-044 | Designed (slice 20g, 2026-12-11) |
 | UC-PRL-045 | Designed (slice 20g, 2026-12-11) |
 | UC-PRL-046 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-047 | Designed (slice 20c, 2026-12-11) |
+| UC-PRL-047 | Implemented (backend and web, slice 20c, 2026-12-11) |

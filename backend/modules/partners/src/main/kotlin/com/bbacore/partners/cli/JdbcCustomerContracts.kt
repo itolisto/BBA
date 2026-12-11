@@ -27,6 +27,9 @@ internal class JdbcCustomerContracts(
 
     override fun shareLine(id: UUID): ContractLineRef? = read("l.id = :id", mapOf("id" to id), lock = true).singleOrNull()
 
+    override fun lines(ids: Collection<UUID>): Map<UUID, ContractLineRef> =
+        if (ids.isEmpty()) emptyMap() else read("l.id IN (:ids)", mapOf("ids" to ids.toSet()), lock = false).associateBy { it.id }
+
     override fun linesByRef(keys: Collection<ContractLineKey>): Map<ContractLineKey, ContractLineRef> {
         if (keys.isEmpty()) return emptyMap()
         val wanted = keys.toSet()
@@ -36,7 +39,7 @@ internal class JdbcCustomerContracts(
             read(
                 "cu.code IN (:codes) AND lower(c.reference) IN (:references)",
                 mapOf("codes" to codes, "references" to references),
-                lock = false,
+                lock = true,
             )
         val byKey = found.associateBy { Triple(it.customerCode, it.contractReference.lowercase(Locale.ROOT), it.number) }
         return wanted
@@ -58,8 +61,9 @@ internal class JdbcCustomerContracts(
                     "FROM customer_contract_line l " +
                     "JOIN customer_contract c ON c.tenant_id = l.tenant_id AND c.id = l.contract_id " +
                     "JOIN customer cu ON cu.tenant_id = c.tenant_id AND cu.id = c.customer_id " +
-                    "WHERE l.tenant_id = :tenant AND $condition ORDER BY l.id" +
-                    if (lock) " FOR SHARE OF cu" else "",
+                    // Locked, the customers come in id order (as every lock of many customers), the lines after.
+                    "WHERE l.tenant_id = :tenant AND $condition " +
+                    if (lock) "ORDER BY cu.id, l.id FOR SHARE OF cu" else "ORDER BY l.id",
             ).param("tenant", TenantContext.require())
             .params(params)
             .query { rs, _ -> ref(rs) }

@@ -113,8 +113,9 @@ internal class PostAssignments(
         } else {
             jdbc
                 .sql(
-                    "SELECT DISTINCT contract_line_id FROM payroll_post_assignment WHERE tenant_id = :tenant " +
-                        "AND contract_line_id IN (:lines) ORDER BY contract_line_id",
+                    "SELECT contract_line_id FROM payroll_post_assignment WHERE tenant_id = :tenant AND contract_line_id IN (:lines) " +
+                        "UNION SELECT contract_line_id FROM attendance_row WHERE tenant_id = :tenant AND contract_line_id IN (:lines) " +
+                        "ORDER BY contract_line_id",
                 ).param("tenant", TenantContext.require())
                 .param("lines", lineIds.toList())
                 .query { rs, _ -> rs.getObject(1, UUID::class.java) }

@@ -15,6 +15,9 @@ interface LegalCalendar {
     /** True when [date] is a Monday to Friday that is not a typed holiday. */
     fun isBusinessDay(date: LocalDate): Boolean
 
+    /** True when [date] is a typed holiday, whatever its weekday (payroll's attendance rows, BR-PRL-022, slice 20c). */
+    fun isHoliday(date: LocalDate): Boolean
+
     /** The [n]th business day of [month], counting from 1 (the tenth for BR-TAX-025). */
     fun businessDay(
         n: Int,

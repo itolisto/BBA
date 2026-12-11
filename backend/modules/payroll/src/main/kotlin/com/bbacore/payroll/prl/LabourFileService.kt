@@ -602,11 +602,19 @@ internal class LabourFileService(
         val today = today()
         val salaries = salaries(row.id)
         val employee = employees.find(row.employeeId)
-        // BR-PRL-011: 15 days per completed year of service, up to today or the termination; taken from 20c's novedades.
+        // BR-PRL-011: 15 days per completed year of service, up to today or the termination; taken: the file's VACACION_DIAS novedades.
         val until = row.terminationDate?.let { minOf(it, today) } ?: today
         val years = if (until < row.hireDate) 0 else Period.between(row.hireDate, until).years
         val earned = years * DAYS_PER_YEAR
-        val taken = 0L
+        val taken =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(quantity), 0)::bigint FROM payroll_novelty " +
+                        "WHERE tenant_id = :tenant AND payroll_employee_id = :file AND kind = 'VACACION_DIAS'",
+                ).param("tenant", TenantContext.require())
+                .param("file", row.id)
+                .query(Long::class.java)
+                .single()
         return LabourFileResponse(
             id = row.id,
             employee = employeeOf(employee, row.employeeId),

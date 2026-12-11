@@ -26,6 +26,11 @@ export interface MenuEntry {
   readonly group?: RailGroupId;
   /** More permissions the entry needs besides [permission], all of them (the counter: `sale.create` with `cash.operate`). */
   readonly alsoRequires?: readonly string[];
+  /**
+   * Other permissions that open the entry instead of [permission], any one of them (slice 20c: "Asistencia y novedades" for human
+   * resources, `payroll.attendance`, or the operations head, `payroll.validate`). `alsoRequires` still applies to all.
+   */
+  readonly anyOf?: readonly string[];
 }
 
 /** The ids of the rail's 15 groups (V231's menu, ADR-0024 1g): the one list `MenuEntry.group` and the shell's catalogue are typed with. */

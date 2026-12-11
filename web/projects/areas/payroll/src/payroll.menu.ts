@@ -25,6 +25,15 @@ export const PAYROLL_MENU: MenuGroup = {
       route: '/nomina/reglas',
       permission: 'payroll.read',
       group: 'payroll'
+    },
+    {
+      id: 'attendance',
+      label: 'payroll.menu.attendance',
+      icon: 'event',
+      route: '/nomina/asistencia',
+      permission: 'payroll.attendance',
+      anyOf: ['payroll.validate'],
+      group: 'payroll'
     }
   ]
 };

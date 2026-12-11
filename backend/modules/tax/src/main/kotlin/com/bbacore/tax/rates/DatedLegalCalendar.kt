@@ -33,7 +33,7 @@ internal class DatedLegalCalendar : LegalCalendar {
     }
 
     /** A holiday only in a typed year: the fixed days and Holy Week are typed together (an untyped year counts weekends only). */
-    private fun isHoliday(date: LocalDate): Boolean {
+    override fun isHoliday(date: LocalDate): Boolean {
         val holyWeek = HOLY_WEEK[date.year] ?: return false
         return (date.month to date.dayOfMonth) in FIXED || date in holyWeek
     }
