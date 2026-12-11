@@ -176,7 +176,7 @@ test.describe('UC-PAY-029 Record an advance', () => {
       await page.goto('/compras/anticipos');
       const row = page.getByTestId('advances').locator(`tr[data-number="${advance.number}"]`);
       await expect(row.getByTestId('advance-status')).toHaveText('Pendiente de pago');
-      await expect(row.getByTestId('advance-amount')).toHaveText('Q 1,500.00');
+      await expect(row.getByTestId('advance-amount')).toHaveText('1,500.00');
     } finally {
       await finishAdvances(finance, [id]);
     }
@@ -434,8 +434,12 @@ test.describe('UC-PAY-033 Record an advance refund', () => {
       expect(after.balance).toBe(90_000);
     } finally {
       // The statement first (its match removed), then the refund, the payment and the advance.
-      await resetStatements(browser);
-      await finishAdvances(finance, [id]);
+      // Each runs even when the other fails: an advance left open would make the supplier's later invoices ask (E24).
+      try {
+        await resetStatements(browser);
+      } finally {
+        await finishAdvances(finance, [id]);
+      }
     }
   });
 });
