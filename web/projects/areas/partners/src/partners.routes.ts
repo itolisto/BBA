@@ -7,6 +7,8 @@ import { CustomerCleanupPage } from './customers/cleanup-page';
 import { CustomerPage } from './customers/customer-page';
 import { CustomersPage } from './customers/customers-page';
 import { RosterLoadPage } from './customers/roster-load-page';
+import { EmployeePage } from './employees/employee-page';
+import { EmployeesPage } from './employees/employees-page';
 import { ApprovalsPage } from './suppliers/approvals-page';
 import { SupplierPage } from './suppliers/supplier-page';
 import { SuppliersPage } from './suppliers/suppliers-page';
@@ -48,5 +50,8 @@ export const PARTNERS_ROUTES: Routes = [
   { path: 'clientes/lotes/:id', component: CustomerBatchPage, canActivate: [requirePermission('customer.read')] },
   // T-AR stage 4 (UC-CLI-013, UC-CLI-014): "Depuración de clientes".
   { path: 'clientes/depuracion', component: CustomerCleanupPage, canActivate: [requirePermission('customer.block')] },
-  { path: 'clientes/:id', component: CustomerPage, canActivate: [requirePermission('customer.read')] }
+  { path: 'clientes/:id', component: CustomerPage, canActivate: [requirePermission('customer.read')] },
+  // Slice 14b stage 4 (UC-SUP-010..015): the employees as payees, in the rail's group "Nómina".
+  { path: 'empleados', component: EmployeesPage, canActivate: [requirePermission('employee.read')] },
+  { path: 'empleados/:id', component: EmployeePage, canActivate: [requirePermission('employee.read')] }
 ];

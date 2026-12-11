@@ -353,12 +353,16 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 
 ### SUP
 
-The codes of UC-SUP-001..009 and, since slice T-SUP, UC-SUP-020..031.
+The codes of UC-SUP-001..009, since slice T-SUP UC-SUP-020..031, and since slice 14b stage 4 UC-SUP-010..015 (the employee record, package `partners.emp`; the codes in the module's one enum, `SupErrorCode`). A CUI or a user another employee has answers `VALIDATION_FAILED` with `NOT_UNIQUE`, an unknown user `REFERENCE_NOT_FOUND`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `SUP_DOCUMENT_LIMIT` | 422 | The supplier already keeps the most live documents allowed | `max` | BR-SUP-020 | UC-SUP-022 (E4), slice T-SUP |
 | `SUP_DOCUMENT_STATUS_INVALID` | 409 | The document is already removed | `status` | BR-SUP-020 | UC-SUP-023 (E3), slice T-SUP |
+| `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED` | 409 | The employee's bank details are verified already | none | BR-SUP-023 | UC-SUP-014 (E4), slice 14b stage 4 |
+| `SUP_EMPLOYEE_BANK_MISSING` | 422 | The employee has no bank details to verify | none | BR-SUP-023 | UC-SUP-014 (E3), slice 14b stage 4 |
+| `SUP_EMPLOYEE_BANK_SELF_VERIFY` | 422 | Whoever last set or changed the employee's bank details does not verify them; another person does | `setBy` (the user id) | BR-SUP-023, BR-APR-002 | UC-SUP-014 (E5), slice 14b stage 4 |
+| `SUP_EMPLOYEE_STATUS_INVALID` | 409 | The action is not allowed in the employee's status: a verification of an inactive employee, or a change to the status it has | `status` | BR-SUP-023 | UC-SUP-014 (E2), UC-SUP-015 (E3), slice 14b stage 4 |
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
 | `SUP_HAS_OPEN_ORDERS` | 409 | The supplier has open purchase orders or invoices of its orders neither posted nor discarded (waiting for authorisation, or their differences rejected: user decision 2026-12-08), so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `orders`, `waitingInvoices` (counts; the second counts the rejected invoices too) | BR-SUP-002 | UC-SUP-008 (E6), slice T-SUP |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |

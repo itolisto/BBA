@@ -4,7 +4,8 @@
       "suppliers": "Maestro de proveedores",
       "approvals": "Solicitudes y autorizaciones",
       "customers": "Maestro de clientes",
-      "customerApprovals": "Solicitudes y autorizaciones"
+      "customerApprovals": "Solicitudes y autorizaciones",
+      "employees": "Empleados"
     },
     "status": {
       "PENDIENTE_VALIDACION": "Pendiente de revisión",
@@ -810,6 +811,110 @@
       "refusedRows": "No se guardaron los contratos: revise los marcados.",
       "refusedBody": "No se guardaron los contratos: {{problem}}",
       "businessLineId": "Línea de negocio"
+    },
+    "employees": {
+      "list": {
+        "title": "Empleados",
+        "subtitle": "Los empleados de la empresa como beneficiarios de pagos, con sus datos bancarios verificados por otra persona.",
+        "new": "Nuevo empleado",
+        "search": "Buscar por código, nombre, CUI o NIT",
+        "status": "Estado",
+        "allStatuses": "Todos los estados",
+        "verification": "Verificación",
+        "allVerifications": "Toda verificación",
+        "verifications": {
+          "VERIFICADA": "Verificada",
+          "POR_VERIFICAR": "Sin verificar"
+        },
+        "loading": "Cargando empleados…",
+        "emptyTitle": "Aún no hay empleados",
+        "emptyBody": "Registre a un empleado con su CUI y sus datos bancarios para pagarle.",
+        "count": "{{count}} empleados",
+        "countFiltered": "{{count}} empleados con estos filtros"
+      },
+      "fields": {
+        "code": "Código",
+        "name": "Nombre",
+        "cui": "CUI",
+        "nit": "NIT",
+        "nitOptional": "NIT (opcional)",
+        "bankName": "Banco",
+        "bankAccountType": "Tipo de cuenta",
+        "bankAccountNumber": "Número de cuenta",
+        "user": "Usuario del sistema"
+      },
+      "status": {
+        "ACTIVO": "Activo",
+        "INACTIVO": "Inactivo"
+      },
+      "bank": {
+        "NONE": "Sin datos bancarios",
+        "POR_VERIFICAR": "Por verificar",
+        "VERIFICADA": "Verificada"
+      },
+      "accountType": {
+        "MONETARIA": "Monetaria",
+        "AHORRO": "Ahorro"
+      },
+      "dialog": {
+        "newTitle": "Nuevo empleado",
+        "editTitle": "Editar empleado",
+        "cuiHint": "Los 13 dígitos del DPI.",
+        "bank": "Datos bancarios",
+        "bankNote": "Banco, tipo y número de cuenta van juntos, o ninguno. Otra persona los verifica antes de pagarle.",
+        "noAccountType": "Sin cuenta",
+        "clearsVerification": "Al cambiar los datos bancarios se quita su verificación: otra persona deberá verificarlos de nuevo.",
+        "cuiTaken": "Ya existe otro empleado con ese CUI.",
+        "conflict": "Otra persona cambió este empleado mientras lo editaba. Revise los datos actuales y guarde de nuevo.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "created": "Empleado registrado.",
+        "saved": "Cambios guardados."
+      },
+      "page": {
+        "loading": "Cargando empleado…",
+        "back": "Empleados",
+        "edit": "Editar",
+        "verify": "Verificar datos bancarios",
+        "deactivate": "Desactivar",
+        "reactivate": "Reactivar",
+        "general": "Datos generales",
+        "bank": "Datos bancarios",
+        "bankDetails": "Datos bancarios",
+        "noUser": "Sin usuario",
+        "setAt": "Registrados o cambiados",
+        "verification": "Verificación",
+        "waitsVerification": "Espera la verificación de otra persona",
+        "byYou": "(por usted)",
+        "reason": "Motivo",
+        "inactive": "Inactivo desde el {{date}}. Motivo: {{reason}}",
+        "barred": {
+          "self": "Usted registró o cambió estos datos bancarios: otra persona debe verificarlos.",
+          "inactive": "Un empleado inactivo no se verifica: reactívelo primero."
+        },
+        "confirmVerify": {
+          "title": "¿Verificar los datos bancarios de {{name}}?",
+          "message": "Confirma que la cuenta {{account}} de {{bank}} pertenece a este empleado. Desde ahora se le podrá pagar a esa cuenta.",
+          "confirm": "Verificar"
+        },
+        "confirm": {
+          "deactivate": {
+            "title": "¿Desactivar a {{name}}?",
+            "message": "El empleado conserva sus datos y su historial, pero no se le podrán hacer nuevos pagos.",
+            "confirm": "Desactivar"
+          },
+          "reactivate": {
+            "title": "¿Reactivar a {{name}}?",
+            "message": "El empleado vuelve a estar activo con sus datos bancarios como estén.",
+            "confirm": "Reactivar"
+          }
+        },
+        "done": {
+          "verified": "Datos bancarios verificados.",
+          "INACTIVO": "Empleado desactivado.",
+          "ACTIVO": "Empleado reactivado."
+        }
+      }
     }
   }
 }

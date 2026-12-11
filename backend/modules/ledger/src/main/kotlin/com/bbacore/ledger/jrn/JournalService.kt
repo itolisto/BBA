@@ -117,7 +117,7 @@ internal class JournalService(
         command: PostEntryCommand,
         session: CurrentSession,
     ): EntryResponse {
-        // E19, BR-JRN-017: the partner is a customer or supplier of the company, whatever its status, held shared until the commit;
+        // E19, BR-JRN-017: the partner is a customer, supplier or employee of the company, whatever its status, held shared until the commit;
         // taken before the accounts, as every writer that names a partner locks it first. Unknown or another tenant's: not found.
         command.partner?.let { partner ->
             if (partners.none { it.share(partner) }) {

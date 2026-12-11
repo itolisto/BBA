@@ -74,7 +74,7 @@ internal class Account(
     val defaultBusinessLineId: UUID?,
     @Column(name = "default_project_id")
     val defaultProjectId: UUID?,
-    /** BR-COA-008: the kind of partner a manual entry's line on the account names (`CUSTOMER`, `SUPPLIER`); null is none. */
+    /** BR-COA-008: the kind of partner a manual entry's line on the account names (`CUSTOMER`, `SUPPLIER`, `EMPLOYEE`); null is none. */
     @Column(name = "partner_kind")
     val partnerKind: String?,
     /** The catalogue's own note on the account (`observacion` of the V41 record); set by the seed, never by the application. */

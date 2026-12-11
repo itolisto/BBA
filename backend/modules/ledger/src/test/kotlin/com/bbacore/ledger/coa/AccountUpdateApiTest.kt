@@ -260,7 +260,7 @@ class AccountUpdateApiTest : CoaApiTest() {
 
         // E4: a value that is not a kind; E1: a grouping account takes no setting.
         client
-            .patch(path(account), """{"partnerKind":"EMPLOYEE"}""", "\"3\"")
+            .patch(path(account), """{"partnerKind":"TERCERO"}""", "\"3\"")
             .expectError(400, "VALIDATION_FAILED")
             .andExpect(jsonPath("$.fieldErrors[0].field").value("partnerKind"))
             .andExpect(jsonPath("$.fieldErrors[0].code").value("NOT_ALLOWED_VALUE"))
@@ -268,5 +268,17 @@ class AccountUpdateApiTest : CoaApiTest() {
             .patch(path(chart.getValue("1")), """{"partnerKind":"CUSTOMER"}""", "\"1\"")
             .expectError(422, "COA_ACCOUNT_NOT_POSTING")
         assertEquals(3L, accountRow(tenant, account)["version"])
+    }
+
+    @Test
+    fun `TC-COA-004-23 the employee kind`() {
+        val tenant = TestTenants.create()
+        val account = ChartFixture.loadSmall(tenant).getValue(posting)
+
+        signedIn(tenant, read, update)
+            .patch(path(account), """{"partnerKind":"EMPLOYEE"}""", "\"1\"")
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.partnerKind").value("EMPLOYEE"))
+        assertEquals("EMPLOYEE", accountRow(tenant, account)["partner_kind"])
     }
 }

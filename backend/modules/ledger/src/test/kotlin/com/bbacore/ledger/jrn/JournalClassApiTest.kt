@@ -78,7 +78,7 @@ class JournalClassApiTest : JournalApiTest() {
             .andExpect(jsonPath("$.fieldErrors[0].code").value("REFERENCE_NOT_FOUND"))
         val shape =
             w
-                .post(w.withType("ZZ", """"partner":{"kind":"EMPLOYEE","extra":1},"""))
+                .post(w.withType("ZZ", """"partner":{"kind":"TERCERO","extra":1},"""))
                 .expectError(400, "VALIDATION_FAILED")
                 .body()
         val fields: List<String> =
@@ -93,7 +93,7 @@ class JournalClassApiTest : JournalApiTest() {
     @Test
     fun `TC-JRN-002-16 the partner filters are checked`() {
         val w = World()
-        for (filter in listOf("partnerKind" to "EMPLOYEE", "partnerId" to UUID.randomUUID().toString())) {
+        for (filter in listOf("partnerKind" to "TERCERO", "partnerId" to UUID.randomUUID().toString())) {
             w.client
                 .get("/api/v1/journal-entries", filter)
                 .expectError(400, "QUERY_PARAM_INVALID")

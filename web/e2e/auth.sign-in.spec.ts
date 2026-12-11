@@ -54,6 +54,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'supplier-approvals',
       'customers',
       'customer-approvals',
+      // 14b stage 4 (UC-SUP-010): "Empleados", in Nómina.
+      'employees',
       'purchase-orders',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".

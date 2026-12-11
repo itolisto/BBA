@@ -65,8 +65,11 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await soon.click({ force: true });
     await expect(page).toHaveURL(url);
 
-    // Tab from the group's heading goes to the next heading: the entry below it is not focusable.
+    // Tab from the group's heading skips the entry below it, which is not focusable: it reaches "Empleados" (slice 14b stage 4, ours
+    // with no V231 entry, so it closes the group), then the next heading.
     await head(page, 'payroll').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-group="payroll"] [data-menu="employees"]')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(head(page, 'integrations')).toBeFocused();
   });

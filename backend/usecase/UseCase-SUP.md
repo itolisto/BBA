@@ -13,10 +13,13 @@ Not written yet, with where each belongs:
 
 **Slice T-SUP** (designed 2026-12-08, the user's approved list after prototype V231's `#bp137` and `#te141`, with the answers of round 2): a supplier's origin, `LOCAL` or `EXTERIOR`, its country and an EXTERIOR supplier's foreign tax id instead of a NIT (BR-SUP-022, BR-SUP-007), the system role `SUPPLIERS_FOREIGN` for an EXTERIOR supplier's payables (BR-SUP-010, BR-COA-007), the defaults of BR-SUP-008 as revised, the refusal to stop a supplier with open orders (UC-SUP-008 E6), a supplier's documents (UC-SUP-020..023, BR-SUP-020), the tab "DTE SAT recibidos" composed by the web from UC-INT-008 (`partners` cannot read `integrations`), and the authorised third parties (UC-SUP-024..031, BR-SUP-021). **A real case of an authorised third party is still to be confirmed with the client** (N-8); without one, UC-SUP-024..031 are dropped with slice 14b's payment side. An EXTERIOR supplier's invoices are refused until slice 16 (UC-PAY-003 E21).
 
+**Slice 14b stage 4** (2026-12-11, the 14-rest list's build stage 4, gap G-15, taken under the user's standing decision of 2026-12-11): the employee record EMP, UC-SUP-010..015 (BR-SUP-023), package `partners.emp`: the company's employees as payees, their bank details verified by another person than whoever last set them, and `partners.api.Employees` for payroll (slice 20) and a payment to an employee (14c-2). A manual entry may name an employee since the same stage (UC-JRN-001, BR-JRN-017 as revised).
+
 ## Entities
 
 | Table | Scope | Holds |
 |---|---|---|
+| `employee` | tenant, RLS (owner `partners`, package `partners.emp`), slice 14b stage 4 | `code` (`EMP-YYYY-NNNNNN`, unique), `name` (1 to 200), `cui` (13 digits, unique), `nit` (optional, normalised), `status` (`ACTIVO`, `INACTIVO`) with `status_reason`, `status_changed_at`, `status_changed_by`; `bank_code` (null until 14b-5), `bank_name`, `bank_account_type` (`MONETARIA`, `AHORRO`), `bank_account_number` (all three or none) with `bank_details_set_by` and `_at`; `bank_verified`, `bank_verified_by`, `bank_verified_at`; `user_id` (optional, unique, a composite foreign key to `app_user`); standard columns. Guarded for every role (`employee_guard`: the traces stamped from the writer, a change of the details clears their verification, no verification by their setter, a status change with a reason of its own), never deleted (`V20261211120000__sup_employee`; BR-SUP-023) |
 | `supplier` | tenant, RLS (owner `partners`) | `code` (`PRV-YYYY-NNNNNN`, unique), `status`, `current_round_id` (the open or last round, a composite foreign key to `approval_round`), `legal_name`, `trade_name`, `nit` (normalised: digits and `K`, without leading zeros, unique), `description`, `products`, `contact_name`, `email`, `phone`, `address`, the qualification marks `legal_docs_reviewed`, `due_diligence_done`, `conflict_of_interest_reviewed`, `fiscal_verified`, `bank_verified`; `isr_regime`, `vat_regime`, `isr_withholding_mode`, `isr_paid_directly`; `usual_purchase_type`, `suggested_cost_center_id`; the accounts `debit_account_id`, `vat_credit_account_id`, `payables_account_id`, `isr_withheld_account_id`, `payment_account_id` (each nullable, composite foreign keys to `account`); `credit_limit` (cents), `credit_days`, `currency`, `payment_method`, `bank_name`, `bank_account_type`, `bank_account_number`, `beneficiary`; `stop_reason`, `stopped_at`, `stopped_by` (why and when it became INACTIVO or BLOQUEADO); since slice T-SUP `origin` (`LOCAL`, `EXTERIOR`, fixed at creation), `country` (ISO 3166 alpha-2), `foreign_tax_id` (an EXTERIOR supplier's, instead of `nit`, which is then `null`); standard columns |
 | `approval_round` | tenant, RLS (owner `approval`) | `subject_type` (`SUPPLIER`; `THIRD_PARTY` since slice T-SUP), `subject_id`, `number` (1, 2, … per subject), `status` (`OPEN`, `APPROVED`, `REJECTED`, `SUPERSEDED`), `opened_at`, `closed_at`; one open round per subject |
 | `approval_step` | tenant, RLS (owner `approval`) | `round_id`, `kind` (`SUBMIT`, `EDIT`, `VALIDATE`, `APPROVE`, `REJECT`), `actor_id` (a user id), `occurred_at`, `reason` (a rejection's); append-only |
@@ -36,7 +39,9 @@ Read by other modules, later, through `partners.api` (purchases, invoices and im
 | Purchasing assistant | Requests and edits suppliers (`supplier.create`, `supplier.update`); profile `COMPRAS_AUX` |
 | Purchasing reviewer | Validates or rejects a request (`supplier.review`); profile `COMPRAS_REV` |
 | Logistics manager | Gives final approval or rejects, deactivates, blocks and reactivates (`supplier.approve`, `supplier.block`); profile `LOG_GER` |
-| Reader | Sees suppliers (`supplier.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR`; the tab "DTE SAT recibidos" also needs `dte_import.read` (`CONTADOR`, `AUDITOR` and, since slice T-SUP, `TESORERIA`; and `ADMIN`) |
+| Accountant | Registers and changes employees (`employee.create`, `employee.update`), slice 14b stage 4; profile `CONTADOR` |
+| Finance manager | Verifies employees' bank details and deactivates or reactivates employees (`employee.verify`, `employee.block`), slice 14b stage 4; profile `FIN_GER` |
+| Reader | Sees employees (`employee.read`): `TESORERIA`, `CONTADOR`, `FIN_GER`, `AUDITOR`, slice 14b stage 4. Sees suppliers (`supplier.read`): the profiles above and `CONTADOR`, `TESORERIA`, `AUDITOR`; the tab "DTE SAT recibidos" also needs `dte_import.read` (`CONTADOR`, `AUDITOR` and, since slice T-SUP, `TESORERIA`; and `ADMIN`) |
 
 The administrator holds every permission and is bound by segregation of duties like anyone (BR-APR-002).
 
@@ -133,12 +138,28 @@ From the prototype inventory of 2026-11-20 and 2026-11-21 (`prototype-scout`: di
 | UC-SUP-030 | Reject an authorised third party | `POST /api/v1/third-parties/{id}/reject` | `supplier.approve` | BR-SUP-021, BR-APR-002, BR-APR-005 |
 | UC-SUP-031 | Inactivate an authorised third party | `POST /api/v1/third-parties/{id}/deactivate` | `supplier.block` | BR-SUP-021, BR-APR-005 |
 
+### Accountant Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SUP-012 | Register an employee | `POST /api/v1/employees` | `employee.create` | BR-SUP-023, BR-NUM-002, BR-APR-005 |
+| UC-SUP-013 | Change an employee | `PATCH /api/v1/employees/{id}` | `employee.update` | BR-SUP-023, BR-APR-005 |
+
+### Finance manager Use Cases
+
+| UC ID | Use Case | Endpoint | Permission | Rules |
+|---|---|---|---|---|
+| UC-SUP-014 | Verify an employee's bank details | `POST /api/v1/employees/{id}/verify-bank` | `employee.verify` | BR-SUP-023, BR-APR-002, BR-APR-005 |
+| UC-SUP-015 | Deactivate or reactivate an employee | `POST /api/v1/employees/{id}/status` | `employee.block` | BR-SUP-023, BR-APR-005 |
+
 ### Reader Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-SUP-001 | List suppliers | `GET /api/v1/suppliers` | `supplier.read` | BR-SUP-003, BR-SUP-022, BR-APR-005 |
 | UC-SUP-002 | See a supplier and its approval history | `GET /api/v1/suppliers/{id}` | `supplier.read` | BR-SUP-022, BR-APR-002, BR-APR-005 |
+| UC-SUP-010 | List employees | `GET /api/v1/employees` | `employee.read` | BR-SUP-023, BR-APR-005 |
+| UC-SUP-011 | See an employee | `GET /api/v1/employees/{id}` | `employee.read` | BR-SUP-023, BR-APR-005 |
 | UC-SUP-020 | List a supplier's documents | `GET /api/v1/suppliers/{id}/documents` | `supplier.read` | BR-SUP-020, BR-APR-005 |
 | UC-SUP-024 | List authorised third parties | `GET /api/v1/third-parties` | `supplier.read` | BR-SUP-021, BR-APR-005 |
 | UC-SUP-025 | See an authorised third party | `GET /api/v1/third-parties/{id}` | `supplier.read` | BR-SUP-021, BR-APR-005 |
@@ -1097,6 +1118,493 @@ none.
 | TC-SUP-009-04 | Wrong status | A supplier under review; a rejected one; an active one | Reactivate each | `409 SUP_STATUS_INVALID` each | | api |
 | TC-SUP-009-05 | Stale version, no permission, not found | An inactive supplier | `If-Match: "0"`; as the assistant; another tenant's id | `412`; `403` with `supplier.block`; `404` | | api |
 
+### The employee record (UC-SUP-010..015)
+
+Slice 14b stage 4 (gap G-15; the 14-rest list's build stage 4, taken under the user's standing decision of 2026-12-11): the company's employees as payees, distinct from the suppliers and the customers, each with its bank details verified by another person than whoever last set them (BR-SUP-023). Payroll (slice 20) and a payment to an employee (14c-2) build on it through `partners.api.Employees` (`find`, `byIds`, `share` `FOR SHARE`, `lock` `FOR NO KEY UPDATE`; the read model carries the code, name, CUI, NIT, status, bank code and name, account number and type, and `bankVerified`, exactly what `20-21-v231.md`, "Prerequisite", asks). Package `partners.emp`, OpenAPI tag `SUP`. The customer segment `EMPLEADO` and its `employeeCode` (T-AR, BR-CLI-013) are a customer's, not this record; the company's payroll code lives on payroll's own table (slice 20).
+
+**The employee's shape** (`EmployeeResponse`), in every answer:
+
+| Field | Holds |
+|---|---|
+| `id`, `version`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | As in `API_CONVENTIONS.md`, section 3 |
+| `code` | `EMP-YYYY-NNNNNN` (BR-NUM-002) |
+| `name` | 1 to 200 characters, one line |
+| `cui` | The DPI's 13 digits |
+| `nit` | Digits and an optional final `K`, without leading zeros (BR-SUP-007's format); `null` when not given |
+| `status` | `ACTIVO` or `INACTIVO` |
+| `statusReason`, `statusChangedAt`, `statusChangedBy` | The last change of status: why, when and by whom; `null` while it never changed |
+| `bankCode` | `null` until slice 14b-5 brings the list of banks |
+| `bankName`, `bankAccountType`, `bankAccountNumber` | Up to 80 characters; `MONETARIA` or `AHORRO`; up to 40 characters. All three or none |
+| `bankDetailsSetBy`, `bankDetailsSetAt` | Whoever last set or changed the bank details, and when (stamped by the database from the writer); `null` while there are none |
+| `bankVerified`, `bankVerifiedBy`, `bankVerifiedAt` | BR-SUP-023: verified by another person than `bankDetailsSetBy`; cleared by any change of the details |
+| `user` | `{ id, name }`: the company user who is this employee (one employee per user), or `null` |
+
+The request body of UC-SUP-012 and UC-SUP-013 holds `name`, `cui`, `nit`, `bankName`, `bankAccountType`, `bankAccountNumber` and `userId`; `cui` accepts spaces and hyphens between its digits and `nit` punctuation and leading zeros, both stored normalised.
+
+**Counts:** the list's `total` is a `count(*)` over the company's employees with the same filters (hundreds of rows per company; the payroll of the launch tenant is under 200 people), no counter.
+
+### UC-SUP-010: List employees
+
+**Goal:** See the company's employees, find one by code, name, CUI or NIT, and those whose bank details wait for verification.
+
+**Description:** A paged list of the company's employees (BR-SUP-023), sorted by code by default, with the filters `q` (a contains-search, accents and case ignored, over the code and the name; over the CUI when `q` holds digits and over the NIT, normalised), `status` (repeatable) and `bankVerified`. Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (`employee.read`) |
+| Trigger | The menu entry "Empleados" (group "Nómina") |
+
+**Preconditions:** Permission `employee.read`.
+
+**Postconditions (Success):** none (a read).
+
+**Rules:** BR-SUP-023, BR-APR-005
+
+**Prototype:** V231 has no employee master (its payroll tab "Expedientes", `btPeoplePanel` L12685, lists a fixed demo roster, `BT_EMPLOYEES` L12597; its partner kind `EM` reads `ENT.employees`, L17134). Deliberate: a record of our own with the fields payroll needs (UC-SUP-010..015 note above).
+
+**Counts:** `total`, a measured `count(*)` (above).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/employees?q=&status=&bankVerified=&page=&size=&sort=` |
+| 2 | System | Runs the checks of "Every authenticated request"; parses the list parameters |
+| 3 | System | Reads the page of the tenant's employees, `size + 1` rows, and the total |
+| 4 | System | Answers `200` with `{ items, page: { size, hasNext, total } }` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.read` |
+
+**E2: Invalid parameters** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, `q` sent twice, over 50 characters or with a control character, a `status` outside its set, `bankVerified` other than `true` or `false` or sent twice: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field other than `code` and `name`: `400 SORT_FIELD_INVALID`; `size` outside 1..200: `400 PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: No employee matches** (at Step 3): `200` with an empty `items` and `total` 0.
+
+#### API Endpoint
+
+`GET /api/v1/employees`: synchronous, offset paging (`page`, `size` up to 200, default 50). Sort: `code` (default, ascending) or `name`, with `-` for descending; the id breaks a tie. Filters: `q`, `status` (repeatable), `bankVerified`.
+
+```json
+{ "items": [ { "id": "0193…", "code": "EMP-2026-000001", "name": "Colaborador demo 1", "cui": "1000000000101", "nit": null,
+  "status": "ACTIVO", "bankName": "Banco demo", "bankAccountType": "MONETARIA", "bankAccountNumber": "0001234567",
+  "bankVerified": false, "user": null, "version": 1, "…": "…" } ],
+  "page": { "size": 50, "hasNext": false, "total": 1 } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-010-01 | Default order, a tie and the total | Three employees, two with one name | `GET`; `sort=name`; `sort=-code`; `size=1` | `200` | By code ascending; the two of one name by id; descending; `hasNext` true and `total` 3 | api |
+| TC-SUP-010-02 | The filters | Employees active and inactive, verified and not, with and without a NIT | `q` a name without its accents; `q` part of a CUI; `q` a NIT with a hyphen; `q` a code; `status=INACTIVO`; `bankVerified=true` | `200` | Each finds its own; `total` follows the filters | api |
+| TC-SUP-010-03 | Invalid parameters | none | `sort=cui`; `status=X`; `bankVerified=si`; `q` twice; `foo=1`; `size=201` | `400` | `SORT_FIELD_INVALID`; `QUERY_PARAM_INVALID` with `params.param` `status`, `bankVerified`, `q`, `foo`; `PAGE_SIZE_INVALID` | api |
+| TC-SUP-010-04 | Tenant isolation and permission | Employees in companies A and B | `GET` as a user of B; as a user without `employee.read` | `200` with B's only; `403` | A's do not show; `params.permission` `employee.read` | api |
+| TC-SUP-010-05 | The list on screen | Demo company, the accountant signed in | Open "Nómina" > "Empleados"; search a demo employee | The demo employees with their state of verification; the one searched | Column "Verificación" reads "Verificada" or "Por verificar" | e2e |
+
+---
+
+### UC-SUP-011: See an employee
+
+**Goal:** See one employee with its bank details, who set them and who verified them.
+
+**Description:** The employee's shape (above). Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (`employee.read`) |
+| Trigger | A row of the list |
+
+**Preconditions:** Permission `employee.read`.
+
+**Postconditions (Success):** none (a read).
+
+**Rules:** BR-SUP-023, BR-APR-005
+
+**Prototype:** V231's "Abrir ficha" (`btShowEmployee` L12721) shows a fixed roster's masked DPI and account. Deliberate: the record's own page, the account shown whole to who may read employees (the payee's details must be checked against the bank's).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/employees/{id}` |
+| 2 | System | Runs the checks of "Every authenticated request"; reads the employee under RLS |
+| 3 | System | Answers `200` with the employee and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.read` |
+
+**E2: Not found** (at Step 2) [api] `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An id of another company, an unknown id or one that is not a UUID: `404` |
+
+#### Alternative Flows
+
+**A1: The linked user is gone from the company** (at Step 2): `user.name` is `null`, the id kept.
+
+#### API Endpoint
+
+`GET /api/v1/employees/{id}`: synchronous; `ETag` the version.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-011-01 | The employee whole | An employee with bank details and a linked user | `GET` | `200` | Every field of the shape; `ETag` `"1"`; `user.name` the user's; `bankDetailsSetBy` its creator | api |
+| TC-SUP-011-02 | Not found and permission | Another company's employee | `GET` it; `GET /abc`; as a user without `employee.read` | `404`; `404`; `403` | | api |
+
+---
+
+### UC-SUP-012: Register an employee
+
+**Goal:** Record an employee once, numbered `EMP`, so payroll and payments can name it.
+
+**Description:** A holder of `employee.create` gives the name, the CUI, and optionally the NIT, the bank details and the company user who is the employee. The employee starts `ACTIVO`; its bank details, when given, are recorded as set by its creator and wait for another person's verification (UC-SUP-014, BR-SUP-023). Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`employee.create`) |
+| Trigger | "Nuevo empleado" on the list |
+
+**Preconditions:** Permission `employee.create`.
+
+**Postconditions (Success):** An `employee` row `ACTIVO`, `version` 1, its number taken from `numbering` (`EMP`, the business date's year); `bankDetailsSetBy` the creator when the details are given; `bankVerified` false; an `audit_event` `employee.create` (INFO) with the fields, the account number masked to its last four characters.
+
+**Rules:** BR-SUP-023, BR-NUM-002, BR-APR-005
+
+**Prototype:** V231's "Nuevo empleado" (`btNewEmployeeDemo` L12724) saves nothing ("Demostración: no se guardan datos reales."); its fields there (salary, bonus, base client, shift, hire date) are payroll's (slice 20). Deliberate: the record is real here, with the CUI, the NIT and the bank details payroll pays to.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/employees` with `Idempotency-Key` and the body |
+| 2 | System | Runs the checks of "Every authenticated request"; reads the body field by field |
+| 3 | System | Checks the bank details are all three or none, the CUI unused among the company's employees, and the user a user of the company that no other employee names |
+| 4 | System | Takes the next `EMP` number of the year; inserts the employee (the database stamps who set the bank details); writes the audit event |
+| 5 | System | Answers `201` with the employee, `Location` and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.create` |
+
+**E2: Invalid body** (at Steps 2-3) `VALIDATION_FAILED` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `name` or `cui` missing (`REQUIRED`); `name` over 200 (`TOO_LONG`) or with a line break or control character, `cui` not 13 digits, `nit` not a NIT (`INVALID_FORMAT`); `bankAccountType` other than `MONETARIA` and `AHORRO` (`NOT_ALLOWED_VALUE`); one or two of the three bank details without the others (`REQUIRED` on each missing one); `userId` not a UUID (`INVALID_FORMAT`); any other field (`UNKNOWN_FIELD`). One answer `400` with every error; nothing written, no number taken |
+
+**E3: Taken** (at Step 3) `VALIDATION_FAILED` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The CUI is another employee's of the company: `NOT_UNIQUE` on `cui`; `userId` is not a user of the company: `REFERENCE_NOT_FOUND`; or another employee's user: `NOT_UNIQUE` on `userId`. `400`; nothing written (two requests at once: the unique index decides, the same answer) |
+
+**E4: Idempotency** (at Step 1) [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS`, `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As `API_CONVENTIONS.md`, section 8: the key with another body `422`; the first still running `409`; no key `400` |
+
+#### Alternative Flows
+
+**A1: The same request again** (at Step 1): the stored answer, `201` with the same employee; no second number.
+
+**A2: No bank details** (at Step 3): the employee is recorded without them; `bankDetailsSetBy` stays `null` until a change sets them (UC-SUP-013).
+
+#### API Endpoint
+
+`POST /api/v1/employees`: synchronous. **`Idempotency-Key` required.**
+
+```json
+{ "name": "Colaborador demo 1", "cui": "1000 00000 0101", "nit": "1234567-8",
+  "bankName": "Banco demo", "bankAccountType": "MONETARIA", "bankAccountNumber": "0001234567", "userId": null }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-012-01 | Registered, then the same request again | none | A full body; the same key and body again | `201` both | `EMP-YYYY-000001`, `ACTIVO`, `version` 1, `Location` and `ETag`; the CUI and NIT normalised; `bankDetailsSetBy` the creator, `bankVerified` false; one `audit_event` `employee.create` with the account number `****4567`; the replay the same id, the counter at 1 | api |
+| TC-SUP-012-02 | Every field error at once | none | No `name`; `cui` of 12 digits; `nit` `12A`; `bankAccountType` `CORRIENTE`; only `bankName`; `foo` | `400 VALIDATION_FAILED` | Errors on `name`, `cui`, `nit`, `bankAccountType`, `bankAccountNumber` (`REQUIRED`), `foo`; nothing written, no number taken | api |
+| TC-SUP-012-03 | Taken CUI and user | An employee with a CUI and a user | Another with that CUI; with an unknown `userId`; with the first's user; without bank details | `400` three times, then `201` | `NOT_UNIQUE` on `cui`; `REFERENCE_NOT_FOUND` and `NOT_UNIQUE` on `userId`; the last with no bank details and `bankDetailsSetBy` `null` | api |
+| TC-SUP-012-04 | Registered on screen | Demo company, the accountant signed in | "Nuevo empleado", the fields, "Guardar" | The employee's page | Its `EMP` number; "Por verificar" | e2e |
+
+---
+
+### UC-SUP-013: Change an employee
+
+**Goal:** Correct an employee's data; a change of its bank details waits for a new verification.
+
+**Description:** A merge patch of the body's fields (`null` clears an optional one; the bank details are cleared all three at once). A change of any of the three bank details records the changer as whoever set them and clears their verification, in the database as well (BR-SUP-023), so an employee is never paid to details nobody else checked. An `INACTIVO` employee may be changed too. Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant (`employee.update`) |
+| Trigger | "Editar" on the employee's page |
+
+**Preconditions:** Permission `employee.update`; the version the client read.
+
+**Postconditions (Success):** The fields changed, `version` + 1; on a change of the bank details `bankDetailsSetBy` and `bankDetailsSetAt` the changer and now, `bankVerified` false; an `audit_event` `employee.update` (INFO) with the changed fields before and after (the account number masked) and `bankVerificationCleared`.
+
+**Rules:** BR-SUP-023, BR-APR-005
+
+**Prototype:** none in V231 (no edit of an employee; prototype inventory of slice 14b-4).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `PATCH /api/v1/employees/{id}` with `If-Match` and the changed fields |
+| 2 | System | Runs the checks of "Every authenticated request"; reads the body |
+| 3 | System | Locks the employee; checks the version; checks the merged bank details are all three or none, and a changed CUI or user as UC-SUP-012 does |
+| 4 | System | Writes the changed fields (the database stamps the changer and clears the verification when a bank detail changed); writes the audit event |
+| 5 | System | Answers `200` with the employee and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.update` |
+
+**E2: Invalid body** (at Steps 2-3) `VALIDATION_FAILED` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-SUP-012 E2; `name` or `cui` sent `null` (`REQUIRED`); a bank detail cleared or set so that the three are no longer all or none (`REQUIRED` on each missing one); `code`, `status` or a verification field (`UNKNOWN_FIELD`). `400`, nothing changed |
+
+**E3: Taken** (at Step 3) `VALIDATION_FAILED` (BR-SUP-023): as UC-SUP-012 E3.
+
+**E4: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 3): every sent value equals the stored one: `200` with the employee as it was, `version` unchanged, no audit event.
+
+**A2: The bank details change** (at Step 4): verified or not before, they are unverified now and set by the changer; the employee's page asks another person's verification again.
+
+#### API Endpoint
+
+`PATCH /api/v1/employees/{id}`: synchronous, merge patch. **`If-Match` required.**
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-013-01 | A change of the bank details clears their verification | An employee verified by another person | Change the name; then the account number, by a third person | `200` both | The name alone keeps the verification; the account clears it, `bankDetailsSetBy` the third person, `version` 3; `audit_event` `employee.update` with the masked numbers and `bankVerificationCleared` true | api |
+| TC-SUP-013-02 | The bank details all or none | An employee with bank details | `bankName` `null`; the three `null`; then the three again | `400`; `200`; `200` | `REQUIRED` on `bankName`; cleared with `bankDetailsSetBy` `null`; set again by the changer | api |
+| TC-SUP-013-03 | Refused or unchanged | Two employees | The second's CUI; `name` `null`; `code`; `If-Match` `"9"`; none; the same name | `400` three times, `412`, `428`, `200` | `NOT_UNIQUE` on `cui`; `REQUIRED`; `UNKNOWN_FIELD`; `params.current`; the last keeps the version and writes no event | api |
+
+---
+
+### UC-SUP-014: Verify an employee's bank details
+
+**Goal:** A second person confirms the account an employee is paid to, so nobody pays to details only they checked.
+
+**Description:** A holder of `employee.verify` who is not whoever last set the bank details marks them verified (BR-SUP-023, BR-APR-002); the administrator is bound like anyone. The employee must be `ACTIVO` and have bank details not yet verified. The database refuses a verification by the setter and records the verifier itself. Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager (`employee.verify`) |
+| Trigger | "Verificar datos bancarios" on the employee's page |
+
+**Preconditions:** Permission `employee.verify`; the version the client read.
+
+**Postconditions (Success):** `bankVerified` true, `bankVerifiedBy` the person, `bankVerifiedAt` now; `version` + 1; an `audit_event` `employee.verify_bank` (INFO) with the bank, the masked account number and who set it.
+
+**Rules:** BR-SUP-023, BR-APR-002, BR-APR-005
+
+**Prototype:** none: V231 verifies no employee's bank details (prototype inventory of slice 14b-4). Deliberate: BR-SUP-001's stance on a supplier's bank details, without a round.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/employees/{id}/verify-bank` with `If-Match` |
+| 2 | System | Runs the checks of "Every authenticated request" |
+| 3 | System | Locks the employee; checks the version, the status, the details and the person |
+| 4 | System | Marks them verified (the database stamps the verifier); writes the audit event |
+| 5 | System | Answers `200` with the employee and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.verify` |
+
+**E2: Inactive** (at Step 3) `SUP_EMPLOYEE_STATUS_INVALID` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The employee is `INACTIVO`: `409` with `params.status` |
+
+**E3: No bank details** (at Step 3) `SUP_EMPLOYEE_BANK_MISSING` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` |
+
+**E4: Already verified** (at Step 3) `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` |
+
+**E5: Whoever set them** (at Step 3) `SUP_EMPLOYEE_BANK_SELF_VERIFY` (BR-SUP-023, BR-APR-002)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The person last set or changed the bank details: `422` with `params.setBy` |
+
+**E6: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/employees/{id}/verify-bank`: synchronous, no body. **`If-Match` required.**
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_EMPLOYEE_STATUS_INVALID` (409), `SUP_EMPLOYEE_BANK_MISSING` (422), `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED` (409), `SUP_EMPLOYEE_BANK_SELF_VERIFY` (422).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-014-01 | Verified by another person | An employee whose details its creator set | Verify as another holder of `employee.verify` | `200` | `bankVerified` true, `bankVerifiedBy` the verifier, `bankVerifiedAt` now, `version` 2; `audit_event` `employee.verify_bank` with `****` and the last four digits | api |
+| TC-SUP-014-02 | Not by whoever last set them | An employee created by A; its details then changed by B | Verify as A holding every permission; as B; as A again | `200` as A only after B's change; `422` as B | `SUP_EMPLOYEE_BANK_SELF_VERIFY` with `params.setBy` B; an administrator who set them is refused alike | api |
+| TC-SUP-014-03 | Refused in its states | Employees without details, verified, inactive | Verify each; without `employee.verify`; `If-Match` `"9"` | `422`, `409`, `409`, `403`, `412` | `SUP_EMPLOYEE_BANK_MISSING`; `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED`; `SUP_EMPLOYEE_STATUS_INVALID` with `params.status` `INACTIVO` | api |
+| TC-SUP-014-04 | The database keeps BR-SUP-023 (`employee_guard`) | An employee with details set by A | As the owner role: insert one verified, or `INACTIVO`, or with `bank_details_set_by` someone else; verify with `updated_by` A; verify and change the account at once; unverify without a change; verify an inactive one; change the status without a reason, or keeping the last one; change the reason alone; write a trace column as `bba_app`; delete it | Each refused but the insert with a forged setter, which stores the creator | The traces always the writer's: `bank_details_set_by`, `bank_verified_by` and `status_changed_by` stamped from `created_by` or `updated_by`; a change of the account clears the verification whatever the writer sends | api |
+| TC-SUP-014-05 | Verified on screen by another person | Demo company: an employee whose details the accountant set | The finance manager opens it and "Verificar datos bancarios" | "Verificada" | The accountant's own page offers no verification | e2e |
+
+---
+
+### UC-SUP-015: Deactivate or reactivate an employee
+
+**Goal:** Stop an employee from being chosen for new pay, or bring it back, keeping why.
+
+**Description:** A holder of `employee.block` makes an `ACTIVO` employee `INACTIVO`, or an `INACTIVO` one `ACTIVO`, always with a reason (BR-SUP-023). The record and its number stay; an inactive employee's bank details cannot be verified (UC-SUP-014 E2), and a manual entry may still name it (BR-JRN-017, any status). Slice 14b stage 4.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager (`employee.block`) |
+| Trigger | "Desactivar" or "Reactivar" on the employee's page |
+
+**Preconditions:** Permission `employee.block`; the version the client read.
+
+**Postconditions (Success):** The new status with `statusReason`, `statusChangedBy` and `statusChangedAt` (the database stamps the last two); `version` + 1; an `audit_event` `employee.deactivate` (WARNING) or `employee.reactivate` (INFO) with the reason.
+
+**Rules:** BR-SUP-023, BR-APR-005
+
+**Prototype:** V231 hides an `EM` partner whose status reads inactive (L17134) and has no screen that sets it. Deliberate: a reason each way, as a supplier's stop.
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/employees/{id}/status` with `{ "status", "reason" }` and `If-Match` |
+| 2 | System | Runs the checks of "Every authenticated request"; reads the body |
+| 3 | System | Locks the employee; checks the version and that the status changes |
+| 4 | System | Writes the status and its reason; writes the audit event |
+| 5 | System | Answers `200` with the employee and `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` with `params.permission` = `employee.block` |
+
+**E2: Invalid body** (at Step 2) `VALIDATION_FAILED` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `status` missing (`REQUIRED`) or not `ACTIVO` or `INACTIVO` (`NOT_ALLOWED_VALUE`); `reason` missing or blank (`REQUIRED`), over 500 (`TOO_LONG`) or the same as the last change's word for word (`NOT_UNIQUE`: each change keeps a reason of its own, which the database requires); another field (`UNKNOWN_FIELD`). `400` |
+
+**E3: Already in that status** (at Step 3) `SUP_EMPLOYEE_STATUS_INVALID` (BR-SUP-023)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` the current one |
+
+**E4: Stale or missing version, not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `412` with `params.current`; `428`; `404` |
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/employees/{id}/status`: synchronous. **`If-Match` required.** Body `{ "status": "INACTIVO", "reason": "Baja laboral" }`.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `SUP_EMPLOYEE_STATUS_INVALID` (409).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SUP-015-01 | Deactivated and reactivated | An active employee | `INACTIVO` with a reason; a change of its name; `ACTIVO` with another reason | `200` each | `statusReason`, `statusChangedBy`, `statusChangedAt` each time; `audit_event` `employee.deactivate` WARNING then `employee.reactivate` INFO; the inactive one changed | api |
+| TC-SUP-015-02 | Refused | An active employee; one deactivated with the reason "Licencia" | `ACTIVO` again; no reason; `status` `BAJA`; the second reactivated with "Licencia"; without `employee.block`; `If-Match` `"9"` | `409`, `400`, `400`, `400`, `403`, `412` | `params.status` `ACTIVO`; `REQUIRED` on `reason`; `NOT_ALLOWED_VALUE` on `status`; `NOT_UNIQUE` on `reason` | api |
+
+---
+
 ### UC-SUP-020: List a supplier's documents
 
 **Goal:** The user sees the files kept on a supplier's page and opens one.
@@ -2045,6 +2553,12 @@ Slice T-SUP (designed 2026-12-08, the user's approved list; stages: 1 the text, 
 | UC-SUP-021 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `V20261209000500__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`), web with its stage 4 (the tab "Documentos", `supplier-documents.ts`, `document-dialog.ts`; TC-SUP-022-05, TC-SUP-023-05) |
 | UC-SUP-022 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `V20261209000500__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`), web with its stage 4 (the tab "Documentos", `supplier-documents.ts`, `document-dialog.ts`; TC-SUP-022-05, TC-SUP-023-05) |
 | UC-SUP-023 | Implemented (backend and web): backend with slice T-SUP stage 3 (2026-12-08: `V20261209000500__sup_supplier_document`, `SupplierDocuments.kt`; the store's PDF signature and attachment disposition in `platform`), web with its stage 4 (the tab "Documentos", `supplier-documents.ts`, `document-dialog.ts`; TC-SUP-022-05, TC-SUP-023-05) |
+| UC-SUP-010 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; `partners.emp`, `V20261211120000__sup_employee`; web `employees-page.ts`, `/socios/empleados`, the menu entry "Empleados" in "Nómina") |
+| UC-SUP-011 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; web `employee-page.ts`) |
+| UC-SUP-012 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; web `employee-dialog.ts`; the link to a user, `userId`, is the API's only, until payroll needs it on screen) |
+| UC-SUP-013 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; web `employee-dialog.ts`; `userId` as UC-SUP-012) |
+| UC-SUP-014 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; web: the employee's page, the button disabled with its reason for who set the details) |
+| UC-SUP-015 | Implemented (backend and web): slice 14b stage 4 (2026-12-11; web: the confirmation with its reason on the employee's page) |
 | UC-SUP-024 | Designed (slice T-SUP); a real case to confirm with the client |
 | UC-SUP-025 | Designed (slice T-SUP); a real case to confirm with the client |
 | UC-SUP-026 | Designed (slice T-SUP); a real case to confirm with the client |
@@ -2059,22 +2573,26 @@ Slice T-SUP (designed 2026-12-08, the user's approved list; stages: 1 the text, 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-SUP-005..007, UC-SUP-029, UC-SUP-030 |
-| `AUTH_FORBIDDEN` | 403 | UC-SUP-001..009, UC-SUP-020..031 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-SUP-001..009, UC-SUP-020..031 |
-| `CSRF_TOKEN_INVALID` | 403 | UC-SUP-003..009, UC-SUP-021..023, UC-SUP-026..031 |
+| `AUTH_FORBIDDEN` | 403 | UC-SUP-001..015, UC-SUP-020..031 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-SUP-001..015, UC-SUP-020..031 |
+| `CSRF_TOKEN_INVALID` | 403 | UC-SUP-003..009, UC-SUP-012..015, UC-SUP-021..023, UC-SUP-026..031 |
 | `FILE_NOT_UPLOADED` | 422 | UC-SUP-022, UC-SUP-028 |
 | `FILE_TOO_LARGE` | 422 | UC-SUP-021, UC-SUP-022, UC-SUP-027, UC-SUP-028 |
 | `FILE_TYPE_NOT_ALLOWED` | 422 | UC-SUP-021, UC-SUP-022, UC-SUP-027, UC-SUP-028 |
 | `FILE_UPLOAD_NOT_FOUND` | 422 | UC-SUP-022, UC-SUP-028 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SUP-003, UC-SUP-026 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SUP-003, UC-SUP-026 |
-| `PAGE_SIZE_INVALID` | 400 | UC-SUP-001, UC-SUP-024 |
-| `QUERY_PARAM_INVALID` | 400 | UC-SUP-001, UC-SUP-020, UC-SUP-024 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-SUP-002..009, UC-SUP-020..023, UC-SUP-025, UC-SUP-027..031 |
-| `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003, UC-SUP-026 |
-| `SORT_FIELD_INVALID` | 400 | UC-SUP-001, UC-SUP-020, UC-SUP-024 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-SUP-003, UC-SUP-012, UC-SUP-026 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-SUP-003, UC-SUP-012, UC-SUP-026 |
+| `PAGE_SIZE_INVALID` | 400 | UC-SUP-001, UC-SUP-010, UC-SUP-024 |
+| `QUERY_PARAM_INVALID` | 400 | UC-SUP-001, UC-SUP-010, UC-SUP-020, UC-SUP-024 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-SUP-002..009, UC-SUP-011, UC-SUP-013..015, UC-SUP-020..023, UC-SUP-025, UC-SUP-027..031 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-SUP-003, UC-SUP-012, UC-SUP-026 |
+| `SORT_FIELD_INVALID` | 400 | UC-SUP-001, UC-SUP-010, UC-SUP-020, UC-SUP-024 |
 | `SUP_DOCUMENT_LIMIT` | 422 | UC-SUP-022 |
 | `SUP_DOCUMENT_STATUS_INVALID` | 409 | UC-SUP-023 |
+| `SUP_EMPLOYEE_BANK_ALREADY_VERIFIED` | 409 | UC-SUP-014 |
+| `SUP_EMPLOYEE_BANK_MISSING` | 422 | UC-SUP-014 |
+| `SUP_EMPLOYEE_BANK_SELF_VERIFY` | 422 | UC-SUP-014 |
+| `SUP_EMPLOYEE_STATUS_INVALID` | 409 | UC-SUP-014, UC-SUP-015 |
 | `SUP_HAS_BALANCE` | 409 | UC-SUP-008 |
 | `SUP_HAS_OPEN_ORDERS` | 409 | UC-SUP-008 |
 | `SUP_NOT_QUALIFIED` | 422 | UC-SUP-005, UC-SUP-006 |
@@ -2082,9 +2600,9 @@ Slice T-SUP (designed 2026-12-08, the user's approved list; stages: 1 the text, 
 | `SUP_THIRD_PARTY_DPI_DUPLICATE` | 409 | UC-SUP-026 |
 | `SUP_THIRD_PARTY_PROOF_MISSING` | 422 | UC-SUP-029 |
 | `SUP_THIRD_PARTY_STATUS_INVALID` | 409 | UC-SUP-027..031 |
-| `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-008, UC-SUP-021..023, UC-SUP-026, UC-SUP-028, UC-SUP-030, UC-SUP-031 |
-| `VERSION_CONFLICT` | 412 | UC-SUP-004..009, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
-| `VERSION_REQUIRED` | 428 | UC-SUP-004..009, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
+| `VALIDATION_FAILED` | 400 | UC-SUP-003, UC-SUP-004, UC-SUP-007, UC-SUP-012, UC-SUP-013, UC-SUP-015, UC-SUP-008, UC-SUP-021..023, UC-SUP-026, UC-SUP-028, UC-SUP-030, UC-SUP-031 |
+| `VERSION_CONFLICT` | 412 | UC-SUP-004..009, UC-SUP-013..015, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
+| `VERSION_REQUIRED` | 428 | UC-SUP-004..009, UC-SUP-013..015, UC-SUP-022, UC-SUP-023, UC-SUP-028..031 |
 
 Field error codes added for this module to the generic list: `REFERENCE_INACTIVE`, `REFERENCE_NOT_ALLOWED`.
 
@@ -2092,6 +2610,11 @@ Field error codes added for this module to the generic list: `REFERENCE_INACTIVE
 
 | Permission | Use cases | Profiles |
 |---|---|---|
+| `employee.read` | UC-SUP-010, UC-SUP-011; the name of an employee a manual entry names (UC-JRN-003) | `ADMIN`, `CONTADOR`, `FIN_GER`, `TESORERIA`, `AUDITOR` |
+| `employee.create` | UC-SUP-012 | `ADMIN`, `CONTADOR` |
+| `employee.update` | UC-SUP-013 | `ADMIN`, `CONTADOR` |
+| `employee.verify` | UC-SUP-014 | `ADMIN`, `FIN_GER` |
+| `employee.block` | UC-SUP-015 | `ADMIN`, `FIN_GER` |
 | `supplier.read` | UC-SUP-001, UC-SUP-002, UC-SUP-020, UC-SUP-024, UC-SUP-025 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `AUDITOR` |
 | `supplier.create` | UC-SUP-003, UC-SUP-026..028 | `ADMIN`, `COMPRAS_AUX` |
 | `supplier.update` | UC-SUP-004, UC-SUP-021, UC-SUP-022, UC-SUP-023 (with `supplier.block`) | `ADMIN`, `COMPRAS_AUX` |
@@ -2099,4 +2622,4 @@ Field error codes added for this module to the generic list: `REFERENCE_INACTIVE
 | `supplier.approve` | UC-SUP-006, UC-SUP-007 (awaiting approval), UC-SUP-029, UC-SUP-030 | `ADMIN`, `LOG_GER` |
 | `supplier.block` | UC-SUP-008, UC-SUP-009, UC-SUP-023 (with `supplier.update`), UC-SUP-031 | `ADMIN`, `LOG_GER` |
 
-Audit actions written by this module: `supplier.create`, `supplier.update`, `supplier.validate`, `supplier.approve`, `supplier.reactivate` (INFO), `supplier.reject`, `supplier.deactivate` (WARNING), entity type `supplier`. Since slice T-SUP: `supplier_document.attach` (INFO) and `supplier_document.remove` (WARNING), entity type `supplier_document`; `third_party.request`, `third_party.proof`, `third_party.approve` (INFO), `third_party.reject`, `third_party.deactivate` (WARNING), entity type `authorised_third_party`. UC-SUP-002's tab "DTE SAT recibidos" reads UC-INT-008 with `dte_import.read`.
+Audit actions written by this module: `supplier.create`, `supplier.update`, `supplier.validate`, `supplier.approve`, `supplier.reactivate` (INFO), `supplier.reject`, `supplier.deactivate` (WARNING), entity type `supplier`. Since slice T-SUP: `supplier_document.attach` (INFO) and `supplier_document.remove` (WARNING), entity type `supplier_document`; `third_party.request`, `third_party.proof`, `third_party.approve` (INFO), `third_party.reject`, `third_party.deactivate` (WARNING), entity type `authorised_third_party`. UC-SUP-002's tab "DTE SAT recibidos" reads UC-INT-008 with `dte_import.read`. Since slice 14b stage 4: `employee.create`, `employee.update`, `employee.verify_bank`, `employee.reactivate` (INFO), `employee.deactivate` (WARNING), entity type `employee`; the account number masked to its last four characters in every event, the CUI and NIT whole as a supplier's NIT.

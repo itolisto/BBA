@@ -51,7 +51,7 @@ internal data class EntryDocumentResponse(
  * when the caller may read that kind of partner (`customer.read`, `supplier.read`); the kind and id always.
  */
 internal data class EntryPartnerResponse(
-    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER"])
+    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER", "EMPLOYEE"])
     val kind: String,
     val id: UUID,
     val code: String?,
@@ -164,9 +164,9 @@ internal data class PostEntryRequest(
 )
 
 internal data class PostEntryPartnerRequest(
-    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER"])
+    @field:Schema(allowableValues = ["CUSTOMER", "SUPPLIER", "EMPLOYEE"])
     val kind: String,
-    @field:Schema(description = "A customer or supplier of the company, whatever its status")
+    @field:Schema(description = "A customer, supplier or employee of the company, whatever its status")
     val id: UUID,
 )
 
