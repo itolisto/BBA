@@ -204,7 +204,7 @@
       "created": "Se creó el producto.",
       "saved": "Se guardó el producto.",
       "classHint": "Clase, familia o subfamilia del catálogo",
-      "kindFixed": "El tipo ya no se puede cambiar: el artículo tiene movimientos, traslados, órdenes, facturas o ventas.",
+      "kindFixed": "El tipo ya no se puede cambiar: el artículo tiene movimientos, traslados, órdenes, facturas, ventas o contratos.",
       "inventoryFixed": "Fijada por sus movimientos de inventario: ya no cambia.",
       "accounts": "Cuentas y línea de negocio",
       "accountsNote": "Déjelas vacías para usar las de su clase. Un servicio no lleva cuenta de inventario ni de costo.",

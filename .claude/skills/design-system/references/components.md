@@ -284,6 +284,16 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Budget version | `APROBADA` (the year's version in force, BR-REP-017) | success | Aprobada (UC-REP-010, UC-REP-011) |
 | Budget version | `REEMPLAZADA` (a later version was approved) | neutral | Reemplazada (UC-REP-010, UC-REP-011) |
 | Budget version | `DESCARTADA` (a draft set aside, terminal, UC-REP-023) | neutral | Descartada (UC-REP-010, UC-REP-011) |
+| Pre-invoice (batch billing, slice 21a) | `BORRADOR` (waiting for its review) | warning | Borrador (UC-BIL-006, UC-BIL-013) |
+| Pre-invoice | `REVISADA` | info | Revisada (UC-BIL-006, UC-BIL-013) |
+| Pre-invoice | `EMITIDA` (its sale issued, slice 21b) | success | Emitida (UC-BIL-006, UC-BIL-013) |
+| Pre-invoice | `DESCARTADA` | neutral | Descartada (UC-BIL-006, UC-BIL-013) |
+| Pre-invoice | `ANULADA` (its sale voided, slice 21b) | neutral | Anulada (UC-BIL-006, UC-BIL-013) |
+| Pre-invoice line | its rate in force now differs from the one billed (`rateNow`) | warning | Tarifa cambió: Q {amount} (UC-BIL-006) |
+| Additional service | `PENDIENTE` | info | Pendiente (UC-BIL-002) |
+| Additional service | `FACTURADO` (in a live pre-invoice) | success | Facturado (UC-BIL-002) |
+| Additional service | `CANCELADO` | neutral | Cancelado (UC-BIL-002) |
+| Post coverage | below 100 % of the contracted hours, beside the figure | warning | Incompleta (UC-BIL-012) |
 | Fixed asset class | inactive (a kind beside the class in "Parámetros de depreciación") | neutral | Inactiva (UC-AST-001) |
 | Asset book, a class against the ledger | agrees (both differences 0) | success | Cuadra (UC-AST-010) |
 | Asset book, a class against the ledger | a difference (shown, not blocking, BR-AST-012) | warning | Difiere (UC-AST-010) |
