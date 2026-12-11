@@ -93,6 +93,25 @@ internal class JdbcPostings(
             .associateBy { it.id }
     }
 
+    override fun lockEntry(id: UUID): EntryState? =
+        jdbc
+            .sql(
+                "SELECT e.id, e.number, e.status, e.entry_date, e.reversed_by FROM journal_entry e " +
+                    "WHERE e.tenant_id = :tenant AND e.id = :id FOR NO KEY UPDATE",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                EntryState(
+                    rs.getObject("id", UUID::class.java),
+                    rs.getString("number"),
+                    rs.getString("status"),
+                    rs.getObject("reversed_by", UUID::class.java),
+                    null,
+                    rs.getObject("entry_date", LocalDate::class.java),
+                )
+            }.optional()
+            .orElse(null)
+
     override fun lines(entryId: UUID): List<PostedLine> =
         jdbc
             .sql(

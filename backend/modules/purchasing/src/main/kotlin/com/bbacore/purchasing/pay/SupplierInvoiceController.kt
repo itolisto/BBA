@@ -52,7 +52,7 @@ internal class SupplierInvoiceController(
         ListSpec(
             sortable = setOf("invoiceDate", "number", "total", "dueDate"),
             defaultSort = listOf(SortKey("invoiceDate", descending = true)),
-            filters = setOf(SUPPLIER_ID, STATUS, FROM, TO, PURCHASE_ORDER_ID, Q, OPEN, ISR_DATE),
+            filters = setOf(SUPPLIER_ID, STATUS, FROM, TO, PURCHASE_ORDER_ID, Q, OPEN, SUPPORT_PENDING, ISR_DATE),
         )
 
     // UC-PAY-005: offset paging, default `-total` (then the supplier's code and id).
@@ -88,6 +88,12 @@ internal class SupplierInvoiceController(
         schema = Schema(type = "string", maxLength = MAX_Q),
     )
     @Parameter(name = OPEN, `in` = ParameterIn.QUERY, description = "With a balance above 0, or not", schema = Schema(type = "boolean"))
+    @Parameter(
+        name = SUPPORT_PENDING,
+        `in` = ParameterIn.QUERY,
+        description = "`true`: the live NOFEL invoices whose support waits for its review (BR-PAY-041); `false`: the others",
+        schema = Schema(type = "boolean"),
+    )
     @Parameter(
         name = ISR_DATE,
         `in` = ParameterIn.QUERY,
@@ -128,7 +134,18 @@ internal class SupplierInvoiceController(
                     else -> throw invalid(OPEN)
                 }
             }
-        return invoices.list(list, InvoiceFilter(supplier, statuses, from, to, order, q, open, date(list, ISR_DATE)))
+        val supportPending =
+            single(list, SUPPORT_PENDING)?.let {
+                when (it) {
+                    "true" -> true
+                    "false" -> false
+                    else -> throw invalid(SUPPORT_PENDING)
+                }
+            }
+        return invoices.list(
+            list,
+            InvoiceFilter(supplier, statuses, from, to, order, q, open, supportPending, date(list, ISR_DATE)),
+        )
     }
 
     @RequiresPermission(PurPermissions.SUPPLIER_INVOICE_READ)
@@ -352,6 +369,7 @@ internal class SupplierInvoiceController(
         const val Q = "q"
         const val OPEN = "open"
         const val ISR_DATE = "isrDate"
+        const val SUPPORT_PENDING = "supportPending"
         const val AS_OF = "asOf"
         const val REASON = "reason"
         const val MAX_Q = 50

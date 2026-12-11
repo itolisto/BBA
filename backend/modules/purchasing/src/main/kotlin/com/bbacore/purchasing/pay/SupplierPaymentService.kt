@@ -36,6 +36,9 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.tax.api.WithholdingParameters
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReconciliations
+import com.bbacore.treasury.api.BankReferences
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
@@ -59,7 +62,10 @@ import java.util.UUID
  * (`Suppliers.lock`), the bank account `FOR SHARE`, the `PAG` counter. Approve: the payment, its round, its invoices in id order,
  * the supplier, the bank account `FOR NO KEY UPDATE` (`BankAccounts.markUsed`), the posting. Reject: the payment, its round. Void:
  * the payment, its invoices in id order, the supplier, the void of the entry. An invoice's void (UC-PAY-004) locks the invoice
- * first too, so it and every payment writer of the invoice serialise.
+ * first too, so it and every payment writer of the invoice serialise. Since slice 14b the preparation claims its bank reference
+ * (`treasury.api.BankReferences`, BR-TRE-018) after the bank account and before the counter; a rejection and a void release it, but
+ * a voided cheque keeps its number; the late reference (UC-PAY-025) locks the payment, then its entry (`Postings.lockEntry`), asks
+ * the reconciliation, then replaces the claim.
  */
 @Service
 internal class SupplierPaymentService(
@@ -73,6 +79,9 @@ internal class SupplierPaymentService(
     /** Since slice 14a: the account of the role `ISR_WITHHELD` (BR-PAY-026) and the ISR's scale and due date (BR-TAX-009, BR-TAX-025). */
     private val systemAccounts: SystemAccounts,
     private val withholding: WithholdingParameters,
+    /** Since slice 14b: BR-TRE-018, the registry of bank references, and the reconciliation's matches (BR-PAY-029). */
+    private val bankReferences: BankReferences,
+    private val bankReconciliations: BankReconciliations,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -85,7 +94,11 @@ internal class SupplierPaymentService(
         val bankAccountId: UUID,
         val bankLedgerAccountId: UUID,
         val method: PaymentMethod,
-        val reference: String,
+        /** Null only for an ACH or ELECTRONICO payment whose reference is not given yet (BR-PAY-029). */
+        val reference: String?,
+        val bankLot: String?,
+        val referenceSetAt: Instant?,
+        val referenceSetBy: UUID?,
         val paymentDate: LocalDate,
         val currency: String,
         val total: Long,
@@ -276,15 +289,29 @@ internal class SupplierPaymentService(
 
         // Step 8: the cheque number, compared without leading zeros (E8).
         if (command.method == PaymentMethod.CHEQUE) {
-            chequeHolder(command.bankAccountId, keyOf(command.method, command.reference))?.let {
+            chequeHolder(command.bankAccountId, keyOf(command.method, checkNotNull(command.reference)))?.let {
                 throw ApiException(PayErrorCode.PAY_CHEQUE_DUPLICATE, mapOf("payment" to it))
+            }
+        }
+
+        // Step 8 (since slice 14b): the reference, once per bank account and kind of voucher (E14, BR-TRE-018); a legacy transfer's
+        // claims nothing, an ACH or electronic payment without one claims when it is completed (UC-PAY-025).
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        voucherKindOf(command.method)?.let { kind ->
+            command.reference?.let {
+                bankReferences.claim(
+                    bank.id,
+                    kind,
+                    it,
+                    DocumentRef(DocumentType.SUPPLIER_PAYMENT, id),
+                    session.userId,
+                )
             }
         }
 
         // Step 9: the number, the round, the payment and its lines, the audit event.
         val number = numbers.next(SERIES, command.paymentDate.year)
-        val now = clock.instant()
-        val id = UuidV7.generate(now)
         val round = approvals.submit(Subject(SubjectType.PAYMENT, id), session.userId)
         val tenant = TenantContext.require()
         try {
@@ -435,7 +462,7 @@ internal class SupplierPaymentService(
                     accountId = row.bankLedgerAccountId,
                     debit = 0,
                     credit = row.bankAmount,
-                    description = "${row.method.name} · ${row.reference}",
+                    description = listOfNotNull(row.method.name, row.reference).joinToString(" · "),
                 )
         val entry =
             postings.post(
@@ -444,7 +471,10 @@ internal class SupplierPaymentService(
                     purpose = PostingPurpose.MAIN,
                     type = ENTRY_TYPE,
                     date = row.paymentDate,
-                    concept = "Pago ${row.number} · ${supplier.legalName} · ${row.method.name} ${row.reference}".take(MAX_CONCEPT),
+                    concept =
+                        listOfNotNull("Pago ${row.number} · ${supplier.legalName} · ${row.method.name}", row.reference)
+                            .joinToString(" ")
+                            .take(MAX_CONCEPT),
                     reference = row.number,
                     lines = postingLines,
                     actor = session.userId,
@@ -511,6 +541,8 @@ internal class SupplierPaymentService(
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E3
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        // BR-TRE-018: a rejection frees its reference, a cheque's number too (BR-PAY-016).
+        bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -551,6 +583,8 @@ internal class SupplierPaymentService(
         val voided = postings.voidFor(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), reason, session.userId) // E4
         voidWithholdings(withholdings, session)
         check(voided.size == 1) { "a posted payment has exactly one live entry (the database checks it at commit)" }
+        // BR-TRE-018 (c-82 c): a void frees an ACH or electronic reference; a voided cheque keeps its number (BR-PAY-016).
+        if (row.method != PaymentMethod.CHEQUE) bankReferences.release(DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
         setStatus(
             row,
             "status = 'ANULADO', void_reason = :reason, voided_at = :now, voided_by = :user",
@@ -571,6 +605,56 @@ internal class SupplierPaymentService(
                         "reason" to reason,
                         "reversal" to voided.single().reversalNumber,
                     ),
+            ),
+        )
+        return get(id, session.permissions)
+    }
+
+    // ---- UC-PAY-025 ---------------------------------------------------------------------------------------------------------------
+
+    /** UC-PAY-025. The step and flow numbers are the use case's. */
+    @Transactional
+    fun setReference(
+        id: UUID,
+        expectedVersion: Long,
+        reference: String,
+        lot: String?,
+        session: CurrentSession,
+    ): SupplierPaymentResponse {
+        // Step 3: the payment, locked; posted (E3), by ACH or ELECTRONICO (E7), at the version read (E4).
+        val row = find(id, lock = true) ?: throw notFound()
+        if (row.status != PaymentStatus.CONTABILIZADO) {
+            throw ApiException(PayErrorCode.PAY_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name))
+        }
+        val kind = voucherKindOf(row.method)
+        if (kind == null ||
+            kind == VoucherKind.CHEQUE
+        ) {
+            throw ApiException(PayErrorCode.PAY_REFERENCE_METHOD, mapOf("method" to row.method.name))
+        }
+        if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
+        // Step 4: the entry, locked FOR NO KEY UPDATE, so a match of it (which takes it FOR SHARE) waits or is seen; frozen from the
+        // first match, open or closed (E5, BR-PAY-029).
+        val entryId = checkNotNull(row.entryId) { "a posted payment has its entry (supplier_payment_entry_ck)" }
+        checkNotNull(postings.lockEntry(entryId)) { "a foreign key" }
+        if (bankReconciliations.matches(listOf(entryId)).isNotEmpty()) throw ApiException(PayErrorCode.PAY_REFERENCE_FROZEN)
+        // Step 5: the reference, once per bank account and kind (E6, BR-TRE-018); the old one released.
+        bankReferences.replace(row.bankAccountId, kind, reference, DocumentRef(DocumentType.SUPPLIER_PAYMENT, id), session.userId)
+        val now = clock.instant()
+        setStatus(
+            row,
+            "reference = :reference, bank_lot = :lot, reference_set_at = :setAt, reference_set_by = :user",
+            mapOf("reference" to reference, "lot" to lot, "setAt" to now.toSqlTimestamp()),
+            session,
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "supplier_payment.reference",
+                entityType = ENTITY,
+                entityId = id,
+                before = mapOf("number" to row.number, "reference" to row.reference, "lot" to row.bankLot),
+                after = mapOf("number" to row.number, "reference" to reference, "lot" to lot, "setAt" to now.toString()),
             ),
         )
         return get(id, session.permissions)
@@ -932,6 +1016,9 @@ internal class SupplierPaymentService(
             bankLedgerAccountId = rs.getObject("bank_ledger_account_id", UUID::class.java),
             method = PaymentMethod.valueOf(rs.getString("method")),
             reference = rs.getString("reference"),
+            bankLot = rs.getString("bank_lot"),
+            referenceSetAt = rs.instantOrNull("reference_set_at"),
+            referenceSetBy = rs.getObject("reference_set_by", UUID::class.java),
             paymentDate = rs.getObject("payment_date", LocalDate::class.java),
             currency = rs.getString("currency"),
             total = rs.getLong("total"),
@@ -1007,7 +1094,10 @@ internal class SupplierPaymentService(
         val entries = postings.states(rows.mapNotNull { it.entryId })
         val people =
             actors.namesOf(
-                (rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy } + rounds.values.mapNotNull { it.closedBy }).toSet(),
+                (
+                    rows.map { it.createdBy } + rows.mapNotNull { it.voidedBy } + rows.mapNotNull { it.referenceSetBy } +
+                        rounds.values.mapNotNull { it.closedBy }
+                ).toSet(),
             )
         return rows.map { row ->
             val supplier = supplierMap.getValue(row.supplierId)
@@ -1025,6 +1115,9 @@ internal class SupplierPaymentService(
                 bankLedgerAccount = InvoiceAccountRef(account.id, account.code, account.name),
                 method = row.method,
                 reference = row.reference,
+                bankLot = row.bankLot,
+                referenceSetAt = row.referenceSetAt,
+                referenceSetBy = row.referenceSetBy?.let { InvoicePerson(it, people[it]) },
                 paymentDate = row.paymentDate,
                 currency = row.currency,
                 total = row.total,
@@ -1091,6 +1184,18 @@ internal class SupplierPaymentService(
                 reference.replace(" ", "").uppercase(Locale.ROOT)
             }
 
+        /**
+         * BR-TRE-018: the kind of voucher a payment's reference is unique within on its bank account; null for the legacy
+         * TRANSFERENCIA, which claims nothing.
+         */
+        fun voucherKindOf(method: PaymentMethod): VoucherKind? =
+            when (method) {
+                PaymentMethod.CHEQUE -> VoucherKind.CHEQUE
+                PaymentMethod.ACH -> VoucherKind.ACH
+                PaymentMethod.ELECTRONICO -> VoucherKind.ELECTRONICO
+                PaymentMethod.TRANSFERENCIA -> null
+            }
+
         /** BR-PAY-016: a cheque number is 1 to 20 digits. */
         val CHEQUE_NUMBER = Regex("^[0-9]{1,20}$")
 
@@ -1126,7 +1231,8 @@ internal class SupplierPaymentService(
         private const val MASK_VISIBLE = 4
 
         private const val COLUMNS =
-            "id, number, status, supplier_id, bank_account_id, bank_ledger_account_id, method, reference, payment_date, currency, " +
+            "id, number, status, supplier_id, bank_account_id, bank_ledger_account_id, method, reference, bank_lot, reference_set_at, " +
+                "reference_set_by, payment_date, currency, " +
                 "total, isr_total, bank_amount, line_count, notes, current_round_id, entry_id, void_reason, voided_at, voided_by, " +
                 "payee_fingerprint, version, " +
                 "created_at, created_by, updated_at, updated_by"

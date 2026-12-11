@@ -129,6 +129,48 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 | translate: { date: instant(i.discardedAt ?? ''), name: i.discardedBy?.name ?? '', reason: i.discardReason ?? '' }
             }}</bba-banner>
           }
+          @if (i.support; as support) {
+            <!-- BR-PAY-041 (slice 14b stage 2): a non-FEL document's support and its review by another person (UC-PAY-037). -->
+            <bba-card data-testid="invoice-support" [heading]="'purchasing.invoicePage.support.title' | translate">
+              <div class="support">
+                @if (support.download; as link) {
+                  <a class="link" data-testid="support-link" target="_blank" rel="noopener" [href]="link.url">{{
+                    'purchasing.invoicePage.support.see' | translate: { size: kilobytes(support.size) }
+                  }}</a>
+                }
+                @if (support.reviewedBy; as reviewer) {
+                  <bba-status-tag
+                    data-testid="support-reviewed"
+                    tone="success"
+                    [label]="
+                      'purchasing.invoicePage.support.reviewed'
+                        | translate: { name: reviewer.name ?? '', date: instant(support.reviewedAt ?? '') }
+                    "
+                  />
+                } @else {
+                  <bba-status-tag
+                    data-testid="support-pending"
+                    tone="warning"
+                    [label]="'purchasing.invoicePage.support.pending' | translate"
+                  />
+                  @if (canReview(i)) {
+                    <bba-button
+                      variant="outlined"
+                      icon="fact_check"
+                      data-testid="review-support"
+                      [label]="'purchasing.invoicePage.support.review' | translate"
+                      [disabled]="recordedByMe()"
+                      (clicked)="reviewSupport(i)"
+                    />
+                  }
+                }
+              </div>
+              @if (!support.reviewedBy && canReview(i) && recordedByMe()) {
+                <!-- UC-PAY-037 E5 (BR-APR-002): the recorder cannot review its own invoice's support. -->
+                <p class="text-secondary note" data-testid="review-barred">{{ 'purchasing.invoicePage.support.barred' | translate }}</p>
+              }
+            </bba-card>
+          }
           @if (i.status === 'PENDIENTE_AUTORIZACION' || i.status === 'DIFERENCIA_RECHAZADA') {
             <!-- UC-PAY-012..015 (slice 12c stage 5): its differences with its order and the actions on them. -->
             <bba-invoice-differences [invoice]="i" (changed)="changed($event)" />
@@ -381,6 +423,12 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       flex-wrap: wrap;
       gap: var(--space-1);
     }
+    .support {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3);
+    }
   `
 })
 export class InvoicePage {
@@ -396,6 +444,7 @@ export class InvoicePage {
   protected readonly canVoid = this.session.can('supplier_invoice.void');
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canOrders = this.session.can('purchase_order.read');
+  protected readonly canPost = this.session.can('supplier_invoice.post');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoice = computed(() => {
     const load = this.load();
@@ -539,6 +588,32 @@ export class InvoicePage {
     );
     if (done) this.toast.success('purchasing.invoicePage.voidedToast');
     // A refusal was said in the confirmation (a 412 or a 409 means the invoice or its stock changed): the page shows what is stored now.
+    await this.reload();
+  }
+
+  /** UC-PAY-037: "Marcar soporte revisado" for a holder of `supplier_invoice.post`, while the invoice is live. */
+  protected canReview(i: SupplierInvoiceResponse): boolean {
+    return this.canPost && i.status !== 'ANULADA' && i.status !== 'DESCARTADA';
+  }
+
+  protected kilobytes(bytes: number): string {
+    return formatQuantity(Math.max(1, Math.round(bytes / 1024)) * 1000);
+  }
+
+  /** UC-PAY-037: the support marked reviewed, once, by another person than the recorder. */
+  protected async reviewSupport(i: SupplierInvoiceResponse): Promise<void> {
+    const done = await firstValueFrom(
+      this.confirm.confirm({
+        title: 'purchasing.invoicePage.support.confirm.title',
+        message: 'purchasing.invoicePage.support.confirm.message',
+        params: { number: i.number },
+        confirmLabel: 'purchasing.invoicePage.support.confirm.confirm',
+        icon: 'fact_check',
+        action: () =>
+          firstValueFrom(this.api.reviewSupplierInvoiceSupport({ path: { id: i.id }, header: { 'If-Match': `"${i.version}"` } }))
+      })
+    );
+    if (done) this.toast.success('purchasing.invoicePage.support.done');
     await this.reload();
   }
 

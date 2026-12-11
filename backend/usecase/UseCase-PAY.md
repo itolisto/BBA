@@ -281,6 +281,9 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 |---|---|---|---|---|
 | UC-PAY-014 | Compare a rejected invoice with its order again | `POST /api/v1/supplier-invoices/{id}/compare` | `supplier_invoice.post` | BR-PAY-023, BR-PUR-010, BR-PUR-009, BR-PAY-022, BR-APR-005 |
 | UC-PAY-015 | Discard a waiting invoice | `POST /api/v1/supplier-invoices/{id}/discard` | `supplier_invoice.post` | BR-PAY-023, BR-PAY-002, BR-PER-005, BR-APR-005 |
+| UC-PAY-035 | Ask to upload a non-FEL document's support for a supplier | `POST /api/v1/suppliers/{id}/invoice-supports/uploads` | `supplier_invoice.post` | BR-PAY-041 |
+| UC-PAY-036 | Confirm the uploaded support | `PUT /api/v1/invoice-supports/{uploadId}/confirm` | `supplier_invoice.post` | BR-PAY-041 |
+| UC-PAY-037 | Mark an invoice's support reviewed | `POST /api/v1/supplier-invoices/{id}/support/review` | `supplier_invoice.post` | BR-PAY-041, BR-APR-002 |
 | UC-PAY-017 | Record a withholding's SAT certificate | `PATCH /api/v1/isr-withholdings/{id}` | `isr_withholding.update` | BR-PAY-005 |
 | UC-PAY-003 | Record a supplier invoice | `POST /api/v1/supplier-invoices` | `supplier_invoice.post` | BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-INV-015, BR-APR-005 |
 
@@ -301,6 +304,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-PAY-024 | Complete a payment to SAT's BancaSAT reference | `PATCH /api/v1/sat-payments/{id}/bank-reference` | `payment_reference.update` | BR-PAY-029, BR-PAY-027 |
+| UC-PAY-025 | Complete an electronic supplier payment's bank reference | `PATCH /api/v1/supplier-payments/{id}/bank-reference` | `payment_reference.update` | BR-PAY-029, BR-PAY-016, BR-TRE-018 |
 
 ### Logistics manager Use Cases
 
@@ -381,7 +385,9 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PAY-021, BR-PAY-023):** `status` filters and answers five values: `CONTABILIZADA`, `ANULADA`, `PENDIENTE_AUTORIZACION` (it waits for the authorisation of its differences), `DIFERENCIA_RECHAZADA` (its differences were rejected; it waits for its order's revision) and `DESCARTADA` (discarded, terminal). A waiting or discarded invoice has no entry (`entry` `null`), `balance` 0 and is never `open`. Web (stage 5): the chips "Por autorizar" and "Diferencia rechazada". Tested by TC-PAY-003-40.
 
-**Rules:** BR-PAY-013, BR-PAY-021, BR-APR-005
+**Revision 14b stage 2 (BR-PAY-041):** each item also answers `support` (`{ contentType, size, download, reviewedBy, reviewedAt }`, null on a DTE), and the filter `supportPending` (`true`: the live `NOFEL` invoices whose support waits for its review, the chip "Soporte por revisar"; `false`: the others; through `supplier_invoice_support_pending_idx`).
+
+**Rules:** BR-PAY-013, BR-PAY-021, BR-PAY-041, BR-APR-005
 
 **Prototype:** `invoicesView` L7731-7737, table "Documentos contabilizados" L7736. Deliberate differences: rows of "Prototype parity".
 
@@ -453,6 +459,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | TC-PAY-001-04 | Filters | Invoices of two suppliers, one voided, one billing an order, on three dates | `supplierId`; `status=ANULADA`; `from`/`to`; `purchaseOrderId`; `q` with part of a DTE number in lower case; `q=000002`; `open=true`; `open=false`; `size=1` | The matching rows each time | The voided one only with `open=false` or `status=ANULADA`; `hasNext` true with `size=1` and more rows | api |
 | TC-PAY-001-05 | Invalid parameters | none | `status=PAGADA`; `supplierId=abc`; `from=2026-13-01`; `from` after `to`; `open=maybe`; `q` of 51 characters; `size=201`; `foo=1` | `400` with the code of E2 | `params.param` names the parameter | api |
 | TC-PAY-001-06 | Tenant isolation and no permission | Invoices in tenants A and B; a user without `supplier_invoice.read` | `GET` as a user of B; with A's supplier as `supplierId`; as the user without the permission | Only B's; no rows; `403 AUTH_FORBIDDEN` with `params.permission` `supplier_invoice.read` | A's numbers do not show | api |
+| TC-PAY-001-07 | "Soporte por revisar" (revision 14b stage 2) | Two `NOFEL` invoices, one reviewed; a voided `NOFEL` one; a `FACT` | `supportPending=true`; `false`; `supportPending=yes` | The unreviewed live one; the others; `400` | Each item's `support` null on the `FACT` | api |
 
 ### UC-PAY-002: See a supplier invoice
 
@@ -473,7 +480,9 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 12c, the waiting invoice (slice 12c stage 3, list approved by the user 2026-12-07; BR-PUR-009, BR-PAY-021..023):** the invoice also answers `postedAt` and `postedBy` (`null` while it waits; for an invoice recorded before 12c, its recording), `discardReason`, `discardedAt` and `discardedBy` (once discarded), `stockDate` and `entry` `null` until it posts, each line's `authorizedExcess` (thousandths of the base unit its authorisation let it bill above its order line's pending, BR-PUR-004), `rounds` (its authorisation's rounds, newest first, each with its steps: kind, actor, time and a rejection's reason) and, while it is `PENDIENTE_AUTORIZACION` or `DIFERENCIA_RECHAZADA`, `differences`: its differences with its order **as they stand now**, compared again under no lock (`kind` `PRICE` with the order line's and the invoice line's price and units per presentation, `QUANTITY` with the order line's pending and what the line bills, both in thousandths of the base unit, or `OPEN_ORDER_NOT_BILLED` for a bulk-recorded DTE, UC-INT-005 A3); an empty list means the differences its round was opened on are gone, and its authorisation answers `PAY_DIFFERENCES_CHANGED` (UC-PAY-012 E6). Since the user decisions of 2026-12-07 it also answers, while it waits, `differencesChanged` (`PENDIENTE_AUTORIZACION` only: true when the differences as they stand are not those its round was opened on, so it is compared again, UC-PAY-014 A2; `null` otherwise) and `orderPendingRevision` (the number of its order's pending revision, during which nothing is authorised or compared, UC-PAY-012 E9, UC-PAY-014 E4; `null` when none). Web (stage 5): the section "Diferencias con la orden" and the actions "Autorizar", "Rechazar diferencia", "Comparar con la orden" and "Descartar". Tested by TC-PAY-003-40, TC-PAY-012-01, TC-PAY-012-07, TC-PAY-013-01, TC-PAY-014-05, TC-PAY-015-01.
 
-**Rules:** BR-PAY-008, BR-PAY-013, BR-PAY-021, BR-PUR-009, BR-APR-005
+**Revision 14b stage 2 (BR-PAY-041):** the invoice answers `support` as UC-PAY-001; the page shows "Documento no FEL", the support with "Ver soporte" (a PDF downloads, an image opens, ADR-0019) and "Soporte revisado por {name} el {date}", or "Marcar soporte revisado" (UC-PAY-037) to a holder of `supplier_invoice.post` who did not record it.
+
+**Rules:** BR-PAY-008, BR-PAY-013, BR-PAY-021, BR-PUR-009, BR-PAY-041, BR-APR-005
 
 **Prototype:** the row of "Documentos contabilizados" L7736 with its "Partida" button (the prototype has no invoice page). Deliberate differences: rows of "Prototype parity".
 
@@ -538,6 +547,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | TC-PAY-002-02 | Body with lines and entry | A recorded invoice of two lines, one `INVENTARIO` | `GET /supplier-invoices/{id}` | `200`, `ETag` | Lines in order with `amount`, `base`, `vat`; the `INVENTARIO` line's `account` is the `INVENTORY` role's; `entry` `POSTED`; `reversal` null; `recordedBy` the caller's name | api |
 | TC-PAY-002-03 | A voided invoice | A voided invoice | `GET` it | `200` | `status` `ANULADA`, `balance` 0, `entry.status` `VOIDED`, `reversal` with its `RV` number, `voidReason`, `voidedBy` | api |
 | TC-PAY-002-04 | Not found, tenant isolation, no permission | An invoice of tenant A; a user without `supplier_invoice.read` | `GET` it as a user of B; a random id; `abc`; as the user without the permission | `404 RESOURCE_NOT_FOUND` three times; `403 AUTH_FORBIDDEN` with `supplier_invoice.read` | | api |
+| TC-PAY-002-05 | The support on the page (revision 14b stage 2) | A `NOFEL` invoice with a PDF support | Read it; open it on screen | `support.download` a link that saves the file | The page shows the type "Documento no FEL", "Ver soporte" and, to another person, "Marcar soporte revisado" | api, e2e |
 
 ### UC-PAY-003: Record a supplier invoice
 
@@ -566,7 +576,9 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Revision 17-rest stage 5 (the user's decision 4 of 2026-12-10, against the recommendation to wait for a-66; BR-TAX-030 provisional, BR-TAX-024):** the body takes an optional `idp` (cents, 0 to 1 000 000 000 000, default 0; a negative, a decimal or a text is E2): the IDP the DTE states for a fuel purchase, outside the lines and the IVA base. The invoice's `total` is its lines' amounts plus the IDP (`base + vat + idp`); `base` and `vat` stay the lines' (step 6), and so do the ISR base of a withholding (BR-PAY-025) and the order's billing. At step 8, when the IDP is above 0, the role `FUEL_IDP` must name an account (E11 with `params.role` `FUEL_IDP`); at step 9 the entry debits the IDP to it after the lines' debits and before the IVA's, with the invoice's branch and dimensions and no description, and credits the payables with the whole total. A waiting invoice (A5) keeps its IDP and posts it when authorised. The database checks it: `supplier_invoice_totals_ck` (total = base + IVA + IDP), `supplier_invoice_lines_agree` (the lines' amounts are the total less the IDP) and, at the posting only, `supplier_invoice_posting_agrees` (the entry debits exactly the IDP, and nothing else, to the role's account), so a later change of the role never blocks a void (UC-PAY-004 unchanged). The answer carries `idp`; the audit event adds it when above 0. The account is provisional: a-66 is unanswered, and the demo seed adds and names 612010161 "IDP sobre combustibles (provisional)" under `6120101` (`db/seeds/070_demo_system_accounts.sql`; the user, 2026-12-10). The web's form has "IDP (combustibles)", fixed from a received DTE (UC-INT-004), and shows the lines' total, the IDP and the invoice's total.
 
-**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-PUR-010, BR-SUP-022, BR-APR-005, BR-TAX-024, BR-TAX-030
+**Revision 14b stage 2 (the 14-rest list, gap G-14, N-13 a; BR-PAY-041, BR-PAY-009 and BR-PAY-008 as widened, provisional):** `dteType` also takes `NOFEL`, a non-FEL document typed by hand (V231 `chooseManual159`: a local FEL is never typed on that path, it is picked from SAT's received DTEs). A `NOFEL` invoice has no `dteAuthorization` (E2, `NOT_ALLOWED_VALUE`), claims no IVA credit (E6 with `params.dteType`, as an FPEQ) and cites its support: `supportFileId`, a file confirmed by UC-PAY-036 for that supplier by the person recording, which no other invoice cites (E22, E23); any other type with `supportFileId` is E2's `NOT_ALLOWED_VALUE`. The support is checked at step 4 under the supplier's lock and stored on the invoice (`support_file_id`), proved again by the deferred check `supplier_invoice_support_check` at commit; from then on it is frozen with the invoice and its review waits for another person (UC-PAY-037). A supplier taxed by withholding at payment (BR-PAY-025) has its ISR base the whole total on a `NOFEL` (no IVA to take out; provisional, to the accountant). A `NOFEL` invoice is no row of the purchases book (UC-REP-001 revision 14b). **A6** ("Registrar factura y pagar", the list's A4) records through this endpoint, then pays through UC-PAY-008.
+
+**Rules:** BR-PAY-001, BR-PAY-002, BR-PAY-003, BR-PAY-007, BR-PAY-008, BR-PAY-009, BR-PAY-010, BR-PAY-012, BR-PAY-021, BR-PUR-009, BR-PER-005, BR-INV-017, BR-PUR-004, BR-PUR-005, BR-SUP-003, BR-SUP-006, BR-SUP-010, BR-DIM-002, BR-INV-003, BR-INV-009, BR-INV-010, BR-INV-011, BR-TAX-001, BR-TAX-016, BR-COA-007, BR-INV-015, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-NUM-002, BR-PUR-010, BR-SUP-022, BR-APR-005, BR-TAX-024, BR-TAX-030, BR-PAY-041
 
 **Prototype:** `invoiceWorkspace20` L6049 through `bba20NewSupplierInvoice` L7742-7750 and the guard L6268; `postInvoice20` L6053-6069 through `bba20PostInvoice` L6070 and its wrapper L7759-7766; `bba20ConvertPO` L7755. Deliberate differences: rows of "Prototype parity".
 
@@ -729,6 +741,20 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | 1 | System | The supplier is `EXTERIOR`: `422`; nothing is saved. Its invoices wait for slice 16 (dollars, the foreign document and the purchases book's treatment; the user 2026-12-08, list T-SUP decision 2). The same check refuses it in UC-INT-004 and UC-INT-005, which record through this method (a SAT DTE names a Guatemalan NIT, so none matches an EXTERIOR supplier anyway) |
 | 2 | Web | The record page offers only LOCAL suppliers; the refusal says "Las facturas de proveedores del exterior se registrarán con el módulo de importaciones." |
 
+**E22: A non-FEL document without its support** (at Step 4, under the supplier's lock) `PAY_SUPPORT_REQUIRED` (BR-PAY-041) (slice 14b stage 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `dteType` `NOFEL` with no `supportFileId`: `422`; nothing is saved |
+| 2 | Web | The form asks for the support before it sends: "Adjunte el soporte del documento no FEL." |
+
+**E23: A support the invoice may not cite** (at Step 4, under the supplier's lock) `PAY_SUPPORT_NOT_ALLOWED` (BR-PAY-041) (slice 14b stage 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `supportFileId` names no support (E3's `REFERENCE_NOT_FOUND` on `supportFileId`: unknown, another company's, or a file of another purpose); else `422` with `params.reason`: `SUPPLIER` (confirmed for another supplier), `STATUS` (not confirmed, released by the clean-up, or cited by another invoice), `OWNER` (uploaded by another person). Nothing is saved |
+| 2 | Web | "El soporte no corresponde a este proveedor", "El soporte ya no está disponible; adjúntelo de nuevo" or "El soporte lo subió otra persona" |
+
 #### Alternative Flows
 
 **A1: Billing an order** (at Step 1) (BR-PUR-005, BR-PUR-004)
@@ -768,6 +794,17 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 | 4 | System | The `audit_event` `supplier_invoice.record` names the status and the number of differences; answers `201` with the invoice, its `differences` and its round |
 | 5 | Web | (stage 5) Shows "Factura registrada; espera autorización de {n} diferencias." and opens the invoice's page |
 
+**A6: "Registrar factura y pagar"** (the 14-rest list's A4; slice 14b stage 2, gap G-14, N-13 a; BR-INT-005, BR-PAY-041, BR-PAY-017) (web only)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On "Pagos a proveedores", "Registrar factura y pagar" (shown to a holder of both `supplier_invoice.post` and `payment.prepare`): picks the supplier, the bank account, the method and the payment date |
+| 2 | Web | Lists the supplier's received DTEs (UC-INT-008 filtered to its NIT and `LISTA`, under `dte_import.read`); a row is shown excluded with "Registrar en Compras" when the supplier has an order open for invoicing (`APROBADA` or `FACTURADA_PARCIAL`), when a line of the DTE is for a fixed asset (c-54 a), or when the DTE is dated after the payment date ("Emisión posterior a la fecha del pago") |
+| 3 | User | Picks one DTE (its type, series, number, authorisation, date and total prefilled, its lines as UC-INT-004 prefills them) or chooses "Documento no FEL" (typed with its support, UC-PAY-035, UC-PAY-036); completes the lines; confirms |
+| 4 | Web | Sends this endpoint's body, then UC-PAY-008 for the invoice's balance on the chosen bank account (two requests, each with its own `Idempotency-Key`) |
+| 5 | Web | When the payment is refused, the invoice stays recorded as a payable: "Factura {number} registrada; el pago no se preparó: {reason}." with "Reintentar pago" (UC-PAY-008 alone) and a link to the invoice. When both pass, the payment's page opens; the payment keeps its approval (BR-PAY-017) |
+| 6 | System | The received DTE's import row is not marked recorded by this path (it stays `LISTA` until UC-INT-005/UC-INT-004 records it or it is discarded); a second record of the same DTE is still refused by E9 and E17 (BR-PAY-002) |
+
 #### API Endpoint
 
 `POST /api/v1/supplier-invoices`: synchronous. **`Idempotency-Key` required** (it posts an entry, moves stock and takes numbers: a retry must not do it twice). Body: `supplierId`, `dteSeries` (1 to 20 of `[A-Za-z0-9-]`, trimmed; compared upper-cased), `dteNumber` (the same), `dteAuthorization` (optional UUID), `invoiceDate`, `branchId`, `costCenterId`, `businessLineId`, `projectId` (each optional), `purchaseOrderId` (optional), `vatCredit` (boolean), `currency` (optional, `GTQ` only), `notes` (optional, up to 500), `idp` (optional, cents, 0 to 1 000 000 000 000, default 0; since slice 17-rest stage 5, BR-TAX-030), `lines` (1 to 50, each `{ kind, orderLineNo, productId, description, accountId, quantity, unitPrice }` as E2 says). The lines are numbered by their order in the array.
@@ -787,7 +824,7 @@ The list's items carry this shape. The detail (UC-PAY-002) adds `payments` (6c-2
 
 **Sample Response** `201`, `Location: /api/v1/supplier-invoices/{id}`, `ETag: "1"`: the invoice with `number` `CMP-2026-000001`, `status` `CONTABILIZADA`, `total` 649600, `base` 580000, `vat` 69600, `balance` 649600, `dueDate` the invoice date plus the supplier's credit days, `stockDate` today, `entry` `{ "number": "CO-2026-000001", "status": "POSTED" }`, and its `lines` (amounts 537600 and 112000, bases 480000 and 100000, IVA 57600 and 12000). The entry: line 1 debits the `INVENTORY` role's account 480000, line 2 debits the expense account 100000, line 3 debits the IVA credit account 69600, line 4 credits the payables account 649600.
 
-**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` (422, slice T-SUP), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_SUPPLIER_NOT_ACTIVE` (422), `PAY_WITHHOLDING_NOT_AVAILABLE` (422), `PAY_VAT_CREDIT_NOT_ALLOWED` (422), `PAY_ORDER_NOT_OPEN` (409), `PAY_DUPLICATE_INVOICE` (409), `PAY_DUPLICATE_AUTHORIZATION` (409), `PAY_CREDIT_LIMIT_EXCEEDED` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `PAY_SUPPLIER_ACCOUNT_NOT_ALLOWED` (422), `JRN_PERIOD_MISSING` (409), `JRN_PERIOD_CLOSED` (409), `JRN_ACCOUNT_INACTIVE` (422), `JRN_LINE_DIMENSION_REQUIRED` (422), `JRN_LINE_DIMENSION_INACTIVE` (422), `INV_MOVEMENT_BEFORE_LAST` (409), `INV_PRODUCT_KIND_CHANGED` (409, slice 12a stage 2b), `INV_PRODUCT_NOT_FOR_PURCHASE` (422, revision 12a-2, built), `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` (422, slice T-SUP), `PAY_SUPPORT_REQUIRED` (422, slice 14b), `PAY_SUPPORT_NOT_ALLOWED` (422, slice 14b), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `SERVICE_UNAVAILABLE` (503), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -849,6 +886,10 @@ The test cases of the changes this increment makes to built use cases are writte
 | TC-PAY-003-52 | The IDP's refusals (E11, E2, E3) | No `FUEL_IDP` account | An invoice with `idp` 4700; one with `idp` 0; `idp` -1, 47.5 and "4700"; with the role on the tests' 612010128, an expense line on it | `422 PAY_SYSTEM_ACCOUNT_MISSING` with `role` `FUEL_IDP`; `201`; `400` with `idp` `OUT_OF_RANGE`, `INVALID_FORMAT`, `INVALID_FORMAT`; `400` with `lines[0].accountId` `REFERENCE_NOT_ALLOWED` | A role's account is never an expense line's (BR-PAY-009) | api |
 | TC-PAY-003-53 | The database keeps the IDP out of the lines and on the role's account | A recorded invoice with `idp` 4700 | As the owner role: its void with the IDP changed; a copy whose IDP breaks the total; a copy whose lines carry the IDP; the role moved to another account, then naming none, each with `supplier_invoice_posting_agrees` called | Each refused (the guard; `supplier_invoice_totals_ck`; the lines' sums; BR-TAX-030 twice); the function agrees as it stands | | api |
 | TC-PAY-003-54 | An invoice with IDP on screen, and its column in the purchases book (slice 17-rest stage 5, BR-TAX-030) | The accountant of the first demo company; `FUEL_IDP` on the demo's provisional 612010161 (seed 070, a-66) | "Nueva factura": a GASTO line of Q1,120.00 with IVA credit, "IDP (combustibles)" 47.00; post; open "Libro de compras" | The form: lines Q1,120.00, base Q1,000.00, the IDP row Q47.00 and the invoice's total Q1,167.00; the preview's four lines, 612010161 debit 47.00 and the payables credit 1,167.00; the page: "Contabilizada", the IDP and the total with it; the book's row of the month with 47.00 under IDP and the summary's IDP | The invoice voided by the finance manager in `finally` | e2e |
+| TC-PAY-003-55 | A non-FEL document with its support (revision 14b stage 2, BR-PAY-041) | An active GENERAL_12 supplier; a support confirmed for it by the recorder | Record `NOFEL` with `supportFileId`, no authorisation, `vatCredit` false | `201` | The invoice's `support` with its type, size and link, `reviewedBy` null; no IVA line in the entry; `support_file_id` stored; the audit event names the support | api |
+| TC-PAY-003-56 | The non-FEL document's refusals (E2, E6, E22, E23) | Supports: of another supplier, of another person, released, cited by another invoice | `NOFEL` without `supportFileId`; with `vatCredit` true; with a `dteAuthorization`; with each support; a `FACT` with a `supportFileId`; an unknown `supportFileId` | `422 PAY_SUPPORT_REQUIRED`; `422 PAY_VAT_CREDIT_NOT_ALLOWED` with `dteType`; `400`; `422 PAY_SUPPORT_NOT_ALLOWED` with `SUPPLIER`, `OWNER`, `STATUS`, `STATUS`; `400` twice | Nothing saved | api |
+| TC-PAY-003-57 | The database keeps the support with the invoice (BR-PAY-041) | A support of supplier S by A | As the application role: insert a `NOFEL` invoice without a support; with `vat_credit`; citing a file of another supplier, purpose or person; a `FACT` with a support; then change a recorded invoice's `support_file_id` | Each refused (`supplier_invoice_support_ck`, `supplier_invoice_nofel_ck`, `supplier_invoice_support_check`, the guard) | | api |
+| TC-PAY-003-58 | "Registrar factura y pagar" (A6) | The seeded supplier; the treasurer (TESORERIA) | The treasurer chooses the supplier, the bank, the method and the reference; "Documento no FEL": the authorisation not offered, nor the order picker; a line with no IVA; posts without a support (refused on the page), then with a PDF; confirms | The invoice recorded and the payment prepared, pending approval, for the invoice's total | The payment's page opens; the invoice shows its support "por revisar" and "Marcar soporte revisado" disabled for its recorder. Which received DTEs are offered or shown excluded (an order open for invoicing, an asset supplier, a date after the payment's) and their prefill: the unit specs of `dteExclusion` and `dtePrefill` (`payment-rules.spec.ts`) | e2e |
 
 
 ### UC-PAY-004: Void a supplier invoice
@@ -1284,6 +1325,8 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **Counts:** none.
 
+**Revision 14b stage 1** (2026-12-11, BR-PAY-029): the answer adds `bankLot`, `referenceSetAt` and `referenceSetBy` (`{ id, name }`), all null until an ACH or electronic payment's reference is completed after posting (UC-PAY-025); `reference` is null for such a payment prepared without one. The page shows "Lote" beside the reference and offers "Completar referencia bancaria" (or "Cambiar referencia") on a posted ACH or electronic payment to a holder of `payment_reference.update`.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -1367,11 +1410,13 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **Postconditions (Success):** A payment `PENDIENTE_APROBACION` with its number (the next of `PAG` for the payment date's year), lines, total, bank account, `bank_ledger_account_id` and `payee_fingerprint`; its round 1 `OPEN`, `step_count` 1, with the `SUBMIT` step by the treasurer; no entry; the invoices' `pendingPayments` raised by the amounts, their balances and `supplier_balance` unchanged; an `audit_event` `supplier_payment.prepare` (INFO) with the number, the supplier's code, the bank account's name, the method, the reference, the payment date, the total and the invoices' numbers with their amounts (at most 50).
 
-**Rules:** BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-017, BR-PAY-020, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002
+**Rules:** BR-PAY-006, BR-PAY-013, BR-PAY-014, BR-PAY-015, BR-PAY-016, BR-PAY-029, BR-TRE-018, BR-PAY-017, BR-PAY-020, BR-APR-001, BR-APR-005, BR-SUP-003, BR-TRE-002, BR-NUM-002
 
 **Prototype:** "Registrar pago" L5916 through `bba18PayOpen` L5834, the modal `bba18PayInvoice` L5835-5836 and `bba18PostPayment` L5837. Deliberate differences: rows of "Prototype parity", "Payments".
 
 **Lock order:** the invoices `FOR NO KEY UPDATE` in id order → the supplier `FOR NO KEY UPDATE` → the bank account `FOR SHARE` → the `PAG` counter ("Entities", "The payments' lock order").
+
+**Revision 14b stage 1** (2026-12-11; BR-PAY-006, BR-PAY-016 and BR-PAY-029 as revised, BR-TRE-018, the 14-rest list's decisions taken under the user's standing decision of 2026-12-11): the reference is optional for `ACH` and `ELECTRONICO` (A6: the bank answers its number after the payment is made, and it is completed by UC-PAY-025); a cheque and a legacy `TRANSFERENCIA` still require it. A reference given is claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) after the bank account is checked and before the counter (step 8): once per bank account and kind of voucher among the live documents of every module (E14). The lot is never given here (UC-PAY-025 only).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1459,6 +1504,12 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 |---|---|---|
 | 1 | System | Another request holds an invoice, the supplier, the bank account or the `PAG` counter past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
 
+**E14: Bank reference already used** (at Step 8, since slice 14b) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An `ACH` or `ELECTRONICO` reference (compared upper-cased without spaces) is held on the bank account, as that kind, by another live document (a pending or posted payment, or one claimed by another module): `409` with `params.documentType` and `params.documentId`; nothing is saved and no number is taken. A cheque answers E8 first |
+
 #### Alternative Flows
 
 **A1: From a supplier's page or a row of "Cuentas por pagar"** (at Step 1)
@@ -1494,6 +1545,13 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 |---|---|---|
 | 1 | System | The answer stored for the idempotent replay (`idempotency_key.response_body`, kept 24 hours) leaves out the payee: the supplier's bank details are not copied into a store that outlives the payment's pending state and the details themselves. The first answer carries `payee`; a replay of the same key and body answers the same payment with `payee` `null` |
 | 2 | Web | The payment's page reads the payment again (UC-PAY-007), which answers the payee as it is now |
+
+**A6: An ACH or electronic payment without its reference** (at Step 1, since slice 14b) (BR-PAY-006, BR-PAY-029)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses `ACH` or `ELECTRONICO` and leaves "Referencia" empty ("La referencia se completa cuando el banco la dé") |
+| 2 | System | Prepares the payment with `reference` null and claims nothing; the entry's lines name the method alone; once posted, UC-PAY-025 completes it |
 
 #### API Endpoint
 
@@ -1541,6 +1599,8 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-008-19 | The fiscal profile (E12, BR-PAY-026) | A supplier whose "perfil fiscal verificado" is off, an invoice with a suggestion above 0 and one below | Prepare each | `422 PAY_SUPPLIER_FISCAL_NOT_VERIFIED`; the second `201` | No number taken on the refusal | api |
 | TC-PAY-008-20 | The invoice is paid whole in one payment (E13, c-91 b); the role's account (BR-COA-007) | An invoice with a suggestion above 0; a company whose `ISR_WITHHELD` names no account | A part payment; a whole one, then another naming the invoice; a payment that withholds in the second company | `422 PAY_ISR_FULL_PAYMENT_REQUIRED`; `201`, then refused; `422 PAY_SYSTEM_ACCOUNT_MISSING` | Nothing saved after each refusal | api |
 | TC-PAY-008-21 | The ISR on the payment form on screen | An invoice of the ISR supplier the spec records as the accountant (Q11,200.00 with IVA) | The treasurer opens "Registrar pago" for the supplier; "Pagar saldo"; types an ISR of Q400.00 without a reason, then with one; confirms | The amount is locked; "ISR sugerido" Q500.00; the totals "Aplicado" Q11,200.00, "ISR retenido" Q500.00 and "Neto al banco" Q10,700.00, then Q400.00 and Q10,800.00; the field "Motivo" appears; the confirmation states the net | The payment's page shows the line's ISR with "Ajustado", its reason and the net Q10,800.00; in `finally` the payment is rejected and the invoice voided | e2e |
+| TC-PAY-008-22 | An ACH or electronic payment without its reference (A6, slice 14b) | A supplier with verified bank details and an open invoice | `ACH` with no `reference`; `ELECTRONICO` with none; `CHEQUE` with none; `TRANSFERENCIA` with none | `201` twice, `reference` null; `400` `REQUIRED` on `reference` twice | No registry row for the first two; the approval posts them with the line description "ACH" | api |
+| TC-PAY-008-23 | A reference once per bank account and kind (E14, BR-TRE-018) | A pending `ACH` payment with `ACH-7781`; a bank movement of kind `TRANSFERENCIA` with `ach7781` on the same account | `ACH` `ach7781` from the same account; `ach -7781`; `ELECTRONICO` `ACH-7781`; `ACH` `ACH-7781` from another account | `201` (another key, the dash kept); `409 TRE_REFERENCE_DUPLICATE` with the first payment's type and id; `201` (another kind); `201` (another account) | No number taken on the refusal; the database's index refuses a second live row written as the owner role | api |
 
 ### UC-PAY-009: Approve a supplier payment
 
@@ -1726,6 +1786,8 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 
 **Lock order:** the payment `FOR NO KEY UPDATE` → its invoices in id order → the supplier → `Postings.voidFor` ("Entities", "The payments' lock order").
 
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018, c-82 c): the void releases an `ACH` or `ELECTRONICO` payment's reference in the bank reference registry, so another document may use it; a voided cheque keeps its number (BR-PAY-016).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -1853,6 +1915,7 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 | TC-PAY-010-12 | The void turns the withholding `ANULADA` (BR-PAY-005; slice 14a) | A posted payment with an ISR line | Void it; pay the invoice again | `200`; the withholding `ANULADA`, the invoice's balance whole again | The second payment withholds anew: the invoice's rows read `ANULADA`, `PENDIENTE_SAT` | api |
 | TC-PAY-010-13 | The void is refused while a withholding is in a payment to SAT (E11, BR-PAY-028) | A posted payment with an ISR line whose withholding is in a pending, then in a posted payment to SAT | Void the supplier payment each time | `409 PAY_ISR_WITHHELD_PAID` with `params.satPayment` (the `PSA` number) and `params.status` (`EN_PAGO_SAT`, then `PAGADA_SAT`) | The payment stays `CONTABILIZADO`, the withholding unchanged | api |
 | TC-PAY-010-14 | The void goes through once the payment to SAT is rejected | The same, the payment to SAT rejected | Void the supplier payment | `200`; the withholding `ANULADA` | | api |
+| TC-PAY-010-15 | The void frees an electronic reference, not a cheque's number (slice 14b) | A posted `ACH` payment `ACH-55` and a posted cheque `901` from one bank account | Void both; prepare `ACH` `ACH-55` and a cheque `901` from the account | `200` twice; `201`; `409 PAY_CHEQUE_DUPLICATE` | The first payment's registry row released with `released_by` | api |
 
 ### UC-PAY-011: Reject a supplier payment
 
@@ -1874,6 +1937,8 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 **Prototype:** none: the prototype has no approval of payments (the plan 'PAY' L6791 is text). Deliberate differences: rows of "Prototype parity", "Payments".
 
 **Lock order:** the payment `FOR NO KEY UPDATE` → its round. The invoices are not locked: a rejection only lowers what is held, and every writer that raises it locks the invoice.
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the rejection releases the payment's reference in the bank reference registry, a cheque's number too (BR-PAY-016).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1947,6 +2012,7 @@ none.
 | TC-PAY-011-01 | Reject on screen | A payment the spec prepares as the treasurer | The finance manager opens it, "Rechazar", writes a reason, confirms | The notice; "Rechazado" with the reason | No action is left on the page; the treasurer's view shows the reason; the invoice is open again with nothing pending | e2e |
 | TC-PAY-011-02 | Rejected with a reason, amounts and number freed | A pending cheque payment `000777` of 60 000 on an invoice of 100 000, prepared by A | B rejects with a reason; then a payment of 100 000 on the invoice and a cheque `000777` from the same bank account | `200`, `RECHAZADO`; then `201` | Round `REJECTED` with the reason on its `REJECT` step; one `audit_event` `supplier_payment.reject` WARNING with the reason; no entry; the `PAG` series' last value unchanged by the rejection (the payment keeps its number) | api |
 | TC-PAY-011-03 | The preparer cannot, reason required, wrong status, tenant | A payment prepared by A at version 1; a posted payment; a payment of tenant B | A rejects; B rejects with `{}`, `{ "reason": "  " }` and 501 characters; B rejects the posted one; `If-Match: "0"`; no header; B's id as a user of A; as the treasurer | `422 APR_SEGREGATION_OF_DUTIES` with `params.step` `REJECT` and `params.role` `SUBMITTER`; `400` with `REQUIRED` twice and `TOO_LONG`; `409 PAY_PAYMENT_STATUS_INVALID`; `412`; `428`; `404`; `403` with `payment.approve` | The pending payment unchanged after each refusal | api |
+| TC-PAY-011-04 | The rejection frees the reference (slice 14b) | A pending `ELECTRONICO` payment `E-1` | Reject it; prepare another `ELECTRONICO` `E-1` from the account | `200`; `201` | The registry's row released | api |
 
 ### UC-PAY-012: Authorise an invoice's differences
 
@@ -2717,7 +2783,7 @@ none.
 
 **E7: Missing, replayed or reused key** [api] `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REUSED`. **E8: Waited too long for a lock** [api] `SERVICE_UNAVAILABLE` (BR-NUM-002).
 
-**E9: Reference already used** (at Step 6) `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027, BR-PAY-029): `409`, with `params.payment` (the number of the payment that has it) when the check finds it, none when the database's unique index refuses a second preparation at once; the reference is compared with no regard to case, among the payments not rejected. Nothing is saved.
+**E9: Reference already used** (at Step 6) `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027, BR-PAY-029, BR-TRE-018): `409`, with `params.payment` (the number of the payment that has it) when the check finds it, none when the registry's unique index refuses a second preparation at once. Since slice 14b the reference is claimed as `BANCASAT` in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018), once per bank account (no longer per company) among the live documents, compared upper-cased without spaces; a rejection, a void or a change frees it. Nothing is saved.
 
 #### Alternative Flows
 
@@ -2832,6 +2898,8 @@ none.
 
 **Lock order:** the payment, its round, the withholdings in id order.
 
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the rejection releases the payment's BancaSAT reference, if it has one, in the bank reference registry.
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -2889,6 +2957,8 @@ none.
 
 **Lock order:** the payment, the withholdings in id order, then `Postings.voidFor`.
 
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018, decision 14 of the 14-rest list): the void releases the payment's BancaSAT reference in the bank reference registry (until then a voided payment kept it).
+
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
@@ -2933,7 +3003,7 @@ none.
 
 **Goal:** The treasurer or the accountant gives, once the payment is posted, the number BancaSAT answered, or corrects it until the bank reconciliation takes the payment.
 
-**Description:** Sets or changes the BancaSAT reference (1 to 40 letters, digits, dashes, slashes and spaces) of a `CONTABILIZADO` payment to SAT. The reference is optional when the payment is prepared (UC-PAY-020): BancaSAT gives its number when the payment is made at the bank, after the approval (R-23 c). It is unique among the company's payments to SAT that have one and are not `RECHAZADO`. It records who set it and when, audits the old and the new values, and freezes from the first match of the payment's entry in a bank reconciliation (BR-PAY-029): a closed or open reconciliation that holds the entry asks `treasury.api.BankReconciliations`. It is not a decision on the payment, so its preparer may complete it.
+**Description:** Sets or changes the BancaSAT reference (1 to 40 letters, digits, dashes, slashes and spaces) of a `CONTABILIZADO` payment to SAT. The reference is optional when the payment is prepared (UC-PAY-020): BancaSAT gives its number when the payment is made at the bank, after the approval (R-23 c). It is unique per bank account among the live documents' `BANCASAT` references, claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) since slice 14b (until then per company among the payments not `RECHAZADO`); the old one is released. It records who set it and when, audits the old and the new values, and freezes from the first match of the payment's entry in a bank reconciliation (BR-PAY-029): a closed or open reconciliation that holds the entry asks `treasury.api.BankReconciliations`. It is not a decision on the payment, so its preparer may complete it.
 
 | Field | Value |
 |---|---|
@@ -2948,7 +3018,7 @@ none.
 
 **Prototype:** none (V231 keeps the bank reference typed at payment; the late reference is the user's R-23 c).
 
-**Lock order:** the payment `FOR NO KEY UPDATE`, then the reconciliation read of its entry.
+**Lock order:** the payment `FOR NO KEY UPDATE`, then (since slice 14b) its entry `FOR NO KEY UPDATE` (`Postings.lockEntry`), so a match, which takes the entry `FOR SHARE`, waits or is seen, then the reconciliation read of the entry, then the registry's row.
 
 #### Main Success Scenario (Basic Flow)
 
@@ -2957,13 +3027,13 @@ none.
 | 1 | User | Clicks "Completar referencia bancaria" (or "Cambiar referencia"); types the reference; confirms |
 | 2 | Web | Sends `PATCH /api/v1/sat-payments/{id}/bank-reference` with `{ "reference": "…" }` and `If-Match` |
 | 3 | System | Validates the body; in one transaction locks the payment; checks it is `CONTABILIZADO`, then the version |
-| 4 | System | Asks `BankReconciliations` whether the payment's entry is matched (E5); checks the reference is not another live payment's (E6) |
+| 4 | System | Locks the payment's entry; asks `BankReconciliations` whether it is matched (E5); claims the reference in the registry, releasing the old one (E6) |
 | 5 | System | Writes the reference, `reference_set_at` (the clock) and `reference_set_by`; the audit event |
 | 6 | System | Answers `200` with the payment and the new `ETag` |
 
 #### Error Flows
 
-**E1: No permission** `AUTH_FORBIDDEN` (`payment_reference.update`). **E2: Invalid body** `VALIDATION_FAILED`: `REQUIRED`, `INVALID_FORMAT` (characters), `TOO_LONG` (over 40), `UNKNOWN_FIELD`. **E3: Wrong status** `PAY_SAT_PAYMENT_STATUS_INVALID` (409): the payment is not posted. **E4: Stale or missing version, not found** [api]. **E5: Frozen** `PAY_REFERENCE_FROZEN` (BR-PAY-029): `409`; the entry was matched in a bank reconciliation. **E6: Duplicate** `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027): `409` with `params.payment` (the other payment's number); the database's partial unique index backs it.
+**E1: No permission** `AUTH_FORBIDDEN` (`payment_reference.update`). **E2: Invalid body** `VALIDATION_FAILED`: `REQUIRED`, `INVALID_FORMAT` (characters), `TOO_LONG` (over 40), `UNKNOWN_FIELD`. **E3: Wrong status** `PAY_SAT_PAYMENT_STATUS_INVALID` (409): the payment is not posted. **E4: Stale or missing version, not found** [api]. **E5: Frozen** `PAY_REFERENCE_FROZEN` (BR-PAY-029): `409`; the entry was matched in a bank reconciliation. **E6: Duplicate** `PAY_SAT_REFERENCE_DUPLICATE` (BR-PAY-027): `409` with `params.payment` (the other payment's number); the registry's partial unique index backs it (BR-TRE-018).
 
 #### Alternative Flows
 
@@ -2983,10 +3053,249 @@ none.
 |---|---|---|---|---|---|---|
 | TC-PAY-024-01 | Complete on screen | A posted payment to SAT with no reference | The treasurer completes the reference | The page shows it | The change dialog offers "Cambiar referencia" | e2e |
 | TC-PAY-024-02 | Set and change | A posted payment with none | Set; change | `200` each | `reference_set_by` and `reference_set_at`; one `sat_payment.reference` event each with the old and the new values; `version` rises | api |
-| TC-PAY-024-03 | Unique, and freed by a rejection | A live payment with reference R; a rejected one with R2 | Set R on another posted payment; set R2 | `409 PAY_SAT_REFERENCE_DUPLICATE` with the other number; `200` | The database's index refuses a duplicate written as the owner role | api |
+| TC-PAY-024-03 | Unique per bank account, and freed by a rejection | A live payment with reference R; a rejected one with R2 (both on bank account A) | Set R on another posted payment of A; set R2; set R on a posted payment of bank account B | `409 PAY_SAT_REFERENCE_DUPLICATE` with the other number; `200`; `200` | The registry's index refuses a second live row written as the owner role (since slice 14b; `sat_payment_reference_uq` dropped) | api |
 | TC-PAY-024-04 | Frozen once matched | A posted payment whose entry a reconciliation matches | Change the reference | `409 PAY_REFERENCE_FROZEN` | Unchanged | api |
 | TC-PAY-024-06 | The reconciliation's book item | A posted payment to SAT, a bank statement of its month | `GET /bank-statements/{id}/book-items` before and after the reference is given | The item's document type `SAT_PAYMENT`, `party` `SAT`, `bankReference` null, then BancaSAT's reference | The amount is the payment's total, negative | api |
 | TC-PAY-024-05 | Refusals | A pending payment; a voided one | Set on each; no body field; 41 characters; a bad character; `status` in the body; as the finance manager (no `payment_reference.update`); `If-Match: "0"`; none; another tenant's id | `409` twice; `400`s; `403`; `412`; `428`; `404` | Nothing changes after each | api |
+
+---
+
+### UC-PAY-025: Complete an electronic supplier payment's bank reference
+
+**Goal:** The treasurer or the accountant gives, once an ACH or electronic payment is posted, the number and the lot the bank answered, or corrects them until the bank reconciliation takes the payment.
+
+**Description:** Designed and built with slice 14b stage 1 (2026-12-11; gap G-05 of the 14-rest list, BR-PAY-029, BR-TRE-018). Sets or changes the bank reference (1 to 40 letters, digits, dashes, slashes and spaces) and the bank's lot (optional, the same format; null clears it) of a `CONTABILIZADO` supplier payment by `ACH` or `ELECTRONICO`. The bank answers them after the payment is made, so UC-PAY-008 lets such a payment be prepared without them (A6). The reference is claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018): once per bank account and kind of voucher among the live documents of every module; the old one is released. It records who set it and when, audits the old and the new values, and freezes from the first match of the payment's entry in a bank reconciliation, open or closed (BR-PAY-029). The entry keeps what it posted; the reconciliation's book item shows the new reference and the lot (UC-TRE-021). A cheque's number and a legacy transfer's reference never change. It is not a decision on the payment, so its preparer may complete it. UC-PAY-024's twin for the supplier payments.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant |
+| Trigger | "Completar referencia bancaria" (or "Cambiar referencia") on a posted ACH or electronic payment's page; types the reference and the lot; confirms |
+
+**Preconditions:** Permissions `payment.read` and `payment_reference.update`; the payment is `CONTABILIZADO` and by `ACH` or `ELECTRONICO`.
+
+**Postconditions (Success):** `reference`, `reference_key`, `bank_lot`, `reference_set_at` and `reference_set_by` set, `version` one higher; the registry's row of the old reference released and one of the new claimed; an `audit_event` `supplier_payment.reference` (INFO) with the number and the old and the new reference and lot.
+
+**Rules:** BR-PAY-029, BR-PAY-016, BR-TRE-018
+
+**Prototype:** none (V231 keeps the bank reference typed at payment; the late reference is the user's R-23 c, widened to the supplier payments by the 14-rest list, gap G-05).
+
+**Lock order:** the payment `FOR NO KEY UPDATE`, then its entry `FOR NO KEY UPDATE` (`Postings.lockEntry`: a match takes the entry `FOR SHARE`, so a match and a change serialise), then the reconciliation read of the entry, then the registry's rows (the old one's release, the new one's insert under its unique index).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Completar referencia bancaria"; types "Referencia" and, optionally, "Lote"; confirms |
+| 2 | Web | Sends `PATCH /api/v1/supplier-payments/{id}/bank-reference` with `{ "reference": "…", "lot": "…" }` and `If-Match` |
+| 3 | System | Checks `payment.read`; validates the body; in one transaction locks the payment; checks it is `CONTABILIZADO` (E3), by `ACH` or `ELECTRONICO` (E7), then the version (E4) |
+| 4 | System | Locks the payment's entry; asks `BankReconciliations` whether it is matched (E5) |
+| 5 | System | Claims the reference on the payment's bank account as the method's kind, releasing the old one (E6); writes the reference, its key, the lot, `reference_set_at` (the clock) and `reference_set_by`; the audit event |
+| 6 | System | Answers `200` with the payment (UC-PAY-007) and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (`payment_reference.update`, then `payment.read`). **E2: Invalid body** `VALIDATION_FAILED`: `REQUIRED` (`reference`), `INVALID_FORMAT` (characters), `TOO_LONG` (over 40), `UNKNOWN_FIELD`. **E3: Wrong status** `PAY_PAYMENT_STATUS_INVALID` (409) with `params.status`: the payment is not posted. **E4: Stale or missing version, not found** [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`. **E5: Frozen** `PAY_REFERENCE_FROZEN` (BR-PAY-029): `409`; the entry was matched in a bank reconciliation, open or closed. **E6: Duplicate** `TRE_REFERENCE_DUPLICATE` (BR-TRE-018): `409` with `params.documentType` and `params.documentId` of the live document that holds it; the registry's partial unique index backs it. **E7: Not an electronic payment** `PAY_REFERENCE_METHOD` (BR-PAY-029): `422` with `params.method`; a cheque's number and a transfer's reference never change. Nothing changes after any of them.
+
+#### Alternative Flows
+
+**A1: The same reference again** (at Step 5): the payment already holds the key, so the registry keeps its row; only the lot and `reference_set_*` change (and the audit event records it).
+
+#### API Endpoint
+
+`PATCH /api/v1/supplier-payments/{id}/bank-reference` (`updateSupplierPaymentBankReference`): synchronous. **`If-Match` required.** Body `{ "reference": "ACH-20270112-0041", "lot": "L-118" }`.
+
+**Sample Response** `200`, `ETag: "4"`: the payment as UC-PAY-007 shows it, with `reference`, `bankLot`, `referenceSetAt` and `referenceSetBy`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `PAY_PAYMENT_STATUS_INVALID` (409), `PAY_REFERENCE_FROZEN` (409), `TRE_REFERENCE_DUPLICATE` (409), `PAY_REFERENCE_METHOD` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-025-01 | Complete on screen | A posted `ACH` payment with no reference | The treasurer completes the reference and the lot on the payment's page | The page shows them | The dialog then offers "Cambiar referencia" | e2e |
+| TC-PAY-025-02 | Set and change | A posted `ACH` payment with none | Set R1 with lot L1; change to R2 with no lot | `200` each | `reference_set_by` and `reference_set_at`; one `supplier_payment.reference` event each with the old and the new values; `version` rises; R1's registry row released, R2's live; `bankLot` null after the second | api |
+| TC-PAY-025-03 | Unique per bank account and kind | A live bank movement or payment holding `ACH` R on the payment's bank account | Set R; set R on a payment of another bank account | `409 TRE_REFERENCE_DUPLICATE` with the holder's type and id; `200` | Nothing changes on the refusal | api |
+| TC-PAY-025-04 | Frozen once matched | A posted `ELECTRONICO` payment whose entry a reconciliation matches | Change the reference | `409 PAY_REFERENCE_FROZEN` | Unchanged | api |
+| TC-PAY-025-05 | Refusals | A pending `ACH` payment; a voided one; a posted cheque; a posted `TRANSFERENCIA` | Set on each; no `reference`; 41 characters; a bad character in the lot; `status` in the body; as the finance manager (no `payment_reference.update`); `If-Match: "0"`; none; another tenant's id | `409` twice; `422 PAY_REFERENCE_METHOD` twice; `400`s; `403`; `412`; `428`; `404` | Nothing changes after each | api |
+| TC-PAY-025-06 | The reconciliation's book item | A posted `ACH` payment with no reference, a bank statement of its month | `GET /bank-statements/{id}/book-items` before and after the reference and lot are given | `bankReference` and `lot` null, then the new ones | The entry's own reference unchanged (the payment's number) | api |
+| TC-PAY-025-07 | The database's guard | A posted `ACH` payment; a posted cheque | As the application role: change the cheque's reference; the `ACH` payment's reference with `reference_set_at` null; its lot on a pending payment | Each refused by `supplier_payment_guard` or `supplier_payment_reference_set_ck` | | api |
+
+---
+
+### UC-PAY-035: Ask to upload a non-FEL document's support for a supplier
+
+**Goal:** The person recording a non-FEL purchase (a `NOFEL` invoice: a document that is not a FEL DTE) sends its support, a PDF or an image, before the invoice is recorded.
+
+**Description:** Designed and built with slice 14b stage 2 (2026-12-11; gap G-14 of the 14-rest list, BR-PAY-041, ADR-0019 as amended). An invoice posts at its insert (UC-PAY-003) and cannot take a file afterwards, so its support is uploaded first, owned by the supplier: the platform's file store (ADR-0019) prepares one part `file` of purpose `invoice-support` under the key `t/<tenant>/invoice-support/<supplierId>/<fileId>` and answers a presigned `PUT`. The file is not usable until UC-PAY-036 confirms it. The twin of a supplier's documents (UC-SUP-021, slice T-SUP).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, treasurer, accountant (`supplier_invoice.post`) |
+| Trigger | "Adjuntar soporte" on the invoice form with "Documento no FEL" chosen (on "Registrar factura" or "Registrar factura y pagar"); picks the file |
+
+**Preconditions:** Permission `supplier_invoice.post`; the supplier is the company's.
+
+**Postconditions (Success):** A `stored_file` row `PENDING` of purpose `invoice-support`, part `file`, owner the supplier, `created_by` the person, expiring with the upload window; nothing else. No audit event (the confirm records it).
+
+**Rules:** BR-PAY-041
+
+**Prototype:** V231's manual capture of a non-FEL document (`chooseManual159`, N-13 a): the document typed with its support attached.
+
+**Lock order:** none (no row of the company is changed).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Picks the support's file on the invoice form |
+| 2 | Web | Sends `POST /api/v1/suppliers/{id}/invoice-supports/uploads` with `{ "file": { "contentType", "size" } }` |
+| 3 | System | Checks `supplier_invoice.post`; validates the body; checks the supplier exists (E2); checks the type and the size against the policy (E3); prepares the upload |
+| 4 | System | Answers `201` with `uploadId`, `expiresAt` and `file { url, headers }` |
+| 5 | Web | Sends the bytes to the link with exactly its headers, then confirms (UC-PAY-036) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005). **E2: Not found** (at Step 3) `RESOURCE_NOT_FOUND` (404): no such supplier, another company's, or a malformed id. **E3: A type or a size not allowed** (at Step 3) `FILE_TYPE_NOT_ALLOWED` (422, `allowed`: PDF, JPEG, PNG, WebP) or `FILE_TOO_LARGE` (422, `max` 10 000 000), the store's own (ADR-0019, BR-PAY-041). Nothing is prepared. **E4: The body** (at Step 3) [api] `VALIDATION_FAILED` (`REQUIRED`, `UNKNOWN_FIELD`).
+
+#### Alternative Flows
+
+**A1: The upload is never confirmed** (after Step 4): the store's nightly purge removes the pending row and its object once expired (ADR-0019).
+
+#### API Endpoint
+
+`POST /api/v1/suppliers/{id}/invoice-supports/uploads` (`askInvoiceSupportUpload`): synchronous. Body `{ "file": { "contentType": "application/pdf", "size": 182044 } }`.
+
+**Sample Response** `201`: `{ "uploadId": "…", "expiresAt": "2026-12-11T16:15:00Z", "file": { "url": "https://…", "headers": { "Content-Type": "application/pdf" } } }`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `FILE_TYPE_NOT_ALLOWED` (422), `FILE_TOO_LARGE` (422), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-035-01 | Ask, send, confirm | An active supplier | Ask for a PDF; send the bytes; confirm (UC-PAY-036) | `201`, then `200` | The pending row's purpose `invoice-support`, owner the supplier, key under `invoice-support/<supplier>/`; after the confirm `ATTACHED` | api |
+| TC-PAY-035-02 | Refusals | A supplier; another tenant's supplier | A `text/plain` file; 10 000 001 bytes; no `file`; another tenant's supplier; an unknown id; as a reader without `supplier_invoice.post` | `422 FILE_TYPE_NOT_ALLOWED`; `422 FILE_TOO_LARGE`; `400`; `404` twice; `403` | Nothing prepared | api |
+
+---
+
+### UC-PAY-036: Confirm a non-FEL document's support
+
+**Goal:** Once the file is sent, the store reads it back and the support becomes one an invoice may cite.
+
+**Description:** Designed and built with slice 14b stage 2 (2026-12-11; BR-PAY-041, ADR-0019 as amended). The store reads the object back, checks its signature is the declared type (a PDF's `%PDF-`, an image's own) and its size, and marks the row `ATTACHED`. The answer's `id` is the file's id, which UC-PAY-003 cites as `supportFileId`. Only the person who asked for the upload confirms it. A confirmed support no invoice cites is released by the nightly clean-up a day after its confirm (A1).
+
+| Field | Value |
+|---|---|
+| Primary Actor | The person who asked for the upload (UC-PAY-035) |
+| Trigger | The web, once the bytes are sent |
+
+**Preconditions:** Permission `supplier_invoice.post`; an upload of purpose `invoice-support` asked by the person, pending and unexpired.
+
+**Postconditions (Success):** The `stored_file` row `ATTACHED`; an `audit_event` `invoice_support.confirm` (INFO) with the supplier, the type and the size.
+
+**Rules:** BR-PAY-041
+
+**Prototype:** as UC-PAY-035.
+
+**Lock order:** the store's own (the upload's row).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `PUT /api/v1/invoice-supports/{uploadId}/confirm` |
+| 2 | System | Checks `supplier_invoice.post`; reads the upload's supplier among the person's uploads of the purpose (E2); the store reads the object back and checks it (E3); marks it `ATTACHED`; the audit event |
+| 3 | System | Answers `200` with `{ id, supplierId, contentType, size, download }` |
+| 4 | Web | Shows the support's name and size on the form, with "Ver" and "Quitar" (quitar only forgets it on the form; the clean-up releases it) |
+
+#### Error Flows
+
+**E1: No permission** (at Step 2) `AUTH_FORBIDDEN` (BR-APR-005). **E2: No such upload** (at Step 2) `FILE_UPLOAD_NOT_FOUND` (422): unknown, another person's, of another purpose, expired or confirmed already (ADR-0019). **E3: The file is not what was declared** (at Step 2) `FILE_NOT_UPLOADED`, `FILE_TOO_LARGE`, `FILE_TYPE_NOT_ALLOWED` (422), the store's own: never sent, over the size, or its bytes not the declared type (BR-PAY-041).
+
+#### Alternative Flows
+
+**A1: Never cited** (after Step 3): the purchasing nightly job (03:40 Guatemala; `bba.invoice-support.cleanup.enabled`, on unless configured off) releases each confirmed support no invoice cites, confirmed more than 24 hours before, under its supplier's lock (the lock UC-PAY-003 holds while it checks and inserts), cited-or-not read again under it; the store's purge then deletes the object (ADR-0019 as amended; provisional).
+
+#### API Endpoint
+
+`PUT /api/v1/invoice-supports/{uploadId}/confirm` (`confirmInvoiceSupport`): synchronous; no body. The path names the upload: the file's id is not known before the confirm (the list's `{fileId}`, renamed).
+
+**Sample Response** `200`: `{ "id": "…", "supplierId": "…", "contentType": "application/pdf", "size": 182044, "download": { "url": "https://…", "expiresAt": "…" } }`.
+
+**Error codes:** `FILE_UPLOAD_NOT_FOUND` (422), `FILE_NOT_UPLOADED` (422), `FILE_TOO_LARGE` (422), `FILE_TYPE_NOT_ALLOWED` (422), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-036-01 | Confirm | An upload sent | Confirm | `200` | `ATTACHED`; one `invoice_support.confirm` event; the answer's `id` the file's | api |
+| TC-PAY-036-02 | Refusals | An upload of another person; one whose bytes are a text declared as PDF; one confirmed already | Confirm each | `422 FILE_UPLOAD_NOT_FOUND`; `422 FILE_TYPE_NOT_ALLOWED`; `422 FILE_UPLOAD_NOT_FOUND` | Nothing attached | api |
+| TC-PAY-036-03 | The clean-up | Three confirmed supports: one cited by an invoice, one uncited confirmed 25 hours ago, one uncited confirmed an hour ago | Run the clean-up | Only the second released | The first frozen with its invoice; the third still citable | api |
+
+---
+
+### UC-PAY-037: Mark a non-FEL invoice's support reviewed
+
+**Goal:** Another person than the recorder checks the support of a non-FEL invoice and marks it reviewed, so that "Soporte por revisar" empties.
+
+**Description:** Designed and built with slice 14b stage 2 (2026-12-11; BR-PAY-041, BR-APR-002). A `NOFEL` invoice carries no SAT authorisation, so its support is checked by a second person: the review is written once, by another person than the recorder, on an invoice that is neither voided nor discarded, and never undone. The database's guard backs each of these (`supplier_invoice_guard`, as restated by the migration `pay_invoice_support`). The review changes no amount, no entry and no balance.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant, treasurer, purchasing assistant (`supplier_invoice.post`), not the recorder |
+| Trigger | "Marcar soporte revisado" on the invoice's page |
+
+**Preconditions:** Permissions `supplier_invoice.read` (the page) and `supplier_invoice.post`; the invoice has a support, is not `ANULADA` or `DESCARTADA`, and its support is not reviewed.
+
+**Postconditions (Success):** `support_reviewed_at` and `support_reviewed_by` set, `version` one higher; an `audit_event` `supplier_invoice.support_review` (INFO) with the number.
+
+**Rules:** BR-PAY-041, BR-APR-002
+
+**Prototype:** none (V231 attaches the support; its review by a second person is the 14-rest list's design, decision under N-13 a).
+
+**Lock order:** the invoice `FOR NO KEY UPDATE`.
+
+**Counts:** "Soporte por revisar" on "Facturas de proveedor" loses the invoice.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the support ("Ver soporte"), then clicks "Marcar soporte revisado" and confirms |
+| 2 | Web | Sends `POST /api/v1/supplier-invoices/{id}/support/review` with `If-Match` |
+| 3 | System | Checks `supplier_invoice.post`; locks the invoice (E2); checks the version (E3), the status and that it is not reviewed (E4), and the person (E5); writes the review; the audit event |
+| 4 | System | Answers `200` with the invoice (UC-PAY-002) and its new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005). **E2: Not found** (at Step 3) `RESOURCE_NOT_FOUND` (404): no such invoice, another company's, or an invoice without a support. **E3: Stale or missing version** [api] `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428). **E4: Not allowed** (at Step 3) `PAY_SUPPORT_NOT_ALLOWED` (422) with `params.reason` `STATUS` (voided or discarded) or `REVIEWED` (reviewed already) (BR-PAY-041). **E5: The recorder** (at Step 3) `PAY_SUPPORT_REVIEW_BY_RECORDER` (409): the person recorded the invoice, ADMIN included (BR-APR-002, BR-PAY-041); the web hides the button for the recorder.
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`POST /api/v1/supplier-invoices/{id}/support/review` (`reviewSupplierInvoiceSupport`): synchronous; no body. **`If-Match` required.**
+
+**Sample Response** `200`, `ETag: "2"`: the invoice with `support { "contentType": "application/pdf", "size": 182044, "download": {…}, "reviewedBy": { "id": "…", "name": "…" }, "reviewedAt": "…" }`.
+
+**Error codes:** `PAY_SUPPORT_NOT_ALLOWED` (422), `PAY_SUPPORT_REVIEW_BY_RECORDER` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-037-01 | Review | A `NOFEL` invoice recorded by A | B reviews it | `200` | `support.reviewedBy` B; one `supplier_invoice.support_review` event; `version` rises; the list's `supportPending=true` no longer has it | api |
+| TC-PAY-037-02 | Refusals | The invoice; a `FACT` invoice; a voided `NOFEL` invoice | A reviews it; B twice; B on the `FACT`; B on the voided; `If-Match: "0"`; none | `409 PAY_SUPPORT_REVIEW_BY_RECORDER`; `200` then `422` `REVIEWED`; `404`; `422` `STATUS`; `412`; `428` | Nothing else changes | api |
+| TC-PAY-037-03 | The database's guard | A recorded `NOFEL` invoice; a reviewed one | As the application role: write the review as the recorder; review again; change `support_file_id`; clear the review | Each refused by `supplier_invoice_guard` | | api |
+| TC-PAY-037-04 | Review on screen | A `NOFEL` invoice recorded by another person | Filter "Soporte por revisar"; open it; "Ver soporte"; "Marcar soporte revisado" | The page shows who reviewed it | The filter no longer lists it | e2e |
 
 ---
 
@@ -3141,6 +3450,9 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-013 | Backend implemented 2026-12-07 (slice 12c stage 3); the user decisions of 2026-12-07 (a: authorise held by a pending revision; b: a waiting invoice compared again) in the backend, commit ea6b3a9; web implemented 2026-12-07 (slice 12c stage 5: "Diferencias con la orden", `invoice-differences.ts`; e2e TC-PAY-012-08, TC-PAY-013-04, TC-PAY-014-08 written, not run) |
 | UC-PAY-014 | Written and backend implemented 2026-12-07 (slice 12c stage 4; `SupplierInvoiceService.compareAgain`, tests `PurchaseOrderRevisionApiTest`); the user decisions of 2026-12-07 (a: authorise held by a pending revision; b: a waiting invoice compared again) in the backend, commit ea6b3a9; web implemented 2026-12-07 (slice 12c stage 5: "Diferencias con la orden", `invoice-differences.ts`; e2e TC-PAY-012-08, TC-PAY-013-04, TC-PAY-014-08 written, not run) |
 | UC-PAY-015 | Backend implemented 2026-12-07 (slice 12c stage 3); the user decisions of 2026-12-07 (a: authorise held by a pending revision; b: a waiting invoice compared again) in the backend, commit ea6b3a9; web implemented 2026-12-07 (slice 12c stage 5: "Diferencias con la orden", `invoice-differences.ts`; e2e TC-PAY-012-08, TC-PAY-013-04, TC-PAY-014-08 written, not run) |
+| UC-PAY-035 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; `InvoiceSupportApiTest`, TC-PAY-035-01, TC-PAY-035-02; the support's picker in the invoice form) |
+| UC-PAY-036 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; TC-PAY-036-01..03; the nightly release `InvoiceSupportCleanup`, off in tests) |
+| UC-PAY-037 | Implemented (backend and web) 2026-12-11 (slice 14b stage 2; TC-PAY-037-01..03, e2e TC-PAY-037-04 in `web/e2e/pay.invoice-support.spec.ts`) |
 | UC-PAY-030 | Implemented (backend and web) 2026-12-07 (slice 15a stages 2 and 3; the e2e spec `pay.supplier-statement.spec.ts` written, not run) |
 | UC-PAY-016 | Backend implemented 2026-12-10 (slice 14a stage 2); the list with its summary of what is pending to SAT (TC-PAY-016-02..05); web implemented 2026-12-10 (slice 14a stage 4: "Retenciones ISR", `isr-withholdings-page.ts`; e2e TC-PAY-016-01 written, not run) |
 | UC-PAY-017 | Backend implemented 2026-12-10 (slice 14a stage 2); `@RequiresPermission` is `isr_withholding.update` (checked again in the service), the controller adds `payment.read` (TC-PAY-017-02..04; tested with a withholding in a payment to SAT too, stage 3); web implemented 2026-12-10 (slice 14a stage 4: the dialog "Registrar constancia", `certificate-dialog.ts`; e2e TC-PAY-017-01 written, not run) |
@@ -3151,6 +3463,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-022 | Backend implemented 2026-12-10 (slice 14a stage 3); the rejection frees the withholdings and keeps the lines as history (TC-PAY-022-02, TC-PAY-022-03); web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-022-01 written, not run) |
 | UC-PAY-023 | Backend implemented 2026-12-10 (slice 14a stage 3); the void reverses the entry and frees the withholdings (TC-PAY-023-02..06); web implemented 2026-12-10 (slice 14a stage 4; e2e TC-PAY-023-01 written, not run) |
 | UC-PAY-024 | Backend implemented 2026-12-10 (slice 14a stage 3); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-024-02..06); web implemented 2026-12-10 (slice 14a stage 4: "Completar referencia bancaria" and "Cambiar referencia" on the payment's page; e2e TC-PAY-024-01 written, not run) |
+| UC-PAY-025 | Implemented (backend and web) 2026-12-11 (slice 14b stage 1); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-025-02..07, `SupplierPaymentReferenceApiTest`); the page's dialog "Completar referencia bancaria" (e2e TC-PAY-025-01) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
 

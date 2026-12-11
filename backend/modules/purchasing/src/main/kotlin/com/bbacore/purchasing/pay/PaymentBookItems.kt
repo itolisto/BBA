@@ -42,19 +42,35 @@ internal class PaymentBookItems(
     private fun supplierPayments(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
         val ids = documents.filter { it.type == DocumentType.SUPPLIER_PAYMENT }.map { it.id }.distinct()
         if (ids.isEmpty()) return emptyMap()
+        // Since slice 14b an ACH or electronic payment's reference may be completed after posting, with the bank's lot (BR-PAY-029).
         val payments =
             jdbc
-                .sql("SELECT id, supplier_id, reference FROM supplier_payment WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
-                .param("tenant", TenantContext.require())
+                .sql(
+                    "SELECT id, supplier_id, reference, bank_lot FROM supplier_payment WHERE tenant_id = :tenant AND id = ANY(:ids) " +
+                        "ORDER BY id",
+                ).param("tenant", TenantContext.require())
                 .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
                 .query { rs, _ ->
-                    Triple(rs.getObject("id", UUID::class.java), rs.getObject("supplier_id", UUID::class.java), rs.getString("reference"))
+                    PaymentItem(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getObject("supplier_id", UUID::class.java),
+                        rs.getString("reference"),
+                        rs.getString("bank_lot"),
+                    )
                 }.list()
-        val names = suppliers.find(payments.map { it.second }.distinct()).mapValues { it.value.legalName }
-        return payments.associate { (id, supplier, reference) ->
-            DocumentRef(DocumentType.SUPPLIER_PAYMENT, id) to BookItemDetail(reference, names[supplier])
+        val names = suppliers.find(payments.map { it.supplierId }.distinct()).mapValues { it.value.legalName }
+        return payments.associate { payment ->
+            DocumentRef(DocumentType.SUPPLIER_PAYMENT, payment.id) to
+                BookItemDetail(payment.reference, names[payment.supplierId], payment.lot)
         }
     }
+
+    private class PaymentItem(
+        val id: UUID,
+        val supplierId: UUID,
+        val reference: String?,
+        val lot: String?,
+    )
 
     private companion object {
         const val SAT_PARTY = "SAT"

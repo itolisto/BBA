@@ -17,7 +17,8 @@ import { InvApi } from '@bba/api/inv';
 import { PurApi } from '@bba/api/pur';
 import { SupApi } from '@bba/api/sup';
 import { TreApi } from '@bba/api/tre';
-import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, toApiError } from '@bba/core';
+import { PayApi } from '@bba/api/pay';
+import { type ApiError, IdempotencyKey, SessionStore, errorKey, fieldErrorKey, sendToStore, toApiError } from '@bba/core';
 import {
   BannerComponent,
   ButtonComponent,
@@ -28,6 +29,7 @@ import {
   DateInputComponent,
   ErrorStateComponent,
   FieldComponent,
+  FileUploadComponent,
   MoneyInputComponent,
   type SelectOption,
   SelectComponent,
@@ -47,6 +49,9 @@ import {
   DTE_LENGTH,
   DTE_PATTERN,
   DTE_TYPES,
+  SUPPORT_EXTENSIONS,
+  SUPPORT_MAX,
+  SUPPORT_TYPES,
   FIRST_INVOICE_DATE,
   INVOICE_DESCRIPTION_LENGTH,
   INVOICE_NOTES_LENGTH,
@@ -61,6 +66,8 @@ import {
   type RoleAccount,
   authorizationValid,
   defaultDteType,
+  noVatCredit,
+  supportTypeAllowed,
   draftInvoiceTotals,
   fieldPath,
   invoiceBody,
@@ -166,6 +173,14 @@ export interface InvoicePrefillLine {
   readonly note?: string | null;
 }
 
+/** BR-PAY-041: the support confirmed for the form's supplier (UC-PAY-036). */
+export interface InvoiceSupportDraft {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly url: string | null;
+}
+
 /**
  * Records the invoice: the host sends the body with the given `Idempotency-Key` (kept on a refusal, renewed after a success) and
  * resolves once it has done what follows a success (a toast, a navigation). A refusal is thrown as the HTTP error.
@@ -259,6 +274,7 @@ type Line = ReturnType<typeof newLine>;
     SwitchComponent,
     SpinnerComponent,
     ErrorStateComponent,
+    FileUploadComponent,
     TranslatePipe
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -275,6 +291,16 @@ export class InvoiceFormComponent implements OnInit {
   readonly expected = input<number | null>(null);
   readonly submit = input.required<InvoiceSubmit>();
   readonly refusal = input<InvoiceRefusal | null>(null);
+  /**
+   * Slice 14b stage 2 (UC-PAY-003 A6, N-13 a): the type fixed to `NOFEL`, a non-FEL document with its support. "Registrar factura y
+   * pagar" types only that: a FEL is picked from SAT's received DTEs, never typed.
+   */
+  readonly nonFel = input(false);
+  /**
+   * Slice 14b stage 2 (UC-PAY-003 A6): a direct invoice of goods or services only; an order's invoice and an asset line are recorded
+   * in Compras (the 14-rest list, N-13 a, c-54 a), so "Facturar una OC" and the kind "Activo fijo" are not offered.
+   */
+  readonly direct = input(false);
 
   private readonly purchasing = inject(PurApi);
   private readonly suppliersApi = inject(SupApi);
@@ -282,6 +308,7 @@ export class InvoiceFormComponent implements OnInit {
   private readonly dimensions = inject(DimApi);
   private readonly coa = inject(CoaApi);
   private readonly treasury = inject(TreApi);
+  private readonly payments = inject(PayApi);
   protected readonly session = inject(SessionStore);
   private readonly confirm = inject(ConfirmDialogService);
   private readonly translate = inject(TranslateService);
@@ -294,6 +321,13 @@ export class InvoiceFormComponent implements OnInit {
   protected readonly ordersLoading = signal(false);
   protected readonly saving = signal(false);
   protected readonly failure = signal<InvoiceFormFailure | null>(null);
+  /** BR-PAY-041: a NOFEL document's support once confirmed (UC-PAY-035, UC-PAY-036), and its send in progress. */
+  protected readonly support = signal<InvoiceSupportDraft | null>(null);
+  protected readonly supportBusy = signal(false);
+  protected readonly supportFailure = signal<string | null>(null);
+  protected readonly supportAccept = SUPPORT_TYPES.join(',');
+  protected readonly supportExtensions = SUPPORT_EXTENSIONS;
+  protected readonly supportMax = SUPPORT_MAX;
   private readonly key = new IdempotencyKey();
   /** True while a received DTE's fields are being disabled (UC-INT-004): their events change nothing. */
   private locking = false;
@@ -340,7 +374,9 @@ export class InvoiceFormComponent implements OnInit {
     lines: this.lines
   });
 
-  protected readonly kindOptions: SelectOption[] = LINE_KINDS.map((kind) => ({ value: kind, label: this.t(`kind.${kind}`) }));
+  protected readonly kindOptions = computed<SelectOption[]>(() =>
+    LINE_KINDS.filter((kind) => !this.direct() || kind !== 'ACTIVO_FIJO').map((kind) => ({ value: kind, label: this.t(`kind.${kind}`) }))
+  );
   protected readonly dteTypeOptions: SelectOption[] = DTE_TYPES.map((type) => ({ value: type, label: this.t(`dteType.${type}`) }));
   protected readonly maxLines = MAX_INVOICE_LINES;
   protected readonly dteLength = DTE_LENGTH;
@@ -446,6 +482,8 @@ export class InvoiceFormComponent implements OnInit {
     if (this.supplierId.value && !allowed) return 'widgets.invoiceForm.vatNotAllowed';
     // Slice 11a-1: a small taxpayer's DTE gives no credit whatever the regime (BR-PAY-008, BR-TAX-006).
     if (this.dteType.value === 'FPEQ') return 'widgets.invoiceForm.vatSmallTaxpayer';
+    // Slice 14b stage 2: nor does a non-FEL document (BR-PAY-041).
+    if (this.dteType.value === 'NOFEL') return 'widgets.invoiceForm.vatNonFel';
     return 'widgets.invoiceForm.vatHint';
   });
 
@@ -463,7 +501,8 @@ export class InvoiceFormComponent implements OnInit {
     this.dteType.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((type) => {
       const before = this.lastDteType;
       this.lastDteType = type;
-      if (!this.locking && (type === 'FPEQ' || before === 'FPEQ')) this.syncVatCredit();
+      if (!this.locking && (noVatCredit(type) || noVatCredit(before))) this.syncVatCredit();
+      if (!this.locking) this.syncNonFel();
     });
     this.purchaseOrderId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((id) => this.orderChanged(id));
     void this.start();
@@ -474,10 +513,13 @@ export class InvoiceFormComponent implements OnInit {
     this.load.set({ state: 'loading' });
     try {
       const canDimensions = this.session.can('dimension.read');
+      // Slice 14b stage 2: a treasurer records from "Registrar factura y pagar" without `stock.read` or `product.read`: the branches
+      // then come from the dimensions, and an inventory line has no product to pick.
+      const canStock = this.session.can('stock.read');
       const [suppliers, branches, products, dimensions, accounts, roles, bankLedger] = await Promise.all([
         loadSuppliers(this.suppliersApi, 'ACTIVO'),
-        loadBranches(this.inventory),
-        loadProducts(this.inventory),
+        canStock ? loadBranches(this.inventory) : Promise.resolve(null),
+        this.session.can('product.read') ? loadProducts(this.inventory) : Promise.resolve([]),
         canDimensions ? loadDimensionOptions(this.dimensions) : Promise.resolve(null),
         this.allAccounts(),
         firstValueFrom(this.coa.listSystemAccounts()),
@@ -493,7 +535,7 @@ export class InvoiceFormComponent implements OnInit {
         choices: {
           suppliers,
           supplierOptions: supplierOptions(suppliers),
-          branchOptions: branchOptions(branches.filter((branch) => branch.active)),
+          branchOptions: branches ? branchOptions(branches.filter((branch) => branch.active)) : [...(dimensions?.branches ?? [])],
           productOptions: productOptions(products),
           packs: packsOf(products),
           costCenterOptions: [...(dimensions?.['cost-centers'] ?? [])],
@@ -514,7 +556,7 @@ export class InvoiceFormComponent implements OnInit {
         await this.applyPrefill(prefill, suppliers);
         return;
       }
-      if (this.lines.length === 0) this.addLine();
+      if (this.lines.length === 0) this.addLine(this.nonFel() ? 'GASTO' : 'INVENTARIO');
       const supplier = this.supplier0();
       if (supplier && suppliers.some((item) => item.id === supplier)) {
         this.supplierId.setValue(supplier);
@@ -605,9 +647,13 @@ export class InvoiceFormComponent implements OnInit {
     if (this.locking) return;
     const supplier = this.supplier();
     const choices = this.choices();
-    this.dteType.setValue(defaultDteType(supplier), { emitEvent: false });
+    this.dteType.setValue(this.nonFel() ? 'NOFEL' : defaultDteType(supplier), { emitEvent: false });
     this.lastDteType = this.dteType.value;
+    // A support is the supplier's (UC-PAY-035): another supplier's invoice cannot cite it.
+    this.support.set(null);
+    this.supportFailure.set(null);
     this.syncVatCredit();
+    this.syncNonFel();
     const suggested = supplier?.suggestedCostCenter?.id;
     if (suggested && choices?.costCenterOptions.some((option) => option.value === suggested)) this.costCenterId.setValue(suggested);
     if (this.purchaseOrderId.value !== null) {
@@ -626,13 +672,74 @@ export class InvoiceFormComponent implements OnInit {
 
   /** "Crédito fiscal IVA" on and enabled only when the supplier's regime and the DTE type allow it (BR-PAY-008), else off and disabled. */
   private syncVatCredit(): void {
-    if (vatCreditAllowed(this.supplier()) && this.dteType.value !== 'FPEQ') {
+    if (vatCreditAllowed(this.supplier()) && !noVatCredit(this.dteType.value)) {
       this.vatCredit.setValue(true);
       this.vatCredit.enable();
     } else {
       this.vatCredit.setValue(false);
       this.vatCredit.disable();
     }
+  }
+
+  /**
+   * BR-PAY-041: a non-FEL document has no authorisation (the field cleared and disabled) and asks for its support; a DTE has no
+   * support. On "Registrar factura y pagar" the type stays NOFEL.
+   */
+  private syncNonFel(): void {
+    if (this.prefill()) return;
+    if (this.nonFel()) {
+      if (this.dteType.value !== 'NOFEL') this.dteType.setValue('NOFEL', { emitEvent: false });
+      this.dteType.disable({ emitEvent: false });
+    }
+    if (this.dteType.value === 'NOFEL') {
+      this.dteAuthorization.setValue('', { emitEvent: false });
+      this.dteAuthorization.disable({ emitEvent: false });
+    } else {
+      this.dteAuthorization.enable({ emitEvent: false });
+      this.support.set(null);
+      this.supportFailure.set(null);
+    }
+  }
+
+  /** UC-PAY-035, UC-PAY-036: the picked support asked for, sent to the store and confirmed for the supplier. */
+  protected async supportChosen(file: File): Promise<void> {
+    this.supportFailure.set(null);
+    const supplier = this.supplierId.value;
+    if (!supplier) {
+      this.supportFailure.set('widgets.invoiceForm.support.noSupplier');
+      return;
+    }
+    if (!supportTypeAllowed(file.type)) {
+      this.supportFailure.set('widgets.invoiceForm.support.wrongType');
+      return;
+    }
+    this.supportBusy.set(true);
+    try {
+      const upload = await firstValueFrom(
+        this.payments.askInvoiceSupportUpload(
+          { path: { id: supplier } },
+          { file: { contentType: file.type as (typeof SUPPORT_TYPES)[number], size: file.size } }
+        )
+      );
+      try {
+        await sendToStore(upload.file.url, upload.file.headers, file);
+      } catch {
+        this.supportFailure.set('widgets.invoiceForm.support.sendFailed');
+        return;
+      }
+      const confirmed = await firstValueFrom(this.payments.confirmInvoiceSupport({ path: { uploadId: upload.uploadId } }));
+      this.support.set({ id: confirmed.id, name: file.name, size: confirmed.size, url: confirmed.download?.url ?? null });
+    } catch (error) {
+      this.supportFailure.set(errorKey(toApiError(error).code));
+    } finally {
+      this.supportBusy.set(false);
+    }
+  }
+
+  /** Forgets the support on the form; the nightly clean-up releases it, never cited (UC-PAY-036 A1). */
+  protected removeSupport(): void {
+    this.support.set(null);
+    this.supportFailure.set(null);
   }
 
   /** UC-PUR-010: the supplier's orders open for invoicing; a failure leaves "Facturar una OC" empty (the invoice is direct). */
@@ -892,6 +999,12 @@ export class InvoiceFormComponent implements OnInit {
     const summary = this.summary();
     const stock = this.draftLines().some((line) => line.kind === 'INVENTARIO');
     this.saving.set(true);
+    // BR-PAY-041, UC-PAY-003 E22: a non-FEL document goes with its support.
+    if (this.dteType.value === 'NOFEL' && !this.support()) {
+      this.supportFailure.set('widgets.invoiceForm.support.required');
+      this.saving.set(false);
+      return;
+    }
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'widgets.invoiceForm.confirm.title',
@@ -911,6 +1024,7 @@ export class InvoiceFormComponent implements OnInit {
       return;
     }
     const value = this.form.getRawValue();
+    const support = this.support();
     const body = invoiceBody(
       {
         supplierId: value.supplierId!,
@@ -926,7 +1040,8 @@ export class InvoiceFormComponent implements OnInit {
         purchaseOrderId: value.purchaseOrderId,
         vatCredit: value.vatCredit,
         notes: value.notes,
-        idp: value.idp
+        idp: value.idp,
+        supportFileId: support?.id ?? null
       },
       this.draftLines()
     );
@@ -1012,8 +1127,22 @@ export class InvoiceFormComponent implements OnInit {
         });
         return;
       case 'PAY_VAT_CREDIT_NOT_ALLOWED':
-        // E6: the supplier's regime (params.vatRegime) or, since slice 11a-1, a small taxpayer's DTE (params.dteType).
-        this.failure.set({ key: params['dteType'] ? 'widgets.invoiceForm.vatSmallTaxpayer' : errorKey(error.code), params });
+        // E6: the supplier's regime (params.vatRegime) or, since slice 11a-1, a small taxpayer's DTE (params.dteType); since 14b a
+        // non-FEL document.
+        this.failure.set({
+          key:
+            params['dteType'] === 'NOFEL'
+              ? 'widgets.invoiceForm.vatNonFel'
+              : params['dteType']
+                ? 'widgets.invoiceForm.vatSmallTaxpayer'
+                : errorKey(error.code),
+          params
+        });
+        return;
+      case 'PAY_SUPPORT_NOT_ALLOWED':
+        // UC-PAY-003 E23: another supplier's, another person's, or no longer citable: attached again.
+        this.support.set(null);
+        this.failure.set({ key: `widgets.invoiceForm.support.reason.${String(params['reason'])}`, params: {} });
         return;
       case 'PAY_SUPPLIER_NOT_ACTIVE':
         this.failure.set({

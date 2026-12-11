@@ -164,7 +164,7 @@ internal data class SupplierInvoiceResponse(
     val supplierNit: String,
     @field:Schema(description = "The supplier's legal name as copied at recording (slice 11a-1); `supplier.legalName` is its name now")
     val supplierName: String,
-    @field:Schema(description = "BR-PAY-009: FACT, FCAM or FPEQ") val dteType: InvoiceDteType,
+    @field:Schema(description = "BR-PAY-009: FACT, FCAM, FPEQ, or NOFEL (a non-FEL document, BR-PAY-041)") val dteType: InvoiceDteType,
     @field:Schema(description = "True only on an invoice recorded before slice 11a-1, whose type the migration inferred")
     val dteTypeInferred: Boolean,
     val dteSeries: String,
@@ -191,6 +191,7 @@ internal data class SupplierInvoiceResponse(
         description = "Cents: the IDP of a fuel purchase (BR-TAX-030, provisional), outside the IVA base; 0 when the invoice has none",
     )
     val idp: Long,
+    @field:Schema(description = "BR-PAY-041: a NOFEL invoice's support and its review; null on a DTE") val support: InvoiceSupport?,
     @field:Schema(description = "Cents: the total less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
     @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
     @field:Schema(
@@ -271,7 +272,12 @@ internal data class SupplierInvoiceLineRequest(
 @Schema(description = "The body of UC-PAY-003")
 internal data class SupplierInvoiceRequest(
     val supplierId: UUID,
-    @field:Schema(description = "BR-PAY-009: required; an FPEQ claims no IVA credit (BR-PAY-008)") val dteType: InvoiceDteType,
+    @field:Schema(
+        description = "BR-PAY-009: required; an FPEQ or a NOFEL claims no IVA credit (BR-PAY-008), a NOFEL carries no authorisation",
+    )
+    val dteType: InvoiceDteType,
+    @field:Schema(description = "BR-PAY-041: a NOFEL's confirmed support (UC-PAY-036's `id`); required with NOFEL, refused otherwise")
+    val supportFileId: UUID?,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteSeries: String,
     @field:Schema(maxLength = 20, pattern = "^[A-Za-z0-9-]+$") val dteNumber: String,
     val dteAuthorization: UUID?,
@@ -343,6 +349,8 @@ internal class InvoiceCommand(
     val vatCredit: Boolean,
     val notes: String?,
     val lines: List<InvoiceLineCommand>,
+    /** BR-PAY-041 (slice 14b stage 2): a NOFEL invoice's support, a confirmed file of the supplier uploaded by the recorder. */
+    val supportFileId: UUID? = null,
     /**
      * Cents: the IDP of a fuel purchase (BR-TAX-030, slice 17-rest stage 5; provisional on a-66), 0 when none. Outside the lines and
      * the IVA base (BR-TAX-024): the invoice's total is the lines' amounts plus it, and its entry debits it to the role FUEL_IDP.
@@ -365,6 +373,8 @@ internal class InvoiceFilter(
     val purchaseOrderId: UUID?,
     val q: String?,
     val open: Boolean?,
+    /** UC-PAY-001, slice 14b stage 2: true is the live invoices whose support waits for its review ("Soporte por revisar"). */
+    val supportPending: Boolean? = null,
     /** UC-PAY-001, slice 14a: the date the ISR suggestion is read at; null is today in Guatemala. */
     val isrDate: LocalDate? = null,
 )

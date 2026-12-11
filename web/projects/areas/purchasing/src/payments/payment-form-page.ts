@@ -62,7 +62,8 @@ import {
   PAYMENT_REASON_LENGTH,
   paymentBody,
   payingAccounts,
-  referenceFault
+  referenceFault,
+  referenceRequired
 } from '../payment-rules';
 
 const PAGE_SIZE = 200;
@@ -87,6 +88,12 @@ interface Failure {
 }
 
 const serverError = (key: string, params: Record<string, unknown> = {}): ValidationErrors => ({ server: { key, params } });
+
+/** The reference is required, except for an ACH or electronic payment, whose bank gives it later (UC-PAY-008 A6, UC-PAY-025). */
+function referenceGiven(method: () => string | null) {
+  return (control: AbstractControl<string>): ValidationErrors | null =>
+    referenceRequired(method()) && (control.value ?? '').trim() === '' ? { required: true } : null;
+}
 
 /** A reference: letters, digits, dashes, slashes and spaces; a cheque number digits only (UC-PAY-008 E2, BR-PAY-016). */
 function referenceText(method: () => string | null) {
@@ -187,7 +194,7 @@ export class PaymentFormPage implements OnInit {
   protected readonly method = new FormControl<string | null>(null, Validators.required);
   protected readonly reference = new FormControl('', {
     nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(REFERENCE_LENGTH), referenceText(() => this.method.value)]
+    validators: [referenceGiven(() => this.method.value), Validators.maxLength(REFERENCE_LENGTH), referenceText(() => this.method.value)]
   });
   protected readonly paymentDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
   protected readonly beneficiary = new FormControl({ value: '', disabled: true }, { nonNullable: true });
@@ -248,6 +255,11 @@ export class PaymentFormPage implements OnInit {
   protected readonly cheque = computed(() => {
     this.formChanges();
     return this.method.value === 'CHEQUE';
+  });
+  /** UC-PAY-008 A6: an ACH or electronic payment's reference may wait for the bank. */
+  protected readonly referenceLater = computed(() => {
+    this.formChanges();
+    return !referenceRequired(this.method.value);
   });
 
   /** The total, the earliest date the chosen invoices allow, and how many invoices are paid. */

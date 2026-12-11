@@ -120,10 +120,16 @@ internal enum class PayErrorCode(
     PAY_PAYMENT_STATUS_INVALID(409),
 
     /**
-     * BR-PAY-029: the BancaSAT reference of a payment to SAT is frozen, its entry having been matched in a bank reconciliation
-     * (UC-PAY-024 E5).
+     * BR-PAY-029: the bank reference of a payment to SAT, or of an ACH or electronic supplier payment, is frozen, its entry having
+     * been matched in a bank reconciliation (UC-PAY-024 E5, UC-PAY-025 E5).
      */
     PAY_REFERENCE_FROZEN(409),
+
+    /**
+     * BR-PAY-029: only an ACH or ELECTRONICO supplier payment's reference is completed after posting; a cheque's number and a
+     * transfer's reference never change (UC-PAY-025 E7); `params.method`.
+     */
+    PAY_REFERENCE_METHOD(422),
 
     /** BR-PUR-004: a line bills more than its order line has pending; `params.line` (1-based), `params.pending` (thousandths). */
     PAY_QUANTITY_ABOVE_PENDING(422),
@@ -164,7 +170,20 @@ internal enum class PayErrorCode(
      */
     PAY_SAT_TOTAL_CHANGED(409),
 
-    /** BR-PAY-008: IVA credit for a supplier not GENERAL_12; `params.vatRegime`. */
+    /**
+     * BR-PAY-041: a NOFEL invoice's support is not one it may cite; `params.reason`: `SUPPLIER` (another supplier's), `STATUS` (not
+     * confirmed, released, or cited by another invoice), `OWNER` (uploaded by another person) (UC-PAY-003 E23); on a review, `STATUS`
+     * (the invoice voided or discarded) or `REVIEWED` (reviewed already) (UC-PAY-037 E4).
+     */
+    PAY_SUPPORT_NOT_ALLOWED(422),
+
+    /** BR-PAY-041: a NOFEL invoice without its `supportFileId` (UC-PAY-003 E22). */
+    PAY_SUPPORT_REQUIRED(422),
+
+    /** BR-PAY-041, BR-APR-002: the recorder marks its own invoice's support reviewed (UC-PAY-037 E5). */
+    PAY_SUPPORT_REVIEW_BY_RECORDER(409),
+
+    /** BR-PAY-008: IVA credit for a supplier not GENERAL_12; `params.vatRegime`; or on an FPEQ or NOFEL document, `params.dteType`. */
     PAY_VAT_CREDIT_NOT_ALLOWED(422),
 
     /** BR-PAY-005: the withholding is `ANULADA`, which takes no certificate; `params.status`. */

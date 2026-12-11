@@ -7,6 +7,10 @@ import com.bbacore.testsupport.TestTenants
 import com.jayway.jsonpath.JsonPath
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -112,15 +116,46 @@ internal class Purchases(
         dteType: String = "FACT",
         supplier: UUID = this.supplier,
         idp: Long = 0,
+        supportFileId: String? = null,
     ): String =
         accountant
             .post(
                 "/api/v1/supplier-invoices",
                 """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"A","dteNumber":"${dte()}","invoiceDate":"$date",""" +
-                    """"branchId":"$branch","vatCredit":$vatCredit,"idp":$idp,"lines":[${lines.joinToString(",")}]}""",
+                    """"branchId":"$branch","vatCredit":$vatCredit,"idp":$idp,""" +
+                    (supportFileId?.let { """"supportFileId":"$it",""" } ?: "") +
+                    """"lines":[${lines.joinToString(",")}]}""",
                 mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
             ).andExpect(status().isCreated)
             .read("$.id")
+
+    /**
+     * A non-FEL document's support for [supplier], uploaded and confirmed by the accountant (UC-PAY-035, UC-PAY-036; slice 14b
+     * stage 2): a one-page PDF's bytes sent to the store's presigned link. Answers the file id a NOFEL invoice cites.
+     */
+    fun support(supplier: UUID = this.supplier): String {
+        val pdf = "%PDF-1.7\n".toByteArray() + ByteArray(200) { ' '.code.toByte() }
+        val asked =
+            accountant
+                .post(
+                    "/api/v1/suppliers/$supplier/invoice-supports/uploads",
+                    """{"file":{"contentType":"application/pdf","size":${pdf.size}}}""",
+                ).andExpect(status().isCreated)
+        val sent =
+            HttpClient.newHttpClient().send(
+                HttpRequest
+                    .newBuilder(URI.create(asked.read<String>("$.file.url")))
+                    .header("Content-Type", "application/pdf")
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(pdf))
+                    .build(),
+                HttpResponse.BodyHandlers.discarding(),
+            )
+        check(sent.statusCode() == 200) { "the store answered ${sent.statusCode()}" }
+        return accountant
+            .put("/api/v1/invoice-supports/${asked.read<String>("$.uploadId")}/confirm", "")
+            .andExpect(status().isOk)
+            .read("$.id")
+    }
 
     /** Voids invoice [id] as the finance user, not its recorder (BR-APR-007). */
     fun void(id: String) {

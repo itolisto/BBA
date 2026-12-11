@@ -3,6 +3,7 @@ package com.bbacore.sales.rec
 import com.bbacore.platform.api.list.PageInfo
 import com.bbacore.sales.sal.FelStatus
 import com.bbacore.sales.sal.SaleStatus
+import com.bbacore.treasury.api.VoucherKind
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import io.swagger.v3.oas.annotations.media.Schema
@@ -26,6 +27,17 @@ internal enum class ReceiptForm {
 
     val bank: Boolean get() = this != EFECTIVO
 }
+
+/**
+ * BR-TRE-018 (slice 14b): the kind of voucher a receipt's reference is unique within on its bank account; null for cash and for a
+ * customer's cheque, whose number is its drawer bank's (two customers' cheques may share one).
+ */
+internal fun voucherKindOf(form: ReceiptForm): VoucherKind? =
+    when (form) {
+        ReceiptForm.TRANSFERENCIA -> VoucherKind.TRANSFERENCIA
+        ReceiptForm.DEPOSITO -> VoucherKind.DEPOSITO
+        ReceiptForm.EFECTIVO, ReceiptForm.CHEQUE -> null
+    }
 
 /** UC-SAL-007 filters. */
 internal class ReceiptFilter(

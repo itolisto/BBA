@@ -160,6 +160,12 @@ internal enum class TreErrorCode(
     /** BR-TRE-012: a match names an entry voided since (UC-TRE-013). */
     TRE_RECONCILIATION_MATCH_VOIDED(409),
 
+    /**
+     * BR-TRE-018: another live document already holds the bank reference on the bank account as the same kind of voucher (every
+     * document that claims one, through treasury.api.BankReferences).
+     */
+    TRE_REFERENCE_DUPLICATE(409),
+
     /** BR-TRE-012: a later statement is closed or has a match (UC-TRE-024). */
     TRE_RECONCILIATION_NOT_LAST(409),
 

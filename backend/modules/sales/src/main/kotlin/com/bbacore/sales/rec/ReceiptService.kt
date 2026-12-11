@@ -40,6 +40,7 @@ import com.bbacore.sales.sal.SaleCollections
 import com.bbacore.sales.sal.SaleCondition
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankAccounts
+import com.bbacore.treasury.api.BankReferences
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -77,6 +78,8 @@ internal class ReceiptService(
     private val cashSessions: CashSessions,
     private val dimensions: Dimensions,
     private val returnReads: ReceiptReturnReads,
+    /** Since slice 14b: BR-TRE-018, a transfer's or a deposit's reference on its bank account. */
+    private val bankReferences: BankReferences,
     private val actors: ActorDirectory,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -334,10 +337,18 @@ internal class ReceiptService(
                 bank.ledgerAccountId
             }
 
-        // Step 8: the number.
-        val number = numbers.next(SERIES, command.receiptDate.year)
         val now = clock.instant()
         val id = UuidV7.generate(now)
+        // Since slice 14b (E16, BR-TRE-018): a transfer's or a deposit's reference once per bank account and kind of voucher; a
+        // customer's cheque number is its drawer bank's and claims nothing.
+        if (bank != null) {
+            voucherKindOf(command.form)?.let { kind ->
+                bankReferences.claim(bank.id, kind, checkNotNull(command.reference), DocumentRef(DocumentType.RECEIPT, id), session.userId)
+            }
+        }
+
+        // Step 8: the number.
+        val number = numbers.next(SERIES, command.receiptDate.year)
 
         // Step 9 (BR-SAL-019, BR-JRN-016): the debit of the amount with no dimension, then a credit per application copying line 1 of
         // its sale's entry (the receivables account the sale debited and the sale's dimensions).
@@ -465,6 +476,7 @@ internal class ReceiptService(
         row.cashSessionId?.let { cashSessions.share(it) } // 7d, BR-POS-005
         val voided = postings.voidFor(DocumentRef(DocumentType.RECEIPT, id), reason, session.userId) // E4
         check(voided.size == 1) { "a posted receipt has exactly one live entry (the database checks it at commit)" }
+        bankReferences.release(DocumentRef(DocumentType.RECEIPT, id), session.userId) // BR-TRE-018: the void frees its reference
         val now = clock.instant()
         val updated =
             jdbc

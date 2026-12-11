@@ -51,15 +51,53 @@
             [maxLength]="dteLength"
             name="dteNumber"
           />
-          <bba-field
-            class="authorization"
-            data-testid="dte-authorization"
-            [label]="'widgets.invoiceForm.authorization' | translate"
-            [control]="dteAuthorization"
-            [hint]="'widgets.invoiceForm.authorizationHint' | translate"
-            name="dteAuthorization"
-          />
+          @if (dteType.value !== 'NOFEL') {
+            <bba-field
+              class="authorization"
+              data-testid="dte-authorization"
+              [label]="'widgets.invoiceForm.authorization' | translate"
+              [control]="dteAuthorization"
+              [hint]="'widgets.invoiceForm.authorizationHint' | translate"
+              name="dteAuthorization"
+            />
+          }
         </div>
+        @if (dteType.value === 'NOFEL') {
+          <!-- BR-PAY-041 (slice 14b stage 2): a non-FEL document's support, uploaded for the supplier before the record. -->
+          <div class="support" data-testid="invoice-support">
+            @if (support(); as attached) {
+              <p class="support-file">
+                <span class="text-caption">{{ 'widgets.invoiceForm.support.label' | translate }}</span>
+                <span data-testid="support-name">{{ attached.name }}</span>
+                @if (attached.url) {
+                  <a class="link" target="_blank" rel="noopener" [href]="attached.url">{{
+                    'widgets.invoiceForm.support.see' | translate
+                  }}</a>
+                }
+                <bba-button
+                  variant="text"
+                  icon="close"
+                  data-testid="support-remove"
+                  [label]="'widgets.invoiceForm.support.remove' | translate"
+                  (clicked)="removeSupport()"
+                />
+              </p>
+            } @else {
+              <bba-file-upload
+                data-testid="support-file"
+                [label]="'widgets.invoiceForm.support.label' | translate"
+                [hint]="(supportBusy() ? 'widgets.invoiceForm.support.sending' : 'widgets.invoiceForm.support.hint') | translate"
+                [accept]="supportAccept"
+                [extensions]="supportExtensions"
+                [maxBytes]="supportMax"
+                (fileChange)="supportChosen($event)"
+              />
+            }
+            @if (supportFailure(); as key) {
+              <p class="form-error" role="alert" data-testid="support-error">{{ key | translate }}</p>
+            }
+          </div>
+        }
         <div class="form-row">
           <bba-combobox
             class="dimension"
@@ -96,23 +134,25 @@
           }
         </div>
         <div class="form-row">
-          <bba-combobox
-            class="order"
-            data-testid="invoice-order"
-            [label]="'widgets.invoiceForm.order' | translate"
-            [control]="purchaseOrderId"
-            [options]="orderChoices()"
-            [hint]="
-              (!supplierId.value
-                ? 'widgets.invoiceForm.orderNoSupplier'
-                : ordersLoading()
-                  ? 'widgets.invoiceForm.orderLoading'
-                  : openOrders().length === 0
-                    ? 'widgets.invoiceForm.orderNone'
-                    : 'widgets.invoiceForm.orderHint'
-              ) | translate
-            "
-          />
+          @if (!direct()) {
+            <bba-combobox
+              class="order"
+              data-testid="invoice-order"
+              [label]="'widgets.invoiceForm.order' | translate"
+              [control]="purchaseOrderId"
+              [options]="orderChoices()"
+              [hint]="
+                (!supplierId.value
+                  ? 'widgets.invoiceForm.orderNoSupplier'
+                  : ordersLoading()
+                    ? 'widgets.invoiceForm.orderLoading'
+                    : openOrders().length === 0
+                      ? 'widgets.invoiceForm.orderNone'
+                      : 'widgets.invoiceForm.orderHint'
+                ) | translate
+              "
+            />
+          }
           <div class="vat" data-testid="vat-credit">
             <bba-switch
               [label]="'widgets.invoiceForm.field.vatCredit' | translate"
@@ -170,7 +210,7 @@
                     data-testid="line-kind"
                     [label]="'widgets.invoiceForm.line.kind' | translate"
                     [control]="row.controls.kind"
-                    [options]="kindOptions"
+                    [options]="kindOptions()"
                   />
                 </td>
                 <td>

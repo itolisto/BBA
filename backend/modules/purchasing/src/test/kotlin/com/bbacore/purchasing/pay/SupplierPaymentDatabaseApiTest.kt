@@ -156,8 +156,9 @@ class SupplierPaymentDatabaseApiTest : AbstractApiTest() {
             "total = total + 1",
             "supplier_id = (SELECT id FROM supplier WHERE id <> supplier_id LIMIT 1)",
             "bank_account_id = '${c.otherBank}'",
-            "reference = 'OTRA'",
         ).forEach { refused("UPDATE supplier_payment SET $it, version = version + 1 WHERE id = '$open'", expect = "only the status") }
+        // Slice 14b: a reference changes only on a posted ACH or electronic payment, by a change of its own (BR-PAY-029).
+        refused("UPDATE supplier_payment SET reference = 'OTRA', version = version + 1 WHERE id = '$open'", expect = "BR-PAY-029")
         refused("UPDATE supplier_payment_line SET amount = amount + 1 WHERE payment_id = '$open'", expect = "written once")
         refused("DELETE FROM supplier_payment_line WHERE payment_id = '$open'", expect = "written once")
         refused("DELETE FROM supplier_payment WHERE id = '$open'")

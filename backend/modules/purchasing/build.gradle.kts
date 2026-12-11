@@ -10,6 +10,9 @@ dependencies {
     implementation(project(":modules:kernel"))
     implementation(project(":modules:platform"))
     implementation(project(":modules:audit"))
+    // The nightly release of uncited invoice supports walks every company as the nightly purge does (auth.api.TenantDirectory;
+    // UC-PAY-036 A1, slice 14b stage 2).
+    implementation(project(":modules:auth"))
     implementation(project(":modules:org"))
     implementation(project(":modules:tax"))
     implementation(project(":modules:numbering"))

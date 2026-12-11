@@ -38,7 +38,9 @@ import com.bbacore.sales.sal.SalPermissions
 import com.bbacore.sales.sal.SaleStatus
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
+import com.bbacore.treasury.api.BankReferences
 import com.bbacore.treasury.api.StatementPostings
+import com.bbacore.treasury.api.VoucherKind
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -80,6 +82,8 @@ internal class CashSessionService(
     private val settings: CashSettingsService,
     private val grants: UserGrants,
     private val terminals: CashTerminalService,
+    /** Since slice 14b: BR-TRE-018, a deposit's slip on its bank account. */
+    private val bankReferences: BankReferences,
 ) {
     private class Row(
         val id: UUID,
@@ -366,6 +370,14 @@ internal class CashSessionService(
         val now = clock.instant()
         val today = BusinessDate.today(clock)
         val depositId = UuidV7.generate(now)
+        // Since slice 14b (BR-TRE-018): the slip once per bank account among the live deposits of every kind.
+        bankReferences.claim(
+            bank.id,
+            VoucherKind.DEPOSITO,
+            command.slipReference,
+            DocumentRef(DocumentType.CASH_DEPOSIT, depositId),
+            session.userId,
+        )
         val entry =
             postings.post(
                 PostingCommand(
@@ -683,6 +695,7 @@ internal class CashSessionService(
         }
         val voided = postings.voidFor(DocumentRef(DocumentType.CASH_DEPOSIT, depositId), reason, session.userId) // E8
         check(voided.size == 1) { "a pending deposit has exactly one live entry (the database checks it at commit)" }
+        bankReferences.release(DocumentRef(DocumentType.CASH_DEPOSIT, depositId), session.userId) // BR-TRE-018
         val now = clock.instant()
         val updated =
             jdbc

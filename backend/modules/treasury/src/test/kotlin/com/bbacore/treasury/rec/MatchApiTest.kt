@@ -688,6 +688,24 @@ class MatchApiTest : ReconciliationTestBase() {
     }
 
     @Test
+    fun `TC-TRE-012-09 the line's reference once per bank account and kind`() {
+        // E10 (slice 14b, BR-TRE-018): a movement recorded from a line claims its reference as UC-TRE-007's does; the bank's second
+        // line with the same slip takes another reference typed by the treasurer.
+        val c = Company()
+        val s = c.imported(11, listOf(L("2026-11-10", 1_000, "DEP-9"), L("2026-11-11", 2_000, "dep-9")), opening = 0)
+        val deposit = """{"kind":"DEPOSITO","concept":"Depósito","counterpartAccountId":"${c.account("111020115")}"}"""
+        val first = c.fromLine(s, c.lineId(s, 1_000), deposit).andExpect(status().isCreated).read<String>("$.id")
+        c
+            .fromLine(s, c.lineId(s, 2_000), deposit)
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+            .andExpect(jsonPath("$.params.documentType").value("BANK_MOVEMENT"))
+            .andExpect(jsonPath("$.params.documentId").value(first))
+        assertEquals(1, c.rows("SELECT 1 FROM bank_movement").size)
+        val typed = deposit.dropLast(1) + ""","bankReference":"DEP-9B"}"""
+        c.fromLine(s, c.lineId(s, 2_000), typed).andExpect(status().isCreated)
+    }
+
+    @Test
     fun `TC-TRE-012-07 the database keeps one posting per line`() {
         // BR-TRE-016 behind the application: movements written by hand as the owner. A second live movement of one line meets the
         // unique index, a movement of a line that gave a live settlement the line's live claim (10a-2; the guard before), a line of

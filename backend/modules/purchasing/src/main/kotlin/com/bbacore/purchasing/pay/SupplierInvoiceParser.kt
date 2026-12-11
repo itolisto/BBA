@@ -44,6 +44,7 @@ internal class SupplierInvoiceParser(
                 NOTES,
                 LINES,
                 IDP,
+                SUPPORT_FILE_ID,
             )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
@@ -66,6 +67,15 @@ internal class SupplierInvoiceParser(
         val series = fields.string(DTE_SERIES, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
         val number = fields.string(DTE_NUMBER, required = true, maxLength = MAX_DTE, trim = true, singleLine = true, pattern = DTE)
         val authorization = fields.optionalUuid(DTE_AUTHORIZATION)
+        // BR-PAY-041 (slice 14b stage 2): a NOFEL document has no authorisation and cites its support; no other type cites one. A
+        // NOFEL without it is PAY_SUPPORT_REQUIRED, the service's.
+        val support = fields.optionalUuid(SUPPORT_FILE_ID)
+        if (dteType == InvoiceDteType.NOFEL && authorization != null) {
+            extra += FieldError(DTE_AUTHORIZATION, FieldErrorCode.NOT_ALLOWED_VALUE)
+        }
+        if (dteType != null && dteType != InvoiceDteType.NOFEL && support != null) {
+            extra += FieldError(SUPPORT_FILE_ID, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to listOf(InvoiceDteType.NOFEL.name)))
+        }
         val invoiceDate =
             fields.date(INVOICE_DATE)?.also {
                 if (it.isAfter(today)) extra += FieldError(INVOICE_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
@@ -194,6 +204,7 @@ internal class SupplierInvoiceParser(
             vatCredit = checkNotNull(vatCredit),
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
+            supportFileId = support,
             idp = idp,
         )
     }
@@ -219,6 +230,7 @@ internal class SupplierInvoiceParser(
         const val NOTES = "notes"
         const val LINES = "lines"
         const val IDP = "idp"
+        const val SUPPORT_FILE_ID = "supportFileId"
         const val KIND = "kind"
         const val ORDER_LINE_NO = "orderLineNo"
         const val PRODUCT_ID = "productId"

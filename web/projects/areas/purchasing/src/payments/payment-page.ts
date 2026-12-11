@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import type { SupplierPaymentResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
@@ -8,6 +9,7 @@ import {
   ButtonComponent,
   CardComponent,
   ConfirmDialogService,
+  dialogSize,
   ErrorStateComponent,
   type KeyValueItem,
   KeyValueComponent,
@@ -28,12 +30,14 @@ import { type Observable, firstValueFrom } from 'rxjs';
 import { WITHHOLDING_TONE, type WithholdingStatus } from '../isr-rules';
 import {
   ELECTRONIC_METHODS,
+  LATE_REFERENCE_METHODS,
   PAYMENT_REASON_LENGTH,
   PAYMENT_TONE,
   type PaymentActionState,
   paymentActionsOf,
   paymentTimeline
 } from '../payment-rules';
+import { BankReferenceDialog, type BankReferenceDialogData } from './bank-reference-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; payment: SupplierPaymentResponse };
 
@@ -46,7 +50,9 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
  * the invoices it pays with each one's balance now, its approval (`bba-stepper`: prepared, then approved or rejected), its entry and
  * reversal, and a rejection's or a void's reason. "Aprobar" and "Rechazar" (UC-PAY-009, UC-PAY-011) on a pending payment for who
  * holds `payment.approve`, disabled for its preparer (BR-APR-002); "Anular pago" (UC-PAY-010) on a posted one for who holds
- * `payment.void`. Every action sends the version on screen as `If-Match`; a refusal is said in the confirmation (with its figures
+ * `payment.void`; "Completar referencia bancaria" or "Cambiar referencia" (UC-PAY-025, slice 14b) on a posted ACH or electronic one
+ * for who holds `payment_reference.update`, its reference and the bank's lot in a dialog. Every action sends the version on screen as
+ * `If-Match`; a refusal is said in the confirmation (with its figures
  * formatted), the advice a closed period or a supplier back in approval needs is said on the page after it, and the page then shows
  * what is stored now.
  */
@@ -115,6 +121,9 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     }
             }}</bba-banner>
           }
+          @if (p.status === 'CONTABILIZADO' && !p.reference && lateReference(p)) {
+            <bba-banner tone="warning" data-testid="no-reference">{{ 'purchasing.paymentPage.noReference' | translate }}</bba-banner>
+          }
           @if (unverified()) {
             <bba-banner tone="warning" data-testid="unverified-note">{{ 'purchasing.paymentPage.unverified' | translate }}</bba-banner>
           }
@@ -151,6 +160,17 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                   [label]="'purchasing.paymentPage.void' | translate"
                   [disabled]="barred(actions().void)"
                   (clicked)="voidPayment(p)"
+                />
+              }
+              @if (actions().reference.show) {
+                <bba-button
+                  variant="outlined"
+                  icon="edit"
+                  data-testid="complete-reference"
+                  [label]="
+                    (p.reference ? 'purchasing.paymentPage.changeReference' : 'purchasing.paymentPage.completeReference') | translate
+                  "
+                  (clicked)="completeReference(p)"
                 />
               }
             </div>
@@ -410,6 +430,7 @@ export class PaymentPage {
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
@@ -450,7 +471,18 @@ export class PaymentPage {
       },
       { label: this.t('payment.ledgerAccount'), value: `${p.bankLedgerAccount.code} ${p.bankLedgerAccount.name}` },
       { label: this.t('payment.method'), value: this.methodLabel(p.method) },
-      { label: this.t(p.method === 'CHEQUE' ? 'payment.chequeNumber' : 'payment.reference'), value: p.reference, mono: true },
+      { label: this.t(p.method === 'CHEQUE' ? 'payment.chequeNumber' : 'payment.reference'), value: p.reference ?? null, mono: true },
+      ...(this.lateReference(p)
+        ? [
+            { label: this.t('paymentPage.lot'), value: p.bankLot ?? null, mono: true },
+            {
+              label: this.t('paymentPage.referenceSet'),
+              value: p.referenceSetAt
+                ? this.t('paymentPage.referenceBy', { name: p.referenceSetBy?.name ?? '', when: formatInstant(p.referenceSetAt) })
+                : null
+            }
+          ]
+        : []),
       { label: this.t('payment.date'), value: formatDate(p.paymentDate) },
       { label: this.t('order.currency'), value: p.currency },
       { label: this.t('order.notes'), value: p.notes ?? null }
@@ -482,6 +514,26 @@ export class PaymentPage {
       this.id();
       untracked(() => void this.reload());
     });
+  }
+
+  /** UC-PAY-008 A6: an ACH or electronic payment, whose reference and lot the bank may give after posting. */
+  protected lateReference(p: SupplierPaymentResponse): boolean {
+    return LATE_REFERENCE_METHODS.includes(p.method);
+  }
+
+  /** UC-PAY-025: the reference and the lot in a dialog; the page then shows the payment as stored. */
+  protected async completeReference(p: SupplierPaymentResponse): Promise<void> {
+    const ref = this.dialog.open<BankReferenceDialog, BankReferenceDialogData, SupplierPaymentResponse | 'reload'>(BankReferenceDialog, {
+      ...dialogSize('md'),
+      data: { payment: p }
+    });
+    const result = await firstValueFrom(ref.afterClosed());
+    if (result && result !== 'reload') {
+      this.toast.success('purchasing.bankReference.done', { reference: result.reference ?? '' });
+      this.load.set({ state: 'ready', payment: result });
+    } else if (result === 'reload') {
+      await this.reload();
+    }
   }
 
   protected barred(action: PaymentActionState): boolean {
@@ -652,7 +704,7 @@ export class PaymentPage {
       total: formatMoney(p.total),
       bank: p.bankAccount.name,
       method: this.methodLabel(p.method),
-      reference: p.reference,
+      reference: p.reference ?? '',
       date: formatDate(p.paymentDate)
     };
   }

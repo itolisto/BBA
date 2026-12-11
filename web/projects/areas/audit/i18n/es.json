@@ -190,12 +190,17 @@
         "authorize": "Diferencias de factura de proveedor autorizadas; factura contabilizada",
         "reject_difference": "Diferencia de factura de proveedor rechazada",
         "compare": "Factura de proveedor comparada de nuevo con su orden",
-        "discard": "Factura de proveedor descartada"
+        "discard": "Factura de proveedor descartada",
+        "support_review": "Soporte de documento no FEL marcado como revisado"
+      },
+      "invoice_support": {
+        "confirm": "Soporte de documento no FEL adjuntado"
       },
       "supplier_payment": {
         "approve": "Pago a proveedor aprobado y contabilizado",
         "prepare": "Pago a proveedor preparado y enviado a aprobación",
         "reject": "Pago a proveedor rechazado",
+        "reference": "Referencia bancaria de pago a proveedor registrada",
         "void": "Pago a proveedor anulado"
       },
       "sat_payment": {
@@ -287,6 +292,7 @@
       "supplier_payment": "Pago a proveedor",
       "sat_payment": "Pago a SAT",
       "isr_withholding": "Retención ISR",
+      "invoice_support": "Soporte de documento no FEL",
       "bank_statement": "Estado de cuenta",
       "bank_match": "Conciliación bancaria",
       "cash_deposit_correction": "Corrección de depósito de caja",

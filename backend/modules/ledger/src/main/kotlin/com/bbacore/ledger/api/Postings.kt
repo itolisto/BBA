@@ -274,6 +274,15 @@ interface Postings {
     fun states(ids: Collection<UUID>): Map<UUID, EntryState>
 
     /**
+     * The entry [id] locked `FOR NO KEY UPDATE` until the end of the caller's transaction, with its state; null when it is not an
+     * entry of the tenant (since slice 14b, UC-PAY-024 and UC-PAY-025). A document that changes what a bank reconciliation shows of
+     * its entry (its bank reference) takes it after the document's own lock and before it asks `treasury.api.BankReconciliations`
+     * whether the entry is matched: a match takes the entry `FOR SHARE` ([AccountLines.lock]), so the two serialise, and a void,
+     * which takes it `FOR NO KEY UPDATE` after the document, waits as well.
+     */
+    fun lockEntry(id: UUID): EntryState?
+
+    /**
      * The lines of the entry [entryId] in line order, with their dimension values (what a document's page shows of the accounts
      * its entry used, and what a supplier payment copies from its invoices' entries); empty when it is not an entry of the tenant.
      */

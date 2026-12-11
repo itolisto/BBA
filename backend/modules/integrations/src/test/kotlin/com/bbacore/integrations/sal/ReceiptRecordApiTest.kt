@@ -5,6 +5,7 @@ import com.bbacore.testsupport.TestDimensions
 import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -492,6 +493,31 @@ class ReceiptRecordApiTest : SaleTestBase() {
         }
         assertEquals(0, da.receiptCount())
         assertEquals(0, db.receiptCount())
+    }
+
+    @Test
+    fun `TC-SAL-009-22 a transfer's or deposit's reference once per bank account (E13, BR-TRE-018)`() {
+        val c = company()
+        val d = desk(c)
+        val sale = d.sale(1_000_000)
+        val first = d.recorded(d.body(listOf(sale to 1_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "T-88"))
+        val count = d.receiptCount()
+        d
+            .record(d.body(listOf(sale to 1_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "t-8 8"))
+            .expectError(409, "TRE_REFERENCE_DUPLICATE")
+            .also {
+                assertEquals("RECEIPT", it.read<String>("$.params.documentType"))
+                assertEquals(first, it.read<String>("$.params.documentId"))
+            }
+        assertEquals(count, d.receiptCount())
+        d.record(d.body(listOf(sale to 1_000L), form = "DEPOSITO", bank = c.bank, reference = "T-88")).andExpect(status().isCreated)
+        // A customer's cheque claims nothing: the number is its drawer bank's.
+        repeat(2) {
+            d.record(d.body(listOf(sale to 1_000L), form = "CHEQUE", bank = c.bank, reference = "88")).andExpect(status().isCreated)
+        }
+        d.void(first).andExpect(status().isOk)
+        assertNotNull(c.query("SELECT released_at FROM bank_reference WHERE document_id = ?::uuid", first).single()["released_at"])
+        d.record(d.body(listOf(sale to 1_000L), form = "TRANSFERENCIA", bank = c.bank, reference = "T-88")).andExpect(status().isCreated)
     }
 
     /** A new signed-in seller of [company], for a request made after a move of the clock. */

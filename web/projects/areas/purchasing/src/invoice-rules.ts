@@ -39,6 +39,8 @@ export interface InvoiceListUrl {
   readonly proveedor?: string;
   readonly oc?: string;
   readonly saldo?: string;
+  /** `por-revisar`: the live NOFEL invoices whose support waits for its review (UC-PAY-001 revision 14b). */
+  readonly soporte?: string;
   readonly desde?: string;
   readonly hasta?: string;
   readonly q?: string;
@@ -70,6 +72,11 @@ export function openFilterOf(saldo: string | undefined): boolean | null {
   return saldo === 'si' ? true : saldo === 'no' ? false : null;
 }
 
+/** "Soporte por revisar" (UC-PAY-001 revision 14b, BR-PAY-041): only `por-revisar` filters. */
+export function supportFilterOf(soporte: string | undefined): boolean {
+  return soporte === 'por-revisar';
+}
+
 /** The number search (the CMP number or the DTE number): trimmed, at most 50 characters (UC-PAY-001 E2), or null. */
 export function invoiceSearchOf(q: string | undefined): string | null {
   const text = (q ?? '').trim().slice(0, INVOICE_SEARCH_LENGTH);
@@ -86,6 +93,7 @@ export function invoiceListQuery(url: InvoiceListUrl, size: number): InvoiceQuer
   const supplier = idFilterOf(url.proveedor);
   const order = idFilterOf(url.oc);
   const open = openFilterOf(url.saldo);
+  const supportPending = supportFilterOf(url.soporte);
   const from = dateFilterOf(url.desde);
   const to = dateFilterOf(url.hasta);
   const q = invoiceSearchOf(url.q);
@@ -94,6 +102,7 @@ export function invoiceListQuery(url: InvoiceListUrl, size: number): InvoiceQuer
     ...(supplier ? { supplierId: supplier } : {}),
     ...(order ? { purchaseOrderId: order } : {}),
     ...(open !== null ? { open } : {}),
+    ...(supportPending ? { supportPending } : {}),
     ...(from ? { from } : {}),
     // `from` after `to` is refused by the API (UC-PAY-001 E2): the end is dropped until it makes sense.
     ...(to && !(from && from > to) ? { to } : {}),

@@ -9,6 +9,8 @@ data class BookItemDetail(
     val bankReference: String?,
     /** The name of the supplier or customer the document names, or null. */
     val party: String?,
+    /** The bank's lot of an ACH or electronic supplier payment, once given (since slice 14b, UC-PAY-025), or null. */
+    val lot: String? = null,
 )
 
 /**

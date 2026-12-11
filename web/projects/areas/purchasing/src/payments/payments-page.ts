@@ -82,6 +82,16 @@ const PAGE_SIZE = 200;
   template: `
     <bba-page-header [title]="'purchasing.payments.title' | translate" [subtitle]="'purchasing.payments.subtitle' | translate">
       <div actions>
+        @if (canPrepare && canRecord) {
+          <!-- UC-PAY-003 A6 (slice 14b stage 2): record a supplier's document and prepare its payment on one screen. -->
+          <bba-button
+            variant="outlined"
+            icon="receipt_long"
+            data-testid="invoice-and-pay"
+            [label]="'purchasing.invoiceAndPay.title' | translate"
+            (clicked)="invoiceAndPay()"
+          />
+        }
         @if (canPrepare) {
           <bba-button
             variant="filled"
@@ -298,6 +308,7 @@ export class PaymentsPage implements OnInit {
   private readonly session = inject(SessionStore);
 
   protected readonly canPrepare = this.session.can('payment.prepare');
+  protected readonly canRecord = this.session.can('supplier_invoice.post');
   /** UC-PAY-006 step 2: who approves payments lands on "Por aprobar". */
   private readonly approver = this.session.can('payment.approve');
   protected readonly canSuppliers = this.session.can('supplier.read');
@@ -430,6 +441,10 @@ export class PaymentsPage implements OnInit {
       q: null,
       pagina: null
     });
+  }
+
+  protected invoiceAndPay(): void {
+    void this.router.navigate(['/compras/pagos/registrar-y-pagar']);
   }
 
   protected create(): void {

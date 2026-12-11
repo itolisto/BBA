@@ -37,6 +37,14 @@ Checks and indexes: `currency = 'GTQ'`; unique `(tenant_id, ledger_account_id) W
 
 `bank_movement`: the kind decides which of the two references is set (a check); the amount and the reference by checks; a guard trigger lets only the void's columns change, and only from `REGISTRADO` to `ANULADO`; a deferred constraint trigger checks at commit that a `REGISTRADO` movement's entry is `POSTED` and names the movement as its document (`BANK_MOVEMENT`, `MAIN`), that an `ANULADO` one's entry is `VOIDED`, that line 1 of the entry is the bank account's ledger account on the movement's side, and that its bank accounts have `has_movements` (set by the application, with the row locked, in the transaction of the account's first movement); a second deferred constraint trigger, on `journal_entry`, runs the same check when an entry of a bank movement changes state, so the entry cannot be voided without its movement. No delete grant. Indexes: `(tenant_id, movement_date, id)` for the default sort and the date range, `(tenant_id, amount, id)` for the amount sort, `(tenant_id, bank_account_id, movement_date, id)` and `(tenant_id, destination_bank_account_id, movement_date, id) WHERE destination_bank_account_id IS NOT NULL` for the account filter (and the foreign keys), the unique `(tenant_id, entry_id)`, and partial indexes for the foreign keys of the other account and the dimension values. EXPLAIN evidence: the migration `tre_bank_movement`. Since the fix round of 10a (`V20261127100000__tre_movement_statement_line`): a movement recorded from a line locks that line at its insert and is refused unless the line is a movement line of its bank account with its signed amount and no registered card settlement names it; the card settlement's guard refuses a line a live movement names (BR-TRE-016); indexes `bank_movement_line_uq` (`WHERE status = 'REGISTRADO'`, UC-TRE-012 E9, UC-TRE-015 E8) and `bank_movement_line_idx` (the foreign key).
 
+**Slice 14b stage 1** (2026-12-11; owner `treasury`, package `com.bbacore.treasury.tre`; migration `V20261211130000__tre_bank_reference`, BR-TRE-018): the bank reference registry.
+
+| Table | Scope | Holds |
+|---|---|---|
+| `bank_reference` | tenant, RLS (owner `treasury`); rows never deleted | `bank_account_id` (a composite foreign key to `bank_account`), `voucher_kind` (`CHEQUE`, `ACH`, `ELECTRONICO`, `BANCASAT`, `DEPOSITO`, `NOTA_CREDITO`, `NOTA_DEBITO`, `TRANSFERENCIA`), `reference_key` (the SQL function `bank_reference_key`: a cheque's digits without leading zeros, any other reference upper-cased without spaces; 1 to 40), `document_type` and `document_id` (the claiming document: `SUPPLIER_PAYMENT`, `SAT_PAYMENT`, `BANK_MOVEMENT`, `RECEIPT`, `CASH_DEPOSIT`, each with the kinds it may claim, a check), `created_at`, `created_by` (null only on a backfilled claim whose document had none), `released_at`, `released_by` |
+
+Unique `bank_reference_live_uq (tenant_id, bank_account_id, voucher_kind, reference_key) WHERE released_at IS NULL`; `bank_reference_document_idx` (a document's rows, for its release); a guard inserts every row live and lets it change only by one release, never back; no delete or truncate. The registry is an application contract the owners of the documents call through `treasury.api.BankReferences` (`holder`, `claim`, `release`, `replace`), in their own transaction, after their bank account and before their counter; there is no trigger tying it to the documents. The migration claimed the references of the documents live then, in document order; a later duplicate among them was left unclaimed (a NOTICE counts them).
+
 **Slice 18e** (designed 2026-12-08; owner `treasury`, package `com.bbacore.treasury.flow`; migration `tre_cash_flow_map`):
 
 | Table | Scope | Holds |
@@ -791,9 +799,11 @@ none.
 
 **Postconditions (Success):** A movement `REGISTRADO`; its journal entry `POSTED` with origin `TREASURY`, the document `BANK_MOVEMENT` and purpose `MAIN`, the next number of its type and year, `reference` the bank's reference; the bank account (both, for a transfer) marked as having movements (BR-TRE-002); an `audit_event` `bank_movement.create` and the ledger's `journal_entry.post`.
 
-**Rules:** BR-TRE-002, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-INV-015, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-TRE-002, BR-TRE-004, BR-TRE-018, BR-TRE-005, BR-TRE-006, BR-INV-015, BR-JRN-001, BR-JRN-003, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
 
 **Prototype:** none: no screen or function records a bank movement (see "Prototype parity"). The nearest are the supplier payment (`bba18PostPayment` L5837: date, amount, bank, method, reference required, "El período del pago no está abierto.", entry `EG`) and the customer receipt (L1049, entry `IN`), whose shape this follows.
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the movement's reference is claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) on its bank account as its kind (`DEPOSITO`, `NOTA_CREDITO` for a credit note, `NOTA_DEBITO` for a debit note, `TRANSFERENCIA`), and a transfer's on its destination account too, after the validation and before the entry (E8).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -854,6 +864,12 @@ none.
 |---|---|---|
 | 1 | System | As UC-JRN-001 E16 (a close of the period holds it): `503` with `Retry-After`; nothing is saved |
 
+**E8: Bank reference already used** (at Step 5, since slice 14b) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The reference (compared upper-cased without spaces, a cheque's without its leading zeros) is held on the bank account, or a transfer's destination, as the same kind, by another live document of any module: `409` with `params.documentType` and `params.documentId`; nothing is saved |
+
 #### Alternative Flows
 
 **A1: A transfer between own accounts** (at Step 1) (BR-TRE-004)
@@ -905,6 +921,8 @@ none.
 | TC-TRE-007-09 | Tenant isolation and no permission | Tenants A and B | As B, a movement on A's bank account and against A's account; as a user with `bank.read` only | `400` with `REFERENCE_NOT_FOUND` on both fields; `403 AUTH_FORBIDDEN` with `bank_movement.create` | Nothing saved in A | api |
 | TC-TRE-007-10 | The database keeps the movement and its entry together | A recorded deposit | As the owner role: a movement whose entry does not exist or names another document; a movement `ANULADO` whose entry is `POSTED`; a change of the amount, the kind or the bank account; a delete; the movement's entry voided alone by SQL, with a proper reversal; an entry inserted with the document of a movement that does not exist, or of a voided movement whose entry it is not | The database refuses each at commit or at once | The deferred checks (the movement's and the journal's side) and the guard name the failure; the entry stays `POSTED`; no delete grant for the application role | api |
 | TC-TRE-007-11 | The other side an item controls (E4, slice 12a stage 3) | A product naming 411010202 as sales, 511010101 as cost and another 112040104 as inventory | A bank debit note against 511010101; 411010202; 112040102 (beside the inventory account); 612010110 | `400` with `REFERENCE_NOT_ALLOWED` on `counterpartAccountId` three times; `201` | Tested in `purchasing` | api |
+| TC-TRE-007-12 | A reference once per bank account and kind (E8, BR-TRE-018) | A live deposit `B-100` on account A; a live receipt by `DEPOSITO` `B-101` into A | A deposit `b-1 00` on A (the same key); a deposit `B-101` on A; a credit note `B-100` on A; a deposit `B-100` on B; a transfer `TR-5` from B to A, then a transfer `TR-5` from A to B; void the first deposit, then a deposit `B-100` on A | `409 TRE_REFERENCE_DUPLICATE` twice; `201` (another kind); `201`; `201`, then `409` (the first one's claim on its destination A); `200`, `201` | Both accounts' `TRANSFERENCIA` claims of the first transfer live | api |
+| TC-TRE-007-13 | The registry's backfill claims each live reference once (BR-TRE-018) | A scratch database before `V20261211130000` with, in one company, a deposit `DEP-1` and a later receipt by `DEPOSITO` `dep-1` on account A, a transfer `TR-1` A to B, a voided deposit, a voided cheque `00123`, a rejected `ACH`, a posted `ELECTRONICO` `E 1`, a legacy `TRANSFERENCIA` payment, a voided and a cheque receipt; another company's deposit `DEP-1` | Run the migrations | The deposit's, the voided cheque's (`123`), the electronic payment's (`E1`) and the transfer's two claims (A and B) only; the receipt's duplicate unclaimed; the other company's claim | FORCE back on the five documents' tables, the registry forced with its guard | api |
 
 ### UC-TRE-008: Void a bank movement
 
@@ -924,6 +942,8 @@ none.
 **Rules:** BR-TRE-006, BR-TRE-013, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-APR-005, BR-APR-007
 
 **Prototype:** none (see "Prototype parity"). The sale's void (`anularVenta` L1018) is the prototype's one document that reverses its entries.
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the void releases the movement's references in the bank reference registry (both accounts' for a transfer).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -1516,7 +1536,9 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 
 **Postconditions (Success):** As UC-TRE-007 (the movement `REGISTRADO`, its entry posted, `bank_movement.create` and `journal_entry.post`), plus a match `ACTIVA` of the line and the movement's line 1, the statement's version one higher, and the `audit_event` `bank_match.create`.
 
-**Rules:** BR-TRE-015, BR-TRE-016, BR-TRE-011, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-APR-005
+**Revision 14b (slice 14b stage 1, 2026-12-11; BR-TRE-018):** the movement claims its bank reference (the line's by default, or the one typed) in the registry as UC-TRE-007's does, on each bank account it touches; a reference another live document holds on the account as the same kind is E10. Tested by TC-TRE-012-09.
+
+**Rules:** BR-TRE-015, BR-TRE-016, BR-TRE-011, BR-TRE-004, BR-TRE-005, BR-TRE-006, BR-APR-005, BR-TRE-018
 
 **Prototype:** none: the sketch has no action (`reconciliation` L5338-5345).
 
@@ -1591,6 +1613,13 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 |---|---|---|
 | 1 | System | A live bank movement or card settlement was recorded from the line (its match removed since, UC-TRE-023): `409` with `params.reason` `POSTED`, `params.documentType` (`BANK_MOVEMENT`, `CARD_SETTLEMENT`; since 10a-2 stage 1 also `CASH_DEPOSIT_CORRECTION`, tested under TC-POS-010-11; `RECEIPT_RETURN` with stage 2, TC-SAL-011-07) and `params.documentId`: the line's live claim (`bank_statement_line_claim`, read under the line's lock). Nothing is recorded. The line may still be matched with its own document again (UC-TRE-011); once that document is voided the line takes a new one. The database refuses the same (the claim's unique index `bank_statement_line_claim_line_uq` and the agreements since 10a-2; `bank_movement_line_uq` for two movements) |
 
+**E10: Bank reference already used** (at Step 5, since slice 14b) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | As UC-TRE-007 E8: the reference (the line's by default) is held by another live document on the account as the same kind (a second line of the bank with the same slip, a receipt or a deposit already recorded): `409` with `params.documentType` and `params.documentId`. Nothing is recorded or matched and no number is taken |
+| 2 | Web | The dialog says the reference is used; the treasurer types another in "Referencia bancaria" |
+
 #### Alternative Flows
 
 **A1: A line carried from an earlier month** (at Step 1) (BR-TRE-015)
@@ -1633,6 +1662,7 @@ Designed 2026-11-26 from the list the user approved that day, built 2026-11-26 (
 | TC-TRE-012-06 | A line posts once (BR-TRE-016) | A line recorded as a deposit, its match removed | A second movement from it; a card settlement from it; a match with its own movement; the movement voided by another person, then a movement from it | `409 TRE_LINE_STATUS_INVALID` `POSTED` with `documentType` `BANK_MOVEMENT` and its id, twice; `201`; `201` | The movement names its line (`statement_line_id`); no settlement written | api |
 | TC-TRE-012-07 | The database keeps one posting per line | A movement recorded from a line | As the owner role: a second live movement of the line; a movement whose kind's sign is not the line's; a movement of a line that gave a live settlement; a void that changes the line; (10a-2) the live movement's claim released alone, and a second claim of the movement | Refused by `bank_movement_line_uq`; by the guard; by the line's live claim (`bank_statement_line_claim_line_uq`: the settlement's claim, then the movement's); by the guard (a void changes only its state); at commit by the movement's agreement ("holds the line's claim"), and by `bank_statement_line_claim_document_uq` | Since 10a-2 the third break meets the claim, not the guard: the settlement and its claim are forged as the application writes them, then a movement's claim of the same line (the guard's pairwise check is removed) | api |
 | TC-TRE-012-08 | A void's release and a new posting of its line at once (BR-TRE-016; 10a-2) | A movement recorded from a line, its match removed | The movement's void and a new movement from the line, at once, four times; then, as the owner role, the claim released in one transaction and a new claim of the line inserted in another | The void `200`; the new movement `201` or `409 TRE_LINE_STATUS_INVALID` `POSTED`; the new claim waits for the releasing transaction (it never takes the line's lock) and, the release rolled back, is refused by `bank_statement_line_claim_line_uq` | Never two live claims or movements of the line; the live claim is the live movement's; no deadlock; after the void and the match's removal a new movement `201` | api |
+| TC-TRE-012-09 | The line's reference once per bank account and kind (E10, BR-TRE-018) | Two lines of one statement with the slips `DEP-9` and `dep-9` | A deposit from the first line; one from the second with the line's reference; again with `bankReference` `DEP-9B` | `201`; `409 TRE_REFERENCE_DUPLICATE` with the first movement's type and id; `201` | One movement after the refusal | api |
 | TC-TRE-012-05 | Permissions, replay, tenant isolation | Tenants A and B | As a user with `bank_movement.create` and not `bank.reconcile`; as one with `bank.reconcile` only; the same key and body twice; as B on A's statement and line | `403` with `bank.reconcile`; `403` with `bank_movement.create`; the stored `201`, one movement; `404 RESOURCE_NOT_FOUND` | Nothing written by the refusals | api |
 
 ### UC-TRE-013: Close a month's reconciliation
@@ -2425,6 +2455,8 @@ none.
 **Revision, slice 14a (2026-12-10):** A posted supplier payment's book item shows its bank amount (`bank_amount`, the total less the ISR withheld), the amount its bank credit carries; a payment to SAT's book item shows its BancaSAT reference (empty until UC-PAY-024 completes it) and the party "SAT" (`BookItemDetails`, implemented by `purchasing`). UC-TRE-022 scores on the reference unchanged.
 
 **Prototype:** the sketch's "ERP · CUENTA POR COBRAR" and "ERP · CUENTA POR PAGAR" rows with a document's number and its partner (`reconciliation` L5340, L5345): designed here.
+
+**Revision 14b stage 1** (2026-12-11, UC-PAY-025): each item adds `lot`, the bank's lot of an ACH or electronic supplier payment once completed (null for every other document); its `bankReference` is the payment's current reference, completed after posting or not.
 
 #### Main Success Scenario (Basic Flow)
 

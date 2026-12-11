@@ -1,3 +1,5 @@
+import type { DteRowResponse } from '@bba/api';
+import type { InvoiceDteType, InvoicePrefill } from '@bba/widgets';
 import type {
   BankAccountResponse,
   SupplierInvoiceResponse,
@@ -27,6 +29,17 @@ export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CHEQUE', 'TRANSFERENC
 
 /** BR-PAY-015: the methods that need the supplier's bank details verified. */
 export const ELECTRONIC_METHODS: readonly PaymentMethod[] = ['TRANSFERENCIA', 'ACH', 'ELECTRONICO'];
+
+/**
+ * Slice 14b (UC-PAY-008 A6, UC-PAY-025, BR-PAY-029): the methods whose reference the bank answers after the payment is made, so it may
+ * be left empty at preparation and completed, with the bank's lot, once the payment is posted.
+ */
+export const LATE_REFERENCE_METHODS: readonly PaymentMethod[] = ['ACH', 'ELECTRONICO'];
+
+/** Whether a payment by [method] needs its reference at preparation (UC-PAY-008 E2, A6). */
+export function referenceRequired(method: string | null): boolean {
+  return !LATE_REFERENCE_METHODS.includes(method as PaymentMethod);
+}
 
 /** UC-PAY-006: the sortable fields; payment date descending by default. */
 export const PAYMENT_SORTS = ['-paymentDate', 'paymentDate', '-number', 'number', '-total', 'total'] as const;
@@ -255,7 +268,8 @@ export function paymentBody(
       supplierId: header.supplierId,
       bankAccountId: header.bankAccountId,
       method: header.method,
-      reference: header.reference.trim(),
+      // UC-PAY-008 A6: an ACH or electronic payment's empty reference is left out, to be completed after posting (UC-PAY-025).
+      ...(header.reference.trim() ? { reference: header.reference.trim() } : {}),
       paymentDate: header.paymentDate,
       ...(notes ? { notes } : {}),
       lines: sent
@@ -279,6 +293,8 @@ export interface PaymentActions {
   readonly approve: PaymentActionState;
   readonly reject: PaymentActionState;
   readonly void: PaymentActionState;
+  /** UC-PAY-025: "Completar referencia bancaria" (or "Cambiar referencia") on a posted ACH or electronic payment. */
+  readonly reference: PaymentActionState;
 }
 
 const HIDDEN: PaymentActionState = { show: false };
@@ -289,7 +305,7 @@ const HIDDEN: PaymentActionState = { show: false };
  * (BR-APR-007, UC-PAY-010 E9: `preparedBy`, the payment's `created_by`).
  */
 export function paymentActionsOf(
-  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'>,
+  payment: Pick<SupplierPaymentResponse, 'status' | 'round' | 'preparedBy'> & Partial<Pick<SupplierPaymentResponse, 'method'>>,
   me: string | null,
   can: (permission: string) => boolean
 ): PaymentActions {
@@ -302,6 +318,13 @@ export function paymentActionsOf(
     void:
       payment.status === 'CONTABILIZADO' && can('payment.void')
         ? { show: true, barred: me !== null && me === payment.preparedBy.id ? 'PREPARER' : null }
+        : HIDDEN,
+    // Not a decision on the payment: its preparer may complete it too (BR-PAY-029).
+    reference:
+      payment.status === 'CONTABILIZADO' &&
+      LATE_REFERENCE_METHODS.includes(payment.method as PaymentMethod) &&
+      can('payment_reference.update')
+        ? { show: true, barred: null }
         : HIDDEN
   };
 }
@@ -336,4 +359,48 @@ export function paymentTimeline(
   else if (payment.status === 'PENDIENTE_APROBACION') approval = { label: texts.approval, state: 'current', detail: texts.waiting };
   else approval = { label: texts.approval, state: 'pending', detail: null };
   return [prepared, approval];
+}
+
+/**
+ * Why a received DTE cannot be recorded on "Registrar factura y pagar" (UC-PAY-003 A6; the 14-rest list, N-13 a, c-54 a): its supplier
+ * has an order open for invoicing (the analysis names one, `ORDER_MATCH` or `OPEN_ORDERS`), the supplier buys assets, or the DTE is
+ * dated after the payment date (V231 "Emisión posterior a la fecha del pago"). Each is recorded in Compras instead.
+ */
+export type DteExclusion = 'ORDER' | 'ASSET' | 'DATE';
+
+export function dteExclusion(
+  row: Pick<DteRowResponse, 'status' | 'issues' | 'issueDate'>,
+  supplier: Pick<SupplierResponse, 'usualPurchaseType'>,
+  paymentDate: string
+): DteExclusion | null {
+  if (row.status === 'CON_OC' || row.issues.some((issue) => issue.code === 'ORDER_MATCH' || issue.code === 'OPEN_ORDERS')) {
+    return 'ORDER';
+  }
+  if (supplier.usualPurchaseType === 'ACTIVO') return 'ASSET';
+  if (paymentDate !== '' && row.issueDate > paymentDate) return 'DATE';
+  return null;
+}
+
+/**
+ * What a picked DTE fixes on the invoice form (UC-INT-004's prefill): its type, series, number, authorisation and date; no IVA credit
+ * for a small taxpayer's DTE (BR-TAX-016) or one whose IVA SAT gives as 0 (BR-INT-005); one expense line of its total less its IDP.
+ */
+export function dtePrefill(row: DteRowResponse, supplierId: string): InvoicePrefill {
+  const idp = row.idp ?? 0;
+  const small = row.dteType === 'FPEQ';
+  const vatZero = row.vat === 0;
+  return {
+    supplierId,
+    dteType: row.dteType as InvoiceDteType,
+    dteSeries: row.series,
+    dteNumber: row.number,
+    dteAuthorization: row.authorization ?? null,
+    invoiceDate: row.issueDate,
+    vatCredit: !small && !vatZero,
+    vatCreditOff: small ? 'SMALL_TAXPAYER' : vatZero ? 'FILE_VAT_ZERO' : null,
+    order: null,
+    suggestedOrders: [],
+    line: { description: `${row.dteType} ${row.series}-${row.number}`, total: row.total - idp },
+    idp: idp > 0 ? idp : null
+  };
 }

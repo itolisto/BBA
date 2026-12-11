@@ -1,6 +1,7 @@
 package com.bbacore.purchasing.pay
 
 import com.bbacore.kernel.SortKey
+import com.bbacore.platform.api.error.AccessErrorCode
 import com.bbacore.platform.api.error.ApiException
 import com.bbacore.platform.api.error.FieldError
 import com.bbacore.platform.api.error.FieldErrorCode
@@ -29,6 +30,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -211,6 +213,42 @@ internal class SupplierPaymentController(
         return answer(payments.void(paymentId, version, reason, session))
     }
 
+    @RequiresPermission(PayPermissions.PAYMENT_REFERENCE_UPDATE)
+    @PatchMapping("$PATH/{id}/bank-reference")
+    @Operation(
+        operationId = "updateSupplierPaymentBankReference",
+        summary = "UC-PAY-025: Complete or change an ACH or electronic supplier payment's bank reference and lot after posting",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = SupplierPaymentReferenceRequest::class))])
+    fun reference(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: String,
+        @Parameter(description = "The version the client read, quoted: `\"2\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<SupplierPaymentResponse> {
+        // E1 before the body: `payment.read` is the use case's second precondition (the answer is the payment).
+        if (PayPermissions.PAYMENT_READ !in session.permissions) {
+            throw ApiException(AccessErrorCode.AUTH_FORBIDDEN, mapOf("permission" to PayPermissions.PAYMENT_READ))
+        }
+        val paymentId = uuid(id)
+        val fields = JsonBody.of(body, REFERENCE, LOT)
+        val reference =
+            fields.string(REFERENCE, required = true, maxLength = MAX_REFERENCE, trim = true, singleLine = true, pattern = REFERENCE_FORMAT)
+        val lot =
+            fields.string(
+                LOT,
+                required = false,
+                maxLength = MAX_REFERENCE,
+                trim = true,
+                singleLine = true,
+                pattern = REFERENCE_FORMAT,
+            )
+        fields.validate()
+        val version = IfMatch.parse(ifMatch)
+        return answer(payments.setReference(paymentId, version, checkNotNull(reference), lot, session))
+    }
+
     /** UC-PAY-010 E5, UC-PAY-011 E2: a reason of 1 to 500 characters, nothing else. */
     private fun reason(body: JsonNode?): String {
         val fields = JsonBody.of(body, REASON)
@@ -240,10 +278,11 @@ internal class SupplierPaymentController(
                             )
                     }
             }
+        // BR-PAY-006, BR-PAY-029: required for CHEQUE and TRANSFERENCIA; an ACH or electronic payment's may follow its posting.
         val reference =
             fields.string(
                 REFERENCE,
-                required = true,
+                required = method != PaymentMethod.ACH && method != PaymentMethod.ELECTRONICO,
                 maxLength = MAX_REFERENCE,
                 trim = true,
                 singleLine = true,
@@ -305,7 +344,7 @@ internal class SupplierPaymentController(
             supplierId = checkNotNull(supplier),
             bankAccountId = checkNotNull(bank),
             method = checkNotNull(method),
-            reference = checkNotNull(reference),
+            reference = reference,
             paymentDate = checkNotNull(paymentDate),
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
@@ -351,6 +390,7 @@ internal class SupplierPaymentController(
         const val Q = "q"
         const val METHOD = "method"
         const val REFERENCE = "reference"
+        const val LOT = "lot"
         const val PAYMENT_DATE = "paymentDate"
         const val CURRENCY = "currency"
         const val NOTES = "notes"

@@ -773,11 +773,13 @@ The api tests that need certified sales live in `integrations` (`integrations.po
 - The session's expected cash lower by the amount; the bank account's `has_movements` set.
 - An `audit_event` `cash_deposit.record` (INFO) with the session's number, the bank account's name, the amount, the slip reference and the entry's number; the ledger's `journal_entry.post`.
 
-**Rules:** BR-POS-001, BR-POS-002, BR-POS-007, BR-TRE-002, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
+**Rules:** BR-TRE-018, BR-POS-001, BR-POS-002, BR-POS-007, BR-TRE-002, BR-TRE-008, BR-COA-007, BR-DIM-002, BR-JRN-001, BR-JRN-004, BR-JRN-011, BR-JRN-013, BR-JRN-014, BR-PER-004, BR-NUM-001, BR-APR-005
 
 **Prototype:** POS38 `deposit38` L10993. Deliberate differences: the parity table "Caja y cierre".
 
 **Lock order:** the session `FOR NO KEY UPDATE` → the bank account (`markUsed` on its first movement, else `FOR SHARE`) → `Postings.post` (the `IN` counter) ("Entities", "Lock order").
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the deposit's slip is claimed in the bank reference registry (`treasury.api.BankReferences`, BR-TRE-018) on its bank account as `DEPOSITO`, after the bank account is locked and before the entry (E11).
 
 #### Main Success Scenario (Basic Flow)
 
@@ -863,6 +865,12 @@ Every refusal saves nothing and takes no number.
 |---|---|---|
 | 1 | System | A sale, receipt or void of the session, a writer of the bank account, the `IN` counter or a close of the period held past the lock timeout: nothing is saved, `503` with `Retry-After: 1` |
 
+**E11: Slip already used** (since slice 14b) `TRE_REFERENCE_DUPLICATE` (BR-TRE-018)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The slip is held on the bank account as a `DEPOSITO` by another live document (a deposit of any session, a bank movement, a receipt by deposit): `409` with `params.documentType` and `params.documentId`; nothing is saved |
+
 #### Alternative Flows
 
 **A1: The whole document cash** (at Step 4) (BR-POS-002)
@@ -921,6 +929,7 @@ Every refusal saves nothing and takes no number.
 | TC-POS-004-13 | A deposit from a closed session (A3, BR-POS-002; 2026-11-26) | The `CASH_OVERAGE` role named (slice 15b stage 4); sessions of float 10 000 with a cash sale of 50 000: one closed balanced, one closed 2 000 short (within the limit), one 3 000 over; one in review | On the balanced one: its cashier 50 001, then 30 000; the treasurer 20 000, then 1; another `CAJERO`; the auditor; the short one 48 001; the over one 53 001; the one in review; as the owner role a deposit above the remainder | `422 POS_DEPOSIT_ABOVE_EXPECTED` with `available` 50000; `201`; `201`; `422` with `available` 0; `404`; `403 AUTH_FORBIDDEN` with `cash.operate`; `422` with `available` 48000 (the shortage taken away); `422` with 53000; `409 POS_SESSION_NOT_OPEN` with `EN_REVISION`; the database refuses it | `toDeposit` 50000, 20000, then 0; each entry `IN`, debit the bank, credit cash; the frozen `deposits` and `expectedCash` unchanged; each deposit `afterClose` true | api |
 | TC-POS-004-14 | A deposit from a closed session on screen (A3) | The seeded cashier's session with a cash sale, closed balanced by the spec | The cashier opens the closed session; "Registrar depósito" of all of "Por depositar"; confirm | The notice with the IN number; "Por depositar" Q0.00 and no "Registrar depósito" | | e2e |
 | TC-POS-004-10 | The journal does not void it (UC-JRN-003, UC-JRN-004) | A deposit's entry | `GET /journal-entries/{its entry}`; `POST /journal-entries/{it}/void` with `journal.void` | `200` with `document` `{ CASH_DEPOSIT, … }`; `409 JRN_ENTRY_BELONGS_TO_DOCUMENT` with `documentType` `CASH_DEPOSIT` | The entry and the deposit unchanged | api |
+| TC-POS-004-15 | A slip once per bank account (E11, BR-TRE-018) | A live deposit with slip `B-1` to account A | Another deposit `b-1` to A; void the first, then `B-1` to A | `409 TRE_REFERENCE_DUPLICATE` with the first deposit's type and id; `200`, `201` | One deposit after the refusal | api |
 
 ### UC-POS-005: Close a cash session
 
@@ -1142,6 +1151,8 @@ Every refusal changes nothing and takes no number.
 **Prototype:** none: the prototype's declared deposit cannot be undone (`deposit38` L10993). The parity table "Caja y cierre".
 
 **Lock order:** the session `FOR NO KEY UPDATE` → the deposit `FOR NO KEY UPDATE` → `Postings.voidFor` (the period shared, the `RV` counter, the entry) ("Entities", "Lock order": the same layer as a deposit and a close, so no cycle).
+
+**Revision 14b stage 1** (2026-12-11, BR-TRE-018): the void releases the deposit's slip in the bank reference registry.
 
 #### Main Success Scenario (Basic Flow)
 

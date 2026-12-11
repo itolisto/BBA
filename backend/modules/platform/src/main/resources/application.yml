@@ -73,6 +73,11 @@ bba:
     # once at start-up, and the warnings to close the previous month (08:00, UC-PER-003 A4).
     jobs:
       enabled: true
+  invoice-support:
+    # purchasing's nightly release of the non-FEL supports no invoice cites, a day after their confirm (03:40 America/Guatemala;
+    # UC-PAY-036 A1, ADR-0019 amendment 2). On everywhere; off in tests, which run it by hand (InvoiceSupportCleanup.run).
+    cleanup:
+      enabled: true
   storage:
     # The file store (ADR-0019). No default bucket: the application does not start without one. Production: the bucket of the
     # deployment, in its region, reached with the default AWS credentials chain (no endpoint, no keys).
