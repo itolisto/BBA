@@ -19,9 +19,10 @@ export const INVENTORY_MENU: MenuGroup = {
       route: '/inventario/clases',
       permission: 'product.read'
     },
-    // "Fijación de precios" (slice 12d, T-PRICE) fills four of the five slots of V231's group `pricing` (ADR-0024 1g: "Bitácora de
-    // precios"; "Lista de venta" keeps our name until it is built): one screen, its tab in `?vista=`. "Listas de precios" names its
-    // view too, so the others are active on theirs (the first entry wins only when none matches). ADR-0024 (1h, the user's answer
+    // "Fijación de precios" (slice 12d, T-PRICE) fills the five slots of V231's group `pricing` (ADR-0024 1g): one screen, its tab
+    // in `?vista=`. "Lista de venta" names its view too, so the others are active on theirs (the first entry wins only when none
+    // matches). "Integración de precios" opens the break-even sheet, V231's "Cédula de fijación de precios" (`priceTechnical184`,
+    // V231 L25958), built by T-PRICE stage 3 (gap G-54, 2026-12-11). ADR-0024 (1h, the user's answer
     // of 2026-12-08): every pricing entry needs `stock_cost.read` besides its own code, in the menu only (the screen and the server
     // decide as before). T-PRICE stage 2 builds "Modificar precios" (UC-INV-041/042) under the rail's placeholder id `price-batch`,
     // and stage 3 "Rentabilidad ABC" (UC-REP-021, which also needs `report.read`) under `price-margins`: 12d's margins stay a tab.
@@ -33,6 +34,15 @@ export const INVENTORY_MENU: MenuGroup = {
       query: { vista: 'modificar' },
       permission: 'product.read',
       alsoRequires: ['stock_cost.read', 'sale_price.update']
+    },
+    {
+      id: 'price-integration',
+      label: 'inventory.menu.priceIntegration',
+      icon: 'data_table',
+      route: '/inventario/precios',
+      query: { vista: 'cedula' },
+      permission: 'product.read',
+      alsoRequires: ['stock_cost.read']
     },
     {
       id: 'price-lists',

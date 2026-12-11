@@ -125,7 +125,7 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
   });
 
   test('ADR-0024 1h the pricing entries need stock_cost.read besides product.read', async ({ page, browser }) => {
-    const PRICING = ['price-lists', 'price-history'];
+    const PRICING = ['price-integration', 'price-lists', 'price-history'];
     // COMPRAS_AUX reads the products but not their cost: no pricing entry (the menu only; the screen's own checks are unchanged).
     await signIn(page, USERS.purchasing);
     const buyer = await menuIds(page);
@@ -142,9 +142,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
       for (const id of PRICING) expect(ids).toContain(id);
       expect(ids).not.toContain('price-margins');
       expect(ids).not.toContain('price-batch');
-      // "Integración de precios" is greyed for them.
+      // No pricing entry is greyed any more: "Integración de precios" opens the break-even sheet (gap G-54).
       await head(manager, 'pricing').click();
-      await expect(manager.locator('[data-soon="price-integration"]')).toContainText('Próximamente');
+      await expect(manager.locator('[data-soon="price-integration"]')).toHaveCount(0);
       await expect(manager.locator('[data-soon="price-batch"]')).toHaveCount(0);
     } finally {
       await manager.context().close();
