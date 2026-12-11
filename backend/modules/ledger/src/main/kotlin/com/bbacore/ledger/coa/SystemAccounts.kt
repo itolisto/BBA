@@ -91,7 +91,7 @@ internal enum class SystemRole {
 
     /**
      * What a supplier invoice's entry debits with the IDP of a fuel purchase (BR-TAX-030, slice 17-rest stage 5; provisional on
-     * a-66: the demo names V41's 612010128 "Impuestos y contribuciones").
+     * a-66: the demo names 612010161 "IDP sobre combustibles (provisional)", a sub-account under 6120101).
      */
     FUEL_IDP,
 }

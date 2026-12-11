@@ -26,10 +26,11 @@
 -- Since slice 19c stage 1 (2026-12-09, BR-AST-017, a-70 a): ASSET_SALE_REVENUE names V41's 421010101 "Venta de activos fijos" (the price
 -- of an asset a sale invoice sells, gross) and ASSET_SALE_COST V41's 511020801 "Costo en venta de activos" (the book value its disposal
 -- entry debits), both provisional until the accountant answers a-70 a (option b would post the net result to 613010205 or 613010106).
--- Since slice 17-rest stage 5 (2026-12-10, BR-TAX-030, a-13 a, a-14 b): FUEL_IDP, the IDP of a fuel purchase, names V41's 612010128
--- "Impuestos y contribuciones" (group 6120101), provisional until the accountant answers a-66 (the recommendation there is a new
--- sub-account "IDP sobre combustibles" under 6120101, which the chart does not have yet). 612010129 "Combustibles y lubricantes" is
--- not used: a role's account is closed to invoice expense lines (BR-PAY-009), and the fuel itself is debited there.
+-- Since slice 17-rest stage 5 (2026-12-10, BR-TAX-030, a-13 a, a-14 b): FUEL_IDP, the IDP of a fuel purchase, names 612010161
+-- "IDP sobre combustibles (provisional)", a company sub-account under 6120101 GASTOS DE OPERACION added here as 612010160 is (the
+-- user, 2026-12-10, following a-66's recommendation), provisional until the accountant answers a-66. V41's 612010128 "Impuestos y
+-- contribuciones" stays open to expense lines, and 612010129 "Combustibles y lubricantes" keeps the fuel itself (a role's account is
+-- closed to invoice expense lines, BR-PAY-009).
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -72,6 +73,12 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '6120101'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '612010161', 'IDP sobre combustibles (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '6120101'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
@@ -82,7 +89,7 @@ BEGIN
       ('ASSET_WRITE_OFF', '613010106'),
       ('INVENTORY_ADJUSTMENT', '612010160'),
       ('ASSET_SALE_REVENUE', '421010101'), ('ASSET_SALE_COST', '511020801'),
-      ('FUEL_IDP', '612010128'),
+      ('FUEL_IDP', '612010161'),
       ('ISR_WITHHELD', '211020204')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code

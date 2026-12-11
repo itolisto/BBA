@@ -29,7 +29,7 @@ internal class Purchases(
 
     init {
         LedgerSeed.openYear(tenant, YEAR)
-        // FUEL_IDP on the seed's provisional account (slice 17-rest stage 5, a-66).
+        // FUEL_IDP on V41's 612010128 (slice 17-rest stage 5, a-66; the demo's 612010161 is not in the V41 chart the tests load).
         listOf(
             "INVENTORY" to "113010201",
             "VAT_CREDIT" to "112020101",

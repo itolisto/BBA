@@ -20,6 +20,8 @@ class SupplierInvoiceIdpApiTest : AbstractApiTest() {
     private fun company() = PayCompany(clock, { tenant, permissions -> signedIn(tenant, *permissions) })
 
     private val fuel = "612010129"
+
+    /** The account the tests name for `FUEL_IDP` (the demo's 612010161 is not in the V41 chart the tests load). */
     private val idpAccount = "612010128"
 
     @Test
