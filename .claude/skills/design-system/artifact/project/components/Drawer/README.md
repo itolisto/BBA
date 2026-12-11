@@ -2,7 +2,9 @@
 
 Slide-over for detail or edit, from the right, same a11y as the dialog.
 
-**Wraps:** `MatSidenav` / CDK Overlay
+Built as `drawerSize(width)` (`dialog.ts`) over `MatDialog`: a full-height pane `bba-drawer` pinned right, square-cornered at xs, slides in with `motion-slow`; the content is the screen's own component (title, scrolling body, a close icon button)
+
+**Wraps:** `MatDialog`
 
 **Replaces in the prototype:** detail panels
 
