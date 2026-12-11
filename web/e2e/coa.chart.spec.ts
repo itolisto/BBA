@@ -27,8 +27,9 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // CARD_RECEIVABLES (112010103); 10a stage 2: fourteen roles; since the fix round of 10a CARD_FEES on V41's 613010104 (a-33);
     // slice T-SUP: fifteen, SUPPLIERS_FOREIGN; slice 19b stage 2: sixteen, ASSET_WRITE_OFF on V41's 613010106 (a-70 a);
     // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a); slice 19c: nineteen, ASSET_SALE_REVENUE and ASSET_SALE_COST (a-70 a);
-    // slice 17-rest stage 5: twenty, FUEL_IDP (provisional on a-66).
-    await expect(table.locator('tbody tr')).toHaveCount(20);
+    // slice 17-rest stage 5: twenty, FUEL_IDP (provisional on a-66); slice 15b stage 4: twenty-two, CASH_SHORTAGE_RECEIVABLE and
+    // CASH_OVERAGE (provisional on a-32).
+    await expect(table.locator('tbody tr')).toHaveCount(22);
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('Caja Tienda');
     // Slice 14a: the ISR withheld at a supplier's payment on 211020204 (seed 070; a-01 c, BR-PAY-005).
@@ -45,6 +46,10 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     await expect(table.locator('tr[data-role="ASSET_SALE_COST"]').getByTestId('role-account')).toContainText('511020801');
     // Slice 17-rest stage 5: a fuel purchase's IDP on the provisional 612010161 (seed 070, a-66, BR-TAX-030; the user, 2026-12-10).
     await expect(table.locator('tr[data-role="FUEL_IDP"]').getByTestId('role-account')).toContainText('612010161');
+    // Slice 15b stage 4: a shortage put on the cashier on the provisional 112040111, an overage on the provisional 421010105 (seed 070,
+    // a-32, BR-POS-013).
+    await expect(table.locator('tr[data-role="CASH_SHORTAGE_RECEIVABLE"]').getByTestId('role-account')).toContainText('112040111');
+    await expect(table.locator('tr[data-role="CASH_OVERAGE"]').getByTestId('role-account')).toContainText('421010105');
   });
 
   test('TC-COA-006-05 read only for a reader', async ({ page }) => {
@@ -116,9 +121,10 @@ test.describe('UC-COA-001 List account families', () => {
     // The V41 catalogue's 364 accounts (251 posting) plus the provisional "Diferencias de caja" 613010108 the seeds add (7d fix round);
     // CARD_FEES names V41's own 613010104 since the fix round of 10a, so the seeds no longer add 613010109. Since T-AR the seeds add
     // the provisional receivables account 112010107 (an asset) as well, and since slice 17-adj the provisional "Ajuste de inventario de
-    // mermas y regalías" 612010160 (R-11 a), and since slice 17-rest stage 5 the provisional "IDP sobre combustibles" 612010161 (a-66).
-    await expect(catalogue).toContainText('368 cuentas · 255 de movimiento');
-    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('125 cuentas · 87 de movimiento');
+    // mermas y regalías" 612010160 (R-11 a), and since slice 17-rest stage 5 the provisional "IDP sobre combustibles" 612010161 (a-66),
+    // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32).
+    await expect(catalogue).toContainText('370 cuentas · 257 de movimiento');
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('126 cuentas · 88 de movimiento');
   });
 });
 

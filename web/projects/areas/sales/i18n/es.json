@@ -51,7 +51,9 @@
       "COST_OF_SALES": "Costo de ventas",
       "INVENTORY": "Inventario",
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
-      "CASH_DIFFERENCE": "Diferencias de caja"
+      "CASH_DIFFERENCE": "Diferencias de caja",
+      "CASH_SHORTAGE_RECEIVABLE": "Faltantes de caja por cobrar a cajeros",
+      "CASH_OVERAGE": "Sobrantes de caja"
     },
     "list": {
       "title": "Facturas de venta",
@@ -632,6 +634,8 @@
         "mine": "Mis sesiones de caja",
         "subtitle": "Aperturas, depósitos y arqueos de caja por sucursal y cajero",
         "anyStatus": "Todas",
+        "bearer": "Faltante a cargo de",
+        "anyBearer": "Cualquiera",
         "from": "Apertura desde",
         "to": "Apertura hasta",
         "loading": "Cargando las sesiones de caja…",
@@ -695,9 +699,10 @@
         "countTooHigh": "El conteo no puede pasar de Q {{max}}.",
         "notes": "Observaciones",
         "notesHint": "Obligatorio con una diferencia: explique el faltante o el sobrante",
-        "dimensions": "Dimensiones de la partida de la diferencia",
-        "dimensionRequired": "Obligatorio: la cuenta «Diferencias de caja» lo exige",
-        "warning": "Una diferencia se contabiliza de inmediato en «Diferencias de caja» y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
+        "dimensions": "Dimensiones de la partida del faltante",
+        "dimensionsOverage": "Dimensiones de la partida del sobrante",
+        "dimensionRequired": "Obligatorio: la cuenta de la diferencia lo exige",
+        "warning": "Una diferencia dentro del límite se contabiliza de inmediato (un faltante en «Diferencias de caja», a cargo de la empresa; un sobrante en «Sobrantes de caja») y queda en la bitácora como evento crítico. La caja cerrada no se puede reabrir.",
         "conflict": "La caja cambió desde que abrió el arqueo: el efectivo esperado ahora es Q {{expected}}. Cuente de nuevo antes de cerrar.",
         "roleMissing": "Falta configurar la cuenta del sistema «{{role}}»: la diferencia no se puede contabilizar. Conserve el conteo y vuelva a intentar cuando esté configurada.",
         "confirm": "Cerrar caja",
@@ -734,6 +739,11 @@
       "inReview": "El cierre de esta caja espera la revisión de otra persona: la diferencia supera el límite de la empresa. Mientras tanto no se registran ni se anulan depósitos, y no se cuentan ventas ni cobros en ella.",
       "reviewed": "Revisado por {{name}} el {{when}}. Motivo: {{reason}}",
       "reviewedLabel": "Revisión",
+      "shortageBearerLabel": "Faltante a cargo de",
+      "shortageBearer": {
+        "CASHIER": "Cajero",
+        "COMPANY": "Empresa"
+      },
       "orphaned": "El cajero de esta caja ya no puede cerrarla (usuario inactivo o sin permiso de caja): un supervisor puede contar el efectivo y cerrarla.",
       "frozenCount": "Como quedó en el conteo",
       "review": {
@@ -744,7 +754,14 @@
         "limit": "Límite de diferencias",
         "counter": "Contó",
         "decision": "Decisión",
-        "confirmOption": "Confirmar: la diferencia se contabiliza en «Diferencias de caja» con la fecha del conteo y la caja se cierra",
+        "confirmOption": "Confirmar: el sobrante se contabiliza en «Sobrantes de caja» con la fecha del conteo y la caja se cierra",
+        "confirmShortage": "Confirmar: el faltante se contabiliza con la fecha del conteo según quién lo asume, y la caja se cierra",
+        "bearer": "¿Quién asume el faltante?",
+        "bearerRequired": "Elija quién asume el faltante.",
+        "bearerHint": {
+          "CASHIER": "Queda por cobrar al cajero en «Faltantes de caja por cobrar a cajeros».",
+          "COMPANY": "Es una pérdida de la empresa en «Diferencias de caja»."
+        },
         "rejectOption": "Rechazar: se descarta el conteo y la caja queda abierta para contarla de nuevo",
         "reason": "Motivo de la revisión",
         "warning": "La revisión queda en la bitácora como evento crítico y no se puede deshacer.",

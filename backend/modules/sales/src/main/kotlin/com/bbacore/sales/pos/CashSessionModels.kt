@@ -15,6 +15,9 @@ internal enum class CashSessionStatus { ABIERTA, EN_REVISION, CERRADA }
 /** UC-POS-007: what a review decides. */
 internal enum class ReviewDecision { CONFIRM, REJECT }
 
+/** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage. */
+internal enum class ShortageBearer { CASHIER, COMPANY }
+
 /** BR-POS-002: a deposit's state (the reconciliation's comes with increment 10). */
 internal enum class CashDepositStatus { PENDIENTE_CONCILIACION, ANULADO }
 
@@ -32,6 +35,8 @@ internal class CashSessionFilter(
     val correctionId: UUID? = null,
     /** Slice 15b (BR-POS-010): the sessions opened on this terminal. */
     val terminalId: UUID? = null,
+    /** Slice 15b stage 4 (BR-POS-013): the closed sessions whose shortage this party bears. */
+    val shortageBearer: ShortageBearer? = null,
 )
 
 /** UC-POS-003's body, parsed. */
@@ -53,6 +58,8 @@ internal class DepositCommand(
 internal class ReviewCommand(
     val decision: ReviewDecision,
     val reason: String,
+    /** BR-POS-013: a confirmed shortage's bearer; the service refuses it on an overage and requires it on a shortage. */
+    val bearer: ShortageBearer? = null,
 )
 
 /** UC-POS-005's body, parsed. */
@@ -323,6 +330,12 @@ internal data class CashSessionResponse(
     val reviewReason: String? = null,
     @field:Schema(
         description =
+            "BR-POS-013 (slice 15b stage 4): who bears the shortage of a CERRADA session, the company for one closed within the " +
+                "limit; null otherwise",
+    )
+    val shortageBearer: ShortageBearer? = null,
+    @field:Schema(
+        description =
             "UC-POS-002 for a holder of cash.read: true when the cashier is no longer an active user or no longer holds " +
                 "cash.operate (BR-POS-008); null in the list and for other callers",
     )
@@ -404,6 +417,12 @@ internal data class CashSettingsRequest(
 internal data class ReviewCashCloseRequest(
     val decision: ReviewDecision,
     @field:Schema(description = "1 to 500 characters") val reason: String,
+    @field:Schema(
+        description =
+            "BR-POS-013 (slice 15b stage 4): required to confirm a shortage, who bears it (CASHIER: a receivable from the cashier; " +
+                "COMPANY: the loss); refused on an overage and on a rejection",
+    )
+    val bearer: ShortageBearer?,
 )
 
 /** The body of UC-POS-006. */

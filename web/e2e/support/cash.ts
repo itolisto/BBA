@@ -147,13 +147,21 @@ export async function closeCounted(page: Page, id: string, counted: number, note
 
 /**
  * Reviews a close waiting for review (UC-POS-007) through the API as [page]'s user (a supervisor: neither its cashier nor who counted
- * it); nothing happens when the session is no longer in review, so a `finally` can always call it.
+ * it); nothing happens when the session is no longer in review, so a `finally` can always call it. A confirmed shortage names its
+ * bearer (BR-POS-013, slice 15b stage 4): [bearer], the company by default; an overage and a rejection name none.
  */
-export async function reviewClose(page: Page, id: string, decision: 'CONFIRM' | 'REJECT', reason: string): Promise<void> {
+export async function reviewClose(
+  page: Page,
+  id: string,
+  decision: 'CONFIRM' | 'REJECT',
+  reason: string,
+  bearer: 'CASHIER' | 'COMPANY' = 'COMPANY'
+): Promise<void> {
   const session = await sessionOf(page, id);
   if (session.status !== 'EN_REVISION') return;
+  const shortage = decision === 'CONFIRM' && (session.difference ?? 0) < 0;
   const answer = await page.request.post(`/api/v1/cash-sessions/${id}/review`, {
-    data: { decision, reason },
+    data: shortage ? { decision, reason, bearer } : { decision, reason },
     headers: await headers(page, { 'If-Match': `"${session.version}"`, 'Idempotency-Key': crypto.randomUUID() })
   });
   if (!answer.ok()) throw new Error(`reviewing ${session.number} answered ${answer.status()}: ${await answer.text()}`);

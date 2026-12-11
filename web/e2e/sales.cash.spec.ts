@@ -330,6 +330,10 @@ test.describe('UC-POS-007 Review a close', () => {
       const dialog = treasury.getByRole('dialog');
       await expect(dialog.getByTestId('review-difference')).toHaveText('Faltante de Q 150.00');
       await dialog.getByTestId('review-reason').getByRole('textbox').fill('Recontado con la cajera: faltan Q150.00 (e2e).');
+      // BR-POS-013 (slice 15b stage 4): a shortage's confirmation names who bears it; without it the dialog says so and sends nothing.
+      await dialog.getByTestId('review-confirm').getByRole('button').click();
+      await expect(dialog.getByTestId('review-bearer')).toContainText('Elija quién asume el faltante.');
+      await dialog.getByTestId('review-bearer').getByRole('radio', { name: 'Cajero' }).check();
       await dialog.getByTestId('review-confirm').getByRole('button').click();
 
       await expect(
@@ -339,7 +343,11 @@ test.describe('UC-POS-007 Review a close', () => {
       await expect(treasury.getByTestId('session-status')).toHaveText('Cerrada');
       await expect(treasury.getByTestId('session-close').getByTestId('close-difference')).toHaveText('Faltante de Q 150.00');
       await expect(treasury.getByTestId('session-reviewed')).toContainText('Recontado con la cajera');
+      await expect(treasury.getByTestId('session-bearer')).toHaveText('Cajero');
       await expect(treasury.getByTestId('review-close')).toHaveCount(0);
+      // UC-POS-001: "Faltante a cargo de" lists it among the cashiers' shortages.
+      await treasury.goto('/ventas/caja/sesiones?cargo=CASHIER');
+      await expect(treasury.locator(`tr[data-id="${session.id}"]`)).toBeVisible();
     } finally {
       if (sessionId) await reviewClose(treasury, sessionId, 'CONFIRM', 'Confirmado al terminar la prueba (e2e).');
       await closeOpenSessions(page);

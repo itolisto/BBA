@@ -100,6 +100,12 @@ describe('cashSessionListQuery (UC-POS-001 A1)', () => {
     });
     expect(cashSessionListQuery({ desde: '2026-11-30', hasta: '2026-11-01' }, 50)).toMatchObject({ from: '2026-11-01', to: '2026-11-30' });
   });
+
+  it('sends the shortage bearer (BR-POS-013, slice 15b stage 4), only of its two values', () => {
+    expect(cashSessionListQuery({ cargo: 'CASHIER' }, 50)).toMatchObject({ shortageBearer: 'CASHIER' });
+    expect(cashSessionListQuery({ cargo: 'COMPANY' }, 50)).toMatchObject({ shortageBearer: 'COMPANY' });
+    expect(cashSessionListQuery({ cargo: 'SUPERVISOR' }, 50)).not.toHaveProperty('shortageBearer');
+  });
 });
 
 describe('openBranchChoice (UC-POS-003 step 1)', () => {

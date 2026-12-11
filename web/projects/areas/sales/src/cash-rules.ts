@@ -131,6 +131,8 @@ export interface CashSessionListUrl {
   readonly estado?: string;
   readonly desde?: string;
   readonly hasta?: string;
+  /** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage, `CASHIER` or `COMPANY`. */
+  readonly cargo?: string;
   readonly orden?: string;
   readonly pagina?: string;
 }
@@ -141,9 +143,18 @@ export interface CashSessionQuery {
   readonly status?: CashSessionStatus[];
   readonly from?: string;
   readonly to?: string;
+  readonly shortageBearer?: ShortageBearer;
   readonly sort: string;
   readonly page: number;
   readonly size: number;
+}
+
+/** BR-POS-013 (slice 15b stage 4): who bears a closed session's shortage. */
+export type ShortageBearer = 'CASHIER' | 'COMPANY';
+export const SHORTAGE_BEARERS: readonly ShortageBearer[] = ['CASHIER', 'COMPANY'];
+
+export function bearerFilterOf(cargo: string | undefined): ShortageBearer | null {
+  return SHORTAGE_BEARERS.find((bearer) => bearer === cargo) ?? null;
 }
 
 export function cashStatusFilterOf(estado: string | undefined): CashSessionStatus | null {
@@ -161,6 +172,7 @@ export function cashSessionListQuery(url: CashSessionListUrl, size: number): Cas
   const status = cashStatusFilterOf(url.estado);
   const from = dateFilterOf(url.desde);
   const to = dateFilterOf(url.hasta);
+  const bearer = bearerFilterOf(url.cargo);
   const ordered = from && to && from > to ? { from: to, to: from } : { from, to };
   return {
     ...(branch ? { branchId: branch } : {}),
@@ -168,6 +180,7 @@ export function cashSessionListQuery(url: CashSessionListUrl, size: number): Cas
     ...(status ? { status: [status] } : {}),
     ...(ordered.from ? { from: ordered.from } : {}),
     ...(ordered.to ? { to: ordered.to } : {}),
+    ...(bearer ? { shortageBearer: bearer } : {}),
     sort: cashSortOf(url.orden),
     page: pageOf(url.pagina),
     size

@@ -101,6 +101,7 @@ class CashSessionReadApiTest : SaleTestBase() {
                 "reviewedBy",
                 "reviewedAt",
                 "reviewReason",
+                "shortageBearer",
                 "cashierOrphaned",
                 "sales",
                 "receipts",

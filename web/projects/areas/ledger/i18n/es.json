@@ -384,7 +384,7 @@
         },
         "CASH_DIFFERENCE": {
           "name": "Diferencias de caja",
-          "use": "Faltantes y sobrantes del arqueo de caja"
+          "use": "Faltantes de caja a cargo de la empresa y correcciones de depósitos de caja"
         },
         "CARD_RECEIVABLES": {
           "name": "Clientes tarjetas de crédito",
@@ -417,6 +417,14 @@
         "FUEL_IDP": {
           "name": "IDP sobre combustibles",
           "use": "Impuesto a la distribución de petróleo de una compra de combustible, fuera de la base del IVA (provisional)"
+        },
+        "CASH_SHORTAGE_RECEIVABLE": {
+          "name": "Faltantes de caja por cobrar a cajeros",
+          "use": "Faltante de caja que el revisor carga al cajero, por cobrarle (provisional)"
+        },
+        "CASH_OVERAGE": {
+          "name": "Sobrantes de caja",
+          "use": "Sobrante del arqueo de caja (provisional)"
         }
       }
     },

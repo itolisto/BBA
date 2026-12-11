@@ -322,7 +322,9 @@
         "INVENTORY_ADJUSTMENT": "Cuenta del sistema: Ajuste de inventario",
         "ASSET_SALE_REVENUE": "Cuenta del sistema: Venta de activos fijos",
         "ASSET_SALE_COST": "Cuenta del sistema: Costo en venta de activos",
-        "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles"
+        "FUEL_IDP": "Cuenta del sistema: IDP sobre combustibles",
+        "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
+        "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
@@ -438,6 +440,7 @@
       "saleDate": "Fecha de la venta",
       "satStatus": "Estado en la SAT",
       "series": "Serie del DTE",
+      "shortageBearer": "Faltante a cargo de",
       "sessionsEnded": "Sesiones cerradas",
       "skipped": "Ya importados antes",
       "source": "Origen",

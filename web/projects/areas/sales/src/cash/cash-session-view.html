@@ -113,6 +113,12 @@
             </dd>
           </div>
         }
+        @if (s.shortageBearer; as bearer) {
+          <div>
+            <dt class="text-caption">{{ 'sales.cash.shortageBearerLabel' | translate }}</dt>
+            <dd data-testid="session-bearer">{{ 'sales.cash.shortageBearer.' + bearer | translate }}</dd>
+          </div>
+        }
         @if (s.reviewedBy; as reviewer) {
           <div class="wide">
             <dt class="text-caption">{{ 'sales.cash.reviewedLabel' | translate }}</dt>

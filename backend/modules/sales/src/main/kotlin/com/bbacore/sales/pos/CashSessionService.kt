@@ -109,6 +109,7 @@ internal class CashSessionService(
         val reviewedBy: UUID?,
         val reviewedAt: Instant?,
         val reviewReason: String?,
+        val shortageBearer: ShortageBearer?,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
@@ -185,6 +186,11 @@ internal class CashSessionService(
         filter.terminalId?.let {
             conditions += "terminal_id = :terminal"
             params["terminal"] = it
+        }
+        // Slice 15b stage 4 (BR-POS-013): the closed sessions whose shortage this party bears.
+        filter.shortageBearer?.let {
+            conditions += "shortage_bearer = :bearer"
+            params["bearer"] = it.name
         }
         val order =
             request.sort.joinToString(", ") { key ->
@@ -466,10 +472,12 @@ internal class CashSessionService(
                     postings.checkPeriod(today)
                     null
                 }
-                else -> postDifference(row, difference, today, dims, session.userId)
+                else -> postDifference(row, difference, today, dims, session.userId, ShortageBearer.COMPANY)
             }
         val withDimensions = difference != 0L
         val status = if (review) CashSessionStatus.EN_REVISION else CashSessionStatus.CERRADA
+        // BR-POS-013 (D4): a shortage that posts at the close, within the limit, is the company's; one in review waits for the reviewer.
+        val bearer = if (difference < 0 && !review) ShortageBearer.COMPANY else null
 
         // Step 6: the frozen figures, the count, who and when (the guard checks the totals against the documents once more).
         val updated =
@@ -479,9 +487,10 @@ internal class CashSessionService(
                         "card_sales = :cardSales, deposits = :deposits, expected_cash = :expected, counted_cash = :counted, " +
                         "difference = :difference, close_notes = :notes, closed_at = :now, closed_by = :user, close_date = :today, " +
                         "close_cost_center_id = :costCenter, close_business_line_id = :businessLine, close_project_id = :project, " +
-                        "close_entry_id = :entry, updated_at = :now, updated_by = :user, version = version + 1 " +
-                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'ABIERTA'",
+                        "close_entry_id = :entry, shortage_bearer = :bearer, updated_at = :now, updated_by = :user, " +
+                        "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'ABIERTA'",
                 ).param("status", status.name)
+                .param("bearer", bearer?.name)
                 .param("cashSales", totals.cashSales)
                 .param("cashReceipts", totals.cashReceipts)
                 .param("cardSales", totals.cardSales)
@@ -523,6 +532,7 @@ internal class CashSessionService(
                         "difference" to difference,
                         "limit" to limit,
                         "notes" to command.notes,
+                        "shortageBearer" to bearer?.name,
                         "entry" to entry?.number,
                     ),
                 // BR-AUD-002: a cash-session difference is critical.
@@ -557,11 +567,24 @@ internal class CashSessionService(
         if (command.decision == ReviewDecision.REJECT) refuseReopen(row)
         val now = clock.instant()
         val difference = checkNotNull(row.difference) { "a session in review was counted" }
+        // E8 (BR-POS-013, slice 15b stage 4): a confirmed shortage names who bears it; an overage names none (a rejection's is the
+        // controller's). The sign is the count's, known only now.
+        val bearer = if (command.decision == ReviewDecision.CONFIRM && difference < 0) command.bearer else null
+        if (command.decision == ReviewDecision.CONFIRM) {
+            val error =
+                when {
+                    difference < 0 && command.bearer == null -> FieldError(BEARER, FieldErrorCode.REQUIRED)
+                    difference > 0 && command.bearer != null ->
+                        FieldError(BEARER, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to emptyList<String>()))
+                    else -> null
+                }
+            if (error != null) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = listOf(error))
+        }
         val entry =
             if (command.decision == ReviewDecision.CONFIRM) {
                 // Step 5: posted as the close posts, dated the count's date (its period held open by the count, BR-PER-005).
                 val dims = CloseDimensions(row.closeCostCenterId, row.closeBusinessLineId, row.closeProjectId)
-                postDifference(row, difference, checkNotNull(row.closeDate), dims, session.userId, checkValues = false)
+                postDifference(row, difference, checkNotNull(row.closeDate), dims, session.userId, bearer, checkValues = false)
             } else {
                 null
             }
@@ -570,9 +593,10 @@ internal class CashSessionService(
                 jdbc
                     .sql(
                         "UPDATE cash_session SET status = 'CERRADA', close_entry_id = :entry, reviewed_by = :user, reviewed_at = :now, " +
-                            "review_reason = :reason, updated_at = :now, updated_by = :user, version = version + 1 " +
-                            "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'EN_REVISION'",
+                            "review_reason = :reason, shortage_bearer = :bearer, updated_at = :now, updated_by = :user, " +
+                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'EN_REVISION'",
                     ).param("entry", entry.id)
+                    .param("bearer", bearer?.name)
             } else {
                 // A rejection discards the count: the session is open again, to be counted anew (BR-POS-007).
                 jdbc
@@ -612,6 +636,7 @@ internal class CashSessionService(
                         "status" to (if (entry != null) CashSessionStatus.CERRADA else CashSessionStatus.ABIERTA).name,
                         "decision" to command.decision.name,
                         "reason" to command.reason,
+                        "shortageBearer" to bearer?.name,
                         "entry" to entry?.number,
                     ),
                 // BR-AUD-002: a cash-session difference is critical, confirmed or discarded.
@@ -803,10 +828,19 @@ internal class CashSessionService(
         date: LocalDate,
         dims: CloseDimensions,
         actor: UUID,
+        bearer: ShortageBearer?,
         checkValues: Boolean = true,
     ): com.bbacore.ledger.api.PostedEntry {
         val cash = roleAccount(ROLE_CASH)
-        val differenceAccount = roleAccount(ROLE_CASH_DIFFERENCE)
+        // BR-POS-013 (slice 15b stage 4): line 2's role by the sign and, for a shortage, its bearer; only that role is read (E6).
+        val differenceAccount =
+            roleAccount(
+                when {
+                    difference > 0 -> ROLE_CASH_OVERAGE
+                    bearer == ShortageBearer.CASHIER -> ROLE_CASH_SHORTAGE_RECEIVABLE
+                    else -> ROLE_CASH_DIFFERENCE
+                },
+            )
         // A close checks the values it names (E9's field codes); a review names none, so the ledger's posting answers for the count's
         // (UC-POS-007 E7: JRN_LINE_DIMENSION_INACTIVE for one deactivated since the count).
         if (checkValues) checkDimensions(dims)
@@ -1284,6 +1318,7 @@ internal class CashSessionService(
                 reviewedBy = row.reviewedBy?.let { CashPerson(it, people[it]) },
                 reviewedAt = row.reviewedAt,
                 reviewReason = row.reviewReason,
+                shortageBearer = row.shortageBearer,
                 version = row.version,
                 createdAt = row.createdAt,
                 createdBy = row.createdBy,
@@ -1323,6 +1358,7 @@ internal class CashSessionService(
             reviewedBy = rs.getObject("reviewed_by", UUID::class.java),
             reviewedAt = rs.instantOrNull("reviewed_at"),
             reviewReason = rs.getString("review_reason"),
+            shortageBearer = rs.getString("shortage_bearer")?.let { ShortageBearer.valueOf(it) },
             version = rs.getLong("version"),
             createdAt = checkNotNull(rs.instantOrNull("created_at")),
             createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1357,6 +1393,9 @@ internal class CashSessionService(
         private const val TYPE_EG = "EG"
         private const val ROLE_CASH = "CASH"
         private const val ROLE_CASH_DIFFERENCE = "CASH_DIFFERENCE"
+        private const val ROLE_CASH_SHORTAGE_RECEIVABLE = "CASH_SHORTAGE_RECEIVABLE"
+        private const val ROLE_CASH_OVERAGE = "CASH_OVERAGE"
+        private const val BEARER = "bearer"
         private const val MAX_CONCEPT = 200
 
         val DIMENSION_FIELD =
@@ -1370,6 +1409,6 @@ internal class CashSessionService(
             "id, number, status, branch_id, terminal_id, cashier_id, opening_date, opened_at, opening_float, cash_sales, cash_receipts, " +
                 "card_sales, deposits, expected_cash, counted_cash, difference, close_notes, closed_at, closed_by, close_date, " +
                 "close_cost_center_id, close_business_line_id, close_project_id, close_entry_id, reviewed_by, reviewed_at, " +
-                "review_reason, version, created_at, created_by, updated_at, updated_by"
+                "review_reason, shortage_bearer, version, created_at, created_by, updated_at, updated_by"
     }
 }

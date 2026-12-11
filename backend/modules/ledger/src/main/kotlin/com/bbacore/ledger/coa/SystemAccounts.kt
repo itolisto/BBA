@@ -58,7 +58,10 @@ internal enum class SystemRole {
     SALES_RETURNS,
     COST_OF_SALES,
 
-    /** A cash session's shortage or overage (BR-POS-006, increment 7d). */
+    /**
+     * A cash session's shortage the company bears (BR-POS-006, increment 7d; since slice 15b stage 4 an overage credits CASH_OVERAGE
+     * and a shortage the cashier bears debits CASH_SHORTAGE_RECEIVABLE, BR-POS-013); a deposit correction's both ways (BR-POS-009, D3).
+     */
     CASH_DIFFERENCE,
 
     /** What a card sale at the counter debits, pending the card processor's settlement (BR-POS-003, increment 7d). */
@@ -94,6 +97,18 @@ internal enum class SystemRole {
      * a-66: the demo names 612010161 "IDP sobre combustibles (provisional)", a sub-account under 6120101).
      */
     FUEL_IDP,
+
+    /**
+     * What a cash session's close debits with a shortage the reviewer puts on the cashier (BR-POS-013, slice 15b stage 4; provisional
+     * on a-32: the demo names 112040111 "Faltantes de caja por cobrar a cajeros (provisional)", a sub-account under 1120401).
+     */
+    CASH_SHORTAGE_RECEIVABLE,
+
+    /**
+     * What a cash session's close credits with an overage (BR-POS-013, slice 15b stage 4; provisional on a-32: the demo names
+     * 421010105 "Sobrantes de caja (provisional)", a sub-account under 4210101).
+     */
+    CASH_OVERAGE,
 }
 
 /** The account a role names, as the list shows it. */

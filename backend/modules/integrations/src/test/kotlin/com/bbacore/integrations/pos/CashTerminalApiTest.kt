@@ -55,7 +55,12 @@ class CashTerminalApiTest : SaleTestBase() {
         decision: String,
         by: TestClient = treasurer,
     ): ResultActions =
-        by.post("$CASH_SESSIONS/$id/review", """{"decision":"$decision","reason":"Recontado"}""", ifMatch(version(id)) + key())
+        by.post(
+            "$CASH_SESSIONS/$id/review",
+            // BR-POS-013 (slice 15b stage 4): a confirmed shortage names its bearer.
+            """{"decision":"$decision","reason":"Recontado"${if (decision == "CONFIRM") ""","bearer":"COMPANY"""" else ""}}""",
+            ifMatch(version(id)) + key(),
+        )
 
     /** A session of [by] on [terminal] at b1 with one cash sale, counted 15 000 short: in review (the default limit is 10 000). */
     private fun PosDesk.inReview(

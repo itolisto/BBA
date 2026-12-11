@@ -48,7 +48,9 @@ class CashReviewApiTest : SaleTestBase() {
         reason: String = "Recontado con el cajero",
         version: Long? = null,
         key: Map<String, String> = key(),
-        body: String = """{"decision":"$decision","reason":"$reason"}""",
+        // BR-POS-013 (slice 15b stage 4): a confirmed shortage names its bearer; an overage's confirmation passes null.
+        bearer: String? = if (decision == "CONFIRM") "COMPANY" else null,
+        body: String = """{"decision":"$decision","reason":"$reason"${bearer?.let { ""","bearer":"$it"""" } ?: ""}}""",
     ): ResultActions = by.post("$CASH_SESSIONS/$id/review", body, ifMatch(version ?: version(id)) + key)
 
     /** A session of [by] at [branch] with one cash sale of [sale], counted [short] below the expected cash: in review above 10 000. */
@@ -253,8 +255,11 @@ class CashReviewApiTest : SaleTestBase() {
         val over = t.opened(late)
         t.sold(10_000, by = late)
         t.close(over, counted = 30_000, expected = 10_000, notes = "Sobrante", by = late, version = 1).andExpect(status().isOk)
-        t.review(over, by = t.accountant, version = 2).andExpect(status().isOk)
+        // BR-POS-013 (slice 15b stage 4): an overage names no bearer and credits CASH_OVERAGE.
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE)
+        t.review(over, by = t.accountant, version = 2, bearer = null).andExpect(status().isOk)
         assertEquals("IN", c.closeEntry(over)!!["type"])
+        assertEquals(PosDesk.OVERAGE, c.entryLines(c.closeEntry(over)!!["id"])[1]["code"])
     }
 
     @Test
@@ -501,5 +506,123 @@ class CashReviewApiTest : SaleTestBase() {
         t.close(second, counted = 25_000, notes = "Faltante", by = t.cashier2).andExpect(status().isOk)
         val both = t.concurrently({ t.review(second, version = 2) }, { c.void(sale) })
         assertEquals(listOf(200, 200), both.map { it.httpStatus() })
+    }
+
+    @Test
+    fun `TC-POS-007-11 the shortage's bearer`() {
+        val c = company()
+        val t = till(c)
+        c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+        val id = t.inReview()
+
+        fun refused(
+            bearer: String?,
+            decision: String = "CONFIRM",
+            code: String,
+        ) = t
+            .review(id, decision = decision, bearer = bearer, version = 2)
+            .expectError(400, "VALIDATION_FAILED")
+            .also { assertEquals(setOf("bearer" to code), it.fieldErrors()) }
+        // E8 (BR-POS-013): a shortage's confirmation names its bearer, of the two values; a rejection names none.
+        refused(null, code = "REQUIRED")
+        refused("SUPERVISOR", code = "NOT_ALLOWED_VALUE")
+        refused("COMPANY", decision = "REJECT", code = "NOT_ALLOWED_VALUE")
+        // The cashier's shortage debits CASH_SHORTAGE_RECEIVABLE, which only that confirmation reads (E6).
+        t
+            .review(id, bearer = "CASHIER", version = 2)
+            .expectError(422, "SAL_SYSTEM_ACCOUNT_MISSING")
+            .andExpect(jsonPath("$.params.role").value("CASH_SHORTAGE_RECEIVABLE"))
+        c.role("CASH_SHORTAGE_RECEIVABLE", PosDesk.SHORTAGE)
+        val answer = t.review(id, bearer = "CASHIER", version = 2).andExpect(status().isOk)
+        assertEquals("CERRADA", answer.read("$.status"))
+        assertEquals("CASHIER", answer.read("$.shortageBearer"))
+        assertEquals(
+            listOf(Triple(Codes.CASH, 0L, 15_000L), Triple(PosDesk.SHORTAGE, 15_000L, 0L)),
+            c.entryLines(c.closeEntry(id)!!["id"]).map { Triple(it["code"], it["debit"], it["credit"]) },
+        )
+        val event = auditEvents(c.tenant, "cash_session.review").single()
+        assertEquals("CRITICAL", event.severity)
+        assertTrue(event.after!!.contains("\"shortageBearer\": \"CASHIER\""), event.after)
+        // The company's shortage debits CASH_DIFFERENCE.
+        val second = t.inReview(by = t.cashier2)
+        t.review(second, bearer = "COMPANY").andExpect(status().isOk).also { assertEquals("COMPANY", it.read("$.shortageBearer")) }
+        assertEquals(PosDesk.DIFFERENCE, c.entryLines(c.closeEntry(second)!!["id"])[1]["code"])
+        // An overage names no bearer.
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE)
+        val over = t.opened(t.cashier, branch = c.b2)
+        t.sold(10_000, branch = c.b2)
+        t
+            .close(
+                over,
+                counted = 30_000,
+                notes = "Sobrante",
+            ).andExpect(status().isOk)
+            .also { assertEquals("EN_REVISION", it.read("$.status")) }
+        t
+            .review(over, bearer = "COMPANY")
+            .expectError(400, "VALIDATION_FAILED")
+            .also { assertEquals(setOf("bearer" to "NOT_ALLOWED_VALUE"), it.fieldErrors()) }
+        t.review(over, bearer = null).andExpect(status().isOk).also { assertNull(it.read<Any?>("$.shortageBearer")) }
+
+        // UC-POS-001: the sessions by bearer.
+        fun bearing(value: String) = t.auditor.get(CASH_SESSIONS, "shortageBearer" to value)
+        assertEquals(listOf(id), bearing("CASHIER").andExpect(status().isOk).read<List<String>>("$.items[*].id"))
+        assertEquals(listOf(second), bearing("COMPANY").andExpect(status().isOk).read<List<String>>("$.items[*].id"))
+        bearing("SUPERVISOR").expectError(400, "QUERY_PARAM_INVALID").andExpect(jsonPath("$.params.param").value("shortageBearer"))
+    }
+
+    @Test
+    fun `TC-POS-007-12 the database keeps a confirmed shortage's bearer`() {
+        val c = company()
+        val t = till(c)
+        c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+        c.role("CASH_SHORTAGE_RECEIVABLE", PosDesk.SHORTAGE)
+        val review = t.inReview()
+        val someone = "'${UUID.randomUUID()}'"
+
+        fun refused(
+            vararg sql: String,
+            expect: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertNotNull(message, sql.joinToString("; "))
+            assertTrue(message!!.contains(expect), "'$expect' in $message")
+        }
+
+        fun confirmed(
+            bearer: String?,
+            line2: String,
+        ): Array<String> {
+            val (entry, sql) = c.forgedCloseEntry(review, "EG", 15_000, line2, shortage = true)
+            return sql +
+                (
+                    "UPDATE cash_session SET status = 'CERRADA', close_entry_id = '$entry', reviewed_by = $someone, reviewed_at = now(), " +
+                        "review_reason = 'x', shortage_bearer = ${bearer?.let { "'$it'" } ?: "NULL"}, updated_by = $someone, " +
+                        "version = version + 1 WHERE id = '$review'"
+                )
+        }
+        // BR-POS-013: a confirmed shortage has its bearer, and line 2 on that bearer's role.
+        refused(*confirmed(null, PosDesk.DIFFERENCE), expect = "cash_session_shortage_bearer_ck")
+        refused(*confirmed("CASHIER", PosDesk.DIFFERENCE), expect = "the CASH_SHORTAGE_RECEIVABLE account on line 2")
+        refused(*confirmed("COMPANY", PosDesk.SHORTAGE), expect = "the CASH_DIFFERENCE account on line 2")
+        c.role("CASH_SHORTAGE_RECEIVABLE", null)
+        refused(*confirmed("CASHIER", PosDesk.SHORTAGE), expect = "needs the CASH and CASH_SHORTAGE_RECEIVABLE roles")
+        c.role("CASH_SHORTAGE_RECEIVABLE", PosDesk.SHORTAGE)
+        // No bearer on a count waiting for review.
+        val open = t.opened(t.cashier2)
+        t.sold(40_000, by = t.cashier2)
+        refused(
+            "UPDATE cash_session SET status = 'EN_REVISION', cash_sales = 40000, cash_receipts = 0, card_sales = 0, deposits = 0, " +
+                "expected_cash = 40000, counted_cash = 20000, difference = -20000, close_notes = 'x', closed_at = now(), " +
+                "closed_by = cashier_id, close_date = opening_date, shortage_bearer = 'COMPANY', version = version + 1 WHERE id = '$open'",
+            expect = "cash_session_shortage_bearer_ck",
+        )
+        // The control: the cashier's confirmation as the application writes it passes; its bearer never changes after.
+        assertNull(c.ownerError(*confirmed("CASHIER", PosDesk.SHORTAGE)))
+        assertEquals("CASHIER", c.row(review)["shortage_bearer"])
+        refused(
+            "UPDATE cash_session SET shortage_bearer = 'COMPANY', updated_by = $someone, version = version + 1 WHERE id = '$review'",
+            expect = "BR-POS-001",
+        )
     }
 }

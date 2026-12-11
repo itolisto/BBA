@@ -78,15 +78,25 @@ class CashCloseApiTest : SaleTestBase() {
             c.entryLines(eg["id"]).map { Triple(it["code"], it["debit"], it["credit"]) },
         )
         assertTrue(c.entryLines(eg["id"]).all { it["branch_id"] == c.b1 })
+        // BR-POS-013 (slice 15b stage 4): a shortage within the limit is the company's.
+        assertEquals("COMPANY", first.read("$.shortageBearer"))
+        // An overage credits CASH_OVERAGE, which the close requires (E6) and the shortage did not read.
+        t
+            .close(over, counted = 41_000, notes = "Sobrante", by = t.cashier2)
+            .expectError(422, "SAL_SYSTEM_ACCOUNT_MISSING")
+            .andExpect(jsonPath("$.params.role").value("CASH_OVERAGE"))
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE)
         val second = t.close(over, counted = 41_000, notes = "Sobrante", by = t.cashier2).andExpect(status().isOk)
         assertEquals(1_000, second.read<Number>("$.difference").toInt())
+        assertNull(second.read<Any?>("$.shortageBearer"))
         val inEntry = c.closeEntry(over)!!
         assertEquals("IN", inEntry["type"])
         assertEquals(
-            listOf(Triple(Codes.CASH, 1_000L, 0L), Triple(PosDesk.DIFFERENCE, 0L, 1_000L)),
+            listOf(Triple(Codes.CASH, 1_000L, 0L), Triple(PosDesk.OVERAGE, 0L, 1_000L)),
             c.entryLines(inEntry["id"]).map { Triple(it["code"], it["debit"], it["credit"]) },
         )
         assertEquals(listOf("CRITICAL", "CRITICAL"), auditEvents(c.tenant, "cash_session.close").map { it.severity })
+        assertTrue(auditEvents(c.tenant, "cash_session.close").first().after!!.contains("\"shortageBearer\": \"COMPANY\""))
     }
 
     @Test
@@ -199,6 +209,7 @@ class CashCloseApiTest : SaleTestBase() {
         val c = company()
         val t = till(c)
         c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE) // slice 15b stage 4: the overage's role (BR-POS-013)
         val credit = t.creditSale(100_000)
         val id = t.opened()
         val ten = t.sold(10_000)
@@ -356,11 +367,18 @@ class CashCloseApiTest : SaleTestBase() {
         refused(closing(mapOf("expected_cash" to "16001")))
         refused(closing(mapOf("difference" to "1")))
         refused(
-            closing(mapOf("counted_cash" to "15000", "difference" to "-1000", "close_entry_id" to "(SELECT entry_id FROM sale LIMIT 1)")),
+            closing(
+                mapOf(
+                    "counted_cash" to "15000",
+                    "difference" to "-1000",
+                    "shortage_bearer" to "'COMPANY'",
+                    "close_entry_id" to "(SELECT entry_id FROM sale LIMIT 1)",
+                ),
+            ),
             expect = "cash_session_notes_ck",
         )
         refused(
-            closing(mapOf("counted_cash" to "15000", "difference" to "-1000", "close_notes" to "'x'")),
+            closing(mapOf("counted_cash" to "15000", "difference" to "-1000", "close_notes" to "'x'", "shortage_bearer" to "'COMPANY'")),
             expect = "cash_session_entry_ck",
         )
         refused(closing(mapOf("close_entry_id" to "(SELECT entry_id FROM sale LIMIT 1)")), expect = "cash_session_entry_ck")
@@ -372,6 +390,7 @@ class CashCloseApiTest : SaleTestBase() {
                     "counted_cash" to "15000",
                     "difference" to "-1000",
                     "close_notes" to "'x'",
+                    "shortage_bearer" to "'COMPANY'",
                     "close_entry_id" to "(SELECT entry_id FROM sale ORDER BY created_at LIMIT 1)",
                 ),
             ),
@@ -427,14 +446,20 @@ class CashCloseApiTest : SaleTestBase() {
                     "('${c.tenant}', '$forgedEntry', 1, '${c.account(Codes.CASH)}', 0, 1000, '${c.b1}'), " +
                     "('${c.tenant}', '$forgedEntry', 2, '${c.account(line2)}', 1000, 0, '${c.b1}')",
                 closing(
-                    mapOf("counted_cash" to "15000", "difference" to "-1000", "close_notes" to "'x'", "close_entry_id" to "'$forgedEntry'"),
+                    mapOf(
+                        "counted_cash" to "15000",
+                        "difference" to "-1000",
+                        "close_notes" to "'x'",
+                        "shortage_bearer" to "'COMPANY'",
+                        "close_entry_id" to "'$forgedEntry'",
+                    ),
                 ),
             )
         }
         // An entry of the wrong type for the difference's sign (an overage's IN for a shortage).
         refused(*forgedClose("IN", PosDesk.DIFFERENCE), expect = "the difference's sign")
         // Line 2 on another account than the CASH_DIFFERENCE role's.
-        refused(*forgedClose("EG", Codes.SALES), expect = "line 1 and the cash-difference account on line 2")
+        refused(*forgedClose("EG", Codes.SALES), expect = "line 1 and the CASH_DIFFERENCE account on line 2")
         // Checked against unnamed roles (db-reviewer 2026-11-26, B1): with CASH_DIFFERENCE unnamed, any account is refused.
         c.role("CASH_DIFFERENCE", null)
         refused(*forgedClose("EG", Codes.SALES), expect = "two different accounts")
@@ -594,5 +619,71 @@ class CashCloseApiTest : SaleTestBase() {
         runWorkerFor(c)
         assertEquals("ANULADO", c.felStatus(voided))
         t.close(id, counted = 30_000).andExpect(status().isOk).also { assertEquals(30_000, it.read<Number>("$.cashSales").toInt()) }
+    }
+
+    @Test
+    fun `TC-POS-005-18 the database keeps the shortage's bearer and the difference's account`() {
+        val c = company()
+        val t = till(c)
+        c.role("CASH_DIFFERENCE", PosDesk.DIFFERENCE)
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE)
+        c.role("CASH_SHORTAGE_RECEIVABLE", PosDesk.SHORTAGE)
+        val over = t.opened(float = 10_000)
+        val short = t.opened(t.cashier2, float = 10_000)
+
+        fun refused(
+            vararg sql: String,
+            expect: String,
+        ) {
+            val message = c.ownerError(*sql)
+            assertNotNull(message, sql.joinToString("; "))
+            assertTrue(message!!.contains(expect), "'$expect' in $message")
+        }
+
+        // A close by SQL of a session with no document, on a float of 10 000, counted [counted].
+        fun closing(
+            id: String,
+            counted: Long,
+            bearer: String?,
+            entry: UUID?,
+        ) = "UPDATE cash_session SET status = 'CERRADA', cash_sales = 0, cash_receipts = 0, card_sales = 0, deposits = 0, " +
+            "expected_cash = 10000, counted_cash = $counted, difference = $counted - 10000, " +
+            "close_notes = ${if (counted == 10_000L) "NULL" else "'x'"}, closed_at = now(), closed_by = cashier_id, " +
+            "close_date = opening_date, close_entry_id = ${entry?.let { "'$it'" } ?: "NULL"}, " +
+            "shortage_bearer = ${bearer?.let { "'$it'" } ?: "NULL"}, version = version + 1 WHERE id = '$id'"
+
+        fun closed(
+            id: String,
+            counted: Long,
+            bearer: String?,
+            line2: String,
+        ): Array<String> {
+            val shortage = counted < 10_000
+            val (entry, sql) =
+                c.forgedCloseEntry(id, if (shortage) "EG" else "IN", kotlin.math.abs(counted - 10_000), line2, shortage)
+            return sql + closing(id, counted, bearer, entry)
+        }
+        // BR-POS-013 (D4): a shortage closed within the limit is the company's, never the cashier's nor no one's.
+        refused(*closed(short, 9_000, "CASHIER", PosDesk.SHORTAGE), expect = "borne by the company (BR-POS-013)")
+        refused(*closed(short, 9_000, null, PosDesk.DIFFERENCE), expect = "borne by the company (BR-POS-013)")
+        // No bearer on an overage or a balanced close.
+        refused(*closed(over, 10_500, "COMPANY", PosDesk.OVERAGE), expect = "cash_session_shortage_bearer_ck")
+        refused(closing(over, 10_000, "COMPANY", null), expect = "cash_session_shortage_bearer_ck")
+        // Line 2 on the account of the difference's role: CASH_OVERAGE for an overage, CASH_DIFFERENCE for the company's shortage.
+        refused(*closed(over, 10_500, null, PosDesk.DIFFERENCE), expect = "the CASH_OVERAGE account on line 2")
+        refused(*closed(short, 9_000, "COMPANY", PosDesk.SHORTAGE), expect = "the CASH_DIFFERENCE account on line 2")
+        // Checked against an unnamed role: with CASH_OVERAGE unnamed, any account is refused.
+        c.role("CASH_OVERAGE", null)
+        refused(*closed(over, 10_500, null, PosDesk.OVERAGE), expect = "needs the CASH and CASH_OVERAGE roles")
+        c.role("CASH_OVERAGE", PosDesk.OVERAGE)
+        // The controls: each close as the application writes it passes.
+        assertNull(c.ownerError(*closed(over, 10_500, null, PosDesk.OVERAGE)))
+        assertNull(c.ownerError(*closed(short, 9_000, "COMPANY", PosDesk.DIFFERENCE)))
+        assertEquals("COMPANY", c.query("SELECT shortage_bearer FROM cash_session WHERE id = ?::uuid", short).single()["shortage_bearer"])
+        // A closed session's bearer never changes.
+        refused(
+            "UPDATE cash_session SET shortage_bearer = 'CASHIER', version = version + 1 WHERE id = '$short'",
+            expect = "BR-POS-001",
+        )
     }
 }

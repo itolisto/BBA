@@ -65,8 +65,9 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
 /**
  * "Cerrar caja / arqueo" (UC-POS-005): the expected cash and, for reference, the card sales and the deposits; the physical count;
  * as the cashier types, the difference ("Cuadra", "Faltante de Q…", "Sobrante de Q…") and, with a difference, "Observaciones"
- * (required) and the cost centre, business line and project of its entry (each proposed from the "Diferencias de caja" account's
- * default for who may read the chart, required where that account requires it). It warns that a difference posts at once and is
+ * (required) and the cost centre, business line and project of its entry (each proposed from the default of the account the
+ * difference posts to, for who may read the chart, and required where that account requires it: "Diferencias de caja" for a
+ * shortage, "Sobrantes de caja" for an overage since slice 15b stage 4, BR-POS-013). It warns that a difference posts at once and is
  * logged as critical, and that the session cannot be reopened. Sends the expected cash it showed and the session's version as
  * `If-Match`, with one `Idempotency-Key` per body. E3 (the expected cash changed) reads the session again and keeps the count; E5 and
  * E6 are said with what to do; E7 closes the dialog and the page reloads.
@@ -145,7 +146,9 @@ function countRange(control: AbstractControl<number | null>): ValidationErrors |
             />
             @if (canDimensions) {
               <fieldset class="dimensions">
-                <legend class="text-caption text-secondary">{{ 'sales.cash.close.dimensions' | translate }}</legend>
+                <legend class="text-caption text-secondary">
+                  {{ (overage() ? 'sales.cash.close.dimensionsOverage' : 'sales.cash.close.dimensions') | translate }}
+                </legend>
                 <div class="grid">
                   <bba-combobox
                     data-testid="close-cost-center"
@@ -270,8 +273,14 @@ export class CloseSessionDialog implements OnInit {
   protected readonly dimensions = signal<DimensionOptions>(NO_DIMENSIONS);
   /** BR-POS-007: the company's limit (UC-POS-008), read when the dialog opens; the default until it answers. */
   protected readonly limit = signal(DEFAULT_DIFFERENCE_LIMIT);
-  /** The "Diferencias de caja" account, for the dimensions it requires and proposes (only with `account.read`). */
-  private readonly differenceAccount = signal<AccountResponse | null>(null);
+  /**
+   * The accounts a difference posts to, for the dimensions they require and propose (only with `account.read`): CASH_DIFFERENCE for
+   * a shortage, CASH_OVERAGE for an overage (BR-POS-013); a shortage put on the cashier is decided at the review, not here.
+   */
+  private readonly differenceAccounts = signal<{ shortage: AccountResponse | null; overage: AccountResponse | null }>({
+    shortage: null,
+    overage: null
+  });
 
   protected readonly form = new FormGroup({
     countedCash: new FormControl<number | null>(null, [Validators.required, required('sales.cash.close.countRequired'), countRange]),
@@ -313,6 +322,15 @@ export class CloseSessionDialog implements OnInit {
     const value = differenceOf(this.form.controls.countedCash.value, this.session().expectedCash);
     return value !== null && value !== 0;
   });
+  /** The count as typed is above the expected cash: its entry credits "Sobrantes de caja" (BR-POS-013). */
+  protected readonly overage = computed(() => {
+    this.counted();
+    const value = differenceOf(this.form.controls.countedCash.value, this.session().expectedCash);
+    return value !== null && value > 0;
+  });
+  private readonly differenceAccount = computed(() =>
+    this.overage() ? this.differenceAccounts().overage : this.differenceAccounts().shortage
+  );
   private readonly required = computed(() => {
     const account = this.differenceAccount();
     const fields = new Set<DimensionField>();
@@ -337,6 +355,7 @@ export class CloseSessionDialog implements OnInit {
         : Validators.maxLength(CLOSE_NOTES_LENGTH)
     );
     notes.updateValueAndValidity({ emitEvent: false });
+    this.offerDefaults();
     for (const field of ['costCenterId', 'businessLineId', 'projectId'] as const) {
       const control = this.form.controls[field];
       control.setValidators(different && this.canDimensions && this.required().has(field) ? Validators.required : null);
@@ -344,26 +363,36 @@ export class CloseSessionDialog implements OnInit {
     }
   }
 
-  /** The dimension values, and the "Diferencias de caja" account with its defaults; a failure leaves the pickers to the user. */
+  /** The dimension values, and the difference accounts with their defaults; a failure leaves the pickers to the user. */
   private async loadChoices(): Promise<void> {
     void this.loadLimit();
-    const [dimensions, account] = await Promise.all([
+    const [dimensions, accounts] = await Promise.all([
       this.canDimensions ? loadDimensionOptions(this.dim).catch(() => NO_DIMENSIONS) : Promise.resolve(NO_DIMENSIONS),
-      this.store.can('account.read') ? this.loadDifferenceAccount().catch(() => null) : Promise.resolve(null)
+      this.store.can('account.read')
+        ? this.loadDifferenceAccounts().catch(() => ({ shortage: null, overage: null }))
+        : Promise.resolve({ shortage: null, overage: null })
     ]);
     this.dimensions.set(dimensions);
-    this.differenceAccount.set(account);
-    if (account) {
-      const offer = (field: DimensionField, options: readonly ComboOption[], ref: { id: string; active: boolean } | null | undefined) => {
-        if (ref?.active && !this.form.controls[field].value && options.some((option) => option.value === ref.id)) {
-          this.form.controls[field].setValue(ref.id);
-        }
-      };
-      offer('costCenterId', dimensions['cost-centers'], account.defaultCostCenter);
-      offer('businessLineId', dimensions['business-lines'], account.defaultBusinessLine);
-      offer('projectId', dimensions.projects, account.defaultProject);
-    }
+    this.differenceAccounts.set(accounts);
     this.syncRequired();
+  }
+
+  /**
+   * Proposes the difference account's defaults in the dimensions the person has not chosen: a count that turns from a shortage to an
+   * overage proposes the other account's (an untouched picker follows the sign; one the person changed is kept).
+   */
+  private offerDefaults(): void {
+    const account = this.differenceAccount();
+    const dimensions = this.dimensions();
+    const offer = (field: DimensionField, options: readonly ComboOption[], ref: { id: string; active: boolean } | null | undefined) => {
+      const control = this.form.controls[field];
+      if (control.dirty) return;
+      const proposed = ref?.active && options.some((option) => option.value === ref.id) ? ref.id : null;
+      if (control.value !== proposed) control.setValue(proposed, { emitEvent: false });
+    };
+    offer('costCenterId', dimensions['cost-centers'], account?.defaultCostCenter);
+    offer('businessLineId', dimensions['business-lines'], account?.defaultBusinessLine);
+    offer('projectId', dimensions.projects, account?.defaultProject);
   }
 
   /** UC-POS-008: the limit; a failure keeps the default, and the server decides anyway. */
@@ -375,10 +404,14 @@ export class CloseSessionDialog implements OnInit {
     }
   }
 
-  private async loadDifferenceAccount(): Promise<AccountResponse | null> {
+  private async loadDifferenceAccounts(): Promise<{ shortage: AccountResponse | null; overage: AccountResponse | null }> {
     const roles = await firstValueFrom(this.coa.listSystemAccounts());
-    const id = roles.items.find((item) => item.role === 'CASH_DIFFERENCE')?.account?.id;
-    return id ? firstValueFrom(this.coa.getAccount({ path: { id } })) : null;
+    const read = (role: string): Promise<AccountResponse | null> => {
+      const id = roles.items.find((item) => item.role === role)?.account?.id;
+      return id ? firstValueFrom(this.coa.getAccount({ path: { id } })) : Promise.resolve(null);
+    };
+    const [shortage, overage] = await Promise.all([read('CASH_DIFFERENCE'), read('CASH_OVERAGE')]);
+    return { shortage, overage };
   }
 
   protected dimensionHint(field: DimensionField): string {

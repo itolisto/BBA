@@ -4209,6 +4209,11 @@
             },
             "type" : [ "array", "null" ]
           },
+          "shortageBearer" : {
+            "description" : "BR-POS-013 (slice 15b stage 4): who bears the shortage of a CERRADA session, the company for one closed within the limit; null otherwise",
+            "enum" : [ "CASHIER", "COMPANY" ],
+            "type" : [ "string", "null" ]
+          },
           "status" : {
             "enum" : [ "ABIERTA", "EN_REVISION", "CERRADA" ],
             "type" : "string"
@@ -16915,6 +16920,11 @@
       },
       "ReviewCashCloseRequest" : {
         "properties" : {
+          "bearer" : {
+            "description" : "BR-POS-013 (slice 15b stage 4): required to confirm a shortage, who bears it (CASHIER: a receivable from the cashier; COMPANY: the loss); refused on an overage and on a rejection",
+            "enum" : [ "CASHIER", "COMPANY" ],
+            "type" : [ "string", "null" ]
+          },
           "decision" : {
             "enum" : [ "CONFIRM", "REJECT" ],
             "type" : "string"
@@ -21111,7 +21121,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -24175,6 +24185,14 @@
           "name" : "terminalId",
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The CERRADA sessions whose shortage this party bears (slice 15b stage 4, BR-POS-013)",
+          "in" : "query",
+          "name" : "shortageBearer",
+          "schema" : {
+            "enum" : [ "CASHIER", "COMPANY" ],
             "type" : "string"
           }
         }, {
@@ -34912,7 +34930,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE" ],
             "type" : "string"
           }
         } ],
