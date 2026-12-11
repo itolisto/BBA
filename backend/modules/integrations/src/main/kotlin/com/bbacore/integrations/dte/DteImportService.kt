@@ -235,6 +235,7 @@ internal class DteImportService(
                                 it.dteType,
                                 it.total,
                                 it.vat,
+                                it.idp ?: 0,
                             )
                         },
                     )

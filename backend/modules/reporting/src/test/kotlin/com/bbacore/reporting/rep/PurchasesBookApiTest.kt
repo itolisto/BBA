@@ -33,7 +33,7 @@ class PurchasesBookApiTest : ReportApiTest() {
 
     private fun ResultActions.summary(field: String): Long = read<Number>("$.summary.$field").toLong()
 
-    private val amounts = listOf("goodsBase", "servicesBase", "fixedAssetsBase", "vat", "noCredit", "smallTaxpayer")
+    private val amounts = listOf("goodsBase", "servicesBase", "fixedAssetsBase", "vat", "noCredit", "smallTaxpayer", "idp")
 
     @Test
     fun `TC-REP-001-02 which invoices and their columns`() {
@@ -58,8 +58,8 @@ class PurchasesBookApiTest : ReportApiTest() {
         assertEquals(bases.getValue("GASTO"), row(credit).long("servicesBase"))
         assertEquals(c.stored(credit)["vat_total"], row(credit).long("vat"))
         assertEquals(0L, row(credit).long("noCredit"))
-        assertEquals(listOf(0L, 0L, 0L, 0L, 56_000L, 0L), amounts.map { row(noCredit).long(it) }, "no credit: its total, no base")
-        assertEquals(listOf(0L, 0L, 0L, 0L, 0L, 30_000L), amounts.map { row(small).long(it) }, "an FPEQ: the small taxpayer's column")
+        assertEquals(listOf(0L, 0L, 0L, 0L, 56_000L, 0L, 0L), amounts.map { row(noCredit).long(it) }, "no credit: its total, no base")
+        assertEquals(listOf(0L, 0L, 0L, 0L, 0L, 30_000L, 0L), amounts.map { row(small).long(it) }, "an FPEQ: the small taxpayer's column")
         assertEquals("FPEQ", row(small)["dteType"])
         assertEquals(c.bases(fixed).getValue("ACTIVO_FIJO"), row(fixed).long("fixedAssetsBase"))
         assertEquals(0L, row(fixed).long("goodsBase"))
@@ -324,5 +324,54 @@ class PurchasesBookApiTest : ReportApiTest() {
                 .andReturn()
                 .response.contentAsString,
         )
+    }
+
+    /** Slice 17-rest stage 5 (BR-TAX-024, BR-TAX-030, provisional on a-66): the IDP in a column of its own, out of the others. */
+    @Test
+    fun `TC-REP-001-16 the IDP of a fuel purchase in its own column, in the summary, the CSV and a reversal row`() {
+        val c = company()
+        val credit = c.record(listOf(c.expense(40_300)), day(6), idp = 4_700)
+        val noCredit = c.record(listOf(c.expense(10_000)), day(6), vatCredit = false, idp = 1_000)
+        val small = c.record(listOf(c.expense(5_000)), day(7), vatCredit = false, dteType = "FPEQ", idp = 500)
+        val plain = c.record(listOf(c.expense(11_200)), day(7))
+        // Booked in October, voided in November after October closed: its reversal row negates its IDP too.
+        val october = c.record(listOf(c.expense(22_400)), LocalDate.of(2026, 10, 20), idp = 2_000)
+        c.owner(
+            "UPDATE accounting_period SET status = 'CLOSED', closed_at = now(), closed_by = '${UUID.randomUUID()}', " +
+                "version = version + 1 WHERE year = 2026 AND month = 10",
+        )
+        c.void(october)
+        val answer = c.reader.book(*november)
+        val rows = answer.rows()
+
+        fun row(id: String) = rows.single { it["invoiceId"] == id && it["reversal"] == false }
+        assertEquals(4_700L, row(credit).long("idp"))
+        assertEquals(45_000L, row(credit).long("total"))
+        assertEquals(c.stored(credit)["vat_total"], row(credit).long("vat"))
+        assertEquals(
+            listOf(0L, 0L, 0L, 0L, 10_000L, 0L, 1_000L),
+            amounts.map { row(noCredit).long(it) },
+            "no credit: the total less the IDP",
+        )
+        assertEquals(listOf(0L, 0L, 0L, 0L, 0L, 5_000L, 500L), amounts.map { row(small).long(it) }, "an FPEQ: the total less the IDP")
+        assertEquals(0L, row(plain).long("idp"))
+        val reversal = rows.single { it["reversal"] == true }
+        assertEquals(october, reversal["invoiceId"])
+        assertEquals(-2_000L, reversal.long("idp"))
+        assertEquals(-24_400L, reversal.long("total"))
+        rows.forEach { assertEquals(it.long("total"), amounts.sumOf { field -> it.long(field) }, "the columns add up to the total") }
+        (amounts + "total").forEach { field -> assertEquals(rows.sumOf { it.long(field) }, answer.summary(field), field) }
+        assertEquals(4_700L + 1_000L + 500L - 2_000L, answer.summary("idp"))
+
+        val bytes =
+            c.reader
+                .getWith(book, mapOf("Accept" to "text/csv"), *november)
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsByteArray
+        val lines = String(bytes, 3, bytes.size - 3, Charsets.UTF_8).trim().split("\r\n")
+        assertTrue(lines[1].endsWith("\"IVA\",\"IDP\",\"Total\""), lines[1])
+        assertTrue(lines.single { it.contains(c.stored(credit)["number"] as String) }.endsWith(",47.00,450.00"))
+        assertTrue(lines.last().endsWith(",42.00,${"%.2f".format(java.util.Locale.ROOT, answer.summary("total") / 100.0)}"), lines.last())
     }
 }

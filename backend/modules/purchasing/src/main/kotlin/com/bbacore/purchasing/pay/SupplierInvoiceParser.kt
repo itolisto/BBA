@@ -43,6 +43,7 @@ internal class SupplierInvoiceParser(
                 CURRENCY,
                 NOTES,
                 LINES,
+                IDP,
             )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
@@ -96,6 +97,8 @@ internal class SupplierInvoiceParser(
             }
         }
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
+        // BR-TAX-030 (slice 17-rest stage 5, provisional): the DTE's IDP, optional, 0 when absent or null.
+        val idp = body?.get(IDP)?.takeUnless { it.isNull }?.let { fields.integer(IDP, 0, MAX_AMOUNT) } ?: 0L
         // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
         val raw = body?.get(LINES)
         val billing = body?.get(PURCHASE_ORDER_ID)?.let { !it.isNull } ?: false
@@ -191,6 +194,7 @@ internal class SupplierInvoiceParser(
             vatCredit = checkNotNull(vatCredit),
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
+            idp = idp,
         )
     }
 
@@ -214,6 +218,7 @@ internal class SupplierInvoiceParser(
         const val CURRENCY = "currency"
         const val NOTES = "notes"
         const val LINES = "lines"
+        const val IDP = "idp"
         const val KIND = "kind"
         const val ORDER_LINE_NO = "orderLineNo"
         const val PRODUCT_ID = "productId"

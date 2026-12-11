@@ -32,6 +32,9 @@ internal object DteCodes {
     const val EXPENSE = "612010109"
     const val OTHER_EXPENSE = "612010110"
     const val GROUP = "6120101"
+
+    /** Impuestos y contribuciones, the account the seed names for the role FUEL_IDP (provisional on a-66; slice 17-rest stage 5). */
+    const val FUEL_IDP = "612010128"
 }
 
 private val counter = AtomicInteger()

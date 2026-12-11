@@ -109,6 +109,38 @@ class DteItemMapApiTest : DteTestBase() {
         assertEquals(1_000, answer.read<Number>("$.items[6].resolved.unitPrice").toInt())
     }
 
+    /** Slice 17-rest stage 5 (BR-TAX-030): a line's IDP is outside its price, which the form's inventory line takes. */
+    @Test
+    fun `TC-INT-011-04 a goods line's price leaves its IDP out`() {
+        val c = company()
+        val nit = c.nitOf(c.supplier())
+        val m = mapper(c)
+        val diesel = c.product()
+        val gas = c.product()
+        val oil = c.product()
+        m.saveMap(mapBody(nit, diesel, description = "DIESEL", unit = "GAL", factor = "1")).andExpect(status().isOk)
+        m.saveMap(mapBody(nit, gas, description = "GASOLINA", unit = "GAL", factor = "1")).andExpect(status().isOk)
+        m.saveMap(mapBody(nit, oil, description = "ACEITE", unit = "UNI", factor = "1")).andExpect(status().isOk)
+        val lines =
+            listOf(
+                // Ten gallons of Q450.00 with Q47.00 of IDP: Q40.30 a gallon.
+                xmlLine(45_000, description = "DIESEL", unit = "GAL", quantity = 10_000, idp = 4_700),
+                // Three gallons of Q10.01 with Q0.01 of IDP: Q10.00 does not split in three.
+                xmlLine(1_001, description = "GASOLINA", unit = "GAL", quantity = 3_000, idp = 1),
+                // A line whose IDP is its whole total leaves no price.
+                xmlLine(500, description = "ACEITE", unit = "UNI", idp = 500),
+            )
+        val batch = c.imported(xmlFile(listOf(xmlRow(c.row(nit, total = 46_501, vat = 0, idp = 5_201), lines))))
+        val answer = m.get("$BATCHES/$batch/rows/${c.rowId(batch, 1)}/lines").andExpect(status().isOk)
+        assertEquals(4_700, answer.read<Number>("$.items[0].idp").toInt())
+        assertEquals(diesel.toString(), answer.read<String>("$.items[0].resolved.productId"))
+        assertEquals(10_000, answer.read<Number>("$.items[0].resolved.baseQuantity").toInt())
+        assertEquals(4_030, answer.read<Number>("$.items[0].resolved.unitPrice").toInt())
+        assertEquals("PRICE_NOT_EXACT", answer.read<String>("$.items[1].issue.code"))
+        assertEquals("PRICE_NOT_EXACT", answer.read<String>("$.items[2].issue.code"))
+        assertNull(answer.read<Any?>("$.items[2].resolved"))
+    }
+
     @Test
     fun `TC-INT-012-01 save and replace (BR-INT-010)`() {
         val c = company()

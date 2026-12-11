@@ -14993,7 +14993,7 @@
         "type" : "object"
       },
       "PurchasesBookRow" : {
-        "description" : "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
+        "description" : "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer + idp = total",
         "properties" : {
           "bookedOn" : {
             "description" : "The day the row is booked: the invoice's entry date, its own date unless it was recorded after its month closed (BR-JRN-018); for a reversal row, its void's date",
@@ -15024,6 +15024,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "idp" : {
+            "description" : "Cents: the IDP of a fuel purchase, itemised outside the IVA base (BR-TAX-024, BR-TAX-030; provisional); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoiceDate" : {
             "description" : "The invoice's own date, the DTE's",
             "format" : "date",
@@ -15034,7 +15039,7 @@
             "type" : "string"
           },
           "noCredit" : {
-            "description" : "Cents: the total of an invoice without IVA credit that is not an FPEQ",
+            "description" : "Cents: the total less the IDP of an invoice without IVA credit that is not an FPEQ",
             "format" : "int64",
             "type" : "integer"
           },
@@ -15052,7 +15057,7 @@
             "type" : "integer"
           },
           "smallTaxpayer" : {
-            "description" : "Cents: the total of an FPEQ, which never claims credit",
+            "description" : "Cents: the total less the IDP of an FPEQ, which never claims credit",
             "format" : "int64",
             "type" : "integer"
           },
@@ -15078,7 +15083,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "bookedOn", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "reversal", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
+        "required" : [ "bookedOn", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "idp", "invoiceDate", "invoiceId", "noCredit", "number", "reversal", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
         "type" : "object"
       },
       "PurchasesBookSummary" : {
@@ -15094,6 +15099,10 @@
             "type" : "integer"
           },
           "goodsBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "idp" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -15123,7 +15132,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "noCredit", "reversalCount", "servicesBase", "smallTaxpayer", "total", "vat" ],
+        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "idp", "noCredit", "reversalCount", "servicesBase", "smallTaxpayer", "total", "vat" ],
         "type" : "object"
       },
       "PurchasesBySupplierResponse" : {
@@ -19771,6 +19780,13 @@
             "enum" : [ "FACT", "FCAM", "FPEQ" ],
             "type" : "string"
           },
+          "idp" : {
+            "description" : "Cents, 0 to 1e12, default 0: the IDP of a fuel purchase, outside the lines and the IVA base, debited to the role FUEL_IDP's account (BR-TAX-030, provisional on a-66; slice 17-rest stage 5)",
+            "format" : "int64",
+            "maximum" : 1000000000000,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          },
           "invoiceDate" : {
             "description" : "Not after today in Guatemala, not before 2026-01-01",
             "format" : "date",
@@ -19909,6 +19925,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "idp" : {
+            "description" : "Cents: the IDP of a fuel purchase (BR-TAX-030, provisional), outside the IVA base; 0 when the invoice has none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoiceDate" : {
             "format" : "date",
             "type" : "string"
@@ -20018,7 +20039,7 @@
             "type" : "string"
           },
           "total" : {
-            "description" : "Cents, IVA included",
+            "description" : "Cents, IVA and IDP included: base + vat + idp",
             "format" : "int64",
             "type" : "integer"
           },
@@ -20062,7 +20083,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "id", "idp", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
       "SupplierListResponse" : {
@@ -20917,7 +20938,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -34533,7 +34554,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
             "type" : "string"
           }
         } ],

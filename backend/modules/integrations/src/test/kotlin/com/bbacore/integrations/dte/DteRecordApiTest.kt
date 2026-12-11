@@ -249,7 +249,6 @@ class DteRecordApiTest : DteTestBase() {
             1 to ("REGISTRADA" to s),
             2 to ("ANULADA_SAT" to s),
             3 to ("DUPLICADA" to s),
-            4 to ("EXCEPCION" to s),
             5 to ("BLOQUEADA" to pending),
         ).forEach { (index, expected) ->
             val (state, supplier) = expected
@@ -266,8 +265,10 @@ class DteRecordApiTest : DteTestBase() {
                 }
             assertEquals(version, c.rowVersion(rows[index]))
         }
-        c.record(batch, rows[4], c.recordBody(s, "R5", "5", date)).also {
-            assertEquals(listOf("IDP_PRESENT"), it.read<List<String>>("$.params.issues"))
+        // Since slice 17-rest stage 5 a row with IDP is recorded with it (BR-TAX-030): a body without it is the row's mismatch.
+        c.record(batch, rows[4], c.recordBody(s, "R5", "5", date)).expectError(422, "INT_ROW_MISMATCH").also {
+            assertEquals("idp", it.read<String>("$.params.field"))
+            assertEquals(100, it.read<Number>("$.params.expected").toInt())
         }
         assertEquals(2L, c.invoiceCount())
     }
@@ -558,5 +559,46 @@ class DteRecordApiTest : DteTestBase() {
             assertEquals(newcomer.toString(), it.read<String>("$.params.expected"))
         }
         c.record(batch, rows[0], c.recordBody(newcomer, "N14", "1", date)).andExpect(status().isOk)
+    }
+
+    /** Slice 17-rest stage 5 (BR-TAX-030, provisional on a-66): a row with IDP is recorded with it, on the role FUEL_IDP's account. */
+    @Test
+    fun `TC-INT-004-21 a row with IDP is recorded with it, outside the expense line and the IVA`() {
+        val c = company()
+        val s = c.supplier()
+        val date = c.today().minusDays(1)
+        val (batch, rows) =
+            c.batchOf(listOf(c.row(c.nitOf(s), series = "I21", number = "1", date = date, idp = 4_700, vat = 4_318, total = 45_000)))
+        val body = c.recordBody(s, "I21", "1", date, total = 45_000, idp = 4_700)
+        // Another IDP than the file's, the total kept, is the row's mismatch on the IDP.
+        c.record(batch, rows[0], c.recordBody(s, "I21", "1", date, total = 45_000, idp = 4_600)).expectError(422, "INT_ROW_MISMATCH").also {
+            assertEquals("idp", it.read<String>("$.params.field"))
+            assertEquals(4_700, it.read<Number>("$.params.expected").toInt())
+        }
+        // With the role FUEL_IDP naming no account, UC-PAY-003 E11 passes through.
+        c.record(batch, rows[0], body).expectError(422, "PAY_SYSTEM_ACCOUNT_MISSING").also {
+            assertEquals("FUEL_IDP", it.read<String>("$.params.role"))
+        }
+        c.role("FUEL_IDP", DteCodes.FUEL_IDP)
+        val answer = c.record(batch, rows[0], body).andExpect(status().isOk)
+        val invoice = c.invoiceJson(answer.read<String>("$.invoice.id"))
+        assertEquals(45_000, invoice.read<Number>("$.total").toLong())
+        assertEquals(4_700, invoice.read<Number>("$.idp").toLong())
+        assertEquals(4_318, invoice.read<Number>("$.vat").toLong())
+        val lines =
+            c.query(
+                "SELECT a.code, l.debit, l.credit FROM journal_entry_line l JOIN account a ON a.id = l.account_id WHERE l.entry_id = ? " +
+                    "ORDER BY l.line_no",
+                UUID.fromString(invoice.read<String>("$.entry.id")),
+            )
+        assertEquals(
+            listOf(
+                listOf(DteCodes.EXPENSE, 35_982L, 0L),
+                listOf(DteCodes.FUEL_IDP, 4_700L, 0L),
+                listOf(DteCodes.VAT_CREDIT, 4_318L, 0L),
+                listOf(DteCodes.SUPPLIERS, 0L, 45_000L),
+            ),
+            lines.map { listOf(it["code"], (it["debit"] as Number).toLong(), (it["credit"] as Number).toLong()) },
+        )
     }
 }

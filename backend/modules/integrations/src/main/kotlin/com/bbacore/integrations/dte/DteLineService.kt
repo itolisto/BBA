@@ -119,8 +119,11 @@ internal class DteLineService(
                 .getOrNull()
                 ?.takeIf { it in 1..MAX_BASE_QUANTITY }
                 ?: return null to DteIssue(QUANTITY_OUT_OF_RANGE)
-        // The price per base unit in whole cents: total × 1000 / base (the base in thousandths), exact or not at all.
-        val scaled = line.total * THOUSAND
+        // The price per base unit in whole cents: (total - IDP) × 1000 / base (the base in thousandths), exact or not at all. Since slice
+        // 17-rest stage 5 (BR-TAX-030) a fuel line's IDP is the invoice's, outside its lines and the IVA base.
+        val net = line.total - line.idp
+        if (net < 1) return null to DteIssue(PRICE_NOT_EXACT)
+        val scaled = net * THOUSAND
         if (scaled % base != 0L) return null to DteIssue(PRICE_NOT_EXACT)
         return DteLineResolved(product.id, base, scaled / base) to null
     }

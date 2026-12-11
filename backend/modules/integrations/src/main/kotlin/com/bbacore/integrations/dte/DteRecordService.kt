@@ -138,6 +138,8 @@ internal class DteRecordService(
                     accountId = checkNotNull(expense.account) { "a bulk-ready row has a debit account" }.id,
                     description = description(row),
                     total = row.total,
+                    // Slice 17-rest stage 5 (BR-TAX-030): the DTE's IDP, outside the expense line.
+                    idp = row.idp ?: 0,
                 )
             }
         val recorded =
@@ -208,6 +210,8 @@ internal class DteRecordService(
             command.dteAuthorization != row.authorization -> mismatch(DTE_AUTHORIZATION, row.authorization)
             command.invoiceDate != row.issueDate -> mismatch(INVOICE_DATE, row.issueDate.toString())
             command.total != row.total -> mismatch(TOTAL, row.total)
+            // Slice 17-rest stage 5 (BR-TAX-030): the invoice carries the DTE's IDP, none when the file gave none.
+            command.idp != (row.idp ?: 0L) -> mismatch(IDP, row.idp ?: 0L)
             // Slice 11a-1: the DTE type is the row's (prefilled read-only on the form).
             command.dteType.name != row.dteType -> mismatch(DTE_TYPE, row.dteType)
             // A small taxpayer's invoice gives no IVA credit (BR-TAX-016), whatever the supplier's regime on record.
@@ -382,6 +386,7 @@ internal class DteRecordService(
         const val DTE_AUTHORIZATION = "dteAuthorization"
         const val INVOICE_DATE = "invoiceDate"
         const val TOTAL = "total"
+        const val IDP = "idp"
         const val DTE_TYPE = "dteType"
         const val VAT_CREDIT = "vatCredit"
         const val SMALL_TAXPAYER = "FPEQ"

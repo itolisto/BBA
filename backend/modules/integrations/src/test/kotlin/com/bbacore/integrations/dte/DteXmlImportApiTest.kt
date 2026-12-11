@@ -18,8 +18,9 @@ internal fun xmlLine(
     quantity: Long = 1_000,
     unit: String = "UNI",
     vat: Long = 0,
+    idp: Long = 0,
 ): String =
-    """{"description":"$description","unit":"$unit","kind":"$kind","quantity":$quantity,"total":$total,"vat":$vat,"idp":0,""" +
+    """{"description":"$description","unit":"$unit","kind":"$kind","quantity":$quantity,"total":$total,"vat":$vat,"idp":$idp,""" +
         """"otherTax":0}"""
 
 /** A row of an XML load: [row]'s fields with its receiver and its lines. */

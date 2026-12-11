@@ -23,6 +23,8 @@ data class DteCandidate(
     val dteType: String,
     val total: Long,
     val vat: Long?,
+    /** Cents: the DTE's IDP, 0 when none (since slice 17-rest stage 5, BR-TAX-030: outside the expense line and the IVA base). */
+    val idp: Long = 0,
 )
 
 /**
@@ -154,12 +156,16 @@ class SupplierInvoiceCommand internal constructor(
     val purchaseOrderId: UUID? get() = command.purchaseOrderId
     val vatCredit: Boolean get() = command.vatCredit
 
-    /** BR-PAY-009: the invoice's total, the sum of its lines' amounts (cents). */
-    val total: Long get() = command.lines.sumOf { it.amount }
+    /** BR-PAY-009 and BR-TAX-030: the invoice's total, the sum of its lines' amounts plus its IDP (cents). */
+    val total: Long get() = command.total
+
+    /** BR-TAX-030 (slice 17-rest stage 5, provisional): the IDP the body gives, 0 when none (cents). */
+    val idp: Long get() = command.idp
 }
 
 /**
- * One one-line `GASTO` invoice of a bulk record (UC-INT-005, BR-INT-005): quantity 1 (1 000 thousandths) at the unit price [total],
+ * One one-line `GASTO` invoice of a bulk record (UC-INT-005, BR-INT-005): quantity 1 (1 000 thousandths) at the unit price [total]
+ * less [idp] (since slice 17-rest stage 5, BR-TAX-030: the DTE's IDP, outside the line, 0 when none),
  * on [accountId], with [description], the branch and the cost centre given, no business line, project, order or notes; since slice
  * 11a-1 the DTE's [dteType], the row's.
  */
@@ -176,6 +182,7 @@ data class ExpenseInvoiceCommand(
     val accountId: UUID,
     val description: String,
     val total: Long,
+    val idp: Long = 0,
 )
 
 /** A recorded invoice's entry. */

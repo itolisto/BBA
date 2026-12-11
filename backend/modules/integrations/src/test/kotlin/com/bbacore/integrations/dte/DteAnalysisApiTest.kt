@@ -53,6 +53,7 @@ class DteAnalysisApiTest : DteTestBase() {
         val u = UUID.randomUUID()
         c.invoice(s1, "X1", "Y1", date = date, authorization = u)
         val order = c.approvedOrder(ordered, 112_000)
+        c.role("FUEL_IDP", DteCodes.FUEL_IDP)
 
         val rows =
             listOf(
@@ -64,12 +65,12 @@ class DteAnalysisApiTest : DteTestBase() {
                 c.row(n1, type = "NCRE"), // 6
                 c.row(n1, type = "RDON"), // 7
                 c.row(n1, currency = "USD"), // 8
-                c.row(n1, idp = 4_700, vat = 3_915, total = 45_000), // 9
+                c.row(n1, idp = 4_700, vat = 4_318, total = 45_000), // 9 ready, its IDP outside the expense (slice 17-rest stage 5)
                 c.row(c.nitOf(pending)), // 10
                 c.row(c.nitOf(withholding)), // 11
                 c.row(c.nitOf(ordered)), // 12
                 c.row(n1), // 13, discarded below
-                c.row(c.nitOf(pending), idp = 100), // 14: two findings
+                c.row(c.nitOf(pending), idp = 100), // 14
             )
         val batch = c.imported(c.file(rows))
         c.discard(batch, c.rowId(batch, 13)).andExpect(status().isOk)
@@ -89,7 +90,7 @@ class DteAnalysisApiTest : DteTestBase() {
         assertNotNull(r.getValue(3)["invoice"])
         assertEquals("DUPLICADA", state(4))
         assertEquals("AUTHORIZATION", r.getValue(4).issue("DUPLICATE_INVOICE")["by"])
-        listOf(5 to "SUPPLIER_UNKNOWN", 6 to "NOTE_NOT_SUPPORTED", 7 to "TYPE_NOT_SUPPORTED", 8 to "CURRENCY_NOT_GTQ", 9 to "IDP_PRESENT")
+        listOf(5 to "SUPPLIER_UNKNOWN", 6 to "NOTE_NOT_SUPPORTED", 7 to "TYPE_NOT_SUPPORTED", 8 to "CURRENCY_NOT_GTQ")
             .forEach { (position, code) ->
                 assertEquals("EXCEPCION", state(position), "row $position")
                 assertTrue(code in r.getValue(position).codes(), "$code in row $position")
@@ -97,7 +98,14 @@ class DteAnalysisApiTest : DteTestBase() {
         assertNull(r.getValue(5)["supplier"])
         assertEquals("RDON", r.getValue(7).issue("TYPE_NOT_SUPPORTED")["type"])
         assertEquals("USD", r.getValue(8).issue("CURRENCY_NOT_GTQ")["currency"])
-        assertEquals(4_700, (r.getValue(9).issue("IDP_PRESENT")["idp"] as Number).toInt())
+        // Row 9: the expense line is the total less the IDP, the IVA on it alone (BR-TAX-024, BR-TAX-030).
+        assertEquals("LISTA", state(9))
+        assertEquals(true, r.getValue(9)["bulkReady"])
+        assertEquals(emptyList<String>(), r.getValue(9).codes())
+        (r.getValue(9)["expense"] as Map<*, *>).also {
+            assertEquals(35_982, (it["base"] as Number).toInt())
+            assertEquals(4_318, (it["vat"] as Number).toInt())
+        }
         assertEquals("BLOQUEADA", state(10))
         assertEquals("PENDIENTE_VALIDACION", r.getValue(10).issue("SUPPLIER_NOT_ACTIVE")["status"])
         assertEquals("BLOQUEADA", state(11))
@@ -106,8 +114,8 @@ class DteAnalysisApiTest : DteTestBase() {
         assertEquals(listOf(order), (r.getValue(12)["orders"] as List<*>).map { (it as Map<*, *>)["id"] })
         assertEquals(1, (r.getValue(12).issue("ORDER_MATCH")["count"] as Number).toInt())
         assertEquals("DESCARTADA", state(13))
-        assertEquals("EXCEPCION", state(14))
-        assertEquals(listOf("IDP_PRESENT", "SUPPLIER_NOT_ACTIVE"), r.getValue(14).codes())
+        assertEquals("BLOQUEADA", state(14))
+        assertEquals(listOf("SUPPLIER_NOT_ACTIVE"), r.getValue(14).codes())
 
         val counts = answer.read<Map<String, Int>>("$.counts")
         assertEquals(
@@ -116,11 +124,11 @@ class DteAnalysisApiTest : DteTestBase() {
                 "REGISTRADA" to 0,
                 "ANULADA_SAT" to 1,
                 "DUPLICADA" to 2,
-                "EXCEPCION" to 6,
-                "BLOQUEADA" to 2,
+                "EXCEPCION" to 4,
+                "BLOQUEADA" to 3,
                 "CON_OC" to 1,
-                "LISTA" to 1,
-                "bulkReady" to 1,
+                "LISTA" to 2,
+                "bulkReady" to 2,
                 "alert" to 0,
             ),
             counts,
@@ -203,6 +211,15 @@ class DteAnalysisApiTest : DteTestBase() {
         assertEquals("LISTA", r.getValue(3)["status"])
         assertEquals(3, (r.getValue(3).issue("OPEN_ORDERS")["count"] as Number).toInt())
         assertEquals(true, r.getValue(3)["bulkReady"])
+        // TC-INT-003-17, slice 17-rest stage 5 (BR-TAX-030): an order bills the lines, so a row with IDP matches on its total less the IDP.
+        val fuel =
+            c.imported(
+                c.file(listOf(c.row(nit, 116_700, vat = 12_000, idp = 4_700), c.row(nit, 112_000, vat = 11_496, idp = 4_700))),
+            )
+        val f = c.rows(fuel)
+        assertEquals("CON_OC", f.getValue(1)["status"])
+        assertEquals(listOf(o1, o2), (f.getValue(1)["orders"] as List<*>).map { (it as Map<*, *>)["id"] })
+        assertEquals("LISTA", f.getValue(2)["status"], "112 000 with IDP is 107 300 of lines: no order")
     }
 
     @Test
@@ -462,7 +479,7 @@ class DteAnalysisApiTest : DteTestBase() {
                         c.row(c.nitOf(s), series = "W1", number = "1", date = date), // 5 DUPLICADA
                         c.row(c.nitOf(s), series = "W2", number = "2", date = date, sat = "ANULADO"), // 6 ANULADA_SAT with its alert
                         c.row(c.nitOf(s), vat = 11_999), // 7 LISTA, VAT_DIFFERS
-                        c.row(c.nitOf(s), idp = 4_700, vat = 3_915, total = 45_000), // 8 EXCEPCION, IDP_PRESENT (the file's)
+                        c.row(c.nitOf(s), type = "RDON"), // 8 EXCEPCION, TYPE_NOT_SUPPORTED (the file's)
                         c.row(uniqueNit(), currency = "USD"), // 9 EXCEPCION, CURRENCY_NOT_GTQ (the file's)
                     ),
                 ),
@@ -517,7 +534,7 @@ class DteAnalysisApiTest : DteTestBase() {
         ).forEach { (position, code) ->
             assertEquals(emptyMap<String, Any?>(), none.getValue(position).issue(code), "$code of row $position")
         }
-        assertEquals(4_700, (none.getValue(8).issue("IDP_PRESENT")["idp"] as Number).toInt())
+        assertEquals("RDON", none.getValue(8).issue("TYPE_NOT_SUPPORTED")["type"])
         assertEquals("USD", none.getValue(9).issue("CURRENCY_NOT_GTQ")["currency"])
 
         // With supplier.read only: the supplier's facts and the expense, not the invoice's or the orders'.

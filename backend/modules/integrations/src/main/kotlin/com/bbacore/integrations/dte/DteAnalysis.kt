@@ -177,7 +177,6 @@ internal class DteAnalysis(
             else -> exceptions += DteIssue(TYPE_NOT_SUPPORTED, mapOf("type" to row.dteType))
         }
         if (row.currency != GTQ) exceptions += DteIssue(CURRENCY_NOT_GTQ, mapOf("currency" to row.currency))
-        if ((row.idp ?: 0) > 0) exceptions += DteIssue(IDP_PRESENT, mapOf("idp" to row.idp))
         // Slice 17-rest: an XML received by another NIT than the company's (UC-INT-003 as revised).
         if (row.receiverNit != null && companyNit != null && row.receiverNit != companyNit) {
             exceptions += DteIssue(RECEIVER_NOT_COMPANY, mapOf("receiverNit" to row.receiverNit))
@@ -209,7 +208,9 @@ internal class DteAnalysis(
                 Result(
                     DteRowState.LISTA,
                     issues,
-                    bulkReady = expense.findings.isEmpty() && row.lineCount == 0,
+                    // Slice 17-rest stage 5 (BR-TAX-030): a row with IDP is recorded with it (no longer IDP_PRESENT); its one line is
+                    // the total less the IDP, so a row whose IDP leaves no amount is never ready for bulk.
+                    bulkReady = expense.findings.isEmpty() && row.lineCount == 0 && row.total - (row.idp ?: 0) >= 1,
                     invoice = previous,
                     expense =
                         expense.account?.let { account ->
@@ -243,7 +244,18 @@ internal class DteAnalysis(
     companion object {
         /** A stored row as purchasing's candidate (its id the key). */
         fun candidate(row: StoredRow) =
-            DteCandidate(row.id, row.issuerNit, row.series, row.number, row.authorization, row.issueDate, row.dteType, row.total, row.vat)
+            DteCandidate(
+                row.id,
+                row.issuerNit,
+                row.series,
+                row.number,
+                row.authorization,
+                row.issueDate,
+                row.dteType,
+                row.total,
+                row.vat,
+                row.idp ?: 0,
+            )
 
         const val LIVE = "CONTABILIZADA"
         const val ANULADO = "ANULADO"
@@ -263,7 +275,6 @@ internal class DteAnalysis(
         const val NOTE_NOT_SUPPORTED = "NOTE_NOT_SUPPORTED"
         const val TYPE_NOT_SUPPORTED = "TYPE_NOT_SUPPORTED"
         const val CURRENCY_NOT_GTQ = "CURRENCY_NOT_GTQ"
-        const val IDP_PRESENT = "IDP_PRESENT"
         const val SUPPLIER_NOT_ACTIVE = "SUPPLIER_NOT_ACTIVE"
         const val SUPPLIER_WITHHOLDING = "SUPPLIER_WITHHOLDING"
         const val ORDER_MATCH = "ORDER_MATCH"
@@ -279,7 +290,6 @@ internal class DteAnalysis(
                 NOTE_NOT_SUPPORTED,
                 TYPE_NOT_SUPPORTED,
                 CURRENCY_NOT_GTQ,
-                IDP_PRESENT,
                 RECEIVER_NOT_COMPANY,
                 LINES_PRESENT,
             )

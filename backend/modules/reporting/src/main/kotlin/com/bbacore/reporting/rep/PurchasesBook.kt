@@ -37,7 +37,7 @@ import java.util.UUID
     description =
         "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the " +
             "void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). " +
-            "goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
+            "goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer + idp = total",
 )
 internal data class PurchasesBookRow(
     val invoiceId: UUID,
@@ -62,9 +62,13 @@ internal data class PurchasesBookRow(
     @field:Schema(description = "Cents: the bases of the INVENTARIO lines; 0 without IVA credit") val goodsBase: Long,
     @field:Schema(description = "Cents: the bases of the GASTO lines; 0 without IVA credit") val servicesBase: Long,
     @field:Schema(description = "Cents: the bases of the ACTIVO_FIJO lines; 0 without IVA credit") val fixedAssetsBase: Long,
-    @field:Schema(description = "Cents: the total of an invoice without IVA credit that is not an FPEQ") val noCredit: Long,
-    @field:Schema(description = "Cents: the total of an FPEQ, which never claims credit") val smallTaxpayer: Long,
+    @field:Schema(description = "Cents: the total less the IDP of an invoice without IVA credit that is not an FPEQ") val noCredit: Long,
+    @field:Schema(description = "Cents: the total less the IDP of an FPEQ, which never claims credit") val smallTaxpayer: Long,
     @field:Schema(description = "Cents: the invoice's IVA; 0 without IVA credit") val vat: Long,
+    @field:Schema(
+        description = "Cents: the IDP of a fuel purchase, itemised outside the IVA base (BR-TAX-024, BR-TAX-030; provisional); 0 when none",
+    )
+    val idp: Long,
     @field:Schema(description = "Cents") val total: Long,
 )
 
@@ -78,6 +82,7 @@ internal data class PurchasesBookSummary(
     val noCredit: Long,
     val smallTaxpayer: Long,
     val vat: Long,
+    val idp: Long,
     val total: Long,
 )
 
@@ -131,6 +136,7 @@ internal class PurchasesBookService(
                         noCredit = rs.getLong("no_credit"),
                         smallTaxpayer = rs.getLong("small"),
                         vat = rs.getLong("vat"),
+                        idp = rs.getLong("idp"),
                         total = rs.getLong("total"),
                     )
                 }.single()
@@ -160,13 +166,17 @@ internal class PurchasesBookService(
     private fun params(month: YearMonth) =
         mapOf<String, Any?>("tenant" to TenantContext.require(), "first" to month.atDay(1), "last" to month.atEndOfMonth())
 
-    /** BR-REP-004 and D4: with IVA credit the bases by kind and the IVA; without it the total, as an FPEQ's or not. */
+    /**
+     * BR-REP-004 and D4: with IVA credit the bases by kind and the IVA; without it the total, as an FPEQ's or not; since slice 17-rest
+     * stage 5 the IDP in a column of its own and out of the other columns (BR-TAX-024, BR-TAX-030).
+     */
     private fun ResultSet.toRow(): PurchasesBookRow {
         val credit = getBoolean("vat_credit")
         val type = getString("dte_type")
         val reversal = getBoolean("reversal")
         val sign = if (reversal) -1L else 1L
         val total = sign * getLong("total")
+        val idp = sign * getLong("idp")
         return PurchasesBookRow(
             invoiceId = getObject("id", UUID::class.java),
             invoiceDate = getObject("invoice_date", LocalDate::class.java),
@@ -183,9 +193,10 @@ internal class PurchasesBookService(
             goodsBase = if (credit) sign * getLong("goods") else 0,
             servicesBase = if (credit) sign * getLong("services") else 0,
             fixedAssetsBase = if (credit) sign * getLong("fixed_assets") else 0,
-            noCredit = if (!credit && type != SMALL_TAXPAYER) total else 0,
-            smallTaxpayer = if (!credit && type == SMALL_TAXPAYER) total else 0,
+            noCredit = if (!credit && type != SMALL_TAXPAYER) total - idp else 0,
+            smallTaxpayer = if (!credit && type == SMALL_TAXPAYER) total - idp else 0,
             vat = if (credit) sign * getLong("vat_total") else 0,
+            idp = idp,
             total = total,
         )
     }
@@ -198,12 +209,12 @@ internal class PurchasesBookService(
         /** The invoice's columns every branch of [BOOK] reads. */
         private const val COLUMNS =
             "i.tenant_id, i.id, i.invoice_date, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, i.number, " +
-                "i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total"
+                "i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.idp, i.total"
 
         /** [BOOK]'s columns, named in every read of it (db/CLAUDE.md, "Queries": no `SELECT *`). */
         private const val BOOK_COLUMNS =
             "tenant_id, id, invoice_date, dte_type, dte_type_inferred, dte_series, dte_number, number, supplier_nit, supplier_name, " +
-                "vat_credit, vat_total, total, booked_on, reversal"
+                "vat_credit, vat_total, idp, total, booked_on, reversal"
 
         /**
          * An invoice kept in its book month: live, or voided by a reversal dated after that month (a void across its closed month,
@@ -249,7 +260,8 @@ internal class PurchasesBookService(
         /** A page of the month's rows ([paged]: `:limit` and `:offset`), or every row, each with its bases. */
         fun rowsSql(paged: Boolean): String =
             "SELECT i.id, i.invoice_date, i.booked_on, i.reversal, i.dte_type, i.dte_type_inferred, i.dte_series, i.dte_number, " +
-                "i.number, i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.total, b.goods, b.services, b.fixed_assets " +
+                "i.number, i.supplier_nit, i.supplier_name, i.vat_credit, i.vat_total, i.idp, i.total, b.goods, b.services, " +
+                "b.fixed_assets " +
                 "FROM (SELECT $BOOK_COLUMNS FROM ($BOOK) k ORDER BY $ORDER" + (if (paged) " LIMIT :limit OFFSET :offset" else "") + ") i " +
                 "CROSS JOIN LATERAL ($BASES) b ORDER BY i.booked_on, i.invoice_date, i.number, i.reversal, i.id"
 
@@ -259,10 +271,12 @@ internal class PurchasesBookService(
                 "coalesce(sum(i.sign * b.goods) FILTER (WHERE i.vat_credit), 0)::bigint AS goods, " +
                 "coalesce(sum(i.sign * b.services) FILTER (WHERE i.vat_credit), 0)::bigint AS services, " +
                 "coalesce(sum(i.sign * b.fixed_assets) FILTER (WHERE i.vat_credit), 0)::bigint AS fixed_assets, " +
-                "coalesce(sum(i.sign * i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type <> '$SMALL_TAXPAYER'), 0)::bigint " +
-                "AS no_credit, " +
-                "coalesce(sum(i.sign * i.total) FILTER (WHERE NOT i.vat_credit AND i.dte_type = '$SMALL_TAXPAYER'), 0)::bigint AS small, " +
+                "coalesce(sum(i.sign * (i.total - i.idp)) FILTER (WHERE NOT i.vat_credit AND i.dte_type <> '$SMALL_TAXPAYER'), 0)" +
+                "::bigint AS no_credit, " +
+                "coalesce(sum(i.sign * (i.total - i.idp)) FILTER (WHERE NOT i.vat_credit AND i.dte_type = '$SMALL_TAXPAYER'), 0)" +
+                "::bigint AS small, " +
                 "coalesce(sum(i.sign * i.vat_total) FILTER (WHERE i.vat_credit), 0)::bigint AS vat, " +
+                "coalesce(sum(i.sign * i.idp), 0)::bigint AS idp, " +
                 "coalesce(sum(i.sign * i.total), 0)::bigint AS total " +
                 "FROM (SELECT $BOOK_COLUMNS, CASE WHEN reversal THEN -1 ELSE 1 END AS sign FROM ($BOOK) k) i CROSS JOIN LATERAL ($BASES) b"
     }
@@ -303,6 +317,7 @@ internal class PurchasesBookExport(
             "Activos fijos",
             "Servicios",
             "IVA",
+            "IDP",
             "Total",
         )
         book.items.forEach {
@@ -323,6 +338,7 @@ internal class PurchasesBookExport(
                 Csv.money(it.fixedAssetsBase),
                 Csv.money(it.servicesBase),
                 Csv.money(it.vat),
+                Csv.money(it.idp),
                 Csv.money(it.total),
             )
         }
@@ -344,6 +360,7 @@ internal class PurchasesBookExport(
             Csv.money(s.fixedAssetsBase),
             Csv.money(s.servicesBase),
             Csv.money(s.vat),
+            Csv.money(s.idp),
             Csv.money(s.total),
         )
         audit.write(

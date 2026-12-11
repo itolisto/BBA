@@ -88,6 +88,12 @@ internal enum class SystemRole {
      * V41's 511020801 "Costo en venta de activos").
      */
     ASSET_SALE_COST,
+
+    /**
+     * What a supplier invoice's entry debits with the IDP of a fuel purchase (BR-TAX-030, slice 17-rest stage 5; provisional on
+     * a-66: the demo names V41's 612010128 "Impuestos y contribuciones").
+     */
+    FUEL_IDP,
 }
 
 /** The account a role names, as the list shows it. */

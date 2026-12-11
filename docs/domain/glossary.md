@@ -282,7 +282,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Constancia de retención | `withholdingCertificate` | Certificate the agent gives the person from whom it withheld |
 | Contribuyente especial | `specialTaxpayer` | SAT designation; such taxpayers act as IVA withholding agents |
 | Impuesto de Solidaridad (ISO) | `iso` | Quarterly tax creditable against ISR (rate pending verification) |
-| IDP | `idp` | Fuel distribution tax; kept outside the IVA base |
+| IDP | `idp` | Fuel distribution tax; kept outside the IVA base. Since slice 17-rest stage 5 a supplier invoice carries its DTE's IDP (`supplier_invoice.idp`), outside its lines, and its entry debits it to the role `FUEL_IDP` (BR-TAX-030) |
 | Habilitación de libros | `bookAuthorization` | Authorisation of accounting books (Registro Mercantil) and tax books (SAT) |
 | Libro de compras y ventas | `purchaseSalesBook` | Tax books of purchases and sales kept per month |
 | Libro de inventarios | `inventoryBook` | One of the four mandatory commercial books; the stock valued at a cut date (`date`), UC-INV-007 |
@@ -483,6 +483,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Entrada / salida (de un ajuste) | `ENTRADA` / `SALIDA`; movement kinds `AJUSTE_ENTRADA` / `AJUSTE_SALIDA` | A line's direction and the kardex movement its approval writes |
 | Venta de activos fijos / Costo en venta de activos (roles de cuenta) | `ASSET_SALE_REVENUE`, `ASSET_SALE_COST` | The system roles of an asset's sale (BR-AST-017, slice 19c): the price, IVA aside, and the book value in the disposal's entry; V41's 421010101 and 511020801, provisional (a-70 a, BR-COA-007) |
 | Ajuste de inventario (rol de cuenta) | `INVENTORY_ADJUSTMENT` | The system role whose account takes an adjustment's net difference: 612010160 "Ajuste de inventario de mermas y regalías", provisional (R-11 a, BR-COA-007) |
+| IDP sobre combustibles (rol de cuenta) | `FUEL_IDP` | The system role whose account a supplier invoice's IDP debits (BR-TAX-030, slice 17-rest stage 5): V41's 612010128 "Impuestos y contribuciones" in the demo, provisional until the accountant answers a-66 (BR-COA-007) |
 | Contrapartida de apertura | `counterAccountId` | The account a load's entry credits for its total, chosen per load: an active posting equity account named by no system role and no bank account (BR-INV-021, provisional on a-59) |
 | Socio de la partida | `partner` (`partner.kind`, `partner.id`) | The one customer or supplier a manual entry names, copied to every line (`partner_kind`, `partner_id`); it informs and filters only and never moves the partner's balance (BR-JRN-017). Kinds `CUSTOMER` ("Cliente") and `SUPPLIER` ("Proveedor"); `EMPLOYEE` comes with the employee record (14b) |
 | Tipo de socio requerido (cuenta con socio) | `partnerKind` (account) | An account's control setting: a line of a manual entry on it names a partner of this kind (BR-COA-008); "cuenta con socio" is an account with one set |
