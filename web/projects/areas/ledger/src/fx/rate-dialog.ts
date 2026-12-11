@@ -135,6 +135,8 @@ export class RateDialog {
   protected async save(): Promise<void> {
     if (this.saving()) return;
     this.form.markAllAsTouched();
+    // The errors this method or the API set last time go: a note no longer required (the source changed back) never blocks.
+    for (const control of Object.values(this.form.controls)) control.updateValueAndValidity();
     const { rateDate, source } = this.form.getRawValue();
     const note = this.form.controls.sourceNote.value.trim();
     // BR-INT-003: another source is named; checked here with the API's own text so it costs no request.

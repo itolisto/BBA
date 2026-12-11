@@ -39,7 +39,7 @@ test.describe('UC-INT-009 and UC-INT-010 The exchange rates', () => {
     await page.getByTestId('rate-record').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByTestId('rate-official')).toHaveAttribute('href', 'https://www.banguat.gob.gt/tipo_cambio');
-    await dialog.getByLabel('Fecha').fill(shown(date));
+    await dialog.getByTestId('rate-date').getByRole('textbox').fill(shown(date));
     await dialog.getByLabel('Tipo de cambio (Q por US$1)').fill('7,8');
     await dialog.getByRole('radio', { name: /Manual/ }).check();
     // "Manual" needs its source: refused on the form before any request.
@@ -61,7 +61,7 @@ test.describe('UC-INT-009 and UC-INT-010 The exchange rates', () => {
 
     // The same date again is refused, naming the stored rate (BR-INT-003: recorded once).
     await page.getByTestId('rate-record').click();
-    await dialog.getByLabel('Fecha').fill(shown(date));
+    await dialog.getByTestId('rate-date').getByRole('textbox').fill(shown(date));
     await dialog.getByLabel('Tipo de cambio (Q por US$1)').fill('7.9');
     await dialog.getByTestId('rate-save').click();
     await expect(dialog.getByTestId('rate-failure')).toContainText('Q 7.80000');
