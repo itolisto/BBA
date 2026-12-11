@@ -55,6 +55,10 @@
         "create": "Cuenta creada",
         "update": "Cuenta modificada"
       },
+      "advance": {
+        "cancel": "Anticipo cancelado",
+        "create": "Anticipo registrado"
+      },
       "auth": {
         "cosign": "Autorización de supervisor",
         "cosign_alert": "Alerta: autorizaciones fallidas con un mismo correo",
@@ -259,6 +263,7 @@
     },
     "entity": {
       "account": "Cuenta",
+      "advance": "Anticipo",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
@@ -352,7 +357,8 @@
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
         "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
-        "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales"
+        "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales",
+        "ADVANCES": "Cuenta del sistema: Anticipos"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",

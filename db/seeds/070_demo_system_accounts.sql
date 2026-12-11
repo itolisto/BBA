@@ -41,6 +41,8 @@
 -- ISR_PREPAYMENT 112020103 "I.S.R. Pagos Trimestrales" (an asset), ISO_PAYABLE 211020209 "I.S.O." and VAT_SPECIAL_WITHHELD 211020206
 -- "Iva facturas especiales"; all provisional until the accountant answers N-9. Naming them closes them to a bank movement's other
 -- side (BR-TRE-005, the user's N-9 b1) and to an invoice's expense lines (BR-PAY-009). 211020203 "ISR empleados" waits for payroll.
+-- Since slice 14c-1 (2026-12-11, BR-PAY-045, a-52 a): ADVANCES names V41's 112040105 "Cuentas por Liquidar", where supplier, import and
+-- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -115,7 +117,8 @@ BEGIN
       ('CASH_SHORTAGE_RECEIVABLE', '112040111'), ('CASH_OVERAGE', '421010105'),
       ('ISR_PAYABLE', '211020202'), ('ISR_ANNUAL_PAYABLE', '211020205'), ('ISR_PREPAYMENT', '112020103'),
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
-      ('ISR_WITHHELD', '211020204')
+      ('ISR_WITHHELD', '211020204'),
+      ('ADVANCES', '112040105')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

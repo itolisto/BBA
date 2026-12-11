@@ -60,10 +60,23 @@ internal data class PaymentLineWithholding(
     val dueDate: LocalDate,
 )
 
-@Schema(description = "A line of a payment: the part applied to one invoice (UC-PAY-007)")
+@Schema(description = "The advance an `ANTICIPO` line pays whole (BR-PAY-045, slice 14c-1)")
+internal data class PaymentAdvanceRef(
+    val id: UUID,
+    @field:Schema(description = "`ANT-YYYY-NNNNNN`") val number: String,
+    val kind: AdvanceKind,
+    val advanceDate: LocalDate,
+    @field:Schema(description = "Cents") val amount: Long,
+    val status: AdvanceStatus,
+    val purpose: String,
+)
+
+@Schema(description = "A line of a payment: the part applied to one invoice, or (since slice 14c-1) an advance paid whole (UC-PAY-007)")
 internal data class PaymentLineView(
     val lineNo: Int,
-    val invoice: PaymentInvoiceRef,
+    @field:Schema(description = "`APLICACION` pays an invoice, `ANTICIPO` an advance whole (since slice 14c-1)") val kind: PaymentLineKind,
+    @field:Schema(description = "Null on an `ANTICIPO` line") val invoice: PaymentInvoiceRef?,
+    @field:Schema(description = "Null on an `APLICACION` line") val advance: PaymentAdvanceRef?,
     @field:Schema(description = "Cents: the gross applied to the invoice") val amount: Long,
     @field:Schema(description = "Cents: BR-TAX-009 on the invoice's base at the payment date, as stored at preparation (BR-PAY-026)")
     val isrSuggested: Long,
@@ -109,7 +122,8 @@ internal data class SupplierPaymentResponse(
     @field:Schema(allowableValues = ["GTQ"]) val currency: String,
     @field:Schema(description = "Cents: the gross applied to the invoices (the supplier's balance falls by it)") val total: Long,
     @field:Schema(description = "Cents: the ISR withheld, the sum of the lines' (BR-PAY-026)") val isrTotal: Long,
-    @field:Schema(description = "Cents: what the bank is credited, the total less the ISR (BR-PAY-018)") val bankAmount: Long,
+    @field:Schema(description = "Cents: what the bank is credited, the total less the ISR plus the advances paid (BR-PAY-018, BR-PAY-045)")
+    val bankAmount: Long,
     val lineCount: Int,
     val notes: String?,
     val round: PaymentRoundRef,
@@ -132,8 +146,11 @@ internal data class SupplierPaymentResponse(
 
 @Schema(description = "A line of the preparation's body")
 internal data class SupplierPaymentLineRequest(
-    val invoiceId: UUID,
-    @field:Schema(description = "Cents, 1 to 1 000 000 000 000") val amount: Long,
+    @field:Schema(description = "Absent means `APLICACION`; `ANTICIPO` pays an advance whole (BR-PAY-045, slice 14c-1)")
+    val kind: PaymentLineKind?,
+    @field:Schema(description = "Required on an `APLICACION` line, refused on an `ANTICIPO` line") val invoiceId: UUID?,
+    @field:Schema(description = "Required on an `ANTICIPO` line: a `PENDIENTE_PAGO` advance of the supplier") val advanceId: UUID?,
+    @field:Schema(description = "Cents, 1 to 1 000 000 000 000; an `ANTICIPO` line's is the advance's whole amount") val amount: Long,
     @field:Schema(
         description =
             "Cents: the ISR withheld on this line, 0 up to the suggestion (BR-PAY-026); absent means the suggestion at the payment date",
@@ -175,11 +192,15 @@ internal data class PaymentReasonRequest(
 
 /** A valid line of the preparation's body. */
 internal data class PaymentLineCommand(
-    val invoiceId: UUID,
+    /** Null on an `ANTICIPO` line. */
+    val invoiceId: UUID?,
     val amount: Long,
     /** Null: the suggestion (BR-PAY-026). */
     val isrAmount: Long? = null,
     val isrReason: String? = null,
+    val kind: PaymentLineKind = PaymentLineKind.APLICACION,
+    /** Set exactly on an `ANTICIPO` line. */
+    val advanceId: UUID? = null,
 )
 
 /** A valid body of UC-PAY-008. */

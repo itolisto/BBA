@@ -271,24 +271,38 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
               </thead>
               <tbody>
                 @for (line of p.lines ?? []; track line.lineNo) {
-                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice.number">
-                    <th scope="row" class="invoice">
-                      @if (canInvoices) {
-                        <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', line.invoice.id]">{{
-                          line.invoice.number
-                        }}</a>
-                      } @else {
-                        <span class="mono">{{ line.invoice.number }}</span>
-                      }
-                      <span class="caption text-secondary mono">{{ line.invoice.dteSeries }}-{{ line.invoice.dteNumber }}</span>
-                      @if (line.invoice.status === 'ANULADA') {
-                        <bba-status-tag tone="neutral" [label]="'purchasing.invoiceStatus.ANULADA' | translate" />
-                      }
-                    </th>
-                    <td class="cell-nowrap hide-xs">{{ date(line.invoice.invoiceDate) }}</td>
-                    <td class="cell-nowrap hide-xs">{{ date(line.invoice.dueDate) }}</td>
-                    <td class="num cell-nowrap hide-xs">{{ money(line.invoice.total) }}</td>
-                    <td class="num cell-nowrap" data-testid="line-balance">{{ money(line.invoice.balance) }}</td>
+                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice?.number" [attr.data-advance]="line.advance?.number">
+                    @if (line.invoice; as invoice) {
+                      <th scope="row" class="invoice">
+                        @if (canInvoices) {
+                          <a class="mono link" data-testid="invoice-link" [routerLink]="['/compras/facturas', invoice.id]">{{
+                            invoice.number
+                          }}</a>
+                        } @else {
+                          <span class="mono">{{ invoice.number }}</span>
+                        }
+                        <span class="caption text-secondary mono">{{ invoice.dteSeries }}-{{ invoice.dteNumber }}</span>
+                        @if (invoice.status === 'ANULADA') {
+                          <bba-status-tag tone="neutral" [label]="'purchasing.invoiceStatus.ANULADA' | translate" />
+                        }
+                      </th>
+                      <td class="cell-nowrap hide-xs">{{ date(invoice.invoiceDate) }}</td>
+                      <td class="cell-nowrap hide-xs">{{ date(invoice.dueDate) }}</td>
+                      <td class="num cell-nowrap hide-xs">{{ money(invoice.total) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-balance">{{ money(invoice.balance) }}</td>
+                    } @else if (line.advance; as advance) {
+                      <!-- Slice 14c-1: an ANTICIPO line pays an advance whole; it has no due date and no balance of its own here. -->
+                      <th scope="row" class="invoice">
+                        <span class="mono" data-testid="advance-number">{{
+                          'purchasing.paymentLine.advance' | translate: { number: advance.number }
+                        }}</span>
+                        <span class="caption text-secondary">{{ advance.purpose }}</span>
+                      </th>
+                      <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
+                      <td class="cell-nowrap hide-xs">—</td>
+                      <td class="num cell-nowrap hide-xs">{{ money(advance.amount) }}</td>
+                      <td class="num cell-nowrap" data-testid="line-balance">—</td>
+                    }
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
                     @if (p.isrTotal > 0) {
                       <td class="num cell-nowrap" data-testid="line-isr-suggested">{{ money(line.isrSuggested) }}</td>

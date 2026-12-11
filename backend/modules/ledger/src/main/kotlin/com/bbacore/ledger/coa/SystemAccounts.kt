@@ -130,6 +130,13 @@ internal enum class SystemRole {
      * "Iva facturas especiales").
      */
     VAT_SPECIAL_WITHHELD,
+
+    /**
+     * The account an advance to a supplier or an import lives on, from its payment to its applications and refunds (BR-PAY-045,
+     * BR-PAY-031, slice 14c-1; provisional on a-52 a: V41's 112040105 "Cuentas por Liquidar", shared by supplier, import and employee
+     * advances). An advance keeps the account the role named when it was first paid.
+     */
+    ADVANCES,
 }
 
 /** The account a role names, as the list shows it. */

@@ -484,6 +484,31 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'exchange_rate.create'),
   ('FIN_GER', 'exchange_rate.create');
 
+-- The advances' codes (slice 14c-1, the 14-rest list's decision 7, taken under the user's standing decision of 2026-12-11):
+-- advance.create for ADMIN, COMPRAS_AUX and CONTADOR; advance.cancel for ADMIN, LOG_GER and FIN_GER; advance.read for ADMIN,
+-- COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, TESORERIA, FIN_GER and AUDITOR; advance_refund.create for ADMIN, TESORERIA and
+-- CONTADOR; advance_refund.void for ADMIN and FIN_GER (UC-PAY-027..029, UC-PAY-031..034, UC-PAY-040). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'advance.read'),
+  ('ADMIN', 'advance.create'),
+  ('ADMIN', 'advance.cancel'),
+  ('ADMIN', 'advance_refund.create'),
+  ('ADMIN', 'advance_refund.void'),
+  ('COMPRAS_AUX', 'advance.read'),
+  ('COMPRAS_AUX', 'advance.create'),
+  ('COMPRAS_REV', 'advance.read'),
+  ('LOG_GER', 'advance.read'),
+  ('LOG_GER', 'advance.cancel'),
+  ('CONTADOR', 'advance.read'),
+  ('CONTADOR', 'advance.create'),
+  ('CONTADOR', 'advance_refund.create'),
+  ('TESORERIA', 'advance.read'),
+  ('TESORERIA', 'advance_refund.create'),
+  ('FIN_GER', 'advance.read'),
+  ('FIN_GER', 'advance.cancel'),
+  ('FIN_GER', 'advance_refund.void'),
+  ('AUDITOR', 'advance.read');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

@@ -175,6 +175,11 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 
 | Code | Meaning |
 |---|---|
+| `advance.cancel` | Cancel an advance not yet paid, with a reason (UC-PAY-040, slice 14c-1) |
+| `advance.create` | Record an advance to a supplier or an import (UC-PAY-029, slice 14c-1; c-25 a, "Compras registra") |
+| `advance.read` | Read the advances with their open balance, payment, applications and refunds (UC-PAY-027, UC-PAY-028), and the advance refunds (UC-PAY-031, UC-PAY-032) (slice 14c-1) |
+| `advance_refund.create` | Record an advance's refund into a bank account, optionally from a bank statement line (UC-PAY-033, slice 14c-1) |
+| `advance_refund.void` | Void an advance's refund, not one the same person recorded (UC-PAY-034, slice 14c-1; BR-APR-007) |
 | `isr_withholding.update` | Record a withholding's SAT certificate, its number and date (UC-PAY-017, slice 14a) |
 | `payment.approve` | Approve a prepared supplier payment, which posts it, or reject it (UC-PAY-009, UC-PAY-011); not one the same person prepared (BR-APR-002) |
 | `payment.prepare` | Prepare a supplier payment for approval (UC-PAY-008) |
@@ -429,6 +434,18 @@ The employee record's codes (slice 14b stage 4, the 14-rest list's build stage 4
 | `FIN_GER` | `employee.read`, `employee.verify`, `employee.block` | Provisional (standing decision of 2026-12-11, to report) |
 | `TESORERIA` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
+
+The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, taken under the user's standing decision of 2026-12-11): `advance.create` to `COMPRAS_AUX` and `CONTADOR` (c-25 a, "Compras registra"); `advance.cancel` to `LOG_GER` and `FIN_GER`; `advance.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER` and `AUDITOR`; `advance_refund.create` to `TESORERIA` and `CONTADOR`; `advance_refund.void` to `FIN_GER`; all five to `ADMIN`. An advance is paid by a supplier payment's `ANTICIPO` line, so preparing, approving and voiding that payment keep `payment.prepare`, `payment.approve` and `payment.void`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `COMPRAS_AUX` | `advance.read`, `advance.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `COMPRAS_REV` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `LOG_GER` | `advance.read`, `advance.cancel` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `advance.read`, `advance.create`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `TESORERIA` | `advance.read`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `advance.read`, `advance.cancel`, `advance_refund.void` | Provisional (standing decision of 2026-12-11, to report) |
+| `AUDITOR` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

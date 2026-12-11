@@ -568,7 +568,23 @@
       "status": "Estado",
       "entry": "Partida"
     },
+    "advanceKind": {
+      "PROVEEDOR": "Proveedor",
+      "IMPORTACION": "Importación",
+      "EMPLEADO": "Empleado"
+    },
+    "advanceStatus": {
+      "PENDIENTE_PAGO": "Pendiente de pago",
+      "PAGADO": "Pagado",
+      "LIQUIDADO": "Liquidado",
+      "CANCELADO": "Cancelado"
+    },
+    "paymentLineKind": {
+      "APLICACION": "Aplicación a factura",
+      "ANTICIPO": "Anticipo"
+    },
     "paymentLine": {
+      "advance": "Anticipo {{number}}",
       "invoice": "Factura",
       "balance": "Saldo actual",
       "amount": "Monto aplicado",
