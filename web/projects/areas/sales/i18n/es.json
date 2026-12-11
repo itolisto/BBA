@@ -1236,6 +1236,31 @@
         "confirm": "Emitir factura"
       },
       "done": "Se emitió la factura {{number}}."
+    },
+    "ticket": {
+      "print": "Imprimir ticket",
+      "title": "Factura electrónica",
+      "nit": "NIT {{nit}}",
+      "branch": "Sucursal {{code}} {{name}}",
+      "voided": "ANULADA",
+      "dte": "DTE",
+      "seriesNumber": "Serie {{series}} · Número {{number}}",
+      "notCertified": "Pendiente de certificación",
+      "rejected": "Rechazada por el certificador",
+      "authorization": "Autorización",
+      "certifiedAt": "Certificada",
+      "sale": "Venta",
+      "date": "Fecha",
+      "session": "Caja",
+      "attended": "Atendió",
+      "receiver": "Cliente",
+      "quantity": "Cant.",
+      "description": "Descripción",
+      "amount": "Importe",
+      "unitPrice": "Q {{price}} c/u",
+      "paidBy": "Forma de pago",
+      "credit": "Crédito, vence el {{date}}",
+      "thanks": "Gracias por su compra."
     }
   }
 }

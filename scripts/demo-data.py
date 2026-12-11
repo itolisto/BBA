@@ -906,6 +906,31 @@ def main():
     owed = [row for row in supervisor.get("/cash-shortages")["items"] if row["cashier"]["id"] == cashier_id]
     made["repayment"] = (repayment["number"], q(repayment["amount"]), till["number"], q(owed[0]["balance"]) if owed else q(0))
     print("shortage repayment: %s of %s into %s; the cashier still owes %s" % made["repayment"])
+    # Slice 15b stage 6 (the user's addition, 2026-12-11): a counter session at a terminal with one mixed sale, part in Caja and part
+    # by card with the voucher's authorisation (BR-POS-012, UC-SAL-003 A15), closed balanced. The two parts must add up to the total
+    # the server computes, so the script asks it first: a sale whose parts do not add up is refused with the total and takes no number
+    # (UC-SAL-003 E27).
+    mixed_till = cajero.post("/cash-sessions", {"branchId": branches["0101"], "terminalId": free_terminal(cajero, branches["0101"]),
+                                                 "openingFloat": money(100)})
+
+    def mixed_body(cash_part, card_part):
+        return {"customerId": consumer, "saleDate": TODAY.isoformat(), "branchId": branches["0101"],
+                "costCenterId": cost_centres["02"], "businessLineId": lines_of_business["05"], "condition": "CONTADO",
+                "receivedIn": {"kind": "MIXED", "cashAmount": cash_part, "cardAmount": card_part, "reference": "VOU-000514"},
+                "lines": [{"productId": products[code], "quantity": int(qty * 1000)} for code, qty in (("AB-001", 4), ("AB-005", 1))]}
+
+    probe, _ = cajero.call("POST", "/sales", mixed_body(1, 1), ok=(422,))
+    if probe.get("code") != "SAL_MIXED_SUM_MISMATCH":
+        sys.exit("the mixed sale's probe answered %s" % json.dumps(probe)[:300])
+    mixed_total = probe["params"]["total"]
+    cash_part = (mixed_total * 6 // 10) // 100 * 100  # about six tenths in Caja, in whole quetzales; the card covers the rest
+    mixed_sale = cajero.post("/sales", mixed_body(cash_part, mixed_total - cash_part))
+    mixed_state = cajero.get("/cash-sessions/" + mixed_till["id"])
+    cajero.act("/cash-sessions/%s/close" % mixed_till["id"], {"countedCash": mixed_state["expectedCash"],
+                                                              "expectedCash": mixed_state["expectedCash"]})
+    made["mixed_sale"] = (mixed_sale["number"], q(mixed_total), q(cash_part), q(mixed_total - cash_part), "VOU-000514",
+                          mixed_till["number"])
+    print("mixed sale: %s total %s (Caja %s, card %s, voucher %s) in %s, closed balanced" % made["mixed_sale"])
     # N-4 b: the practice company's cashier opens a session at its store and sells two waters in cash; the session stays open.
     cajero4 = Session("cajero4")
     p_branches = {b["code"]: b["id"] for b in items(cajero4.get("/dimensions/branches?size=200"))}
@@ -1000,7 +1025,7 @@ def summary(admin, made, today):
     for row in tb["rows"]:
         if row["code"] in wanted:
             print("%-22s %-10s %s" % (wanted[row["code"]], row["code"], q(row["closingDebit"] - row["closingCredit"])))
-    for key in ("sales", "quotes", "session1", "repayment", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
+    for key in ("sales", "quotes", "session1", "repayment", "mixed_sale", "session2", "associate_sale", "segment_rates", "segment_sales", "receipts", "unpaid", "pending_payment", "orders",
                 "story_invoices", "waiting_invoice", "revision", "adjustments", "price_change", "statement", "openings",
                 "price_batch", "practice", "tar", "asset_movements", "asset_sale", "isr", "budget", "stock_adjustments"):
         print(key, "=", made.get(key))
