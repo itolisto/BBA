@@ -426,11 +426,12 @@ internal class SupplierInvoiceService(
      * advance still applicable (E25), its account an active posting account with no required dimension that no line of the invoice
      * debits (`ACCOUNT`), read `FOR SHARE` until the posting; the part applied min([total], its balance); and, on an invoice with ISR
      * ([isrMode], [isrBase]), the ISR withheld whole at the application, BR-TAX-009 at the invoice's date (decision 7 of the 14c-1
-     * list, a-61 a provisional), credited to the role `ISR_WITHHELD`'s account (E11 when it names none).
+     * list, a-61 a provisional), credited to the role `ISR_WITHHELD`'s account (E11 when it names none), only for a supplier whose
+     * "perfil fiscal verificado" is set, as a payment's withholding (BR-PAY-026; E26).
      */
     private fun application(
         advance: AdvanceService.Locked,
-        supplierId: UUID,
+        supplier: SupplierTerms,
         branchId: UUID,
         orderId: UUID?,
         invoiceDate: LocalDate,
@@ -439,7 +440,7 @@ internal class SupplierInvoiceService(
         isrMode: String?,
         isrBase: Long?,
     ): Application {
-        val balance = applicable(advance, supplierId, branchId, orderId, invoiceDate)
+        val balance = applicable(advance, supplier.id, branchId, orderId, invoiceDate)
         val accountId = checkNotNull(advance.accountId) { "a paid advance has its account (advance_guard)" }
         val account = accounts.find(listOf(accountId), forShare = true)[accountId]
         if (account == null || !account.usable || account.requiredDimensions.isNotEmpty() || lines.any { it.accountId == accountId }) {
@@ -449,6 +450,9 @@ internal class SupplierInvoiceService(
             )
         }
         val isr = if (isrMode != null && isrBase != null) withholding.isrSuggested(isrBase, invoiceDate) else 0L
+        if (isr > 0 && !supplier.fiscalVerified) {
+            throw ApiException(PayErrorCode.PAY_SUPPLIER_FISCAL_NOT_VERIFIED, mapOf("supplier" to supplier.code)) // E26
+        }
         return Application(
             advance = advance,
             accountId = accountId,
@@ -1004,7 +1008,7 @@ internal class SupplierInvoiceService(
             advance.advance?.let {
                 application(
                     it,
-                    supplier.id,
+                    supplier,
                     command.branchId,
                     command.purchaseOrderId,
                     command.invoiceDate,
@@ -1477,7 +1481,7 @@ internal class SupplierInvoiceService(
             advance?.let {
                 application(
                     it,
-                    row.supplierId,
+                    supplier,
                     checkNotNull(row.dimensions[DimensionKind.BRANCH]),
                     row.purchaseOrderId,
                     row.invoiceDate,

@@ -267,6 +267,17 @@ class InvoiceAdvanceApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-003-63 no ISR withheld at the application without the supplier's verified fiscal profile (E26)`() {
+        val a = desk()
+        val c = a.c
+        val supplier = c.supplier(isrRegime = "OPCIONAL_SIMPLIFICADO", mode = "AUTO", fiscalVerified = false)
+        val advance = a.advance(500_000, supplier = supplier)
+        c.record(a.body(1_120_000, advance, supplier = supplier, vatCredit = true)).refused(422, "PAY_SUPPLIER_FISCAL_NOT_VERIFIED")
+        assertEquals(500_000L, a.balance(advance))
+        assertEquals(0L, c.appCount("SELECT count(*) FROM supplier_invoice WHERE supplier_id = '$supplier'"))
+    }
+
+    @Test
     fun `TC-PAY-004-23 the void gives the application back and annuls its withholding`() {
         val a = desk()
         val c = a.c
