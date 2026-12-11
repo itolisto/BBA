@@ -490,6 +490,184 @@
         "required" : [ "amount", "id", "number", "paymentDate", "status" ],
         "type" : "object"
       },
+      "AdvanceRefundRef" : {
+        "description" : "A refund of the advance (UC-PAY-028, BR-PAY-031; slice 14c-1 part c)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`RAN-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "refundDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "id", "number", "refundDate", "status" ],
+        "type" : "object"
+      },
+      "AdvanceRefundRequest" : {
+        "description" : "The body of UC-PAY-033",
+        "properties" : {
+          "advanceId" : {
+            "description" : "A PAGADO advance with an open balance",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents, 1 to the advance's open balance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccountId" : {
+            "description" : "An active bank account in GTQ",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "description" : "The bank's deposit reference",
+            "maxLength" : 40,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "refundDate" : {
+            "description" : "Absent: today, or the statement line's first day in its window",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "statementLineId" : {
+            "description" : "A movement line of the bank account crediting the amount (needs bank.read and bank.reconcile)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "advanceId", "amount", "bankAccountId", "reference" ],
+        "type" : "object"
+      },
+      "AdvanceRefundResponse" : {
+        "description" : "An advance's refund (UC-PAY-031, UC-PAY-032; BR-PAY-031, slice 14c-1)",
+        "properties" : {
+          "advance" : {
+            "$ref" : "#/components/schemas/RefundAdvanceRef"
+          },
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccount" : {
+            "$ref" : "#/components/schemas/PaymentBankAccountRef"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [ "GTQ" ],
+            "type" : "string"
+          },
+          "entry" : {
+            "$ref" : "#/components/schemas/InvoiceEntryRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`RAN-YYYY-NNNNNN` (BR-NUM-002)",
+            "type" : "string"
+          },
+          "payment" : {
+            "$ref" : "#/components/schemas/RefundPaymentRef"
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/InvoicePerson"
+          },
+          "reference" : {
+            "description" : "The bank's deposit reference (BR-TRE-018)",
+            "type" : "string"
+          },
+          "refundDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reversal" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoiceReversalRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "statementLineId" : {
+            "description" : "The bank statement line it was recorded from (BR-TRE-016), when any",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/InvoiceSupplierRef"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "description" : "The If-Match of UC-PAY-034",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "advance", "amount", "bankAccount", "createdAt", "createdBy", "currency", "entry", "id", "number", "payment", "recordedBy", "reference", "refundDate", "status", "supplier", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "AdvanceRefundVoidRequest" : {
+        "description" : "The body of UC-PAY-034",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "AdvanceRequest" : {
         "description" : "The body of UC-PAY-029",
         "properties" : {
@@ -634,6 +812,18 @@
           "recordedBy" : {
             "$ref" : "#/components/schemas/InvoicePerson"
           },
+          "refunded" : {
+            "description" : "Cents: what live refunds returned of it (BR-PAY-031)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "refunds" : {
+            "description" : "Its refunds, in any status, newest first (UC-PAY-028); only in the answer about one advance",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceRefundRef"
+            },
+            "type" : [ "array", "null" ]
+          },
           "status" : {
             "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
             "type" : "string"
@@ -654,7 +844,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "advanceDate", "amount", "applied", "balance", "branch", "createdAt", "createdBy", "currency", "id", "isrToRecover", "kind", "number", "purpose", "recordedBy", "status", "supplier", "updatedAt", "version" ],
+        "required" : [ "advanceDate", "amount", "applied", "balance", "branch", "createdAt", "createdBy", "currency", "id", "isrToRecover", "kind", "number", "purpose", "recordedBy", "refunded", "status", "supplier", "updatedAt", "version" ],
         "type" : "object"
       },
       "ApiErrorBody" : {
@@ -8381,7 +8571,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND" ],
             "type" : "string"
           }
         },
@@ -12032,6 +12222,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/AccountResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseAdvanceRefundResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdvanceRefundResponse"
             },
             "type" : "array"
           },
@@ -18789,6 +18994,45 @@
         "required" : [ "amount", "cashierId", "sessionId" ],
         "type" : "object"
       },
+      "RefundAdvanceRef" : {
+        "description" : "The advance a refund returns money of (UC-PAY-032)",
+        "properties" : {
+          "balance" : {
+            "description" : "Cents: what the advance holds now (BR-PAY-045)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "PROVEEDOR", "IMPORTACION", "EMPLEADO" ],
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`ANT-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "balance", "id", "kind", "number" ],
+        "type" : "object"
+      },
+      "RefundPaymentRef" : {
+        "description" : "The supplier payment that paid the advance when the refund was recorded (no reconciliation chain: matched alone with it only with bank.approve)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PAG-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
       "RejectRequest" : {
         "properties" : {
           "reason" : {
@@ -24445,6 +24689,229 @@
         },
         "summary" : "UC-COA-004: Update an account's control settings",
         "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/advance-refunds" : {
+      "get" : {
+        "operationId" : "listAdvanceRefunds",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "advanceId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "CONTABILIZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Refund date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Refund date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the RAN number, the advance's ANT number or the bank reference, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`refundDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseAdvanceRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-031: List the advances' refunds",
+        "tags" : [ "PAY" ]
+      },
+      "post" : {
+        "operationId" : "createAdvanceRefund",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceRefundRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRefundResponse"
+                }
+              }
+            },
+            "description" : "The posted refund",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PAY-033: Record an advance's refund into a bank account, optionally from a bank statement line",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/advance-refunds/{id}" : {
+      "get" : {
+        "operationId" : "getAdvanceRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-032: See an advance's refund with its entry",
+        "tags" : [ "PAY" ]
+      }
+    },
+    "/api/v1/advance-refunds/{id}/void" : {
+      "post" : {
+        "operationId" : "voidAdvanceRefund",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvanceRefundVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvanceRefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-034: Void an advance's refund, not one the caller recorded",
+        "tags" : [ "PAY" ]
       }
     },
     "/api/v1/advances" : {

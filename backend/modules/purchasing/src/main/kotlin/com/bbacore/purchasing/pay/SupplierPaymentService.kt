@@ -671,7 +671,8 @@ internal class SupplierPaymentService(
             }
             // E13 (slice 14c-1 part b, BR-PAY-045, BR-PAY-032): no void while a posted invoice applies the advance, read under its
             // lock, which every application takes; the invoice is voided first (UC-PAY-004 gives the application back).
-            advances.applyingInvoice(advance.id)?.let {
+            // Slice 14c-1 part c (BR-PAY-031): nor while a live refund returns part of it; the refund is voided first (UC-PAY-034).
+            (advances.applyingInvoice(advance.id) ?: advances.liveRefund(advance.id))?.let {
                 throw ApiException(PayErrorCode.PAY_ADVANCE_IN_USE, mapOf("advance" to advance.number, "document" to it))
             }
         }
