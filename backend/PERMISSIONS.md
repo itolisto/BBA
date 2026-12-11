@@ -68,7 +68,7 @@ New with the users and profiles use cases (increment 1, 2026-11-20); the prototy
 
 ### BIL
 
-Batch billing (slice 21, UC-BIL-001..013), written with the text of slices 20 and 21 (2026-12-11, the 20-21 list taken under the user's standing decision of 2026-12-11); declared by `sales` when 21a builds them, seeded now (a code no module declares has no effect, UC-AUTH-004 A2).
+Batch billing (slice 21, UC-BIL-001..013), written with the text of slices 20 and 21 (2026-12-11, the 20-21 list taken under the user's standing decision of 2026-12-11); declared by `sales` (`BilPermission`, package `sales.bil`) since 21a built them (2026-12-11); `billing.emit` is declared with them and used from 21b (UC-BIL-010).
 
 | Code | Meaning |
 |---|---|

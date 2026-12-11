@@ -91,20 +91,27 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 | `AUTH_UNAUTHENTICATED` | 401 | No valid session | none | | every endpoint |
 | `AUTH_USER_NOT_PENDING` | 409 | The invitation cannot be sent again: the person already accepted, or the user is inactive | `status` | BR-AUTH-007 | UC-AUTH-009 |
 
-### BIL (planned)
+### BIL
 
-The codes of batch billing (slice 21, UC-BIL-001..013; module `sales`, package `sales.bil`), written with the text of slices 20 and 21 (2026-12-11) and declared when 21a and 21b build them.
+The codes of batch billing (slice 21, module `sales`, package `sales.bil`, enum `BilErrorCode`), declared as 21a builds them (2026-12-11: UC-BIL-001..009, UC-BIL-011..013); the one 21b adds is under "BIL (planned)".
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `BIL_BILL_EXISTS` | 409 | The contract already has a live pre-invoice (`BORRADOR`, `REVISADA` or `EMITIDA`) of the period | `bill` (its id) | BR-BIL-008, BR-BIL-013 | UC-BIL-001 (E4, the day's period emitted), UC-BIL-004 (E5, one contract asked) |
-| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-010 (E5) |
+| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`), `contract` (its reference) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-008 (E5), UC-BIL-010 (E5) |
 | `BIL_EXTRA_BILLED` | 409 | The extra service is billed or cancelled already | `status` | BR-BIL-007 | UC-BIL-003 (E3) |
 | `BIL_HOURS_ABOVE_VERIFIED` | 422 | A line's billable hours are above its verified hours (an extras line: above its own bound) | `line`, `max` (thousandths) | BR-BIL-009 | UC-BIL-007 (E4) |
 | `BIL_HOURS_NOT_VALIDATED` | 409 | A day of the period is not `VALIDADO` in payroll, so its hours are not verified | `from`, `to` (the first and last such day) | BR-BIL-008, BR-PRL-023 | UC-BIL-004 (E3), UC-BIL-008 (E4), UC-BIL-010 (E4) |
-| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 | `BIL_REVIEWER_IS_AUTHOR` | 403 | The reviewer generated or changed the pre-invoice | none | BR-BIL-009, BR-APR-002 | UC-BIL-009 (E4) |
 | `BIL_STATUS_INVALID` | 409 | The action is not allowed in the pre-invoice's status | `status` | BR-BIL-004 | UC-BIL-007 (E3), UC-BIL-008 (E3), UC-BIL-009 (E3), UC-BIL-010 (E6), UC-BIL-011 (E3) |
+
+### BIL (planned)
+
+The code of the emission (slice 21b, UC-BIL-010), written with the text of slices 20 and 21 (2026-12-11); it moves under BIL when 21b declares it.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
+| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 
 ### CLI
 
@@ -191,7 +198,7 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `INV_OPENING_STATUS_INVALID` | 409 | The opening load is not in the status the action needs (already voided) | `status` | BR-INV-022 | UC-INV-022 (slice 12f) |
 | `INV_PRICE_BATCH_LINE_REFUSED` | 422 | One line of a price batch was refused, so nothing of the batch was written and no number taken | `line` (its position, from 0), `productId`, `reason` (the refusing code: `RESOURCE_NOT_FOUND`, `INV_PRODUCT_NOT_FOR_SALE`, `VERSION_CONFLICT`, `INV_MARGIN_COST_MISSING`, `VALIDATION_FAILED`), `reasonParams` (that code's params; for `VALIDATION_FAILED`, its `fieldErrors`) | BR-INV-040 | UC-INV-042 (E3) |
 | `INV_PRICE_BELOW_COST` | 409 | A price's store-segment price (the higher of the SOCIO's and the EMPLEADO's rates, BR-INV-026), net of IVA, falls below the product's average cost at one branch or more, and the request did not confirm it; raised only for a user with `stock_cost.read` | `branches`: `[{branch (code), unitPrice, averageCost, netPrice}]` by branch code; for a batch, `lines`: `[{line, productId, branches}]` in the order sent | BR-INV-026 | UC-INV-024, UC-INV-025, UC-INV-042 (E4) |
-| `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (those of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `STOCK_ADJUSTMENT`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE` that exist, in that order) | BR-INV-010 | UC-INV-005 (since slice 12a stage 2b) |
+| `INV_PRODUCT_HAS_HISTORY` | 409 | The kind of a product with history does not change | `history` (those of `STOCK_MOVEMENT`, `STOCK_TRANSFER`, `STOCK_ADJUSTMENT`, `PURCHASE_ORDER`, `SUPPLIER_INVOICE`, `SALE`, `CONTRACT_LINE` that exist, in that order; `CONTRACT_LINE` since slice 21a, backlog B-008) | BR-INV-010, BR-BIL-005 | UC-INV-005 (since slice 12a stage 2b) |
 | `INV_PRODUCT_KIND_CHANGED` | 409 | A product a document names is no longer of the kind the document read, under its lock (its kind changed while the document was being recorded); answered by `inventory.api` (`StockEntries.purchaseIn`, `StockEntries.saleOut`, `Products.shareServices`, since slice 12b `ItemAccounts.fixInventory`), never by a trigger | `product` (code) | BR-INV-003, BR-INV-010 | UC-PAY-003 (and UC-INT-004 through it; UC-INT-005 records no inventory line), UC-SAL-003 (since slice 12a stage 2b) |
 | `INV_PRODUCT_NOT_FOR_CONSUMPTION` | 422 | A line of an internal consumption adjustment names a product not available for internal consumption; checked at the request and again at the approval | `line` (1-based), `product` (code) | BR-INV-032, BR-INV-017 | UC-INV-032, UC-INV-033 (slice 17-adj, designed) |
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | A purchase line names a product that is not available for purchase; checked at validation and again under the product's lock (`inventory.api.ItemAccounts.fixInventory` for an invoice, the order's share lock) | `product` (code); `lineNo` when refused at validation, absent when refused under the lock | BR-INV-017 | UC-PUR-003, UC-PUR-004, UC-PAY-003 (and UC-INT-004 through it) |

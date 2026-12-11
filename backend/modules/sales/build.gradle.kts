@@ -20,6 +20,8 @@ dependencies {
     implementation(project(":modules:inventory"))
     // A cash sale received on a bank account reads and marks it (treasury.api.BankAccounts, BR-TRE-008).
     implementation(project(":modules:treasury"))
+    // Batch billing bills payroll's verified hours and answers its reopening's hold (payroll.api.VerifiedHours, AttendanceHolds; UC-BIL).
+    implementation(project(":modules:payroll"))
 
     testImplementation(project(":modules:test-support"))
 }

@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { requireAnyPermission, requirePermission } from '@bba/core';
+import { BatchBillingPage } from './billing/batch-billing-page';
+import { BillPage } from './billing/bill-page';
 import { CashDeskPage } from './cash/cash-desk-page';
 import { CashSessionPage } from './cash/cash-session-page';
 import { CashSessionsPage } from './cash/cash-sessions-page';
@@ -28,7 +30,7 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
 // The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
-// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
+// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -57,6 +59,9 @@ export const SALES_ROUTES: Routes = [
   { path: 'caja/faltantes', component: ShortagesPage, canActivate: canReadSessions },
   { path: 'caja/:id', component: CashSessionPage, canActivate: canReadSessions },
   { path: 'cambios-de-precio', component: PriceChangesPage, canActivate: [requirePermission('price_override.read')] },
+  // Slice 21a (UC-BIL-002, -005, -006, -012, -013): "Facturación masiva" with its tabs (`?vista=`) and a pre-invoice's page.
+  { path: 'facturacion-masiva', component: BatchBillingPage, canActivate: [requirePermission('billing.read')] },
+  { path: 'facturacion-masiva/:id', component: BillPage, canActivate: [requirePermission('billing.read')] },
   { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },
   { path: ':id', component: SalePage, canActivate: canRead }
 ];

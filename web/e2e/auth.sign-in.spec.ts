@@ -89,6 +89,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'cash-shortages',
       // 12d (UC-SAL-013): the price changes at sale, for price_override.read.
       'price-changes',
+      // 21a (UC-BIL-012, UC-BIL-013): "Facturación masiva", for billing.read, last in Ventas.
+      'batch-billing',
       'bank-accounts',
       'bank-movements',
       // 10a (UC-TRE-010, UC-TRE-016): the bank reconciliation and the card settlements.

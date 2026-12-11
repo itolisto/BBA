@@ -48,6 +48,8 @@ export function pendingLink(line: Pick<PendingLine, 'kind' | 'since'>): ScreenLi
       return link('/inventario/ajustes', { estado: 'PENDIENTE' });
     case 'CASH_CLOSE_REVIEW':
       return link('/ventas/caja/sesiones', { estado: 'EN_REVISION' });
+    case 'BILLING_TO_REVIEW':
+      return link('/ventas/facturacion-masiva', { vista: 'pre-facturas', estado: 'BORRADOR' });
     case 'PERIOD_CLOSE_DUE':
       return link('/contabilidad/periodos', line.since ? { anio: line.since.slice(0, 4) } : {});
     case 'PERIOD_REOPEN_APPROVAL':

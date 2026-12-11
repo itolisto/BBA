@@ -47,6 +47,8 @@ internal object RepCodes {
     const val PERIOD_REOPEN = "period.reopen"
     const val CASH_READ = "cash.read"
     const val CASH_OPERATE = "cash.operate"
+    const val BILLING_READ = "billing.read"
+    const val BILLING_REVIEW = "billing.review"
     const val DTE_IMPORT_READ = "dte_import.read"
     const val DTE_IMPORT_CREATE = "dte_import.create"
     const val SUPPLIER_READ = "supplier.read"
@@ -129,6 +131,9 @@ internal enum class Part(
     /** Slice 17-adj (user, 2026-12-08): the stock adjustments another holder of `stock_adjustment.approve` decides. */
     STOCK_ADJUSTMENT_APPROVAL(setOf(RepCodes.STOCK_ADJUSTMENT_APPROVE, RepCodes.STOCK_ADJUSTMENT_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
+
+    /** Slice 21a (BR-BIL-009): the pre-invoices in draft that another person than their generator and correctors reviews. */
+    BILLING_TO_REVIEW(setOf(RepCodes.BILLING_REVIEW, RepCodes.BILLING_READ)),
 
     /** Slice 13a (BR-PER-010, c-73 b): the previous month still open from the 20th. */
     PERIOD_CLOSE_DUE(setOf(RepCodes.PERIOD_CLOSE, RepCodes.PERIOD_READ)),

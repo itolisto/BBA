@@ -12,11 +12,18 @@ enum class ProductHistorySource {
     PURCHASE_ORDER,
     SUPPLIER_INVOICE,
     SALE,
+
+    /**
+     * A service contract's line names the item (backlog B-008, closed with slice 21a): a line's item stays a `SERVICIO` (BR-BIL-005),
+     * asked of `partners` through `partners.api.CustomerContracts.namesProduct` by inventory's own `ContractLineProductHistory`.
+     */
+    CONTRACT_LINE,
 }
 
 /**
  * Implemented by an upper module whose documents name products (`purchasing`: the purchase order and supplier invoice lines;
- * `sales`: the sale lines), asked by UC-INV-005 before a product's kind changes (BR-INV-010), with the product already locked
+ * `sales`: the sale lines; since slice 21a inventory's own `ContractLineProductHistory`, `partners`' contract lines, as `partners`
+ * sits below inventory and cannot implement this), asked by UC-INV-005 before a product's kind changes (BR-INV-010), with the product already locked
  * `FOR UPDATE` in the caller's transaction. Each module also guards the same change in the database (its trigger on `product`).
  */
 interface ProductHistory {

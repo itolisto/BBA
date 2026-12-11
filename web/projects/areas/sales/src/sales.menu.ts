@@ -55,7 +55,16 @@ export const SALES_MENU: MenuGroup = {
       icon: 'history',
       route: '/ventas/cambios-de-precio',
       permission: 'price_override.read',
-      // Slice 12d (UC-SAL-013): V231 has no slot for it; last in Ventas.
+      // Slice 12d (UC-SAL-013): V231 has no slot for it; after the shortages in Ventas.
+      group: 'sales'
+    },
+    {
+      id: 'batch-billing',
+      label: 'sales.menu.batchBilling',
+      icon: 'receipt',
+      route: '/ventas/facturacion-masiva',
+      permission: 'billing.read',
+      // Slice 21a (UC-BIL-012, UC-BIL-013): V231's "Facturación masiva" (`menu49`) has no slot in the rail's catalogue; last in Ventas.
       group: 'sales'
     }
   ]
