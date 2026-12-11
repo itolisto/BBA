@@ -72,6 +72,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 14a (UC-PAY-016, UC-PAY-018): "Retenciones ISR", in place of its "Próximamente", and "Pagos a SAT".
       'isr-withholdings',
       'sat-payments',
+      // 14c-1 stage d (UC-PAY-027): "Anticipos", closing Cuentas por pagar.
+      'advances',
       'sale-invoices',
       // 15a (UC-SAL-020): "Cotizaciones".
       'quotes',
