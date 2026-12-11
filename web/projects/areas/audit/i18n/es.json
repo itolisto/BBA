@@ -286,6 +286,19 @@
       },
       "payroll_novelty": {
         "update": "Novedades de un colaborador registradas"
+      },
+      "billing_extra": {
+        "record": "Servicio adicional registrado",
+        "cancel": "Servicio adicional cancelado"
+      },
+      "billing_batch": {
+        "generate": "Pre-facturas generadas"
+      },
+      "billing_bill": {
+        "correct": "Pre-factura corregida",
+        "rebuild": "Pre-factura reconstruida",
+        "review": "Pre-factura revisada",
+        "discard": "Pre-factura descartada"
       }
     },
     "entity": {
@@ -340,7 +353,10 @@
       "fel_establishment": "Establecimiento FEL",
       "payroll_period": "Período de nómina",
       "attendance_import": "Importación de asistencia",
-      "attendance_row": "Registro de asistencia"
+      "attendance_row": "Registro de asistencia",
+      "billing_extra_service": "Servicio adicional",
+      "billing_batch": "Lote de pre-facturas",
+      "billing_bill": "Pre-factura"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -405,7 +421,8 @@
       "cashDepositCorrection": "Corrección del depósito de la caja {{session}}, boleta {{slip}}",
       "dteNumber": "DTE recibido {{number}}",
       "payrollPeriod": "Período de nómina {{kind}} {{month}}",
-      "attendanceRow": "Asistencia de {{code}} del {{date}}"
+      "attendanceRow": "Asistencia de {{code}} del {{date}}",
+      "billingBatch": "Lote de pre-facturas {{number}}"
     },
     "field": {
       "account": "Cuenta",
@@ -532,7 +549,20 @@
       "vatCreditAccountId": "DEBE · IVA crédito",
       "vatDiffers": "El IVA difiere del de la SAT",
       "vatRegime": "Régimen de IVA",
-      "year": "Año"
+      "year": "Año",
+      "bills": "Pre-facturas",
+      "contract": "Contrato",
+      "contractLineId": "Línea del contrato",
+      "extras": "Servicios adicionales",
+      "frequency": "Frecuencia",
+      "hours": "Horas",
+      "invoiceDate": "Fecha de factura",
+      "lines": "Líneas",
+      "periodEnd": "Fin del período",
+      "periodStart": "Inicio del período",
+      "post": "Puesto",
+      "reference": "Referencia",
+      "workDate": "Día trabajado"
     },
     "detail": {
       "after": "Después",

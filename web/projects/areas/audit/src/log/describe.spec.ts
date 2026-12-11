@@ -34,6 +34,14 @@ describe('the words of an audit event', () => {
       params: { code: 'CLI-2026-000001' }
     });
     expect(actionText('sale.void_request').key).toBe('audit.action.sale.void_request');
+    // Slice 21a: a batch by its number, a generation that billed nothing and a pre-invoice by their kind.
+    expect(recordText('billing_batch', { number: 'FM-2026-000001' })).toEqual({
+      key: 'audit.record.billingBatch',
+      params: { number: 'FM-2026-000001' }
+    });
+    expect(recordText('billing_batch', { number: null }).key).toBe('audit.entity.billing_batch');
+    expect(recordText('billing_bill', {}).key).toBe('audit.entity.billing_bill');
+    expect(actionText('billing_bill.discard').key).toBe('audit.action.billing_bill.discard');
     expect(recordText('receipt', { number: 'REC-2026-000001' })).toEqual({
       key: 'audit.record.receiptNumber',
       params: { number: 'REC-2026-000001' }

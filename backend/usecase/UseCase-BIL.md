@@ -446,7 +446,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-BIL-004-01 | Generated on screen | The demo contract (two posts, one rental), its first quincena validated | "Generar pre-facturas" for the quincena | The batch and its pre-invoice "Borrador" | The total equals the API's | e2e |
+| TC-BIL-004-01 | Generated on screen | The demo contract CT-HOTEL-01 (MENSUAL; two posts, one rental), its month September 2026 validated (seed 180) | "Generar pre-facturas" for September 2026, the whole month | The batch and its pre-invoice "Borrador" | The total equals the API's | e2e |
 | TC-BIL-004-02 | The computation (BR-BIL-001, BR-BIL-003, BR-BIL-008) | Post A 360 h a month, 190 h verified in Q1 (a relief included); post B 360 h, 150 h verified; a rental of 2 units | Generate Q1 | `201` | A bills 180 h, B 150 h; amounts round half up; the rental 2 units; base and IVA per line add up to the total (BR-SAL-005); the invoice date the 15th; the second quincena's invoice date the month's last day | api |
 | TC-BIL-004-03 | Extras (BR-BIL-007) | Post A as above with 12 h of extras in Q1; post B with 8 h | Generate Q1 | `201` | A's extras line 10 h (190 − 180), B's none (verified below contracted); both extras `FACTURADO` with the pre-invoice | api |
 | TC-BIL-004-04 | Every contract, skipped and again (A1, A2, A3) | Three contracts: one billed, one with no rate, one due | Generate; again; discard the first's pre-invoice, generate again | `201` with one bill and two skipped; `200` `batch` `null`; `201` with the discarded contract | Numbers `FM-2026-000001` and `000002`, no gap | api |
@@ -1171,27 +1171,29 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|---|---|---|---|
 | TC-BIL-012-01 | The coverage (BR-BIL-001) | Post A 360 h a month with 170 h of turns and 20 h of relief in the first 15 days of a 30-day month; days 16 to 30 not validated | 1st to 15th; 1st to 30th | `200` each | A contracted 180 h, verified 190 h, relief 20 h, coverage 10 556; the month's `pendingDays` 15 | api |
 | TC-BIL-012-02 | Range, permission, tenancy | Company B's contract | Across two months; `from` after `to`; without `billing.read`; as company A | `400`; `400`; `403`; none of B's | | api |
-| TC-BIL-012-03 | On screen | The demo contract with a validated quincena | Open "Cobertura" | The posts | "Verificadas" and "Cobertura" shown | e2e |
+| TC-BIL-012-03 | On screen | The demo contract CT-HOTEL-01 with its month September 2026 validated (seed 180) | Open "Cobertura" | The posts | "Verificadas" and "Cobertura" shown | e2e |
 
 ## Implementation Status
 
 | UC | Status |
 |---|---|
-| UC-BIL-001 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-002 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-003 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-004 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-005 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-006 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-007 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-008 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-009 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-001 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-002 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-003 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-004 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-005 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-006 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-007 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-008 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-009 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-010 | Designed (slice 21b, 2026-12-11) |
-| UC-BIL-011 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-012 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
-| UC-BIL-013 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-011 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-012 | Implemented (backend and web, slice 21a, 2026-12-11) |
+| UC-BIL-013 | Implemented (backend and web, slice 21a, 2026-12-11) |
 
 **Waiting for 21b's emission** (no pre-invoice can be `EMITIDA` before UC-BIL-010): the api tests name these cases but assert only their parts without an emitted pre-invoice; 21b's builder adds the emitted halves: TC-BIL-001-04 (the E4 refusal), TC-BIL-005-01 (the fourth status), TC-BIL-007-03, TC-BIL-008-02, TC-BIL-009-02 and TC-BIL-011-02 (each one's `EMITIDA` case), TC-BIL-013-01 (the sale's number shown only for `sale.read`) and `ContractReferences.billedThrough` (asserted only as null). Not built: TC-BIL-004-08 (the volume plan) and the two retryable `503` paths after the customers' lock (generation and rebuild).
+
+**Web of slice 21a** (2026-12-11, provisional choices taken as recommended): "Facturación masiva" (`/ventas/facturacion-masiva`, rail entry `batch-billing` for `billing.read`, last in Ventas) with the tabs "Cobertura", "Pre-facturas" and "Servicios adicionales" (`?vista=`; `?vista=pre-facturas&estado=BORRADOR` is "Por atender"'s link) and a pre-invoice's page (`/ventas/facturacion-masiva/:id`). The generation dialog offers a month and its half (or the whole month) and always sends `contractIds: null`: no contract picker (A1 waits for a need); a generation that billed nothing shows a card with the skipped contracts, not a toast. The extra service's posts are read from "Cobertura" of the chosen day, so the dialog needs `billing.read` alone. The status tones are in the design system's `components.md`. e2e: `web/e2e/sales.batch-billing.spec.ts`, each spec generating September 2026 of CT-HOTEL-01 (seed 180) and discarding it in `finally`.
 
 **Decisions taken while building 21a** (provisional, under the user's standing decision of 2026-12-11: take the recommended option; to report):
 
