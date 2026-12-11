@@ -34,9 +34,9 @@ the result):
   * Track T-AR: a roster batch of four invented associates waiting for its review, and one contract of the foundation
     beside the hotel's two seeded ones; the summary counts the customers by segment and the clean-up's proposal.
   * Slice 14a: the ISR withheld at payment: "Rivera y Asociados, Contadores" (seed 080: OPCIONAL_SIMPLIFICADO, withheld at
-    payment, fiscal profile verified) invoiced and paid three times in the previous month, its three withholdings paid to SAT in
-    one payment prepared by the treasurer and approved by the finance manager, two of them with SAT's certificate recorded by
-    the accountant; and two more payments this month, one with the ISR withheld adjusted down with its reason, left pending
+    payment, fiscal profile verified) invoiced and paid three times in the previous month (the third's base, Q2,000.00, is below
+    Q2,500.00: nothing withheld, BR-TAX-009), its two withholdings paid to SAT in one payment prepared by the treasurer and
+    approved by the finance manager, both with SAT's certificate recorded by the accountant; and two more payments this month, one with the ISR withheld adjusted down with its reason, left pending
     to SAT (live: "Pagar a SAT" on "Retenciones ISR").
   * Slice 18c: the current year's budget, version 1 approved by the finance manager, and a modification raising December's
     messenger services waiting for the finance manager's decision (live, from "Por atender").
@@ -688,8 +688,9 @@ def main():
 
     # ---- 8d. Slice 14a: the ISR withheld at payment and its payment to SAT -------------------------------------------------
     # A supplier whose ISR is withheld when it is paid (BR-PAY-025): each payment of a whole invoice withholds 5 % of its base
-    # without IVA (BR-TAX-009) and leaves a withholding pending to SAT. The previous month's three are paid to SAT in one payment
-    # (prepared by the treasurer, approved by the finance manager: BR-APR-002), the accountant recording SAT's certificate on two;
+    # without IVA (BR-TAX-009) and leaves a withholding pending to SAT; a base below Q2,500.00 withholds nothing (the third of the
+    # previous month, Q2,000.00). The previous month's two withholdings are paid to SAT in one payment (prepared by the treasurer,
+    # approved by the finance manager: BR-APR-002), the accountant recording SAT's certificate on both;
     # this month's two wait for the presenter's "Pagar a SAT", the second with its ISR adjusted down and the reason (BR-PAY-026).
     sup_rivera = suppliers["77665544"]["id"]
 
