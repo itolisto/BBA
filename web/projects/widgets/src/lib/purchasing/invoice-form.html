@@ -321,6 +321,41 @@
         }
       </div>
 
+      @if (advancePanel()) {
+        <!-- Slice 14c-1 stage d (BR-PAY-032, N-13 a): the supplier's open advances, applied or declared independent. -->
+        <bba-card data-testid="advance-panel" [heading]="'widgets.invoiceForm.advance.title' | translate">
+          <div class="advance">
+            <p class="text-secondary note" data-testid="advance-intro">
+              {{ 'widgets.invoiceForm.advance.intro' | translate: { advances: advanceNumbers() } }}
+            </p>
+            <bba-radio-group
+              data-testid="advance-choice"
+              [label]="'widgets.invoiceForm.advance.question' | translate"
+              [control]="advanceChoice"
+              [options]="advanceOptions()"
+            />
+            @if (openAdvances().length === 0) {
+              <!-- Without advance.read the advances cannot be read: the invoice can only say it is independent of them. -->
+              <p class="text-secondary text-caption note">{{ 'widgets.invoiceForm.advance.unreadable' | translate }}</p>
+            }
+            @if (chosenAdvance(); as advance) {
+              <p class="note" data-testid="advance-applied">
+                {{
+                  'widgets.invoiceForm.advance.applied'
+                    | translate
+                      : {
+                          number: advance.number,
+                          applied: formatMoney(advanceAppliedNow()),
+                          payable: formatMoney(summary().total - advanceAppliedNow())
+                        }
+                }}
+              </p>
+              <p class="text-secondary text-caption note">{{ 'widgets.invoiceForm.advance.isrNote' | translate }}</p>
+            }
+          </div>
+        </bba-card>
+      }
+
       <bba-card [heading]="'widgets.invoiceForm.preview.title' | translate">
         @if (summary().preview.length === 0) {
           <p class="text-secondary note" data-testid="preview-empty">{{ 'widgets.invoiceForm.preview.empty' | translate }}</p>

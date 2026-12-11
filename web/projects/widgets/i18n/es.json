@@ -35,7 +35,8 @@
         "message": "{{supplier}}, total Q {{total}} (IVA incluido). La factura se contabiliza al confirmar y queda en cuentas por pagar; después solo se corrige anulándola.",
         "stock": "Sus líneas de inventario ingresan hoy a la existencia de la sucursal.",
         "noStock": "No tiene líneas de inventario: no mueve existencias.",
-        "confirm": "Contabilizar"
+        "confirm": "Contabilizar",
+        "messageAdvance": "{{supplier}}, total Q {{total}} (IVA incluido). Aplica Q {{applied}} del anticipo {{advance}}; el resto queda en cuentas por pagar. La factura se contabiliza al confirmar; después solo se corrige anulándola."
       },
       "orderSuggested": "Sugerida: {{date}} · {{branch}} · pendiente Q {{pending}}",
       "field": {
@@ -111,7 +112,8 @@
         "vat": "IVA crédito fiscal",
         "payables": "Cuentas por pagar al proveedor",
         "note": "Es una vista previa: la partida la arma el sistema al contabilizar, con las cuentas del sistema o las del proveedor.",
-        "idp": "IDP sobre combustibles"
+        "idp": "IDP sobre combustibles",
+        "advance": "Aplicación anticipo {{number}}"
       },
       "expected": {
         "differs": "La factura suma Q {{total}} y el DTE dice Q {{expected}} (diferencia Q {{difference}}): ajuste las líneas para contabilizar.",
@@ -141,6 +143,33 @@
           "SUPPLIER": "El soporte no corresponde a este proveedor; adjúntelo de nuevo.",
           "STATUS": "El soporte ya no está disponible; adjúntelo de nuevo.",
           "OWNER": "El soporte lo subió otra persona; adjúntelo usted."
+        }
+      },
+      "advance": {
+        "title": "Anticipo del proveedor",
+        "intro": "El proveedor tiene anticipos abiertos ({{advances}}). Elija el anticipo que esta factura aplica, o confirme que es independiente de ellos.",
+        "question": "¿Qué hace esta factura con el anticipo?",
+        "apply": "Aplicar anticipo {{number}} · saldo Q {{balance}}",
+        "independent": "Independiente del anticipo",
+        "independentHint": "La factura queda completa en cuentas por pagar y el anticipo conserva su saldo.",
+        "bar": {
+          "BRANCH": "No se puede aplicar: el anticipo es de la sucursal {{branch}}.",
+          "ORDER": "No se puede aplicar: el anticipo es de la orden {{order}}.",
+          "DATE": "No se puede aplicar: la factura es anterior al anticipo ({{date}})."
+        },
+        "unreadable": "Su perfil no lee los anticipos: la factura solo puede registrarse como independiente de ellos.",
+        "applied": "Se aplican Q {{applied}} del anticipo {{number}} (el menor entre el total y su saldo); quedan Q {{payable}} por pagar.",
+        "isrNote": "Si al proveedor se le retiene ISR, se retiene completo al aplicar el anticipo y queda como ISR por recuperar.",
+        "choose": "Elija si la factura aplica un anticipo o es independiente de ellos.",
+        "confirmRequired": "El proveedor tiene anticipos abiertos ({{advances}}): elija aplicar uno o «Independiente del anticipo».",
+        "reason": {
+          "SUPPLIER": "El anticipo {{advance}} es de otro proveedor.",
+          "KIND": "El anticipo {{advance}} no se aplica a una factura: solo los anticipos a proveedor.",
+          "BRANCH": "El anticipo {{advance}} es de otra sucursal.",
+          "ORDER": "El anticipo {{advance}} es de otra orden de compra.",
+          "DATE": "La factura es anterior al anticipo {{advance}}.",
+          "BALANCE": "El anticipo {{advance}} ya no tiene saldo.",
+          "ACCOUNT": "La cuenta del anticipo {{advance}} no acepta el movimiento (inactiva, pide dimensión o la usa una línea)."
         }
       }
     },

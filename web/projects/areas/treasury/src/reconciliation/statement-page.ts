@@ -59,6 +59,7 @@ import { MovementDialog, type MovementDialogData } from '../movements/movement-d
 import { SettlementDialog, type SettlementDialogData } from '../settlements/settlement-dialog';
 import { CloseDialog, type CloseDialogData } from './close-dialog';
 import { LineCorrectionDialog, type LineCorrectionDialogData, type LineCorrectionResult } from './line-correction-dialog';
+import { LineRefundDialog, type LineRefundDialogData, type LineRefundResult } from './line-refund-dialog';
 import { LineReturnDialog, type LineReturnDialogData, type LineReturnResult } from './line-return-dialog';
 import { areaLabel, periodShort, periodText } from './shared';
 
@@ -138,6 +139,8 @@ export class StatementPage {
   protected readonly canCorrect = this.canReconcile && this.session.can('cash.read') && this.session.can('cash.operate');
   /** UC-SAL-011 A1 (10a-2): a cheque's return recorded from the bank's debit line. */
   protected readonly canReturn = this.canReconcile && this.session.can('receipt.read') && this.session.can('receipt.return');
+  /** UC-PAY-033 A1 (slice 14c-1 stage d): an advance's refund recorded from a line above zero, through purchasing's endpoint. */
+  protected readonly canRefund = this.canReconcile && this.session.can('advance.read') && this.session.can('advance_refund.create');
 
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly lines = signal<Page<StatementLineResponse>>({ state: 'loading' });
@@ -597,6 +600,24 @@ export class StatementPage {
     );
     if (saved) {
       this.toast.success('treasury.statementPage.correctionRecorded', { slip: saved.slip, entry: saved.entry });
+      this.toggleLine(line, false);
+    }
+    await this.reload();
+  }
+
+  /** UC-PAY-033 A1: a supplier's refund of an advance recorded from the bank's credit line, matched with it at once. */
+  protected async recordRefund(s: BankStatementResponse, line: StatementLineResponse): Promise<void> {
+    const saved = await firstValueFrom(
+      this.dialog
+        .open<LineRefundDialog, LineRefundDialogData, LineRefundResult>(LineRefundDialog, {
+          ...dialogSize('md'),
+          data: { bankAccountId: s.bankAccount.id, ...this.lineData(s, line) },
+          autoFocus: 'first-tabbable'
+        })
+        .afterClosed()
+    );
+    if (saved) {
+      this.toast.success('treasury.statementPage.refundRecorded', { number: saved.number, entry: saved.entry });
       this.toggleLine(line, false);
     }
     await this.reload();

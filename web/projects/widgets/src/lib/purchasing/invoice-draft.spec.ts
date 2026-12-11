@@ -1,6 +1,8 @@
 import type { AccountResponse, OpenOrderView } from '@bba/api';
 import {
   type InvoiceDraftHeader,
+  advanceApplied,
+  advanceBar,
   authorizationValid,
   defaultDteType,
   draftInvoiceTotals,
@@ -160,6 +162,15 @@ describe('a non-FEL document (BR-PAY-041, slice 14b stage 2)', () => {
   it('never sends a support on a DTE', () => {
     const body = invoiceBody({ ...header, supportFileId: ID }, [line]);
     expect(body).not.toHaveProperty('supportFileId');
+  });
+
+  it('sends the advance it applies, or that it is independent, never both (slice 14c-1, UC-PAY-003 E2)', () => {
+    expect(invoiceBody({ ...header, advanceId: ID, independentOfAdvance: true }, [line])).toMatchObject({ advanceId: ID });
+    expect(invoiceBody({ ...header, advanceId: ID, independentOfAdvance: true }, [line])).not.toHaveProperty('independentOfAdvance');
+    expect(invoiceBody({ ...header, independentOfAdvance: true }, [line]).independentOfAdvance).toBe(true);
+    const plain = invoiceBody(header, [line]);
+    expect(plain).not.toHaveProperty('advanceId');
+    expect(plain).not.toHaveProperty('independentOfAdvance');
   });
 
   it("gives no IVA credit, as a small taxpayer's invoice", () => {
@@ -336,6 +347,44 @@ describe('previewEntry (BR-PAY-012)', () => {
     const preview = previewEntry([{ kind: 'GASTO', description: 'x', account: expense }], figures, { inventory, vat, payables });
     expect(preview).toHaveLength(2);
     expect(previewEntry([{ kind: 'GASTO', description: 'x', account: expense }], [null], { inventory, vat, payables })).toEqual([]);
+  });
+
+  it('takes an applied advance off the payables and credits its account (BR-PAY-032, slice 14c-1)', () => {
+    const figures = draftInvoiceTotals([{ quantity: '1', unitPrice: 112_000 }], false, 1200).lines;
+    const advances = { id: 'A', code: '112040105', name: 'Cuentas por liquidar' };
+    const lines = [{ kind: 'GASTO' as const, description: 'x', account: expense }];
+    const part = previewEntry(lines, figures, { inventory, vat, payables }, 0, { number: 'ANT-1', balance: 50_000, account: advances });
+    expect(part.map((line) => [line.account?.code ?? null, line.debit, line.credit])).toEqual([
+      ['611', 112_000, 0],
+      ['211010101', 0, 62_000],
+      ['112040105', 0, 50_000]
+    ]);
+    // An advance that pays the whole leaves no payables line.
+    const whole = previewEntry(lines, figures, { inventory, vat, payables }, 0, { number: 'ANT-1', balance: 500_000, account: advances });
+    expect(whole.map((line) => [line.account?.code ?? null, line.debit, line.credit])).toEqual([
+      ['611', 112_000, 0],
+      ['112040105', 0, 112_000]
+    ]);
+  });
+});
+
+describe('advances on an invoice (UC-PAY-003 E25, slice 14c-1)', () => {
+  const advance = { branchId: 'B1', orderId: null, advanceDate: '2026-12-05' };
+  const invoice = { branchId: 'B1', orderId: null, invoiceDate: '2026-12-10' };
+
+  it('applies the lesser of the total and the balance', () => {
+    expect(advanceApplied(112_000, 50_000)).toBe(50_000);
+    expect(advanceApplied(112_000, 500_000)).toBe(112_000);
+  });
+
+  it("bars another branch, another order's advance and an earlier invoice", () => {
+    expect(advanceBar(advance, invoice)).toBeNull();
+    expect(advanceBar(advance, { ...invoice, branchId: 'B2' })).toBe('BRANCH');
+    expect(advanceBar({ ...advance, orderId: 'O1' }, invoice)).toBe('ORDER');
+    expect(advanceBar({ ...advance, orderId: 'O1' }, { ...invoice, orderId: 'O1' })).toBeNull();
+    // An advance with no order applies to an order's invoice too.
+    expect(advanceBar(advance, { ...invoice, orderId: 'O1' })).toBeNull();
+    expect(advanceBar(advance, { ...invoice, invoiceDate: '2026-12-01' })).toBe('DATE');
   });
 });
 

@@ -1,5 +1,12 @@
 @use 'breakpoints' as bp;
 
+// Slice 14c-1 stage d: the advance panel's choice and what it applies.
+.advance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 :host {
   display: flex;
   flex-direction: column;

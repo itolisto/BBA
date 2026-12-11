@@ -296,6 +296,10 @@ describe('the bulk (UC-INT-005)', () => {
       field: 'lines[0].accountId',
       code: 'REFERENCE_INACTIVE'
     });
+    // Slice 14c-1: a supplier's open advances, named in the refusal (UC-INT-005).
+    expect(bulkReasonParams({ advances: ['ANT-2026-000001', 'ANT-2026-000002'] })).toEqual({
+      advances: 'ANT-2026-000001, ANT-2026-000002'
+    });
   });
 
   it('describes a line as the bulk does, on one line', () => {

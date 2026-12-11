@@ -110,7 +110,12 @@
           }
           @default {
             @if (lines.length === 0) {
-              <p class="text-secondary note" data-testid="no-open-invoices">{{ 'purchasing.paymentForm.noOpenInvoices' | translate }}</p>
+              <p class="text-secondary note" data-testid="no-open-invoices">
+                {{
+                  (advances().length > 0 ? 'purchasing.paymentForm.noOpenInvoicesAdvances' : 'purchasing.paymentForm.noOpenInvoices')
+                    | translate
+                }}
+              </p>
             } @else {
               <div class="table-wrap">
                 <table class="data-table lines" data-testid="payment-invoices">
@@ -219,7 +224,7 @@
                       <th scope="row" colspan="7">
                         {{
                           (hasIsr() ? 'purchasing.paymentForm.applied' : 'purchasing.paymentForm.total')
-                            | translate: { count: summary().count }
+                            | translate: { count: summary().invoices }
                         }}
                       </th>
                       <td class="num cell-nowrap" data-testid="form-total">Q {{ formatMoney(summary().total) }}</td>
@@ -243,6 +248,56 @@
                 </table>
               </div>
             }
+            @if (advances().length > 0) {
+              <section class="advances" data-testid="payment-advances">
+                <h2 class="section-title">{{ 'purchasing.paymentForm.advances' | translate }}</h2>
+                <p class="text-secondary note">{{ 'purchasing.paymentForm.advancesHint' | translate }}</p>
+                <ul class="advance-list">
+                  @for (advance of advances(); track advance.id) {
+                    <li [attr.data-advance]="advance.number">
+                      <bba-checkbox
+                        data-testid="advance-pick"
+                        [label]="
+                          'purchasing.paymentForm.advancePick'
+                            | translate
+                              : {
+                                  number: advance.number,
+                                  kind: label('advanceKind.' + advance.kind, advance.kind),
+                                  amount: formatMoney(advance.amount),
+                                  date: date(advance.advanceDate)
+                                }
+                        "
+                        [checked]="chosenAdvances().has(advance.id)"
+                        (checkedChange)="toggleAdvance(advance.id, $event)"
+                      />
+                      <span class="caption text-secondary">{{ advance.purpose }}</span>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+            @if (summary().advances > 0) {
+              <dl class="advance-totals" data-testid="advance-totals">
+                <div>
+                  <dt>{{ 'purchasing.paymentForm.appliedInvoices' | translate }}</dt>
+                  <dd data-testid="form-applied">Q {{ formatMoney(summary().total) }}</dd>
+                </div>
+                @if (summary().isr > 0) {
+                  <div>
+                    <dt>{{ 'purchasing.paymentForm.isrWithheld' | translate }}</dt>
+                    <dd>Q {{ formatMoney(summary().isr) }}</dd>
+                  </div>
+                }
+                <div>
+                  <dt>{{ 'purchasing.paymentForm.advancesTotal' | translate }}</dt>
+                  <dd data-testid="form-advances">Q {{ formatMoney(summary().advances) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'purchasing.paymentForm.net' | translate }}</dt>
+                  <dd class="strong" data-testid="form-bank-amount">Q {{ formatMoney(summary().net) }}</dd>
+                </div>
+              </dl>
+            }
           }
         }
 
@@ -265,7 +320,7 @@
             data-testid="send-payment"
             [label]="'purchasing.paymentForm.send' | translate"
             [loading]="saving()"
-            [disabled]="saving() || lines.length === 0"
+            [disabled]="saving() || nothingToPay()"
           />
         </div>
       </form>

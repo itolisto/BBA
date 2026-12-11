@@ -118,3 +118,48 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+// UC-PAY-008 A7 (slice 14c-1): the supplier's advances waiting for their payment, each paid whole, and the payment's totals.
+.advances {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.section-title {
+  margin: 0;
+  font-size: var(--font-size-subheading);
+  font-weight: var(--font-weight-semibold);
+}
+.advance-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.advance-list .caption {
+  display: block;
+  padding-left: var(--space-8);
+  font-size: var(--font-size-caption);
+}
+.advance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border-radius: var(--radius-md);
+}
+.advance-totals dt {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.advance-totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.advance-totals .strong {
+  font-weight: var(--font-weight-semibold);
+}

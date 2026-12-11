@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
+import { AdvancePage } from './advances/advance-page';
+import { AdvancesPage } from './advances/advances-page';
+import { RefundPage } from './advances/refund-page';
 import { InvoiceFormPage } from './invoices/invoice-form-page';
 import { InvoicePage } from './invoices/invoice-page';
 import { InvoicesPage } from './invoices/invoices-page';
@@ -51,5 +54,9 @@ export const PURCHASING_ROUTES: Routes = [
   { path: 'retenciones-isr', component: IsrWithholdingsPage, canActivate: canReadPayments },
   { path: 'pagos-sat', component: SatPaymentsPage, canActivate: canReadPayments },
   { path: 'pagos-sat/nuevo', component: SatPaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
-  { path: 'pagos-sat/:id', component: SatPaymentPage, canActivate: canReadPayments }
+  { path: 'pagos-sat/:id', component: SatPaymentPage, canActivate: canReadPayments },
+  // Slice 14c-1 stage d: the advances (UC-PAY-027..029, UC-PAY-040) and their refunds (UC-PAY-031..034); `reintegros/:id` before `:id`.
+  { path: 'anticipos', component: AdvancesPage, canActivate: [requirePermission('advance.read')] },
+  { path: 'anticipos/reintegros/:id', component: RefundPage, canActivate: [requirePermission('advance.read')] },
+  { path: 'anticipos/:id', component: AdvancePage, canActivate: [requirePermission('advance.read')] }
 ];

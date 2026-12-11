@@ -400,6 +400,11 @@ const BY_STATUS = new Set(['TRE_STATEMENT_STATUS_INVALID']);
  */
 export function reconciliationError(error: Pick<ApiError, 'code' | 'params'>): { key: string; params: Record<string, unknown> } {
   const params = reconciliationParams(error);
+  // A5 (slice 14c-1 stage d): book items alone outside one chain (an advance's refund and its payment among them) need bank.approve;
+  // the server's 403 is said as the selection's own check says it.
+  if (error.code === 'AUTH_FORBIDDEN' && error.params['permission'] === 'bank.approve') {
+    return { key: 'treasury.selectionProblem.NEEDS_APPROVER', params: {} };
+  }
   const reason = error.params['reason'];
   const status = error.params['status'];
   if (BY_REASON.has(error.code) && typeof reason === 'string') return { key: `treasury.errors.${error.code}.${reason}`, params };
@@ -551,4 +556,25 @@ export function returnCandidates<T extends { readonly amount: number; readonly f
   lineAmount: number
 ): T[] {
   return receipts.filter((receipt) => receipt.form === 'CHEQUE' && receipt.status === 'CONTABILIZADO' && receipt.amount === -lineAmount);
+}
+
+/**
+ * UC-PAY-033 A1 step 1 (slice 14c-1 stage d): the paid advances whose balance holds the line's amount above zero, as listed (the
+ * newest first).
+ */
+export function refundCandidates<T extends { readonly balance: number; readonly status: string }>(
+  advances: readonly T[],
+  lineAmount: number
+): T[] {
+  return advances.filter((advance) => advance.status === 'PAGADO' && lineAmount > 0 && advance.balance >= lineAmount);
+}
+
+/** UC-PAY-033 E9: the date a refund may not precede, the later of the advance's date and its posted payment's. */
+export function refundFloor(advance: {
+  readonly advanceDate: string;
+  readonly payments?: readonly { readonly status: string; readonly paymentDate: string }[] | null;
+}): string {
+  return (advance.payments ?? [])
+    .filter((payment) => payment.status === 'CONTABILIZADO')
+    .reduce((latest, payment) => (payment.paymentDate > latest ? payment.paymentDate : latest), advance.advanceDate);
 }

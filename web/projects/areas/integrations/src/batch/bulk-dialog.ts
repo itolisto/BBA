@@ -426,9 +426,12 @@ export class BulkDialog implements OnInit {
                 field: reasonParams['field'],
                 error: this.translate.instant(fieldErrorKey(String(reasonParams['code'] ?? '')))
               })
-            : reason === 'PAY_DUPLICATE_AUTHORIZATION' && typeof reasonParams['invoice'] === 'string'
-              ? this.t('bulk.duplicateAuthorization', { invoice: reasonParams['invoice'] })
-              : (this.translate.instant(errorKey(reason), reasonParams) as string);
+            : reason === 'PAY_ADVANCE_CONFIRMATION_REQUIRED'
+              ? // Slice 14c-1 (UC-INT-005): a supplier with an open advance is recorded one by one, where the invoice says what it does with it.
+                this.t('bulk.advanceOpen', { advances: reasonParams['advances'] })
+              : reason === 'PAY_DUPLICATE_AUTHORIZATION' && typeof reasonParams['invoice'] === 'string'
+                ? this.t('bulk.duplicateAuthorization', { invoice: reasonParams['invoice'] })
+                : (this.translate.instant(errorKey(reason), reasonParams) as string);
         this.failure.set(this.t('bulk.refused', { row: params['row'], reason: text }));
         const rowId = params['rowId'];
         if (typeof rowId === 'string') this.excluded.update((set) => new Set([...set, rowId]));

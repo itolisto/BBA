@@ -46,6 +46,15 @@ export const PURCHASING_MENU: MenuGroup = {
       icon: 'account_balance',
       route: '/compras/pagos-sat',
       permission: 'payment.read'
+    },
+    {
+      // Slice 14c-1 stage d (UC-PAY-027, UC-PAY-031): the advances and their refunds, in "Cuentas por pagar" after "Pagos a SAT".
+      id: 'advances',
+      label: 'purchasing.menu.advances',
+      icon: 'savings',
+      route: '/compras/anticipos',
+      permission: 'advance.read',
+      group: 'payables'
     }
   ]
 };

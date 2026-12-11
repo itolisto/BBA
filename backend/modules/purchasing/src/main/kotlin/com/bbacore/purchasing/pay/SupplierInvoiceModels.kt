@@ -321,6 +321,18 @@ internal data class SupplierInvoiceRequest(
         maximum = "1000000000000",
     )
     val idp: Long?,
+    @field:Schema(
+        description =
+            "BR-PAY-032 (slice 14c-1): a paid PROVEEDOR advance of the supplier the invoice applies, min(total, its open balance); " +
+                "not with independentOfAdvance (UC-PAY-003 E2, E25)",
+    )
+    val advanceId: UUID?,
+    @field:Schema(
+        description =
+            "N-13 a (slice 14c-1): true when the invoice applies none of the supplier's open advances on purpose; required while " +
+                "one is open and no advanceId is given (UC-PAY-003 E24); default false",
+    )
+    val independentOfAdvance: Boolean?,
     @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierInvoiceLineRequest>,
 )
 
