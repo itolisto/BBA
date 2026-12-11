@@ -56,6 +56,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'customer-approvals',
       'purchase-orders',
       'supplier-invoices',
+      // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".
+      'replenishment',
+      'purchase-history',
+      'purchases-by-supplier',
       'payables',
       'supplier-payments',
       // 14a (UC-PAY-016, UC-PAY-018): "Retenciones ISR", in place of its "Próximamente", and "Pagos a SAT".

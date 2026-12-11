@@ -250,7 +250,7 @@ The rows below come from the prototype-scout inventory of 2026-11-28 (the purcha
 | Column Compras: every base, the base `total/1.12` when none is stored (L5281) | UC-REP-001 `goodsBase` | deliberate: the bases of the invoice's `INVENTARIO` lines (user, 2026-11-28), as stored per line by BR-PAY-008; nothing is recomputed from the total. The `ACTIVO_FIJO` lines keep their own field `fixedAssetsBase` in the API and the CSV and are shown under "Compras" on screen until a-24 (decision D2, the coordinator's call, 2026-11-28) |
 | Column Servicios, always "—" (L5281) | UC-REP-001 `servicesBase` | deliberate: the bases of the invoice's `GASTO` lines (user, 2026-11-28) |
 | Column IVA, the stored IVA or total less base (L5281) | UC-REP-001 `vat` | same; deliberate: the invoice's stored IVA, 0 without credit (BR-PAY-008) |
-| Column IDP, always "—" (L5281) | none | deferred: the accountant's answer a-13 (BR-TAX-024): no invoice records IDP. A received DTE with IDP is not recorded (UC-INT-003), and UC-PAY-003 has no IDP line |
+| Column IDP, always "—" (L5281) | UC-REP-001 `idp` | since slice 17-rest stage 5 (2026-12-10; BR-TAX-024, BR-TAX-030 provisional on a-66): the invoice's IDP in a column of its own, out of the others, in the summary, the print and the CSV |
 | Columns T.M. and I.TUR, always "—" (L5281) | none | deliberate: dropped. Neither is among the contents of the book that BR-REP-002 records from Reglamento IVA arts. 37-39, and no invoice records either tax. They come back only if the accountant's answer a-24 asks for them |
 | Column Total (L5281) | UC-REP-001 `total` | same |
 | Footer "TOTALES" with the base, IVA and total (L5285) | UC-REP-001 `summary` | same; deliberate: the month's summary of every column and the count of documents (BR-REP-002) |
@@ -581,7 +581,8 @@ The amounts as the invoice stores them (BR-PAY-008):
 
 - **With IVA credit** (`vat_credit` true): each kind's base is the sum of its lines' `base`, `vat` is the invoice's `vat_total`, and `noCredit` and `smallTaxpayer` are 0.
 - **Without IVA credit** (`vat_credit` false; D4): the IVA is part of the cost (BR-PAY-008), so the invoice's `total` goes in one place: `smallTaxpayer` when its type is `FPEQ`, else `noCredit`. The three bases and `vat` are 0, as the sales book's exempt sale has bases of 0 and its total in `exempt`.
-- **Every row:** `goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total`.
+- **The IDP** (since slice 17-rest stage 5; BR-TAX-024, BR-TAX-030): the invoice's `idp` in a column of its own, with or without IVA credit; without credit `noCredit` or `smallTaxpayer` is the total less the IDP. A reversal row negates it as the others.
+- **Every row:** `goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer + idp = total`.
 
 A summary closes the month: the count of documents and the total of each column (BR-REP-002). The book is marked preliminary (`preliminary: true`, "PRELIMINAR" on the screen and in the print) until the accountant answers a-24, the book's format (user, 2026-11-28).
 
@@ -607,7 +608,7 @@ This slice changes built use cases (UC-PAY-001..003, UC-INT-004, UC-INT-005), wh
 
 **Postconditions (Success):** none; a read (a CSV download writes `report.export`).
 
-**Rules:** BR-REP-002, BR-REP-004, BR-PAY-008, BR-PAY-009, BR-INT-005, BR-TAX-006, BR-APR-005
+**Rules:** BR-REP-002, BR-REP-004, BR-PAY-008, BR-PAY-009, BR-INT-005, BR-TAX-006, BR-APR-005, BR-TAX-024, BR-TAX-030
 
 **Prototype:** `purchaseBook` L5272, `purchaseBookRender` L5277 (rows L5279-5281, columns L5283, footer L5285; wrapper L6091-6092). Deliberate differences: the parity table "Libro de Compras".
 
@@ -619,7 +620,7 @@ This slice changes built use cases (UC-PAY-001..003, UC-INT-004, UC-INT-005), wh
 | 2 | Web | Sends `GET /api/v1/reports/purchase-book?year=2026&month=11` |
 | 3 | System | Validates the parameters. In one read-only transaction (one snapshot), reads the tenant's invoices booked in the month through `supplier_invoice_date_idx`, the late ones through `journal_entry_late_document_idx` and the reversal rows through `journal_entry_reversal_idx` (`PurchasesBookService.BOOK`), one page plus one row. Each comes with its lines' bases summed by kind, its DTE type and its supplier's copied NIT and name. Aggregates the month's summary in SQL over all of them |
 | 4 | System | Answers `200` with the rows, `summary` and `preliminary: true` |
-| 5 | Web | Shows "Libro de compras" with the tag "Preliminar", the pickers "Año" and "Mes" (`?anio=&mes=&pagina=`), and a strip with the month's count of documents, IVA and total (shown in the empty month too, A2). Then the table: Fecha, Tipo Doc., Serie, Número, Interno (CMP, a link to the invoice for `supplier_invoice.read`), NIT, Proveedor, No genera crédito, Peq. contrib., Compras (goods and fixed assets, D2), Servicios, IVA, Total. An inferred type shows an asterisk, with the footnote "* Tipo de DTE inferido al migrar; verifíquelo contra el DTE" under the table. An amount of 0 shows as "—". The footer reads "TOTALES · {n} DOCUMENTOS" with the column totals. "Imprimir" and "Descargar CSV". The heading "REGISTRO DE COMPRAS", "OPERACIÓN DEL MES · {01/MM/AAAA} AL {fin}" and "PRELIMINAR" are the print layout's (A3), not the screen's |
+| 5 | Web | Shows "Libro de compras" with the tag "Preliminar", the pickers "Año" and "Mes" (`?anio=&mes=&pagina=`), and a strip with the month's count of documents, IVA and total (shown in the empty month too, A2). Then the table: Fecha, Tipo Doc., Serie, Número, Interno (CMP, a link to the invoice for `supplier_invoice.read`), NIT, Proveedor, No genera crédito, Peq. contrib., Compras (goods and fixed assets, D2), Servicios, IVA, IDP (since slice 17-rest stage 5), Total. An inferred type shows an asterisk, with the footnote "* Tipo de DTE inferido al migrar; verifíquelo contra el DTE" under the table. An amount of 0 shows as "—". The footer reads "TOTALES · {n} DOCUMENTOS" with the column totals. "Imprimir" and "Descargar CSV". The heading "REGISTRO DE COMPRAS", "OPERACIÓN DEL MES · {01/MM/AAAA} AL {fin}" and "PRELIMINAR" are the print layout's (A3), not the screen's |
 
 #### Error Flows
 
@@ -644,7 +645,7 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | "Descargar CSV" sends the same request with `Accept: text/csv` |
-| 2 | System | Answers the whole month as `libro-de-compras-<año>-<mes>.csv` in the common format (Spanish headers, amounts as decimal text, the formula guard on text cells; "Activos fijos" and "Tipo inferido" (Sí / No) as columns of their own), with a first row "PRELIMINAR" while `preliminary`, then the header (Fecha, Tipo Doc., Tipo inferido, Serie, Número, Interno, NIT, Proveedor, No genera crédito, Peq. contrib., Compras, Activos fijos, Servicios, IVA, Total; "Compras" the goods only, the fixed assets in their own column), and the summary as one last row "Totales" with "{n} documentos" under Proveedor, and writes `report.export` |
+| 2 | System | Answers the whole month as `libro-de-compras-<año>-<mes>.csv` in the common format (Spanish headers, amounts as decimal text, the formula guard on text cells; "Activos fijos" and "Tipo inferido" (Sí / No) as columns of their own), with a first row "PRELIMINAR" while `preliminary`, then the header (Fecha, Tipo Doc., Tipo inferido, Serie, Número, Interno, NIT, Proveedor, No genera crédito, Peq. contrib., Compras, Activos fijos, Servicios, IVA, IDP (since slice 17-rest stage 5), Total; "Compras" the goods only, the fixed assets in their own column), and the summary as one last row "Totales" with "{n} documentos" under Proveedor, and writes `report.export` |
 
 **A2: An empty month** (at Step 5)
 
@@ -665,8 +666,8 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
 `GET /api/v1/reports/purchase-book`: synchronous, read-only.
 
 - **Parameters:** `year`, `month` (both required). **Offset pagination** (`page`, `size`; default 50, at most 200). **Filter whitelist:** none beyond the month. **No sort parameter:** the order is the book's (invoice date, then the internal number, then `id`), served by `supplier_invoice_date_idx`. No `If-Match`, no `Idempotency-Key` (a read).
-- **Row:** `{ invoiceId, invoiceDate, bookedOn, reversal, dteType, dteTypeInferred, dteSeries, dteNumber, number, supplierNit, supplierName, vatCredit, goodsBase, servicesBase, fixedAssetsBase, noCredit, smallTaxpayer, vat, total }`, amounts in cents; `supplierNit` and `supplierName` the invoice's copies; no supplier id (removed in the fix round of slice 11a-1, the user's decision on L3 of its security review, 2026-11-30: the screen never read it, and the sales book's row carries no customer id either). Each row satisfies `goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total`. Since 13b `bookedOn` is the day the row is booked (the entry's date, the invoice date unless it posted late; a reversal row's void date) and `reversal` marks a reversal row, whose amounts are negated. The web shows under the date "Registrada el {fecha}" for a late invoice and "Anulada el {fecha}: reversión de un mes ya declarado" for a reversal row; the summary adds "Reversiones" when there are any; the CSV adds the columns "Registrada" and "Reversión" after "Interno".
-- **`summary`:** `{ documentCount, reversalCount, goodsBase, servicesBase, fixedAssetsBase, noCredit, smallTaxpayer, vat, total }` over the whole month, in every page; `documentCount` the invoices booked in the month, `reversalCount` the reversal rows, whose amounts are subtracted.
+- **Row:** `{ invoiceId, invoiceDate, bookedOn, reversal, dteType, dteTypeInferred, dteSeries, dteNumber, number, supplierNit, supplierName, vatCredit, goodsBase, servicesBase, fixedAssetsBase, noCredit, smallTaxpayer, vat, idp, total }` (`idp` since slice 17-rest stage 5), amounts in cents; `supplierNit` and `supplierName` the invoice's copies; no supplier id (removed in the fix round of slice 11a-1, the user's decision on L3 of its security review, 2026-11-30: the screen never read it, and the sales book's row carries no customer id either). Each row satisfies `goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total`. Since 13b `bookedOn` is the day the row is booked (the entry's date, the invoice date unless it posted late; a reversal row's void date) and `reversal` marks a reversal row, whose amounts are negated. The web shows under the date "Registrada el {fecha}" for a late invoice and "Anulada el {fecha}: reversión de un mes ya declarado" for a reversal row; the summary adds "Reversiones" when there are any; the CSV adds the columns "Registrada" and "Reversión" after "Interno".
+- **`summary`:** `{ documentCount, reversalCount, goodsBase, servicesBase, fixedAssetsBase, noCredit, smallTaxpayer, vat, idp, total }` over the whole month, in every page; `documentCount` the invoices booked in the month, `reversalCount` the reversal rows, whose amounts are subtracted.
 - **`preliminary`:** `true` until a-24 is answered.
 - **Counts:** `summary` counts and sums the month's documents with an aggregate. It is justified: one month of one company, bounded (hundreds of rows), read when a person opens the book (`db/CLAUDE.md`, "Counters", rule 5). The rows are `hasNext`.
 
@@ -677,8 +678,8 @@ Beyond the common error flows of `UseCase-FIN.md` ("Common to every report"):
   "items": [ { "invoiceId": "0193d0a1-…", "invoiceDate": "2026-11-12", "dteType": "FACT", "dteTypeInferred": false, "dteSeries": "A1B2C3D4", "dteNumber": "1234567890",
                "number": "CMP-2026-000041", "supplierNit": "12345678", "supplierName": "Distribuidora del Norte, S.A.",
                "vatCredit": true, "goodsBase": 100000, "servicesBase": 25000, "fixedAssetsBase": 0, "noCredit": 0, "smallTaxpayer": 0,
-               "vat": 15000, "total": 140000 } ],
-  "summary": { "documentCount": 1, "goodsBase": 100000, "servicesBase": 25000, "fixedAssetsBase": 0, "noCredit": 0, "smallTaxpayer": 0, "vat": 15000, "total": 140000 },
+               "vat": 15000, "idp": 0, "total": 140000 } ],
+  "summary": { "documentCount": 1, "goodsBase": 100000, "servicesBase": 25000, "fixedAssetsBase": 0, "noCredit": 0, "smallTaxpayer": 0, "vat": 15000, "idp": 0, "total": 140000 },
   "page": { "size": 50, "hasNext": false } }
 ```
 
@@ -704,6 +705,7 @@ The api tests of TC-REP-001-01..06 live in `reporting`, which serves the book. T
 | TC-REP-001-12 | A row's record carries the row's type (UC-INT-004 E4, BR-INT-005) | A `LISTA` row of type `FCAM` | Record it with `dteType` `FACT`; then `FCAM` | `422 INT_ROW_MISMATCH` with `params.field` `dteType` and `params.expected` `FCAM`; then `200` | The invoice's `dteType` is `FCAM`, not inferred; nothing saved for the refusal. Its database half (stage 2, migration `int_dte_row_invoice_type`): as the owner role, the row linked to a `FACT` invoice of its DTE is refused at commit by the agreement check (`UseCase-INT.md`, "Triggers and checks") | api |
 | TC-REP-001-13 | A bulk record sets each type from its row (UC-INT-005) | Two ready rows, `FACT` and `FPEQ` | Record both in bulk | `200` | The invoices' `dteType` `FACT` and `FPEQ`, not inferred; the `FPEQ` without IVA credit; each copies its supplier's NIT and name | api |
 | TC-REP-001-15 | A closed month's book never changes (slice 13b, ADR-0023 amendment 3) | October with an invoice, one voided within October and one kept; October closed | Record an invoice dated in October (it posts on 17/11); void an October invoice (reversed on 17/11); October's and November's books | October's answer identical to the one before the close; November: the late invoice (its own date, `bookedOn` 17/11) and the reversal row (`reversal`, every amount negated) | `documentCount` 1, `reversalCount` 1, the summary the rows' sum; the invoice voided within October in neither | api |
+| TC-REP-001-16 | The IDP of a fuel purchase in its own column (slice 17-rest stage 5, BR-TAX-024, BR-TAX-030) | `FUEL_IDP` named; in November an invoice with IVA credit and IDP 47.00, one without credit and IDP 10.00, an `FPEQ` with IDP 5.00, one without IDP; one of October with IDP 20.00, October closed, then voided | November's book and its CSV | `200` | `idp` 4700, 1000, 500 and 0; `noCredit` 10 000 and `smallTaxpayer` 5000 (the totals less the IDP); the reversal row's `idp` −2000; every row's columns add up to its total, the summary to the rows, its `idp` 4200; the CSV's header "IVA", "IDP", "Total" and the row's 47.00 before its total | api |
 | TC-REP-001-14 | The form's type (UC-PAY-003 on screen) | A `PEQUENO` supplier and a `GENERAL_12` one | Open "Registrar factura" with each; with the second choose "Factura pequeño contribuyente" | "Tipo de DTE" preselected "Factura pequeño contribuyente", then "Factura"; choosing the small taxpayer's turns "Crédito fiscal IVA" off and disables it | The invoice's page shows the type | e2e |
 
 ---

@@ -184,9 +184,13 @@ internal data class SupplierInvoiceResponse(
     val vatCredit: Boolean,
     @field:Schema(description = "Basis points: 1200 is 12 %") val vatRate: Int,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String,
-    @field:Schema(description = "Cents, IVA included") val total: Long,
+    @field:Schema(description = "Cents, IVA and IDP included: base + vat + idp") val total: Long,
     @field:Schema(description = "Cents") val base: Long,
     @field:Schema(description = "Cents") val vat: Long,
+    @field:Schema(
+        description = "Cents: the IDP of a fuel purchase (BR-TAX-030, provisional), outside the IVA base; 0 when the invoice has none",
+    )
+    val idp: Long,
     @field:Schema(description = "Cents: the total less its posted payments (BR-PAY-013); 0 once voided") val balance: Long,
     @field:Schema(description = "Cents: what its payments pending approval hold (BR-PAY-013); 0 when none") val pendingPayments: Long,
     @field:Schema(
@@ -280,6 +284,14 @@ internal data class SupplierInvoiceRequest(
     val vatCredit: Boolean,
     @field:Schema(allowableValues = ["GTQ"]) val currency: String?,
     @field:Schema(maxLength = 500) val notes: String?,
+    @field:Schema(
+        description =
+            "Cents, 0 to 1e12, default 0: the IDP of a fuel purchase, outside the lines and the IVA base, debited to the role " +
+                "FUEL_IDP's account (BR-TAX-030, provisional on a-66; slice 17-rest stage 5)",
+        minimum = "0",
+        maximum = "1000000000000",
+    )
+    val idp: Long?,
     @field:Schema(minLength = 1, maxLength = 50) val lines: List<SupplierInvoiceLineRequest>,
 )
 
@@ -331,7 +343,18 @@ internal class InvoiceCommand(
     val vatCredit: Boolean,
     val notes: String?,
     val lines: List<InvoiceLineCommand>,
-)
+    /**
+     * Cents: the IDP of a fuel purchase (BR-TAX-030, slice 17-rest stage 5; provisional on a-66), 0 when none. Outside the lines and
+     * the IVA base (BR-TAX-024): the invoice's total is the lines' amounts plus it, and its entry debits it to the role FUEL_IDP.
+     */
+    val idp: Long = 0,
+) {
+    /** The lines' amounts, IVA included, without the IDP. */
+    val linesTotal: Long get() = lines.sumOf { it.amount }
+
+    /** BR-PAY-009 and BR-TAX-030: what the supplier is owed, the DTE's total. */
+    val total: Long get() = linesTotal + idp
+}
 
 /** The filters of UC-PAY-001, already checked by the controller. */
 internal class InvoiceFilter(

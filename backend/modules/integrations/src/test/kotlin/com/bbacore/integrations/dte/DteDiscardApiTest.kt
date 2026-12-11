@@ -20,7 +20,7 @@ class DteDiscardApiTest : DteTestBase() {
     fun `TC-INT-006-02 the discard and its audit`() {
         val c = company()
         val s = c.supplier()
-        val batch = c.imported(c.file(listOf(c.row(c.nitOf(s)), c.row(c.nitOf(s), sat = "ANULADO"), c.row(c.nitOf(s), idp = 100))))
+        val batch = c.imported(c.file(listOf(c.row(c.nitOf(s)), c.row(c.nitOf(s), sat = "ANULADO"), c.row(uniqueNit()))))
         listOf(1 to "LISTA", 2 to "ANULADA_SAT", 3 to "EXCEPCION").forEach { (position, state) ->
             val row = c.rowId(batch, position)
             val before = c.batchVersion(batch)

@@ -11,8 +11,11 @@ dependencies {
     implementation(project(":modules:platform"))
     // The received DTEs' audit events and the names of who imported, recorded or discarded (UC-INT-001..006).
     implementation(project(":modules:audit"))
+    // The company's NIT, against which a received DTE's receiver is checked (org.api.CompanyProfile, UC-INT-003 as revised, slice
+    // 17-rest; the user's decision 8 of 2026-12-10).
+    implementation(project(":modules:org"))
     // The received DTEs are analysed and recorded through purchasing.api (ReceivedDteChecks, SupplierInvoices; increment 10b): the
-    // suppliers, invoices, orders and accounts all come through it, never from partners, ledger or org directly.
+    // suppliers, invoices, orders and accounts all come through it, never from partners or ledger directly.
     implementation(project(":modules:purchasing"))
     // The simulated FEL certifier implements sales.api.FelCertifier (ADR-0018).
     implementation(project(":modules:sales"))

@@ -11,6 +11,9 @@ import { GeneralLedgerPage } from './general-ledger/general-ledger-page';
 import { IncomeStatementPage } from './income-statement/income-statement-page';
 import { JournalBookPage } from './journal-book/journal-book-page';
 import { PurchaseBookPage } from './purchase-book/purchase-book-page';
+import { PurchaseHistoryPage } from './purchase-reports/purchase-history-page';
+import { PurchasesBySupplierPage } from './purchase-reports/purchases-by-supplier-page';
+import { ReplenishmentPage } from './purchase-reports/replenishment-page';
 import { ResultsByDimensionPage } from './results-by-dimension/results-by-dimension-page';
 import { SalesBookPage } from './sales-book/sales-book-page';
 import { TrialBalancePage } from './trial-balance/trial-balance-page';
@@ -38,5 +41,17 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'presupuestos', component: BudgetsPage, canActivate: canReadBudget },
   { path: 'presupuestos/:id', component: BudgetVersionPage, canActivate: canReadBudget },
   // UC-REP-016 (slice 18d): the budget against the books, for whoever reads both (the actual is the books', decision 3).
-  { path: 'presupuesto-y-ejecucion', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] }
+  { path: 'presupuesto-y-ejecucion', component: BudgetExecutionPage, canActivate: [...canReadBudget, ...canRead] },
+  // UC-INV-037..039 (slice 17-rest): the purchase reports, each behind both codes its endpoint checks (BR-APR-005).
+  {
+    path: 'compras/reabastecimiento',
+    component: ReplenishmentPage,
+    canActivate: [requirePermission('stock.read'), requirePermission('purchase_order.read')]
+  },
+  {
+    path: 'compras/historial',
+    component: PurchaseHistoryPage,
+    canActivate: [requirePermission('supplier_invoice.read'), requirePermission('product.read')]
+  },
+  { path: 'compras/por-proveedor', component: PurchasesBySupplierPage, canActivate: [requirePermission('supplier_invoice.read')] }
 ];

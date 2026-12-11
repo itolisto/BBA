@@ -59,7 +59,7 @@ Cargados por `db/seeds` (la base) y `scripts/demo-data.py` (la historia, cargada
 
 | Área | Qué hay |
 |---|---|
-| Plan de cuentas | El plan de cuentas oficial V41 más tres cuentas de la empresa (367 cuentas); ejercicio fiscal 2026 abierto (12 meses abiertos) |
+| Plan de cuentas | El plan de cuentas oficial V41 más cuatro cuentas de la empresa (368 cuentas); ejercicio fiscal 2026 abierto (12 meses abiertos) |
 | Diario | La partida de apertura (`AP`, 2 de enero: banco, caja, existencias y los tres activos fijos de abajo) y 44 partidas resumen, cuatro por mes de enero a noviembre (ventas por región y línea de negocio, costo de ventas, compras de mercadería, gastos de operación); `AJ-2026-000001`, un **ajuste** (clase *Ajuste*) con fecha del 27 del mes pasado, Q350.00 en `211010102` *Proveedores de servicios*, que nombra al proveedor *Distribuidora La Económica* como su socio (§5.2); `DI-2026-000045` (Q480.00, un pago de electricidad contabilizado dos veces por error, con fecha del 26 del mes pasado), **anulada** por `finanzas@` con su reversión fechada **hoy**, un mes posterior abierto (§5.3); más las partidas que contabilizó cada documento (facturas de proveedor, pagos, ventas, recibos, sesiones de caja, movimientos bancarios) |
 | Resultados a la fecha | Ventas netas Q521,038.22, resultado Q58,594.55 (margen bruto 42.65 %, neto 11.25 %). Ambos márgenes se etiquetan como saludables |
 | Saldos | Caja Tienda Q5,055.32 · Banco Industrial Q97,451.61 · BAC Q15,142.50 · Clientes Q6,660.00 · Clientes tarjetas Q241.00 · IVA crédito Q3,988.59 · Inventario Q31,061.24 · Proveedores Q8,222.41 · IVA débito Q974.60 · Socios Q255,510.84 (los tres últimos son saldos acreedores) |

@@ -42,6 +42,12 @@
           <dt>{{ 'reporting.purchaseBook.vat' | translate }}</dt>
           <dd>{{ formatMoney(summary.vat) }}</dd>
         </div>
+        @if (summary.idp !== 0) {
+          <div>
+            <dt>{{ 'reporting.purchaseBook.idp' | translate }}</dt>
+            <dd data-testid="summary-idp">{{ formatMoney(summary.idp) }}</dd>
+          </div>
+        }
         <div>
           <dt>{{ 'reporting.purchaseBook.total' | translate }}</dt>
           <dd data-testid="summary-total">{{ formatMoney(summary.total) }}</dd>
@@ -87,6 +93,7 @@
               <th scope="col" class="num">{{ 'reporting.purchaseBook.goods' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.services' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.vat' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseBook.idp' | translate }}</th>
               <th scope="col" class="num">{{ 'reporting.purchaseBook.total' | translate }}</th>
             </tr>
           </thead>
@@ -129,6 +136,7 @@
                 <td class="num cell-nowrap" data-testid="row-goods">{{ amount(purchases(row)) }}</td>
                 <td class="num cell-nowrap" data-testid="row-services">{{ amount(row.servicesBase) }}</td>
                 <td class="num cell-nowrap" data-testid="row-vat">{{ amount(row.vat) }}</td>
+                <td class="num cell-nowrap" data-testid="row-idp">{{ amount(row.idp) }}</td>
                 <td class="num cell-nowrap" data-testid="row-total">{{ amount(row.total) }}</td>
               </tr>
             }
@@ -143,6 +151,7 @@
               <td class="num cell-nowrap">{{ formatMoney(purchases(summary)) }}</td>
               <td class="num cell-nowrap">{{ formatMoney(summary.servicesBase) }}</td>
               <td class="num cell-nowrap">{{ formatMoney(summary.vat) }}</td>
+              <td class="num cell-nowrap" data-testid="footer-idp">{{ formatMoney(summary.idp) }}</td>
               <td class="num cell-nowrap" data-testid="footer-total">{{ formatMoney(summary.total) }}</td>
             </tr>
           </tfoot>

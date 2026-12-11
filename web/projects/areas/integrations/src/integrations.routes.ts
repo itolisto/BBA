@@ -3,6 +3,7 @@ import { requirePermission } from '@bba/core';
 import { BatchPage } from './batch/batch-page';
 import { BatchesPage } from './batches/batches-page';
 import { ImportPage } from './import/import-page';
+import { EquivalencesPage } from './map/equivalences-page';
 import { RecordPage } from './record/record-page';
 
 const canRead = [requirePermission('dte_import.read')];
@@ -18,5 +19,7 @@ export const INTEGRATIONS_ROUTES: Routes = [
     path: 'dte-recibidos/:id/filas/:rowId/registrar',
     component: RecordPage,
     canActivate: [requirePermission('dte_import.create'), requirePermission('supplier_invoice.post')]
-  }
+  },
+  // UC-INT-013: the items are inventory's, so the list also needs `product.read` (the API's E1).
+  { path: 'equivalencias', component: EquivalencesPage, canActivate: [...canRead, requirePermission('product.read')] }
 ];

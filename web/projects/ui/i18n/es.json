@@ -73,7 +73,8 @@
       "choose": "Elegir archivo",
       "drop": "Arrastre el archivo aquí o elíjalo.",
       "wrongType": "Ese tipo de archivo no se puede usar aquí.",
-      "tooLarge": "El archivo pesa más de {{size}}."
+      "tooLarge": "El archivo pesa más de {{size}}.",
+      "files": "{{count}} archivos"
     },
     "months": {
       "1": "enero",

@@ -365,4 +365,28 @@ class DteBulkRecordApiTest : DteTestBase() {
         assertEquals(50L, c.invoiceCount())
         assertEquals(emptyList<Map<String, Any?>>(), c.drift())
     }
+
+    /** Slice 17-rest stage 5 (BR-TAX-030): a ready row with IDP is recorded with it; without the role FUEL_IDP's account it is not ready. */
+    @Test
+    fun `TC-INT-005-18 a row with IDP is ready only while the role FUEL_IDP names an account, and records its IDP`() {
+        val c = company()
+        val s = c.supplier()
+        val date = c.today().minusDays(1)
+        val (batch, rows) =
+            c.batchOf(listOf(c.row(c.nitOf(s), series = "B18", number = "1", date = date, idp = 4_700, vat = 4_318, total = 45_000)))
+        c.rows(batch).getValue(1).also {
+            assertEquals("LISTA", it["status"])
+            assertEquals(false, it["bulkReady"])
+            val issues = it["issues"] as List<*>
+            assertEquals(listOf("SYSTEM_ACCOUNT_MISSING"), issues.map { i -> (i as Map<*, *>)["code"] })
+            assertEquals("FUEL_IDP", ((issues.single() as Map<*, *>)["params"] as Map<*, *>)["role"])
+        }
+        c.role("FUEL_IDP", DteCodes.FUEL_IDP)
+        assertEquals(true, c.rows(batch).getValue(1)["bulkReady"])
+        val recorded = c.bulk(batch, rows).andExpect(status().isOk).read<List<Map<String, Any?>>>("$.recorded")
+        val invoice = c.invoiceJson((recorded.single()["invoice"] as Map<*, *>)["id"]!!)
+        assertEquals(45_000, invoice.read<Number>("$.total").toLong())
+        assertEquals(4_700, invoice.read<Number>("$.idp").toLong())
+        assertEquals(40_300, (invoice.read<List<Map<String, Any?>>>("$.lines")[0]["unitPrice"] as Number).toLong())
+    }
 }

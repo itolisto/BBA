@@ -142,6 +142,7 @@ internal class SupplierInvoiceService(
         val total: Long,
         val baseTotal: Long,
         val vatTotal: Long,
+        val idp: Long,
         val lineCount: Int,
         val notes: String?,
         val isrMode: String?,
@@ -442,7 +443,19 @@ internal class SupplierInvoiceService(
             purchaseOrderId = null,
             vatCredit = command.vatCredit,
             notes = null,
-            lines = listOf(InvoiceLineCommand(LineKind.GASTO, null, null, command.description, command.accountId, ONE, command.total)),
+            lines =
+                listOf(
+                    InvoiceLineCommand(
+                        LineKind.GASTO,
+                        null,
+                        null,
+                        command.description,
+                        command.accountId,
+                        ONE,
+                        command.total - command.idp,
+                    ),
+                ),
+            idp = command.idp,
         )
 
     /**
@@ -540,7 +553,10 @@ internal class SupplierInvoiceService(
             }
         }
         if (errors.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = errors)
-        val total = priced.sumOf { it.amount }
+        // BR-TAX-030 (slice 17-rest stage 5): the IDP is outside the lines and the IVA; the total is what the supplier is owed.
+        val linesTotal = priced.sumOf { it.amount }
+        val idp = command.idp
+        val total = linesTotal + idp
         val baseTotal = priced.sumOf { it.base }
         val vatTotal = priced.sumOf { it.vat }
 
@@ -577,7 +593,7 @@ internal class SupplierInvoiceService(
                 command.vatCredit -> baseTotal
                 command.dteType != InvoiceDteType.FPEQ && supplier.vatRegime == VAT_GENERAL ->
                     priced.sumOf { baseOf(it.amount, rate) }
-                else -> total
+                else -> linesTotal
             }?.coerceAtLeast(1L)
         val header =
             Header(
@@ -617,11 +633,11 @@ internal class SupplierInvoiceService(
                         "INSERT INTO supplier_invoice (id, tenant_id, number, supplier_id, supplier_nit, supplier_name, dte_type, " +
                             "dte_series, dte_number, dte_authorization, invoice_date, due_date, stock_date, branch_id, cost_center_id, " +
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
-                            "line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
+                            "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
-                            ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :lineCount, " +
-                            ":notes, :isrMode, :isrBase, :status, " +
+                            ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +
+                            ":lineCount, :notes, :isrMode, :isrBase, :status, " +
                             ":entry, :round, :fingerprint, :postedAt, :postedBy, :now, :user, :now, :user)",
                     ).params(
                         mapOf(
@@ -649,6 +665,7 @@ internal class SupplierInvoiceService(
                             "total" to total,
                             "base" to baseTotal,
                             "vat" to vatTotal,
+                            "idp" to idp,
                             "lineCount" to priced.size,
                             "notes" to command.notes,
                             "isrMode" to isrMode,
@@ -725,6 +742,7 @@ internal class SupplierInvoiceService(
                         "total" to total,
                         "base" to baseTotal,
                         "vat" to vatTotal,
+                        "idp" to idp.takeIf { it > 0 },
                         "lineCount" to priced.size,
                         "branch" to values.getValue(DimensionKind.BRANCH).getValue(command.branchId).code,
                         "costCenter" to command.costCenterId?.let { values.getValue(DimensionKind.COST_CENTER).getValue(it).code },
@@ -752,7 +770,7 @@ internal class SupplierInvoiceService(
             return Recorded(id, number, null, null, total, vatTotal, supplier.id, localNit(supplier), InvoiceStatus.PENDIENTE_AUTORIZACION)
         }
 
-        val prepared = preparePosting(postLines, total, vatTotal, supplier) // E10, E11, E16
+        val prepared = preparePosting(postLines, total, vatTotal, idp, supplier) // E10, E11, E16
 
         // Step 9: the number, then the entry.
         val number = numbers.next(SERIES, command.invoiceDate.year)
@@ -801,17 +819,20 @@ internal class SupplierInvoiceService(
         val items: Map<UUID, com.bbacore.inventory.api.ItemPostingAccounts>,
         val vatAccount: UUID?,
         val payablesAccount: UUID,
+        val idp: Long,
+        val idpAccount: UUID?,
     )
 
     /**
      * Step 8's checks of a posting, under the supplier's lock: the credit limit (E10), the inventory lines' products locked in id order
      * and their inventory account fixed (slice 12b, BR-PAY-012, BR-INV-015; E11, E19 again under the lock), and the supplier's own
-     * accounts (E16, BR-SUP-010).
+     * accounts (E16, BR-SUP-010); since slice 17-rest stage 5 the role FUEL_IDP's account for an invoice with IDP (E11, BR-TAX-030).
      */
     private fun preparePosting(
         lines: List<PostLine>,
         total: Long,
         vatTotal: Long,
+        idp: Long,
         supplier: SupplierTerms,
     ): Prepared {
         if (supplier.creditLimit > 0) {
@@ -828,6 +849,8 @@ internal class SupplierInvoiceService(
             throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_INVENTORY)) // E11
         }
         val vatAccount = if (vatTotal > 0) supplier.vatCreditAccountId ?: roleAccount(ROLE_VAT_CREDIT) else null
+        // BR-TAX-030 (provisional on a-66): the IDP's account is the role's, never the supplier's own (E11 when the role names none).
+        val idpAccount = if (idp > 0) roleAccount(ROLE_FUEL_IDP) else null
         // BR-PAY-012 as revised by slice T-SUP: the payables role by the supplier's origin (an EXTERIOR one never reaches here, E21).
         val payables = if (supplier.origin == ORIGIN_LOCAL) SupplierAccount.PAYABLES else SupplierAccount.PAYABLES_FOREIGN
         val payablesAccount = supplier.payablesAccountId ?: roleAccount(payables.role)
@@ -843,10 +866,13 @@ internal class SupplierInvoiceService(
                     mapOf("field" to kind.field, "account" to accounts.find(listOf(account)).getValue(account).code),
                 )
             }
-        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount)
+        return Prepared(lines, total, vatTotal, items, vatAccount, payablesAccount, idp, idpAccount)
     }
 
-    /** Step 9's entry (BR-PAY-012): each line's debit, the IVA credit, the payables' credit; dated the invoice date. */
+    /**
+     * Step 9's entry (BR-PAY-012): each line's debit (line n of the invoice is line n of its entry), then since slice 17-rest stage 5
+     * the IDP's debit on the role FUEL_IDP's account (BR-TAX-030), the IVA credit, the payables' credit; dated the invoice date.
+     */
     private fun postEntry(
         id: UUID,
         number: String,
@@ -880,7 +906,8 @@ internal class SupplierInvoiceService(
                 } else {
                     posting(checkNotNull(it.accountId), it.base, 0, it.description)
                 }
-            } + listOfNotNull(prepared.vatAccount?.let { posting(it, prepared.vatTotal, 0, null) }) +
+            } + listOfNotNull(prepared.idpAccount?.let { posting(it, prepared.idp, 0, null) }) +
+                listOfNotNull(prepared.vatAccount?.let { posting(it, prepared.vatTotal, 0, null) }) +
                 posting(prepared.payablesAccount, 0, prepared.total, null)
         return postings.post(
             PostingCommand(
@@ -1146,7 +1173,7 @@ internal class SupplierInvoiceService(
                     it.quantity,
                 )
             }
-        val prepared = preparePosting(postLines, row.total, row.vatTotal, supplier) // E7
+        val prepared = preparePosting(postLines, row.total, row.vatTotal, row.idp, supplier) // E7
         val header =
             Header(
                 row.invoiceDate,
@@ -1763,6 +1790,7 @@ internal class SupplierInvoiceService(
             total = rs.getLong("total"),
             baseTotal = rs.getLong("base_total"),
             vatTotal = rs.getLong("vat_total"),
+            idp = rs.getLong("idp"),
             lineCount = rs.getInt("line_count"),
             notes = rs.getString("notes"),
             isrMode = rs.getString("isr_mode"),
@@ -1947,6 +1975,7 @@ internal class SupplierInvoiceService(
                 total = row.total,
                 base = row.baseTotal,
                 vat = row.vatTotal,
+                idp = row.idp,
                 balance = invoiceBalance(row.status, row.total, paid[row.id]),
                 pendingPayments = paid[row.id]?.pending ?: 0,
                 isr =
@@ -1988,6 +2017,7 @@ internal class SupplierInvoiceService(
         private const val VAT_GENERAL = "GENERAL_12"
         private const val ROLE_INVENTORY = "INVENTORY"
         private const val ROLE_VAT_CREDIT = "VAT_CREDIT"
+        private const val ROLE_FUEL_IDP = "FUEL_IDP"
         private const val ORIGIN_LOCAL = "LOCAL"
 
         private const val MAX_CONCEPT = 200
@@ -2035,7 +2065,7 @@ internal class SupplierInvoiceService(
             "id, number, status, supplier_id, supplier_nit, supplier_name, dte_type, dte_type_inferred, dte_series, dte_number, " +
                 "dte_authorization, invoice_date, due_date, stock_date, branch_id, " +
                 "cost_center_id, business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, currency, total, base_total, " +
-                "vat_total, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
+                "vat_total, idp, line_count, notes, isr_mode, isr_base, entry_id, void_reason, voided_at, voided_by, current_round_id, " +
                 "differences_fingerprint, " +
                 "posted_at, posted_by, discard_reason, discarded_at, discarded_by, version, created_at, created_by, updated_at, updated_by"
     }

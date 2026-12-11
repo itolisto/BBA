@@ -13,7 +13,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** UC-PAY-003's body for a DTE (UC-INT-004): one GASTO line of [total] on the expense account unless [lines] is given. */
+/**
+ * UC-PAY-003's body for a DTE (UC-INT-004): one GASTO line of [total] less [idp] on the expense account unless [lines] is given, and
+ * the IDP when [idp] is given (slice 17-rest stage 5).
+ */
 @Suppress("LongParameterList")
 internal fun DteCompany.recordBody(
     supplier: UUID,
@@ -27,15 +30,17 @@ internal fun DteCompany.recordBody(
     lines: String? = null,
     branch: UUID = b1,
     dteType: String = "FACT",
+    idp: Long? = null,
 ): String =
     """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"$series","dteNumber":"$number","invoiceDate":"$date",""" +
         """"branchId":"$branch","vatCredit":$vatCredit,""" + (authorization?.let { """"dteAuthorization":"$it",""" } ?: "") +
+        (idp?.let { """"idp":$it,""" } ?: "") +
         (order?.let { """"purchaseOrderId":"$it",""" } ?: "") + """"lines":[""" +
         (
             lines
                 ?: """{"kind":"GASTO","description":"Servicio de limpieza","accountId":"${account(
                     DteCodes.EXPENSE,
-                )}","quantity":1000,"unitPrice":$total}"""
+                )}","quantity":1000,"unitPrice":${total - (idp ?: 0)}}"""
         ) +
         "]}"
 

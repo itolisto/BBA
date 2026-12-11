@@ -108,8 +108,8 @@ The prototype's `sat.*` codes (`PROFILES27`, checked nowhere there) stay registe
 
 | Code | Meaning |
 |---|---|
-| `dte_import.create` | Import a SAT file of received DTEs (UC-INT-002), record its rows as supplier invoices, one at a time or the ready ones in bulk, with `supplier_invoice.post` (UC-INT-004, UC-INT-005), and discard a row (UC-INT-006) |
-| `dte_import.read` | Read the batches of received DTEs and their rows with their analysis (UC-INT-001, UC-INT-003); since slice T-SUP, the received DTEs of one NIT across batches (UC-INT-008) |
+| `dte_import.create` | Import a SAT file of received DTEs (UC-INT-002), record its rows as supplier invoices, one at a time or the ready ones in bulk, with `supplier_invoice.post` (UC-INT-004, UC-INT-005), and discard a row (UC-INT-006); since slice 17-rest (designed 2026-12-10), with `product.read`, save a supplier's item equivalence (UC-INT-012), and remove one (UC-INT-014) |
+| `dte_import.read` | Read the batches of received DTEs and their rows with their analysis (UC-INT-001, UC-INT-003); since slice T-SUP, the received DTEs of one NIT across batches (UC-INT-008); since slice 17-rest (designed 2026-12-10), with `product.read`, a row's lines with their equivalences (UC-INT-011) and the equivalences (UC-INT-013) |
 | `sat.approve` | Approve imported SAT/FEL documents (unused: no use case asks for it) |
 | `sat.import` | Import SAT/FEL documents (unused: no use case asks for it) |
 | `sat.post` | Post entries from imported SAT/FEL documents (unused: no use case asks for it) |
@@ -130,7 +130,7 @@ New with UC-INV (increment 5, 2026-11-21); the prototype has no inventory permis
 | `product.read` | Read products, their prices and their stock per branch (UC-INV-001, UC-INV-002), a branch's price list, the price history and the pricing settings (UC-INV-023, UC-INV-026, UC-INV-027) |
 | `product.update` | Change a product's data and its active flag (UC-INV-005), and set or remove its photo (UC-INV-016..018); since slice 12d not its prices (`sale_price.update`) |
 | `sale_price.update` | Set or remove a product's price at a branch, change its base and tier prices, name a new product's first prices, and change a customer segment's discount rate (UC-INV-024, UC-INV-025, UC-INV-004, UC-INV-028; slice 12d, c-64 a). A good's branch, base and tier prices need `stock_cost.read` as well (BR-INV-026, user decision 2026-12-07); a service's and a new product's first prices do not |
-| `stock.read` | Read the stock of every branch and a product's kardex (UC-INV-003, UC-INV-006) |
+| `stock.read` | Read the stock of every branch and a product's kardex (UC-INV-003, UC-INV-006); since slice 17-rest (designed 2026-12-10), with `purchase_order.read`, a branch's replenishment (UC-INV-037) |
 | `stock_adjustment.approve` | Approve or reject a stock adjustment the user did not request (UC-INV-033, UC-INV-034; slice 17-adj, built 2026-12-08; BR-APR-002). With it the adjustment's own endpoints show its values and average costs, on that document only (BR-INV-030, the user's decision 2026-12-08) |
 | `stock_adjustment.create` | Request a stock adjustment (UC-INV-032; slice 17-adj, built 2026-12-08); with it the requester sees the values of its own requests on those documents (BR-INV-030) |
 | `stock_adjustment.read` | Read stock adjustments (UC-INV-030, UC-INV-031; slice 17-adj, built 2026-12-08); their values need `stock_cost.read`, `stock_adjustment.approve`, or `stock_adjustment.create` for one's own request |
@@ -212,7 +212,7 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 | `purchase_order.review` | Review a submitted purchase order, which approves one of level 1 and validates a two-step one (level 3; R3), or reject it then (UC-PUR-006, UC-PUR-008); the same for a revision (UC-PUR-012, UC-PUR-014) |
 | `supplier_invoice.approve` | Authorise or reject the price or quantity differences of a waiting supplier invoice (UC-PAY-012, UC-PAY-013; since slice 12c) |
 | `supplier_invoice.post` | Record a supplier invoice, which posts its entry (UC-PAY-003), compare a rejected one with its order again (UC-PAY-014), and list a supplier's orders open for invoicing (UC-PUR-010) |
-| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030); since T-PRICE (security review 2026-12-08), with `stock_cost.read`, the invoice number and supplier of a product's last net purchase on the price list and in a batch's preview (UC-INV-023 A1b, UC-INV-041), `null` without it |
+| `supplier_invoice.read` | Read supplier invoices (UC-PAY-001, UC-PAY-002), and the payables balances on the supplier list and page (UC-SUP-001, UC-SUP-002); since slice 15a, with `payment.read`, a supplier's statement of account (UC-PAY-030); since T-PRICE (security review 2026-12-08), with `stock_cost.read`, the invoice number and supplier of a product's last net purchase on the price list and in a batch's preview (UC-INV-023 A1b, UC-INV-041), `null` without it; since slice 17-rest (designed 2026-12-10, the user's decision 5), with `product.read`, the purchase history of every item (UC-INV-038), and alone the purchases by supplier (UC-INV-039) |
 | `supplier_invoice.review` | Review a supplier invoice (unused: no use case asks for it) |
 | `supplier_invoice.void` | Void a supplier invoice, which reverses its entry and its stock (UC-PAY-004) |
 

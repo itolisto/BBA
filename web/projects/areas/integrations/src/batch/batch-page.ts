@@ -60,6 +60,7 @@ import {
   tileParams,
   togglePage
 } from '../dte-rules';
+import { LinesDialog, type LinesDialogData } from '../map/lines-dialog';
 import { BulkDialog, type BulkDialogData, type BulkDialogResult } from './bulk-dialog';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; batch: DteBatchResponse };
@@ -305,6 +306,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <td class="mono cell-nowrap" data-testid="row-dte">
                         {{ row.series }}-{{ row.number }}
                         <span class="caption text-secondary date-inline">{{ row.dteType }} · {{ date(row.issueDate) }}</span>
+                        @if (row.lineCount > 0) {
+                          <span class="caption text-secondary" data-testid="row-lines">{{
+                            'integrations.import.lines' | translate: { count: countText(row.lineCount) }
+                          }}</span>
+                        }
+                        @if (row.receiverNit) {
+                          <span class="caption text-secondary" data-testid="row-receiver">{{
+                            'integrations.batch.receiver' | translate: { nit: row.receiverNit }
+                          }}</span>
+                        }
                       </td>
                       <td class="cell-nowrap wide-col">{{ date(row.issueDate) }}</td>
                       <td class="num cell-nowrap" data-testid="row-total">{{ money(row.total) }}</td>
@@ -357,6 +368,17 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       </td>
                       <td class="actions-col">
                         <div class="row-actions">
+                          @if (canLines && row.lineCount > 0) {
+                            <bba-button
+                              size="sm"
+                              variant="text"
+                              icon="list_alt"
+                              data-testid="row-lines-open"
+                              [label]="'integrations.row.lines' | translate"
+                              [ariaLabel]="'integrations.row.linesAria' | translate: { dte: dte(row) }"
+                              (clicked)="openLines(row)"
+                            />
+                          }
                           @if (canRecord && actions(row).record) {
                             <bba-button
                               size="sm"
@@ -550,6 +572,8 @@ export class BatchPage implements OnInit {
   protected readonly canRecord = this.canCreate && this.session.can('supplier_invoice.post');
   protected readonly canCreateSupplier = this.session.can('supplier.create');
   protected readonly canInvoices = this.session.can('supplier_invoice.read');
+  /** UC-INT-011: a row's lines and their items also need inventory's `product.read`. */
+  protected readonly canLines = this.session.can('product.read');
   protected readonly tiles = TILES;
   protected readonly formatCount = formatCount;
   protected readonly load = signal<Load>({ state: 'loading' });
@@ -608,6 +632,10 @@ export class BatchPage implements OnInit {
     return this.batch()?.counts?.[key] ?? 0;
   }
 
+  protected countText(value: number): string {
+    return formatCount(value);
+  }
+
   protected facts(batch: DteBatchResponse): { label: string; value: string }[] {
     const period =
       batch.dateFrom && batch.dateTo
@@ -617,12 +645,19 @@ export class BatchPage implements OnInit {
         : '—';
     return [
       { label: this.t('batch.file'), value: batch.fileName },
+      { label: this.t('batch.source'), value: this.label(`source.${batch.source}`, batch.source) },
       { label: this.t('batch.period'), value: period },
       { label: this.t('batch.importedBy'), value: batch.importedBy.name ?? this.t('batch.unknownUser') },
       { label: this.t('batch.importedAt'), value: formatInstant(batch.createdAt) },
       { label: this.t('batch.rows'), value: formatCount(batch.rowCount) },
       { label: this.t('batch.skipped'), value: formatCount(batch.skippedCount) },
       { label: this.t('batch.omitted'), value: formatCount(batch.omittedCount) },
+      ...(batch.source === 'XML'
+        ? [
+            { label: this.t('batch.lines'), value: formatCount(batch.lineCount) },
+            { label: this.t('batch.attached'), value: formatCount(batch.attachedCount) }
+          ]
+        : []),
       { label: this.t('batch.total'), value: `Q ${formatMoney(batch.total)}` }
     ];
   }
@@ -730,6 +765,21 @@ export class BatchPage implements OnInit {
 
   protected back(): void {
     void this.router.navigate(['/integraciones/dte-recibidos']);
+  }
+
+  /** UC-INT-011: "Detalle del XML y equivalencias", where a goods line's equivalence is saved (UC-INT-012). */
+  protected async openLines(row: DteRowResponse): Promise<void> {
+    const batchId = this.id();
+    if (!batchId) return;
+    await firstValueFrom(
+      this.dialog
+        .open<LinesDialog, LinesDialogData, boolean>(LinesDialog, {
+          ...dialogSize('xl'),
+          data: { batchId, rowId: row.id, dte: this.dte(row) },
+          autoFocus: 'first-heading'
+        })
+        .afterClosed()
+    );
   }
 
   /** UC-INT-004: the invoice form prefilled from the row, on its own page. */

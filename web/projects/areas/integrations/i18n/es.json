@@ -1,7 +1,8 @@
 {
   "integrations": {
     "menu": {
-      "receivedDtes": "Base única SAT/FEL"
+      "receivedDtes": "Base única SAT/FEL",
+      "itemMap": "Equivalencias de proveedor"
     },
     "common": {
       "cancel": "Cancelar",
@@ -35,20 +36,40 @@
       "importedBy": "Importado por",
       "unknownUser": "Usuario que ya no está en la empresa",
       "skipped": "Ya importados antes",
-      "omitted": "Filas que no se pudieron leer"
+      "omitted": "Filas que no se pudieron leer",
+      "source": "Origen",
+      "lines": "Líneas de detalle del XML",
+      "attached": "DTE importados antes que recibieron su detalle",
+      "receiver": "Receptor {{nit}}"
+    },
+    "source": {
+      "CSV": "CSV",
+      "XLSX": "XLSX",
+      "XML": "XML FEL"
     },
     "import": {
       "title": "Importar archivo de SAT",
-      "subtitle": "La consulta «DTE recibidos» del portal de la SAT, en CSV",
+      "subtitle": "La consulta «DTE recibidos» del portal de la SAT, en CSV o XLSX, o los XML de los DTE",
       "back": "Volver",
       "file": "Archivo",
-      "fileLabel": "Archivo CSV de DTE recibidos",
-      "fileHint": "CSV o TXT de hasta 5 MB",
+      "fileLabel": "Archivo de DTE recibidos (CSV, XLSX o XML)",
+      "fileHint": "Un CSV, TXT o XLSX de hasta 5 MB, o hasta 200 XML de 2 MB cada uno",
       "separator": "Separador decimal de los montos",
       "separatorPoint": "Punto (1,234.56)",
       "separatorComma": "Coma (1.234,56)",
       "columns": "Columnas encontradas: {{columns}}.",
-      "fileNote": "El archivo se lee en su navegador: se envían solo las filas, no el archivo. Las columnas se reconocen por su nombre, no por su posición.",
+      "fileNote": "El archivo se lee en su navegador: se envían solo las filas, no el archivo. Las columnas se reconocen por su nombre, no por su posición. De un XLSX se lee la primera hoja; cada XML es un DTE con su detalle.",
+      "xmlNote": "{{files}} XML leídos: {{lines}} líneas de detalle.",
+      "xls": "Formato XLS antiguo: guarde como XLSX o CSV.",
+      "xlsxUnreadable": "No se pudo leer el XLSX. Guárdelo de nuevo desde Excel o expórtelo como CSV.",
+      "xlsxDeclarations": "XML no admitido dentro de XLSX.",
+      "xlsxTooLarge": "El XLSX descomprimido es demasiado grande. Divida la consulta de la SAT por fechas.",
+      "mixed": "Elija un CSV o un XLSX, o solo archivos XML.",
+      "xmlOne": "Se toma un solo CSV o XLSX a la vez.",
+      "xmlTooManyFiles": "Se eligieron {{count}} XML: se importan hasta {{max}} por vez.",
+      "xmlTooLarge": "El XML «{{name}}» pesa más de 2 MB.",
+      "tooManyLines": "Los XML traen {{count}} líneas de detalle: se importan hasta {{max}} por vez.",
+      "lines": "{{count}} líneas",
       "preview": "Vista previa",
       "summary": "{{count}} DTE por Q {{total}} se importarán.",
       "marked": "Filas marcadas que no se pueden leer y se dejarán fuera: {{count}}.",
@@ -71,6 +92,9 @@
       "doneSkippedAnnulled": "Se importaron {{count}} DTE. {{skipped}} ya estaban importados. {{annulled}} DTE importados antes aparecen ahora anulados en SAT.",
       "doneNone": "Todos los DTE del archivo ya estaban importados ({{skipped}}).",
       "doneNoneAnnulled": "Todos los DTE del archivo ya estaban importados ({{skipped}}). {{annulled}} aparecen ahora anulados en SAT.",
+      "doneDetail": "{{base}} {{detail}}",
+      "attached": "{{count}} DTE ya importados recibieron su detalle del XML.",
+      "conflicts": "Documento repetido con datos distintos: {{documents}}.",
       "issue": {
         "NIT": "NIT inválido",
         "NAME": "Sin emisor",
@@ -86,7 +110,14 @@
         "TOTAL": "Sin total válido",
         "VAT": "IVA inválido",
         "IDP": "IDP inválido",
-        "TAXES_ABOVE_TOTAL": "IVA e IDP pasan del total"
+        "TAXES_ABOVE_TOTAL": "IVA e IDP pasan del total",
+        "XML_DECLARATIONS": "XML con declaraciones no admitidas",
+        "XML_NOT_FEL": "Archivo XML FEL inválido",
+        "XML_RECEIVER": "El receptor no es un NIT",
+        "XML_NO_LINES": "XML sin detalle de artículos",
+        "XML_LINE": "Cantidad o importe XML inválido",
+        "XML_TOO_MANY_LINES": "Más de 200 líneas",
+        "XML_LINES_MISMATCH": "Detalle XML no cuadra con gran total"
       },
       "field": {
         "issuerNit": "NIT del emisor",
@@ -131,7 +162,9 @@
       "discardAria": "Descartar el DTE {{dte}}",
       "createSupplier": "Crear proveedor",
       "dteDate": "Serie-número y fecha",
-      "recordedBy": "Registrado por {{name}}, {{at}}"
+      "recordedBy": "Registrado por {{name}}, {{at}}",
+      "lines": "Detalle",
+      "linesAria": "Ver el detalle del XML del DTE {{dte}}"
     },
     "batchPage": {
       "title": "Lote de DTE recibidos",
@@ -188,7 +221,6 @@
       "NOTE_NOT_SUPPORTED": "Las notas de crédito y de débito ({{type}}) todavía no se registran.",
       "TYPE_NOT_SUPPORTED": "El tipo {{type}} no se registra como factura de proveedor.",
       "CURRENCY_NOT_GTQ": "Está en {{currency}}: por ahora solo se registran DTE en quetzales.",
-      "IDP_PRESENT": "Trae IDP de Q {{idp}}: las facturas de combustible todavía no se registran desde aquí.",
       "SUPPLIER_NOT_ACTIVE": "El proveedor está {{status}}.",
       "SUPPLIER_WITHHOLDING": "Al proveedor se le retiene ISR ({{mode}}, régimen {{regime}}) y la retención todavía no está disponible.",
       "ORDER_MATCH": "Órdenes de compra del proveedor pendientes por este mismo total: {{count}}.",
@@ -201,14 +233,15 @@
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "La {{field}} del proveedor ({{account}}) no está permitida.",
       "ACCOUNT_INACTIVE": "La cuenta {{account}} que usaría la partida está inactiva.",
       "VAT_DIFFERS": "El IVA calculado (Q {{computed}}) no es el del DTE (Q {{file}}): regístrelo con el formulario.",
-      "DUPLICATE_DIFFERS": "La factura vigente no coincide con la SAT en {{fields}}: anúlela y registre el DTE de nuevo."
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con la SAT en {{fields}}: anúlela y registre el DTE de nuevo.",
+      "RECEIVER_NOT_COMPANY": "El XML se emitió al NIT {{receiverNit}}, que no es el de la empresa.",
+      "LINES_PRESENT": "Trae {{count}} líneas de detalle del XML: regístrelo con el formulario."
     },
     "issueHidden": {
       "DUPLICATE_INVOICE": "Ya hay una factura vigente de este DTE.",
       "NOTE_NOT_SUPPORTED": "Las notas de crédito y de débito todavía no se registran.",
       "TYPE_NOT_SUPPORTED": "Este tipo de DTE no se registra como factura de proveedor.",
       "CURRENCY_NOT_GTQ": "Está en otra moneda: por ahora solo se registran DTE en quetzales.",
-      "IDP_PRESENT": "Trae IDP: las facturas de combustible todavía no se registran desde aquí.",
       "SUPPLIER_NOT_ACTIVE": "El proveedor no está activo.",
       "SUPPLIER_WITHHOLDING": "Al proveedor se le retiene ISR y la retención todavía no está disponible.",
       "ORDER_MATCH": "Hay órdenes de compra del proveedor pendientes por este mismo total.",
@@ -220,7 +253,9 @@
       "SUPPLIER_ACCOUNT_NOT_ALLOWED": "Una cuenta propia del proveedor no está permitida.",
       "ACCOUNT_INACTIVE": "Una cuenta que usaría la partida está inactiva.",
       "VAT_DIFFERS": "El IVA calculado no es el del DTE: regístrelo con el formulario.",
-      "DUPLICATE_DIFFERS": "La factura vigente no coincide con lo que dice la SAT de este DTE."
+      "DUPLICATE_DIFFERS": "La factura vigente no coincide con lo que dice la SAT de este DTE.",
+      "RECEIVER_NOT_COMPANY": "El XML se emitió a otro NIT, que no es el de la empresa.",
+      "LINES_PRESENT": "Trae líneas de detalle del XML: regístrelo con el formulario."
     },
     "alert": {
       "ANULADA_SAT_REGISTRADA": "Factura vigente",
@@ -335,9 +370,12 @@
         "invoiceDate": "la fecha",
         "total": "el total",
         "dteType": "el tipo de DTE",
-        "vatCredit": "el crédito fiscal IVA"
+        "vatCredit": "el crédito fiscal IVA",
+        "idp": "el IDP"
       },
-      "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre."
+      "noSupplier": "Su perfil no puede ver proveedores, y la factura necesita el del DTE: pida ese permiso o que otra persona lo registre.",
+      "tooManyLines": "El XML trae {{count}} líneas y la factura admite {{max}}: se propone una sola línea de gasto. Revise el detalle en el lote.",
+      "useLines": "Usar el detalle del XML"
     },
     "dte": {
       "nit": "NIT del emisor",
@@ -346,7 +384,73 @@
       "dte": "Serie-número",
       "date": "Fecha de emisión",
       "total": "Total",
-      "vat": "IVA"
+      "vat": "IVA",
+      "idp": "IDP"
+    },
+    "map": {
+      "save": "Guardar equivalencia",
+      "update": "Actualizar equivalencia",
+      "loading": "Cargando artículos…",
+      "nit": "NIT del proveedor",
+      "description": "Descripción del proveedor",
+      "unit": "Unidad del DTE",
+      "product": "Artículo interno",
+      "factor": "Unidades base por unidad del DTE",
+      "factorHint": "Cuántas unidades del artículo trae una unidad del DTE (1 a 100 000).",
+      "factorInvalid": "Escriba un número entero de 1 a {{max}}.",
+      "confirmSave": "Guardar equivalencia",
+      "confirmTitle": "Guardar equivalencia",
+      "confirmMessage": "¿Guardar equivalencia para este NIT, descripción y unidad en futuras compras?",
+      "saved": "Equivalencia guardada.",
+      "conflict": "Otra persona cambió esta equivalencia. Se leyó de nuevo; revise y vuelva a guardar.",
+      "reason": {
+        "INACTIVE": "el artículo está inactivo",
+        "NOT_A_GOOD": "el artículo es un servicio",
+        "NOT_PURCHASABLE": "el artículo no es de compra"
+      }
+    },
+    "lines": {
+      "title": "Detalle del XML y equivalencias · {{dte}}",
+      "loading": "Cargando el detalle…",
+      "empty": "Este DTE no trae líneas.",
+      "description": "Descripción del proveedor",
+      "quantity": "Cantidad / unidad",
+      "amount": "Importe",
+      "item": "Artículo interno",
+      "factor": "Unidades base por unidad del DTE",
+      "state": "Estado",
+      "actions": "Acciones",
+      "save": "Guardar equivalencia",
+      "update": "Actualizar equivalencia",
+      "states": {
+        "RESOLVED": "Resuelta",
+        "SERVICE_LINE": "Servicio",
+        "NO_MAP": "Sin equivalencia",
+        "PRODUCT_NOT_AVAILABLE": "Artículo no disponible: {{reason}}",
+        "QUANTITY_OUT_OF_RANGE": "Cantidad fuera de rango",
+        "PRICE_NOT_EXACT": "El importe no da un precio exacto"
+      }
+    },
+    "equivalences": {
+      "title": "Equivalencias de proveedor",
+      "subtitle": "Qué artículo de la empresa es cada línea de los DTE de un proveedor",
+      "searchNit": "NIT del proveedor",
+      "search": "Buscar descripción",
+      "loading": "Cargando equivalencias…",
+      "emptyTitle": "Sin equivalencias guardadas.",
+      "emptyBody": "Se guardan desde el detalle del XML de un DTE recibido.",
+      "nit": "NIT del proveedor",
+      "description": "Descripción",
+      "unit": "Unidad",
+      "item": "Artículo",
+      "factor": "Factor",
+      "updated": "Modificado",
+      "edit": "Editar",
+      "remove": "Eliminar",
+      "unavailable": "No disponible",
+      "removeTitle": "Eliminar equivalencia",
+      "removeMessage": "¿Eliminar esta equivalencia? Las facturas ya registradas no cambian.",
+      "removed": "Equivalencia eliminada."
     }
   }
 }

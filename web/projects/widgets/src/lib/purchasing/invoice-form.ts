@@ -37,6 +37,7 @@ import {
   formatMoney,
   formatQuantity,
   parseQuantity,
+  quantityText,
   todayInGuatemala
 } from '@bba/ui';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -137,6 +138,32 @@ export interface InvoicePrefill {
   readonly suggestedOrders: readonly string[];
   /** The direct line: its description and its total (cents), quantity 1. */
   readonly line: { readonly description: string; readonly total: number };
+  /**
+   * The lines of the DTE's XML in place of the direct line (UC-INT-004 revision 17-rest), when the row has them and no order is
+   * picked; at most `MAX_INVOICE_LINES`.
+   */
+  readonly lines?: readonly InvoicePrefillLine[] | null;
+  /**
+   * Cents: the DTE's IDP (slice 17-rest stage 5, BR-TAX-030, provisional on a-66), fixed on the form and outside the lines: `line`'s
+   * total and `lines`' amounts leave it out, and the invoice's total adds it.
+   */
+  readonly idp?: number | null;
+}
+
+/**
+ * A line the host prefills (UC-INT-004 revision 17-rest): an inventory line of an item in its base unit, an empty inventory line for
+ * the person to complete (with the supplier's line in `note`), or an expense line on the supplier's debit account.
+ */
+export interface InvoicePrefillLine {
+  readonly kind: 'INVENTARIO' | 'GASTO';
+  readonly productId?: string | null;
+  readonly description?: string;
+  /** Thousandths of the base unit (an inventory line) or of one (an expense line); null keeps the form's default. */
+  readonly quantity: number | null;
+  /** Cents per base unit, IVA included; null for the person to type. */
+  readonly unitPrice: number | null;
+  /** What the supplier's DTE says of the line, shown under it; never sent. */
+  readonly note?: string | null;
 }
 
 /**
@@ -186,6 +213,8 @@ function newLine(kind: InvoiceLineKind = 'INVENTARIO') {
     orderLineNo: new FormControl<number | null>(null),
     /** The order line's pending quantity (thousandths), said under the line; not sent. */
     pending: new FormControl<number | null>(null),
+    /** The supplier's DTE line a prefilled line comes from (UC-INT-004 revision 17-rest), said under the line; not sent. */
+    note: new FormControl<string | null>(null),
     productId: new FormControl<string | null>(null, inventory ? Validators.required : null),
     description: new FormControl('', {
       nonNullable: true,
@@ -290,6 +319,8 @@ export class InvoiceFormComponent implements OnInit {
   protected readonly purchaseOrderId = new FormControl<string | null>(null);
   protected readonly vatCredit = new FormControl(false, { nonNullable: true });
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(INVOICE_NOTES_LENGTH) });
+  /** BR-TAX-030 (slice 17-rest stage 5, provisional): a fuel purchase's IDP, outside the lines and the IVA base; optional. */
+  protected readonly idp = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly lines = new FormArray<Line>([]);
   protected readonly form = new FormGroup({
     supplierId: this.supplierId,
@@ -305,6 +336,7 @@ export class InvoiceFormComponent implements OnInit {
     purchaseOrderId: this.purchaseOrderId,
     vatCredit: this.vatCredit,
     notes: this.notes,
+    idp: this.idp,
     lines: this.lines
   });
 
@@ -371,7 +403,10 @@ export class InvoiceFormComponent implements OnInit {
     this.formChanges();
     const rate = vatRateOn(this.invoiceDate.value);
     const draft = this.draftLines();
-    const totals = draftInvoiceTotals(draft, this.vatCredit.value, rate);
+    const lineTotals = draftInvoiceTotals(draft, this.vatCredit.value, rate);
+    // The invoice's total is the lines' and the IDP (BR-TAX-030): the lines' total is shown under the lines, the invoice's below.
+    const idp = this.idp.value ?? 0;
+    const totals = { ...lineTotals, linesTotal: lineTotals.total, idp, total: lineTotals.total + idp };
     const choices = this.choices();
     const supplier = this.supplier();
     const ref = (id: string | null | undefined) => (id ? (choices?.accounts.get(id) ?? null) : null);
@@ -388,8 +423,10 @@ export class InvoiceFormComponent implements OnInit {
       {
         inventory: choices?.roles.get('INVENTORY') ?? null,
         vat: ref(supplier?.vatCreditAccount?.id) ?? choices?.roles.get('VAT_CREDIT') ?? null,
-        payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null
-      }
+        payables: ref(supplier?.payablesAccount?.id) ?? choices?.roles.get('SUPPLIERS') ?? null,
+        idp: choices?.roles.get('FUEL_IDP') ?? null
+      },
+      idp
     );
     return { rate, ...totals, preview };
   });
@@ -509,11 +546,14 @@ export class InvoiceFormComponent implements OnInit {
     this.invoiceDate.setValue(prefill.invoiceDate);
     if (prefill.order && this.openOrders().some((item) => item.id === prefill.order)) {
       this.purchaseOrderId.setValue(prefill.order);
+    } else if (prefill.lines?.length) {
+      this.fillLines(prefill.lines);
     } else {
       const row = this.lines.at(0);
       row.patchValue({ description: prefill.line.description, quantity: '1', unitPrice: prefill.line.total });
     }
     if (!prefill.vatCredit) this.vatCredit.setValue(false);
+    this.idp.setValue(prefill.idp ? prefill.idp : null);
     // Disabled with their events, so the fields show it; the supplier's and the order's handlers ignore the lock's own events.
     this.locking = true;
     for (const control of [
@@ -523,7 +563,8 @@ export class InvoiceFormComponent implements OnInit {
       this.dteNumber,
       this.dteAuthorization,
       this.invoiceDate,
-      this.vatCredit
+      this.vatCredit,
+      this.idp
     ]) {
       control.disable();
     }
@@ -668,6 +709,40 @@ export class InvoiceFormComponent implements OnInit {
       row.controls.productId.enable({ emitEvent: false });
     }
     this.lines.updateValueAndValidity();
+  }
+
+  /**
+   * UC-INT-004 revision 17-rest ("Usar el detalle del XML" of a `CON_OC` row): drops the order, then fills the DTE's lines. The
+   * host calls it once the form is ready.
+   */
+  useLines(lines: readonly InvoicePrefillLine[]): void {
+    if (this.purchaseOrderId.value !== null) this.purchaseOrderId.setValue(null);
+    this.fillLines(lines);
+  }
+
+  /** The prefilled lines in place of the form's: an item in its base unit (BR-PUR-008), or an expense line on the debit account. */
+  private fillLines(lines: readonly InvoicePrefillLine[]): void {
+    this.lines.clear();
+    for (const line of lines) {
+      const row = this.addLine(line.kind);
+      const pack = line.productId ? this.choices()?.packs.get(line.productId) : undefined;
+      // An item no longer offered (inactive or not for purchase since the lines were read) is left for the person to pick.
+      const known = !!pack;
+      row.patchValue({
+        productId: known ? (line.productId ?? null) : null,
+        description: line.description ?? '',
+        note: line.note ?? null,
+        unitPrice: known || line.kind !== 'INVENTARIO' ? line.unitPrice : null,
+        inBaseUnit: line.kind === 'INVENTARIO' && !!pack && pack.factor > 1,
+        ...(line.quantity === null || (line.kind === 'INVENTARIO' && !known) ? {} : { quantity: quantityText(line.quantity) })
+      });
+    }
+    if (this.lines.length === 0) this.addLine('GASTO');
+  }
+
+  /** The supplier's DTE line a prefilled line comes from, said under it. */
+  protected noteText(row: Line): string | null {
+    return row.controls.note.value;
   }
 
   /** The supplier's debit account, when the picker offers it (BR-PAY-009 still applies; UC-PAY-003 A3). */
@@ -850,7 +925,8 @@ export class InvoiceFormComponent implements OnInit {
         projectId: value.projectId,
         purchaseOrderId: value.purchaseOrderId,
         vatCredit: value.vatCredit,
-        notes: value.notes
+        notes: value.notes,
+        idp: value.idp
       },
       this.draftLines()
     );

@@ -162,7 +162,8 @@ internal class ReceivedDtes(
                         },
                     duplicate = duplicate,
                     duplicates = duplicates,
-                    matchingOrders = orders.filter { it.pendingAmount == c.total },
+                    // Slice 17-rest stage 5 (BR-TAX-030): an order bills the lines, the IDP stays outside them.
+                    matchingOrders = orders.filter { it.pendingAmount == c.total - c.idp },
                     openOrders = orders.size,
                     expense = expenses[c.key],
                 )
@@ -236,10 +237,12 @@ internal class ReceivedDtes(
         if (involved.isEmpty()) return emptyMap()
         val payablesRole = systemAccounts.accountFor(ROLE_SUPPLIERS)
         val vatRole = systemAccounts.accountFor(ROLE_VAT_CREDIT)
+        // Slice 17-rest stage 5 (BR-TAX-030): the IDP's account, asked only when a candidate carries IDP.
+        val idpRole = if (candidates.any { it.idp > 0 }) systemAccounts.accountFor(ROLE_FUEL_IDP) else null
         val debitIds = involved.mapNotNull { it.debitAccountId }.toSet()
         val ownPayables = involved.mapNotNull { it.payablesAccountId }.toSet()
         val ownVat = involved.mapNotNull { it.vatCreditAccountId }.toSet()
-        val named = accounts.find(debitIds + ownPayables + ownVat + listOfNotNull(payablesRole, vatRole))
+        val named = accounts.find(debitIds + ownPayables + ownVat + listOfNotNull(payablesRole, vatRole, idpRole))
         // The same test as the record's (UC-PAY-003 E3), so a row the analysis calls ready is recorded: the holds and, since slice 12a
         // stage 3, the accounts of nodes and products (BR-INV-015).
         val held =
@@ -266,8 +269,10 @@ internal class ReceivedDtes(
                 val findings = mutableListOf<DteFinding>()
                 val vatCredit = supplier.vatRegime == VAT_GENERAL && c.dteType != SMALL_TAXPAYER
                 val rate = taxRates.vatRateBp(c.issueDate)
-                val base = if (vatCredit && rate != null) baseOf(c.total, rate) else c.total
-                val vat = c.total - base
+                // The one expense line is the total less the IDP (BR-TAX-030), on which the IVA is computed (BR-TAX-024).
+                val net = c.total - c.idp
+                val base = if (vatCredit && rate != null) baseOf(net, rate) else net
+                val vat = net - base
                 val debitId = supplier.debitAccountId
                 val debit = debitId?.let { named[it] }
                 if (debitId == null) {
@@ -280,6 +285,8 @@ internal class ReceivedDtes(
                 if (payables == null) findings += DteFinding(SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_SUPPLIERS))
                 val vatAccount = if (vat > 0) supplier.vatCreditAccountId ?: vatRole else null
                 if (vat > 0 && vatAccount == null) findings += DteFinding(SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_VAT_CREDIT))
+                val idpAccount = if (c.idp > 0) idpRole else null
+                if (c.idp > 0 && idpAccount == null) findings += DteFinding(SYSTEM_ACCOUNT_MISSING, mapOf("role" to ROLE_FUEL_IDP))
                 supplier.vatCreditAccountId?.takeIf { vat > 0 && it !in vatAllowed }?.let {
                     findings +=
                         DteFinding(SUPPLIER_ACCOUNT_NOT_ALLOWED, mapOf("field" to SupplierAccount.VAT_CREDIT.field, "account" to code(it)))
@@ -290,14 +297,14 @@ internal class ReceivedDtes(
                 }
                 // The payables and IVA accounts the posting would use are active (the ledger refuses an inactive one, JRN_ACCOUNT_INACTIVE,
                 // which a bulk record would answer as a refusal of the whole request; since 10b stage 2). Read in `named` above.
-                listOfNotNull(payables, vatAccount).distinct().forEach { id ->
+                listOfNotNull(payables, vatAccount, idpAccount).distinct().forEach { id ->
                     named[id]?.takeIf { it.status != ACTIVE }?.let { findings += DteFinding(ACCOUNT_INACTIVE, mapOf("account" to it.code)) }
                 }
                 // The dimensions every account of the posting requires (BR-JRN-013): the record gives the branch and the supplier's
                 // cost centre only.
                 val costCenter = supplier.suggestedCostCenterId?.let { costCenters[it] }
                 val required =
-                    listOfNotNull(debit, payables?.let { named[it] }, vatAccount?.let { named[it] })
+                    listOfNotNull(debit, payables?.let { named[it] }, vatAccount?.let { named[it] }, idpAccount?.let { named[it] })
                         .flatMap(AccountRef::requiredDimensions)
                         .toSet()
                 DIMENSIONS.filter { it in required }.forEach { dimension ->
@@ -342,6 +349,7 @@ internal class ReceivedDtes(
         const val SMALL_TAXPAYER = "FPEQ"
         const val ROLE_SUPPLIERS = "SUPPLIERS"
         const val ROLE_VAT_CREDIT = "VAT_CREDIT"
+        const val ROLE_FUEL_IDP = "FUEL_IDP"
         const val COST_CENTER = "COST_CENTER"
         val DIMENSIONS = listOf(COST_CENTER, "BUSINESS_LINE", "PROJECT")
         const val NO_DEBIT_ACCOUNT = "NO_DEBIT_ACCOUNT"

@@ -304,7 +304,9 @@
       "voidBlocked": "La factura tiene pagos aplicados o pendientes de aprobación: no se puede anular mientras tanto.",
       "voidBarred": "Usted registró esta factura: debe anularla otra persona.",
       "discarded": "Descartada el {{date}} por {{name}}. Motivo: {{reason}}",
-      "isrTag": "Retención ISR · base Q {{base}}"
+      "isrTag": "Retención ISR · base Q {{base}}",
+      "idp": "IDP sobre combustibles",
+      "invoiceTotal": "Total de la factura"
     },
     "differences": {
       "heading": "Diferencias con la orden",

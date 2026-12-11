@@ -230,6 +230,28 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | An opening load refused for an item "en revisión" (L21548) | UC-INV-021 | deliberate: a review note blocks nothing (BR-INV-033, BR-INV-021) |
 | The member test (`tipoCliente` `ASOCIADO_GENTRAC`, the demo customer L11355); V231 a customer segment, `SOCIO` (`ClientesAR.asociado` L28051, `perfil` L28045, the old flags read as a fallback) | none | deliberate: the customer's `associate` flag (D5; slice 12d stage 3) |
 
+### Reportes de compras (V231 `nav67` L21678, `replenish67` L21842, `histRender` L21690, `report67` L21843; slice 17-rest)
+
+From the scout's inventory of 2026-12-10 (lines re-read: L21678, L21839).
+
+| Prototype (element and line) | Here | Status |
+|---|---|---|
+| The group "Reportes" of the purchases menu with "Reabastecimiento", "Historial de costos", "Reportes de compras" (`nav67` L21678) | The rail's purchases group ("Compras"): "Reabastecimiento", "Historial de compras" (in place of its "Próximamente"), "Compras por proveedor" | deliberate: the rail has no sub-groups (ADR-0024); the history's label is the screen's own heading's ("Historial de precios y compras", shortened) |
+| "Reabastecimiento": the "Bodega" select, default the session's branch (L21839) | UC-INV-037 (`branchId`, the URL's `?sucursal=`) | same; the default is the first active branch (the session has no branch) |
+| The note "Consulta de existencias mínimas configuradas. No genera pedidos automáticamente. No incorpora demanda futura ni reservas." (L21839) | UC-INV-037 step 7 ("Sugerencia de compra. No genera órdenes de compra.") | deliberate: ours uses the sales of the last 90 days and the coverage days (c-106 b), so "no demand" would be wrong |
+| Candidates: goods with a minimum above 0 whose stock plus incoming is strictly below it; the shortfall to the minimum (L21842) | UC-INV-037 (BR-INV-034) | deliberate: the coverage days at the 90 days' sales first (c-106 b), the shortfall to the minimum as the fallback (decision 3); the low flag (at or below, BR-INV-004) also lists an item |
+| Incoming: the branch's orders `APROBADA` or `PARCIAL`, quantity × factor less received (L21842) | UC-INV-037 (`pending`, `purchasing.api.OrderPending`) | same, with BR-PUR-009's pending (posted, authorised excess and held invoices) |
+| Columns Artículo, Existencia, Pendiente de recibir, Mínimo, Faltante al mínimo, "Venta con IVA / unidad (Q)" (L21842) | UC-INV-037 step 7 | same, plus Presentación, Venta 90 días, Cobertura, Base, Sugerido in presentations and Proveedor principal; the sale price is the list price (BR-INV-024), no cost |
+| Empty "Sin artículos por debajo del mínimo proyectado o sin mínimos configurados." | "Ningún artículo de esta sucursal necesita reabastecerse." | deliberate: the coverage makes "below the minimum" too narrow |
+| No export, no order from the screen | UC-INV-037 A3 (CSV); no order | deliberate: a CSV like the books; no purchase order (decision 9; a "Nueva orden" by main supplier can follow) |
+| "Historial de precios y compras": every purchase not `ANULADA`, flattened per line, date descending (L21690) | UC-INV-038 | deliberate: only `INVENTARIO` lines of invoices `CONTABILIZADA` (a waiting invoice has not posted), paged, a range of dates (90 days by default) |
+| Search "Buscar artículo, proveedor o factura" over supplier, document, code and name | UC-INV-038 (`q`, `supplierId`) | deliberate: `q` over the item's code and name and the invoice's numbers; the supplier by a filter of its own |
+| Columns Fecha, Proveedor, Artículo, Factura, Unidades, "Precio unitario con impuestos", "Costo unitario sin IVA crédito fiscal" | UC-INV-038 step 6 | same, plus Sucursal, Presentación and Valor; the price per presentation as the line was bought (BR-PUR-008) |
+| Empty "Sin movimientos para este filtro." | "Sin compras en este rango." | same |
+| "Reportes de compras": per supplier, purchases not `ANULADA`, no date filter; columns Proveedor, Documentos, Compras, IVA registrado, Saldo (L21843) | UC-INV-039 | deliberate: a range of dates; Base beside IVA and Total; no Saldo (decision 6) |
+| "Buscar proveedor" (L21843) | UC-INV-039 step 6 | same, over the rows of the page shown |
+| Intro "Resumen de compras registradas, no anuladas…"; empty "Sin compras para el filtro." | UC-INV-039 step 6 | same in substance |
+
 ## Use Cases by Actor
 
 ### Logistics manager Use Cases
@@ -283,6 +305,9 @@ V231 has no file importer for the item master: the client's file ("MAESTRO DE IN
 | UC-INV-027 | See the pricing settings | `GET /api/v1/price-settings` | `product.read` | BR-SAL-024, BR-APR-005 |
 | UC-INV-012 | List the item catalogue | `GET /api/v1/item-classes` | `product.read` | BR-INV-014, BR-INV-015, BR-APR-005 |
 | UC-INV-015 | See a product's purchase history | `GET /api/v1/products/{id}/purchases` | `supplier_invoice.read` (with `product.read`) | BR-INV-011, BR-PAY-012, BR-APR-005 |
+| UC-INV-037 | Replenishment of a branch | `GET /api/v1/replenishment` | `stock.read` (with `purchase_order.read`) | BR-INV-034, BR-INV-004, BR-INV-017, BR-INV-024, BR-PUR-009, BR-APR-005 |
+| UC-INV-038 | Purchase price and cost history of every item | `GET /api/v1/purchase-history` | `supplier_invoice.read` (with `product.read`) | BR-INV-035, BR-INV-011, BR-PUR-008, BR-APR-005 |
+| UC-INV-039 | Purchases by supplier over a range of dates | `GET /api/v1/reports/purchases-by-supplier` | `supplier_invoice.read` | BR-INV-035, BR-PAY-008, BR-APR-005 |
 | UC-INV-003 | See a product's kardex at a branch | `GET /api/v1/products/{id}/movements` | `stock.read` | BR-INV-001, BR-INV-009, BR-APR-005 |
 | UC-INV-006 | See the stock of every branch | `GET /api/v1/stock` | `stock.read` | BR-INV-001, BR-INV-003, BR-INV-004, BR-APR-005 |
 | UC-INV-007 | See the inventory book at a date | `GET /api/v1/inventory-book` | `report.read` | BR-INV-008, BR-INV-009, BR-APR-005 |
@@ -1906,7 +1931,7 @@ Item (`ItemClassResponse`): `id`, `version`, `createdAt`, `createdBy`, `updatedA
 
 **Goal:** The buyer or the logistics manager sees when a product was bought, from whom, how much and at what unit cost.
 
-**Description:** Lists the inventory lines of the company's live supplier invoices that name the product, newest first: the invoice's date and number, the supplier's NIT and name as the invoice copied them, the branch the stock entered, the quantity, the line's base (the value its stock entered at, BR-INV-011) and the unit cost it gives. The product's page shows it in the tab "Compras". The lines live in `purchasing`, so `purchasing` serves this endpoint (package `purchasing.pay`), as `reporting` serves the inventory book of UC-INV-007; the product is read through `inventory.api.Products`. Slice 12a-2 (designed 2026-12-03, review 4k).
+**Description:** (Slice 17-rest: UC-INV-038 lists the same lines for every item, with a range, a supplier and a search; this use case stays the product's tab.) Lists the inventory lines of the company's live supplier invoices that name the product, newest first: the invoice's date and number, the supplier's NIT and name as the invoice copied them, the branch the stock entered, the quantity, the line's base (the value its stock entered at, BR-INV-011) and the unit cost it gives. The product's page shows it in the tab "Compras". The lines live in `purchasing`, so `purchasing` serves this endpoint (package `purchasing.pay`), as `reporting` serves the inventory book of UC-INV-007; the product is read through `inventory.api.Products`. Slice 12a-2 (designed 2026-12-03, review 4k).
 
 | Field | Value |
 |---|---|
@@ -4504,6 +4529,279 @@ Any other column (a price, a cost, a stock, an account) is never read. A blocked
 | TC-INV-036-06 | Two imports at once | Two chunks naming the same new family and one code | Both, in two transactions | Both `200` one after the other | The family created once; the shared code created by the first and skipped by the second | api |
 | TC-INV-036-07 | Import a file on screen (stage 2), then clear the note | The second demo company's classes | "Importar artículos", a CSV of three rows (one blocked, one existing code, one new with a review note), check, "Importar"; on the new product's page "Marcar como revisado" | The counts, the blocked row not sent, the existing code reported skipped, the new product in the list with its note on its page; the note cleared (UC-INV-005 A6) | The existing product kept its name; in `finally` the new product is deactivated | e2e |
 
+### The purchase reports (slice 17-rest, designed 2026-12-10)
+
+Three reads of what the company buys, V231's "Reportes" of the purchases group (`nav67` L21678: "Reabastecimiento", "Historial de costos", "Reportes de compras"), from c-39 a with c-106 b's formula. The approved 17-rest list (2026-12-10) and the user's answers of that day: decision 3 (the fallback to the minimum, the divisor 90, whole units), 5 (`supplier_invoice.read` for the history and the purchases by supplier), 6 (no "Saldo" column), 9 (no purchase order from the replenishment). The three are served by `reporting` (package `reporting.rep`, `PurchaseReports.kt`), reading `stock_movement`, `stock_balance`, `product`, the prices and `supplier_invoice` as it serves the purchases book and the inventory book; the pending of the open orders comes from `purchasing.api.OrderPending` (new), whose arithmetic is BR-PUR-009's in purchasing, its one home. UC-INV-038 is `reporting`'s too (stage 2's choice, against stage 1's design in `purchasing`): its search reads the item's code and name, which `purchasing` may not join in SQL (one owner per table), while `reporting` reads the lower modules' tables as the books do; UC-INV-015, one product's tab, stays `purchasing`'s. Web: the reporting area, routes under `/reportes/compras/`, in the rail's purchases group. Every use case is a read: no table, no audit event but the CSV's `report.export`.
+
+### UC-INV-037: Replenishment of a branch
+
+**Goal:** The buyer sees, for one branch, which items to buy and how many so that the stock covers each item's coverage days, or reaches its minimum.
+
+**Description:** For the branch, every active `PRODUCTO` for purchase with a stock record there, with its stock, what the open orders still have to bring (`pending`), its net units sold in the last 90 days (`sales90`), its minimum and coverage days, and the suggestion of BR-INV-034 in base units and in purchase presentations, with its `basis` (`COVERAGE`, or `MINIMUM` for an item with no coverage days). A row is listed when its suggestion is above 0 or it is low (BR-INV-004, shown). The list price (the branch's price, else the base price, BR-INV-024) is shown, never a cost; the main supplier is shown to group the buying. Nothing is created: no purchase order (decision 9). The page "Reabastecimiento" (`/reportes/compras/reabastecimiento`) with the branch picker and "Descargar CSV".
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (a buyer, holding both codes) |
+| Trigger | Opens "Compras › Reabastecimiento", picks a branch |
+
+**Preconditions:** Permissions `stock.read` and `purchase_order.read`.
+
+**Postconditions (Success):** none; a read (the CSV writes `report.export`).
+
+**Rules:** BR-INV-034, BR-INV-004, BR-INV-017, BR-INV-024, BR-PUR-009, BR-APR-005
+
+**Prototype:** V231 `replenish67` L21842 ("Reabastecimiento", the "Bodega" select, L21839). Deliberate differences: rows of "Prototype parity", "Reportes de compras".
+
+**Counts:** none: one branch's whole answer, at most its products with a stock record (about 3 000), not paged.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Reabastecimiento"; the branch picker defaults to the first active branch by code (or the one in the URL, `?sucursal=`) |
+| 2 | Web | Sends `GET /api/v1/replenishment` with `branchId` |
+| 3 | System | Checks `purchase_order.read` as well (E1); validates the parameters (E2); reads today in Guatemala from the clock; finds the branch (E3) |
+| 4 | System | In one read-only snapshot: the branch's active `PRODUCTO` items for purchase with a stock record, with their stock, minimum, coverage days, purchase presentation and units, main supplier and list price; their net sales of the 90 days before today (`VENTA` less `ANULACION_VENTA` movements at the branch, by movement date); and the pending base quantity per item of the branch's open orders (`purchasing.api.OrderPending.byBranch`, one statement) |
+| 5 | System | Computes each row by BR-INV-034, keeps those suggested above 0 or low, sorts by `suggested` descending, then the item's code |
+| 6 | System | Answers `200` with the branch, `asOf` (today), `salesDays` (90) and the rows |
+| 7 | Web | Shows the table: Artículo (code and name), Presentación, Existencia, Pendiente de recibir, Venta 90 días, Mínimo, Cobertura (días), Base ("Cobertura" or "Mínimo"), Sugerido (base units and presentations), Proveedor principal, Precio de lista; a low row tagged "Bajo mínimo"; the note "Sugerencia de compra. No genera órdenes de compra."; empty: "Ningún artículo de esta sucursal necesita reabastecerse." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `stock.read`: `403` with `params.permission` = `stock.read`; with it but without `purchase_order.read`: `403` with `params.permission` = `purchase_order.read` |
+| 2 | Web | The menu entry shows only to a holder of both |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `branchId` missing or not a UUID, or an unknown parameter: `400` with `params.param` |
+
+**E3: Branch not found** (at Step 3) [api] `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The branch does not exist or is another tenant's: `404` |
+
+#### Alternative Flows
+
+**A1: An item with no coverage days** (at Step 5) (BR-INV-034)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Coverage days none or 0: `basis` `MINIMUM`, the suggestion the shortfall to the minimum less stock and pending; with no minimum either, the item is not listed |
+
+**A2: A low item that needs nothing** (at Step 5) (BR-INV-004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An item at or below its minimum whose pending orders already cover its need is listed with `suggested` 0 and `low` true |
+
+**A3: As a file** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Descargar CSV": the same `GET` with `Accept: text/csv` (`FileDownload`) |
+| 2 | System | The rows as CSV (the books' format), `reabastecimiento-<código de sucursal>-<fecha>.csv`; an `audit_event` `report.export` (INFO) with `report` `replenishment`, the branch and the date |
+
+#### API Endpoint
+
+`GET /api/v1/replenishment` (query `branchId`, required): synchronous, served by `reporting` (tag `INV`). Not paged: the whole answer, ordered by `suggested` descending, then the item's code (unique), computed in memory (a computed order cannot be backed by an index: stated, as for the boards). `Accept: text/csv` for the file. No sort or other filter parameter.
+
+**Sample Response** `200`
+
+```json
+{ "branch": { "id": "…", "code": "0101", "name": "Sucursal Centro" }, "asOf": "2026-12-10", "salesDays": 90,
+  "items": [
+    { "product": { "id": "…", "code": "AB-0101-0001", "name": "Frijol negro 1 lb", "unit": "unidad" },
+      "purchasePresentation": "CAJA", "unitsPerPresentation": 24, "stock": 10000, "pending": 24000, "sales90": 180000,
+      "minimum": 20000, "coverageDays": 30, "basis": "COVERAGE", "low": true, "suggested": 26000, "suggestedPresentations": 2,
+      "mainSupplier": { "id": "…", "code": "PRV-2026-000004", "name": "Distribuidora La Central, S.A." }, "listPrice": 1500 } ] }
+```
+
+Quantities in thousandths of the base unit; `listPrice` cents (IVA included) or `null` ("Sin precio"); `suggestedPresentations` whole presentations, `ceil(suggested / (unitsPerPresentation × 1000))`; `mainSupplier` `null` when the item names none.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `RESOURCE_NOT_FOUND` (404).
+
+**Plan (measured at stage 2, 2026-12-10, `PurchaseReportPlanTest`, `-PvolumeTests`):** 2 600 products, 3 000 pairs over 4 branches (every product at the heaviest branch, 400 pairs over the other three), 498 000 stock movements (60 % sales over 12 months), 300 open order lines; the 90-day aggregate of one branch measured as a `LATERAL` probe of `stock_movement_book_idx` per pair and against a partial index on the sales by date; the index added only if the figures ask for it (60 ms budget). Measured at the heaviest branch, warm, the request as a whole (the open orders' pending included): 40 to 43 ms through `stock_movement_book_idx` (the statement 38 ms with node timing off); 15 to 17 ms with a partial covering index `stock_movement (tenant_id, product_id, branch_id, movement_date) INCLUDE (kind, quantity_out, quantity_in) WHERE kind IN ('VENTA', 'ANULACION_VENTA')`, read index-only. Within the budget, so **no index**: the partial index is the recorded option for when a branch's items or sales grow, at the cost of one more index entry on every sale and its void. UC-INV-038's first page of 90 days takes under 1 ms through `supplier_invoice_date_idx` (12 ms with `q`), and UC-INV-039's page and summary of a year 3 ms each, on 11a-1's 15 000 supplier invoices, each with one inventory line.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-037-01 | The replenishment on screen | The first demo company; the buyer | Open "Reabastecimiento", pick a branch | The table, or the empty state; "Descargar CSV" downloads a file | The branch in the URL | e2e |
+| TC-INV-037-02 | The coverage formula (BR-INV-034) | An item at a branch with coverage 30 days, sales of 180 units in the last 90 days, one sale today, one sale 91 days ago, a voided sale of 6 within the window, stock 10, an approved order pending 24 of it | `GET` | `200` | `sales90` 174 (today's and the 91-day-old left out, the void subtracted); need `ceil(174 × 30 / 90)` = 58; `suggested` 58 − 10 − 24 = 24; `suggestedPresentations` by its units; `basis` `COVERAGE` | api |
+| TC-INV-037-03 | The fallback, the low flag and who is left out (A1, A2) | Items: no coverage days and minimum 20 with stock 5 and nothing pending; coverage 0 and minimum 0; low with its need covered by an order; a service; an inactive good; a good not for purchase; a good with no stock record at the branch | `GET` | `200` | The first `MINIMUM` with `suggested` 15; the second, the service, the inactive, the not-for-purchase and the unmoved ones absent; the third `suggested` 0 and `low` true | api |
+| TC-INV-037-04 | The pending is the order's (BR-PUR-009) | An order of the branch `APROBADA` of 2 boxes of 24, 30 units billed by a posted invoice and 6 held by a waiting one; an order of another branch; a cancelled order | `GET` | `200` | `pending` 12 units, the same as UC-PUR-010's pending of that line; the other branch's and the cancelled order's not counted | api |
+| TC-INV-037-05 | Order, list price and file | Three suggested items, two with the same suggestion; one with a branch price, one with only a base price, one with a base price of 0 | `GET`; `Accept: text/csv` | `200` | `suggested` descending, the tie by code; `listPrice` the branch's, the base, `null`; the CSV's rows in the same order and one `report.export` event | api |
+| TC-INV-037-06 | Permissions, parameters and tenants | A user with `stock.read` only; one with `purchase_order.read` only; another tenant's branch | `GET` as each; `branchId=abc`; no `branchId`; `foo=1`; the other tenant's branch | `403` with `purchase_order.read`, then `stock.read`; `400 QUERY_PARAM_INVALID` three times; `404 RESOURCE_NOT_FOUND` | Nothing of the other tenant in any answer | api |
+
+### UC-INV-038: Purchase price and cost history of every item
+
+**Goal:** The buyer or the accountant finds what was paid for any item, when and to whom, across items and suppliers.
+
+**Description:** Lists the `INVENTARIO` lines of the company's supplier invoices `CONTABILIZADA` dated in a range (BR-INV-035), any item: the invoice's date and number, the supplier as the invoice copied it, the branch, the item, the presentation with its units, the quantity in presentations and in base units, the price per presentation (IVA included), the line's base and the net unit cost per base unit (BR-INV-011). Filters: the range (`from`, `to`, by invoice date; the last 90 days by default, at most three years), the supplier, the item, and `q` (contains, ignoring case and accents: the item's code or name, or the invoice's number or the DTE's series and number). UC-INV-015 is the same lines for one product, on its page. Served by `reporting`. The page "Historial de compras" (`/reportes/compras/historial`), V231's "Historial de costos".
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader (holding both codes) |
+| Trigger | Opens "Compras › Historial de compras" |
+
+**Preconditions:** Permissions `supplier_invoice.read` and `product.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INV-035, BR-INV-011, BR-PUR-008, BR-APR-005
+
+**Prototype:** V231 `histRender` L21690 ("Historial de precios y compras", the search "Buscar artículo, proveedor o factura"). Deliberate differences: rows of "Prototype parity", "Reportes de compras".
+
+**Counts:** none: `hasNext` only (arbitrary filters; `backend/CLAUDE.md`, "Counts").
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Historial de compras"; the range defaults to the last 90 days |
+| 2 | Web | Sends `GET /api/v1/purchase-history` with the filters and page of the URL |
+| 3 | System | Checks `product.read` as well (E1); validates the parameters (E2) |
+| 4 | System | Reads the lines of the range with the filters, ordered, one page plus one row (`supplier_invoice_date_idx`, or `supplier_invoice_line_product_idx` with an item, or `supplier_invoice_supplier_idx` with a supplier) |
+| 5 | System | Answers `200` with the page (`hasNext`) |
+| 6 | Web | Shows the table: Fecha, Factura (number, a link to the invoice; DTE series and number under it), Proveedor (name and NIT), Sucursal, Artículo (code and name), Presentación, Cantidad, Precio unitario con IVA, Costo unitario sin IVA, Valor; "Cargar más"; empty: "Sin compras en este rango." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `supplier_invoice.read`: `403` with `params.permission` = `supplier_invoice.read`; with it but without `product.read`: `403` with `product.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a malformed date, `from` after `to`, a range longer than three years, `supplierId` or `productId` not a UUID, `q` empty or over 100 characters: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside the whitelist: `SORT_FIELD_INVALID`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+#### Alternative Flows
+
+**A1: An unknown supplier or item** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A `supplierId` or `productId` of no invoice line of the company (another tenant's included): an empty page, never a `404` (a filter, not a resource) |
+
+**A2: A voided or waiting invoice** (at Step 4) (BR-INV-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Its lines are left out |
+
+#### API Endpoint
+
+`GET /api/v1/purchase-history`: synchronous, served by `reporting` (tag `INV`). The answer is `{ from, to, items, page }` (the range used, then the list shape). **Offset pagination** (`page`, `size` up to 200, default 50). Filters: `from`, `to` (ISO dates; default today less 89 days to today in Guatemala; at most three years apart), `supplierId`, `productId`, `q` (1 to 100). Sortable field: `invoiceDate`; default `-invoiceDate`, then the invoice's number descending, the line number descending, the line's invoice id last. Item: `invoice` (`{ id, number, dteSeries, dteNumber }`), `invoiceDate`, `supplier` (`{ id, nit, name }`, the invoice's copies), `branch` (`{ id, code, name }`), `product` (`{ id, code, name, unit }`), `lineNo`, `presentation`, `factor`, `presentationQuantity` (thousandths of presentations), `quantity` (thousandths of the base unit), `unitPrice` (cents per presentation, IVA included), `amount` (cents), `base` (cents), `unitCost` (cents per base unit, `base × 1000 / quantity` half away from zero, as UC-INV-015).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+**Plan (to measure at stage 2, `-PvolumeTests`):** three years of invoices (about 100 000 inventory lines): the default 90-day page, an item filter, a supplier filter, and `q` over a year (a scan of the range, its cost stated).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-038-01 | The history on screen | The first demo company; the accountant | Open "Historial de compras"; search an item's name | The table filtered; "Cargar más" when there are more | The filters in the URL | e2e |
+| TC-INV-038-02 | What is listed and its figures (BR-INV-035, A2) | Invoices: one with two inventory lines in boxes of 24 and a GASTO line; one voided; one waiting for authorisation; one dated 100 days ago | `GET` | `200` | The two inventory lines only, newest first; `unitPrice` per box with IVA, `quantity` in base units, `unitCost` per unit without IVA; the voided, the waiting and the old invoice's lines absent (the old one present with `from` 100 days back) | api |
+| TC-INV-038-03 | Filters, order and pages | Lines of two suppliers and three items over two dates, a tie on date | `supplierId`; `productId`; `q` an item's name without accents in lower case; `q` an invoice's number; `size=2&page=2`; `sort=invoiceDate` | Each filtered; pages stable | No line repeated across pages; ascending reverses the date and number | api |
+| TC-INV-038-04 | Invalid parameters | none | `from` after `to`; a range of three years and a day; `from=2026-13-01`; `q` of 101; `sort=total`; `size=201`; `foo=1` | `400` each | `QUERY_PARAM_INVALID` with `param`; `SORT_FIELD_INVALID`; `PAGE_SIZE_INVALID` | api |
+| TC-INV-038-05 | Permissions and tenants | A user with `product.read` only; one with `supplier_invoice.read` only; lines in tenant A | `GET` as each; as a user of B with A's `productId` | `403` with `supplier_invoice.read`, then `product.read`; `200` empty | Nothing of A in B's answer | api |
+
+### UC-INV-039: Purchases by supplier over a range of dates
+
+**Goal:** The buyer or the accountant sees how much the company bought from each supplier in a range.
+
+**Description:** One row per supplier with live supplier invoices dated in the range (BR-INV-035): the supplier (its NIT and name as its latest invoice of the range copied them, and its id), the number of invoices, their base, IVA and total as stored (BR-PAY-008), with the range's totals over every row; no balance (decision 6: UC-PAY-005 and UC-PAY-030 give it). Served by `reporting`. The page "Compras por proveedor" (`/reportes/compras/por-proveedor`), V231's "Reportes de compras", with "Descargar CSV".
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader |
+| Trigger | Opens "Compras › Compras por proveedor", picks the range |
+
+**Preconditions:** Permission `supplier_invoice.read`.
+
+**Postconditions (Success):** none; a read (the CSV writes `report.export`).
+
+**Rules:** BR-INV-035, BR-PAY-008, BR-APR-005
+
+**Prototype:** V231 `report67` L21843 ("Reportes de compras", "Buscar proveedor"). Deliberate differences: rows of "Prototype parity", "Reportes de compras".
+
+**Counts:** the summary's `supplierCount` aggregated in SQL over the range with the rows' rule (bounded by the company's suppliers); the page carries `hasNext`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page; the range defaults to the current month to today |
+| 2 | Web | Sends `GET /api/v1/reports/purchases-by-supplier?from=&to=` with the page |
+| 3 | System | Validates the parameters (E2) |
+| 4 | System | In one snapshot: the invoices `CONTABILIZADA` of the range grouped by supplier, ordered by total descending, then the supplier's name and id, one page plus one row; and the summary over every supplier of the range |
+| 5 | System | Answers `200` with `from`, `to`, the rows, the summary and the page |
+| 6 | Web | Shows the table: Proveedor (name and NIT), Facturas, Base, IVA, Total, and the totals row; a supplier's name searches the rows shown ("Buscar proveedor", in the page); empty: "Sin compras en este rango." |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Without `supplier_invoice.read`: `403` with `params.permission` = `supplier_invoice.read` |
+
+**E2: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown parameter, a malformed date, `from` after `to`, a range longer than three years: `400 QUERY_PARAM_INVALID` with `params.param`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+**E3: The file is too large** (at Step 2 of A2) `FIN_EXPORT_TOO_LARGE`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | More rows than one download allows (the books' cap): `422` with `params.max` |
+
+#### Alternative Flows
+
+**A1: A voided or waiting invoice** (at Step 4) (BR-INV-035)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not counted: a supplier with only such invoices in the range is not listed |
+
+**A2: As a file** (at Step 2)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | "Descargar CSV": the same `GET` with `Accept: text/csv` |
+| 2 | System | Every row and the totals, `compras-por-proveedor-<desde>-<hasta>.csv`; an `audit_event` `report.export` (INFO) with `report` `purchases-by-supplier`, `from` and `to` |
+
+#### API Endpoint
+
+`GET /api/v1/reports/purchases-by-supplier`: synchronous, served by `reporting` (tag `INV`). Parameters `from`, `to` (ISO dates; default the first of the current month to today in Guatemala; at most three years apart), `page`, `size` (offset, up to 200, default 50). No sort parameter: total descending, the name, the supplier's id last. Item: `supplier` (`{ id, nit, name }`), `invoiceCount`, `base`, `vat`, `total` (cents). `summary`: `supplierCount`, `invoiceCount`, `base`, `vat`, `total`. `Accept: text/csv` for the file.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `PAGE_SIZE_INVALID` (400), `FIN_EXPORT_TOO_LARGE` (422).
+
+**Plan (to measure at stage 2, `-PvolumeTests`):** three years of invoices grouped by supplier (`supplier_invoice_date_idx`); capped at a shorter range if it fails the 60 ms budget.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INV-039-01 | The report on screen | The first demo company; the accountant | Open "Compras por proveedor"; pick a range; "Descargar CSV" | The table and its totals; a file | The range in the URL | e2e |
+| TC-INV-039-02 | The sums per supplier (BR-INV-035, A1) | Supplier S1 with two posted invoices and one voided in the range, one posted outside; S2 with one waiting invoice; S3 with one posted invoice whose name changed since (a new invoice copied the new name) | `GET` the range | `200` | S1 2 invoices with their base, IVA and total; S2 absent; S3 named as its latest invoice; total descending; the summary the sum of the rows | api |
+| TC-INV-039-03 | Pages and file | 3 suppliers, two with the same total | `size=2`, `page=2`; `Accept: text/csv` | The tie by name; the CSV with every row and the totals | One `report.export` event | api |
+| TC-INV-039-04 | Invalid parameters, permission and tenants | A user without `supplier_invoice.read`; invoices in tenant A | `from` after `to`; three years and a day; `foo=1`; `size=201`; as that user; as a user of B | `400 QUERY_PARAM_INVALID` three times; `400 PAGE_SIZE_INVALID`; `403`; `200` without A's suppliers | | api |
+
 ## Implementation Status
 
 Backend built 2026-11-21 (roadmap increment 5, approved by the user: "continue with recommended"): module `inventory` (`inv`), the migrations `inv_stock` and `apr_round_steps` (ADR-0017, amended 2026-11-21), the demo seeds `db/seeds/090_demo_inventory.sql`, the permissions in the seeded profiles and the register row C-003 (`db/COUNTERS.md`, reconciled by `stock_balance_drift()`). UC-INV-007 is served by the `reporting` module with the other books (`reporting.fin.InventoryBook`); the use case stays INV. The database was reviewed by db-reviewer (three blockers fixed: a skipped insert moved balances, a transfer's movements needed no transfer, the counter had no register row). BR-INV-005 becomes Confirmed with the screens.
@@ -4566,14 +4864,18 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | UC-INV-034 | Implemented (backend and web): backend 2026-12-08 (slice 17-adj stage 2); designed 2026-12-08 (stage 1); web 2026-12-08 (stage 3, "Ajustes de inventario", e2e TC-INV-034-01) |
 | UC-INV-035 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (`ProductImportController`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar artículos" (`ProductImportPage`, `import-rules.ts` with its unit specs) |
 | UC-INV-036 | Implemented (backend and web) 2026-12-08: backend slice 12g stage 1 (migration `inv_product_review_note`, `ProductImportService`, `ProductImportApiTest`); web stage 2, "Importar" by parts on the same page, e2e TC-INV-036-07 (`inventory.import.spec.ts`) |
+| UC-INV-037 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Reabastecimiento", `/reportes/compras/reabastecimiento?sucursal=`, the branches from the stock's answer, `PurchaseReportsApiTest` for the api cases; e2e TC-INV-037-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
+| UC-INV-038 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Historial de compras", `/reportes/compras/historial?desde=&hasta=&q=`, in place of the rail's "Próximamente"; the supplier and item filters are taken from the URL (`proveedor`, `articulo`) with no picker on the page; no CSV, "Imprimir" once every line is on screen, `PurchaseReportsApiTest` for the api cases; e2e TC-INV-038-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
+| UC-INV-039 | Implemented (backend and web): designed 2026-12-10 (slice 17-rest stage 1); backend and web 2026-12-10 (stage 2: "Compras por proveedor", `/reportes/compras/por-proveedor?desde=&hasta=`, 100 suppliers a page with "Cargar más", `PurchaseReportsApiTest` for the api cases; e2e TC-INV-039-01 in `web/e2e/reporting.purchase-reports.spec.ts`, written, not run) |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-INV-010, UC-INV-011, UC-INV-033, UC-INV-034 |
-| `AUTH_FORBIDDEN` | 403 | UC-INV-001..036, UC-INV-040..043 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..036, UC-INV-040..043 |
+| `AUTH_FORBIDDEN` | 403 | UC-INV-001..043 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-INV-001..043 |
+| `FIN_EXPORT_TOO_LARGE` | 422 | UC-INV-039 (the books' cap, `reporting`'s code) |
 | `CSRF_TOKEN_INVALID` | 403 | UC-INV-004, UC-INV-005, UC-INV-009..011, UC-INV-016..018, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040..043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
 | `CURSOR_INVALID` | 400 | UC-INV-003 |
 | `FILE_NOT_UPLOADED` | 422 | UC-INV-017 |
@@ -4611,11 +4913,11 @@ Web built 2026-11-21: the area `inventory` (`web/projects/areas/inventory`), rou
 | `INV_PRODUCT_NOT_FOR_SALE` | 422 | since slice 12a-2 stage 2, raised through `inventory.api` (`productNotForSale`, `Products.shareServices`, `StockEntries.saleOut`) for UC-SAL-003 (BR-INV-017) |
 | `INV_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INV-033 |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | UC-INV-010, UC-INV-011 |
-| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
-| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027, UC-INV-029, UC-INV-030 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025, UC-INV-040..043, UC-INV-031, UC-INV-033, UC-INV-034 |
+| `PAGE_SIZE_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030, UC-INV-038, UC-INV-039 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INV-001, UC-INV-003, UC-INV-006..008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-027, UC-INV-029, UC-INV-030, UC-INV-037..039 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-INV-002, UC-INV-003, UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-015..018, UC-INV-020, UC-INV-022, UC-INV-023..025, UC-INV-040..043, UC-INV-031, UC-INV-033, UC-INV-034, UC-INV-037 (the branch) |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INV-009, UC-INV-010, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-042, UC-INV-036, UC-INV-032, UC-INV-033 |
-| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030 |
+| `SORT_FIELD_INVALID` | 400 | UC-INV-001, UC-INV-008, UC-INV-015, UC-INV-019, UC-INV-023, UC-INV-026, UC-INV-030, UC-INV-038 |
 | `VALIDATION_FAILED` | 400 | UC-INV-004, UC-INV-005, UC-INV-009, UC-INV-011, UC-INV-016, UC-INV-017, UC-INV-021, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040..043, UC-INV-035, UC-INV-036, UC-INV-032..034 |
 | `VERSION_CONFLICT` | 412 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-033, UC-INV-034 |
 | `VERSION_REQUIRED` | 428 | UC-INV-005, UC-INV-010, UC-INV-011, UC-INV-017, UC-INV-018, UC-INV-022, UC-INV-024, UC-INV-025, UC-INV-028, UC-INV-040, UC-INV-043, UC-INV-033, UC-INV-034 |
@@ -4634,9 +4936,9 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `product.import` | UC-INV-035, UC-INV-036 (slice 12g; creates the families and subfamilies its rows name without `item_class.create`) | `ADMIN`, `LOG_GER` |
 | `sale_price.update` | UC-INV-024, UC-INV-025 (a good's prices, and any margin, with `stock_cost.read` as well, user decision 2026-12-07, BR-INV-040), UC-INV-028, UC-INV-040, UC-INV-043; UC-INV-004 when the body names `priceTiers` (slice 12d, c-64 a), UC-INV-041 and UC-INV-042 (both codes) | `ADMIN`, `FIN_GER` |
 | `product.update` | UC-INV-005, UC-INV-016..018 (the photo) | `ADMIN`, `LOG_GER` |
-| `supplier_invoice.read` | UC-INV-015 (the endpoint's code; `purchasing`'s), with `product.read` | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
+| `supplier_invoice.read` | UC-INV-015 and UC-INV-038 (the endpoint's code; `purchasing`'s), with `product.read`; UC-INV-039 alone (both served by `reporting`) | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `TESORERIA`, `FIN_GER`, `AUDITOR` |
 | `supplier.read` | UC-INV-004, UC-INV-005 (naming a main supplier), UC-INV-002 (seeing it); `partners`' code | as in `PERMISSIONS.md` |
-| `stock.read` | UC-INV-003, UC-INV-006 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `stock.read` | UC-INV-003, UC-INV-006; UC-INV-037 with `purchase_order.read` (`purchasing`'s) | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `COMPRAS_REV`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_cost.read` | UC-INV-001..003, UC-INV-006, UC-INV-008 (cost and value fields), UC-INV-023 (costs and margins), UC-INV-024, UC-INV-025 (with `sale_price.update`, to set a good's prices, user decision 2026-12-07; so `INV_PRICE_BELOW_COST` shows the costs), UC-INV-026 (the cost then, the below-cost mark, a margin and its cost), UC-INV-029 (the endpoint's code), UC-INV-023's last purchase and light, UC-INV-024 and UC-INV-025 for a margin even on a service (BR-INV-040), UC-INV-041 and UC-INV-042 (both codes) | `ADMIN`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.read` | UC-INV-008 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `stock_transfer.create` | UC-INV-009 | `ADMIN`, `LOG_GER`, `COMPRAS_AUX` |

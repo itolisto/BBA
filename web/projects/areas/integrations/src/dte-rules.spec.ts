@@ -63,7 +63,8 @@ describe('the labels (dynamic keys escape i18n:check)', () => {
       expect(ROW_TONE[status], status).toBeTruthy();
     }
     for (const tile of TILES) expect(text['tile'][tile.key], tile.key).toBeTruthy();
-    expect(ISSUE_CODES).toHaveLength(20);
+    // 21 since slice 17-rest stage 5: IDP_PRESENT lifted (BR-TAX-030).
+    expect(ISSUE_CODES).toHaveLength(21);
     for (const alert of ROW_ALERTS) expect(text['alert'][alert], alert).toBeTruthy();
     for (const field of DIFFER_FIELDS) expect(text['duplicateField'][field], field).toBeTruthy();
     for (const code of ISSUE_CODES) expect(text['issue'][code], code).toBeTruthy();
@@ -194,7 +195,13 @@ describe("the record's prefill (UC-INT-004, M1)", () => {
       vatCreditOff: 'FILE_VAT_ZERO',
       order: 'o1',
       suggestedOrders: ['o1'],
-      line: { description: 'DTE A1-1001 Papelería El Estudiante', total: 112_000 }
+      line: { description: 'DTE A1-1001 Papelería El Estudiante', total: 112_000 },
+      idp: 0
+    });
+    // Slice 17-rest stage 5 (BR-TAX-030): the row's IDP is the form's, and the direct line is the total less it.
+    expect(invoicePrefill(row({ supplier, orders: [], total: 45_000, idp: 4_700 }))).toMatchObject({
+      line: { total: 40_300 },
+      idp: 4_700
     });
     expect(invoicePrefill(row({ supplier, orders: [order, { ...order, id: 'o2' }] }))).toMatchObject({ order: null, vatCredit: true });
     // A reader without supplier.read gets no supplier (and no orders without purchase_order.read): nothing to prefill.

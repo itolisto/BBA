@@ -1,0 +1,115 @@
+<!-- No CSV (the API offers none); "Imprimir" once every line of the search is on screen. -->
+<bba-report-header
+  [title]="'reporting.purchaseHistory.title' | translate"
+  [subtitle]="'reporting.purchaseHistory.subtitle' | translate"
+  [range]="rangeText()"
+  [withCsv]="false"
+  [printable]="!!history() && !history()!.hasNext"
+/>
+
+<div class="filters no-print">
+  <bba-date-input class="date" [label]="'reporting.common.from' | translate" [control]="fromControl" name="desde" />
+  <bba-date-input class="date" [label]="'reporting.common.to' | translate" [control]="toControl" name="hasta" />
+  <bba-search
+    class="search"
+    data-testid="history-search"
+    [label]="'reporting.purchaseHistory.search' | translate"
+    [value]="search()"
+    (valueChange)="searchFor($event)"
+  />
+</div>
+
+@if (problem(); as problem) {
+  <bba-banner tone="warning" data-testid="range-problem">{{ 'reporting.purchaseReports.rangeProblem.' + problem | translate }}</bba-banner>
+}
+
+@switch (loader.load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'reporting.common.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(loader.load()).error" (retry)="reload()" />
+  }
+  @case ('ready') {
+    @if (history(); as history) {
+      @if (history.items.length === 0) {
+        <bba-empty-state
+          data-testid="history-empty"
+          icon="history"
+          [title]="'reporting.purchaseReports.emptyTitle' | translate"
+          [body]="(search() ? 'reporting.purchaseHistory.emptySearch' : 'reporting.purchaseReports.emptyBody') | translate"
+        />
+      } @else {
+        <bba-table data-testid="purchase-history" [label]="('reporting.purchaseHistory.title' | translate) + ', ' + rangeText()">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'reporting.purchaseHistory.date' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseHistory.invoice' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'reporting.purchaseReports.supplier' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'reporting.purchaseHistory.branch' | translate }}</th>
+              <th scope="col" class="item">{{ 'reporting.purchaseReports.item' | translate }}</th>
+              <th scope="col">{{ 'reporting.purchaseReports.presentation' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseHistory.quantity' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseHistory.unitPrice' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseHistory.unitCost' | translate }}</th>
+              <th scope="col" class="num">{{ 'reporting.purchaseHistory.amount' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of history.items; track row.invoice.id + '/' + row.lineNo) {
+              <tr [attr.data-number]="row.invoice.number" [attr.data-code]="row.product.code">
+                <td class="cell-nowrap">{{ formatDate(row.invoiceDate) }}</td>
+                <td class="cell-nowrap">
+                  <a class="link mono" data-testid="invoice-link" [routerLink]="['/compras/facturas', row.invoice.id]">{{
+                    row.invoice.number
+                  }}</a>
+                  <div class="text-caption text-secondary mono">{{ row.invoice.dteSeries }}-{{ row.invoice.dteNumber }}</div>
+                </td>
+                <td class="hide-xs">
+                  {{ row.supplier.name }}
+                  @if (row.supplier.nit) {
+                    <div class="text-caption text-secondary mono">{{ row.supplier.nit }}</div>
+                  }
+                </td>
+                <td class="hide-xs cell-nowrap">{{ row.branch.code }} {{ row.branch.name }}</td>
+                <th scope="row" class="item">
+                  <span class="mono">{{ row.product.code }}</span>
+                  <div>{{ row.product.name }}</div>
+                </th>
+                <td class="cell-nowrap">
+                  {{ 'reporting.purchaseReports.presentations.' + row.presentation | translate }}
+                  @if (row.factor > 1) {
+                    <div class="text-caption text-secondary">
+                      {{ 'reporting.purchaseReports.unitsPer' | translate: { units: formatCount(row.factor) } }}
+                    </div>
+                  }
+                </td>
+                <td class="num cell-nowrap" data-testid="row-quantity">
+                  {{ presentationText(row) }}
+                  @if (row.factor > 1) {
+                    <div class="text-caption text-secondary">{{ formatQuantity(row.quantity) }} {{ row.product.unit }}</div>
+                  }
+                </td>
+                <td class="num cell-nowrap">{{ formatMoney(row.unitPrice) }}</td>
+                <td class="num cell-nowrap" data-testid="row-cost">{{ formatMoney(row.unitCost) }}</td>
+                <td class="num cell-nowrap">{{ formatMoney(row.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+        @if (history.hasNext) {
+          <div class="more no-print">
+            <bba-button
+              variant="outlined"
+              icon="expand_more"
+              data-testid="load-more"
+              [label]="'reporting.common.loadMore' | translate"
+              [loading]="loadingMore()"
+              (clicked)="loadMore()"
+            />
+          </div>
+        }
+      }
+    }
+  }
+}

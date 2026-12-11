@@ -44,3 +44,5 @@ export * from './lib/theme';
 export * from './lib/toast';
 export * from './lib/tree-table';
 export * from './lib/workspace';
+export * from './lib/xlsx';
+export * from './lib/xml';

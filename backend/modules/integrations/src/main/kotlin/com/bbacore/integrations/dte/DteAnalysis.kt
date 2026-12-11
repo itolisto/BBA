@@ -1,6 +1,7 @@
 package com.bbacore.integrations.dte
 
 import com.bbacore.audit.api.ActorDirectory
+import com.bbacore.org.api.CompanyProfile
 import com.bbacore.purchasing.api.DteCandidate
 import com.bbacore.purchasing.api.DteCheck
 import com.bbacore.purchasing.api.DteInvoiceMatch
@@ -13,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * The row analysis of UseCase-INT.md (BR-INT-004, BR-INT-005): computed on every read, never stored. One call to
  * `purchasing.api.ReceivedDteChecks` for every row of the batch, one to `SupplierInvoices.states` for the linked invoices and one
- * for the names of who recorded or discarded: a fixed number of statements whatever the number of rows (TC-INT-003-10).
+ * for the names of who recorded or discarded, and since slice 17-rest one read of the company's NIT when a row names its receiver
+ * (`org.api.CompanyProfile`): a fixed number of statements whatever the number of rows (TC-INT-003-10).
  *
  * **Visibility** (UseCase-INT.md, "Implementation Status"; Claude's choice, stage 1, widened in the 10b fix round, L2): the analysis
  * is always computed whole ([analysed]), and the record and the bulk decide on it; only the answer a session sees is cut ([visible],
@@ -29,6 +31,7 @@ internal class DteAnalysis(
     private val checks: ReceivedDteChecks,
     private val invoices: SupplierInvoices,
     private val actors: ActorDirectory,
+    private val company: CompanyProfile,
 ) {
     /** One row analysed: its whole answer (no field cut), and purchasing's [check] the record decides with (UC-INT-004, 005). */
     class Analysed(
@@ -48,10 +51,12 @@ internal class DteAnalysis(
         val found = checks.check(rows.map(::candidate))
         val linked = invoices.states(rows.mapNotNull { it.invoiceId })
         val names = actors.namesOf((rows.mapNotNull { it.recordedBy } + rows.mapNotNull { it.discardedBy }).toSet())
+        // Slice 17-rest (BR-INT-004 as revised): only an XML row names its receiver; with no company NIT nothing is compared.
+        val companyNit = if (rows.any { it.receiverNit != null }) company.nit() else null
         return rows.map { row ->
             val check = checkNotNull(found[row.id]) { "every candidate is answered" }
             val linkedInvoice = row.invoiceId?.let { linked[it] }?.let { DteInvoiceView(it.id, it.number, it.status) }
-            val result = state(row, check, linkedInvoice)
+            val result = state(row, check, linkedInvoice, companyNit)
             Analysed(
                 row =
                     DteRowResponse(
@@ -70,6 +75,8 @@ internal class DteAnalysis(
                         total = row.total,
                         vat = row.vat,
                         idp = row.idp,
+                        lineCount = row.lineCount,
+                        receiverNit = row.receiverNit,
                         status = result.state,
                         bulkReady = result.bulkReady,
                         issues = result.issues,
@@ -138,6 +145,7 @@ internal class DteAnalysis(
         row: StoredRow,
         check: DteCheck,
         linked: DteInvoiceView?,
+        companyNit: String?,
     ): Result {
         val annulled = row.satStatus == ANULADO
         // 1. Discarded: what the user did is final (UC-INT-006); the voided invoice it may keep is shown as history.
@@ -169,7 +177,10 @@ internal class DteAnalysis(
             else -> exceptions += DteIssue(TYPE_NOT_SUPPORTED, mapOf("type" to row.dteType))
         }
         if (row.currency != GTQ) exceptions += DteIssue(CURRENCY_NOT_GTQ, mapOf("currency" to row.currency))
-        if ((row.idp ?: 0) > 0) exceptions += DteIssue(IDP_PRESENT, mapOf("idp" to row.idp))
+        // Slice 17-rest: an XML received by another NIT than the company's (UC-INT-003 as revised).
+        if (row.receiverNit != null && companyNit != null && row.receiverNit != companyNit) {
+            exceptions += DteIssue(RECEIVER_NOT_COMPANY, mapOf("receiverNit" to row.receiverNit))
+        }
         issues += exceptions
         val blocks = mutableListOf<DteIssue>()
         if (supplier != null && supplier.status != ACTIVE) blocks += DteIssue(SUPPLIER_NOT_ACTIVE, mapOf("status" to supplier.status))
@@ -192,10 +203,14 @@ internal class DteAnalysis(
                 val expense = checkNotNull(check.expense) { "a row with a supplier has its expense check" }
                 issues += expense.findings.map { DteIssue(it.code, it.params) }
                 if (check.openOrders > 0) issues += DteIssue(OPEN_ORDERS, mapOf("count" to check.openOrders))
+                // Slice 17-rest (BR-INT-005 as revised): a row with its XML's lines is recorded through the form, never in bulk.
+                if (row.lineCount > 0) issues += DteIssue(LINES_PRESENT, mapOf("count" to row.lineCount))
                 Result(
                     DteRowState.LISTA,
                     issues,
-                    bulkReady = expense.findings.isEmpty(),
+                    // Slice 17-rest stage 5 (BR-TAX-030): a row with IDP is recorded with it (no longer IDP_PRESENT); its one line is
+                    // the total less the IDP, so a row whose IDP leaves no amount is never ready for bulk.
+                    bulkReady = expense.findings.isEmpty() && row.lineCount == 0 && row.total - (row.idp ?: 0) >= 1,
                     invoice = previous,
                     expense =
                         expense.account?.let { account ->
@@ -229,7 +244,18 @@ internal class DteAnalysis(
     companion object {
         /** A stored row as purchasing's candidate (its id the key). */
         fun candidate(row: StoredRow) =
-            DteCandidate(row.id, row.issuerNit, row.series, row.number, row.authorization, row.issueDate, row.dteType, row.total, row.vat)
+            DteCandidate(
+                row.id,
+                row.issuerNit,
+                row.series,
+                row.number,
+                row.authorization,
+                row.issueDate,
+                row.dteType,
+                row.total,
+                row.vat,
+                row.idp ?: 0,
+            )
 
         const val LIVE = "CONTABILIZADA"
         const val ANULADO = "ANULADO"
@@ -249,13 +275,23 @@ internal class DteAnalysis(
         const val NOTE_NOT_SUPPORTED = "NOTE_NOT_SUPPORTED"
         const val TYPE_NOT_SUPPORTED = "TYPE_NOT_SUPPORTED"
         const val CURRENCY_NOT_GTQ = "CURRENCY_NOT_GTQ"
-        const val IDP_PRESENT = "IDP_PRESENT"
         const val SUPPLIER_NOT_ACTIVE = "SUPPLIER_NOT_ACTIVE"
         const val SUPPLIER_WITHHOLDING = "SUPPLIER_WITHHOLDING"
         const val ORDER_MATCH = "ORDER_MATCH"
         const val OPEN_ORDERS = "OPEN_ORDERS"
+        const val RECEIVER_NOT_COMPANY = "RECEIVER_NOT_COMPANY"
+        const val LINES_PRESENT = "LINES_PRESENT"
 
         /** The issues whose params come from the row itself (the file's own facts), shown to every reader. */
-        val ROW_ISSUES = setOf(SAT_ANNULLED, SUPPLIER_UNKNOWN, NOTE_NOT_SUPPORTED, TYPE_NOT_SUPPORTED, CURRENCY_NOT_GTQ, IDP_PRESENT)
+        val ROW_ISSUES =
+            setOf(
+                SAT_ANNULLED,
+                SUPPLIER_UNKNOWN,
+                NOTE_NOT_SUPPORTED,
+                TYPE_NOT_SUPPORTED,
+                CURRENCY_NOT_GTQ,
+                RECEIVER_NOT_COMPANY,
+                LINES_PRESENT,
+            )
     }
 }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { type Page, expect } from '@playwright/test';
 import { accountByCode, headers } from './api';
 import { todayGT } from './purchase-orders';
@@ -146,4 +147,145 @@ async function patchDebit(admin: Page, nit: string, accountId: string | null): P
   if (!answer.ok()) throw new Error(`setting the debit account of ${nit} answered ${answer.status()}: ${await answer.text()}`);
   const after = (await answer.json()) as { status: string };
   if (after.status !== 'ACTIVO') throw new Error(`the supplier ${nit} left ACTIVO (${after.status})`);
+}
+
+// Slice 17-rest (UC-INT-002 as revised): the same DTEs as an XLSX workbook, and FEL XML files. Both are built here from synthetic
+// data, so no binary fixture is committed: an XLSX of one sheet whose cells are inline strings, the amount columns as number cells
+// (the reader gives those the decimal separator the person chose), and an XML shaped as a FEL DTE (the `dte:` prefix, values as
+// attributes, items with their taxes; the tag names wait for a real XML, B-004).
+
+/** The cells of one line of a stamped CSV fixture (a quoted cell may hold commas, as the fixtures write them). */
+function csvCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (const char of line) {
+    if (char === '"') quoted = !quoted;
+    else if (char === ',' && !quoted) {
+      cells.push(cell);
+      cell = '';
+    } else cell += char;
+  }
+  cells.push(cell);
+  return cells;
+}
+
+/** A ZIP of [parts], deflated (Node's zlib), the CRC left zero: the browser's reader does not check it. */
+function zip(parts: Record<string, string>): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(parts)) {
+    const raw = Buffer.from(text, 'utf8');
+    const data = deflateRawSync(raw);
+    const nameBytes = Buffer.from(name, 'utf8');
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBytes, data);
+    centrals.push(central, nameBytes);
+    offset += local.length + nameBytes.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(parts).length, 8);
+  end.writeUInt16LE(Object.keys(parts).length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+const escapeXml = (text: string): string =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+/** A stamped CSV fixture as an XLSX of one sheet; the columns named in [numberColumns] written as number cells. */
+export function stampedXlsx(fixture: string, numberColumns: readonly string[] = ['Total', 'IVA']): Stamped {
+  const csv = stamped(fixture);
+  const rows = csv.buffer
+    .toString('utf8')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '')
+    .map(csvCells);
+  const header = rows.findIndex((row) => row.includes('Total'));
+  const numeric = new Set(numberColumns.map((name) => rows[header].indexOf(name)));
+  const letter = (column: number): string => String.fromCharCode(65 + column);
+  const sheet = rows
+    .map((row, r) => {
+      const cells = row
+        .map((cell, c) => {
+          const ref = `${letter(c)}${r + 1}`;
+          if (cell === '') return '';
+          if (r > header && numeric.has(c) && /^-?\d+(\.\d+)?$/.test(cell)) return `<c r="${ref}"><v>${cell}</v></c>`;
+          return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>`;
+        })
+        .join('');
+      return `<row r="${r + 1}">${cells}</row>`;
+    })
+    .join('');
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const relationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const buffer = zip({
+    '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    'xl/workbook.xml': `<?xml version="1.0"?><workbook xmlns="${main}" xmlns:r="${relationships}"><sheets><sheet name="DTE" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels':
+      '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0"?><worksheet xmlns="${main}"><sheetData>${sheet}</sheetData></worksheet>`
+  });
+  return { ...csv, buffer, name: csv.name.replace(/\.csv$/, '.xlsx') };
+}
+
+export interface FelLine {
+  readonly kind: 'B' | 'S';
+  readonly quantity: string;
+  readonly unit: string;
+  readonly description: string;
+  readonly total: string;
+  readonly vat: string;
+}
+
+/** A FEL DTE's XML issued by [issuer] to [receiverNit] today, numbered [number], with [lines]; its grand total their sum. */
+export function felXml(options: {
+  readonly issuer: { readonly nit: string; readonly name: string };
+  readonly receiverNit: string;
+  readonly number: string;
+  readonly lines: readonly FelLine[];
+}): { name: string; buffer: Buffer; authorization: string } {
+  const authorization = crypto.randomUUID();
+  const cents = options.lines.reduce((sum, line) => sum + Math.round(Number(line.total) * 100), 0);
+  const total = `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
+  const items = options.lines
+    .map(
+      (line, index) =>
+        `<dte:Item BienOServicio="${line.kind}" NumeroLinea="${index + 1}"><dte:Cantidad>${line.quantity}</dte:Cantidad>` +
+        `<dte:UnidadMedida>${escapeXml(line.unit)}</dte:UnidadMedida><dte:Descripcion>${escapeXml(line.description)}</dte:Descripcion>` +
+        '<dte:Impuestos><dte:Impuesto><dte:NombreCorto>IVA</dte:NombreCorto>' +
+        `<dte:MontoImpuesto>${line.vat}</dte:MontoImpuesto></dte:Impuesto></dte:Impuestos>` +
+        `<dte:Total>${line.total}</dte:Total></dte:Item>`
+    )
+    .join('');
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8"?><dte:GTDocumento xmlns:dte="http://www.sat.gob.gt/dte/fel/0.2.0" Version="0.1">' +
+    '<dte:SAT ClaseDocumento="dte"><dte:DTE ID="DatosCertificados"><dte:DatosEmision ID="DatosEmision">' +
+    `<dte:DatosGenerales Tipo="FACT" FechaHoraEmision="${todayGT()}T09:00:00-06:00" CodigoMoneda="GTQ"/>` +
+    `<dte:Emisor NITEmisor="${options.issuer.nit}" NombreEmisor="${escapeXml(options.issuer.name)}"/>` +
+    `<dte:Receptor IDReceptor="${options.receiverNit}" NombreReceptor="Receptor"/>` +
+    `<dte:Items>${items}</dte:Items><dte:Totales><dte:GranTotal>${total}</dte:GranTotal></dte:Totales></dte:DatosEmision>` +
+    `<dte:Certificacion><dte:NumeroAutorizacion Serie="E2E" Numero="${options.number}">${authorization}</dte:NumeroAutorizacion>` +
+    '</dte:Certificacion></dte:DTE></dte:SAT></dte:GTDocumento>';
+  return { name: `DTE-${options.number}.xml`, buffer: Buffer.from(xml, 'utf8'), authorization };
 }

@@ -32,6 +32,9 @@ internal object DteCodes {
     const val EXPENSE = "612010109"
     const val OTHER_EXPENSE = "612010110"
     const val GROUP = "6120101"
+
+    /** The account the tests name for the role FUEL_IDP, V41's Impuestos y contribuciones (the demo's 612010161 is not in the V41 chart the tests load; slice 17-rest stage 5). */
+    const val FUEL_IDP = "612010128"
 }
 
 private val counter = AtomicInteger()

@@ -282,7 +282,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Constancia de retención | `withholdingCertificate` | Certificate the agent gives the person from whom it withheld |
 | Contribuyente especial | `specialTaxpayer` | SAT designation; such taxpayers act as IVA withholding agents |
 | Impuesto de Solidaridad (ISO) | `iso` | Quarterly tax creditable against ISR (rate pending verification) |
-| IDP | `idp` | Fuel distribution tax; kept outside the IVA base |
+| IDP | `idp` | Fuel distribution tax; kept outside the IVA base. Since slice 17-rest stage 5 a supplier invoice carries its DTE's IDP (`supplier_invoice.idp`), outside its lines, and its entry debits it to the role `FUEL_IDP` (BR-TAX-030) |
 | Habilitación de libros | `bookAuthorization` | Authorisation of accounting books (Registro Mercantil) and tax books (SAT) |
 | Libro de compras y ventas | `purchaseSalesBook` | Tax books of purchases and sales kept per month |
 | Libro de inventarios | `inventoryBook` | One of the four mandatory commercial books; the stock valued at a cut date (`date`), UC-INV-007 |
@@ -354,7 +354,15 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Disponible para compras / para ventas / Consumo interno | `purchasable` / `sellable` / `consumable` | The use flags of an item (BR-INV-017): a purchase line names only an item for purchase, a sale line only one for sale; consumption is stored and read by nothing yet; a service is never for purchase nor for consumption (slice 12a-2) |
 | Origen (de un artículo): Local / Importado | `origin`: `LOCAL` / `IMPORTADO` | Where an item is bought; required on a new item, read by nothing until imports (slice 12a-2). Not the origin branch of a transfer |
 | Proveedor principal | `mainSupplier` (`mainSupplierId`) | The supplier an item is usually bought from, an `ACTIVO` one when named (slice 12a-2) |
-| Cobertura deseada (días) | `coverageDays` | How many days of sales the stock of an item should cover; stored and shown, read by no process yet (slice 12a-2) |
+| Cobertura deseada (días) | `coverageDays` | How many days of sales the stock of an item should cover (slice 12a-2); since slice 17-rest the replenishment's target (BR-INV-034); none or 0 falls back to the minimum |
+| Reabastecimiento | `replenishment`; `suggested`, `basis` (`COVERAGE`, `MINIMUM`) | What to buy at one branch so its stock covers the item's coverage days at the last 90 days' sales, or reaches its minimum when the item has no coverage days (UC-INV-037, BR-INV-034). A suggestion only: no purchase order is made from it |
+| Venta de 90 días | `sales90` | An item's net units sold at a branch in the 90 days before today (sales less their voids, by movement date), the replenishment's demand (BR-INV-034) |
+| Pendiente de recibir | `pending` | The base units the branch's approved or partly billed purchase orders still have to bill, per item (BR-PUR-009's pending; UC-INV-037) |
+| Historial de compras (de precios y costos) | `purchaseHistory` | Every inventory line of the live supplier invoices of a range, any item, with its price per presentation and its net unit cost (UC-INV-038, BR-INV-035). V231's "Historial de costos" |
+| Compras por proveedor | `purchasesBySupplier` | The live supplier invoices of a range of dates summed per supplier: invoices, base, IVA, total (UC-INV-039, BR-INV-035). V231's "Reportes de compras", without its "Saldo" |
+| Línea de DTE | `dteLine`; table `dte_import_row_line` | One item of a received DTE as its XML gives it: description, unit, goods or service (`B` / `S`), quantity, total, IVA, IDP and other taxes (BR-INT-009, slice 17-rest) |
+| Receptor del DTE recibido | `receiverNit` | The NIT a received DTE's XML names as its receiver; when it is not the company's NIT the DTE is an exception (`RECEIVER_NOT_COMPANY`, BR-INT-004) |
+| Equivalencia de artículo del proveedor | `dteItemMap`; table `dte_item_map`; `factor` | A supplier's description, unit and kind of a DTE line (by its NIT) mapped to one of our items with the base units per DTE unit, so a later DTE's line comes prefilled as that item (BR-INT-010, UC-INT-012). V231's "equivalencias" |
 | Fotografía (del artículo) / miniatura | `photo` / `thumbnail` | An item's picture kept as picked and the small JPEG made from it in the browser (BR-INV-019, slice 12a-3); the lists and the page show the miniatura, the page opens the fotografía |
 | Archivo almacenado | `storedFile`; table `stored_file` | One object of the file store with its company, owner, purpose and state (`PENDING` pending confirmation, `ATTACHED` in use, `RELEASED` waiting for the nightly clean-up), ADR-0019 |
 | Historial de compras | `purchases` (UC-INV-015) | An item's lines on live supplier invoices, newest first, with the unit cost without IVA |
@@ -475,6 +483,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Entrada / salida (de un ajuste) | `ENTRADA` / `SALIDA`; movement kinds `AJUSTE_ENTRADA` / `AJUSTE_SALIDA` | A line's direction and the kardex movement its approval writes |
 | Venta de activos fijos / Costo en venta de activos (roles de cuenta) | `ASSET_SALE_REVENUE`, `ASSET_SALE_COST` | The system roles of an asset's sale (BR-AST-017, slice 19c): the price, IVA aside, and the book value in the disposal's entry; V41's 421010101 and 511020801, provisional (a-70 a, BR-COA-007) |
 | Ajuste de inventario (rol de cuenta) | `INVENTORY_ADJUSTMENT` | The system role whose account takes an adjustment's net difference: 612010160 "Ajuste de inventario de mermas y regalías", provisional (R-11 a, BR-COA-007) |
+| IDP sobre combustibles (rol de cuenta) | `FUEL_IDP` | The system role whose account a supplier invoice's IDP debits (BR-TAX-030, slice 17-rest stage 5): 612010161 "IDP sobre combustibles (provisional)" in the demo, a company sub-account under 6120101, provisional until the accountant answers a-66 (BR-COA-007) |
 | Contrapartida de apertura | `counterAccountId` | The account a load's entry credits for its total, chosen per load: an active posting equity account named by no system role and no bank account (BR-INV-021, provisional on a-59) |
 | Socio de la partida | `partner` (`partner.kind`, `partner.id`) | The one customer or supplier a manual entry names, copied to every line (`partner_kind`, `partner_id`); it informs and filters only and never moves the partner's balance (BR-JRN-017). Kinds `CUSTOMER` ("Cliente") and `SUPPLIER` ("Proveedor"); `EMPLOYEE` comes with the employee record (14b) |
 | Tipo de socio requerido (cuenta con socio) | `partnerKind` (account) | An account's control setting: a line of a manual entry on it names a partner of this kind (BR-COA-008); "cuenta con socio" is an account with one set |

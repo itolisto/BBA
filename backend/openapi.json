@@ -4768,6 +4768,23 @@
         "required" : [ "approvalRounds", "today", "year" ],
         "type" : "object"
       },
+      "CopiedSupplier" : {
+        "description" : "The supplier as the invoice copied it (BR-PAY-010)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
       "CorrectionLineRef" : {
         "description" : "The statement line a correction was recorded from (UC-POS-010 A1), named only for bank.read",
         "properties" : {
@@ -6062,9 +6079,32 @@
         "required" : [ "batchId", "position", "rowId" ],
         "type" : "object"
       },
+      "DteAttached" : {
+        "properties" : {
+          "batchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "batchId", "position", "rowId" ],
+        "type" : "object"
+      },
       "DteBatchResponse" : {
         "properties" : {
           "annulledCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "attachedCount" : {
+            "description" : "The stored rows of earlier batches it gave lines to (slice 17-rest)",
             "format" : "int32",
             "type" : "integer"
           },
@@ -6100,6 +6140,7 @@
             "type" : "string"
           },
           "fileSha256" : {
+            "description" : "Null for an XML load",
             "type" : [ "string", "null" ]
           },
           "id" : {
@@ -6112,6 +6153,11 @@
           },
           "importedBy" : {
             "$ref" : "#/components/schemas/DtePerson"
+          },
+          "lineCount" : {
+            "description" : "The lines the import stored, on its rows and on the stored rows it gave lines to (slice 17-rest)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "omittedCount" : {
             "format" : "int32",
@@ -6144,7 +6190,7 @@
             "type" : "integer"
           },
           "source" : {
-            "enum" : [ "CSV" ],
+            "enum" : [ "CSV", "XLSX", "XML" ],
             "type" : "string"
           },
           "total" : {
@@ -6164,7 +6210,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "annulledCount", "createdAt", "discardedCount", "fileName", "id", "importedBy", "omittedCount", "recordedCount", "rowCount", "skippedCount", "source", "total", "updatedAt", "version" ],
+        "required" : [ "annulledCount", "attachedCount", "createdAt", "discardedCount", "fileName", "id", "importedBy", "lineCount", "omittedCount", "recordedCount", "rowCount", "skippedCount", "source", "total", "updatedAt", "version" ],
         "type" : "object"
       },
       "DteBatchesSection" : {
@@ -6184,6 +6230,27 @@
           }
         },
         "required" : [ "alerts", "batches", "since" ],
+        "type" : "object"
+      },
+      "DteConflict" : {
+        "properties" : {
+          "fields" : {
+            "items" : {
+              "enum" : [ "issueDate", "total", "issuerNit" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "position" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fields", "position", "rowId" ],
         "type" : "object"
       },
       "DteExpenseView" : {
@@ -6213,11 +6280,37 @@
         "required" : [ "account", "base", "vat", "vatCredit" ],
         "type" : "object"
       },
+      "DteFileRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 200,
+            "type" : "string"
+          },
+          "sha256" : {
+            "pattern" : "^[0-9a-fA-F]{64}$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "sha256" ],
+        "type" : "object"
+      },
       "DteImportResult" : {
         "properties" : {
           "annulled" : {
             "items" : {
               "$ref" : "#/components/schemas/DteAnnulled"
+            },
+            "type" : "array"
+          },
+          "attached" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteAttached"
+            },
+            "type" : "array"
+          },
+          "conflicts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteConflict"
             },
             "type" : "array"
           },
@@ -6233,7 +6326,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "annulled", "imported", "skipped" ],
+        "required" : [ "annulled", "attached", "conflicts", "imported", "skipped" ],
         "type" : "object"
       },
       "DteInvoiceView" : {
@@ -6276,6 +6369,288 @@
           }
         },
         "required" : [ "name", "nit" ],
+        "type" : "object"
+      },
+      "DteItemMapProduct" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "good" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "purchasable" : {
+            "type" : "boolean"
+          },
+          "unavailable" : {
+            "description" : "Null when the item may be used",
+            "enum" : [ "INACTIVE", "NOT_A_GOOD", "NOT_PURCHASABLE" ],
+            "type" : [ "string", "null" ]
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "active", "code", "good", "id", "name", "purchasable", "unit" ],
+        "type" : "object"
+      },
+      "DteItemMapRequest" : {
+        "properties" : {
+          "description" : {
+            "description" : "1 to 500 characters, as the DTE line gives it; the server computes the key",
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "factor" : {
+            "description" : "Whole base units of one DTE unit",
+            "format" : "int64",
+            "maximum" : 100000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "issuerNit" : {
+            "description" : "The issuer's NIT, in any format BR-SUP-007 normalises",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "B" ],
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unit" : {
+            "description" : "0 to 40 characters, `\"\"` when the line has none",
+            "maxLength" : 40,
+            "type" : "string"
+          }
+        },
+        "required" : [ "description", "factor", "issuerNit", "kind", "productId", "unit" ],
+        "type" : "object"
+      },
+      "DteItemMapResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/DtePerson"
+          },
+          "descriptionKey" : {
+            "type" : "string"
+          },
+          "factor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "issuerNit" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "B" ],
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/DteItemMapProduct"
+          },
+          "unitKey" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "$ref" : "#/components/schemas/DtePerson"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "descriptionKey", "factor", "id", "issuerNit", "kind", "product", "unitKey", "updatedAt", "updatedBy", "version" ],
+        "type" : "object"
+      },
+      "DteLineMap" : {
+        "properties" : {
+          "factor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/DteMapProduct"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "factor", "id", "product", "version" ],
+        "type" : "object"
+      },
+      "DteLineRequest" : {
+        "properties" : {
+          "description" : {
+            "maxLength" : 500,
+            "type" : "string"
+          },
+          "idp" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "B", "S" ],
+            "type" : "string"
+          },
+          "otherTax" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "quantity" : {
+            "description" : "Thousandths of the DTE's unit",
+            "format" : "int64",
+            "maximum" : 999999999999,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "maximum" : 1000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "unit" : {
+            "maxLength" : 40,
+            "type" : [ "string", "null" ]
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "description", "kind", "quantity", "total" ],
+        "type" : "object"
+      },
+      "DteLineResolved" : {
+        "properties" : {
+          "baseQuantity" : {
+            "description" : "Thousandths of the base unit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unitPrice" : {
+            "description" : "Cents per base unit, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "baseQuantity", "productId", "unitPrice" ],
+        "type" : "object"
+      },
+      "DteLineView" : {
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "idp" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "issue" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteIssue"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "kind" : {
+            "enum" : [ "B", "S" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "map" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteLineMap"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "otherTax" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "description" : "Thousandths of the DTE's unit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resolved" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteLineResolved"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unit" : {
+            "type" : "string"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "description", "idp", "kind", "lineNo", "otherTax", "quantity", "total", "unit", "vat" ],
+        "type" : "object"
+      },
+      "DteMapProduct" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "unit" ],
         "type" : "object"
       },
       "DteNamedView" : {
@@ -6372,6 +6747,33 @@
         "required" : [ "fileName", "id", "importedAt" ],
         "type" : "object"
       },
+      "DteRowLinesResponse" : {
+        "properties" : {
+          "issuerNit" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteLineView"
+            },
+            "type" : "array"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "issuerNit", "items", "lineCount", "rowId", "version" ],
+        "type" : "object"
+      },
       "DteRowRequest" : {
         "properties" : {
           "authorization" : {
@@ -6405,10 +6807,21 @@
             "maxLength" : 20,
             "type" : "string"
           },
+          "lines" : {
+            "description" : "An XML load only: 1 to 200 lines adding to the total within one cent",
+            "items" : {
+              "$ref" : "#/components/schemas/DteLineRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
           "number" : {
             "maxLength" : 20,
             "pattern" : "^[A-Za-z0-9-]{1,20}$",
             "type" : "string"
+          },
+          "receiverNit" : {
+            "description" : "An XML load only: the receiver's NIT, normalised as BR-SUP-007",
+            "type" : [ "string", "null" ]
           },
           "satStatus" : {
             "enum" : [ "VIGENTE", "ANULADO" ],
@@ -6510,6 +6923,11 @@
             },
             "type" : "array"
           },
+          "lineCount" : {
+            "description" : "Its XML's lines; 0 for a CSV or XLSX row (slice 17-rest)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "number" : {
             "type" : "string"
           },
@@ -6523,6 +6941,10 @@
           "position" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "receiverNit" : {
+            "description" : "The receiver's NIT its XML named, or null (slice 17-rest)",
+            "type" : [ "string", "null" ]
           },
           "recordedAt" : {
             "format" : "date-time",
@@ -6570,7 +6992,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "bulkReady", "currency", "dteType", "id", "issueDate", "issuer", "issues", "number", "orders", "position", "satStatus", "series", "status", "total", "version" ],
+        "required" : [ "bulkReady", "currency", "dteType", "id", "issueDate", "issuer", "issues", "lineCount", "number", "orders", "position", "satStatus", "series", "status", "total", "version" ],
         "type" : "object"
       },
       "DteSupplierView" : {
@@ -7974,6 +8396,26 @@
         },
         "type" : "object"
       },
+      "HistoryInvoice" : {
+        "description" : "An invoice as the purchase history names it",
+        "properties" : {
+          "dteNumber" : {
+            "type" : "string"
+          },
+          "dteSeries" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "dteNumber", "dteSeries", "id", "number" ],
+        "type" : "object"
+      },
       "ImportCounts" : {
         "properties" : {
           "exists" : {
@@ -7999,8 +8441,16 @@
             "type" : "string"
           },
           "fileSha256" : {
+            "description" : "Not with XML",
             "pattern" : "^[0-9a-fA-F]{64}$",
             "type" : [ "string", "null" ]
+          },
+          "files" : {
+            "description" : "XML only: 1 to 200 files",
+            "items" : {
+              "$ref" : "#/components/schemas/DteFileRequest"
+            },
+            "type" : [ "array", "null" ]
           },
           "omittedRows" : {
             "format" : "int32",
@@ -8009,14 +8459,14 @@
             "type" : [ "integer", "null" ]
           },
           "rows" : {
-            "description" : "1 to 2 000 rows",
+            "description" : "1 to 2 000 rows (200 for XML)",
             "items" : {
               "$ref" : "#/components/schemas/DteRowRequest"
             },
             "type" : "array"
           },
           "source" : {
-            "enum" : [ "CSV" ],
+            "enum" : [ "CSV", "XLSX", "XML" ],
             "type" : "string"
           }
         },
@@ -9874,6 +10324,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/DteBatchResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseDteItemMapResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteItemMapResponse"
             },
             "type" : "array"
           },
@@ -14068,6 +14533,96 @@
         "required" : [ "code", "id", "name" ],
         "type" : "object"
       },
+      "PurchaseHistoryItem" : {
+        "description" : "One inventory line of a posted supplier invoice (UC-INV-038, BR-INV-035)",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "description" : "Cents: what its stock entered at (BR-INV-011)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/RepBranch"
+          },
+          "factor" : {
+            "description" : "Base units per presentation",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/HistoryInvoice"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "presentation" : {
+            "enum" : [ "UNIDAD", "DOCENA", "CAJA", "PAQUETE" ],
+            "type" : "string"
+          },
+          "presentationQuantity" : {
+            "description" : "Thousandths of presentations",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/RepItem"
+          },
+          "quantity" : {
+            "description" : "Thousandths of the base unit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/CopiedSupplier"
+          },
+          "unitCost" : {
+            "description" : "Cents per base unit without IVA, `base` × 1000 / `quantity` half away from zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitPrice" : {
+            "description" : "Cents per presentation, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amount", "base", "branch", "factor", "invoice", "invoiceDate", "lineNo", "presentation", "presentationQuantity", "product", "quantity", "supplier", "unitCost", "unitPrice" ],
+        "type" : "object"
+      },
+      "PurchaseHistoryResponse" : {
+        "description" : "UC-INV-038: a page of the purchase history",
+        "properties" : {
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PurchaseHistoryItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "items", "page", "to" ],
+        "type" : "object"
+      },
       "PurchaseInvoiceRef" : {
         "description" : "An invoice as a product's purchase history names it",
         "properties" : {
@@ -14438,7 +14993,7 @@
         "type" : "object"
       },
       "PurchasesBookRow" : {
-        "description" : "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer = total",
+        "description" : "One row of the purchases book (UC-REP-001, BR-REP-004): a supplier invoice booked in the month, or a reversal row, the void in the month of an invoice booked in an earlier one, with every amount negated (slice 13b, provisional a-73). goodsBase + servicesBase + fixedAssetsBase + vat + noCredit + smallTaxpayer + idp = total",
         "properties" : {
           "bookedOn" : {
             "description" : "The day the row is booked: the invoice's entry date, its own date unless it was recorded after its month closed (BR-JRN-018); for a reversal row, its void's date",
@@ -14469,6 +15024,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "idp" : {
+            "description" : "Cents: the IDP of a fuel purchase, itemised outside the IVA base (BR-TAX-024, BR-TAX-030; provisional); 0 when none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoiceDate" : {
             "description" : "The invoice's own date, the DTE's",
             "format" : "date",
@@ -14479,7 +15039,7 @@
             "type" : "string"
           },
           "noCredit" : {
-            "description" : "Cents: the total of an invoice without IVA credit that is not an FPEQ",
+            "description" : "Cents: the total less the IDP of an invoice without IVA credit that is not an FPEQ",
             "format" : "int64",
             "type" : "integer"
           },
@@ -14497,7 +15057,7 @@
             "type" : "integer"
           },
           "smallTaxpayer" : {
-            "description" : "Cents: the total of an FPEQ, which never claims credit",
+            "description" : "Cents: the total less the IDP of an FPEQ, which never claims credit",
             "format" : "int64",
             "type" : "integer"
           },
@@ -14523,7 +15083,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "bookedOn", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "invoiceDate", "invoiceId", "noCredit", "number", "reversal", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
+        "required" : [ "bookedOn", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "fixedAssetsBase", "goodsBase", "idp", "invoiceDate", "invoiceId", "noCredit", "number", "reversal", "servicesBase", "smallTaxpayer", "supplierName", "supplierNit", "total", "vat", "vatCredit" ],
         "type" : "object"
       },
       "PurchasesBookSummary" : {
@@ -14539,6 +15099,10 @@
             "type" : "integer"
           },
           "goodsBase" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "idp" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -14568,7 +15132,34 @@
             "type" : "integer"
           }
         },
-        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "noCredit", "reversalCount", "servicesBase", "smallTaxpayer", "total", "vat" ],
+        "required" : [ "documentCount", "fixedAssetsBase", "goodsBase", "idp", "noCredit", "reversalCount", "servicesBase", "smallTaxpayer", "total", "vat" ],
+        "type" : "object"
+      },
+      "PurchasesBySupplierResponse" : {
+        "description" : "UC-INV-039: purchases by supplier",
+        "properties" : {
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SupplierPurchases"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/SupplierPurchasesSummary"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "items", "page", "summary", "to" ],
         "type" : "object"
       },
       "QuoteCustomerRef" : {
@@ -15881,6 +16472,155 @@
           }
         },
         "required" : [ "id", "month", "periodId", "reason", "requestedAt", "requestedBy", "status", "version", "year" ],
+        "type" : "object"
+      },
+      "RepBranch" : {
+        "description" : "A branch, by code and name",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "RepItem" : {
+        "description" : "An item, by code and name, with its base unit",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name", "unit" ],
+        "type" : "object"
+      },
+      "RepSupplier" : {
+        "description" : "A supplier as the company's record names it",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ReplenishmentItem" : {
+        "description" : "One item of a branch's replenishment (UC-INV-037, BR-INV-034); quantities in thousandths of the base unit",
+        "properties" : {
+          "basis" : {
+            "enum" : [ "COVERAGE", "MINIMUM" ],
+            "type" : "string"
+          },
+          "coverageDays" : {
+            "description" : "Null when the item has none (0 counts as none)",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "listPrice" : {
+            "description" : "Cents, IVA included: the branch's price, else the base price; null when neither (\"Sin precio\")",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "low" : {
+            "description" : "BR-INV-004 at the branch",
+            "type" : "boolean"
+          },
+          "mainSupplier" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RepSupplier"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "minimum" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pending" : {
+            "description" : "What the branch's open orders still have to bill (BR-PUR-009)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "product" : {
+            "$ref" : "#/components/schemas/RepItem"
+          },
+          "purchasePresentation" : {
+            "enum" : [ "UNIDAD", "DOCENA", "CAJA", "PAQUETE" ],
+            "type" : "string"
+          },
+          "sales90" : {
+            "description" : "Net units sold at the branch in the 90 days before today, never below 0",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stock" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "suggested" : {
+            "description" : "Whole base units",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "suggestedPresentations" : {
+            "description" : "Whole purchase presentations covering `suggested`",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unitsPerPresentation" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "basis", "low", "minimum", "pending", "product", "purchasePresentation", "sales90", "stock", "suggested", "suggestedPresentations", "unitsPerPresentation" ],
+        "type" : "object"
+      },
+      "ReplenishmentResponse" : {
+        "description" : "UC-INV-037: a branch's replenishment",
+        "properties" : {
+          "asOf" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "branch" : {
+            "$ref" : "#/components/schemas/RepBranch"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReplenishmentItem"
+            },
+            "type" : "array"
+          },
+          "salesDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "asOf", "branch", "items", "salesDays" ],
         "type" : "object"
       },
       "ResultByDimensionRow" : {
@@ -19040,6 +19780,13 @@
             "enum" : [ "FACT", "FCAM", "FPEQ" ],
             "type" : "string"
           },
+          "idp" : {
+            "description" : "Cents, 0 to 1e12, default 0: the IDP of a fuel purchase, outside the lines and the IVA base, debited to the role FUEL_IDP's account (BR-TAX-030, provisional on a-66; slice 17-rest stage 5)",
+            "format" : "int64",
+            "maximum" : 1000000000000,
+            "minimum" : 0,
+            "type" : [ "integer", "null" ]
+          },
           "invoiceDate" : {
             "description" : "Not after today in Guatemala, not before 2026-01-01",
             "format" : "date",
@@ -19178,6 +19925,11 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "idp" : {
+            "description" : "Cents: the IDP of a fuel purchase (BR-TAX-030, provisional), outside the IVA base; 0 when the invoice has none",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoiceDate" : {
             "format" : "date",
             "type" : "string"
@@ -19287,7 +20039,7 @@
             "type" : "string"
           },
           "total" : {
-            "description" : "Cents, IVA included",
+            "description" : "Cents, IVA and IDP included: base + vat + idp",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19331,7 +20083,7 @@
             } ]
           }
         },
-        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "id", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
+        "required" : [ "balance", "base", "branch", "createdAt", "createdBy", "currency", "dteNumber", "dteSeries", "dteType", "dteTypeInferred", "dueDate", "id", "idp", "invoiceDate", "lineCount", "number", "pendingPayments", "recordedBy", "status", "supplier", "supplierName", "supplierNit", "total", "updatedAt", "vat", "vatCredit", "vatRate", "version" ],
         "type" : "object"
       },
       "SupplierListResponse" : {
@@ -19569,6 +20321,60 @@
           }
         },
         "required" : [ "bankAccount", "bankAmount", "bankLedgerAccount", "createdAt", "createdBy", "currency", "id", "isrTotal", "lineCount", "method", "number", "paymentDate", "preparedBy", "reference", "round", "status", "supplier", "total", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "SupplierPurchases" : {
+        "description" : "One supplier's posted invoices in the range (UC-INV-039, BR-INV-035); cents as stored",
+        "properties" : {
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplier" : {
+            "$ref" : "#/components/schemas/CopiedSupplier",
+            "description" : "The NIT and name the latest invoice of the range copied"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "invoiceCount", "supplier", "total", "vat" ],
+        "type" : "object"
+      },
+      "SupplierPurchasesSummary" : {
+        "description" : "The range's totals over every supplier, whatever the page",
+        "properties" : {
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplierCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "invoiceCount", "supplierCount", "total", "vat" ],
         "type" : "object"
       },
       "SupplierRef" : {
@@ -20132,7 +20938,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -25373,6 +26179,42 @@
         "tags" : [ "INT" ]
       }
     },
+    "/api/v1/dte-batches/{id}/rows/{rowId}/lines" : {
+      "get" : {
+        "operationId" : "listDteRowLines",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "rowId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteRowLinesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-011: See a row's lines with the map's answer for each; also needs `product.read`",
+        "tags" : [ "INT" ]
+      }
+    },
     "/api/v1/dte-batches/{id}/rows/{rowId}/record" : {
       "post" : {
         "operationId" : "recordDteRow",
@@ -25440,6 +26282,137 @@
           }
         },
         "summary" : "UC-INT-004: Record a row as a supplier invoice, with UC-PAY-003's body; also needs `supplier_invoice.post`",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-item-map" : {
+      "get" : {
+        "operationId" : "listDteItemMap",
+        "parameters" : [ {
+          "description" : "The issuer's NIT, normalised, exact",
+          "in" : "query",
+          "name" : "nit",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The description, contains, ignoring case, accents and punctuation",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 100,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`updatedAt`, `issuerNit`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseDteItemMapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-013: List the equivalences",
+        "tags" : [ "INT" ]
+      },
+      "put" : {
+        "operationId" : "saveDteItemMap",
+        "parameters" : [ {
+          "description" : "The key's equivalence's version, quoted; `\"0\"` for a key with none",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DteItemMapRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DteItemMapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-012: Save a line's equivalence (create or replace)",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/dte-item-map/{id}" : {
+      "delete" : {
+        "operationId" : "removeDteItemMap",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The equivalence's version, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed"
+          }
+        },
+        "summary" : "UC-INT-014: Remove an equivalence",
         "tags" : [ "INT" ]
       }
     },
@@ -28094,6 +29067,87 @@
         "tags" : [ "AUTH" ]
       }
     },
+    "/api/v1/purchase-history" : {
+      "get" : {
+        "description" : "Needs `product.read` as well (403 with `params.permission` `product.read` otherwise).",
+        "operationId" : "listPurchaseHistory",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`invoiceDate`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchaseHistoryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-038: Purchase price and cost history of every item",
+        "tags" : [ "INV" ]
+      }
+    },
     "/api/v1/purchase-orders" : {
       "get" : {
         "operationId" : "listPurchaseOrders",
@@ -29522,6 +30576,35 @@
         "tags" : [ "INT" ]
       }
     },
+    "/api/v1/replenishment" : {
+      "get" : {
+        "description" : "Needs `purchase_order.read` as well (403 with `params.permission` `purchase_order.read` otherwise).",
+        "operationId" : "getReplenishment",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReplenishmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-037: Replenishment of a branch",
+        "tags" : [ "INV" ]
+      }
+    },
     "/api/v1/reports/abc-profitability" : {
       "get" : {
         "operationId" : "getAbcProfitability",
@@ -30440,6 +31523,57 @@
         },
         "summary" : "UC-REP-001: Purchases book of a month",
         "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/reports/purchases-by-supplier" : {
+      "get" : {
+        "operationId" : "getPurchasesBySupplier",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PurchasesBySupplierResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INV-039: Purchases by supplier over a range of dates",
+        "tags" : [ "INV" ]
       }
     },
     "/api/v1/reports/results-by-dimension" : {
@@ -33420,7 +34554,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP" ],
             "type" : "string"
           }
         } ],

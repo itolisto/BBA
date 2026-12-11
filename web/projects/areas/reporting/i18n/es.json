@@ -18,7 +18,10 @@
       "controlPanel": "Panel de control",
       "management": "Gerencia",
       "businessLineProfitability": "Rentabilidad por línea de negocio",
-      "cashFlowStatement": "Flujo de efectivo"
+      "cashFlowStatement": "Flujo de efectivo",
+      "purchaseHistory": "Historial de compras",
+      "replenishment": "Reabastecimiento",
+      "purchasesBySupplier": "Compras por proveedor"
     },
     "month": {
       "1": "Enero",
@@ -247,7 +250,8 @@
       "emptyBody": "No hay facturas de proveedor contabilizadas con fecha de este mes; el resumen está en cero.",
       "pastEndTitle": "Esta página ya no tiene compras.",
       "pastEndBody": "El mes tiene menos páginas que las que pide el enlace.",
-      "firstPage": "Ir a la primera página"
+      "firstPage": "Ir a la primera página",
+      "idp": "IDP"
     },
     "resultsByDimension": {
       "title": {
@@ -837,6 +841,76 @@
         "out": "Salida",
         "moreFailed": "No se pudieron cargar más partidas. Intente de nuevo."
       }
+    },
+    "purchaseReports": {
+      "item": "Artículo",
+      "supplier": "Proveedor",
+      "presentation": "Presentación",
+      "presentations": {
+        "UNIDAD": "Unidad",
+        "DOCENA": "Docena",
+        "CAJA": "Caja",
+        "PAQUETE": "Paquete"
+      },
+      "unitsPer": "{{units}} unidades",
+      "emptyTitle": "Sin compras",
+      "emptyBody": "Sin compras en este rango.",
+      "rangeProblem": {
+        "order": "La fecha inicial es posterior a la final.",
+        "threeYears": "El rango no puede pasar de tres años."
+      }
+    },
+    "replenishment": {
+      "title": "Reabastecimiento",
+      "subtitle": "Lo que conviene comprar para cada sucursal según su venta, su mínimo y lo que ya viene en camino.",
+      "range": "Sucursal {{branch}} · al {{date}} · venta de los últimos {{days}} días",
+      "branch": "Sucursal",
+      "note": "Sugerencia de compra. No genera órdenes de compra.",
+      "stock": "Existencia",
+      "pending": "Pendiente de recibir",
+      "sales90": "Venta {{days}} días",
+      "minimum": "Mínimo",
+      "coverageDays": "Cobertura (días)",
+      "basis": "Base",
+      "bases": {
+        "COVERAGE": "Cobertura",
+        "MINIMUM": "Mínimo"
+      },
+      "suggested": "Sugerido",
+      "inPresentations": "{{count}} × {{presentation}}",
+      "mainSupplier": "Proveedor principal",
+      "listPrice": "Precio de lista",
+      "low": "Bajo mínimo",
+      "emptyTitle": "Nada que reabastecer",
+      "emptyBody": "Ningún artículo de esta sucursal necesita reabastecerse.",
+      "noBranchesTitle": "Sin sucursales",
+      "noBranchesBody": "La empresa no tiene sucursales con existencias."
+    },
+    "purchaseHistory": {
+      "title": "Historial de compras",
+      "subtitle": "Precios y costos de cada artículo en las facturas de proveedor contabilizadas.",
+      "search": "Buscar artículo o factura",
+      "date": "Fecha",
+      "invoice": "Factura",
+      "branch": "Sucursal",
+      "quantity": "Cantidad",
+      "unitPrice": "Precio unitario con IVA",
+      "unitCost": "Costo unitario sin IVA",
+      "amount": "Valor",
+      "emptySearch": "Ninguna compra del rango coincide con la búsqueda."
+    },
+    "purchasesBySupplier": {
+      "title": "Compras por proveedor",
+      "subtitle": "Las facturas de proveedor contabilizadas del rango, por proveedor.",
+      "search": "Buscar proveedor",
+      "suppliers": "Proveedores",
+      "invoices": "Facturas",
+      "base": "Base",
+      "vat": "IVA",
+      "total": "Total",
+      "totals": "TOTALES · {{count}} proveedores",
+      "noMatchTitle": "Sin coincidencias",
+      "noMatchBody": "Ningún proveedor cargado coincide con la búsqueda."
     }
   }
 }

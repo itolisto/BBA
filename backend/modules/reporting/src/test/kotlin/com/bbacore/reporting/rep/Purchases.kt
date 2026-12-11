@@ -29,7 +29,13 @@ internal class Purchases(
 
     init {
         LedgerSeed.openYear(tenant, YEAR)
-        listOf("INVENTORY" to "113010201", "VAT_CREDIT" to "112020101", "SUPPLIERS" to "211010101").forEach { (role, code) ->
+        // FUEL_IDP on V41's 612010128 (slice 17-rest stage 5, a-66; the demo's 612010161 is not in the V41 chart the tests load).
+        listOf(
+            "INVENTORY" to "113010201",
+            "VAT_CREDIT" to "112020101",
+            "SUPPLIERS" to "211010101",
+            "FUEL_IDP" to "612010128",
+        ).forEach { (role, code) ->
             owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${accounts.getValue(code)}')")
         }
         // An ACTIVO_FIJO line names a class's asset account (BR-AST-007, slice 19a stage 2): Equipo de computación on FIXED_ASSET.
@@ -105,12 +111,13 @@ internal class Purchases(
         vatCredit: Boolean = true,
         dteType: String = "FACT",
         supplier: UUID = this.supplier,
+        idp: Long = 0,
     ): String =
         accountant
             .post(
                 "/api/v1/supplier-invoices",
                 """{"supplierId":"$supplier","dteType":"$dteType","dteSeries":"A","dteNumber":"${dte()}","invoiceDate":"$date",""" +
-                    """"branchId":"$branch","vatCredit":$vatCredit,"lines":[${lines.joinToString(",")}]}""",
+                    """"branchId":"$branch","vatCredit":$vatCredit,"idp":$idp,"lines":[${lines.joinToString(",")}]}""",
                 mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
             ).andExpect(status().isCreated)
             .read("$.id")

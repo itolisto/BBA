@@ -344,7 +344,7 @@ class DteImportApiTest : DteTestBase() {
                                 c.row("1234567", currency = "GTÑ"),
                                 c.row("1234567").replace("\"total\":112000", "\"total\":12.5"),
                             ),
-                        ).replace("\"source\":\"CSV\"", "\"source\":\"XLSX\"")
+                        ).replace("\"source\":\"CSV\"", "\"source\":\"XLS\"")
                         .replace("\"omittedRows\":0", "\"omittedRows\":-1"),
                 ).expectError(400, "VALIDATION_FAILED")
         val errors = answer.fieldErrors()
@@ -582,7 +582,9 @@ class DteImportApiTest : DteTestBase() {
         )
         refused("a row is never deleted", "DELETE FROM dte_import_row WHERE id = '$row'")
         refused("a row is never deleted", "DELETE FROM dte_import_batch WHERE id = '$batch'")
-        refused("never truncated", "TRUNCATE dte_import_row")
+        // Since slice 17-rest the lines reference the rows, so a plain TRUNCATE of the rows is refused for them first; both at once
+        // reach the guards.
+        refused("never truncated", "TRUNCATE dte_import_row, dte_import_row_line")
 
         // The batch's commit-time check: its figures are its rows'.
         val id = UUID.randomUUID()
@@ -613,6 +615,8 @@ class DteImportApiTest : DteTestBase() {
                 "discarded_at",
                 "discarded_by",
                 "invoice_id",
+                "line_count",
+                "receiver_nit",
                 "recorded_at",
                 "recorded_by",
                 "sat_status",

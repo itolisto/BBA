@@ -11,6 +11,15 @@ export const INTEGRATIONS_MENU: MenuGroup = {
       icon: 'inbox',
       route: '/integraciones/dte-recibidos',
       permission: 'dte_import.read'
+    },
+    {
+      id: 'dte-item-map',
+      label: 'integrations.menu.itemMap',
+      icon: 'link',
+      route: '/integraciones/equivalencias',
+      permission: 'dte_import.read',
+      alsoRequires: ['product.read'],
+      group: 'finance'
     }
   ]
 };

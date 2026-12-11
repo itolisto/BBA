@@ -124,6 +124,33 @@ export const REPORTING_MENU: MenuGroup = {
       permission: 'budget.read',
       alsoRequires: ['report.read'],
       group: 'reports'
+    },
+    // UC-INV-038 (slice 17-rest): V231's "Historial de costos", the rail's "Próximamente" of the same id in Compras.
+    {
+      id: 'purchase-history',
+      label: 'reporting.menu.purchaseHistory',
+      icon: 'history',
+      route: '/reportes/compras/historial',
+      permission: 'supplier_invoice.read',
+      alsoRequires: ['product.read']
+    },
+    // UC-INV-037, UC-INV-039 (slice 17-rest): V231's "Reabastecimiento" and "Reportes de compras", at the end of Compras.
+    {
+      id: 'replenishment',
+      label: 'reporting.menu.replenishment',
+      icon: 'inventory_2',
+      route: '/reportes/compras/reabastecimiento',
+      permission: 'stock.read',
+      alsoRequires: ['purchase_order.read'],
+      group: 'purchases'
+    },
+    {
+      id: 'purchases-by-supplier',
+      label: 'reporting.menu.purchasesBySupplier',
+      icon: 'bar_chart',
+      route: '/reportes/compras/por-proveedor',
+      permission: 'supplier_invoice.read',
+      group: 'purchases'
     }
   ]
 };
