@@ -7,7 +7,7 @@ Status: the code names below are **confirmed** by the user (2026-11-16; renamed 
 ## Naming
 
 - `<resource>.<action>`, lowercase. The resource is the English glossary identifier in `snake_case` (`docs/domain/glossary.md`); add the term there first.
-- Action vocabulary: `read`, `create`, `update`, `delete`, `submit`, `review`, `approve`, `post`, `void`, `close`, `import`, `export`, plus the specific verbs the prototype uses: `block`, `prepare`, `reconcile`. A new verb needs a reason here. `cancel` (increment 6b, `purchase_order.cancel`): closes for good a document that will not be used and posted nothing, keeping its number; it is not `void`, which reverses a posted document. `approve_unlimited` (increment 6b, `purchase_order.approve_unlimited`): `approve` above the amount a plain `approve` reaches, a level of BR-PUR-001; it is held together with `approve`, never alone.
+- Action vocabulary: `read`, `create`, `update`, `delete`, `submit`, `review`, `approve`, `post`, `void`, `close`, `import`, `export`, plus the specific verbs the prototype uses: `block`, `prepare`, `reconcile`. A new verb needs a reason here. `cancel` (increment 6b, `purchase_order.cancel`): closes for good a document that will not be used and posted nothing, keeping its number; it is not `void`, which reverses a posted document. `approve_unlimited` (increment 6b, `purchase_order.approve_unlimited`): `approve` above the amount a plain `approve` reaches, a level of BR-PUR-001; it is held together with `approve`, never alone. `verify` (slice 14b stage 4, `employee.verify`): confirms data another person entered, outside any approval round (an employee's bank details, BR-SUP-023); it is not `review`, a step of a round, nor `approve`, which decides a document.
 - One action endpoint maps to one permission (`API_CONVENTIONS.md`, section 4). Exceptions, each stated in its use case: an action whose permission depends on the record's state (a rejection needs the permission of the step it replaces, UC-SUP-007, UC-PUR-008; a cancellation that of the status, UC-PUR-009) is open to any session and checked by the service, and the authorisation of a level-3 purchase order needs `purchase_order.approve_unlimited` on top of `purchase_order.approve` (UC-PUR-007). A co-signature (UC-AUTH-015) is open to any session: its purpose names the code the requester must hold and the one the co-signer must hold, and the service checks both. Segregation of duties (BR-APR-002) is a separate check on top of the permission: holding `journal.approve` never lets the creator approve their own entry.
 - `*` is not a permission code. See "Not ported".
 
@@ -254,6 +254,11 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 
 | Code | Meaning |
 |---|---|
+| `employee.block` | Deactivate or reactivate an employee, with a reason (UC-SUP-015; slice 14b stage 4) |
+| `employee.create` | Register an employee (UC-SUP-012; slice 14b stage 4) |
+| `employee.read` | Read employees with their bank details, the account number masked to its last four characters unless the reader also holds `employee.update` or `employee.verify` (UC-SUP-010, UC-SUP-011, BR-SUP-023), and an employee's code and name on a manual entry that names it (UC-JRN-003); slice 14b stage 4 |
+| `employee.update` | Change an employee, its bank details included (UC-SUP-013; slice 14b stage 4) |
+| `employee.verify` | Verify an employee's bank details, never by whoever last set them nor by the employee's own user (UC-SUP-014, BR-SUP-023; slice 14b stage 4) |
 | `supplier.approve` | Give a supplier final approval, or reject it then (UC-SUP-006, UC-SUP-007) |
 | `supplier.block` | Deactivate, block or reactivate a supplier (UC-SUP-008, UC-SUP-009); since slice T-SUP, with `supplier.update`, remove a supplier's document (UC-SUP-023, a stated exception to one code per action, as `purchase_order.approve_unlimited`: the service checks this second code) |
 | `supplier.create` | Request a new supplier (UC-SUP-003) |
@@ -415,6 +420,15 @@ The ISR withholding codes (the 14a list approved by the user 2026-12-07, decisio
 |---|---|---|
 | `CONTADOR` | `isr_withholding.update`, `payment_reference.update` | Confirmed 2026-12-07 and 2026-12-08 |
 | `TESORERIA` | `payment_reference.update` | Confirmed 2026-12-08 |
+
+The employee record's codes (slice 14b stage 4, the 14-rest list's build stage 4, taken under the user's standing decision of 2026-12-11): `employee.create` and `employee.update` to `CONTADOR`; `employee.verify` and `employee.block` to `FIN_GER`, so the person who sets the details and the one who verifies them are of two profiles (the database still refuses a verifier who set them, BR-SUP-023, `ADMIN` included); `employee.read` to `TESORERIA`, `CONTADOR`, `FIN_GER` and `AUDITOR`; all five to `ADMIN`. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `CONTADOR` | `employee.read`, `employee.create`, `employee.update` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `employee.read`, `employee.verify`, `employee.block` | Provisional (standing decision of 2026-12-11, to report) |
+| `TESORERIA` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `AUDITOR` | `employee.read` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

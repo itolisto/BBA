@@ -131,7 +131,7 @@ internal class JournalController(
         name = PARTNER_KIND,
         `in` = ParameterIn.QUERY,
         description = "Entries naming a partner of this kind (BR-JRN-017); with partnerId, that partner",
-        schema = Schema(type = "string", allowableValues = ["CUSTOMER", "SUPPLIER"]),
+        schema = Schema(type = "string", allowableValues = ["CUSTOMER", "SUPPLIER", "EMPLOYEE"]),
     )
     @Parameter(
         name = PARTNER_ID,

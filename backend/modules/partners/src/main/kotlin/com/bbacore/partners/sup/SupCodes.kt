@@ -15,6 +15,18 @@ internal enum class SupErrorCode(
     /** BR-SUP-020: the document is already removed; `params.status`. */
     SUP_DOCUMENT_STATUS_INVALID(409),
 
+    /** BR-SUP-023: the employee's bank details are verified already. */
+    SUP_EMPLOYEE_BANK_ALREADY_VERIFIED(409),
+
+    /** BR-SUP-023: the employee has no bank details to verify. */
+    SUP_EMPLOYEE_BANK_MISSING(422),
+
+    /** BR-SUP-023, BR-APR-002: whoever last set the employee's bank details does not verify them; `params.setBy`. */
+    SUP_EMPLOYEE_BANK_SELF_VERIFY(422),
+
+    /** BR-SUP-023: the action is not allowed in the employee's status; `params.status`. */
+    SUP_EMPLOYEE_STATUS_INVALID(409),
+
     /** BR-SUP-002: the supplier has a payables balance, so it is not deactivated or blocked; `params.balance` (cents). */
     SUP_HAS_BALANCE(409),
 
@@ -44,6 +56,11 @@ internal enum class SupErrorCode(
 internal enum class SupPermission(
     override val code: String,
 ) : PermissionCode {
+    EMPLOYEE_BLOCK(SupPermissions.EMPLOYEE_BLOCK),
+    EMPLOYEE_CREATE(SupPermissions.EMPLOYEE_CREATE),
+    EMPLOYEE_READ(SupPermissions.EMPLOYEE_READ),
+    EMPLOYEE_UPDATE(SupPermissions.EMPLOYEE_UPDATE),
+    EMPLOYEE_VERIFY(SupPermissions.EMPLOYEE_VERIFY),
     SUPPLIER_APPROVE(SupPermissions.SUPPLIER_APPROVE),
     SUPPLIER_BLOCK(SupPermissions.SUPPLIER_BLOCK),
     SUPPLIER_CREATE(SupPermissions.SUPPLIER_CREATE),
@@ -53,6 +70,11 @@ internal enum class SupPermission(
 }
 
 internal object SupPermissions {
+    const val EMPLOYEE_BLOCK = "employee.block"
+    const val EMPLOYEE_CREATE = "employee.create"
+    const val EMPLOYEE_READ = "employee.read"
+    const val EMPLOYEE_UPDATE = "employee.update"
+    const val EMPLOYEE_VERIFY = "employee.verify"
     const val SUPPLIER_APPROVE = "supplier.approve"
     const val SUPPLIER_BLOCK = "supplier.block"
     const val SUPPLIER_CREATE = "supplier.create"

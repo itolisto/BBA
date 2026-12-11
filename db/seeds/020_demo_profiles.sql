@@ -61,6 +61,9 @@
 -- budget.prepare for ADMIN and CONTADOR; budget.approve for ADMIN and FIN_GER (UC-REP-010..015, BR-REP-016).
 -- The cash-flow map code (the user's approved 18e list, 2026-12-08; slice 18e): cash_flow_map.update for ADMIN, CONTADOR and FIN_GER
 -- (UC-TRE-028..031, BR-TRE-017).
+-- The employee record's codes (slice 14b stage 4, the 14-rest list, taken under the user's standing decision of 2026-12-11):
+-- employee.read for ADMIN, CONTADOR, FIN_GER, TESORERIA and AUDITOR; employee.create and employee.update for ADMIN and CONTADOR;
+-- employee.verify and employee.block for ADMIN and FIN_GER (UC-SUP-010..015, BR-SUP-023).
 -- The profile names are working names for the demo; the prototype shows only the codes.
 --
 -- When PERMISSIONS.md changes, change this file with it. A code no backend module declares yet is stored
@@ -128,6 +131,11 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('ADMIN', 'payment.approve'),
   ('ADMIN', 'payment.prepare'),
   ('ADMIN', 'payment.read'),
+  ('ADMIN', 'employee.block'),
+  ('ADMIN', 'employee.create'),
+  ('ADMIN', 'employee.read'),
+  ('ADMIN', 'employee.update'),
+  ('ADMIN', 'employee.verify'),
   ('ADMIN', 'payment.void'),
   ('ADMIN', 'payment_reference.update'),
   ('ADMIN', 'product.create'),
@@ -241,6 +249,9 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('CONTADOR', 'isr_withholding.update'),
   ('CONTADOR', 'payment_reference.update'),
   ('CONTADOR', 'payment.read'),
+  ('CONTADOR', 'employee.read'),
+  ('CONTADOR', 'employee.create'),
+  ('CONTADOR', 'employee.update'),
   ('CONTADOR', 'dimension.read'),
   ('CONTADOR', 'account.read'),
   ('CONTADOR', 'customer.read'),
@@ -275,6 +286,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('TESORERIA', 'bank.reconcile'),
   ('TESORERIA', 'payment.prepare'),
   ('TESORERIA', 'payment.read'),
+  ('TESORERIA', 'employee.read'),
   ('TESORERIA', 'payment_reference.update'),
   ('TESORERIA', 'receipt.create'),
   ('TESORERIA', 'receipt.read'),
@@ -307,6 +319,9 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'journal.void'),
   ('FIN_GER', 'payment.approve'),
   ('FIN_GER', 'payment.read'),
+  ('FIN_GER', 'employee.read'),
+  ('FIN_GER', 'employee.verify'),
+  ('FIN_GER', 'employee.block'),
   ('FIN_GER', 'payment.void'),
   ('FIN_GER', 'period.close'),
   ('FIN_GER', 'period.open'),
@@ -340,6 +355,7 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('AUDITOR', 'dte_import.read'),
   ('AUDITOR', 'journal.read'),
   ('AUDITOR', 'payment.read'),
+  ('AUDITOR', 'employee.read'),
   ('AUDITOR', 'period.read'),
   ('AUDITOR', 'purchase_order.read'),
   ('AUDITOR', 'receipt.read'),

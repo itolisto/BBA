@@ -4,11 +4,11 @@ import type { SessionStore } from '@bba/core';
 import type { ComboOption } from '@bba/ui';
 import { firstValueFrom } from 'rxjs';
 
-/** The kinds of partner a journal entry names (BR-JRN-017; EMPLOYEE comes with payroll). */
-export type PartnerKind = 'CUSTOMER' | 'SUPPLIER';
+/** The kinds of partner a journal entry names (BR-JRN-017; the employee since slice 14b stage 4). */
+export type PartnerKind = 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE';
 
 const PAGE_SIZE = 200;
-const PARTNER = /^(CUSTOMER|SUPPLIER):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const PARTNER = /^(CUSTOMER|SUPPLIER|EMPLOYEE):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** A partner choice's value, `KIND:id`, as the entry page and the register's filter keep it; null when it is not one. */
 export function parsePartner(value: string | null | undefined): { kind: PartnerKind; id: string } | null {
@@ -18,7 +18,8 @@ export function parsePartner(value: string | null | undefined): { kind: PartnerK
 
 /**
  * The choices of a partner picker (slice 12e, V136's search by code, name or NIT): every supplier the person may read
- * (`supplier.read`) and every customer (`customer.read`), by name, the value `KIND:id`. A failure leaves what was read.
+ * (`supplier.read`), every customer (`customer.read`) and, since slice 14b stage 4, every employee (`employee.read`), by name, the
+ * value `KIND:id`. A failure leaves what was read.
  */
 export async function loadPartnerOptions(
   session: SessionStore,
@@ -48,6 +49,16 @@ export async function loadPartnerOptions(
       for (let page = 1; ; page++) {
         const answer = await firstValueFrom(customers.listCustomers({ query: { page, size: PAGE_SIZE, sort: 'legalName' } }));
         add('CUSTOMER', answer.items);
+        if (!answer.page.hasNext) break;
+      }
+    }
+    if (session.can('employee.read')) {
+      for (let page = 1; ; page++) {
+        const answer = await firstValueFrom(suppliers.listEmployees({ query: { page, size: PAGE_SIZE, sort: 'name' } }));
+        add(
+          'EMPLOYEE',
+          answer.items.map((item) => ({ id: item.id, code: item.code, legalName: item.name, nit: item.nit }))
+        );
         if (!answer.page.hasNext) break;
       }
     }

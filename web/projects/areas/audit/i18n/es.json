@@ -108,6 +108,13 @@
         "create": "Caja (terminal) creada",
         "update": "Caja (terminal) modificada: nombre o estado"
       },
+      "employee": {
+        "create": "Empleado creado",
+        "update": "Empleado modificado",
+        "verify_bank": "Datos bancarios del empleado verificados",
+        "deactivate": "Empleado desactivado",
+        "reactivate": "Empleado reactivado"
+      },
       "item_class.create": "Clase de artículos creada",
       "item_class.update": "Clase de artículos modificada",
       "journal_entry": {
@@ -260,6 +267,7 @@
       "cash_session": "Sesión de caja",
       "cash_setting": "Configuración de caja",
       "cash_terminal": "Caja (terminal)",
+      "employee": "Empleado",
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",

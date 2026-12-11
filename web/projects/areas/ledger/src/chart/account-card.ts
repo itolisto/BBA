@@ -54,11 +54,11 @@ const DEFAULTS = [
 ] as const;
 type DefaultField = (typeof DEFAULTS)[number]['field'];
 type Choices = Partial<Record<Setting, boolean>> &
-  Partial<Record<DefaultField, string | null>> & { partnerKind?: 'CUSTOMER' | 'SUPPLIER' | null };
+  Partial<Record<DefaultField, string | null>> & { partnerKind?: 'CUSTOMER' | 'SUPPLIER' | 'EMPLOYEE' | null };
 /** The families a budget carries (BR-REP-014): the card shows the budget only on their posting accounts (UC-COA-003 A1). */
 const BUDGET_FAMILIES: readonly string[] = ['INCOME', 'COST', 'EXPENSE'];
 /** BR-COA-008 (slice 12e): the kind of partner a manual line on the account names. */
-const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER'] as const;
+const PARTNER_KINDS = ['CUSTOMER', 'SUPPLIER', 'EMPLOYEE'] as const;
 
 /**
  * The card of the selected account (UC-COA-003 step 4): the official facts, read-only, and the control settings. The settings are

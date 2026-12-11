@@ -868,7 +868,7 @@ class JournalDatabaseTest : AbstractApiTest() {
                 }
             }.contains("journal_entry_partner_ck"),
         )
-        assertTrue(failure { w.asApp { w.post(partner = "EMPLOYEE" to UUID.randomUUID()) } }.contains("journal_entry_partner_ck"))
+        assertTrue(failure { w.asApp { w.post(partner = "TERCERO" to UUID.randomUUID()) } }.contains("journal_entry_partner_ck"))
         assertTrue(
             failure {
                 w.asApp {

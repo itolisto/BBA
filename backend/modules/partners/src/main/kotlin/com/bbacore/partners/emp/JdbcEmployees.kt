@@ -1,0 +1,68 @@
+package com.bbacore.partners.emp
+
+import com.bbacore.partners.api.EmployeeRef
+import com.bbacore.partners.api.Employees
+import com.bbacore.platform.api.tenant.TenantContext
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.sql.ResultSet
+import java.util.UUID
+
+/** `partners.api.Employees` over the `employee` table (BR-SUP-023). */
+@Component
+@Transactional(propagation = Propagation.MANDATORY)
+internal class JdbcEmployees(
+    private val jdbc: JdbcClient,
+) : Employees {
+    override fun find(id: UUID): EmployeeRef? = one(id, "")
+
+    override fun byIds(ids: Collection<UUID>): Map<UUID, EmployeeRef> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc
+            .sql("SELECT $COLUMNS FROM employee WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+            .param("tenant", TenantContext.require())
+            .param("ids", SqlArrayValue("uuid", *ids.toSet().toTypedArray()))
+            .query { rs, _ -> refOf(rs) }
+            .list()
+            .associateBy { it.id }
+    }
+
+    override fun share(id: UUID): EmployeeRef? = one(id, " FOR SHARE")
+
+    override fun lock(id: UUID): EmployeeRef? = one(id, " FOR NO KEY UPDATE")
+
+    private fun one(
+        id: UUID,
+        lock: String,
+    ): EmployeeRef? =
+        jdbc
+            .sql("SELECT $COLUMNS FROM employee WHERE tenant_id = :tenant AND id = :id$lock")
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> refOf(rs) }
+            .optional()
+            .orElse(null)
+
+    private fun refOf(rs: ResultSet): EmployeeRef =
+        EmployeeRef(
+            id = rs.getObject("id", UUID::class.java),
+            code = rs.getString("code"),
+            name = rs.getString("name"),
+            cui = rs.getString("cui"),
+            nit = rs.getString("nit"),
+            status = rs.getString("status"),
+            bankCode = rs.getString("bank_code"),
+            bankName = rs.getString("bank_name"),
+            bankAccountType = rs.getString("bank_account_type"),
+            bankAccountNumber = rs.getString("bank_account_number"),
+            bankVerified = rs.getBoolean("bank_verified"),
+        )
+
+    private companion object {
+        const val COLUMNS =
+            "id, code, name, cui, nit, status, bank_code, bank_name, bank_account_type, bank_account_number, bank_verified"
+    }
+}
