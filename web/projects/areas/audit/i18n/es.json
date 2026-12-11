@@ -59,6 +59,10 @@
         "cancel": "Anticipo cancelado",
         "create": "Anticipo registrado"
       },
+      "advance_refund": {
+        "record": "Reintegro de anticipo registrado y contabilizado",
+        "void": "Reintegro de anticipo anulado"
+      },
       "auth": {
         "cosign": "Autorización de supervisor",
         "cosign_alert": "Alerta: autorizaciones fallidas con un mismo correo",
@@ -291,6 +295,7 @@
     "entity": {
       "account": "Cuenta",
       "advance": "Anticipo",
+      "advance_refund": "Reintegro de anticipo",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
@@ -537,7 +542,13 @@
       "vatCreditAccountId": "DEBE · IVA crédito",
       "vatDiffers": "El IVA difiere del de la SAT",
       "vatRegime": "Régimen de IVA",
-      "year": "Año"
+      "year": "Año",
+      "bankAccount": "Cuenta bancaria",
+      "refundDate": "Fecha del reintegro",
+      "amount": "Monto",
+      "balanceBefore": "Saldo del anticipo antes",
+      "reference": "Referencia",
+      "statementLine": "Línea del estado de cuenta"
     },
     "detail": {
       "after": "Después",

@@ -262,6 +262,7 @@
       "BANK_MOVEMENT": "Movimiento bancario",
       "CARD_SETTLEMENT": "Liquidación de tarjetas",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
+      "ADVANCE_REFUND": "Reintegro de anticipo",
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SALE": "Venta de contado",
       "RECEIPT": "Cobro",

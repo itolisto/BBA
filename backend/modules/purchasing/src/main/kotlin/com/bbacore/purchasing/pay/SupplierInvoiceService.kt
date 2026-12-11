@@ -1260,7 +1260,11 @@ internal class SupplierInvoiceService(
             if (advances.balance(advanceId) - row.advanceIsr + row.advanceApplied < 0) {
                 throw ApiException(
                     PayErrorCode.PAY_ADVANCE_IN_USE,
-                    mapOf("advance" to advance.number, "document" to advances.applyingInvoice(advanceId, except = id)),
+                    mapOf(
+                        "advance" to advance.number,
+                        // Slice 14c-1 part c: a live refund that returned the ISR to recover, else the later invoice that applied it.
+                        "document" to (advances.liveRefund(advanceId) ?: advances.applyingInvoice(advanceId, except = id)),
+                    ),
                 )
             }
         }

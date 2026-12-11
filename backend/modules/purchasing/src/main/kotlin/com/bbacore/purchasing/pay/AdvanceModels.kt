@@ -49,6 +49,15 @@ internal data class AdvanceInvoiceRef(
     @field:Schema(description = "Cents: the ISR withheld at the application, to recover from the supplier (BR-PAY-046)") val isr: Long,
 )
 
+@Schema(description = "A refund of the advance (UC-PAY-028, BR-PAY-031; slice 14c-1 part c)")
+internal data class AdvanceRefundRef(
+    val id: UUID,
+    @field:Schema(description = "`RAN-YYYY-NNNNNN`") val number: String,
+    val status: AdvanceRefundStatus,
+    val refundDate: LocalDate,
+    @field:Schema(description = "Cents") val amount: Long,
+)
+
 @Schema(description = "An advance (UC-PAY-027, UC-PAY-028). `payments` and `invoices` only in the answer about one advance")
 internal data class AdvanceResponse(
     val id: UUID,
@@ -62,6 +71,7 @@ internal data class AdvanceResponse(
     @field:Schema(description = "Cents: what the advance still holds (BR-PAY-045): its amount once paid, less what applied or refunded it")
     val balance: Long,
     @field:Schema(description = "Cents: what posted invoices apply of it (BR-PAY-032)") val applied: Long,
+    @field:Schema(description = "Cents: what live refunds returned of it (BR-PAY-031)") val refunded: Long,
     @field:Schema(
         description = "Cents: the ISR withheld at its applications, kept on it as ISR to recover (BR-PAY-046, provisional)",
     )
@@ -83,6 +93,8 @@ internal data class AdvanceResponse(
     val payments: List<AdvancePaymentRef>? = null,
     @field:Schema(description = "The invoices that name it, in any status, newest first (UC-PAY-028); only in the answer about one advance")
     val invoices: List<AdvanceInvoiceRef>? = null,
+    @field:Schema(description = "Its refunds, in any status, newest first (UC-PAY-028); only in the answer about one advance")
+    val refunds: List<AdvanceRefundRef>? = null,
 )
 
 @Schema(description = "The body of UC-PAY-029")

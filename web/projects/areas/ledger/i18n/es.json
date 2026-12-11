@@ -467,6 +467,7 @@
       "SUPPLIER_INVOICE": "Factura de proveedor",
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SAT_PAYMENT": "Pago a SAT",
+      "ADVANCE_REFUND": "Reintegro de anticipo",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",
       "RECEIPT": "Cobro",

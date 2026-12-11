@@ -26,12 +26,13 @@ interface BookItemDetails {
 
 /**
  * Implemented by an upper module whose documents form a chain wider than one entry (`sales`: a cash deposit and its corrections, a
- * receipt and its cheque's returns), asked by a match of book items alone (UC-TRE-011 A5, BR-TRE-011 as revised with the user's
+ * receipt and its cheque's returns; since slice 14c-1 part c `purchasing`: the supplier payment that paid an advance and the advance's
+ * refunds, the payment answered once a refund names it), asked by a match of book items alone (UC-TRE-011 A5, BR-TRE-011 as revised with the user's
  * decision of 2026-11-27) to learn whether all its items belong to one chain, and by the book items' page (UC-TRE-021) for the chain
  * each item belongs to. It joins the caller's transaction and reads under the request's tenant, without a lock (the chain of a
  * posted document never changes: a correction names its deposit and a return its receipt for good). A document no implementation
- * answers (treasury's bank movements and card settlements, a supplier payment, a sale, a manual entry) has no chain beyond its own
- * entry.
+ * answers (treasury's bank movements and card settlements, a supplier payment no refund names, a sale, a manual entry) has no chain
+ * beyond its own entry.
  */
 interface BookItemChains {
     /**

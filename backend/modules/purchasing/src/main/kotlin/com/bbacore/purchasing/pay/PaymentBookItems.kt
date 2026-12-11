@@ -15,7 +15,8 @@ import java.util.UUID
 
 /**
  * `treasury.api.BookItemDetails` for the supplier payments (UC-TRE-021, UC-TRE-022): a payment's book item on its bank account shows
- * its cheque number or the bank's reference and the supplier's legal name. Read without a lock, by id.
+ * its cheque number or the bank's reference and the supplier's legal name; a payment to SAT's and, since slice 14c-1 part c, an
+ * advance's refund's likewise. Read without a lock, by id.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -24,7 +25,27 @@ internal class PaymentBookItems(
     private val suppliers: Suppliers,
 ) : BookItemDetails {
     override fun details(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> =
-        supplierPayments(documents) + sat(documents)
+        supplierPayments(documents) + sat(documents) + refunds(documents)
+
+    /** Slice 14c-1 part c: an advance's refund shows the bank's deposit reference and the supplier of its advance (BR-PAY-031). */
+    private fun refunds(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
+        val ids = documents.filter { it.type == DocumentType.ADVANCE_REFUND }.map { it.id }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT r.id, a.supplier_id, r.reference FROM advance_refund r JOIN advance a ON a.tenant_id = r.tenant_id " +
+                        "AND a.id = r.advance_id WHERE r.tenant_id = :tenant AND r.id = ANY(:ids) ORDER BY r.id",
+                ).param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    Triple(rs.getObject("id", UUID::class.java), rs.getObject("supplier_id", UUID::class.java), rs.getString("reference"))
+                }.list()
+        val names = suppliers.find(rows.mapNotNull { it.second }.distinct()).mapValues { it.value.legalName }
+        return rows.associate { (id, supplier, reference) ->
+            DocumentRef(DocumentType.ADVANCE_REFUND, id) to BookItemDetail(reference, supplier?.let { names[it] })
+        }
+    }
 
     /** A payment to SAT's book item shows BancaSAT's reference, once given (BR-PAY-029), and SAT as the party. */
     private fun sat(documents: Collection<DocumentRef>): Map<DocumentRef, BookItemDetail> {
