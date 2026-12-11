@@ -44,6 +44,35 @@ data class ContractLineRef(
     }
 }
 
+/**
+ * A service contract (BR-CLI-016, BR-BIL-005) with what batch billing needs of its customer (slice 21a): the customer's code, legal
+ * name, NIT, status, segment and IVA exemption (BR-SAL-005, BR-SAL-007), as stored when read.
+ */
+data class ContractRef(
+    val id: UUID,
+    val reference: String,
+    val unit: String,
+    val validFrom: LocalDate?,
+    val validTo: LocalDate?,
+    val frequency: String?,
+    val branchId: UUID?,
+    val projectId: UUID?,
+    val customerId: UUID,
+    val customerCode: String,
+    val customerLegalName: String,
+    val customerNit: String?,
+    val customerStatus: String,
+    val customerSegment: String,
+    val customerVatExempt: Boolean,
+    val customerExemptionValidUntil: LocalDate?,
+) {
+    /** Whether the contract is in force on some day of [from]..[to] (null dates open). */
+    fun inForceOver(
+        from: LocalDate,
+        to: LocalDate,
+    ): Boolean = (validFrom == null || !validFrom.isAfter(to)) && (validTo == null || !validTo.isBefore(from))
+}
+
 /** A post named the way payroll's attendance file names it (UC-PRL-011): the customer's code, the contract's reference, the number. */
 data class ContractLineKey(
     val customerCode: String,
@@ -80,6 +109,44 @@ interface CustomerContracts {
      * waits for through `ContractServices.share` and its foreign key).
      */
     fun namesProduct(productId: UUID): Boolean
+
+    /** The contracts of the company among [ids] with their customers, read without a lock (slice 21a); an unknown id is absent. */
+    fun contracts(ids: Collection<UUID>): Map<UUID, ContractRef>
+
+    /**
+     * The same, their customers held `FOR SHARE` in customer id order (every contract writer locks the customer `FOR UPDATE` first),
+     * so the contracts, their lines, their rates and the customers' status and segment stay as read until the caller commits. Batch
+     * billing takes it after `payroll.api.VerifiedHours`, never before (UC-BIL-004, UC-BIL-008).
+     */
+    fun shareContracts(ids: Collection<UUID>): Map<UUID, ContractRef>
+
+    /** The contracts of the company billed by [frequency] (`QUINCENAL` or `MENSUAL`), by reference then id, read without a lock. */
+    fun contractsOfFrequency(frequency: String): List<ContractRef>
+
+    /** The contracts of [customerId], by reference then id, read without a lock (UC-BIL-002's and UC-BIL-013's filter). */
+    fun contractsOf(customerId: UUID): List<ContractRef>
+
+    /** Every line of the contracts [contractIds], whatever its dates, by contract id then number; read without a lock. */
+    fun contractLines(contractIds: Collection<UUID>): List<ContractLineRef>
+
+    /**
+     * The `PUESTO` lines in force (the line and its contract) on some day of [from]..[to], of every contract whatever its frequency,
+     * of [customerId] alone when given; by contract id then number, read without a lock (UC-BIL-012).
+     */
+    fun postsInForce(
+        from: LocalDate,
+        to: LocalDate,
+        customerId: UUID?,
+    ): List<ContractLineRef>
+
+    /**
+     * The rate (cents, IVA included) in force on [date] of each line among [lineIds] (BR-BIL-006: the latest one starting on or
+     * before it); a line with none is absent. One statement through `customer_contract_rate_line_from_uq`.
+     */
+    fun ratesOn(
+        lineIds: Collection<UUID>,
+        date: LocalDate,
+    ): Map<UUID, Long>
 }
 
 /**

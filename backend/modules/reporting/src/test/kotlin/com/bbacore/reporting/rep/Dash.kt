@@ -149,6 +149,8 @@ internal object Profiles {
     val ADMIN =
         arrayOf(
             "bank.read",
+            "billing.read",
+            "billing.review",
             "budget.approve",
             "budget.prepare",
             "budget.read",

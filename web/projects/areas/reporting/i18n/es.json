@@ -379,6 +379,7 @@
         "STOCK_TRANSFER_APPROVAL": "Traslados por autorizar",
         "STOCK_ADJUSTMENT_APPROVAL": "Ajustes de inventario por autorizar",
         "CASH_CLOSE_REVIEW": "Cierres de caja por revisar",
+        "BILLING_TO_REVIEW": "Pre-facturas por revisar",
         "SALE_FEL_PENDING": "Ventas pendientes de certificar",
         "SALE_FEL_REJECTED": "Ventas rechazadas por el certificador (últimos 30 días)",
         "SALE_VOID_PENDING": "Anulaciones de venta pendientes",

@@ -17,9 +17,9 @@ Not written yet, with where each belongs:
 | Table | Scope | Holds |
 |---|---|---|
 | `billing_extra_service` | tenant, RLS (owner `sales`) | `contract_line_id` (a `PUESTO` line, a composite foreign key to `customer_contract_line`), `work_date`, `hours` (thousandths, 1 to 24 000), `reference` (the customer's request, 1 to 60 characters), `status` (`PENDIENTE`, `FACTURADO`, `CANCELADO`), `bill_id` (set while billed), `cancel_reason`, `recorded_by`, the standard columns |
-| `billing_batch` | tenant, RLS (owner `sales`); append-only | `number` (`FM-YYYY-NNNNNN`, BR-NUM-002, BR-BIL-013, the year of `period_end`), `frequency`, `period_start`, `period_end`, `created_by`, `created_at` |
-| `billing_bill` | tenant, RLS (owner `sales`) | The pre-invoice: `batch_id`, `contract_id`, `customer_id`, `period_start`, `period_end`, `invoice_date`, `description` (1 to 200), `status` (`BORRADOR`, `REVISADA`, `EMITIDA`, `DESCARTADA`, `ANULADA`), `total` (cents, IVA included), `generated_by`, `changed_by` (the set of people who changed or rebuilt it), `reviewed_by`, `reviewed_at`, `sale_id` (once emitted), `discard_reason`, the standard columns. One live per contract and period: the partial unique index `billing_bill_live_uq` over `BORRADOR`, `REVISADA` and `EMITIDA`. Its guard keeps the transitions of BR-BIL-004, `reviewed_by` out of `generated_by` and `changed_by` (BR-BIL-009), `sale_id` set exactly when `EMITIDA` or `ANULADA` |
-| `billing_bill_line` | tenant, RLS (owner `sales`) | `bill_id`, `line_no`, `contract_line_id`, `kind` (`PUESTO`, `RENTA`, `ADICIONAL`), `contracted_hours`, `verified_hours`, `billable_hours` (thousandths; a `RENTA` line's quantity in `billable_hours`), `rate` (cents, IVA included, the rate in force at the period's end), `amount` (cents), `base`, `vat` (BR-SAL-005), `correction_reason`; its checks keep `billable_hours` between 0 and its bound |
+| `billing_batch` | tenant, RLS (owner `sales`); append-only | `number` (`FM-YYYY-NNNNNN`, BR-NUM-002, BR-BIL-013, the year of the generation's business date in Guatemala, as built in 21a), `frequency`, `period_start`, `period_end`, `created_by`, `created_at` |
+| `billing_bill` | tenant, RLS (owner `sales`) | The pre-invoice: `batch_id`, `contract_id`, `customer_id`, `period_start`, `period_end`, `invoice_date`, `description` (1 to 200), `status` (`BORRADOR`, `REVISADA`, `EMITIDA`, `DESCARTADA`, `ANULADA`), `total` (cents, IVA included), `generated_by`, `changed_by` (the set of people who changed or rebuilt it), `reviewed_by`, `reviewed_at`, `sale_id` (once emitted), `discard_reason`, the standard columns. One live per contract and period: the partial unique index `billing_bill_live_uq` over `BORRADOR`, `REVISADA` and `EMITIDA`. Its guard keeps the transitions of BR-BIL-004, `reviewed_by` out of `generated_by` and `changed_by` (BR-BIL-009), `sale_id` set exactly when `EMITIDA` or `ANULADA`; a pre-invoice takes its batch's period and its contract's customer; `changed_by` grows only into `BORRADOR`, and a discard sets no reviewer. The partial index `billing_bill_draft_idx` (`status = 'BORRADOR'`) serves UC-REP-004's count (`sales.api.BillsToReview`) |
+| `billing_bill_line` | tenant, RLS (owner `sales`) | `bill_id`, `line_no`, `contract_line_id`, `kind` (`PUESTO`, `RENTA`, `ADICIONAL`), `contracted_hours`, `verified_hours`, `relief_hours` (the `RELEVO` part of the verified), `extra_hours` (an `ADICIONAL` line's extras of the period), `billable_hours` (thousandths; a `RENTA` line's quantity in `billable_hours`; the hours not null for `PUESTO` and `ADICIONAL`, all null for `RENTA`), `rate` (cents, IVA included, the rate in force at the period's end), `amount` (cents), `base`, `vat` (BR-SAL-005), `correction_reason`; its checks keep `billable_hours` between 0 and its bound; one line per pre-invoice, contract line and kind (`billing_bill_line_kind_uq`); a line is written only in the transaction that wrote its pre-invoice (the bill's `xmin`), so UC-BIL-007 and UC-BIL-008 update the pre-invoice first, in one update, and its lines after |
 
 The sale side (`sale.contract_id`, `sale_line.contract_line_id`) is UC-SAL-003's (`UseCase-SAL.md`, "Entities", as revised with 21b).
 
@@ -358,10 +358,10 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | User | Chooses the month and, for quincena contracts, the half (`Q1`, `Q2`), or "Mes" for monthly ones; optionally ticks some contracts; confirms |
 | 2 | Web | Sends `POST /api/v1/billing/batches` with `{ month, half, contractIds }` and an `Idempotency-Key` |
-| 3 | System | Validates the body (E2); takes the company's billing lock; reads the due contracts, their lines and their rates in force at the period's end through `partners.api.CustomerContracts` `FOR SHARE` |
-| 4 | System | Reads through `payroll.api.VerifiedHours`, holding payroll's periods `FOR SHARE`, the state of every day of the period (E3) and the verified hours per post and day, by kind, in one statement |
+| 3 | System | Validates the body (E2); takes the company's billing lock (a transaction-level advisory lock, `sales.billing-generation:` and the tenant); reads the due contracts, their lines and their rates in force at the period's end through `partners.api.CustomerContracts`, without a lock (the candidates) |
+| 4 | System | Reads through `payroll.api.VerifiedHours`, holding payroll's periods `FOR SHARE`, the state of every day of the period (E3) and the verified hours per post and day, by kind, in one statement; never after a customer is locked. Then locks the due contracts' customers `FOR SHARE` in id order (`CustomerContracts.shareContracts`), reads the contracts, lines and rates again and checks each again; a post due now that the hours' read did not cover answers `503 SERVICE_UNAVAILABLE` (E6). Then locks the period's `PENDIENTE` extras of the due posts `FOR UPDATE` in id order. Lock order, built in 21a: billing lock, payroll's periods, customers, extras, the `FM` counter, the writes |
 | 5 | System | For each contract: a `PUESTO` line's contracted hours (the monthly hours, half for a quincena), verified hours (`TURNO` and `RELEVO`), billable hours (the lesser, BR-BIL-001) and amount (round half up(billable × rate), BR-BIL-008); a `RENTA` line's quantity and amount; an `ADICIONAL` line per post with `PENDIENTE` extras in the period, billable min(extras, verified − contracted, never below 0) (BR-BIL-007); each line's base and IVA by BR-SAL-005; the invoice date the period's end (BR-BIL-003); the description "Servicios de seguridad {period} · {contract}" |
-| 6 | System | Takes the batch's number (`NumberSequences.next("FM", year)`); inserts the batch, the pre-invoices `BORRADOR` with `generated_by`, their lines; marks the extras billed; writes the audit event |
+| 6 | System | Takes the batch's number (`NumberSequences.next("FM", year)`, the year of the generation's business date in Guatemala); inserts the batch, the pre-invoices `BORRADOR` with `generated_by`, their lines; marks the extras billed; writes the audit event |
 | 7 | System | Answers `201` with the batch (UC-BIL-005's shape), its pre-invoices and `skipped` (each skipped contract with its reason, A1) |
 
 #### Error Flows
@@ -376,7 +376,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `month` `REQUIRED`, `INVALID_FORMAT` (`YYYY-MM`), `OUT_OF_RANGE` (before 2026-01 or a period that has not ended in Guatemala); `half` `NOT_ALLOWED_VALUE` (`Q1`, `Q2` or `null`); `contractIds` `TOO_LONG` (over 200), `contractIds[n]` `INVALID_FORMAT`, `NOT_UNIQUE`, `REFERENCE_NOT_FOUND`; an unknown field `UNKNOWN_FIELD` |
+| 1 | System | `month` `REQUIRED`, `INVALID_FORMAT` (`YYYY-MM`), `OUT_OF_RANGE` (before 2026-01 or a period that has not ended in Guatemala); `half` `NOT_ALLOWED_VALUE` (`Q1`, `Q2` or `null`); `contractIds` `TOO_LONG` (over 200), `TOO_SHORT` (an empty list; built in 21a: `null` asks for every due contract), `contractIds[n]` `INVALID_FORMAT`, `NOT_UNIQUE`, `REFERENCE_NOT_FOUND`; an unknown field `UNKNOWN_FIELD` |
 
 **E3: Hours not validated** (at Step 4) `BIL_HOURS_NOT_VALIDATED` (BR-BIL-008, BR-PRL-023)
 
@@ -400,7 +400,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As UC-BIL-001 E5; a lock not taken within the lock timeout `503` |
+| 1 | System | As UC-BIL-001 E5; a lock not taken within the lock timeout `503`; a post due after the customers' lock that the hours' read did not cover (a contract line added meanwhile) `503`, to be sent again |
 
 #### Alternative Flows
 
@@ -603,8 +603,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/billing/bills/{id}` |
-| 2 | System | Finds the pre-invoice of the tenant (E2); reads its lines, its extras, the rates in force at the period's end (`CustomerContracts`) and the verified hours now (`VerifiedHours`) in one read-only transaction |
-| 3 | System | Answers `200` with the pre-invoice's shape, `lines` (`lineNo`, `kind`, `contractLine` `{ id, number, description, schedule }`, `contractedHours`, `verifiedHours`, `reliefHours`, `billableHours`, `rate`, `rateNow`, `amount`, `base`, `vat`, `correctionReason`), `extras` (UC-BIL-001's shape) and its `ETag` |
+| 2 | System | Finds the pre-invoice of the tenant (E2); reads its lines, its extras, the rates in force at the period's end (`CustomerContracts`) and the verified hours now (`VerifiedHours`) in one transaction, read-write because `VerifiedHours` holds payroll's periods `FOR SHARE` (as built in 21a); it writes nothing |
+| 3 | System | Answers `200` with the pre-invoice's shape, `lines` (`lineNo`, `kind`, `contractLine` `{ id, number, description, schedule }`, `contractedHours`, `verifiedHours`, `reliefHours`, `extraHours`, `billableHours`, `verifiedHoursNow` (built in 21a: a post's verified hours now, null for a rental), `rate`, `rateNow`, `amount`, `base`, `vat`, `correctionReason`), `extras` (UC-BIL-001's shape) and its `ETag` |
 
 #### Error Flows
 
@@ -646,7 +646,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Goal:** The preparer adjusts what a pre-invoice bills before it is emitted, each change with its reason.
 
-**Description:** The amount changes only through a line's billable hours (BR-BIL-009), between 0 and its bound (the line's verified hours; an extras line its own bound), with a reason; the invoice date (within the period's month) and the description may change. The line's amount, base and IVA and the total are computed again (BR-SAL-005). The corrector joins `changed_by`; a reviewed one returns to `BORRADOR` (A1).
+**Description:** The amount changes only through a line's billable hours (BR-BIL-009), between 0 and its bound (a post's the lesser of its verified and contracted hours, since hours above the contract bill only on the extras line and so never twice, decided 2026-12-11 under the user's standing decision; an extras line its own bound, BR-BIL-007), with a reason; the invoice date (within the period's month) and the description may change. The line's amount, base and IVA and the total are computed again (BR-SAL-005). The corrector joins `changed_by`; a reviewed one returns to `BORRADOR` (A1).
 
 | Field | Value |
 |---|---|
@@ -682,7 +682,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `invoiceDate` `INVALID_FORMAT`, `OUT_OF_RANGE` with `params.min` and `max` (outside the period's month); `description` `REQUIRED` (`null`), `TOO_LONG` (200); `lines[n].lineNo` `REFERENCE_NOT_FOUND`, `NOT_UNIQUE`; `lines[n].billableHours` `REQUIRED`, `OUT_OF_RANGE` (below 0); `lines[n].reason` `REQUIRED`, `TOO_SHORT` (5), `TOO_LONG` (200); a `RENTA` line's quantity `NOT_ALLOWED_VALUE` (a rental bills its contract's quantity); an empty patch `REQUIRED`; an unknown field `UNKNOWN_FIELD` |
+| 1 | System | `invoiceDate` `INVALID_FORMAT`, `OUT_OF_RANGE` with `params.min` and `max` (outside the period's month); `description` `REQUIRED` (`null`), `TOO_LONG` (200); `lines[n].lineNo` `REFERENCE_NOT_FOUND`, `NOT_UNIQUE`; `lines[n].billableHours` `REQUIRED`, `OUT_OF_RANGE` (below 0; above the line's bound is E4); `lines[n].reason` `REQUIRED`, `TOO_SHORT` (5), `TOO_LONG` (200); a `RENTA` line's quantity `NOT_ALLOWED_VALUE` (a rental bills its contract's quantity); an empty patch `REQUIRED`; an unknown field `UNKNOWN_FIELD` |
 
 **E3: Not correctable** (at Step 3) `BIL_STATUS_INVALID` (BR-BIL-004)
 
@@ -690,11 +690,11 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | System | `409` with `params.status` (`EMITIDA`, `DESCARTADA` or `ANULADA`) |
 
-**E4: Above the verified hours** (at Step 3) `BIL_HOURS_ABOVE_VERIFIED` (BR-BIL-009)
+**E4: Above the line's bound** (at Step 3) `BIL_HOURS_ABOVE_VERIFIED` (BR-BIL-009, BR-BIL-007)
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `422` with `params.line` and `params.max` |
+| 1 | System | `422` with `params.line` and `params.max`: a post's lesser of its verified and contracted hours (decided 2026-12-11 under the user's standing decision; the code keeps its registered name), an extras line's min(extras, verified − contracted) |
 
 **E5: Version or not found** (at Step 3) [api] `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`
 
@@ -723,8 +723,9 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-BIL-007-01 | Corrected, and a reviewed one back to draft (A1) | A `REVISADA` pre-invoice, post A 180 h of 190 verified | Post A 170 h with a reason; the date the 14th | `200`, `BORRADOR` | The line's amount, base and IVA and the total again; `changed_by` holds the corrector; `reviewedBy` `null`; the event with 180 → 170 | api |
-| TC-BIL-007-02 | Bounds (E2, E4) | As above | 191 h; −1 h; no reason; the date in the next month; a rental's quantity | `422 BIL_HOURS_ABOVE_VERIFIED` `max` 190000; `400` each | Nothing changed | api |
+| TC-BIL-007-02 | Bounds (E2, E4) | As above | 181 h (above the 180 contracted, within the 190 verified); −1 h; no reason; the date in the next month; a rental's quantity | `422 BIL_HOURS_ABOVE_VERIFIED` `max` 180000; `400` each | Nothing changed | api |
 | TC-BIL-007-03 | Status, version, tenancy (E3, E5) | An `EMITIDA` and a `DESCARTADA` pre-invoice; a draft at version 2 | Correct each; `If-Match: "1"`; none; as company B | `409` each; `412`; `428`; `404` | | api |
+| TC-BIL-007-05 | Nothing billed twice (BR-BIL-009, BR-BIL-007; decided 2026-12-11 under the user's standing decision) | Post A 180 h contracted, 190 h verified, 12 h of extras | Post A to 190 h with a reason | `422 BIL_HOURS_ABOVE_VERIFIED` `max` 180000 | The extras line still bills 10 h; nothing changed | api |
 | TC-BIL-007-04 | On screen | TC-BIL-004-01's pre-invoice | "Corregir", one post's hours lower with a reason | The new total | The reason under the line | e2e |
 
 ### UC-BIL-008: Rebuild a pre-invoice
@@ -752,8 +753,8 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | Web | Sends `POST /api/v1/billing/bills/{id}/rebuild` with `If-Match` |
 | 2 | System | Locks the pre-invoice `FOR UPDATE`; compares the version (E2); checks its status (E3) |
-| 3 | System | Reads the contract, rates and verified hours as UC-BIL-004 steps 3 and 4 (E4) and computes the lines as its step 5 |
-| 4 | System | Replaces the lines, takes the period's `PENDIENTE` extras, keeps the invoice date and description, sets `BORRADOR` (clearing the review), adds the person to `changed_by`, writes the audit event; answers `200` with the pre-invoice |
+| 3 | System | Reads the verified hours as UC-BIL-004 step 4 (E4), then locks the customer `FOR SHARE` and reads the contract, its lines and rates (E5), then locks the period's extras (its own and the `PENDIENTE` ones) `FOR UPDATE` in id order, and computes the lines as UC-BIL-004 step 5. Lock order, built in 21a: the pre-invoice, payroll's periods, the customer, the extras |
+| 4 | System | Updates the pre-invoice first, in one update (`BORRADOR`, the review cleared, the person added to `changed_by`, the new total, the version one up), then replaces the lines, gives its own extras back (`PENDIENTE`) and takes the period's `PENDIENTE` extras again, keeps the invoice date and description, writes the audit event; answers `200` with the pre-invoice |
 
 #### Error Flows
 
@@ -781,6 +782,12 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 |---|---|---|
 | 1 | System | `409` with `from` and `to`. Kept as a check though payroll refuses to reopen a period a live pre-invoice uses (`AttendanceHolds`, UC-PRL-016) |
 
+**E5: The contract no longer billable** (at Step 3) `BIL_CONTRACT_NOT_BILLABLE`, `SERVICE_UNAVAILABLE` (BR-BIL-005, BR-BIL-008; built in 21a)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.reason` and `params.contract` as UC-BIL-004 E4 (its frequency, its customer or its validity changed since the generation, or it was left with no line in force or a line without a rate; a new rate is what the rebuild takes, TC-BIL-008-01); the pre-invoice is left as it was and can be discarded. A post in force that the hours' read did not cover `503` |
+
 #### Alternative Flows
 
 **A1: Nothing moved** (at Step 4)
@@ -795,7 +802,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 **Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
 
-**Error codes:** `BIL_STATUS_INVALID` (409), `BIL_HOURS_NOT_VALIDATED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `BIL_STATUS_INVALID` (409), `BIL_HOURS_NOT_VALIDATED` (409), `BIL_CONTRACT_NOT_BILLABLE` (422), `SERVICE_UNAVAILABLE` (503), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -1120,7 +1127,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | Sends `GET /api/v1/billing/coverage?from=&to=&customerId=` |
-| 2 | System | Validates the range (E2); reads the `PUESTO` lines in force in the range and their verified hours by day and kind, with the days' states, in one read-only transaction |
+| 2 | System | Validates the range (E2); reads the `PUESTO` lines in force in the range and their verified hours by day and kind, with the days' states, in one transaction, read-write because `VerifiedHours` holds payroll's periods `FOR SHARE` (as built in 21a); it writes nothing |
 | 3 | System | Answers `200` with `from`, `to`, `pendingDays` (days not `VALIDADO`) and `contracts`: `{ contract, customer, posts: [{ line, contractedHours, verifiedHours, reliefHours, coverage }], totals }`, by customer name, then contract reference and line number |
 
 #### Error Flows
@@ -1169,19 +1176,36 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 
 | UC | Status |
 |---|---|
-| UC-BIL-001 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-002 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-003 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-004 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-005 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-006 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-007 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-008 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-009 | Designed (slice 21a, 2026-12-11) |
+| UC-BIL-001 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-002 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-003 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-004 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-005 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-006 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-007 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-008 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-009 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
 | UC-BIL-010 | Designed (slice 21b, 2026-12-11) |
-| UC-BIL-011 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-012 | Designed (slice 21a, 2026-12-11) |
-| UC-BIL-013 | Designed (slice 21a, 2026-12-11) |
+| UC-BIL-011 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-012 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+| UC-BIL-013 | Backend implemented (slice 21a, 2026-12-11); web pending (21a's web stage) |
+
+**Waiting for 21b's emission** (no pre-invoice can be `EMITIDA` before UC-BIL-010): the api tests name these cases but assert only their parts without an emitted pre-invoice; 21b's builder adds the emitted halves: TC-BIL-001-04 (the E4 refusal), TC-BIL-005-01 (the fourth status), TC-BIL-007-03, TC-BIL-008-02, TC-BIL-009-02 and TC-BIL-011-02 (each one's `EMITIDA` case), TC-BIL-013-01 (the sale's number shown only for `sale.read`) and `ContractReferences.billedThrough` (asserted only as null). Not built: TC-BIL-004-08 (the volume plan) and the two retryable `503` paths after the customers' lock (generation and rebuild).
+
+**Decisions taken while building 21a** (provisional, under the user's standing decision of 2026-12-11: take the recommended option; to report):
+
+- An `ADICIONAL` line whose billable hours come to 0 (verified not above contracted) is not written, and its extras are still `FACTURADO` with the pre-invoice (TC-BIL-004-03).
+- The coverage of a post with nothing contracted is `null`; the default range of UC-BIL-012 is the current month up to today, and one end alone takes the rest of its month.
+- A merge patch with nothing to change (UC-BIL-007) answers `lines` `REQUIRED`.
+- The days' validation (UC-BIL-004 E3, UC-BIL-008 E4) is checked only when a due contract has a post in force: a contract of rentals alone needs no validated day.
+- UC-BIL-001 E4 refuses an extra whose day an `EMITIDA` pre-invoice of its contract holds.
+- Each line's base and IVA by BR-SAL-005 at the invoice date's rate; a customer's exemption counts only while it is valid at the invoice date.
+- People are answered as `{ id, name }`; UC-BIL-006's lines also carry `extraHours` and `verifiedHoursNow`.
+- The skipped reasons are tested in the order `BILLED`, `CUSTOMER_NOT_ACTIVE`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE` (`NO_FREQUENCY` first, for a named contract only); `params.contract` is the contract's reference.
+- UC-BIL-008 refuses a contract no longer billable (E5) rather than writing a pre-invoice the generation would not; its extras step their version by two (given back, then billed).
+- UC-BIL-013's tie on the contract's reference reads `customer_contract` in its order; it has no default range, and the 366 days apply when both ends are given.
+- UC-REP-004's line `BILLING_TO_REVIEW` comes after `CASH_CLOSE_REVIEW`.
+- A post's billable hours are bounded by the lesser of its verified and contracted hours, in UC-BIL-007 and in the database's `billing_bill_line_hours_ck`: hours above the contract bill only on the extras line, so nothing bills twice (decided 2026-12-11 under the user's standing decision, relayed by the coordinator).
 
 ## Error Codes Used
 
@@ -1190,7 +1214,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `AUTH_FORBIDDEN` | 403 | UC-BIL-001..013 (UC-BIL-010 also with `sale.create`) |
 | `AUTH_UNAUTHENTICATED` | 401 | UC-BIL-001..013 |
 | `BIL_BILL_EXISTS` | 409 | UC-BIL-001, UC-BIL-004 |
-| `BIL_CONTRACT_NOT_BILLABLE` | 422 | UC-BIL-004, UC-BIL-010 |
+| `BIL_CONTRACT_NOT_BILLABLE` | 422 | UC-BIL-004, UC-BIL-008, UC-BIL-010 |
 | `BIL_EXTRA_BILLED` | 409 | UC-BIL-003 |
 | `BIL_HOURS_ABOVE_VERIFIED` | 422 | UC-BIL-007 |
 | `BIL_HOURS_NOT_VALIDATED` | 409 | UC-BIL-004, UC-BIL-008, UC-BIL-010 |
@@ -1204,7 +1228,7 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | `QUERY_PARAM_INVALID` | 400 | UC-BIL-002, UC-BIL-005, UC-BIL-012, UC-BIL-013 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-BIL-003, UC-BIL-006..011 |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | UC-BIL-010 (BR-SAL-004) |
-| `SERVICE_UNAVAILABLE` | 503 | UC-BIL-004, UC-BIL-010 |
+| `SERVICE_UNAVAILABLE` | 503 | UC-BIL-004, UC-BIL-008, UC-BIL-010 |
 | `SORT_FIELD_INVALID` | 400 | UC-BIL-002, UC-BIL-005, UC-BIL-013 |
 | `VALIDATION_FAILED` | 400 | UC-BIL-001, UC-BIL-003, UC-BIL-004, UC-BIL-007, UC-BIL-009..011 |
 | `VERSION_CONFLICT` | 412 | UC-BIL-003, UC-BIL-007..011 |

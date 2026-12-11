@@ -12,6 +12,7 @@ import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.purchasing.api.PurchaseOrderApprovals
 import com.bbacore.purchasing.api.WaitingSupplierInvoices
+import com.bbacore.sales.api.BillsToReview
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Schema
@@ -46,6 +47,7 @@ internal enum class PendingKind {
     FIXED_ASSET_MOVEMENT_APPROVAL,
     STOCK_ADJUSTMENT_APPROVAL,
     CASH_CLOSE_REVIEW,
+    BILLING_TO_REVIEW,
     PERIOD_CLOSE_DUE,
     PERIOD_REOPEN_APPROVAL,
     SALE_FEL_PENDING,
@@ -71,7 +73,7 @@ internal data class PendingBatch(
 internal data class PendingLine(
     val kind: PendingKind,
     @field:Schema(description = "What the person may act on now") val count: Long,
-    @field:Schema(description = "Every item at the step, the approval lines and CASH_CLOSE_REVIEW only; else null")
+    @field:Schema(description = "Every item at the step, the approval lines, CASH_CLOSE_REVIEW and BILLING_TO_REVIEW only; else null")
     val waiting: Long?,
     @field:Schema(
         description =
@@ -95,6 +97,7 @@ internal class PendingService(
     private val orders: PurchaseOrderApprovals,
     private val invoices: WaitingSupplierInvoices,
     private val dteAlerts: ReceivedDteAlerts,
+    private val billsToReview: BillsToReview,
     private val jdbc: JdbcClient,
     private val clock: Clock,
 ) {
@@ -151,6 +154,11 @@ internal class PendingService(
                     PendingKind.CASH_CLOSE_REVIEW -> {
                         val (count, waiting) = cashReviews(session.userId)
                         PendingLine(kind, count, waiting, null, null)
+                    }
+                    PendingKind.BILLING_TO_REVIEW -> {
+                        // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
+                        val counted = billsToReview.count(session.userId)
+                        PendingLine(kind, counted.count, counted.waiting, null, null)
                     }
                     PendingKind.SALE_FEL_PENDING -> PendingLine(kind, checkNotNull(sales).felPending, null, null, null)
                     PendingKind.SALE_FEL_REJECTED -> PendingLine(kind, checkNotNull(sales).felRejected, null, sales.since, null)

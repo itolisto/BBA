@@ -1761,6 +1761,25 @@
         "required" : [ "open", "openBefore" ],
         "type" : "object"
       },
+      "BatchBillCount" : {
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "count", "status", "total" ],
+        "type" : "object"
+      },
       "BatchDecisionResponse" : {
         "properties" : {
           "acted" : {
@@ -1825,6 +1844,415 @@
           }
         },
         "required" : [ "reason", "step" ],
+        "type" : "object"
+      },
+      "BatchResponse" : {
+        "description" : "UC-BIL-005: a batch with its pre-invoices counted by status",
+        "properties" : {
+          "bills" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BatchBillCount"
+            },
+            "type" : "array"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "$ref" : "#/components/schemas/BillPerson"
+          },
+          "frequency" : {
+            "enum" : [ "QUINCENAL", "MENSUAL" ],
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "FM-YYYY-NNNNNN",
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bills", "createdAt", "createdBy", "frequency", "id", "number", "periodEnd", "periodStart" ],
+        "type" : "object"
+      },
+      "BillBatchRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "BillContractLineRef" : {
+        "properties" : {
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "schedule" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "BillContractRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "reference", "unit" ],
+        "type" : "object"
+      },
+      "BillCustomerRef" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "nit" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "BillLinePatch" : {
+        "properties" : {
+          "billableHours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reason" : {
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "billableHours", "lineNo", "reason" ],
+        "type" : "object"
+      },
+      "BillLineView" : {
+        "description" : "One line of a pre-invoice (UC-BIL-006); hours in thousandths, money in cents",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billableHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "contractLine" : {
+            "$ref" : "#/components/schemas/BillContractLineRef"
+          },
+          "contractedHours" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "correctionReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "extraHours" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "kind" : {
+            "enum" : [ "PUESTO", "RENTA", "ADICIONAL" ],
+            "type" : "string"
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rate" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rateNow" : {
+            "description" : "The rate in force at the period's end now (BR-BIL-006); null when none",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reliefHours" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "verifiedHours" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "verifiedHoursNow" : {
+            "description" : "The post's verified hours of the period as payroll holds them now; null for a rental",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "amount", "base", "billableHours", "contractLine", "kind", "lineNo", "rate", "vat" ],
+        "type" : "object"
+      },
+      "BillPatchRequest" : {
+        "description" : "UC-BIL-007's merge patch",
+        "properties" : {
+          "description" : {
+            "maxLength" : 200,
+            "type" : [ "string", "null" ]
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillLinePatch"
+            },
+            "type" : [ "array", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "BillPerson" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "Null when the user no longer exists in the company",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "BillResponse" : {
+        "description" : "UC-BIL-006, UC-BIL-013: a pre-invoice; `lines` and `extras` only on a single pre-invoice",
+        "properties" : {
+          "base" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "batch" : {
+            "$ref" : "#/components/schemas/BillBatchRef"
+          },
+          "changedBy" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillPerson"
+            },
+            "type" : "array"
+          },
+          "contract" : {
+            "$ref" : "#/components/schemas/BillContractRef"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/BillCustomerRef"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "discardReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "extras" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExtraServiceResponse"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "generatedBy" : {
+            "$ref" : "#/components/schemas/BillPerson"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillLineView"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "reviewedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BillPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "sale" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BillSaleRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents, IVA included",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vat" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "base", "batch", "changedBy", "contract", "customer", "description", "generatedBy", "id", "invoiceDate", "periodEnd", "periodStart", "status", "total", "vat", "version" ],
+        "type" : "object"
+      },
+      "BillResult" : {
+        "description" : "One pre-invoice's result: its new status and version, or its error",
+        "properties" : {
+          "error" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BillResultError"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "id" ],
+        "type" : "object"
+      },
+      "BillResultError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "params" ],
+        "type" : "object"
+      },
+      "BillSaleRef" : {
+        "properties" : {
+          "felStatus" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN, only for sale.read",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "felStatus", "id" ],
+        "type" : "object"
+      },
+      "BillVersionRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "version" ],
+        "type" : "object"
+      },
+      "BillingReasonRequest" : {
+        "description" : "UC-BIL-003's and UC-BIL-011's body",
+        "properties" : {
+          "reason" : {
+            "maxLength" : 200,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "BoardBudget" : {
@@ -5741,6 +6169,102 @@
         "required" : [ "month", "statementId", "year" ],
         "type" : "object"
       },
+      "CoverageContract" : {
+        "properties" : {
+          "contract" : {
+            "$ref" : "#/components/schemas/BillContractRef"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/BillCustomerRef"
+          },
+          "posts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoveragePost"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/CoverageTotals"
+          }
+        },
+        "required" : [ "contract", "customer", "posts", "totals" ],
+        "type" : "object"
+      },
+      "CoveragePost" : {
+        "properties" : {
+          "contractedHours" : {
+            "description" : "The monthly hours prorated by the range's days in its month (thousandths)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "coverage" : {
+            "description" : "Verified over contracted, basis points; null when nothing is contracted",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "line" : {
+            "$ref" : "#/components/schemas/BillContractLineRef"
+          },
+          "reliefHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "verifiedHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contractedHours", "line", "reliefHours", "verifiedHours" ],
+        "type" : "object"
+      },
+      "CoverageResponse" : {
+        "description" : "UC-BIL-012: the coverage of each post in force over a range of one month",
+        "properties" : {
+          "contracts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CoverageContract"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "pendingDays" : {
+            "description" : "How many days of the range are not VALIDADO in payroll",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contracts", "from", "pendingDays", "to" ],
+        "type" : "object"
+      },
+      "CoverageTotals" : {
+        "properties" : {
+          "contractedHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "coverage" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "reliefHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "verifiedHours" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contractedHours", "reliefHours", "verifiedHours" ],
+        "type" : "object"
+      },
       "CreateBudgetVersionRequest" : {
         "description" : "UC-REP-012: create a version",
         "properties" : {
@@ -8823,6 +9347,97 @@
         "required" : [ "createdAt", "currency", "id", "rate", "rateDate", "source", "version" ],
         "type" : "object"
       },
+      "ExtraBillRef" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status" ],
+        "type" : "object"
+      },
+      "ExtraServiceRequest" : {
+        "description" : "UC-BIL-001's body",
+        "properties" : {
+          "contractLineId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "hours" : {
+            "description" : "Thousandths of an hour, 1 to 24 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "reference" : {
+            "maxLength" : 60,
+            "type" : "string"
+          },
+          "workDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contractLineId", "hours", "reference", "workDate" ],
+        "type" : "object"
+      },
+      "ExtraServiceResponse" : {
+        "description" : "UC-BIL-001..003: an extra service (BR-BIL-007)",
+        "properties" : {
+          "bill" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ExtraBillRef"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "cancelReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "contract" : {
+            "$ref" : "#/components/schemas/BillContractRef"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/BillCustomerRef"
+          },
+          "hours" : {
+            "description" : "Thousandths of an hour",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "line" : {
+            "$ref" : "#/components/schemas/BillContractLineRef"
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/BillPerson"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "FACTURADO", "CANCELADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "workDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "contract", "customer", "hours", "id", "line", "recordedBy", "reference", "status", "version", "workDate" ],
+        "type" : "object"
+      },
       "FamilyMarginRow" : {
         "description" : "UC-REP-020: one family's sales of goods over the range (BR-REP-025)",
         "properties" : {
@@ -9671,6 +10286,116 @@
           }
         },
         "required" : [ "account", "from", "items", "opening", "page", "to", "totals" ],
+        "type" : "object"
+      },
+      "GenerateRequest" : {
+        "description" : "UC-BIL-004's body",
+        "properties" : {
+          "contractIds" : {
+            "description" : "Some contracts only; null for every due contract (at most 200)",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "half" : {
+            "description" : "Q1 or Q2 for quincena contracts; null for monthly ones",
+            "enum" : [ "Q1", "Q2" ],
+            "type" : [ "string", "null" ]
+          },
+          "month" : {
+            "description" : "YYYY-MM",
+            "type" : "string"
+          }
+        },
+        "required" : [ "month" ],
+        "type" : "object"
+      },
+      "GenerateResponse" : {
+        "description" : "UC-BIL-004's answer: the batch (null when nothing was billed), its pre-invoices and the contracts skipped",
+        "properties" : {
+          "batch" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/GeneratedBatch"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "bills" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GeneratedBill"
+            },
+            "type" : "array"
+          },
+          "skipped" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SkippedContract"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "bills", "skipped" ],
+        "type" : "object"
+      },
+      "GeneratedBatch" : {
+        "properties" : {
+          "bills" : {
+            "description" : "How many pre-invoices",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "frequency" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "bills", "frequency", "id", "number", "periodEnd", "periodStart", "total" ],
+        "type" : "object"
+      },
+      "GeneratedBill" : {
+        "properties" : {
+          "contract" : {
+            "$ref" : "#/components/schemas/BillContractRef"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "contract", "id", "invoiceDate", "status", "total" ],
         "type" : "object"
       },
       "GroupRef" : {
@@ -12031,6 +12756,36 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseBatchResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BatchResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseBillResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseBookItemResponse" : {
         "properties" : {
           "items" : {
@@ -12231,6 +12986,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ExchangeRateResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseExtraServiceResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ExtraServiceResponse"
             },
             "type" : "array"
           },
@@ -15142,7 +15912,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "CASH_CLOSE_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
+            "enum" : [ "SUPPLIER_VALIDATION", "SUPPLIER_APPROVAL", "CUSTOMER_VALIDATION", "CUSTOMER_APPROVAL", "PURCHASE_ORDER_REVIEW", "PURCHASE_ORDER_AUTHORIZATION", "PURCHASE_ORDER_REVISION", "SUPPLIER_INVOICE_AUTHORIZATION", "PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL", "BUDGET_APPROVAL", "STOCK_TRANSFER_APPROVAL", "FIXED_ASSET_MOVEMENT_APPROVAL", "STOCK_ADJUSTMENT_APPROVAL", "CASH_CLOSE_REVIEW", "BILLING_TO_REVIEW", "PERIOD_CLOSE_DUE", "PERIOD_REOPEN_APPROVAL", "SALE_FEL_PENDING", "SALE_FEL_REJECTED", "SALE_VOID_PENDING", "DTE_ALERTS", "LOW_STOCK" ],
             "type" : "string"
           },
           "since" : {
@@ -15151,7 +15921,7 @@
             "type" : [ "string", "null" ]
           },
           "waiting" : {
-            "description" : "Every item at the step, the approval lines and CASH_CLOSE_REVIEW only; else null",
+            "description" : "Every item at the step, the approval lines, CASH_CLOSE_REVIEW and BILLING_TO_REVIEW only; else null",
             "format" : "int64",
             "type" : [ "integer", "null" ]
           }
@@ -19068,6 +19838,31 @@
         "required" : [ "decision", "reason" ],
         "type" : "object"
       },
+      "ReviewRequest" : {
+        "description" : "UC-BIL-009's body: at most 100 pre-invoices, each with the version read",
+        "properties" : {
+          "bills" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillVersionRef"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "bills" ],
+        "type" : "object"
+      },
+      "ReviewResponse" : {
+        "properties" : {
+          "results" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BillResult"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "results" ],
+        "type" : "object"
+      },
       "RoundActor" : {
         "properties" : {
           "id" : {
@@ -20862,6 +21657,19 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "SkippedContract" : {
+        "properties" : {
+          "contract" : {
+            "$ref" : "#/components/schemas/BillContractRef"
+          },
+          "reason" : {
+            "enum" : [ "BILLED", "NO_FREQUENCY", "NOT_IN_FORCE", "NO_LINES", "NO_RATE", "CUSTOMER_NOT_ACTIVE" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "contract", "reason" ],
         "type" : "object"
       },
       "SkippedRow" : {
@@ -26032,6 +26840,593 @@
         },
         "summary" : "UC-TRE-022: Suggest matches of a statement's lines with book items",
         "tags" : [ "TRE" ]
+      }
+    },
+    "/api/v1/billing/batches" : {
+      "get" : {
+        "operationId" : "listBillingBatches",
+        "parameters" : [ {
+          "description" : "Period end, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Period end, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`number`, `periodEnd`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBatchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-005: List batches with their pre-invoices by status",
+        "tags" : [ "BIL" ]
+      },
+      "post" : {
+        "operationId" : "generateBillingBatch",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GenerateResponse"
+                }
+              }
+            },
+            "description" : "The batch and its pre-invoices; `200` with the same body, `batch` null and every contract in `skipped`, when nothing is billed (A3)"
+          }
+        },
+        "summary" : "UC-BIL-004: Generate a period's pre-invoices in one batch",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/bills" : {
+      "get" : {
+        "operationId" : "listBillingBills",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "batchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Several allowed",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "BORRADOR", "REVISADA", "EMITIDA", "DESCARTADA", "ANULADA" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "contractId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Period end, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Period end, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`periodEnd`, `total`, `invoiceDate`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseBillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-013: List pre-invoices",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/bills/review" : {
+      "post" : {
+        "operationId" : "reviewBillingBills",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-009: Review pre-invoices, each on its own",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/bills/{id}" : {
+      "get" : {
+        "operationId" : "getBillingBill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-006: See a pre-invoice with its lines, extras and what moved since",
+        "tags" : [ "BIL" ]
+      },
+      "patch" : {
+        "operationId" : "correctBillingBill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BillPatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-007: Correct a pre-invoice's billable hours, date or description",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/bills/{id}/discard" : {
+      "post" : {
+        "operationId" : "discardBillingBill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BillingReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-011: Discard a pre-invoice, with a reason",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/bills/{id}/rebuild" : {
+      "post" : {
+        "operationId" : "rebuildBillingBill",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-008: Rebuild a pre-invoice from the current hours, rates and extras",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/coverage" : {
+      "get" : {
+        "operationId" : "getBillingCoverage",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CoverageResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-012: See the coverage by contract and post over a range of one month",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/extra-services" : {
+      "get" : {
+        "operationId" : "listBillingExtras",
+        "parameters" : [ {
+          "description" : "Work date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Work date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Several allowed",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "FACTURADO", "CANCELADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "contractId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "customerId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`workDate`, `reference`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseExtraServiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-002: List extra services",
+        "tags" : [ "BIL" ]
+      },
+      "post" : {
+        "operationId" : "recordBillingExtra",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExtraServiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExtraServiceResponse"
+                }
+              }
+            },
+            "description" : "The extra service recorded",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-BIL-001: Record an extra service",
+        "tags" : [ "BIL" ]
+      }
+    },
+    "/api/v1/billing/extra-services/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelBillingExtra",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BillingReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExtraServiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-BIL-003: Cancel a pending extra service, with a reason",
+        "tags" : [ "BIL" ]
       }
     },
     "/api/v1/budget-versions" : {
