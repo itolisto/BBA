@@ -12,6 +12,10 @@ internal class PurchasingExportPart : ExportPart {
         setOf(
             "advance",
             "advance_refund",
+            "import_duca",
+            "import_file",
+            "import_file_advance",
+            "import_file_line",
             "isr_withholding",
             "purchase_order",
             "purchase_order_line",

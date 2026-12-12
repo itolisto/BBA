@@ -31,8 +31,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
     // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT;
     // slice 14f: CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED (provisional on a-63 and a-39); slice 20d: the sixteen payroll roles
-    // (provisional on a-71 a, a-72 a): forty-seven.
-    await expect(table.locator('tbody tr')).toHaveCount(47);
+    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE.
+    await expect(table.locator('tbody tr')).toHaveCount(48);
     // Slice 14f: a customer's advance on the provisional 211020111, the IVA a customer withholds on V41's 112020106 (seed 070).
     await expect(table.locator('tr[data-role="CUSTOMER_ADVANCES"]').getByTestId('role-account')).toContainText('211020111');
     await expect(table.locator('tr[data-role="VAT_WITHHELD_RECEIVED"]').getByTestId('role-account')).toContainText('112020106');

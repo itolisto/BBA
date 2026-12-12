@@ -225,6 +225,21 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     }
                   </dd>
                 </div>
+                @if (i.importFileId; as importFileId) {
+                  <!-- Slice 16c (UC-PAY-003 as revised): the import file the document belongs to. -->
+                  <div>
+                    <dt class="text-caption">{{ 'purchasing.invoice.importFile' | translate }}</dt>
+                    <dd data-testid="invoice-import-file">
+                      @if (canImports) {
+                        <a class="link" data-testid="import-file-link" [routerLink]="['/compras/importaciones', importFileId]">{{
+                          'purchasing.invoicePage.openImportFile' | translate
+                        }}</a>
+                      } @else {
+                        {{ 'purchasing.invoicePage.inImportFile' | translate }}
+                      }
+                    </dd>
+                  </div>
+                }
                 <div>
                   <dt class="text-caption">{{ 'purchasing.invoice.dueDate' | translate }}</dt>
                   <dd data-testid="due-date">{{ date(i.dueDate) }}</dd>
@@ -319,9 +334,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="num cell-nowrap" data-testid="line-amount">
                       {{ money(line.amount) }}
                       @if (line.currency === 'USD') {
-                        <span class="description text-secondary text-caption" data-testid="line-foreign"
-                          >{{ 'purchasing.invoiceLine.foreign' | translate: { amount: usd(line.amountForeign), rate: line.rate } }}</span
-                        >
+                        <span class="description text-secondary text-caption" data-testid="line-foreign">{{
+                          'purchasing.invoiceLine.foreign' | translate: { amount: usd(line.amountForeign), rate: line.rate }
+                        }}</span>
                       }
                     </td>
                     <td class="num cell-nowrap" data-testid="line-base">{{ money(line.base) }}</td>
@@ -481,6 +496,7 @@ export class InvoicePage {
   protected readonly canJournal = this.session.can('journal.read');
   protected readonly canOrders = this.session.can('purchase_order.read');
   protected readonly canAdvances = this.session.can('advance.read');
+  protected readonly canImports = this.session.can('import_file.read');
   protected readonly canPost = this.session.can('supplier_invoice.post');
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly invoice = computed(() => {

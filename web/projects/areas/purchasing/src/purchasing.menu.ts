@@ -13,6 +13,14 @@ export const PURCHASING_MENU: MenuGroup = {
       permission: 'purchase_order.read'
     },
     {
+      // Slice 16c (UC-PUR-020): "Importaciones", in place of the rail's "Próximamente" of the same id (V231's slot, after the orders).
+      id: 'imports',
+      label: 'purchasing.menu.importFiles',
+      icon: 'local_shipping',
+      route: '/compras/importaciones',
+      permission: 'import_file.read'
+    },
+    {
       id: 'supplier-invoices',
       label: 'purchasing.menu.supplierInvoices',
       icon: 'receipt',

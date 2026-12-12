@@ -399,6 +399,13 @@ The codes of the use cases UC-PUR-001..009 (purchase orders, increment 6b); UC-P
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `PUR_DUCA_EXISTS` | 409 | The file already has a live DUCA, or the DUCA number is a live one's of the company | `reason` (`FILE`, `NUMBER`), `file` | BR-PUR-017 | UC-PUR-024 |
+| `PUR_DUCA_IN_USE` | 409 | The DUCA's void is refused while a live invoice of its file bills merchandise at the rate it fixed | `invoice`, `duca` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_DUCA_STATUS_INVALID` | 409 | The DUCA is not `CONTABILIZADA` | `status` | BR-PUR-017 | UC-PUR-025 |
+| `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | The advance is already attached to a file | `advance` | BR-PUR-021 | UC-PUR-026 |
+| `PUR_IMPORT_NOT_EMPTY` | 409 | The file has a DUCA, a live invoice or an attached advance, so it is not cancelled and its lines do not change | `file` | BR-PUR-015 | UC-PUR-023 |
+| `PUR_IMPORT_RATE_MISSING` | 422 | No stored rate of US dollars for the DUCA's date or the 7 days before it, or merchandise recorded before the file's DUCA fixes its rate | `date` or `file` | BR-PUR-017, BR-PUR-022 | UC-PUR-024, UC-PAY-003 |
+| `PUR_IMPORT_STATUS_INVALID` | 409 | The action is not allowed in the import file's status | `status`, `file` | BR-PUR-015 | UC-PUR-023..026, UC-PAY-003 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | Only the person who created a draft purchase order may change, submit or cancel it; only the person who proposed a revision may withdraw it | none | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_HAS_WAITING_INVOICE` | 409 | A supplier invoice billing the order waits for its authorisation, so the order cannot be cancelled | `invoice` (its number) | BR-PUR-002 | UC-PUR-009 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | The action is not allowed in the purchase order's status | `status` | BR-PUR-002; BR-PUR-010 for a revision | UC-PUR-004..009, UC-PUR-011 |
@@ -493,6 +500,7 @@ The codes of UC-SUP-001..009, since slice T-SUP UC-SUP-020..031, and since slice
 | `SUP_EMPLOYEE_BANK_SELF_VERIFY` | 422 | Neither the employee's own user nor whoever last set or changed the employee's bank details verifies them; another person does | `reason` (`self`: the user linked to the employee; `setBy`: who set them), `setBy` (the user id, with `setBy`) | BR-SUP-023, BR-APR-002 | UC-SUP-014 (E5), slice 14b stage 4 |
 | `SUP_EMPLOYEE_STATUS_INVALID` | 409 | The action is not allowed in the employee's status: a verification of an inactive employee, or a change to the status it has | `status` | BR-SUP-023 | UC-SUP-014 (E2), UC-SUP-015 (E3), slice 14b stage 4 |
 | `SUP_HAS_BALANCE` | 409 | The supplier has a payables balance, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `balance` (cents) | BR-SUP-002 | UC-SUP-008 (E5) |
+| `SUP_HAS_OPEN_IMPORTS` | 409 | The supplier has import files open or with their close requested, so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `imports` (count) | BR-SUP-002 | UC-SUP-008 (E7), slice 16c |
 | `SUP_HAS_OPEN_ORDERS` | 409 | The supplier has open purchase orders or invoices of its orders neither posted nor discarded (waiting for authorisation, or their differences rejected: user decision 2026-12-08), so it cannot be made `INACTIVO` or `BLOQUEADO`; asked of `partners.api.SupplierHolds` (implemented by `purchasing`) | `orders`, `waitingInvoices` (counts; the second counts the rejected invoices too) | BR-SUP-002 | UC-SUP-008 (E6), slice T-SUP |
 | `SUP_NOT_QUALIFIED` | 422 | The supplier lacks what validation needs, at validation or again at final approval | `missing` (list of `FISCAL_VERIFIED`, `LEGAL_DOCS`, `DUE_DILIGENCE`, `CONFLICT_OF_INTEREST`, `BANK_VERIFIED`, `DEBIT_ACCOUNT`) | BR-SUP-006 | UC-SUP-005, UC-SUP-006 (E5) |
 | `SUP_STATUS_INVALID` | 409 | The action is not allowed in the supplier's status | `status` | BR-SUP-003 | UC-SUP-005..009; UC-SUP-029 (E5: the third party's supplier is not `ACTIVO`) |

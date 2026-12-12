@@ -242,6 +242,8 @@ Supplier invoices are shared with UC-PAY. `purchase_order.approve_unlimited` and
 
 | Code | Meaning |
 |---|---|
+| `import_file.create` | Open, change and cancel an import file, attach and detach its advances (UC-PUR-022, UC-PUR-023, UC-PUR-026; slice 16c); the DUCA's record and void use `supplier_invoice.post` and `supplier_invoice.void` |
+| `import_file.read` | Read the import files with their lines, rubros, DUCA, advances and documents (UC-PUR-020, UC-PUR-021; slice 16c) |
 | `purchase_order.approve` | Approve a purchase order up to Q25,000.00 in its single step (levels 1 and 2, R3; BR-PUR-001), or authorise a reviewed two-step one up to that amount; or reject it then (UC-PUR-007, UC-PUR-008); the same for a revision of an approved order by its revised total (UC-PUR-013, UC-PUR-014) |
 | `purchase_order.approve_unlimited` | With `purchase_order.approve`, authorise or reject a reviewed purchase order of level 3, above Q25,000.00 (UC-PUR-007, UC-PUR-008), and a revision of that level (UC-PUR-013, UC-PUR-014) |
 | `purchase_order.cancel` | Cancel an approved purchase order (UC-PUR-009); a draft is cancelled by its creator with `purchase_order.create` |
@@ -494,6 +496,18 @@ The advances' codes (slice 14c-1, the 14-rest list's build stage 5, decision 7, 
 | `TESORERIA` | `advance.read`, `advance_refund.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `advance.read`, `advance.cancel`, `advance_refund.void` | Provisional (standing decision of 2026-12-11, to report) |
 | `AUDITOR` | `advance.read` | Provisional (standing decision of 2026-12-11, to report) |
+
+The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11): `import_file.read` to `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER` and `AUDITOR`; `import_file.create` to `COMPRAS_AUX` and `LOG_GER`; both to `ADMIN`. `import_file.close` and `import_file.approve` arrive with slice 16d. Seeded with the stage (`db/seeds/020_demo_profiles.sql`).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `COMPRAS_AUX` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `COMPRAS_REV` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `LOG_GER` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `AUDITOR` | `import_file.read` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `import_file.read`, `import_file.create` | Provisional (standing decision of 2026-12-11, to report) |
 
 The cash-flow planning codes (slice 14g, the 14g list's permissions, taken under the user's standing decision of 2026-12-11): `cash_flow_plan.read` to `TESORERIA`, `CONTADOR` and `FIN_GER`; `cash_flow_plan.update` to `TESORERIA` and `FIN_GER`; both to `ADMIN`. The treasury tray (UC-REP-025) has no code of its own: each kind of row needs its own document's read code. Seeded with the slice (`db/seeds/020_demo_profiles.sql`).
 

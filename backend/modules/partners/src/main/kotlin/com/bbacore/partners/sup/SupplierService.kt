@@ -397,6 +397,9 @@ internal class SupplierService(
         if (orders > 0 || waitingInvoices > 0) {
             throw ApiException(SupErrorCode.SUP_HAS_OPEN_ORDERS, mapOf("orders" to orders, "waitingInvoices" to waitingInvoices))
         }
+        // E7 (BR-SUP-002, slice 16c): its import files neither closed nor cancelled, read under the same lock.
+        val imports = open.sumOf { it.imports }
+        if (imports > 0) throw ApiException(SupErrorCode.SUP_HAS_OPEN_IMPORTS, mapOf("imports" to imports))
         write(
             row,
             listOf("status = :status", "stop_reason = :reason", "stopped_at = :now", "stopped_by = :user"),

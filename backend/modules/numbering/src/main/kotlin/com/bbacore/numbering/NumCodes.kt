@@ -43,6 +43,7 @@ internal val SERIES_TYPES: List<String> =
         "EMP",
         "FM",
         "GAS",
+        "IMP",
         "IN",
         "INI",
         "MAF",
