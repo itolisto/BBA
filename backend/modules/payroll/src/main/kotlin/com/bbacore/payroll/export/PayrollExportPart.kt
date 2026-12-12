@@ -12,6 +12,7 @@ internal class PayrollExportPart : ExportPart {
         setOf(
             "attendance_import",
             "attendance_row",
+            "payroll_contribution_payment",
             "payroll_employee",
             "payroll_novelty",
             "payroll_payment",

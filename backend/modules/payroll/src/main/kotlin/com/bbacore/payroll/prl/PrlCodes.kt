@@ -12,6 +12,15 @@ internal enum class PrlErrorCode(
     /** BR-PRL-022 (slice 20c): rows of an attendance file, or a correction, cannot be taken; `params.rows` (`{row, issue}`). */
     PRL_ATTENDANCE_ROW_INVALID(422),
 
+    /** BR-PRL-035 (slice 20g): a live payment of the kind and month exists; `params.payment` (its number). */
+    PRL_CONTRIBUTION_EXISTS(409),
+
+    /** BR-PRL-035 (slice 20g): the month's approved runs owe nothing of the kind. */
+    PRL_CONTRIBUTION_NOTHING_DUE(422),
+
+    /** BR-PRL-035 (slice 20g): the action is not allowed in the contribution payment's status; `params.status`. */
+    PRL_CONTRIBUTION_STATUS_INVALID(409),
+
     /** BR-PRL-019: the employee has a labour file, or another file has the code; `params.field`. */
     PRL_EMPLOYEE_FILE_EXISTS(409),
 
@@ -50,6 +59,9 @@ internal enum class PrlErrorCode(
 
     /** BR-PRL-030 (slice 20d): no active labour file of the frequency is paid in the period. */
     PRL_RUN_EMPTY(422),
+
+    /** BR-PRL-035 (slice 20g): a live payment of a month's IGSS or IRTRA covers the run; its approval and void wait for that payment's void. */
+    PRL_RUN_CONTRIBUTIONS_PAID(409),
 
     /** BR-PRL-032 (slice 20d): the run is paid; its payment is voided first. */
     PRL_RUN_PAID(409),

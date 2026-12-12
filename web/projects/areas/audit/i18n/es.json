@@ -362,6 +362,10 @@
       "cash_flow_setting": {
         "update": "Reserva mínima de caja modificada"
       },
+      "payroll_contribution": {
+        "create": "Cuotas de nómina pagadas",
+        "void": "Pago de cuotas de nómina anulado"
+      },
       "payroll_payment": {
         "create": "Planilla pagada",
         "export": "Archivo del banco de la planilla descargado",
@@ -440,6 +444,7 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
+      "payroll_contribution_payment": "Pago de cuotas de nómina",
       "payroll_payment": "Pago de planilla",
       "company_export": "Respaldo de datos"
     },

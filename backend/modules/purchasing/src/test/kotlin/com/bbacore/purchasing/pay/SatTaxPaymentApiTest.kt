@@ -19,7 +19,7 @@ import java.util.UUID
 
 /**
  * Slice 14h: other taxes paid to SAT, the kind `IMPUESTO` of a payment to SAT (BR-PAY-030, BR-TAX-026; UC-PAY-018..023 as revised,
- * UC-PAY-026), on the six tax roles' V41 accounts the demo names (provisional on N-9).
+ * UC-PAY-026), on the seven tax roles' V41 accounts the demo names (provisional on N-9).
  */
 class SatTaxPaymentApiTest : AbstractApiTest() {
     private val sat = "/api/v1/sat-payments"
@@ -34,6 +34,7 @@ class SatTaxPaymentApiTest : AbstractApiTest() {
             "ISR_PREPAYMENT" to "112020103",
             "ISO_PAYABLE" to ISO_PAYABLE,
             "VAT_SPECIAL_WITHHELD" to "211020206",
+            "ISR_SALARIES_WITHHELD" to "211020203",
         )
 
     private fun desk(roles: Boolean = true): PaymentDesk {
@@ -103,11 +104,11 @@ class SatTaxPaymentApiTest : AbstractApiTest() {
         d.c.role("ISO_PAYABLE", null)
         val list = d.reader.get(types, "date" to d.c.today().toString()).andExpect(status().isOk)
         assertEquals(
-            listOf("ISR_RETENCIONES") + List(6) { "IMPUESTO" },
+            listOf("ISR_RETENCIONES") + List(7) { "IMPUESTO" },
             list.read<List<String>>("$.items[*].kind"),
         )
         assertEquals(
-            listOf(null, "IVA", "ISR_PAGAR", "ISR_ANUAL", "ISR_TRIMESTRAL", "ISO", "IVA_FACTURAS_ESPECIALES"),
+            listOf(null, "IVA", "ISR_PAGAR", "ISR_ANUAL", "ISR_TRIMESTRAL", "ISO", "IVA_FACTURAS_ESPECIALES", "ISR_ASALARIADOS"),
             list.read<List<String?>>("$.items[*].taxType"),
         )
         assertEquals(
@@ -119,7 +120,7 @@ class SatTaxPaymentApiTest : AbstractApiTest() {
         assertEquals(listOf(null), list.read<List<Any?>>("$.items[?(@.taxType=='ISO')].account"), "the role names none")
         // Today when no date is sent.
         assertEquals(
-            7,
+            8,
             d.reader
                 .get(types)
                 .read<List<Any>>("$.items")

@@ -64,6 +64,7 @@ internal class PayrollRunService(
     private val systemAccounts: SystemAccounts,
     private val employees: Employees,
     private val bankAccounts: BankAccounts,
+    private val contributionHolds: PayrollContributionHolds,
 ) {
     internal class Run(
         val id: UUID,
@@ -581,6 +582,7 @@ internal class PayrollRunService(
         versionCheck(run, expectedVersion)
         if (session.userId == run.validatedBy) throw ApiException(PrlErrorCode.PRL_APPROVER_IS_VALIDATOR) // E4
         requireStamp(run, period)
+        contributionHolds.refuse(run.id) // BR-PRL-035: a month whose contributions are paid takes no run with them
         // E3: the engine bars the one who sent it or edited it (the preparer).
         approvals.approve(checkNotNull(run.roundId), session.userId)
         val entry =
@@ -738,6 +740,7 @@ internal class PayrollRunService(
         if (run.status == RunStatus.PAGADA) throw ApiException(PrlErrorCode.PRL_RUN_PAID) // E3
         if (run.status != RunStatus.APROBADA) throw statusInvalid(run)
         versionCheck(run, expectedVersion)
+        contributionHolds.refuse(run.id) // BR-PRL-035
         postings.voidFor(DocumentRef(DocumentType.PAYROLL_RUN, id), reason, session.userId)
         update(
             run,

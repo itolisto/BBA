@@ -124,8 +124,6 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 | UC-PRL-023 | Reject a run with a reason | `POST /api/v1/payroll/runs/{id}/reject` | `payroll.approve` | BR-PRL-030, BR-APR-001 |
 | UC-PRL-025 | Void an approved, unpaid run | `POST /api/v1/payroll/runs/{id}/void` | `payroll.void` | BR-PRL-032 |
 | UC-PRL-029 | Void a run's payment | `POST /api/v1/payroll/runs/{id}/payment/void` | `payroll.void` | BR-PRL-033 |
-| UC-PRL-045 | Approve a contribution payment, which posts its entry EG | `POST /api/v1/payroll/contribution-payments/{id}/approve` | `payroll.approve` | BR-PRL-035, BR-APR-001, BR-NUM-001 |
-| UC-PRL-046 | Reject a contribution payment with a reason | `POST /api/v1/payroll/contribution-payments/{id}/reject` | `payroll.approve` | BR-PRL-035, BR-APR-001 |
 | UC-PRL-032 | Void a contribution payment | `POST /api/v1/payroll/contribution-payments/{id}/void` | `payroll.void` | BR-PRL-035 |
 
 ### Treasury Use Cases
@@ -134,7 +132,7 @@ Kept out on purpose (the list's "V231 parity notes"): the three simulated attend
 |---|---|---|---|---|
 | UC-PRL-026 | Pay an approved run from a bank account | `POST /api/v1/payroll/runs/{id}/payment` | `payroll.pay` | BR-PRL-033, BR-NUM-001 |
 | UC-PRL-027 | The run payment's bank file | `GET /api/v1/payroll/runs/{id}/payment/bank-file` | `payroll.pay` | BR-PRL-033 |
-| UC-PRL-030 | Record a month's IGSS (with INTECAP) or IRTRA payment | `POST /api/v1/payroll/contribution-payments` | `payroll.pay` | BR-PRL-035, BR-APR-001, BR-NUM-002, BR-TAX-017, BR-TAX-019 |
+| UC-PRL-030 | Record a month's IGSS (with INTECAP) or IRTRA payment | `POST /api/v1/payroll/contribution-payments` | `payroll.pay` | BR-PRL-035, BR-NUM-002, BR-TAX-017, BR-TAX-019 |
 | UC-PRL-031 | List contribution payments | `GET /api/v1/payroll/contribution-payments` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
 | UC-PRL-042 | See a contribution payment | `GET /api/v1/payroll/contribution-payments/{id}` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
 | UC-PRL-043 | What a month owes of IGSS and IRTRA | `GET /api/v1/payroll/contribution-payments/due` | `payroll.read` or `payroll.pay` | BR-PRL-035 |
@@ -2333,9 +2331,9 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 ### UC-PRL-030: Record a month's IGSS (with INTECAP) or IRTRA payment
 
-**Goal:** Treasury records what a month's approved runs owe the IGSS or the IRTRA, for Gerencia to approve.
+**Goal:** Treasury pays what a month's approved runs owe the IGSS or the IRTRA.
 
-**Description:** Slice 20g. `kind` (`IGSS`, `IRTRA`), `month`, `bankAccountId`, `date` and the optional bank reference; the amount is what the month's approved runs owe of the kind less what was paid, never typed; one live per kind and month. Numbered `PCS`; it waits for a `PAYROLL_CONTRIBUTION` round of one step (BR-APR-001; the coordinator's override of 2026-12-11) and posts nothing until approved (UC-PRL-045). Its due date, the 20th of the next month, is shown and blocks nothing.
+**Description:** Slice 20g (built 2026-12-12). `kind` (`IGSS`, `IRTRA`), `month` (`YYYY-MM`), `bankAccountId` and `date` (not before the end of the last period of the month's runs); the amount is what the month's approved runs owe of the kind, never typed (the worker's, the employer's and INTECAP's concepts for `IGSS`, IRTRA's for `IRTRA`, the run lines' own amounts); one live per kind and month. Numbered `PCS` (BR-NUM-002, conflict #29); there is no approval round (list decision 8): it posts one EG entry when recorded, each share debiting its liability role (`IGSS_EMPLOYEE_PAYABLE`, `IGSS_EMPLOYER_PAYABLE` with INTECAP, `IRTRA_PAYABLE`) per branch, cost centre and business line of the run lines, the bank credited. No bank reference is kept (a payment to the IGSS is an `E.G.` by number). Its due date, the 20th of the next month, is shown and blocks nothing.
 
 | Field | Value |
 |---|---|
@@ -2344,16 +2342,16 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Preconditions:** Permission `payroll.pay`.
 
-**Postconditions (Success):** A `payroll_contribution_payment` `PENDIENTE_APROBACION` with its round; an `audit_event` `payroll_contribution.create`.
+**Postconditions (Success):** A `payroll_contribution_payment` `PAGADO` with its entry EG posted; an `audit_event` `payroll_contribution.create`.
 
-**Rules:** BR-PRL-035, BR-APR-001, BR-NUM-002, BR-TAX-017, BR-TAX-019
+**Rules:** BR-PRL-035, BR-NUM-002, BR-TAX-017, BR-TAX-019
 
 #### Main Success Scenario (Basic Flow)
 
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/contribution-payments` with `Idempotency-Key` |
-| 2 | System | Computes what is due; checks no live payment; takes the `PCS` number; opens the round |
+| 2 | System | Locks the month's periods, then the bank account; computes what is due; checks no live payment; takes the `PCS` number; posts the entry; inserts the payment |
 | 3 | System | `201` |
 
 #### Error Flows
@@ -2392,121 +2390,15 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-030-01 | Recorded | A month's approved runs | IGSS | `201` | The worker's and employer's shares with INTECAP; no entry yet | api |
+| TC-PRL-030-01 | Recorded | A month's approved runs | IGSS | `201` | The worker's and employer's shares with INTECAP; its EG entry posted on the liabilities and the bank | api |
 | TC-PRL-030-02 | Twice, nothing due | A live payment; a month with no run | Record each | `409`, `422` | | api |
+| TC-PRL-030-03 | The database's guards | Owner SQL | Each clause of the guard and of the agreement broken | Refused | Amount, date, bank, status, immutables, void by recorder, shares per account and dimension, the entry's shape, the journal's side | api |
+| TC-PRL-032-02 | A run of a paid month | A live payment | Void the run, or set it `ANULADA` | `409` `PRL_RUN_CONTRIBUTIONS_PAID`, and the trigger refuses | | api |
+| TC-PRL-032-03 | A second run, approval | A live IRTRA payment | Approve a run holding IRTRA lines | `409` `PRL_RUN_CONTRIBUTIONS_PAID` | The payment voided, it approves | api |
 
 ---
 
-### UC-PRL-045: Approve a contribution payment, which posts its entry EG
-
-**Goal:** Gerencia approves a recorded contribution payment; it posts.
-
-**Description:** Slice 20g (the coordinator's override of 2026-12-11). While `PENDIENTE_APROBACION`, by a holder of `payroll.approve` other than its recorder (BR-APR-002): the engine's step, then one EG entry (origin `PAYROLL`) debiting the liability roles (`IGSS_EMPLOYEE_PAYABLE` and `IGSS_EMPLOYER_PAYABLE`, or `IRTRA_PAYABLE`) and crediting the bank, on the payment's date; the payment turns `APROBADO`.
-
-| Field | Value |
-|---|---|
-| Primary Actor | Finance manager (`payroll.approve`) |
-| Trigger | "Aprobar" on a contribution payment |
-
-**Preconditions:** Permission `payroll.approve`.
-
-**Postconditions (Success):** The payment `APROBADO` with its entry; an `audit_event` `payroll_contribution.approve`.
-
-**Rules:** BR-PRL-035, BR-APR-001, BR-NUM-001
-
-#### Main Success Scenario (Basic Flow)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | Web | `POST /api/v1/payroll/contribution-payments/{id}/approve` with `If-Match` |
-| 2 | System | Locks the payment; the engine's step; posts |
-| 3 | System | `200` |
-
-#### Error Flows
-
-**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `403` |
-
-**E2: The recorder approves** (at Step 2) `APR_SEGREGATION_OF_DUTIES` (BR-PRL-035)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `403` |
-
-**E3: Not pending** (at Step 2) `PRL_CONTRIBUTION_STATUS_INVALID` (BR-PRL-035)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `409` |
-
-#### API Endpoint
-
-`POST /api/v1/payroll/contribution-payments/{id}/approve`: synchronous, no body. **`If-Match` required.**
-
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
-
-#### Test Cases
-
-| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
-|---|---|---|---|---|---|---|
-| TC-PRL-045-01 | Approved and posted | A recorded IGSS payment | Approve by another person | `200` | One EG entry | api |
-| TC-PRL-045-02 | The recorder | A recorded payment | The recorder approves | `403` | | api |
-
----
-
-### UC-PRL-046: Reject a contribution payment with a reason
-
-**Goal:** Gerencia refuses a recorded contribution payment.
-
-**Description:** Slice 20g. While `PENDIENTE_APROBACION`, by a holder of `payroll.approve` other than its recorder, with a reason; the payment turns `RECHAZADO` (its number kept, no longer live) and posts nothing.
-
-| Field | Value |
-|---|---|
-| Primary Actor | Finance manager (`payroll.approve`) |
-| Trigger | "Rechazar" |
-
-**Preconditions:** Permission `payroll.approve`.
-
-**Postconditions (Success):** The payment `RECHAZADO`; an `audit_event` `payroll_contribution.reject`.
-
-**Rules:** BR-PRL-035, BR-APR-001
-
-#### Main Success Scenario (Basic Flow)
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | Web | `POST /api/v1/payroll/contribution-payments/{id}/reject` with `If-Match` and `{reason}` |
-| 2 | System | Locks; the engine's rejection; updates |
-| 3 | System | `200` |
-
-#### Error Flows
-
-**E1: No permission** (at Step 1) `AUTH_FORBIDDEN`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `403` |
-
-**E2: No reason, the recorder, not pending** (at Step 2) `VALIDATION_FAILED`, `APR_SEGREGATION_OF_DUTIES`, `PRL_CONTRIBUTION_STATUS_INVALID`
-
-| Step | Actor/System | Action |
-|---|---|---|
-| 1 | System | `400`, `403`, `409` |
-
-#### API Endpoint
-
-`POST /api/v1/payroll/contribution-payments/{id}/reject`: synchronous. **`If-Match` required.**
-
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
-
-#### Test Cases
-
-| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
-|---|---|---|---|---|---|---|
-| TC-PRL-046-01 | Rejected, recorded again | A recorded payment | Reject; record again | `200`, `201` | | api |
+> UC-PRL-045 (approve a contribution payment) and UC-PRL-046 (reject it) were retired on 2026-12-12 when slice 20g was built: a contribution payment has no approval round (list decision 8, BR-PRL-035), so it posts when recorded (UC-PRL-030) and the approval subject `PAYROLL_CONTRIBUTION` was never registered. The ids are kept and never reused.
 
 ---
 
@@ -2659,6 +2551,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-043-01 | Owed less paid | Approved runs; an IGSS payment | GET | `200` | IGSS 0 left, IRTRA all | api |
+| TC-PRL-043-02 | On screen | A month with no approved run | Open "Pagos de cuotas" | Both kinds listed, nothing to pay | | e2e |
 
 ---
 
@@ -2666,7 +2559,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Goal:** A mistaken contribution payment is undone.
 
-**Description:** Slice 20g. An `APROBADO` payment, by a holder of `payroll.void` other than its recorder, with a reason; its entry reversed; refused while matched in a closed reconciliation (BR-TRE-013).
+**Description:** Slice 20g. A `PAGADO` payment, by a holder of `payroll.void` other than its recorder, with a reason; its entry reversed; refused while matched in a closed reconciliation (BR-TRE-013).
 
 | Field | Value |
 |---|---|
@@ -2695,23 +2588,23 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | `403` |
 
-**E2: The recorder, reconciled, not approved** (at Step 2) `JRN_VOID_BY_AUTHOR`, `TRE_ENTRY_RECONCILED`, `PRL_CONTRIBUTION_STATUS_INVALID`
+**E2: The recorder, reconciled, not `PAGADO`** (at Step 2) `JRN_VOID_BY_AUTHOR`, `TRE_ENTRY_RECONCILED`, `PRL_CONTRIBUTION_STATUS_INVALID`
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | `403`, `409`, `409` |
+| 1 | System | `422`, `409`, `409` |
 
 #### API Endpoint
 
 `POST /api/v1/payroll/contribution-payments/{id}/void`: synchronous. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (403), `TRE_ENTRY_RECONCILED` (409), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `JRN_VOID_BY_AUTHOR` (422), `TRE_ENTRY_RECONCILED` (409), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-PRL-032-01 | Voided | An approved payment | Void by another person | `200` | Reversed | api |
+| TC-PRL-032-01 | Voided | A `PAGADO` payment | Void by another person | `200` | Reversed | api |
 
 ---
 
@@ -2719,7 +2612,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Goal:** The salary book the Labour Code requires, per employee, to print and export.
 
-**Description:** Slice 20g. `year` required; per employee and run, every concept of the approved runs (BR-PRL-015); `format=csv` gives the CSV.
+**Description:** Slice 20g. `year` required; per employee and run, every concept of the approved runs (BR-PRL-015); the same `GET` with `Accept: text/csv` gives the CSV, audited `report.export`.
 
 | Field | Value |
 |---|---|
@@ -2749,7 +2642,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 #### API Endpoint
 
-`GET /api/v1/payroll/reports/salary-book?year=YYYY[&format=csv]`: synchronous.
+`GET /api/v1/payroll/reports/salary-book?year=YYYY` (`Accept: text/csv` for the file): synchronous.
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
 
@@ -2765,7 +2658,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Goal:** The file for the IGSS filing of a month.
 
-**Description:** Slice 20g. `month` required: per employee, IGSS number, the base and the worker's and employer's shares of the month's approved runs; `format=csv` for the filing (its layout a client point).
+**Description:** Slice 20g. `month` required: per employee, IGSS number, the base and the worker's and employer's shares of the month's approved runs; `Accept: text/csv` for the filing (its layout a client point).
 
 | Field | Value |
 |---|---|
@@ -2795,7 +2688,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 #### API Endpoint
 
-`GET /api/v1/payroll/reports/igss?month=YYYY-MM[&format=csv]`: synchronous.
+`GET /api/v1/payroll/reports/igss?month=YYYY-MM` (`Accept: text/csv` for the file): synchronous.
 
 **Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
 
@@ -2804,6 +2697,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-034-01 | The month | Two approved runs of the month | GET | `200` | The totals equal the runs' | api |
+| TC-PRL-034-02 | On screen | No approved run | Pick "Planilla del IGSS" | The empty state and the CSV button | | e2e |
 
 ---
 
@@ -2896,6 +2790,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PRL-044-01 | The certificate | A year's approved runs | GET | `200` | The withholdings sum to the year's | api |
+| TC-PRL-044-02 | On screen | | Pick the certificate | Asks for an employee first; no CSV button | | e2e |
 
 ---
 
@@ -2932,16 +2827,14 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-027 | Implemented (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-028 | Implemented (backend and web, slice 20e, 2026-12-12) |
 | UC-PRL-029 | Implemented (backend and web, slice 20e, 2026-12-12) |
-| UC-PRL-030 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-031 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-032 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-033 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-034 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-035 | Designed (slice 20g, 2026-12-11) |
+| UC-PRL-030 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-031 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-032 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-033 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-034 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-035 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-041 | Implemented (backend and web, slice 20a, 2026-12-11) |
-| UC-PRL-042 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-043 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-044 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-045 | Designed (slice 20g, 2026-12-11) |
-| UC-PRL-046 | Designed (slice 20g, 2026-12-11) |
+| UC-PRL-042 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-043 | Implemented (backend and web, slice 20g, 2026-12-12) |
+| UC-PRL-044 | Implemented (backend and web, slice 20g, 2026-12-12) |
 | UC-PRL-047 | Implemented (backend and web, slice 20c, 2026-12-11) |

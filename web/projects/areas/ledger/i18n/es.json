@@ -635,6 +635,7 @@
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SAT_PAYMENT": "Pago a SAT",
       "PAYROLL_PAYMENT": "Pago de planilla",
+      "PAYROLL_CONTRIBUTION_PAYMENT": "Pago de cuotas de nómina",
       "ADVANCE_REFUND": "Reintegro de anticipo",
       "SUPPLIER_CREDIT_NOTE": "Nota de crédito de proveedor",
       "IMPORT_DUCA": "DUCA de importación",

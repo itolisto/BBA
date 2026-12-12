@@ -172,6 +172,13 @@ enum class DocumentType(
      * migration `prl_payroll_payment`). Voided by UC-PRL-029.
      */
     PAYROLL_PAYMENT(PostingOrigin.PAYROLL),
+
+    /**
+     * A month's payment of the IGSS (the worker's and the employer's shares with INTECAP) or of the IRTRA (UC-PRL-030, slice 20g): its
+     * entry `EG` debits the liability roles per the dimensions the runs' entries credited them with and credits the bank's ledger
+     * account for the amount with no dimension (BR-PRL-035; the proof is the migration `prl_contribution_payment`). Voided by UC-PRL-032.
+     */
+    PAYROLL_CONTRIBUTION_PAYMENT(PostingOrigin.PAYROLL),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
