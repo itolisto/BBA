@@ -33,6 +33,12 @@ internal enum class InvErrorCode(
     /** BR-INV-002: the origin holds less than the transfer moves; `params`: product, branch, available, requested. */
     INV_INSUFFICIENT_STOCK(422),
 
+    /**
+     * BR-PAY-049 (slice 14d-1, c-107 b): a return to a supplier leaves at its purchase's cost, and the stock holds less value than that, or
+     * the return empties the stock and leaves value behind; `params`: product, branch, `stockValue`, `returnValue` (cents).
+     */
+    INV_RETURN_STOCK_VALUE(422),
+
     /** BR-INV-015 (slice 12b): the item has stock movements, so its inventory account is fixed; `params.accountId`. */
     INV_INVENTORY_ACCOUNT_FIXED(409),
 

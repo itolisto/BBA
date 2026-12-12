@@ -100,25 +100,18 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 
 ### BIL
 
-The codes of batch billing (slice 21, module `sales`, package `sales.bil`, enum `BilErrorCode`), declared as 21a builds them (2026-12-11: UC-BIL-001..009, UC-BIL-011..013); the one 21b adds is under "BIL (planned)".
+The codes of batch billing (slice 21, module `sales`, package `sales.bil`, enum `BilErrorCode`), declared as 21a builds them (2026-12-11: UC-BIL-001..009, UC-BIL-011..013); slice 21b added `BIL_RATE_CHANGED`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `BIL_BILL_EXISTS` | 409 | The contract already has a live pre-invoice (`BORRADOR`, `REVISADA` or `EMITIDA`) of the period | `bill` (its id) | BR-BIL-008, BR-BIL-013 | UC-BIL-001 (E4, the day's period emitted), UC-BIL-004 (E5, one contract asked) |
-| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`), `contract` (its reference) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-008 (E5), UC-BIL-010 (E5) |
+| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`, and since 21b `NO_BRANCH`, `VAT_CHANGED`), `contract` (its reference) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-008 (E5), UC-BIL-010 (E5) |
 | `BIL_EXTRA_BILLED` | 409 | The extra service is billed or cancelled already | `status` | BR-BIL-007 | UC-BIL-003 (E3) |
 | `BIL_HOURS_ABOVE_VERIFIED` | 422 | A line's billable hours are above its verified hours (an extras line: above its own bound) | `line`, `max` (thousandths) | BR-BIL-009 | UC-BIL-007 (E4) |
 | `BIL_HOURS_NOT_VALIDATED` | 409 | A day of the period is not `VALIDADO` in payroll, so its hours are not verified | `from`, `to` (the first and last such day) | BR-BIL-008, BR-PRL-023 | UC-BIL-004 (E3), UC-BIL-008 (E4), UC-BIL-010 (E4) |
+| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 | `BIL_REVIEWER_IS_AUTHOR` | 403 | The reviewer generated or changed the pre-invoice | none | BR-BIL-009, BR-APR-002 | UC-BIL-009 (E4) |
 | `BIL_STATUS_INVALID` | 409 | The action is not allowed in the pre-invoice's status | `status` | BR-BIL-004 | UC-BIL-007 (E3), UC-BIL-008 (E3), UC-BIL-009 (E3), UC-BIL-010 (E6), UC-BIL-011 (E3) |
-
-### BIL (planned)
-
-The code of the emission (slice 21b, UC-BIL-010), written with the text of slices 20 and 21 (2026-12-11); it moves under BIL when 21b declares it.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 
 ### CLI
 
@@ -216,6 +209,7 @@ The codes of UC-INV-001..011 and, built with slice 12a stage 1 (UC-INV-012..014)
 | `INV_PRODUCT_NOT_FOR_CONSUMPTION` | 422 | A line of an internal consumption adjustment names a product not available for internal consumption; checked at the request and again at the approval | `line` (1-based), `product` (code) | BR-INV-032, BR-INV-017 | UC-INV-032, UC-INV-033 (slice 17-adj, designed) |
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | A purchase line names a product that is not available for purchase; checked at validation and again under the product's lock (`inventory.api.ItemAccounts.fixInventory` for an invoice, the order's share lock) | `product` (code); `lineNo` when refused at validation, absent when refused under the lock | BR-INV-017 | UC-PUR-003, UC-PUR-004, UC-PAY-003 (and UC-INT-004 through it) |
 | `INV_PRODUCT_NOT_FOR_SALE` | 422 | A sale line names a product that is not available for sale; checked at validation and again under the product's lock (`Products.shareServices`, `StockEntries.saleOut`) | `product` (code); `lineNo` when refused at validation, absent when refused under the lock | BR-INV-017 | UC-SAL-003 (the counter included) |
+| `INV_RETURN_STOCK_VALUE` | 422 | A return of purchased stock to its supplier leaves at the cost its purchase came in at, and the stock holds less value than that, or the return empties the stock and leaves value behind (a quantity of 0 with a value, which no reader of the stock handles; provisional, to the accountant) | `product` (code), `branch` (code), `stockValue`, `returnValue` (cents) | BR-PAY-049, BR-INV-001 | UC-PAY-050 (through `inventory.api.StockEntries.purchaseReturn`, slice 14d-1) |
 | `INV_SYSTEM_ACCOUNT_MISSING` | 422 | A system role an adjustment's entry posts to names no account | `role` (`INVENTORY_ADJUSTMENT`) | BR-COA-007, BR-INV-031 | UC-INV-033 (slice 17-adj, designed) |
 | `INV_TRANSFER_STATUS_INVALID` | 409 | The action is not allowed in the stock transfer's status | `status` | BR-INV-005 | UC-INV-010, UC-INV-011 |
 
@@ -271,7 +265,10 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_BANK_AMOUNT_NOT_POSITIVE` | 422 | The payment's bank amount (total less ISR plus advances and adjustment debits less adjustment credits) is not above 0 | none | BR-PAY-018, BR-PAY-043 | UC-PAY-008 E19 |
 | `PAY_BANK_NOT_VERIFIED` | 422 | A payment by transfer, ACH or electronic means for a supplier whose bank details are not verified | `method` | BR-PAY-015 | UC-PAY-008, UC-PAY-009 |
 | `PAY_CHEQUE_DUPLICATE` | 409 | Another payment of the bank account that is not rejected has this cheque number (digits, ignoring leading zeros) | `payment` (its number); absent when two preparations raced and the database's index refused the second | BR-PAY-016 | UC-PAY-008 |
+| `PAY_CITED_INVOICE_INVALID` | 422 | The invoice a credit note or a debit note cites is not one it may (slice 14d-1) | `reason`: `SUPPLIER` (another supplier's, unknown, or from abroad for a credit note), `STATUS` (not posted), `DATE` (dated after the note), `LINES` (a debit note has expense lines only), `ORDER` (a debit note has no purchase order) | BR-PAY-049, BR-PAY-050 | UC-PAY-050 (E3), UC-PAY-003 (E28) |
 | `PAY_CREDIT_LIMIT_EXCEEDED` | 422 | The supplier's payables balance plus the invoice's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-PAY-003 | UC-PAY-003 |
+| `PAY_CREDIT_NOTE_IN_USE` | 409 | The invoice has a live credit note or a live debit note citing it, so it is not voided: the note is voided first (slice 14d-1) | `note` (its number) | BR-PAY-049, BR-PAY-050 | UC-PAY-004 (E19) |
+| `PAY_CREDIT_NOTE_STATUS_INVALID` | 409 | The action is not allowed in the credit note's status: void one that is voided (slice 14d-1) | `status` | BR-PAY-049 | UC-PAY-053 (E3) |
 | `PAY_DESTINATION_BANK` | 422 | The payee's bank and the paying account's do not fit the method: ACH needs another bank, an electronic payment the same, and a bank with no code fits neither (slice 14b-5) | `method`; `reason`: `UNKNOWN`, `SAME`, `DIFFERENT` | BR-PAY-042 | UC-PAY-008 E18, UC-PAY-009 E18 |
 | `PAY_DIFFERENCES_CHANGED` | 409 | The waiting invoice's differences with its purchase order are not those its round was opened on (the order or another invoice changed since), so the authorisation or rejection is refused; nothing is saved. The invoice is compared again instead (UC-PAY-014, user decision 2026-12-07) | none | BR-PAY-022 | UC-PAY-012, UC-PAY-013 |
 | `PAY_DUPLICATE_AUTHORIZATION` | 409 | A live invoice of the company, of any supplier, already carries this DTE authorisation (since the 10b fix round, the user's decision 2026-11-28) | `invoice` (its number); absent when two records raced and the database's index `supplier_invoice_dte_authorization_uq` refused the second | BR-PAY-002 | UC-PAY-003 (E17); UC-INT-004 (E6), UC-INT-005 (E5, as `reason`) |
@@ -293,6 +290,7 @@ The codes of UC-PAY-001..005 (supplier invoices and payables, increment 6c-1; mo
 | `PAY_REFERENCE_METHOD` | 422 | Only an ACH or electronic supplier payment's reference is completed after posting; a cheque's number and a transfer's reference never change (slice 14b) | `method` | BR-PAY-029 | UC-PAY-025 (E7) |
 | `PAY_REFUND_ABOVE_BALANCE` | 422 | A refund above the advance's open balance (slice 14c-1) | `available` (cents) | BR-PAY-031 | UC-PAY-033 (E6) |
 | `PAY_REFUND_STATUS_INVALID` | 409 | The action is not allowed in the refund's status: void one that is voided (slice 14c-1) | `status` | BR-PAY-031 | UC-PAY-034 (E3) |
+| `PAY_RETURN_ABOVE_LINE` | 422 | A credit note's line returns or lowers more than the invoice's line still holds, with the live notes before it (slice 14d-1) | `line` (1-based in the note), `available` (thousandths for a return, cents for an amount) | BR-PAY-049 | UC-PAY-050 (E5) |
 | `PAY_SAT_ACCOUNT_NOT_ALLOWED` | 422 | The account a payment to SAT of another tax would debit is not one that a tax role of BR-TAX-026 names (slice 14h) | `accountId` | BR-PAY-030 | UC-PAY-020 (E12) |
 | `PAY_SAT_NOTHING_PENDING` | 422 | The month has no `PENDIENTE_SAT` withholding to pay to SAT (slice 14a) | `month` (`YYYY-MM`) | BR-PAY-027 | UC-PAY-020 (E4) |
 | `PAY_SAT_PAYMENT_STATUS_INVALID` | 409 | The action is not allowed in the payment to SAT's status (approve or reject one that is not pending, void or complete the reference of one that is not posted) (slice 14a) | `status` | BR-PAY-027, BR-PAY-029 | UC-PAY-021, UC-PAY-022, UC-PAY-023, UC-PAY-024 |
@@ -458,6 +456,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_ADVANCE_APPLIED` | 409 | An advance a live sale applies is not voided; that sale's void frees it (slice 14f) | `sales` (the applying sales' numbers) | BR-SAL-033, BR-SAL-034 | UC-SAL-004 (E19) |
 | `SAL_ADVANCE_NOT_APPLICABLE` | 422 | The advance cannot be applied to this sale (slice 14f) | `reason` (`OTHER_CUSTOMER`, `NOT_CERTIFIED`, `LATER_DATE`, or `ADVANCE_SALE` when the sale is itself an advance); `line` (1-based) and `advance` (its number) but for `ADVANCE_SALE` | BR-SAL-033, BR-SAL-034 | UC-SAL-003 (E30) |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | No FEL certifier is configured, so no sale can be issued or voided; the simulated certifier is never used in its place | none | BR-INT-006 | UC-SAL-003, UC-SAL-004 |
+| `SAL_CONTRACT_NOT_IN_FORCE` | 422 | The contract is not the customer's `INSTITUCIONAL` contract in force on the sale's date, or a line names a line of another contract | `contract` (its reference), `line` (1-based, for a line) | BR-BIL-012 | UC-SAL-003 (E28) |
 | `SAL_COSIGNATURE_INVALID` | 422 | A co-signature the sale names was already used, has expired (5 minutes) or was given for other values (another purpose, product, quantity, price, customer, branch, subtotal or discount); a proof of another user or none at all answers `VALIDATION_FAILED` `REFERENCE_NOT_FOUND` on its field instead | `reason` (`USED`, `EXPIRED`, `MISMATCH`), and `lineNo` or `field` (`discount`) | BR-SAL-023, BR-AUTH-011 | UC-SAL-003 (slice 12d) |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | The customer's receivables balance plus the sale's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-SAL-004 | UC-SAL-003; UC-BIL-010 (E7, a pre-invoice's result, 21b designed) |
 | `SAL_CREDIT_NOT_ALLOWED` | 422 | A credit sale to a customer without credit enabled (the consumer final among them) | `customer` (code), `reason` (`SEGMENT`: the segment buys on cash only, BR-CLI-013; `NO_CREDIT`: credit off; T-AR) | BR-SAL-004 | UC-SAL-003 |
@@ -492,7 +491,6 @@ The codes slices 20f and 21b add to sales (UC-SAL-003, UC-SAL-004 and UC-SAL-048
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `SAL_CONTRACT_NOT_IN_FORCE` | 422 | The contract is not the customer's `INSTITUCIONAL` contract in force on the sale's date, or a line names a line of another contract | `contract` (its reference), `line` (1-based, for a line) | BR-BIL-012 | UC-SAL-003 (E28) |
 | `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
 | `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 

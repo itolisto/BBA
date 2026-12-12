@@ -819,7 +819,9 @@
         "PAYMENT": "Pago",
         "PAYMENT_VOID": "Anulación de pago",
         "ADVANCE_APPLICATION": "Aplicación de anticipo",
-        "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo"
+        "ADVANCE_APPLICATION_VOID": "Anulación de aplicación de anticipo",
+        "CREDIT_NOTE": "Nota de crédito de proveedor",
+        "CREDIT_NOTE_VOID": "Anulación de nota de crédito"
       },
       "csv": "Descargar CSV",
       "from": "Desde",

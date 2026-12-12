@@ -75,6 +75,8 @@ internal class SaleLineCommand(
     val priceCosignatureId: UUID? = null,
     /** Slice 19c (BR-AST-017): the asset a line of an asset sale sells (then no product, one unit, a price); else null. */
     val fixedAssetId: UUID? = null,
+    /** Slice 21b (BR-BIL-012): the contract line a line sells, at its rate in force on the sale's date; null for any other line. */
+    val contractLineId: UUID? = null,
 )
 
 /** UC-SAL-003's body, parsed. */
@@ -107,6 +109,10 @@ internal class SaleCommand(
     val kind: SaleKind = SaleKind.VENTA,
     /** Slice 14f stage 3 (BR-SAL-034): the advances the sale applies, 0 to 10, each once. */
     val advanceApplications: List<AdvanceApplicationCommand> = emptyList(),
+    /** Slice 21b (BR-BIL-012): the customer's own `INSTITUCIONAL` contract the sale names, or null. */
+    val contractId: UUID? = null,
+    /** Slice 21b (UC-BIL-010): the pre-invoice this sale emits, carried to the audit event; null for any other sale. */
+    val billId: UUID? = null,
 )
 
 internal data class SaleCustomerRef(
@@ -264,6 +270,21 @@ internal data class SaleLineView(
                 "amount less its discount and this share",
     )
     val advanceShare: Long = 0,
+    @field:Schema(description = "Slice 21b (BR-BIL-012): the contract line the line sells, else null")
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    val contractLine: SaleContractLineRef? = null,
+)
+
+@Schema(description = "Slice 21b: a service contract a sale names")
+internal data class SaleContractRef(
+    val id: UUID,
+    val reference: String,
+)
+
+@Schema(description = "Slice 21b: a contract line a sale's line sells (`number` is its number in the contract)")
+internal data class SaleContractLineRef(
+    val id: UUID,
+    val number: Int,
 )
 
 @Schema(description = "Slice 14f (BR-SAL-034): an advance a sale applies, or a sale that applies an advance; cents")
@@ -379,6 +400,8 @@ internal data class SaleResponse(
     )
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val advanceApplications: List<SaleAdvanceApplicationView>? = null,
+    @field:Schema(description = "Slice 21b (BR-BIL-012): the service contract the sale names, else null")
+    val contract: SaleContractRef? = null,
     @field:Schema(description = "UC-SAL-002 and the writes only: the lines in order")
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     val lines: List<SaleLineView>? = null,
@@ -433,6 +456,8 @@ internal data class SaleRequest(
     val kind: String?,
     @field:Schema(description = "Slice 14f (BR-SAL-034): 1 to 10 advances of the customer the sale applies, each once")
     val advanceApplications: List<AdvanceApplicationRequest>?,
+    @field:Schema(description = "Slice 21b (BR-BIL-012): the customer's own INSTITUCIONAL contract in force on the sale's date")
+    val contractId: UUID?,
     val lines: List<SaleLineRequest>,
 )
 
@@ -470,6 +495,8 @@ internal data class SaleLineRequest(
     val priceCosignatureId: UUID?,
     @field:Schema(description = "Slice 14f (BR-SAL-033): an advance's line only, cents IVA included, with its required `description`")
     val amount: Long?,
+    @field:Schema(description = "Slice 21b (BR-BIL-012): a line of the sale's contract; sells its item at its rate (no co-signature)")
+    val contractLineId: UUID?,
 )
 
 internal data class VoidSaleRequest(

@@ -34,7 +34,9 @@
       "ANULACION_VENTA": "Anulación de venta",
       "ANULACION_APERTURA": "Anulación de carga inicial",
       "AJUSTE_ENTRADA": "Ajuste de inventario: entrada",
-      "AJUSTE_SALIDA": "Ajuste de inventario: salida"
+      "AJUSTE_SALIDA": "Ajuste de inventario: salida",
+      "DEVOLUCION_COMPRA": "Devolución de compra",
+      "ANULACION_DEVOLUCION_COMPRA": "Anulación de devolución de compra"
     },
     "transferStatus": {
       "PENDIENTE": "Pendiente",

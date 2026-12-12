@@ -612,6 +612,10 @@
         "ADVANCES": {
           "name": "Anticipos",
           "use": "Anticipos a proveedores, de importación y a empleados (provisional)"
+        },
+        "SUPPLIER_DEBIT_BALANCES": {
+          "name": "Saldos a favor con proveedores",
+          "use": "Parte de una nota de crédito de proveedor que no rebaja una factura: lo que el proveedor debe a la empresa (provisional)"
         }
       }
     },
@@ -632,6 +636,7 @@
       "SAT_PAYMENT": "Pago a SAT",
       "PAYROLL_PAYMENT": "Pago de planilla",
       "ADVANCE_REFUND": "Reintegro de anticipo",
+      "SUPPLIER_CREDIT_NOTE": "Nota de crédito de proveedor",
       "IMPORT_DUCA": "DUCA de importación",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",

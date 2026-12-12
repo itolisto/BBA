@@ -96,7 +96,7 @@
 | Statement | Each `REVISADA` pre-invoice is checked again at emission: the rate in force at the period's end unchanged on every line (`BIL_RATE_CHANGED`), the period's hours still validated, the customer `ACTIVO`, `INSTITUCIONAL` and with credit, the total within the available credit (BR-SAL-004). It is then issued as a credit sale `VTA` through UC-SAL-003's own path, naming the contract and each line its contract line, and certified as any sale (ADR-0018). Each pre-invoice is emitted in its own transaction with its own result; a request takes at most 100. |
 | Source | 5-N c, §5d of the 20-21 list; V231 `emit49` L16695, `bba49EmitSelected` L16697-16705 (the rate checked again) |
 | Status | Draft |
-| Enforced by | UC-BIL-010 (E3..E8; TC-BIL-010-01..06); designed with slice 21b (2026-12-11) |
+| Enforced by | UC-BIL-010 (E3..E8; TC-BIL-010-01..06); built with slice 21b (2026-12-12); the database (`billing_bill_sale_agrees`, migration `sal_sale_contract`) |
 | Related / Conflicts | BR-SAL-004, BR-BIL-004, BR-BIL-012, ADR-0018 |
 | Last reviewed | 2026-12-11 |
 
@@ -106,7 +106,7 @@
 | Statement | Voiding the sale of an `EMITIDA` pre-invoice (UC-SAL-004), or its rejection by the certifier, sets the pre-invoice `ANULADA` in the same transaction and gives its extra services back; a new pre-invoice may then be generated for that contract and period. |
 | Source | The 20-21 list (§5d) |
 | Status | Draft |
-| Enforced by | UC-SAL-004 (A5, as revised with 21b; TC-BIL-010-05), UC-BIL-004 (A2: the period free again); designed with slice 21b (2026-12-11) |
+| Enforced by | UC-SAL-004 (A5, as revised with 21b; TC-BIL-010-05), UC-BIL-004 (A2: the period free again); built with slice 21b (2026-12-12): `EmittedBills.voided` in `SaleFelRecorder.reverse` and the database's `sale_billing_bill_tg` |
 | Related / Conflicts | BR-BIL-004, BR-SAL-010 |
 | Last reviewed | 2026-12-11 |
 
@@ -116,7 +116,7 @@
 | Statement | A sale may name one of its customer's own contracts in force on the sale's date, the customer being `INSTITUCIONAL` (optional on "Nueva factura", always on a pre-invoice's emission). A line that names one of that contract's lines sells the line's item at its rate in force on the sale's date with no co-signature (BR-SAL-023 as revised). The lines carry the contract's project, which comes before the customer's default project, and the item's business line. |
 | Source | T-AR decision 5 (a sale names no contract until slice 21), lifted by the 20-21 list's decision 17 (2026-12-11); V231 `selectorContrato` L28550, `contratoVenta` L28556-28559 |
 | Status | Draft |
-| Enforced by | UC-SAL-003 (E28, A16, as revised with 21b; TC-SAL-046-02, TC-SAL-046-03), UC-SAL-046 (a contract's sales), UC-BIL-010 (step 6); the database (`sale_lines_agree`, `sale_cosignatures_agree` as restated); designed with slice 21b (2026-12-11) |
+| Enforced by | UC-SAL-003 (E28, A16, as revised with 21b; TC-SAL-046-02, TC-SAL-046-03), UC-SAL-046 (a contract's sales), UC-BIL-010 (step 6); the database (`sale_contract_agrees`, migration `sal_sale_contract`; no existing sale function is restated: a contract line's line is listed at the contract's rate, so `sale_cosignatures_agree` finds no off-list price); built with slice 21b (2026-12-12) |
 | Related / Conflicts | BR-SAL-023, BR-CLI-016, BR-BIL-005 |
 | Last reviewed | 2026-12-11 |
 

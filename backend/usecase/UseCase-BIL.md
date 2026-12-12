@@ -1026,6 +1026,9 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | TC-BIL-010-06 | A rejection by the certifier (A1) | The simulated certifier set to reject | Emit | `200` with the sale `RECHAZADO` | The sale `ANULADA` by the system; the pre-invoice `ANULADA`; the period free | api |
 | TC-BIL-010-07 | Permissions, body, tenancy | | As `VENTAS_REV`; with `billing.emit` and no `sale.create`; 101 bills; company B's id | `403` `billing.emit`; `403` `sale.create`; `400`; its result `RESOURCE_NOT_FOUND` | Nothing emitted | api |
 | TC-BIL-010-08 | The plan at volume | 100 reviewed pre-invoices of 3 lines | Emit them | `200` | Each emission timed; under 300 ms each with the simulated certifier | api (volume) |
+| TC-BIL-010-09 | The database keeps the sale and its pre-invoice together (BR-BIL-010, BR-BIL-012) | An emitted pre-invoice | As the owner role: the contract's customer-side data changed, its end or its line's end moved earlier, a rate dated before the sale, the pre-invoice annulled while its sale is live; each with the agreement function or the commit | Refused with the check's own text | `sale_contract_agrees`, `billing_bill_sale_agrees` and the deferred `billing_bill_sale_tg` | api |
+| TC-BIL-010-10 | The worker's rejection (A1, UC-SAL-004 A5) | An emitted pre-invoice whose sale is pending (the certifier unreachable), then rejecting | The worker's run, with no person | `ANULADA` sale and pre-invoice | Nothing rolls back for want of a person; C-005 matches the sales | api |
+| TC-BIL-010-11 | An institutional discount rate (BR-SAL-024) | The company's `INSTITUCIONAL` rate above 0 | Emit | `EMITIDA`, the sale's total the pre-invoice's | No segment discount on a contract sale | api |
 
 ### UC-BIL-011: Discard a pre-invoice
 
@@ -1186,12 +1189,12 @@ Every endpoint runs the checks of `UseCase-AUTH.md`, "Every authenticated reques
 | UC-BIL-007 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-008 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-009 | Implemented (backend and web, slice 21a, 2026-12-11) |
-| UC-BIL-010 | Designed (slice 21b, 2026-12-11) |
+| UC-BIL-010 | Implemented (backend and web, slice 21b, 2026-12-12): `POST /api/v1/billing/bills/emit`, api tests TC-BIL-010-02..07 and TC-BIL-010-09 (the database), e2e TC-BIL-010-01 written, not run. Not built: TC-BIL-010-08 (the volume plan) |
 | UC-BIL-011 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-012 | Implemented (backend and web, slice 21a, 2026-12-11) |
 | UC-BIL-013 | Implemented (backend and web, slice 21a, 2026-12-11) |
 
-**Waiting for 21b's emission** (no pre-invoice can be `EMITIDA` before UC-BIL-010): the api tests name these cases but assert only their parts without an emitted pre-invoice; 21b's builder adds the emitted halves: TC-BIL-001-04 (the E4 refusal), TC-BIL-005-01 (the fourth status), TC-BIL-007-03, TC-BIL-008-02, TC-BIL-009-02 and TC-BIL-011-02 (each one's `EMITIDA` case), TC-BIL-013-01 (the sale's number shown only for `sale.read`) and `ContractReferences.billedThrough` (asserted only as null). Not built: TC-BIL-004-08 (the volume plan) and the two retryable `503` paths after the customers' lock (generation and rebuild).
+**Emitted halves still to add** (UC-BIL-010 is built with 21b, but its builder added only its own cases, in `integrations` where the simulated certifier is): the api tests of 21a assert only their parts without an emitted pre-invoice; the emitted halves are: TC-BIL-001-04 (the E4 refusal), TC-BIL-005-01 (the fourth status), TC-BIL-007-03, TC-BIL-008-02, TC-BIL-009-02 and TC-BIL-011-02 (each one's `EMITIDA` case), TC-BIL-013-01 (the sale's number shown only for `sale.read`) and `ContractReferences.billedThrough` (asserted only as null). Not built: TC-BIL-004-08 (the volume plan) and the two retryable `503` paths after the customers' lock (generation and rebuild).
 
 **Web of slice 21a** (2026-12-11, provisional choices taken as recommended): "Facturación masiva" (`/ventas/facturacion-masiva`, rail entry `batch-billing` for `billing.read`, last in Ventas) with the tabs "Cobertura", "Pre-facturas" and "Servicios adicionales" (`?vista=`; `?vista=pre-facturas&estado=BORRADOR` is "Por atender"'s link) and a pre-invoice's page (`/ventas/facturacion-masiva/:id`). The generation dialog offers a month and its half (or the whole month) and always sends `contractIds: null`: no contract picker (A1 waits for a need); a generation that billed nothing shows a card with the skipped contracts, not a toast. The extra service's posts are read from "Cobertura" of the chosen day, so the dialog needs `billing.read` alone. The status tones are in the design system's `components.md`. e2e: `web/e2e/sales.batch-billing.spec.ts`, each spec generating September 2026 of CT-HOTEL-01 (seed 180) and discarding it in `finally`.
 
