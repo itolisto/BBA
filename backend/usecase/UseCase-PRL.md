@@ -1585,6 +1585,12 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 #### Alternative Flows
 
+**E7: Nothing to pay** (at Step 3) `PRL_RUN_EMPTY` (BR-PRL-024)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The period has no active labour file of the frequency employed in it (or, for a `COMPLEMENTARIA` run, the adjustments name none). `422`; nothing is written. Built in slice 20d, taken under the standing decision of 2026-12-11 |
+
 **A1: The same request again** (at Step 1): the stored answer.
 
 **A2: An employee ended within the period** (at Step 3): paid up to the termination date.
@@ -1593,7 +1599,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/runs`: synchronous. **`Idempotency-Key` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_RUN_EXISTS` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `PRL_RUN_EXISTS` (409), `PRL_NOVELTIES_NOT_VALIDATED` (409), `PRL_PREPARER_IS_VALIDATOR` (403), `PRL_LEGAL_PARAMETER_MISSING` (422), `PRL_RUN_EMPTY` (422), `IDEMPOTENCY_KEY_REUSED` (422), `IDEMPOTENCY_IN_PROGRESS` (409).
 
 #### Test Cases
 
@@ -1602,6 +1608,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC-PRL-017-01 | A guard's and an administrator's run | A validated period with shifts past 12 hours, a relief, a holiday and an absence; a fixed salary with overtime | Prepare | `201` | Each concept as the hand-worked case (BR-PRL-024..029); `NOM` number; flags | api |
 | TC-PRL-017-02 | Refused | An open period; a live run; the validator preparing; a 2027 period | Prepare each | `409`, `409`, `403`, `422` | | api |
 | TC-PRL-017-03 | On screen | Human resources; a validated demo period | "Preparar planilla" | The run in draft | | e2e |
+| TC-PRL-017-04 | The lines of "Por atender" | A period with novedades to validate; a run awaiting approval | Read "Por atender" as the validator, as the preparer and as the approver | The validator sees the novedades, the approver sees the run, the preparer sees neither | | api |
 
 ---
 
@@ -1717,7 +1724,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 **Goal:** Human resources compute a draft run again after a correction (a reopened and revalidated period, a salary, a rejected approval).
 
-**Description:** Slice 20d. At the run's version, while `BORRADOR`, by a holder of `payroll.prepare` who is not the period's validator; the period must be `VALIDADO` again. The lines are replaced as UC-PRL-017 computes them; the number stays.
+**Description:** Slice 20d. At the run's version, while `BORRADOR`, by the run's own preparer (a holder of `payroll.prepare` who is not the period's validator; another holder is refused `AUTH_FORBIDDEN`, so no one rewrites a draft he will later approve, BR-PRL-030); the period must be `VALIDADO` again. The lines are replaced as UC-PRL-017 computes them; the number stays.
 
 | Field | Value |
 |---|---|
@@ -1795,7 +1802,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/submit` with `If-Match` |
-| 2 | System | Locks the run; opens the round; updates the status |
+| 2 | System | Locks the period, then the run; opens the round; updates the status |
 | 3 | System | `200` with the run |
 
 #### Error Flows
@@ -1855,7 +1862,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/approve` with `If-Match` |
-| 2 | System | Locks the run; the engine's step; the bars |
+| 2 | System | Locks the period, then the run; the engine's step; the bars |
 | 3 | System | Posts the entry; updates the run; writes the audit event |
 | 4 | System | `200` with the run and its entry's number |
 
@@ -1885,11 +1892,17 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 |---|---|---|
 | 1 | System | `403` |
 
-**E5: A role without account, a closed period** (at Step 3) the ledger's codes (BR-COA-007)
+**E5: A role without account, a closed period** (at Step 3) `PRL_SYSTEM_ACCOUNT_MISSING` (BR-COA-007) and the ledger's codes
 
 | Step | Actor/System | Action |
 |---|---|---|
-| 1 | System | As `Postings.post` answers; nothing written |
+| 1 | System | A role the entry posts to names no account: `422`, `params.role`; else as `Postings.post` answers; nothing written. The preview (UC-PRL-019) shows the roles with no account |
+
+**E7: Too many lines** (at Step 3) `PRL_ENTRY_TOO_LARGE` (BR-PRL-031, BR-JRN-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The entry PL, one line per role, branch, cost centre, business line and project, would hold more than 500 lines: `422`, `params.lines`, `params.maximum`; nothing is written and the run stays `EN_APROBACION`. Taken under the standing decision of 2026-12-11; a run over some 60 to 85 projects hits it, to be settled with the accountant (split the entry, or post the project split apart) |
 
 **E6: A deduction changed** (at Step 3) `PRL_DEDUCTION_CHANGED` (BR-PRL-034)
 
@@ -1901,7 +1914,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/runs/{id}/approve`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (403), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_DEDUCTION_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `PRL_SYSTEM_ACCOUNT_MISSING` (422), `PRL_ENTRY_TOO_LARGE` (422), `PRL_DEDUCTION_CHANGED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -1910,6 +1923,8 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | TC-PRL-022-01 | Approved and posted | A submitted run; a third person | Approve | `200` | `APROBADA`; one PL entry that balances, its lines by role and project | api |
 | TC-PRL-022-02 | The three people | The preparer; the validator | Approve each | `403` twice | | api |
 | TC-PRL-022-03 | On screen | Gerencia | "Aprobar" | "Aprobada" with the entry | | e2e |
+| TC-PRL-022-04 | The database refuses | The owner role breaks each guard: a status not allowed, a stamp copied wrongly, a voider who prepared the run, an entry that is not the run's own PL | Write each | Refused, with the guard's own text | | api |
+| TC-PRL-022-05 | An entry over the cap | A run over so many projects that its entry would hold more than 500 lines | Approve | `422` `PRL_ENTRY_TOO_LARGE` with the count; the run stays `EN_APROBACION` | The unit test builds the entry and shows the cap is passed; the answer is the service's one check | api |
 
 ---
 
@@ -1935,7 +1950,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/reject` with `If-Match` and `{reason}` |
-| 2 | System | Locks the run; the engine's rejection; updates the run |
+| 2 | System | Locks the period, then the run; the engine's rejection; updates the run |
 | 3 | System | `200` with the run |
 
 #### Error Flows
@@ -1956,7 +1971,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/runs/{id}/reject`: synchronous. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (403), `PRL_APPROVER_IS_VALIDATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `PRL_RUN_STATUS_INVALID` (409), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_APPROVER_IS_VALIDATOR` (403), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -1989,7 +2004,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/discard` with `If-Match` |
-| 2 | System | Locks the run; updates it |
+| 2 | System | Locks the period, then the run; updates it |
 | 3 | System | `200` |
 
 #### Error Flows
@@ -2042,7 +2057,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | Web | `POST /api/v1/payroll/runs/{id}/void` with `If-Match` and `{reason}` |
-| 2 | System | Locks the run; checks; reverses the entry; updates the run |
+| 2 | System | Locks the period, then the run; checks; reverses the entry; updates the run |
 | 3 | System | `200` |
 
 #### Error Flows
@@ -2418,7 +2433,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/contribution-payments/{id}/approve`: synchronous, no body. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (403), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -2472,7 +2487,7 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 
 `POST /api/v1/payroll/contribution-payments/{id}/reject`: synchronous. **`If-Match` required.**
 
-**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (403), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `APR_SEGREGATION_OF_DUTIES` (422), `PRL_CONTRIBUTION_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
 
 #### Test Cases
 
@@ -2891,15 +2906,15 @@ These are written with the text of slice 20 (2026-12-11) and built in their stag
 | UC-PRL-014 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-015 | Implemented (backend and web, slice 20c, 2026-12-11) |
 | UC-PRL-016 | Implemented (backend and web, slice 20c, 2026-12-11) |
-| UC-PRL-017 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-018 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-019 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-020 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-021 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-022 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-023 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-024 | Designed (slice 20d, 2026-12-11) |
-| UC-PRL-025 | Designed (slice 20d, 2026-12-11) |
+| UC-PRL-017 | Implemented (backend and web, slice 20d, 2026-12-11; the kinds AGUINALDO and BONO14 in 20h) |
+| UC-PRL-018 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-019 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-020 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-021 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-022 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-023 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-024 | Implemented (backend and web, slice 20d, 2026-12-11) |
+| UC-PRL-025 | Implemented (backend and web, slice 20d, 2026-12-11) |
 | UC-PRL-026 | Designed (slice 20e, 2026-12-11) |
 | UC-PRL-027 | Designed (slice 20e, 2026-12-11) |
 | UC-PRL-028 | Designed (slice 20e, 2026-12-11) |

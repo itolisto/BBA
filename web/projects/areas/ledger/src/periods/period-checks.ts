@@ -13,7 +13,9 @@ const KNOWN_CHECKS = new Set([
   'JRN_BALANCE_DIFFERENCES',
   'PUR_INVOICES_WAITING',
   'AST_DEPRECIATION_MISSING',
-  'POS_DEPOSITS_IN_TRANSIT'
+  'POS_DEPOSITS_IN_TRANSIT',
+  'PRL_PERIODS_UNPAID',
+  'PRL_RUNS_UNPAID'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -52,6 +54,10 @@ export function checkLink(code: string): { route: string; query: Record<string, 
     // Slice 14e (BR-PER-008, a warning): "Depósitos en tránsito" lists them oldest first (UC-POS-023).
     case 'POS_DEPOSITS_IN_TRANSIT':
       return { route: '/tesoreria/depositos-en-transito', query: {} };
+    // Slice 20d (BR-PRL-037): the payroll's runs list the periods and runs the month still holds.
+    case 'PRL_PERIODS_UNPAID':
+    case 'PRL_RUNS_UNPAID':
+      return { route: '/nomina/planillas', query: {} };
     default:
       return null;
   }

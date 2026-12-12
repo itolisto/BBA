@@ -23,7 +23,10 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // the assets' movements MAF since slice 19b, an asset's write-off's entry type BAJ since its stage 2 and the stock adjustments AJI
     // since slice 17-adj, the payments to SAT PSA since slice 14a, the cashiers' shortage repayments RF since slice 15b stage 5, and
     // the employees EMP since slice 14b stage 4, and the advances ANT and their refunds RAN since slice 14c-1, and the batches of pre-invoices FM since slice 21a.
-    await expect(page.locator('tbody tr')).toHaveCount(36);
+    // Slice 20d: the payroll runs NOM and their entry type PL (two more rows).
+    await expect(page.locator('tbody tr')).toHaveCount(38);
+    await expect(page.locator('tr[data-type="NOM"]')).toContainText('Planilla');
+    await expect(page.locator('tr[data-type="PL"]')).toContainText('Partida de planilla');
     await expect(page.locator('tr[data-type="FM"]')).toContainText('Lote de pre-facturas');
     await expect(page.locator('tr[data-type="ANT"]')).toContainText('Anticipo');
     await expect(page.locator('tr[data-type="RAN"]')).toContainText('Reintegro de anticipo');

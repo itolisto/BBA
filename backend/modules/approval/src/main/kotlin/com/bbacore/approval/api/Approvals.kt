@@ -66,6 +66,12 @@ enum class SubjectType(
      * preparer (BR-PAY-027, ADR-0017 amendment 11, slice 14a).
      */
     SAT_PAYMENT(setOf(1)),
+
+    /**
+     * A payroll run: approved or rejected in one step by another holder of `payroll.approve` than its preparer, who is not the
+     * validator of its period's novedades either (BR-PRL-030, ADR-0017 amendment 12, slice 20d).
+     */
+    PAYROLL(setOf(1)),
 }
 
 /** One object under approval. */

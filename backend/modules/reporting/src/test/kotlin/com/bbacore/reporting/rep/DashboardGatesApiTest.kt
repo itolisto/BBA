@@ -75,6 +75,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 "stock_transfer.read" to listOf("STOCK_TRANSFER"),
                 "budget.read" to listOf("BUDGET"),
                 "stock_adjustment.read" to listOf("STOCK_ADJUSTMENT"),
+                "payroll.read" to listOf("PAYROLL"),
             )
         for (code in CODES) {
             val one = c.client(code)
@@ -122,6 +123,9 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 listOf("stock_transfer.approve", "stock_transfer.read") to listOf("STOCK_TRANSFER_APPROVAL"),
                 listOf("stock_adjustment.approve", "stock_adjustment.read") to listOf("STOCK_ADJUSTMENT_APPROVAL"),
                 listOf("stock_adjustment.approve") to emptyList(),
+                listOf("payroll.validate", "payroll.read") to listOf("PAYROLL_NOVELTIES_TO_VALIDATE"),
+                listOf("payroll.approve", "payroll.read") to listOf("PAYROLL_RUN_APPROVAL"),
+                listOf("payroll.approve", "payroll.validate") to emptyList(),
                 listOf("cash.read", "cash.operate") to listOf("CASH_CLOSE_REVIEW"),
                 listOf("billing.review", "billing.read") to listOf("BILLING_TO_REVIEW"),
                 listOf("billing.review") to emptyList(),
@@ -311,6 +315,9 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 "stock_transfer.approve",
                 "stock_adjustment.read",
                 "stock_adjustment.approve",
+                "payroll.read",
+                "payroll.validate",
+                "payroll.approve",
             )
     }
 }
