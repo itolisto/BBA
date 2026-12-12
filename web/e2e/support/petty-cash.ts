@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { headers } from './api';
-import { branchId } from './purchase-orders';
+import { branch0101 } from './payroll';
 import { USERS } from './session';
 
 // Slice 14c-3: what the petty-cash specs share. A fund is created by the administrator (`petty_cash.configure`) with a cash account
@@ -68,7 +68,7 @@ export async function createFund(page: Page, name: string, amount: number): Prom
     data: {
       name,
       accountId: (await freeAccount(page)).id,
-      branchId: await branchId(page),
+      branchId: await branch0101(page),
       custodianUserId: await treasuryUserId(page),
       amount
     },
@@ -105,7 +105,7 @@ export async function recordVoucher(page: Page, fund: FundJson, amount: number, 
       documentRef: `E2E-${Date.now()}`,
       description: 'Papelería de la prueba e2e',
       accountId,
-      branchId: await branchId(page),
+      branchId: await branch0101(page),
       amount
     },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })

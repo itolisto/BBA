@@ -1,8 +1,8 @@
 import { type Page, expect, test } from '@playwright/test';
 import { accountByCode, headers } from './support/api';
-import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
-import { branchId, confirmDialog, pick, todayGT } from './support/purchase-orders';
+import { confirmDialog, pick, todayGT } from './support/purchase-orders';
+import { branch0101 } from './support/payroll';
 import { USERS, signIn } from './support/session';
 import { EXPENSE_ACCOUNT } from './support/supplier-invoices';
 import { PAYING_BANK, payingBankId } from './support/supplier-payments';
@@ -43,7 +43,13 @@ async function firstEmployee(page: Page): Promise<EmployeeJson> {
 async function recordAdvance(page: Page, amount: number): Promise<AdvanceJson> {
   const employee = await firstEmployee(page);
   const answer = await page.request.post('/api/v1/employee-advances', {
-    data: { employeeId: employee.id, branchId: await branchId(page), advanceDate: todayGT(), amount, purpose: 'Viáticos de la prueba e2e' },
+    data: {
+      employeeId: employee.id,
+      branchId: await branch0101(page),
+      advanceDate: todayGT(),
+      amount,
+      purpose: 'Viáticos de la prueba e2e'
+    },
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() })
   });
   if (answer.status() !== 201) throw new Error(`recording an advance answered ${answer.status()}: ${await answer.text()}`);
@@ -135,7 +141,10 @@ test.describe('UC-PAY-060 Prepare a payment of employee advances', () => {
       await page.getByTestId('pay-employee-advance').click();
       await expect(page).toHaveURL(/\/compras\/pagos-empleados\/nuevo\?anticipo=/);
       await expect(page.getByTestId('advance-amount')).toHaveText('Q 250.00');
-      await choose(page, page.getByTestId('employee-payment-bank'), PAYING_BANK);
+      // The option reads "<name> · <bank> <number>" (the form's picker), so it is found by the account's name.
+      await page.getByTestId('employee-payment-bank').locator('mat-form-field').click();
+      await page.getByRole('option').filter({ hasText: PAYING_BANK }).first().click();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
       await page.getByTestId('employee-payment-reference').getByRole('textbox').fill(String(Date.now()).slice(-9));
       await page.getByTestId('employee-payment-save').click();
 
@@ -272,7 +281,7 @@ test.describe('UC-PAY-045 Reject the expense report of an employee advance', () 
               documentRef: 'REC-E2E-2',
               documentDate: todayGT(),
               accountId: account.id,
-              branchId: await branchId(treasury),
+              branchId: await branch0101(treasury),
               amount: 9_000
             }
           ]

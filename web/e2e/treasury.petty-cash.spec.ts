@@ -67,7 +67,13 @@ test.describe('UC-TRE-033 See a petty-cash fund', () => {
     await expect(page.getByTestId('fund-position')).toBeVisible();
     await expect(page.getByTestId('fund-open-vouchers')).toHaveText('0.00');
     await expect(page.getByTestId('fund-lacks')).toHaveText('3,000.00');
-    await expect(page.getByTestId('fund-vouchers')).toHaveCount(0);
+    // The card lists the fund's latest vouchers of every state (the shared fund keeps the discarded ones of the other specs); none is open.
+    await expect(
+      page
+        .getByTestId('fund-vouchers')
+        .getByTestId('voucher-status')
+        .filter({ hasText: /^\s*Abierto\s*$/ })
+    ).toHaveCount(0);
     // The administrator configures; with nothing open the fund is not replenished, but it may be restored.
     await expect(page.getByTestId('edit-fund')).toBeVisible();
     await expect(page.getByTestId('close-fund').locator('button')).toBeEnabled();
