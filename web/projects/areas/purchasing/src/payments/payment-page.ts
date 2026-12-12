@@ -240,13 +240,20 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <dd class="amount" data-testid="payment-adjustments-total">Q {{ money(adjustmentsOf(p)) }}</dd>
                     </div>
                   }
+                  @if (offsetsOf(p) > 0) {
+                    <!-- Slice 14d-2 (BR-PAY-052): the offsets lower what the bank pays. -->
+                    <div>
+                      <dt class="text-caption">{{ 'purchasing.paymentForm.notes.offsets' | translate }}</dt>
+                      <dd class="amount" data-testid="payment-offsets">Q {{ money(offsetsOf(p)) }}</dd>
+                    </div>
+                  }
                   @if (p.isrTotal > 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.isrWithheld' | translate }}</dt>
                       <dd class="amount" data-testid="payment-isr">Q {{ money(p.isrTotal) }}</dd>
                     </div>
                   }
-                  @if (p.isrTotal > 0 || advancesOf(p) > 0 || adjustmentsOf(p) !== 0) {
+                  @if (p.isrTotal > 0 || advancesOf(p) > 0 || adjustmentsOf(p) !== 0 || offsetsOf(p) > 0) {
                     <div>
                       <dt class="text-caption">{{ 'purchasing.paymentPage.net' | translate }}</dt>
                       <dd class="amount" data-testid="payment-net">Q {{ money(p.bankAmount) }}</dd>
@@ -339,6 +346,22 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       </th>
                       <td class="cell-nowrap hide-xs" colspan="2">{{ 'purchasing.paymentForm.side.' + adjustment.side | translate }}</td>
                       <td class="num cell-nowrap hide-xs">—</td>
+                      <td class="num cell-nowrap" data-testid="line-balance">—</td>
+                    } @else if (line.note; as note) {
+                      <!-- Slice 14d-2 (BR-PAY-051, BR-PAY-052): a REGULARIZACION line pays an ABONO note; a COMPENSACION line offsets a debit balance. -->
+                      <th scope="row" class="invoice">
+                        @if (note.type === 'REGULARISATION' && canInvoices) {
+                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/regularizaciones', note.id]">{{ note.number }}</a>
+                        } @else if (note.type === 'CREDIT_NOTE' && canInvoices) {
+                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/notas-de-credito', note.id]">{{ note.number }}</a>
+                        } @else {
+                          <span class="mono" data-testid="note-number">{{ note.number }}</span>
+                        }
+                        <span class="caption text-secondary" data-testid="note-kind">{{ 'purchasing.paymentLine.note.' + line.kind | translate }}</span>
+                      </th>
+                      <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
+                      <td class="cell-nowrap hide-xs">—</td>
+                      <td class="num cell-nowrap hide-xs">{{ money(note.amount) }}</td>
                       <td class="num cell-nowrap" data-testid="line-balance">—</td>
                     }
                     <td class="num cell-nowrap" data-testid="line-amount">{{ money(line.amount) }}</td>
@@ -620,6 +643,11 @@ export class PaymentPage {
   /** Slice 14c-1: what the payment's ANTICIPO lines pay, outside `total` (the invoices' part, BR-PAY-045). */
   protected advancesOf(p: SupplierPaymentResponse): number {
     return (p.lines ?? []).filter((line) => !!line.advance).reduce((sum, line) => sum + line.amount, 0);
+  }
+
+  /** Slice 14d-2 (BR-PAY-052): what the payment's `COMPENSACION` lines offset, taken off what the bank pays. */
+  protected offsetsOf(p: SupplierPaymentResponse): number {
+    return (p.lines ?? []).filter((line) => line.kind === 'COMPENSACION').reduce((sum, line) => sum + line.amount, 0);
   }
 
   /** BR-PAY-043: the adjustment debits less the credits, what they add to the bank amount. */

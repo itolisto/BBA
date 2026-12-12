@@ -8,7 +8,11 @@
       "supplierPayments": "Pagos a proveedores",
       "isrWithholdings": "Retenciones ISR",
       "satPayments": "Pagos a SAT",
-      "advances": "Anticipos"
+      "advances": "Anticipos",
+      "supplierRegularisations": "Regularizaciones",
+      "employeeAdvances": "Anticipos a empleados",
+      "expenseReports": "Liquidaciones de gastos",
+      "supplierCreditNotes": "Notas de crédito"
     },
     "list": {
       "title": "Órdenes de compra",
@@ -346,7 +350,8 @@
       "advanceIsr": "ISR retenido al aplicarlo: Q {{isr}}, por recuperar en el anticipo.",
       "independent": "Independiente del anticipo del proveedor",
       "openImportFile": "Ver el expediente",
-      "inImportFile": "Pertenece a un expediente de importación"
+      "inImportFile": "Pertenece a un expediente de importación",
+      "creditNote": "Registrar nota de crédito"
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -618,7 +623,11 @@
       "withholding": "Retención",
       "adjusted": "Ajustado",
       "dueOn": "Vence el {{date}}",
-      "afterApproval": "Se crea al aprobar"
+      "afterApproval": "Se crea al aprobar",
+      "note": {
+        "REGULARIZACION": "Regularización pagada",
+        "COMPENSACION": "Compensación"
+      }
     },
     "payee": {
       "beneficiary": "Beneficiario",
@@ -800,6 +809,13 @@
         "UNKNOWN": "El banco del proveedor o el de la cuenta de pago no tiene código de la lista; este método no se puede usar.",
         "SAME": "Un pago ACH debe ir a un banco distinto del de la cuenta de pago.",
         "DIFFERENT": "Un pago electrónico debe ir al mismo banco de la cuenta de pago."
+      },
+      "notes": {
+        "NEEDS_INVOICE": "Una compensación o un abono necesita al menos una factura en el mismo pago.",
+        "TOO_MANY_OFFSETS": "Un pago admite como máximo {{max}} compensaciones.",
+        "ABOVE_OPEN": "Una nota se usa por más de lo que tiene disponible.",
+        "regularisations": "Regularizaciones pagadas",
+        "offsets": "Compensaciones"
       }
     },
     "common": {
@@ -1521,6 +1537,443 @@
         },
         "done": "Documento {{number}} contabilizado en la partida {{entry}}."
       }
+    },
+    "regularisationStatus": {
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "CONTABILIZADA": "Contabilizada",
+      "RECHAZADA": "Rechazada",
+      "ANULADA": "Anulada"
+    },
+    "regularisationKind": {
+      "CARGO": "Cargo",
+      "ABONO": "Abono"
+    },
+    "regularisation": {
+      "number": "Número",
+      "kind": "Tipo",
+      "supplier": "Proveedor",
+      "date": "Fecha",
+      "branch": "Sucursal",
+      "account": "Cuenta",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "amount": "Monto",
+      "reason": "Motivo",
+      "open": "Disponible",
+      "held": "Retenido por pagos",
+      "entry": "Partida",
+      "statusColumn": "Estado"
+    },
+    "regularisations": {
+      "title": "Regularizaciones",
+      "subtitle": "Saldos con un proveedor que ninguna factura lleva; otra persona los aprueba",
+      "new": "Nueva regularización",
+      "status": "Estado de la regularización",
+      "search": "Buscar por número o motivo",
+      "anyKind": "Cargo o abono",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las regularizaciones…",
+      "emptyTitle": "Todavía no hay regularizaciones",
+      "emptyBody": "Una regularización ajusta lo que un proveedor debe a la empresa (cargo) o lo que la empresa le debe (abono). Registre la primera con «Nueva regularización».",
+      "emptyBodyReader": "Cuando se registre una regularización aparecerá aquí."
+    },
+    "regularisationDialog": {
+      "title": "Nueva regularización",
+      "intro": "No contabiliza nada hasta que otra persona la apruebe.",
+      "cancel": "Cancelar",
+      "save": "Enviar a aprobación",
+      "done": "Se registró la regularización {{number}}; espera la aprobación de otra persona.",
+      "accountHint": "Una cuenta de detalle activa que ningún rol del sistema, auxiliar o banco use.",
+      "amountInvalid": "El monto debe ser mayor que cero y no pasar de Q 10,000,000,000.00.",
+      "dateInvalid": "La fecha debe estar entre el 01/01/2026 y hoy.",
+      "kindHint": {
+        "CARGO": "El proveedor debe a la empresa: queda como saldo deudor del proveedor.",
+        "ABONO": "La empresa debe al proveedor: se suma a lo que se le debe."
+      }
+    },
+    "regularisationPage": {
+      "loading": "Cargando la regularización…",
+      "back": "Volver a las regularizaciones",
+      "subtitle": "{{kind}} · {{supplier}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "barred": "Usted pidió esta regularización: debe decidirla otra persona.",
+      "voidBarred": "Usted pidió esta regularización: debe anularla otra persona.",
+      "voidHeld": "Un pago pendiente o contabilizado usa esta regularización: anule o rechace primero el pago.",
+      "data": "Datos de la regularización",
+      "approval": "Aprobación",
+      "timeline": "Aprobación de la regularización",
+      "stageRequested": "Solicitud",
+      "stageApproval": "Aprobación",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "accounting": "Partida y saldo",
+      "noEntry": "Sin partida: se contabiliza al aprobarse.",
+      "reversal": "Reversión",
+      "sideAccount": "Cuenta del proveedor",
+      "trail": "Solicitada por {{name}} el {{created}}.",
+      "rejected": "Rechazada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "voided": "Anulada el {{date}} por {{name}}, con la reversión {{reversal}}. Motivo: {{reason}}",
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar la regularización {{number}}?",
+          "messageCARGO": "Cargo de Q {{amount}} a {{supplier}}, con fecha {{date}}: queda como saldo deudor del proveedor.",
+          "messageABONO": "Abono de Q {{amount}} a {{supplier}}, con fecha {{date}}: se suma a lo que la empresa le debe.",
+          "warning": "Al aprobarla, la regularización se contabiliza ahora.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar la regularización {{number}}?",
+          "message": "No se contabiliza nada y la regularización queda cerrada; habrá que pedir otra si hace falta.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular la regularización {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el saldo del proveedor volverá a lo que era. La regularización seguirá visible como anulada.",
+          "warning": "La anulación no se puede deshacer.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó la regularización {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó la regularización.",
+        "voided": "Se anuló la regularización."
+      },
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la regularización se podrá aprobar cuando se abra, o puede rechazarla y pedir otra con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la regularización: se podrá aprobar cuando se abra, o puede rechazarla y pedir otra con otra fecha."
+      }
+    },
+    "paymentNotes": {
+      "loading": "Buscando regularizaciones y notas de crédito del proveedor…",
+      "title": "Regularizaciones y notas de crédito",
+      "hint": "Un cargo o el saldo deudor de una nota de crédito se compensa: el banco paga menos. Un abono se paga: el banco paga más. Ambos van junto con al menos una factura.",
+      "pick": "{{number}} · {{use}} · disponible Q {{open}} · {{date}}",
+      "amount": "Monto a usar",
+      "use": {
+        "OFFSET": "Compensación",
+        "PAYMENT": "Regularización"
+      }
+    },
+    "expenseReportStatus": {
+      "PENDIENTE_APROBACION": "Pendiente de aprobación",
+      "CONTABILIZADO": "Contabilizada",
+      "RECHAZADO": "Rechazada",
+      "ANULADO": "Anulada"
+    },
+    "expenseReport": {
+      "date": "Fecha",
+      "number": "Número",
+      "employee": "Empleado",
+      "advance": "Anticipo",
+      "advanceAmount": "Monto del anticipo",
+      "advanceBalance": "Saldo del anticipo",
+      "total": "Total de comprobantes",
+      "refunded": "Reintegrado",
+      "statusColumn": "Estado",
+      "entry": "Partida",
+      "submittedBy": "Presentada por",
+      "lineNo": "No.",
+      "description": "Descripción",
+      "document": "Documento",
+      "documentRef": "Número del comprobante",
+      "documentDate": "Fecha del comprobante",
+      "issuer": "Emisor (opcional)",
+      "account": "Cuenta de gasto",
+      "branch": "Sucursal",
+      "costCenter": "Centro de costo",
+      "businessLine": "Línea de negocio",
+      "project": "Proyecto",
+      "amount": "Monto",
+      "invoice": "Factura",
+      "invoiceDate": "Fecha de la factura",
+      "applied": "Aplicado al anticipo"
+    },
+    "expenseReports": {
+      "title": "Liquidaciones de gastos",
+      "subtitle": "Los comprobantes con que los empleados liquidan sus anticipos.",
+      "status": "Estado",
+      "search": "Buscar por número GAS",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las liquidaciones…",
+      "emptyTitle": "No hay liquidaciones de gastos",
+      "emptyBody": "Una liquidación se presenta desde la página de un anticipo a empleado ya pagado."
+    },
+    "expenseReportPage": {
+      "loading": "Cargando la liquidación…",
+      "back": "Volver a las liquidaciones",
+      "subtitle": "Liquidación de {{employee}} del anticipo {{advance}}",
+      "balanceOpen": "Los comprobantes dejan Q {{amount}} del anticipo sin liquidar: se aprueba cuando facturas que lo apliquen o un reintegro lo dejen en cero.",
+      "balanceAbove": "Los comprobantes superan el saldo del anticipo en Q {{amount}}: no se puede aprobar.",
+      "rejected": "Rechazada el {{date}}. Motivo: {{reason}}",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "barred": "Usted presentó esta liquidación: debe decidirla otra persona.",
+      "voidBarred": "Usted presentó esta liquidación: debe anularla otra persona.",
+      "data": "Datos de la liquidación",
+      "approval": "Aprobación",
+      "timeline": "Aprobación de la liquidación",
+      "accounting": "Contabilidad",
+      "noEntry": "Aún sin partida",
+      "reversal": "Partida de reversión",
+      "receipts": "Comprobantes",
+      "invoices": "Facturas que aplican el anticipo",
+      "trail": "Presentada por {{name}} el {{created}}.",
+      "stageSubmitted": "Presentación",
+      "stageApproval": "Aprobación",
+      "waiting": "Espera la aprobación de un gerente financiero",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la liquidación se podrá aprobar cuando se abra, o puede rechazarla y presentar otra con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la liquidación: se podrá aprobar cuando se abra, o puede rechazarla y presentar otra con otra fecha."
+      },
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar la liquidación {{number}}?",
+          "message": "Los comprobantes de {{employee}} por Q {{total}} liquidan el anticipo {{advance}}.",
+          "warning": "Al aprobarla, la liquidación se contabiliza ahora y el anticipo queda liquidado.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar la liquidación {{number}}?",
+          "message": "No se contabiliza nada y el anticipo sigue abierto; habrá que presentar otra liquidación.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular la liquidación {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el anticipo {{advance}} volverá a tener saldo.",
+          "warning": "La anulación no se puede deshacer.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó la liquidación {{number}} con la partida {{entry}}.",
+        "rejected": "Se rechazó la liquidación.",
+        "voided": "Se anuló la liquidación."
+      }
+    },
+    "expenseReportForm": {
+      "title": "Nueva liquidación",
+      "subtitle": "Comprobantes con que se liquida un anticipo a empleado.",
+      "back": "Volver",
+      "loading": "Cargando el anticipo…",
+      "missingTitle": "Falta el anticipo",
+      "missingBody": "Abra el anticipo del empleado, ya pagado, y use «Liquidar».",
+      "notPaid": "Este anticipo no está pagado: solo se liquida un anticipo pagado.",
+      "advance": "Anticipo que se liquida",
+      "receipt": "Comprobante {{n}}",
+      "remove": "Quitar comprobante",
+      "addReceipt": "Agregar comprobante",
+      "summary": "Resumen",
+      "left": "Saldo del anticipo tras los comprobantes",
+      "leftOpen": "Quedan Q {{amount}} sin liquidar: otra factura que aplique el anticipo o un reintegro debe cubrirlos antes de aprobar.",
+      "leftAbove": "Los comprobantes superan el saldo del anticipo en Q {{amount}}.",
+      "cancel": "Cancelar",
+      "save": "Presentar liquidación",
+      "done": "Se presentó la liquidación {{number}}."
+    },
+    "employeeAdvance": {
+      "employee": "Empleado",
+      "branch": "Sucursal",
+      "date": "Fecha",
+      "amount": "Monto",
+      "purpose": "Propósito",
+      "number": "Anticipo",
+      "balance": "Saldo"
+    },
+    "employeeAdvanceDialog": {
+      "title": "Nuevo anticipo a empleado",
+      "intro": "El anticipo no se contabiliza: queda esperando su pago.",
+      "cancel": "Cancelar",
+      "save": "Registrar anticipo",
+      "amountInvalid": "El monto debe ser mayor que cero y menor que el máximo permitido.",
+      "done": "Se registró el anticipo {{number}}."
+    },
+    "employeeAdvances": {
+      "title": "Anticipos a empleados",
+      "subtitle": "Anticipos de dinero que se entregan a un empleado y que él liquida con comprobantes.",
+      "new": "Nuevo anticipo a empleado",
+      "howTitle": "Cómo se maneja",
+      "how": "Se registra el anticipo, se paga desde su página, y el empleado lo liquida con comprobantes que otra persona aprueba.",
+      "toReports": "Ver las liquidaciones de gastos",
+      "readerTitle": "Solo lectura",
+      "readerBody": "Su perfil puede ver los anticipos pero no registrar uno nuevo."
+    },
+    "employeeAdvancePage": {
+      "loading": "Cargando el anticipo…",
+      "back": "Volver a anticipos a empleados",
+      "subtitle": "Anticipo a {{employee}}",
+      "pay": "Registrar pago",
+      "settle": "Liquidar",
+      "data": "Datos del anticipo",
+      "reports": "Liquidaciones del anticipo"
+    },
+    "employeePayment": {
+      "employee": "Empleado",
+      "advances": "Anticipos que paga",
+      "bank": "Cuenta bancaria",
+      "method": "Método",
+      "date": "Fecha de pago",
+      "reference": "Referencia",
+      "notes": "Notas (opcional)",
+      "entry": "Partida",
+      "bankAmount": "Monto al banco"
+    },
+    "employeePaymentForm": {
+      "title": "Pagar anticipo a empleado",
+      "subtitle": "Prepara el pago para que otra persona lo apruebe.",
+      "back": "Volver",
+      "loading": "Cargando el anticipo…",
+      "missingTitle": "Falta el anticipo",
+      "missingBody": "Abra el anticipo del empleado y use «Registrar pago».",
+      "notPending": "Este anticipo ya no espera pago.",
+      "noBankAccount": "No hay una cuenta bancaria activa en quetzales desde la cual pagar.",
+      "advance": "Anticipo que se paga",
+      "payment": "Pago",
+      "referenceHint": "Número de cheque o referencia de la transferencia.",
+      "referenceLater": "Se puede completar cuando el banco la confirme.",
+      "cancel": "Cancelar",
+      "save": "Preparar pago",
+      "done": "Se preparó el pago {{number}}."
+    },
+    "employeePaymentPage": {
+      "loading": "Cargando el pago…",
+      "title": "Pago a empleado",
+      "back": "Volver a anticipos a empleados",
+      "subtitle": "Pago a {{employee}}",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "void": "Anular",
+      "data": "Datos del pago",
+      "accounting": "Contabilidad",
+      "noEntry": "Aún sin partida",
+      "noReference": "Pendiente",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: el pago se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha del pago: se podrá aprobar cuando se abra, o puede rechazarlo y preparar otro con otra fecha."
+      },
+      "confirm": {
+        "approve": {
+          "title": "¿Aprobar el pago {{number}}?",
+          "message": "Pago de Q {{amount}} a {{employee}}, con fecha {{date}}.",
+          "warning": "Al aprobarlo, el pago se contabiliza ahora. Quien lo preparó no puede aprobarlo.",
+          "confirm": "Aprobar"
+        },
+        "reject": {
+          "title": "¿Rechazar el pago {{number}}?",
+          "message": "No se contabiliza nada y el anticipo vuelve a esperar su pago.",
+          "reason": "Motivo del rechazo",
+          "confirm": "Rechazar"
+        },
+        "void": {
+          "title": "¿Anular el pago {{number}}?",
+          "message": "Se reversará su partida {{entry}} y el anticipo volverá a esperar su pago.",
+          "warning": "La anulación no se puede deshacer. Quien preparó el pago no puede anularlo.",
+          "reason": "Motivo de la anulación",
+          "confirm": "Anular"
+        }
+      },
+      "done": {
+        "approved": "Se aprobó y contabilizó el pago {{number}}.",
+        "rejected": "Se rechazó el pago.",
+        "voided": "Se anuló el pago."
+      }
+    },
+    "creditNoteStatus": {
+      "CONTABILIZADA": "Contabilizada",
+      "ANULADA": "Anulada"
+    },
+    "creditNoteLineKind": {
+      "DEVOLUCION": "Devolución",
+      "IMPORTE": "Rebaja de importe"
+    },
+    "creditNote": {
+      "date": "Fecha",
+      "number": "Número",
+      "supplier": "Proveedor",
+      "invoice": "Factura",
+      "total": "Total",
+      "statusColumn": "Estado",
+      "entry": "Partida",
+      "dte": "DTE",
+      "dteSeries": "Serie del DTE",
+      "dteNumber": "Número del DTE",
+      "authorization": "Autorización del DTE (opcional)",
+      "stockDate": "Fecha de salida de inventario",
+      "reason": "Motivo (opcional)",
+      "base": "Base",
+      "vat": "IVA",
+      "applied": "Aplicado a la factura",
+      "debit": "Saldo a favor de la empresa",
+      "lineNo": "No.",
+      "lineKind": "Tipo",
+      "description": "Descripción",
+      "quantity": "Cantidad",
+      "amount": "Monto"
+    },
+    "creditNotes": {
+      "title": "Notas de crédito",
+      "subtitle": "Lo que los proveedores acreditan sobre facturas ya contabilizadas.",
+      "status": "Estado",
+      "search": "Buscar por número",
+      "from": "Desde",
+      "to": "Hasta",
+      "loading": "Cargando las notas de crédito…",
+      "emptyTitle": "No hay notas de crédito",
+      "emptyBody": "Una nota de crédito se registra desde la página de una factura contabilizada."
+    },
+    "creditNotePage": {
+      "loading": "Cargando la nota de crédito…",
+      "back": "Volver a las notas de crédito",
+      "subtitle": "Nota de crédito de {{supplier}} sobre la factura {{invoice}}",
+      "void": "Anular",
+      "voidBarred": "Usted registró esta nota: debe anularla otra persona.",
+      "voided": "Anulada el {{date}} por {{name}}. Motivo: {{reason}}",
+      "data": "Datos de la nota",
+      "accounting": "Contabilidad",
+      "reversal": "Partida de reversión",
+      "lines": "Líneas de la nota",
+      "trail": "Registrada por {{name}} el {{created}}.",
+      "done": "Se anuló la nota de crédito {{number}}.",
+      "advice": {
+        "JRN_PERIOD_CLOSED": "El período {{period}} está cerrado: la nota se podrá anular cuando se abra.",
+        "JRN_PERIOD_MISSING": "No hay período contable abierto para la fecha de la anulación."
+      },
+      "confirm": {
+        "title": "¿Anular la nota de crédito {{number}}?",
+        "message": "Se reversará su partida {{entry}}, la factura {{invoice}} volverá a deber lo que la nota aplicó y los bienes devueltos regresarán al inventario a su costo.",
+        "warning": "La anulación no se puede deshacer. Quien registró la nota no puede anularla.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular"
+      }
+    },
+    "creditNoteForm": {
+      "title": "Registrar nota de crédito",
+      "subtitle": "Un proveedor acredita bienes devueltos o un importe rebajado sobre una factura contabilizada.",
+      "back": "Volver",
+      "loading": "Cargando la factura…",
+      "missingTitle": "Falta la factura",
+      "missingBody": "Abra una factura contabilizada y use «Registrar nota de crédito».",
+      "notPosted": "Esta factura no está contabilizada: solo se acredita una factura contabilizada.",
+      "invoice": "Factura que se acredita",
+      "lines": "Líneas que se acreditan",
+      "noLines": "La factura no tiene líneas de inventario ni de gasto que se puedan acreditar.",
+      "pick": "Línea {{no}}: {{description}} ({{kind}})",
+      "quantity": "Cantidad devuelta",
+      "amount": "Importe con IVA",
+      "document": "Documento de la nota",
+      "linesIncomplete": "Marque al menos una línea y escriba su cantidad o su importe.",
+      "cancel": "Cancelar",
+      "save": "Registrar nota de crédito",
+      "done": "Se registró la nota de crédito {{number}}."
     }
   }
 }

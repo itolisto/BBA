@@ -95,6 +95,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </div>
             <div actions class="header-actions">
               <bba-button variant="text" icon="arrow_back" [label]="'purchasing.invoicePage.back' | translate" (clicked)="back()" />
+              @if (canPost && i.status === 'CONTABILIZADA') {
+                <!-- Slice 14d-1 (UC-PAY-050): a credit note on a posted invoice, the form opens with its lines. -->
+                <bba-button
+                  variant="outlined"
+                  icon="undo"
+                  data-testid="record-credit-note"
+                  [label]="'purchasing.invoicePage.creditNote' | translate"
+                  (clicked)="creditNote(i)"
+                />
+              }
               @if (canVoid && voidable()) {
                 <bba-button
                   variant="outlined"
@@ -615,6 +625,11 @@ export class InvoicePage {
 
   protected back(): void {
     void this.router.navigate(['/compras/facturas']);
+  }
+
+  /** UC-PAY-050: the credit note's form, for this invoice. */
+  protected creditNote(invoice: { id: string }): void {
+    void this.router.navigate(['/compras/notas-de-credito/nueva'], { queryParams: { factura: invoice.id } });
   }
 
   /** A waiting invoice's action answered it, or was refused: show what it answered, then what is stored now. */
