@@ -89,7 +89,10 @@ export class UserDialog {
   private readonly api = inject(AuthApi);
   private readonly key = new IdempotencyKey();
 
-  protected readonly profileOptions: SelectOption[] = this.data.profiles.map((profile) => ({ value: profile.id, label: profile.name }));
+  // An inactive profile is not offered (BR-AUTH-012), except the one the user already holds.
+  protected readonly profileOptions: SelectOption[] = this.data.profiles
+    .filter((profile) => profile.active || profile.id === this.data.user?.profile?.id)
+    .map((profile) => ({ value: profile.id, label: profile.name }));
   protected readonly form = new FormGroup({
     name: new FormControl(this.data.user?.name ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(200)] }),
     email: new FormControl(

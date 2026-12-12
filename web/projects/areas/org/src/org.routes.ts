@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { requirePermission } from '@bba/core';
 import { DimensionsLayout } from './dimensions/dimensions-layout';
+import { BackupsPage } from './backups/backups-page';
 import { CompanyPage } from './company/company-page';
 import { RegionsPage } from './dimensions/regions-page';
 import { StructurePage } from './dimensions/structure-page';
@@ -11,6 +12,7 @@ export const ORG_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'series' },
   { path: 'series', component: SeriesPage, canActivate: [requirePermission('numbering.read')] },
   { path: 'empresa', component: CompanyPage, canActivate: [requirePermission('company.update')] },
+  { path: 'respaldos', component: BackupsPage, canActivate: [requirePermission('company.export')] },
   {
     path: 'dimensiones',
     component: DimensionsLayout,

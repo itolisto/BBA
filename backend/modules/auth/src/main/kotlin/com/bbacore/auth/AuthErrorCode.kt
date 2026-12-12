@@ -35,6 +35,27 @@ internal enum class AuthErrorCode(
 
     /** BR-AUTH-002: the new password is one of the last ones. */
     AUTH_PASSWORD_REUSED(422),
+
+    /** BR-AUTH-012: a code the profile would hold lacks the code it needs (`code`, `needs`). */
+    AUTH_PERMISSION_NEEDS(422),
+
+    /** BR-AUTH-013: the editor grants a code they do not hold (`code`). */
+    AUTH_PERMISSION_NOT_HELD(403),
+
+    /** BR-AUTH-012: a code the backend does not declare (`code`). */
+    AUTH_PERMISSION_UNKNOWN(422),
+
+    /** BR-AUTH-012: the profile code is already used in the company. */
+    AUTH_PROFILE_CODE_TAKEN(409),
+
+    /** BR-AUTH-012: the profile is held by active users (`userCount`). */
+    AUTH_PROFILE_IN_USE(409),
+
+    /** BR-AUTH-012: an inactive profile is assigned to nobody. */
+    AUTH_PROFILE_INACTIVE(422),
+
+    /** BR-AUTH-012: a seeded profile never changes. */
+    AUTH_PROFILE_SEEDED(409),
     AUTH_SESSION_EXPIRED(401),
 
     /** BR-AUTH-007: the invitation cannot be sent again, the user is not pending. */

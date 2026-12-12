@@ -194,6 +194,12 @@
         "invite": "Usuario invitado",
         "update": "Usuario modificado"
       },
+      "profile": {
+        "create": "Perfil copiado",
+        "deactivate": "Perfil desactivado",
+        "reactivate": "Perfil reactivado",
+        "update": "Perfil modificado"
+      },
       "purchase_order": {
         "approve": "Orden de compra autorizada",
         "cancel": "Orden de compra cancelada",
@@ -335,6 +341,10 @@
         "create": "Planilla pagada",
         "export": "Archivo del banco de la planilla descargado",
         "void": "Pago de planilla anulado"
+      },
+      "company_export": {
+        "download": "Respaldo de datos descargado",
+        "request": "Respaldo de datos solicitado"
       }
     },
     "entity": {
@@ -347,6 +357,7 @@
       "bank_account": "Cuenta bancaria",
       "bank_movement": "Movimiento bancario",
       "card_settlement": "Liquidación de tarjetas",
+      "basedOn": "Copiado de",
       "branch": "Sucursal",
       "business_line": "Línea de negocio",
       "cash_deposit": "Depósito de caja",
@@ -363,6 +374,7 @@
       "payment_setting": "Ajustes de pago",
       "payroll_settings": "Política de nómina",
       "product": "Artículo",
+      "profile": "Perfil",
       "product_import": "Importación de artículos",
       "project": "Proyecto",
       "purchase_order": "Orden de compra",
@@ -399,7 +411,8 @@
       "cash_flow_commitment": "Compromiso de flujo de caja",
       "cash_flow_expected_date": "Fecha esperada de cobro o pago",
       "cash_flow_setting": "Configuración del flujo de caja",
-      "payroll_payment": "Pago de planilla"
+      "payroll_payment": "Pago de planilla",
+      "company_export": "Respaldo de datos"
     },
     "record": {
       "accountCode": "Cuenta {{code}}",
@@ -500,6 +513,7 @@
       "advanceReleased": "Aplicación de anticipo devuelta",
       "advance": "Anticipo",
       "accountChosen": "Cuenta elegida por quien preparó",
+      "added": "Permisos agregados",
       "active": "Activo",
       "address": "Dirección",
       "annulled": "Anulados en la SAT",
@@ -578,6 +592,7 @@
       "paymentAccountId": "PAGO · Cuenta bancaria",
       "paymentMethod": "Método de pago",
       "paymentReference": "Referencia del pago",
+      "permissions": "Permisos",
       "phone": "Teléfono",
       "position": "Fila del lote",
       "previousInvoice": "Factura anterior",
@@ -586,6 +601,7 @@
       "profileId": "Perfil (identificador)",
       "project": "Proyecto",
       "quoteReference": "Referencia de cotización",
+      "removed": "Permisos quitados",
       "reason": "Motivo",
       "receivedIn": "Recibido en",
       "receiverNit": "NIT del receptor",
@@ -663,7 +679,9 @@
       "slipReference": "Boleta",
       "creditedAmount": "Monto acreditado",
       "difference": "Diferencia",
-      "confirmationDate": "Fecha de confirmación"
+      "confirmationDate": "Fecha de confirmación",
+      "jobId": "Tarea (identificador)",
+      "downloadedCount": "Descargas"
     },
     "detail": {
       "after": "Después",

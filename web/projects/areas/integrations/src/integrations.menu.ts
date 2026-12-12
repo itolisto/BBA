@@ -6,6 +6,13 @@ export const INTEGRATIONS_MENU: MenuGroup = {
   namespace: 'areas/integrations',
   entries: [
     {
+      id: 'fel-queue',
+      label: 'integrations.menu.felQueue',
+      icon: 'receipt_long',
+      route: '/integraciones/cola-fel',
+      permission: 'sale.read'
+    },
+    {
       id: 'received-dtes',
       label: 'integrations.menu.receivedDtes',
       icon: 'inbox',

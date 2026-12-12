@@ -251,12 +251,14 @@ From the scout's inventory of 2026-12-11 (lines re-read: L15310-15323). V231's s
 | UC-INT-008 | List the received DTEs of one NIT | `GET /api/v1/received-dtes` | `dte_import.read` | BR-INT-004, BR-APR-005 |
 | UC-INT-011 | See a row's lines with the map's answer for each | `GET /api/v1/dte-batches/{id}/rows/{rowId}/lines` | `dte_import.read` (with `product.read`) | BR-INT-009, BR-INT-010, BR-APR-005 |
 | UC-INT-013 | List the equivalences | `GET /api/v1/dte-item-map` | `dte_import.read` (with `product.read`) | BR-INT-010, BR-APR-005 |
+| UC-INT-016 | The FEL queue: sales waiting for the certifier or rejected | `GET /api/v1/integrations/fel-queue` | `sale.read` | BR-INT-011, BR-SAL-010 |
 
 ### Signed-in User Use Cases
 
 | UC ID | Use Case | Endpoint | Permission | Rules |
 |---|---|---|---|---|
 | UC-INT-009 | List exchange rates | `GET /api/v1/exchange-rates` | signed in (`@AuthenticatedOnly`) | BR-INT-003 |
+| UC-INT-015 | The state of each connection | `GET /api/v1/integrations/status` | signed in (`@AuthenticatedOnly`); each card only with its owner's read code | BR-INT-011, BR-REP-008 |
 
 ---
 
@@ -1828,6 +1830,156 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | UC-INT-012 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: `DteItemMapController`, `DteItemMapService`, `DteItemKeys`, migration `V20261210120000__int_dte_item_map`, the web's `map/map-dialog.ts` from a row's lines and from the list; TC-INT-012-01..05, 07; TC-INT-012-06 written, not run) |
 | UC-INT-013 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4: "Equivalencias de proveedor", `/integraciones/equivalencias`, `map/equivalences-page.ts`, guarded on `dte_import.read` and `product.read`; TC-INT-013-01, 02; TC-INT-013-03 written, not run) |
 | UC-INT-014 | Implemented (backend and web) (designed 2026-12-10, slice 17-rest stage 1; built 2026-12-10, stage 4; TC-INT-014-01, 02; TC-INT-014-03 written, not run) |
+| UC-INT-015 | Implemented (backend and web) (designed and built 2026-12-11, slice 23c; served by `reporting`, `IntegrationsCentre`; TC-INT-015-01, 02, 04 run; TC-INT-015-03 written, not run) |
+| UC-INT-016 | Implemented (backend and web) (designed and built 2026-12-11, slice 23c; TC-INT-016-01, 02 run; TC-INT-016-03 written, not run) |
+
+### UC-INT-015: The state of each connection
+
+**Goal:** Whoever looks after the company's integrations sees, on one page, how each connection stands and where to act on it.
+
+**Description:** Slice 23c (designed and built 2026-12-11; the approved list `ledger-platform-v231.md`, gap G-50, c-135 b; BR-INT-011). A read-only page, "Centro de integraciones" (`/integraciones/centro`, the rail's `integrations-centre`), with four cards, each linking to its own screen. It takes no action: the FEL worker retries on its own (ADR-0018). Each card is in the answer only for a holder of the code that reads its screen; a card the session may not read is `null`, never zero (BR-REP-008). The endpoint is `@AuthenticatedOnly` and is served by `reporting` (`reporting.rep.IntegrationsCentre`), which already reads every owner's `api`: **Claude's choice**, so that the module table gains no edge `integrations -> treasury` (the list's proposal) and `backend/CLAUDE.md` needs no change; each figure is still its owner's read (`sales.api.FelQueue`, `treasury.api.StatementStatus`, `integrations.api.ReceivedDteBatches` and `ReceivedDteAlerts`, `ledger.api.ExchangeRates`).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Signed-in user |
+| Trigger | Opens "Centro de integraciones" |
+
+**Preconditions:** A session; no permission for the Banguat card.
+
+**Postconditions (Success):** none; a read, in one `REPEATABLE READ` snapshot.
+
+**Rules:** BR-INT-011, BR-REP-008
+
+**Prototype:** V231 `integrations()` L13310, an architecture view of the connections, with no figures. Deliberate difference: ours shows the real state.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page |
+| 2 | Web | Sends `GET /api/v1/integrations/status` |
+| 3 | System | Reads each card the session's codes allow |
+| 4 | System | Answers `200` |
+| 5 | Web | Shows the cards. **FEL** (`sale.read`): the connection ("Simulado", "Conectado" or "No conectado"), sales pending certification, cancellation pending, and rejected in the last 30 days, linking to the queue (UC-INT-016). **DTE recibidos** (`dte_import.read`): the latest five batches and the batches with alerts in the last 90 days, linking to the batches. **Extractos bancarios** (`bank.read`): per active bank account, its latest statement's month and state, or "Sin extractos". **Banguat** (any session): the latest rate with its date and source, and "No conectado" for the automatic fetch (slice 16e) |
+
+#### Error Flows
+
+**E1: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Any query parameter: `400 QUERY_PARAM_INVALID` with `params.param` |
+
+**E2: No session** (at Step 3) [api] `AUTH_UNAUTHENTICATED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `401` |
+
+#### Alternative Flows
+
+**A1: A card the session may not read.** Its field is `null` and the web leaves the card out. A session with no permission sees only the Banguat card.
+
+**A2: No certifier.** `fel.connection` is `NONE` (BR-INT-006: production fails closed until a real certifier is configured): the web shows "No conectado". With the simulated certifier it is `SIMULATED`; with a real one `CONNECTED`.
+
+#### API Endpoint
+
+`GET /api/v1/integrations/status`: synchronous, tag `INT`. No parameters.
+
+**Counts:** the FEL figures are `count(*)` over `sale` by `fel_status`, through `sale_fel_open_idx` (the two pending states) and `sale_date_idx` (the rejections of the window: the sale's date on or after today less 30 days, as "Por atender" counts them, BR-SAL-013, the state checked on the row); the other figures are bounded reads (five batches, one probe per active bank account, one rate).
+
+**Sample Response** `200`
+
+```json
+{ "fel": { "connection": "SIMULATED", "pending": 1, "cancellationPending": 0, "rejected": 2, "rejectedDays": 30 },
+  "dte": { "latestBatches": [ { "batchId": "0193d0a1-0000-7000-8000-0000000000a1", "importedAt": "2026-12-10T15:02:11Z", "source": "XLSX",
+      "fileName": "dte-recibidos.xlsx", "rowCount": 120, "dateFrom": "2026-11-01", "dateTo": "2026-11-30" } ],
+    "alertBatches": [], "alertBatchCount": 0, "alertWindowDays": 90 },
+  "statements": { "accounts": [ { "bankAccountId": "0193d0a1-0000-7000-8000-0000000000b1", "name": "Cuenta operativa", "bankName": "Banco",
+      "year": 2026, "month": 11, "status": "CERRADO", "importedAt": "2026-12-02T14:00:00Z" } ] },
+  "banguat": { "latest": { "rateDate": "2026-12-10", "rate": "7.626350", "source": "BANGUAT" }, "lastFetch": null } }
+```
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `QUERY_PARAM_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-015-01 | Each card for the codes that read it, tenants apart | A company with one waiting, one rejected and one cancelling sale; a second company | `GET` as a reader of sales; of statements and DTEs; of another company; with no permission; with no session | The FEL card with counts 1, 1, 1 and `SIMULATED` and no other card; the other two cards and no FEL; zeros for the other company; only Banguat; `401` | Nothing of one company in another's answer | api |
+| TC-INT-015-02 | The Banguat card | A rate dated two days ago; later, twelve days after it | `GET` | The rate with six places; then no rate | The lookup's 7 days (BR-INT-003) | api |
+| TC-INT-015-03 | The page on screen | The administrator | Open "Centro de integraciones" from the rail | The cards with their links | Not run (written for the orchestrator's e2e gate) | e2e |
+| TC-INT-015-04 | The statements and DTE cards | Three bank accounts (one inactive), statements of two months, one discarded, two batches | `GET` as a reader of statements and DTEs; another company | The newest live statement of each active account by name and the batches newest first; nothing for the other company | BR-INT-011 | api |
+
+### UC-INT-016: The FEL queue
+
+**Goal:** The person who watches the sales sees which sales wait for the certifier, or were rejected by it, and how the worker is doing with each.
+
+**Description:** Slice 23c (BR-INT-011, BR-SAL-010). A list of the sales in one of three states: `PENDIENTE` (issued, the certifier has not answered), `ANULACION_PENDIENTE` (a void asked, not answered) and `RECHAZADO` (the certifier rejected it and the system voided it) whose sale date is within the last 30 days, the window of "Por atender". Each row shows the sale, its receiver, its total, when it entered the state and, from its outbox row of the action, the attempts, the last error and the next attempt. Read only: the worker retries on its own.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Reader of sales |
+| Trigger | Opens "Cola FEL" |
+
+**Preconditions:** A session holding `sale.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-INT-011, BR-SAL-010
+
+**Prototype:** none (V231 has no FEL queue view).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Cola FEL"; may pick a state, a sort and a page |
+| 2 | Web | Sends `GET /api/v1/integrations/fel-queue` with the parameters of the URL |
+| 3 | System | Validates the parameters (E1); reads one page plus one row |
+| 4 | System | Answers `200` with the page |
+| 5 | Web | Shows Venta (linking to the sale), Fecha, Estado, Receptor, Total, Intentos, Último error, Próximo intento and Desde; empty: "No hay ventas esperando al certificador." |
+
+#### Error Flows
+
+**E1: Invalid parameters** (at Step 3) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown or repeated parameter, or a `state` outside the three: `400 QUERY_PARAM_INVALID` with `params.param`; a sort field outside `date` and `attempts`: `SORT_FIELD_INVALID`; `size` above 200: `PAGE_SIZE_INVALID` |
+
+**E2: No session** (at Step 3) [api] `AUTH_UNAUTHENTICATED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `401` |
+
+**E3: No permission** (at Step 3) [api] `AUTH_FORBIDDEN`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A session without `sale.read`: `403` |
+
+#### Alternative Flows
+
+None.
+
+#### API Endpoint
+
+`GET /api/v1/integrations/fel-queue`: synchronous, tag `INT`, served by `reporting`. **Offset pagination** (`page`, `size` up to 200, default 50). Filter: `state` (`PENDIENTE`, `ANULACION_PENDIENTE`, `RECHAZADO`; none: the three). Sortable fields: `date` (the sale's date, then its number) and `attempts` (a sale with no outbox row last); default `date` ascending, oldest first, then the number and the id in the same direction. Item: `{ saleId, number, saleDate, state, receiverName, total, attempts, lastError, nextAttemptAt, rejectCode, since }`; `attempts`, `lastError` and `nextAttemptAt` come from the newest outbox row of the sale's action (`CERTIFY`, or `CANCEL` for `ANULACION_PENDIENTE`), `nextAttemptAt` only while that row is open, `lastError` one of `UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR`, `RECORD_FAILED`. Indexes: `sale_fel_open_idx` (the two pending states), `sale_fel_rejected_idx` (the rejections), `sale_fel_outbox_sale_idx` (the outbox lookup); the queue is small by nature, and each state is read in its own branch.
+
+**Counts:** none (hasNext).
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-INT-016-01 | The three states with attempts and errors, the filter, sort and pages, invalid parameters | A sale waiting, one in cancellation, one rejected a day ago, one certified | `GET`; `state=RECHAZADO`; `sort=-attempts&size=1`; `state=OTRO`; `sort=total`; `size=201`; `foo=1` | The three sales and not the certified one; the waiting sale with one attempt and `UNREACHABLE`; the rejected with its code and no next attempt; `400` each with its code | The certified sale never listed | api |
+| TC-INT-016-02 | The window, tenants and the code | A rejection; another company; a reader without `sale.read` | `GET` now, 31 days later; as another company; as `bank.read` only; no session | Listed, then gone (and not counted); empty; `403`; `401` | The count agrees with the list | api |
+| TC-INT-016-03 | The page on screen | The accountant | Open "Cola FEL" from the rail | The table | Not run (written for the orchestrator's e2e gate) | e2e |
+
 
 ## Error Codes Used
 
@@ -1867,10 +2019,10 @@ What the web stage decided where this file was silent or differs (built 2026-11-
 | `PAY_SYSTEM_ACCOUNT_MISSING` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-INT-004 (from purchasing) |
 | `PAY_WITHHOLDING_NOT_AVAILABLE` | 422 | UC-INT-004 (from purchasing) |
-| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-011, UC-INT-013 |
+| `QUERY_PARAM_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-011, UC-INT-013, UC-INT-015, UC-INT-016 |
 | `RESOURCE_NOT_FOUND` | 404 | UC-INT-003, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-011, UC-INT-014 |
 | `SERVICE_UNAVAILABLE` | 503 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
-| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-013 |
+| `SORT_FIELD_INVALID` | 400 | UC-INT-001, UC-INT-003, UC-INT-008, UC-INT-009, UC-INT-013, UC-INT-016 |
 | `VALIDATION_FAILED` | 400 | UC-INT-002, UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-010, UC-INT-012 |
 | `VERSION_CONFLICT` | 412 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
 | `VERSION_REQUIRED` | 428 | UC-INT-004, UC-INT-005, UC-INT-006, UC-INT-012, UC-INT-014 |
@@ -1886,5 +2038,7 @@ The row's issue codes (`SAT_ANNULLED`, `DUPLICATE_INVOICE`, `SUPPLIER_UNKNOWN`, 
 | `exchange_rate.create` | UC-INT-010 (slice 16a; declared by `ledger`); UC-INT-009 needs no code (any session) | `ADMIN`, `CONTADOR`, `FIN_GER` |
 | `supplier_invoice.post` | also required by UC-INT-004 and UC-INT-005 (checked by the service and by `purchasing.api.SupplierInvoices`) | `ADMIN`, `CONTADOR` |
 | `product.read` | also required by UC-INT-011, UC-INT-012, UC-INT-013 (checked by the service; `inventory`'s code) | as in `PERMISSIONS.md` |
+| `sale.read` | UC-INT-016; UC-INT-015's FEL card (slice 23c; `sales`' code) | as in `PERMISSIONS.md` |
+| `bank.read` | UC-INT-015's statements card (slice 23c; `treasury`'s code) | as in `PERMISSIONS.md` |
 
 Audit actions written by this module: `dte_import_batch.import` (INFO), entity type `dte_import_batch`; `dte_import_row.record`, `dte_import_row.discard` (INFO) and `dte_import_row.sat_annulled` (WARNING), entity type `dte_import_row`. Since slice 17-rest also `dte_item_map.save` and `dte_item_map.remove` (INFO), entity type `dte_item_map`, and the import's event lists an XML load's files and its line count. Purchasing writes `supplier_invoice.record` for each invoice, and the ledger `journal_entry.post` for its entry (UC-PAY-003, unchanged). Since slice 16a the ledger writes `exchange_rate.create` (INFO), entity type `exchange_rate`, for UC-INT-010, and since slice 16b `exchange_rate.void` (INFO) for UC-INT-018.
