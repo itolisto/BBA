@@ -71,6 +71,9 @@ internal object RepCodes {
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
     const val AUDIT_READ = "audit.read"
+    const val RECEIPT_READ = "receipt.read"
+    const val ADVANCE_READ = "advance.read"
+    const val CASH_FLOW_PLAN_READ = "cash_flow_plan.read"
 }
 
 /**

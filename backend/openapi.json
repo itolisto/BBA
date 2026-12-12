@@ -4989,6 +4989,72 @@
         "required" : [ "rubroId", "version" ],
         "type" : "object"
       },
+      "CashFlowProjectionResponse" : {
+        "properties" : {
+          "asOf" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "collectionPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "grain" : {
+            "enum" : [ "WEEK", "MONTH" ],
+            "type" : "string"
+          },
+          "history" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProjectionHistoryMonth"
+            },
+            "type" : "array"
+          },
+          "light" : {
+            "enum" : [ "VERDE", "AMARILLO", "ROJO" ],
+            "type" : "string"
+          },
+          "lowestClosing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "minimumReserve" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "openingCash" : {
+            "description" : "The cash at today: every posting account under 111, F-1 b",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overdueInflow" : {
+            "description" : "What fell due before today, included in the first period: inflows and outflows before the scenario",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overdueOutflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paymentPct" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "periods" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProjectionPeriod"
+            },
+            "type" : "array"
+          },
+          "rubros" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProjectionRubroRow"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "asOf", "collectionPct", "grain", "history", "light", "lowestClosing", "openingCash", "overdueInflow", "overdueOutflow", "paymentPct", "periods", "rubros" ],
+        "type" : "object"
+      },
       "CashFlowResponse" : {
         "properties" : {
           "cashAccounts" : {
@@ -14052,6 +14118,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseTrayRow" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TrayRow"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseUserResponse" : {
         "properties" : {
           "items" : {
@@ -18147,6 +18228,193 @@
           }
         },
         "required" : [ "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ProjectionHistoryMonth" : {
+        "description" : "UC-REP-027: a month before the current one, from the cash-flow statement (UC-FIN-011)",
+        "properties" : {
+          "closing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "closing", "inflow", "month", "net", "outflow", "year" ],
+        "type" : "object"
+      },
+      "ProjectionItem" : {
+        "description" : "UC-REP-027: a flow behind a figure",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "direction" : {
+            "enum" : [ "ENTRADA", "SALIDA" ],
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "expectedDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "movedVersion" : {
+            "description" : "The moved date's version (UC-TRE-040), 0 when not moved; null for a source whose date does not move",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "overdue" : {
+            "type" : "boolean"
+          },
+          "party" : {
+            "type" : [ "string", "null" ]
+          },
+          "period" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rubroId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "source" : {
+            "enum" : [ "SALE", "SUPPLIER_INVOICE", "ISR_WITHHOLDING", "SAT_PAYMENT", "ADVANCE", "COMMITMENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "direction", "dueDate", "expectedDate", "id", "number", "overdue", "period", "source" ],
+        "type" : "object"
+      },
+      "ProjectionItemsResponse" : {
+        "properties" : {
+          "hidden" : {
+            "description" : "Rows of the cell the session may not read (their amounts are in the figures)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ProjectionItem"
+            },
+            "type" : "array"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "hidden", "items", "truncated" ],
+        "type" : "object"
+      },
+      "ProjectionPeriod" : {
+        "description" : "UC-REP-027: a projected period, its flows after the scenario's percentages",
+        "properties" : {
+          "closing" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "index" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "inflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "outflow" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "closing", "from", "index", "inflow", "net", "outflow", "to" ],
+        "type" : "object"
+      },
+      "ProjectionRubro" : {
+        "properties" : {
+          "activity" : {
+            "enum" : [ "OPERACION", "INVERSION", "FINANCIAMIENTO" ],
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "activity", "code", "id", "name" ],
+        "type" : "object"
+      },
+      "ProjectionRubroRow" : {
+        "description" : "UC-REP-027: a rubro's projected inflows and outflows by period; `rubro` null is \"Sin clasificar\"",
+        "properties" : {
+          "inflows" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "outflows" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "rubro" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProjectionRubro"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "inflows", "outflows" ],
         "type" : "object"
       },
       "ProspectRequest" : {
@@ -25181,6 +25449,71 @@
           }
         },
         "required" : [ "createdAt", "destination", "id", "number", "origin", "product", "quantity", "requestedBy", "requestedOn", "status", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "TrayBankAccount" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ],
+        "type" : "object"
+      },
+      "TrayRow" : {
+        "description" : "UC-REP-025: a payment or a collection; `linkId` is the id of the page that shows it",
+        "properties" : {
+          "amount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "bankAccount" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/TrayBankAccount"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "direction" : {
+            "enum" : [ "ENTRADA", "SALIDA", "TRASPASO" ],
+            "type" : "string"
+          },
+          "documentStatus" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
+            "type" : "string"
+          },
+          "linkId" : {
+            "description" : "The receipt of a returned cheque; the cash session of a deposit, its correction or a repayment; else the id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "party" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "direction", "documentStatus", "id", "kind", "linkId", "number", "status" ],
         "type" : "object"
       },
       "TrialBalanceChecks" : {
@@ -38328,6 +38661,112 @@
         "tags" : [ "FIN" ]
       }
     },
+    "/api/v1/reports/cash-flow-projection" : {
+      "get" : {
+        "operationId" : "getCashFlowProjection",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "grain",
+          "schema" : {
+            "default" : "WEEK",
+            "enum" : [ "WEEK", "MONTH" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "history",
+          "schema" : {
+            "default" : 6,
+            "maximum" : 12,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "collectionPct",
+          "schema" : {
+            "default" : 100,
+            "maximum" : 200,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "paymentPct",
+          "schema" : {
+            "default" : 100,
+            "maximum" : 200,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CashFlowProjectionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-027: The cash flow, historical and projected",
+        "tags" : [ "REP" ]
+      }
+    },
+    "/api/v1/reports/cash-flow-projection/items" : {
+      "get" : {
+        "operationId" : "getCashFlowProjectionItems",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "grain",
+          "schema" : {
+            "default" : "WEEK",
+            "enum" : [ "WEEK", "MONTH" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "maximum" : 12,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "A rubro's id, or `NONE` for \"Sin clasificar\"; absent for every rubro",
+          "in" : "query",
+          "name" : "rubroId",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "schema" : {
+            "enum" : [ "ENTRADA", "SALIDA" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProjectionItemsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-028: The flows behind a figure of the projection",
+        "tags" : [ "REP" ]
+      }
+    },
     "/api/v1/reports/cash-flow/lines" : {
       "get" : {
         "operationId" : "getCashFlowLines",
@@ -39084,6 +39523,91 @@
         },
         "summary" : "UC-SAL-005: Sales book of a month",
         "tags" : [ "SAL" ]
+      }
+    },
+    "/api/v1/reports/treasury-tray" : {
+      "get" : {
+        "operationId" : "getTreasuryTray",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "kind",
+          "schema" : {
+            "items" : {
+              "enum" : [ "SUPPLIER_PAYMENT", "SAT_PAYMENT", "ADVANCE_REFUND", "RECEIPT", "RECEIPT_RETURN", "CASH_DEPOSIT", "CASH_DEPOSIT_CORRECTION", "CASH_SHORTAGE_REPAYMENT", "CARD_SETTLEMENT", "BANK_MOVEMENT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bankAccountId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`-date` (default) or `date`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseTrayRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-025: The treasury tray, every payment and collection of a range",
+        "tags" : [ "REP" ]
       }
     },
     "/api/v1/reports/trial-balance" : {

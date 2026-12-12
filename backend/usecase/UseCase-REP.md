@@ -568,6 +568,7 @@ Four flags of slice 18b for ASTRA's accountant (the 18b list's "Accountant flags
 |---|---|---|---|---|
 | UC-REP-025 | The treasury tray ("Bandeja de Tesorería") | `GET /api/v1/reports/treasury-tray` | signed in (`@AuthenticatedOnly`); each kind by its document's read code, none of them `403` | BR-TRE-025, BR-REP-008, BR-APR-005 |
 | UC-REP-027 | The cash flow, historical and projected ("Flujo de caja histórico y proyectado") | `GET /api/v1/reports/cash-flow-projection` | `cash_flow_plan.read` (each flow behind a figure by its source's code) | BR-TRE-024, BR-TRE-017, BR-TRE-021, BR-TRE-022, BR-TRE-023, BR-REP-008 |
+| UC-REP-028 | The flows behind a projected figure | `GET /api/v1/reports/cash-flow-projection/items` | `cash_flow_plan.read` (each flow by its source's code) | BR-TRE-024, BR-REP-008 |
 
 ---
 
@@ -2615,7 +2616,7 @@ Beyond the common error flows of `UseCase-FIN.md`:
 |---|---|---|
 | 1 | User | Opens the tray; picks a range, kinds, a bank account, statuses |
 | 2 | Web | Sends `GET /api/v1/reports/treasury-tray?from=2026-12-01&to=2026-12-31&kind=RECEIPT&page=1&size=50` |
-| 3 | System | Keeps the kinds the session may read, reads each kind's range through its date index in one `UNION ALL`, filters, sorts |
+| 3 | System | Keeps the kinds the session may read, reads each kind's range on its document's date in one `UNION ALL` (through the table's date index, but for `cash_deposit`, `cash_deposit_correction` and `receipt_return`, which have none), filters, sorts |
 | 4 | System | Answers `200` with `items` and `page.hasNext` |
 
 #### Alternative Flows
@@ -2651,7 +2652,7 @@ Beyond the common error flows of `UseCase-FIN.md`:
 
 **Goal:** The treasurer sees the cash of the past months, then the cash expected week by week or month by month, by rubro, against the minimum reserve, and tries scenarios.
 
-**Description:** BR-TRE-024 (G-08 c-90 c, §5d, slice 14g). Nothing stored. `history` months (0 to 12, default 6) before the current one come from the cash-flow statement (UC-FIN-011, one call per year they span): inflow, outflow, net and closing per month. The projection starts from `openingCash`, the cash at today (every posting account under 111, F-1 b, `treasury.api.CashAccounts`, the balance at today as UC-REP-003 reads it), and places in `grain` periods (`WEEK`: 13 weeks from the Monday of today's week; `MONTH`: 12 months from the current one) the open items: credit sales' open balances at today (the receivables aging's formula, BR-SAL-021) as inflows; supplier invoices' open payables (`total - advance_applied - payments`, BR-PAY-007, BR-PAY-032), the ISR withheld still owed to SAT (`PENDIENTE_SAT`, `EN_PAGO_SAT`, on its due date, BR-TAX-025; its payment to SAT counted only through it), payments to SAT of another tax awaiting approval (on their date), advances awaiting payment (on their date) as outflows; and the planned commitments (BR-TRE-021) either way. A sale's or invoice's moved date (BR-TRE-022) replaces its due date. An item dated before today falls in the first period (overdue, also summed apart before the scenario); one after the horizon is left out. Each flow is classified by its counterpart account's effective rubro (BR-TRE-017: the sale's receivable account, the invoice entry's payables account, the withholding's account, the tax line's account, the role `ADVANCES`' account) or the commitment's; none is "Sin clasificar" (`rubro: null`). The scenario: `collectionPct` on every inflow cell and `paymentPct` on every outflow cell (0 to 200, default 100), half up, at read. Per period: inflow, outflow, net and the closing balance; `lowestClosing` is the lowest of the opening cash and every closing; `light` (BR-TRE-023): `ROJO` below zero, `AMARILLO` below the reserve, else `VERDE`. The totals count every source for `cash_flow_plan.read` (decision 5). The flows behind a cell (A1) are listed each with its source's read code (sales `sale.read`, invoices `supplier_invoice.read`, withholdings and payments to SAT `payment.read`, advances `advance.read`, commitments `cash_flow_plan.read`); the others are counted as `hidden`.
+**Description:** BR-TRE-024 (G-08 c-90 c, §5d, slice 14g). Nothing stored. `history` months (0 to 12, default 6) before the current one come from the cash-flow statement (UC-FIN-011, one call per year they span): inflow, outflow, net and closing per month. The projection starts from `openingCash`, the cash at today (every posting account under 111, F-1 b, `treasury.api.CashAccounts`, the balance at today as UC-REP-003 reads it), and places in `grain` periods (`WEEK`: 13 weeks from the Monday of today's week; `MONTH`: 12 months from the current one) the open items: credit sales' open balances at today (the receivables aging's formula, BR-SAL-021) as inflows; supplier invoices' open payables (`total - advance_applied - payments`, BR-PAY-007, BR-PAY-032), the ISR withheld still owed to SAT (`PENDIENTE_SAT`, `EN_PAGO_SAT`, on its due date, BR-TAX-025; its payment to SAT counted only through it), payments to SAT of another tax awaiting approval (on their date), advances awaiting payment (on their date) as outflows; and the planned commitments (BR-TRE-021) either way. A sale's or invoice's moved date (BR-TRE-022) replaces its due date. An item dated before today falls in the first period (overdue, also summed apart before the scenario); one after the horizon is left out. Each flow is classified by its counterpart account's effective rubro (BR-TRE-017: the sale's receivable account, the invoice's payables account (its supplier's own, else the role `SUPPLIERS` or, from abroad, `SUPPLIERS_FOREIGN`, BR-SUP-010), the withholding's account, the tax line's account, the role `ADVANCES`' account) or the commitment's; none is "Sin clasificar" (`rubro: null`). The scenario: `collectionPct` on every inflow cell and `paymentPct` on every outflow cell (0 to 200, default 100), half up, at read. Per period: inflow, outflow, net and the closing balance; `lowestClosing` is the lowest of the opening cash and every closing; `light` (BR-TRE-023): `ROJO` below zero, `AMARILLO` below the reserve, else `VERDE`. The totals count every source for `cash_flow_plan.read` (decision 5); the flows behind a cell, each by its source's read code, are UC-REP-028.
 
 | Field | Value |
 |---|---|
@@ -2677,15 +2678,77 @@ Beyond the common error flows of `UseCase-FIN.md`:
 
 #### Alternative Flows
 
-**A1: The flows behind a figure** `GET /api/v1/reports/cash-flow-projection/items?grain=WEEK&period=0&rubroId=<id>|NONE&direction=ENTRADA`: the cell's flows by expected date, source, number and id, at most 500 (`truncated`), each with its source, number, party, amount (before the scenario), due and expected dates, `movedVersion` (the moved date's version for a sale or an invoice, 0 when not moved, for "Mover fecha", UC-TRE-040), `overdue`; `hidden` counts the rows the session may not read.
+**A1: The flows behind a figure**: UC-REP-028, from a cell of the chart or the table.
 
 #### Error Flows
 
-**E1: Bad parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): an unknown or repeated parameter, `grain` outside its values, `history` outside 0 to 12, a percentage outside 0 to 200 or not a whole number; for A1 `period` missing or outside the grain's, `rubroId` neither a UUID nor `NONE`, `direction` outside its values.
+**E1: Bad parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): an unknown or repeated parameter, `grain` outside its values, `history` outside 0 to 12, a percentage outside 0 to 200 or not a whole number.
 
 #### API Endpoint
 
-`GET /api/v1/reports/cash-flow-projection` and `GET /api/v1/reports/cash-flow-projection/items`: synchronous, no paging.
+`GET /api/v1/reports/cash-flow-projection`: synchronous, no paging.
+
+**Counts:** none.
+
+**Error codes:** `AUTH_UNAUTHENTICATED` (401), `AUTH_FORBIDDEN` (403), `QUERY_PARAM_INVALID` (400).
+
+**Volume plan, measured 2026-12-11 (slice 14g stage 2).** `CashFlowProjectionPlanTest` (`-PvolumeTests`; written to `build/cash-flow-projection-plans.txt`), the clock at 2026-11-17, on `RepVolume` (720 000 lines, 15 000 supplier invoices, 12 929 of them open) and `DashVolume`, 6 000 of its certified sales turned into open credit sales due over the next year. Each read timed whole, warm, five runs (min / median / max), as the application role, parallel workers off:
+1. The open credit sales at today 3.1 to 6.1 ms and the open invoices 6.5 to 9.5 ms (`EXPLAIN ANALYZE`, two runs, the second with each sorted by id). First written with a sublink per document (each one's collections or payments, and the invoice's payables account from its entry's lines), they took 19 and 35 to 73 ms, half of it JIT: costed per row, the sublinks crossed `jit_above_cost` (as `fin.SalesBook`'s summary did). Now each is one pass that sums the collections or payments once per document, and the invoice's payables account is its supplier's own, else its origin's role (BR-SUP-010).
+2. The projection alone (13 weeks, no history): 32.1 / 34.3 / 46.7 ms, then 32.3 / 36.4 / 59.2 ms. A cell's flows (UC-REP-028, the overdue week): 23.9 / 25.3 / 29.4 ms, then 35.9 / 39.2 / 42.4 ms. Both medians asserted under the 60 ms list budget.
+3. With the default 6 months of history: 79.6 / 84.7 / 99.2 ms, then 91.0 / 105.8 / 162.8 ms; 12 months by month with 12 of history: 101.1 / 114.8 / 139.1 ms, then 109.6 / 132.8 / 168.2 ms. The history is the cash-flow statement's months (UC-FIN-011, its year view accepted by the user at 57 to 63 ms, 2026-12-09), read in the same snapshot; recorded here and held only to twice the budget, as the boards' year read is (UC-REP-003). No index is proposed.
+4. The treasury tray (UC-REP-025), its first page of 50, every kind: the month 2.1 / 2.8 / 3.1 ms (then 3.8 / 4.3 / 4.8), the year 0.5 / 2.2 / 2.3 ms (then 0.7 / 2.5 / 6.4), asserted under 60 ms; but the volume holds none of the tray's documents (no receipts, payments, deposits or bank movements), so this measures the statement's shape, not its load: **not yet measured at volume** (db-reviewer 2026-12-11, W1). The filters sit outside the `UNION ALL`, so each page reads and sorts every readable kind's range (at most 366 days).
+5. Likewise the open items were measured with every credit sale and most invoices open and no collection or payment: `collected` and `paid` sum the company's whole history of applications and payment lines on every read. **To measure with a paid history** (db-reviewer W3) before the figures of 1 and 2 are taken as the load's.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-REP-027-01 | Each source in its period and rubro | Cash, an open credit sale due next week partly collected, an open invoice due in two weeks, an advance awaiting payment, a payment to SAT of IVA awaiting approval, a commitment, a cancelled commitment, an overdue sale whose receipt was voided | `grain=WEEK` | Each in its week and its rubro's row; the overdue one in week 0 and in `overdueInflow`; the closing balances chain from `openingCash` | The open sales and invoices agree with `ReceivablesTotal` and `PayablesTotal` at today | api |
+| TC-REP-027-02 | A moved date | The sale moved two weeks later (UC-TRE-040), then cleared | `grain=WEEK` | It leaves its week and enters the other; back after the clear | | api |
+| TC-REP-027-03 | A fulfilled commitment leaves | The commitment closed `CUMPLIDO` | | Not counted | | api |
+| TC-REP-027-04 | Scenarios and the light | A reserve above the lowest closing; then below; then no reserve | `collectionPct=50&paymentPct=150` | The cells scaled half up; `AMARILLO`, `VERDE`, `ROJO` when below zero | | api |
+| TC-REP-027-05 | Months and history | Statement months before | `grain=MONTH&history=3` | Twelve months; three history months equal to UC-FIN-011's | | api |
+| TC-REP-027-07 | Bad parameters, permission, tenant | Tenant B with a commitment | `grain=DAY`; `collectionPct=201`; no code; A's session | `400` each; `403`; B's never counted | | api |
+| TC-REP-027-08 | The page | The demo's treasurer | Weeks, then months; the scenario; a figure's flows; "Mover fecha" | The chart, the table, the light | | e2e |
+
+### UC-REP-028: The flows behind a projected figure
+
+**Goal:** The treasurer sees which documents and commitments make up a figure of the projection, to check it or move a date.
+
+**Description:** BR-TRE-024 (slice 14g; split from UC-REP-027, one operation per use case). The flows UC-REP-027 places in one cell (a period, optionally a rubro, or `NONE` for "Sin clasificar", and a direction), in the same snapshot and by the same rules, by expected date, source, number and id, at most 500 (`truncated`). Each with its source, number, party, amount (before the scenario), due and expected dates, `movedVersion` (the moved date's version for a sale or an invoice, 0 when not moved, for "Mover fecha", UC-TRE-040; absent for the other sources) and `overdue`. Each is listed only with its source's read code (sales `sale.read`, invoices `supplier_invoice.read`, withholdings and payments to SAT `payment.read`, advances `advance.read`, commitments `cash_flow_plan.read`; BR-REP-008); `hidden` counts the others.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant, finance manager (`cash_flow_plan.read`) |
+| Trigger | Clicks a figure of the projection (UC-REP-027 A1) |
+
+**Preconditions:** Permission `cash_flow_plan.read`.
+
+**Postconditions (Success):** none; a read.
+
+**Rules:** BR-TRE-024, BR-REP-008
+
+**Prototype:** V231 `flow113` L26999 (the drill-down of a cell).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks a figure of the chart or the table |
+| 2 | Web | Sends `GET /api/v1/reports/cash-flow-projection/items?grain=WEEK&period=0&rubroId=<id>\|NONE&direction=ENTRADA` |
+| 3 | System | Places the flows as UC-REP-027 does and keeps the cell's; lists those the session may read; answers `200` |
+
+#### Alternative Flows
+
+**A1: No rubro or direction**: every flow of the period.
+
+#### Error Flows
+
+**E1: Bad parameter** [api] `QUERY_PARAM_INVALID` (BR-APR-005): an unknown or repeated parameter, `grain` outside its values, `period` missing or outside the grain's, `rubroId` neither a UUID nor `NONE`, `direction` outside its values.
+
+#### API Endpoint
+
+`GET /api/v1/reports/cash-flow-projection/items`: synchronous, no paging (at most 500, `truncated`).
 
 **Counts:** none.
 
@@ -2695,14 +2758,9 @@ Beyond the common error flows of `UseCase-FIN.md`:
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
-| TC-REP-027-01 | Each source in its period and rubro | Cash, an open credit sale due next week, an open invoice due in two weeks, a pending withholding, a commitment, a cancelled commitment, an overdue sale | `grain=WEEK` | Each in its week and its rubro's row; the overdue one in week 0 and in `overdueInflow`; the closing balances chain from `openingCash` | The open sales and invoices agree with `ReceivablesTotal` and `PayablesTotal` at today | api |
-| TC-REP-027-02 | A moved date | The sale moved two weeks later (UC-TRE-040), then cleared | `grain=WEEK` | It leaves its week and enters the other; back after the clear | | api |
-| TC-REP-027-03 | A fulfilled commitment leaves | The commitment closed `CUMPLIDO` | | Not counted | | api |
-| TC-REP-027-04 | Scenarios and the light | A reserve above the lowest closing; then below; then no reserve | `collectionPct=50&paymentPct=150` | The cells scaled half up; `AMARILLO`, `VERDE`, `ROJO` when below zero | | api |
-| TC-REP-027-05 | Months and history | Statement months before | `grain=MONTH&history=3` | Twelve months; three history months equal to UC-FIN-011's | | api |
-| TC-REP-027-06 | The flows behind a figure, gated | The sale and the invoice of 01 | A1 as a person with `cash_flow_plan.read` and `sale.read` only | The sale listed, the invoice `hidden` | | api |
-| TC-REP-027-07 | Bad parameters, permission, tenant | Tenant B with a commitment | `grain=DAY`; `collectionPct=201`; no code; A's session | `400` each; `403`; B's never counted | | api |
-| TC-REP-027-08 | The page | The demo's treasurer | Weeks, then months; the scenario; a figure's flows; "Mover fecha" | The chart, the table, the light | | e2e |
+| TC-REP-028-01 | The flows behind a figure, gated | An open sale and an open invoice in one cell | As a person with `cash_flow_plan.read` and `sale.read` only | The sale listed, the invoice `hidden`; `rubroId=NONE` lists nothing when every flow is classified | | api |
+| TC-REP-028-02 | Bad parameters | | `period=13`; `rubroId=x` | `400` each | | api |
+| TC-REP-028-03 | On the page | The demo's treasurer | A figure of the table | Its flows listed, "Mover fecha" on a sale | | e2e |
 
 ## Implementation Status
 
@@ -2729,21 +2787,22 @@ Beyond the common error flows of `UseCase-FIN.md`:
 | UC-REP-008 | Implemented (backend and web). Web 2026-12-09 (slice 18b stage 3): "Panel de control" at `/tableros/panel-de-control` in the boards' frame (`PanelPage`, `boards.routes.ts`, `report.read`), the year and an optional month; e2e TC-REP-008-01, TC-REP-008-08. Backend implemented 2026-12-08 (slice 18b stage 2: `reporting.rep.PanelService`, `GET /api/v1/reports/panel`; the range of BR-REP-024 by `rep.BoardRange`, the figures by `rep.BoardFigures` over `FinData.balancesBetween` and the statements' own cuts; the counts of BR-REP-012 by `PanelService`'s statements and `audit.api.AuditCounts` (the audit log's owner counts its critical events); api tests TC-REP-008-02..07 in `rep.BoardsApiTest`, the parts' gates in `rep.DashboardGatesApiTest`; the plans in "Entities"). Designed 2026-12-08 (slice 18b stage 1) |
 | UC-REP-009 | Implemented (backend and web). Web 2026-12-09 (slice 18b stage 3): "Gerencia" at `/tableros/gerencia` in the boards' frame (`ManagementPage`, `boards.routes.ts`, `report.read`), the year and an optional month; e2e TC-REP-009-01. Backend implemented 2026-12-08 (slice 18b stage 2: `reporting.rep.ManagementService`, `GET /api/v1/reports/management`; the range of BR-REP-024 by `rep.BoardRange`, the figures by `rep.BoardFigures` over `FinData.balancesBetween` and the statements' own cuts; the receivables and payables through `sales.api.ReceivablesTotal` and `purchasing.api.PayablesTotal`, which count every supplier whatever its origin (slice T-SUP); api tests TC-REP-009-02..06 in `rep.BoardsApiTest`; the plans in "Entities"). Designed 2026-12-08 (slice 18b stage 1) |
 | UC-REP-018 | Implemented (backend and web). Web 2026-12-09 (slice 18b stage 3): the business-line matrix with its column "Total" and "Descargar CSV" at `/tableros/lineas-de-negocio` in the boards' frame (`MatrixPage`, `boards.routes.ts`, `report.read`), the year and an optional month; e2e TC-REP-018-01. Backend implemented 2026-12-08 (slice 18b stage 2: `reporting.rep.BusinessLineMatrixService`, `GET /api/v1/reports/business-line-matrix`; the range of BR-REP-024 by `rep.BoardRange`, the figures by `rep.BoardFigures` over `FinData.balancesBetween` and the statements' own cuts; its CSV by `rep.BusinessLineMatrixExport`; the table by business line of the boards is the matrix cut to five figures (`byLine`); api tests TC-REP-018-02..08 in `rep.BusinessLineMatrixApiTest`; the plans in "Entities"). Designed 2026-12-08 (slice 18b stage 1) |
-| UC-REP-025 | Designed 2026-12-11 (slice 14g); built with its stage 2 (backend) and stage 3 (web) |
-| UC-REP-027 | Designed 2026-12-11 (slice 14g); built with its stage 2 (backend) and stage 3 (web) |
+| UC-REP-025 | Implemented (backend), 2026-12-11 (slice 14g stage 2: `reporting.rep`, `TreasuryTray.kt` (`TreasuryTrayService`), `TreasuryPlanningController`; TC-REP-025-01..03 in `rep.TreasuryTrayApiTest`); web pending (stage 3). Designed 2026-12-11, slice 14g |
+| UC-REP-027 | Implemented (backend), 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjection.kt` (`CashFlowProjectionService`), `TreasuryPlanningController`; TC-REP-027-01..07 in `rep.CashFlowProjectionApiTest`; the volume plan in `rep.CashFlowProjectionPlanTest`); web pending (stage 3). Designed 2026-12-11, slice 14g |
+| UC-REP-028 | Implemented (backend), 2026-12-11 (slice 14g stage 2: `reporting.rep`, `CashFlowProjectionService.items`, `TreasuryPlanningController`; TC-REP-028-01, TC-REP-028-02 in `rep.CashFlowProjectionApiTest`); web pending (stage 3). Designed 2026-12-11, slice 14g, split from UC-REP-027 |
 
 ## Error Codes Used
 
 | Code | HTTP | Used by |
 |---|---|---|
-| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-008, UC-REP-009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027 |
-| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027 |
+| `AUTH_FORBIDDEN` | 403 | UC-REP-001, UC-REP-002, UC-REP-005, UC-REP-006, UC-REP-007, UC-REP-008, UC-REP-009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027, UC-REP-028 |
+| `AUTH_UNAUTHENTICATED` | 401 | UC-REP-001..009, UC-REP-010..016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-023, UC-REP-024, UC-REP-025, UC-REP-027, UC-REP-028 |
 | `INT_ROW_MISMATCH` | 422 | UC-REP-001 (TC-REP-001-12: `field` `dteType`, raised by UC-INT-004) |
 | `PAY_VAT_CREDIT_NOT_ALLOWED` | 422 | UC-REP-001 (TC-REP-001-08: `dteType` `FPEQ`, raised by UC-PAY-003) |
 | `VALIDATION_FAILED` | 400 | UC-REP-001 (TC-REP-001-07, raised by UC-PAY-003); UC-REP-012, UC-REP-013, UC-REP-024 |
 | `FIN_EXPORT_TOO_LARGE` | 422 | UC-REP-001 |
 | `PAGE_SIZE_INVALID` | 400 | UC-REP-001, UC-REP-025 |
-| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-027 |
+| `QUERY_PARAM_INVALID` | 400 | UC-REP-001..009, UC-REP-010, UC-REP-016, UC-REP-018, UC-REP-020, UC-REP-021, UC-REP-025, UC-REP-027, UC-REP-028 |
 | `APR_SEGREGATION_OF_DUTIES` | 422 | UC-REP-004 (TC-REP-004-02: the step a count leaves out, raised by UC-SUP-006); UC-REP-015 E1, UC-REP-024 E1 |
 | `REP_BUDGET_ACCOUNT_NOT_BUDGETABLE` | 422 | UC-REP-013 |
 | `REP_BUDGET_EMPTY` | 422 | UC-REP-014 |
@@ -2771,7 +2830,7 @@ Slice 18b adds no code: its five boards refuse only a parameter (`QUERY_PARAM_IN
 | `budget.read` | UC-REP-010, UC-REP-011 (and its CSV), UC-COA-003's card amount; the `BUDGET` subject of UC-REP-006 (slice 18c); UC-REP-016 (with `report.read`, and its CSV), UC-REP-005's `budget` and UC-REP-007's `budget` (slice 18d) | `ADMIN`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
 | `budget.prepare` | UC-REP-012, UC-REP-013, UC-REP-014, UC-REP-023 (the draft's creator only, BR-REP-016) | `ADMIN`, `CONTADOR` |
 | `budget.approve` | UC-REP-015, UC-REP-024; the discard of another person's draft (UC-REP-023); UC-REP-004's line `BUDGET_APPROVAL` (with `budget.read`) | `ADMIN`, `FIN_GER` |
-| `cash_flow_plan.read` | UC-REP-027 (slice 14g; the code is treasury's, `PERMISSIONS.md`, "TRE") | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` |
+| `cash_flow_plan.read` | UC-REP-027, UC-REP-028 (slice 14g; the code is treasury's, `PERMISSIONS.md`, "TRE") | `ADMIN`, `TESORERIA`, `CONTADOR`, `FIN_GER` |
 | none (`@AuthenticatedOnly`), slice 14g | UC-REP-025: each kind by its document's read code (`payment.read`, `advance.read`, `receipt.read`, `cash.read`, `bank.read`), `403` with none (BR-TRE-025) | every profile holding one of them |
 | none (`@AuthenticatedOnly`) | UC-REP-003, UC-REP-004: every signed-in user; each tile, line or section by the code that shows its data, the tables of UC-REP-003 ("The tiles"), UC-REP-004 ("The lines") and UC-REP-006 (BR-REP-008) | every profile |
 
