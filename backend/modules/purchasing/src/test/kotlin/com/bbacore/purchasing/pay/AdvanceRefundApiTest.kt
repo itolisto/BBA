@@ -262,7 +262,9 @@ class AdvanceRefundApiTest : AbstractApiTest() {
         // The role still names the account, so its guard is set aside for the fixture (the advance keeps the account it was paid on).
         c.owner(
             "ALTER TABLE account DISABLE TRIGGER account_system_role_guard_tg",
+            "ALTER TABLE account DISABLE TRIGGER account_status_guard_tg",
             "UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE id = '${c.account(ADVANCES_ACCOUNT)}'",
+            "ALTER TABLE account ENABLE TRIGGER account_status_guard_tg",
             "ALTER TABLE account ENABLE TRIGGER account_system_role_guard_tg",
         )
         a.record(a.body(advance, 1)).refused(422, "PAY_ADVANCE_NOT_ALLOWED").also {

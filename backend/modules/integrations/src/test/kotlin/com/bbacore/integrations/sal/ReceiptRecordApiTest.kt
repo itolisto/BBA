@@ -167,7 +167,12 @@ class ReceiptRecordApiTest : SaleTestBase() {
         TestDimensions.setActive(c.tenant, "cost_center", c.cc, false)
         val inactiveCustomer = c.customer(receivables = Codes.RECEIVABLES_SIBLING)
         val onInactive = d.sale(20_000, customer = inactiveCustomer)
-        c.owner("UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE code = '${Codes.RECEIVABLES_SIBLING}'")
+        // A balance-sheet account with a balance is inactivated through the screen only at zero (BR-COA-009): the fixture sets its guard aside.
+        c.owner(
+            "ALTER TABLE account DISABLE TRIGGER account_status_guard_tg",
+            "UPDATE account SET status = 'INACTIVE', version = version + 1 WHERE code = '${Codes.RECEIVABLES_SIBLING}'",
+            "ALTER TABLE account ENABLE TRIGGER account_status_guard_tg",
+        )
         val requiringCustomer = c.customer(receivables = Codes.RECEIVABLES_THIRD)
         val onRequiring = d.sale(30_000, customer = requiringCustomer)
         c.owner("UPDATE account SET require_project = true, version = version + 1 WHERE code = '${Codes.RECEIVABLES_THIRD}'")

@@ -29,7 +29,7 @@
 --    reuses sale_receipts_hold, which now counts the abonos).
 --    A cargo's receivable_account_id (the customer's own account, else the role RECEIVABLES's) is chosen by the application, which reads it
 --    under the customer's lock; the database proves only that the entry's debit line is that account (the receipts and abonos copy it).
--- 4. journal_entry_line_account_guard (V20261207150200): the credit lines of a SALES / AJ / CUSTOMER_NOTE entry are exempt from the
+-- 4. journal_entry_line_account_guard (V20261212075100, slice 22): the credit lines of a SALES / AJ / CUSTOMER_NOTE entry are exempt from the
 --    active and the required-dimension checks as a receipt's are (BR-JRN-016 widened). That exempts a cargo's counter credit too:
 --    customer_note_agrees proves it. The six places of the exemption are the function's own.
 --
@@ -584,7 +584,7 @@ GRANT EXECUTE ON FUNCTION customer_note_holds(uuid, uuid) TO bba_app;
 GRANT EXECUTE ON FUNCTION customer_note_agrees(uuid, uuid) TO bba_app;
 
 -- 4 ---------------------------------------------------------------------------------------------------------------------------------
--- journal_entry_line_account_guard, from V20261207150200__jrn_entry_partner (its newest text, the eighth definition): only the
+-- journal_entry_line_account_guard, from V20261212075100__jrn_year_close (its newest text, the ninth definition): only the
 -- exemption of the credit lines of a SALES / AJ / CUSTOMER_NOTE entry is added, in each of its six places, beside the receipt return's.
 
 CREATE OR REPLACE FUNCTION journal_entry_line_account_guard() RETURNS trigger
@@ -597,7 +597,7 @@ BEGIN
     JOIN public.journal_entry e ON e.tenant_id = n.tenant_id AND e.id = n.entry_id AND e.origin <> 'REVERSAL'
     JOIN public.account a ON a.tenant_id = n.tenant_id AND a.id = n.account_id
     WHERE a.role <> 'POSTING'
-       OR (a.status <> 'ACTIVE'
+       OR (a.status <> 'ACTIVE' AND NOT n.closing
            AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                     OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                     OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
@@ -612,10 +612,11 @@ BEGIN
     WHERE ((a.require_cost_center AND n.cost_center_id IS NULL)
            OR (a.require_business_line AND n.business_line_id IS NULL)
            OR (a.require_project AND n.project_id IS NULL))
+      AND NOT n.closing
       AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
-                    OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0))
+               OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0))
   ) THEN
     RAISE EXCEPTION 'journal_entry_line: a manual line carries the dimensions its account requires (BR-JRN-013, BR-JRN-015)';
   END IF;
@@ -628,10 +629,11 @@ BEGIN
         SELECT n.tenant_id, n.branch_id FROM new_lines n
         JOIN public.journal_entry e ON e.tenant_id = n.tenant_id AND e.id = n.entry_id AND e.origin <> 'REVERSAL'
         WHERE n.branch_id IS NOT NULL
+          AND NOT n.closing
           AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
-                    OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
+                   OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
       ORDER BY v.id FOR SHARE
     ) locked), false)
      OR coalesce((
@@ -641,10 +643,11 @@ BEGIN
         SELECT n.tenant_id, n.cost_center_id FROM new_lines n
         JOIN public.journal_entry e ON e.tenant_id = n.tenant_id AND e.id = n.entry_id AND e.origin <> 'REVERSAL'
         WHERE n.cost_center_id IS NOT NULL
+          AND NOT n.closing
           AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
-                    OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
+                   OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
       ORDER BY v.id FOR SHARE
     ) locked), false)
      OR coalesce((
@@ -654,10 +657,11 @@ BEGIN
         SELECT n.tenant_id, n.business_line_id FROM new_lines n
         JOIN public.journal_entry e ON e.tenant_id = n.tenant_id AND e.id = n.entry_id AND e.origin <> 'REVERSAL'
         WHERE n.business_line_id IS NOT NULL
+          AND NOT n.closing
           AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
-                    OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
+                   OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
       ORDER BY v.id FOR SHARE
     ) locked), false)
      OR coalesce((
@@ -667,10 +671,11 @@ BEGIN
         SELECT n.tenant_id, n.project_id FROM new_lines n
         JOIN public.journal_entry e ON e.tenant_id = n.tenant_id AND e.id = n.entry_id AND e.origin <> 'REVERSAL'
         WHERE n.project_id IS NOT NULL
+          AND NOT n.closing
           AND NOT ((e.origin = 'PURCHASING' AND e.type = 'EG' AND e.document_type = 'SUPPLIER_PAYMENT' AND n.debit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'IN' AND e.document_type = 'RECEIPT' AND n.credit > 0)
                    OR (e.origin = 'SALES' AND e.type = 'EG' AND e.document_type = 'RECEIPT_RETURN' AND n.debit > 0)
-                    OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
+                   OR (e.origin = 'SALES' AND e.type = 'AJ' AND e.document_type = 'CUSTOMER_NOTE' AND n.credit > 0)))
       ORDER BY v.id FOR SHARE
     ) locked), false) THEN
     RAISE EXCEPTION 'journal_entry_line: a manual line carries active dimension values only (BR-JRN-013, BR-JRN-015)';
@@ -685,6 +690,20 @@ BEGIN
     WHERE a.partner_kind IS NOT NULL AND n.partner_kind IS DISTINCT FROM a.partner_kind
   ) THEN
     RAISE EXCEPTION 'journal_entry_line: a manual line on an account with a partner kind names a partner of that kind (BR-JRN-017)';
+  END IF;
+  -- BR-JRN-021 (slice 22): a line on a result account (families 4 to 6) dated in a year with a live closing is refused, except the
+  -- closing's own lines and their reversal's (`closing`). Lines on families 1 to 3 are not refused. A reading of `year_close` that
+  -- the application's posting and void make again under the December period's lock (the approval holds every open period of the
+  -- year `FOR NO KEY UPDATE`), so this is the backstop.
+  IF EXISTS (
+    SELECT 1 FROM new_lines n
+    JOIN public.account a ON a.tenant_id = n.tenant_id AND a.id = n.account_id AND left(a.code, 1) IN ('4', '5', '6')
+    JOIN public.year_close y ON y.tenant_id = n.tenant_id AND y.status = 'CONTABILIZADO'
+                            AND y.fiscal_year = extract(year FROM n.entry_date)::integer
+    WHERE NOT n.closing
+  ) THEN
+    RAISE EXCEPTION 'journal_entry_line: a result account takes no line in a year whose closing entry stands (BR-JRN-021)'
+      USING ERRCODE = 'check_violation';
   END IF;
   RETURN NULL;
 END

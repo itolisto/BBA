@@ -1,5 +1,6 @@
 package com.bbacore.ledger.coa
 
+import com.bbacore.testsupport.PostgresTestContainer
 import com.bbacore.testsupport.TestClient
 import com.bbacore.testsupport.TestTenants
 import com.bbacore.testsupport.TestUsers
@@ -128,6 +129,43 @@ class AccountCreateApiTest : CoaApiTest() {
         client.create(body(c.ids.getValue("111010101"), "111010109")).expectError(422, "COA_PARENT_NOT_GROUP")
         client.create(body(c.ids.getValue("4110103"), "411010301")).expectError(422, "COA_PARENT_INACTIVE")
         c.unchanged()
+    }
+
+    @Test
+    fun `TC-COA-005-18 a parent inactivated while the creation waits is refused, not a 500 (BR-COA-009)`() {
+        val c = chart()
+        val client = signedIn(c.tenant, read, create)
+        val group: String =
+            client
+                .create(body(c.ids.getValue("11101"), "1110103", "CAJAS DE SUCURSALES"))
+                .andExpect(status().isCreated)
+                .read("$.id")
+        val pool = Executors.newSingleThreadExecutor()
+        PostgresTestContainer.ownerConnection().use { inactivating ->
+            inactivating.autoCommit = false
+            inactivating.prepareStatement("SELECT set_config('app.tenant_id', ?, true)").use {
+                it.setString(1, c.tenant.toString())
+                it.execute()
+            }
+            // An inactivation in progress: the group is locked and not committed (it has no active sub-account, so its guard passes).
+            inactivating.createStatement().executeUpdate("UPDATE account SET status = 'INACTIVE' WHERE code = '1110103'")
+            try {
+                val creating =
+                    pool.submit<Pair<Int, String>> {
+                        val response = client.create(body(group, "111010301")).andReturn().response
+                        response.status to response.contentAsString
+                    }
+                Thread.sleep(HOLD_MILLIS)
+                assertTrue(!creating.isDone, "the creation waits for the parent")
+                inactivating.commit()
+                val (code, answer) = creating.get(WAIT_SECONDS, TimeUnit.SECONDS)
+                assertEquals(422, code)
+                assertTrue(answer.contains("COA_PARENT_INACTIVE"), answer)
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+        assertEquals(0, codes(c.tenant).count { it == "111010301" })
     }
 
     @Test
@@ -277,5 +315,6 @@ class AccountCreateApiTest : CoaApiTest() {
 
     private companion object {
         const val WAIT_SECONDS = 30L
+        const val HOLD_MILLIS = 1000L
     }
 }

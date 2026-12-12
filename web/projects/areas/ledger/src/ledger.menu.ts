@@ -32,6 +32,13 @@ export const LEDGER_MENU: MenuGroup = {
       icon: 'event',
       route: '/contabilidad/periodos',
       permission: 'period.read'
+    },
+    {
+      id: 'year-close',
+      label: 'ledger.menu.yearClose',
+      icon: 'event',
+      route: '/contabilidad/cierre-del-ejercicio',
+      permission: 'period.read'
     }
   ]
 };

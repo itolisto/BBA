@@ -27,6 +27,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { debounceTime, firstValueFrom } from 'rxjs';
 import { amountOrDash } from '../shared/amounts';
 import { DateRangePage, PRINT_MAX_ROWS } from '../shared/date-range-page';
+import { type DimensionParams, DimensionFilterComponent, dimensionQuery } from '../shared/dimension-filter';
 import { Loader } from '../shared/loader';
 import { firstOfYear } from '../shared/months';
 import { bookRows, codesProblem } from './ledger-book';
@@ -72,6 +73,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     DateInputComponent,
     FieldComponent,
     SelectComponent,
+    DimensionFilterComponent,
     StatusTagComponent,
     TableComponent,
     ButtonComponent,
@@ -91,6 +93,11 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
   readonly alcance = input<string | undefined>();
   readonly codigoDesde = input<string | undefined>();
   readonly codigoHasta = input<string | undefined>();
+  /** The dimension filters of BR-FIN-016, in the URL (`?region=&sucursal=&centro=&linea=`). */
+  readonly region = input<string | undefined>();
+  readonly sucursal = input<string | undefined>();
+  readonly centro = input<string | undefined>();
+  readonly linea = input<string | undefined>();
 
   private readonly api = inject(FinApi);
   private readonly coa = inject(CoaApi);
@@ -110,6 +117,14 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
       ? { accountFrom: this.codigoDesde() ?? '', accountTo: this.codigoHasta() ?? '' }
       : { accountFrom: '', accountTo: '' }
   );
+  protected readonly dimensions = computed<DimensionParams>(() => ({
+    region: this.region() ?? null,
+    sucursal: this.sucursal() ?? null,
+    centro: this.centro() ?? null,
+    linea: this.linea() ?? null
+  }));
+  /** Whether a dimension filter applies: the opening, balances and totals are then those of the matching lines (BR-FIN-016). */
+  protected readonly filtered = computed(() => Object.keys(dimensionQuery(this.dimensions())).length > 0);
   protected readonly codesProblem = computed(() => codesProblem(this.codes().accountFrom, this.codes().accountTo));
   protected readonly bookLoader = new Loader<Book>();
   protected readonly book = computed(() => {
@@ -121,6 +136,7 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
     return {
       from: this.from(),
       to: this.to(),
+      ...dimensionQuery(this.dimensions()),
       ...(accountFrom ? { accountFrom } : {}),
       ...(accountTo ? { accountTo } : {})
     };
@@ -138,7 +154,7 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
     if (this.problem()) return null;
     if (this.scope() !== 'account') return this.codesProblem() ? null : { path: 'general-ledger-book', query: this.bookQuery() };
     const accountId = this.accountId();
-    return accountId ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to() } } : null;
+    return accountId ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to(), ...dimensionQuery(this.dimensions()) } } : null;
   });
   protected readonly printRange = computed(() => {
     if (this.scope() !== 'account') {
@@ -161,6 +177,7 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
       this.scope();
       this.accountId();
       this.bookQuery();
+      this.dimensions();
       this.from();
       this.to();
       untracked(() => void this.reload());
@@ -188,6 +205,10 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
       .pipe(debounceTime(300), takeUntilDestroyed(this.destroy))
       .subscribe((value) => this.navigate({ codigoHasta: value.trim() || null }));
     if (this.session.can('account.read')) void this.loadAccounts();
+  }
+
+  protected setDimensions(params: DimensionParams): void {
+    this.navigate({ ...params });
   }
 
   protected defaultFrom(): string {
@@ -244,7 +265,14 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
   private page(cursor: string | null): Promise<GeneralLedgerResponse> {
     return firstValueFrom(
       this.api.getGeneralLedger({
-        query: { accountId: this.accountId()!, from: this.from(), to: this.to(), size: SIZE, ...(cursor ? { cursor } : {}) }
+        query: {
+          accountId: this.accountId()!,
+          from: this.from(),
+          to: this.to(),
+          size: SIZE,
+          ...dimensionQuery(this.dimensions()),
+          ...(cursor ? { cursor } : {})
+        }
       })
     );
   }

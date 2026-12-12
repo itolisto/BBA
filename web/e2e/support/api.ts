@@ -9,6 +9,7 @@ export interface AccountJson {
   name: string;
   version: number;
   role: string;
+  status?: string;
   budgetable: boolean;
   requireCostCenter: boolean;
   requireBusinessLine: boolean;

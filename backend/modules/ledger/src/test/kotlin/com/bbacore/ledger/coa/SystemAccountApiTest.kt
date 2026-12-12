@@ -64,6 +64,7 @@ class SystemAccountApiTest : CoaApiTest() {
             "PROVISION_BONO14",
             "PROVISION_SEVERANCE",
             "PROVISION_VACATION",
+            "YEAR_RESULT",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

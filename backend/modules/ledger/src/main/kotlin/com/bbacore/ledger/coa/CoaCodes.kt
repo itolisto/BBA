@@ -12,6 +12,18 @@ internal enum class CoaErrorCode(
     /** BR-TRE-007: a system role named an account an upper module holds (a bank account's ledger account, or one beside it). */
     COA_ACCOUNT_HELD(422),
 
+    /** BR-COA-009: a balance-sheet account with a balance is inactivated; `params.balance` (cents, absolute), `params.side` (`DEBIT` or `CREDIT`). */
+    COA_ACCOUNT_HAS_BALANCE(422),
+
+    /** BR-COA-009: the account is already in the state asked for. */
+    COA_ACCOUNT_STATUS_INVALID(409),
+
+    /** BR-COA-009: a grouping account with an active sub-account is inactivated. */
+    COA_GROUP_HAS_ACTIVE_CHILD(409),
+
+    /** BR-COA-009: a system role, an item, a catalogue node, a bank account, a supplier, a customer or an asset class names the account; `params.holder`, `params.holderCode`. */
+    COA_INACTIVATION_HELD(409),
+
     /** BR-COA-007: a system role named an inactive account. */
     COA_ACCOUNT_INACTIVE(422),
 

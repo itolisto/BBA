@@ -682,7 +682,11 @@ class JournalDatabaseTest : AbstractApiTest() {
         val dimension = w.accounts.getValue("111010102")
         val original = w.asApp { w.post() }
         // Cash, used by the posted entry, is deactivated afterwards; another account starts requiring a cost centre.
+        // Cash has a balance after the post, which account_status_guard (BR-COA-009) refuses at an inactivation: the guard is lifted
+        // for this statement, as the legacy data this test stands for had no such rule.
+        w.ownerSql("ALTER TABLE account DISABLE TRIGGER account_status_guard_tg")
         w.ownerSql("UPDATE account SET status = 'INACTIVE' WHERE id = '${w.cash}'")
+        w.ownerSql("ALTER TABLE account ENABLE TRIGGER account_status_guard_tg")
         w.ownerSql("UPDATE account SET require_cost_center = true WHERE id = '$dimension'")
 
         for (account in listOf(group, w.cash)) {
