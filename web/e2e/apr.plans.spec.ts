@@ -10,11 +10,14 @@ test('TC-APR-001-01 plans on screen', async ({ page }) => {
   expect(await menuIds(page)).toContain('approval-plans');
   await page.goto('/usuarios/planes');
   const plans = page.getByTestId('approval-plans');
-  // Eleven subjects: the seven of slices 23a and 12c, since slice 13a the reopening of a closed period (one step by another holder of
+  // Nineteen subjects, every one of the engine's `SubjectType`: the seven of slices 23a and 12c, since slice 13a the reopening of a closed period (one step by another holder of
   // `period.reopen`), since slice 19b an asset's movement (one step by another holder of `fixed_asset.move`), since slice 18c a
   // budget version (one step by a holder of `budget.approve` other than its creator), and since slice 17-adj a stock adjustment (one
-  // step by another holder of `stock_adjustment.approve`).
-  await expect(plans.locator('[data-subject]')).toHaveCount(12);
+  // step by another holder of `stock_adjustment.approve`), and those the sprint of 2026-12-11 added: the year's closing entry (22), a
+  // payroll run (20d), the regularisation notes of a supplier (14d-2) and of a customer (15c), an expense report (14c-2), a sale's
+  // credit note (15d), an import file's close (16d) and a supplier's SAT payment (14a).
+  await expect(plans.locator('[data-subject]')).toHaveCount(19);
+  await expect(plans.locator('[data-subject="PAYROLL"]')).toContainText('Planilla de nómina');
   await expect(plans.locator('[data-subject="FIXED_ASSET_MOVEMENT"]')).toContainText('Movimiento de activo fijo');
   await expect(plans.locator('[data-subject="STOCK_ADJUSTMENT"]')).toContainText('Ajuste de inventario');
   await expect(plans.locator('[data-subject="PERIOD_REOPEN"]')).toContainText('Reapertura de un período contable cerrado');

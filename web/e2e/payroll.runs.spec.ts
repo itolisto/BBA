@@ -1,7 +1,8 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { headers } from './support/api';
 import { createEmployee, freshEmployeeCode, openFile, retire } from './support/payroll';
-import { confirmDialog, pick } from './support/purchase-orders';
+import { choose } from './support/inventory';
+import { confirmDialog } from './support/purchase-orders';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -26,6 +27,16 @@ const BENEFIT_MONTH = '2026-11';
 const monthLabel = (month: string): string =>
   new Intl.DateTimeFormat('es-GT', { month: 'long' }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1));
 
+/**
+ * Picks a month in "Período" and a kind in "Tipo": both are `bba-select`s since slice 20h (the dialog lists only the validated periods
+ * its kind takes), whose options read "Mes · septiembre 2026". The period's option is matched by its month and year.
+ */
+async function choosePeriod(page: Page, dialog: Locator, month: string): Promise<void> {
+  await dialog.getByTestId('run-period').locator('mat-form-field').click();
+  await page.getByRole('option', { name: new RegExp(`${monthLabel(month)} ${month.slice(0, 4)}`) }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
 async function openPeriod(page: Page, month: string): Promise<PeriodJson> {
   const answer = await page.request.post('/api/v1/payroll/periods', {
     headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
@@ -48,7 +59,7 @@ async function prepareOnScreen(page: Page, month: string): Promise<string> {
   await page.goto('/nomina/planillas');
   await page.getByTestId('prepare-run').click();
   const dialog = page.getByRole('dialog');
-  await pick(page, dialog, 'Período', monthLabel(month));
+  await choosePeriod(page, dialog, month);
   await dialog.getByTestId('save-run').click();
   await expect(page).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
   return page.url().split('/').pop()!;
@@ -96,11 +107,11 @@ test.describe('UC-PRL-017 Prepare an aguinaldo or Bono 14 run (slice 20h, BR-PRL
       await page.goto('/nomina/planillas');
       await page.getByTestId('prepare-run').click();
       const dialog = page.getByRole('dialog');
-      await pick(page, dialog, 'Tipo', 'Aguinaldo');
+      await choose(page, dialog.getByTestId('run-kind'), 'Aguinaldo');
       // The aguinaldo takes the period that closes its year, and the whole of it unless a half is chosen.
       await expect(dialog.getByTestId('benefit-hint')).toBeVisible();
       await expect(dialog.getByTestId('run-part')).toBeVisible();
-      await pick(page, dialog, 'Período', monthLabel(BENEFIT_MONTH));
+      await choosePeriod(page, dialog, BENEFIT_MONTH);
       await dialog.getByTestId('save-run').click();
       await expect(page).toHaveURL(/\/nomina\/planillas\/[0-9a-f-]{36}$/);
       await expect(page.getByTestId('run-status')).toContainText('Borrador');

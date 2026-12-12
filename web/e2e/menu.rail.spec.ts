@@ -52,24 +52,22 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(page.getByTestId('company-name')).toBeVisible();
   });
 
-  test('UC-AUTH-004 a screen not built is greyed out, says "Próximamente" and opens nothing', async ({ page }) => {
+  test('UC-AUTH-004 every V231 screen is built: nothing is greyed out "Próximamente" for ADMIN, and the keyboard walks the entries', async ({
+    page
+  }) => {
     await signIn(page, USERS.admin);
-    // 12d built the pricing group's screens, 19a the fixed assets' and 20d the payroll's runs; the integrations' centre is still to come.
+    // Since the sprint of 2026-12-11 (15d "Notas de crédito y débito", 16c "Importaciones", 17-rest "Historial de compras", 23c the
+    // integrations' centre) no V231 entry is left to come: `COMING_SOON` keeps its three ids only until an area declares them, and the
+    // rail never greys one out for a user who may see it. The greyed-out entry itself (aria-disabled, no href, no click) is covered by
+    // `rail.spec.ts` on a menu that does not declare the id.
     await head(page, 'integrations').click();
-    const soon = page.locator('[data-soon="integrations-centre"]');
-    await expect(soon).toContainText('Próximamente');
-    await expect(soon).toHaveAttribute('aria-disabled', 'true');
-    await expect(soon).not.toHaveAttribute('href');
-    const url = page.url();
-    // Playwright treats aria-disabled as not actionable: force the click a pointer user would make.
-    await soon.click({ force: true });
-    await expect(page).toHaveURL(url);
+    await expect(head(page, 'integrations')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[data-soon]')).toHaveCount(0);
 
-    // Tab from the group's heading skips the entries below it, which are not focusable: it reaches "DTE recibidos (SAT)" (slice 10b,
-    // ours with no V231 slot, after the two "Próximamente").
+    // Tab from the group's heading skips nothing: it reaches its first entry, "Centro de integraciones", the shell's own.
     await head(page, 'integrations').focus();
     await page.keyboard.press('Tab');
-    await expect(page.locator('[data-group="integrations"] [data-menu="received-dtes"]')).toBeFocused();
+    await expect(page.locator('[data-group="integrations"] [data-menu="integrations-centre"]')).toBeFocused();
   });
 
   test('UC-AUTH-004 the menu of every user holds "Por atender", and "Próximamente" only for one with a permission', async ({ page }) => {
@@ -111,8 +109,9 @@ test.describe('UC-AUTH-004 The rail of the side menu', () => {
     await expect(receivables.locator('[data-menu="customer-approvals"]')).toHaveText(/Solicitudes y autorizaciones/);
     // Built since T-PRICE stage 5: an entry of the inventory area (the user holds `product.read`), no longer a "Próximamente".
     await expect(receivables.locator('[data-menu="segment-discounts"]')).toHaveText(/Descuentos por segmento/);
-    // Ours, with no V231 entry, closes the group.
-    await expect(receivables.locator('[data-menu], [data-soon]').last()).toHaveAttribute('data-menu', 'receipts');
+    // Ours, with no V231 entry, close the group: the receipts, then since slice 15c "Notas de cargo y abono".
+    await expect(receivables.locator('[data-menu="receipts"]')).toHaveText(/Cobros/);
+    await expect(receivables.locator('[data-menu], [data-soon]').last()).toHaveAttribute('data-menu', 'customer-notes');
 
     // Cuentas por pagar opens with "Maestro de proveedores"; the received DTEs are V231's "Base única SAT/FEL", first in Finanzas.
     await head(page, 'payables').click();

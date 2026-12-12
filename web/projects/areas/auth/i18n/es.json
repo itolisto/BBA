@@ -153,6 +153,7 @@
         "EXPENSE_REPORT": "Liquidación de gastos de un anticipo a empleado",
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "YEAR_CLOSE": "Asiento de cierre del ejercicio",
+        "PAYROLL": "Planilla de nómina",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
         "STOCK_ADJUSTMENT": "Ajuste de inventario",

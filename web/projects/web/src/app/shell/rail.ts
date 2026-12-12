@@ -73,6 +73,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'bar_chart',
     entries: [
       'received-dtes',
+      // Slice 17-rest (UC-INT-013): the supplier's item equivalences, beside the DTEs they prefill.
+      'dte-item-map',
       // Slice 14f stage 4 (UC-REP-026): the IVA withheld from the company, the 14f list's "Contabilidad > Impuestos".
       'vat-withheld',
       'fx-rates',
@@ -96,37 +98,80 @@ export const RAIL: readonly RailGroupDefinition[] = [
     label: 'web.menu.group.payables',
     icon: 'request_quote',
     // 14a: "Retenciones ISR" (V231's slot, built) and "Pagos a SAT" (ours, beside "Pagos a proveedores").
-    entries: ['suppliers', 'payables', 'supplier-approvals', 'isr-withholdings', 'supplier-payments', 'sat-payments']
+    // Slices 14c-14d, all ours with no V231 slot, in four runs: the supplier's own documents (advances, the regularisation notes and
+    // the credit notes), then the employees' (their advances, the reports that settle them, the payments to them, and the petty-cash
+    // vouchers the custodians record).
+    entries: [
+      'suppliers',
+      'payables',
+      'supplier-approvals',
+      'isr-withholdings',
+      'supplier-payments',
+      'sat-payments',
+      'advances',
+      'supplier-regularisations',
+      'supplier-credit-notes',
+      'employee-advances',
+      'expense-reports',
+      'employee-payments',
+      'petty-cash-vouchers'
+    ]
   },
   {
     id: 'purchases',
     label: 'web.menu.group.purchases',
     icon: 'shopping_cart',
-    entries: ['purchase-orders', 'imports', 'purchase-history', 'supplier-invoices']
+    // Slice 17-rest's two purchase reports close the group, after the documents.
+    entries: ['purchase-orders', 'imports', 'purchase-history', 'supplier-invoices', 'replenishment', 'purchases-by-supplier']
   },
   {
     id: 'sales',
     label: 'web.menu.group.sales',
     icon: 'receipt_long',
-    entries: ['sale-invoices', 'counter', 'quotes', 'credit-debit-notes', 'cash-desk', 'cash-sessions']
+    // Ours, after the till: 15b's terminals and shortages, 12d's price changes, 21a's batch billing and 20f's payroll instalments.
+    entries: [
+      'sale-invoices',
+      'counter',
+      'quotes',
+      'credit-debit-notes',
+      'cash-desk',
+      'cash-sessions',
+      'cash-terminals',
+      'cash-shortages',
+      'price-changes',
+      'batch-billing',
+      'payroll-instalments'
+    ]
   },
   {
     id: 'receivables',
     label: 'web.menu.group.receivables',
     icon: 'paid',
-    entries: ['customers', 'receivables', 'customer-approvals', 'segment-discounts', 'receipts']
+    // Slice 15c's `customer-notes` ("Notas de cargo y abono", UC-SAL-027..033) has no V231 slot: it follows the receipts it corrects.
+    entries: ['customers', 'receivables', 'customer-approvals', 'segment-discounts', 'receipts', 'customer-notes']
   },
   {
     id: 'treasury',
     label: 'web.menu.group.treasury',
     icon: 'account_balance',
-    entries: ['bank-accounts', 'bank-reconciliation', 'deposits-in-transit', 'cash-flow', 'bank-movements', 'card-settlements']
+    // Ours, closing the group: 18e's rubros, 14g's tray and 14c-3's petty-cash funds.
+    entries: [
+      'bank-accounts',
+      'bank-reconciliation',
+      'deposits-in-transit',
+      'cash-flow',
+      'bank-movements',
+      'card-settlements',
+      'cash-flow-rubros',
+      'treasury-tray',
+      'petty-cash-funds'
+    ]
   },
   {
     id: 'inventory',
     label: 'web.menu.group.inventory',
     icon: 'inventory_2',
-    entries: ['products', 'stock', 'stock-adjustments', 'inventory-book', 'transfers', 'catalogue']
+    entries: ['products', 'stock', 'stock-adjustments', 'inventory-book', 'transfers', 'catalogue', 'opening-loads']
   },
   {
     id: 'pricing',
@@ -140,9 +185,15 @@ export const RAIL: readonly RailGroupDefinition[] = [
     id: 'assets',
     label: 'web.menu.group.assets',
     icon: 'domain',
-    entries: ['fixed-assets', 'assets-by-location', 'assets-book']
+    entries: ['fixed-assets', 'assets-by-location', 'assets-book', 'depreciation', 'asset-movements']
   },
-  { id: 'payroll', label: 'web.menu.group.payroll', icon: 'badge', entries: ['payroll'] },
+  {
+    id: 'payroll',
+    label: 'web.menu.group.payroll',
+    icon: 'badge',
+    // The runs first, then the people and the rules they follow (20a-20c), the contributions and the reports (20g).
+    entries: ['payroll', 'employees', 'labour-files', 'legal-rules', 'attendance', 'payroll-contributions', 'payroll-reports']
+  },
   { id: 'integrations', label: 'web.menu.group.integrations', icon: 'link', entries: ['integrations-centre', 'fel-queue'] },
   {
     id: 'reports',

@@ -325,8 +325,10 @@ test.describe("UC-PAY-025 Complete an electronic supplier payment's bank referen
     try {
       const invoice = await recordExpenseInvoice(page);
       invoices.push(invoice.id);
-      // An ACH payment prepared without its reference (UC-PAY-008 A6), approved by the finance manager.
-      const payment = await preparePayment(treasury, [{ invoiceId: invoice.id, amount: 112_000 }], null, 'ACH');
+      // An electronic payment prepared without its reference (UC-PAY-008 A6), approved by the finance manager. Not ACH: since slice 14b-5
+      // (BR-PAY-042) an ACH payment needs a payee bank other than the paying account's, and the demo supplier banks at BI like the paying
+      // account (an electronic payment needs the same bank).
+      const payment = await preparePayment(treasury, [{ invoiceId: invoice.id, amount: 112_000 }], null, 'ELECTRONICO');
       paymentId = payment.id;
       expect(payment.reference).toBeNull();
       await actOnPayment(finance, payment.id, 'approve');

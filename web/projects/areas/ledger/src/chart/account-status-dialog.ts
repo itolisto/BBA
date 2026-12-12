@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogActions, MatDialogContent, MatDialogRef, MatDialogTitle } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { CoaApi } from '@bba/api/coa';
@@ -34,7 +34,7 @@ export interface AccountStatusDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ (deactivating ? 'ledger.status.deactivateTitle' : 'ledger.status.reactivateTitle') | translate }}</h2>
-    <form (ngSubmit)="save()">
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p>
           {{
@@ -85,6 +85,11 @@ export class AccountStatusDialogComponent {
   protected readonly deactivating = this.data.action === 'deactivate';
   protected readonly reasonLength = 500;
   protected readonly reason = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(500)] });
+  /**
+   * The form's group: a `<form>` with no `formGroup` is not claimed by Angular, so the submit button would send the page's own form
+   * (a full reload with the dialog's answer lost).
+   */
+  protected readonly form = new FormGroup({ reason: this.reason });
   protected readonly saving = signal(false);
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
