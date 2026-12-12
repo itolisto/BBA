@@ -436,22 +436,15 @@ class AssetSaleInvoiceApiTest : AbstractApiTest() {
         clock.setTo(Instant.parse("2026-07-15T18:00:00Z"))
         s.desk.signInAgain() // the earlier sessions ended past their limits
         s.generate(month = 7)
-        // E17 (BR-AST-019): the person's void is refused, naming the month and the disposal's movement; nothing changes.
+        // Slice 15d stage 1 (a-12): a sale is voided only until the end of its own month, so the person's void in July, once a run of
+        // July skipped the asset, is refused by the window first (BR-SAL-001); E17 (BR-AST-019) stays as the guard under it, for a run
+        // of a later month generated while the sale's month is still open. Nothing changes.
         s.desk
             .voidSale(sale)
-            .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.code").value("AST_LATER_RUN_SKIPPED"))
-            .andExpect(jsonPath("$.params.year").value(2026))
-            .andExpect(jsonPath("$.params.month").value(7))
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(jsonPath("$.code").value("SAL_VOID_WINDOW_CLOSED"))
         assertEquals("VENDIDO", s.c.row(id, "status")["status"])
         assertEquals("EMITIDA", s.saleRow(sale, "status")["status"])
-        // The July run is voided first (by another person than its generator); then the sale's void goes through.
-        val july = s.query("SELECT id FROM depreciation_run WHERE month = 7").single()["id"]
-        signedIn(s.tenant, ASSET_READ, DEP_VOID)
-            .post("/api/v1/depreciation-runs/$july/void", """{"reason":"Se corrige"}""", mapOf("If-Match" to "\"1\""))
-            .andExpect(status().isOk)
-        s.desk.voidSale(sale).andExpect(status().isOk)
-        assertEquals("ACTIVO", s.c.row(id, "status")["status"])
     }
 
     @Test

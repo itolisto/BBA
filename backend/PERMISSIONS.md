@@ -294,6 +294,8 @@ From the patch profiles below; used by UC-SAL-001..005 (sale invoices, increment
 | `sale.read` | Read sales (UC-SAL-001, UC-SAL-002), the receivables balances on the customer list and page (UC-CLI-001, UC-CLI-002, increment 7b-1), and the receivables aged by customer (UC-SAL-006, increment 7b-2); since slice 15a, the quotes (UC-SAL-020, UC-SAL-021) and, with `receipt.read`, a customer's statement of account (UC-SAL-025) |
 | `sale.review` | Review a sale (unused: no use case asks for it) |
 | `sale.void` | Void a certified sale: its DTE is cancelled through the certifier and its entries and stock reversed (UC-SAL-004) |
+| `sale_note.authorize` | Authorise or reject a sale's fiscal credit note, which posts it (UC-SAL-038, UC-SAL-039; slice 15d); never its requester (BR-SAL-002, BR-APR-002) |
+| `sale_note.create` | Request a fiscal credit or debit note on a sale and withdraw one's own pending note (UC-SAL-036, UC-SAL-037, UC-SAL-040; slice 15d); the lists and pages need `sale.read`; a note's void needs `sale.void`, never its requester or its authoriser (BR-SAL-043) |
 
 ### SUP
 
@@ -547,6 +549,17 @@ The customer regularisation notes' codes (slice 15c, the 15c list, decision 5, t
 | `TESORERIA` | `customer_note.create` | Provisional (standing decision of 2026-12-11, to report) |
 | `FIN_GER` | `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
 | `ADMIN` | `customer_note.create`, `customer_note.approve` | Provisional (standing decision of 2026-12-11, to report) |
+
+The fiscal notes' codes (slice 15d, the 15d list, decision 5, taken under the user's standing decision of 2026-12-11): `sale_note.create` requests and withdraws a credit or debit note, `sale_note.authorize` authorises or rejects one (UC-SAL-036..040; the lists and pages need `sale.read` and a note's void `sale.void`, which `FIN_GER` and `ADMIN` hold).
+
+| Profile | Adds | Status |
+|---|---|---|
+| `VENTAS_AUX` | `sale_note.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `CAJERO` | `sale_note.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `CONTADOR` | `sale_note.create` | Provisional (standing decision of 2026-12-11, to report) |
+| `FIN_GER` | `sale_note.authorize` | Provisional (standing decision of 2026-12-11, to report) |
+| `SUPERVISOR_TIENDA` | `sale_note.authorize` | Provisional (standing decision of 2026-12-11, to report) |
+| `ADMIN` | `sale_note.create`, `sale_note.authorize` | Provisional (standing decision of 2026-12-11, to report) |
 
 ## Not ported
 

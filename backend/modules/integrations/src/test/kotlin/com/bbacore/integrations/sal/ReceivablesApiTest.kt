@@ -26,6 +26,19 @@ class ReceivablesApiTest : SaleTestBase() {
 
     @Autowired private lateinit var tenantTransaction: TenantTransaction
 
+    /**
+     * The test's middle day: its sales are voided after the month of their issue only through a credit note (a-12), so the days from
+     * [before] days earlier to [after] days later lie in one month that is over by today, this month's or the previous one's.
+     */
+    private fun middle(
+        today: LocalDate,
+        before: Long,
+        after: Long,
+    ): LocalDate {
+        val start = today.withDayOfMonth(1).let { if (it.plusDays(before + after) <= today) it else it.minusMonths(1) }
+        return start.plusDays(before)
+    }
+
     /** Moves the clock to noon of [day] in Guatemala. */
     private fun at(day: LocalDate) = clock.setTo(day.atTime(12, 0).atZone(ZoneId.of("America/Guatemala")).toInstant())
 
@@ -77,7 +90,7 @@ class ReceivablesApiTest : SaleTestBase() {
     fun `TC-SAL-006-03 a past date (BR-SAL-021)`() {
         val c = company()
         val today = c.today()
-        val d0 = today.minusDays(20)
+        val d0 = middle(today, 10, 15)
         at(d0.minusDays(10))
         val s1 = sold(c, 100_000)
         at(d0.minusDays(5))
@@ -271,7 +284,7 @@ class ReceivablesApiTest : SaleTestBase() {
         val c = company()
         val other = company()
         val today = c.today()
-        val d0 = today.minusDays(10)
+        val d0 = middle(today, 5, 2)
         at(d0.minusDays(5))
         val s1 = sold(c, 100_000)
         sold(c, 30_000)

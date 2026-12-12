@@ -348,6 +348,12 @@ internal class JdbcApprovals(
         const val MAX_REASON = 500
 
         /** The subject types whose rounds may be withdrawn (`approval_round_withdrawn_ck`). */
-        val WITHDRAWABLE = setOf(SubjectType.SUPPLIER_INVOICE, SubjectType.PURCHASE_ORDER_REVISION, SubjectType.CUSTOMER_NOTE)
+        val WITHDRAWABLE =
+            setOf(
+                SubjectType.SUPPLIER_INVOICE,
+                SubjectType.PURCHASE_ORDER_REVISION,
+                SubjectType.CUSTOMER_NOTE,
+                SubjectType.SALE_NOTE,
+            )
     }
 }

@@ -27,6 +27,7 @@ export const SUBJECT_TYPES = [
   'BUDGET',
   'STOCK_ADJUSTMENT',
   'CUSTOMER_NOTE',
+  'SALE_NOTE',
   'IMPORT_CLOSE'
 ] as const;
 

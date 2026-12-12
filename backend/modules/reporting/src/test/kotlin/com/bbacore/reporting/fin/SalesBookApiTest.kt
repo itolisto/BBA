@@ -70,6 +70,7 @@ class SalesBookApiTest : AbstractApiTest() {
                 "VAT_DEBIT" to "211020201",
                 "COST_OF_SALES" to "511010101",
                 "INVENTORY" to "113010201",
+                "SALES_RETURNS" to "411010501",
             ).forEach { (role, code) ->
                 owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', '$role', '${accounts.getValue(code)}')")
             }
@@ -80,6 +81,38 @@ class SalesBookApiTest : AbstractApiTest() {
         val seller: TestClient = signedIn(tenant, "sale.read", "sale.create")
         val finance: TestClient = signedIn(tenant, "sale.read", "sale.void")
         val reader: TestClient = signedIn(tenant, "report.read", "sale.read", "product.read", "stock.read")
+        val noteRequester: TestClient = signedIn(tenant, "sale.read", "sale_note.create")
+        val noteAuthoriser: TestClient = signedIn(tenant, "sale.read", "sale_note.authorize")
+        val noteVoider: TestClient = signedIn(tenant, "sale.read", "sale.void")
+
+        /** A credit note on [sale]'s line 1 for [amount] cents, requested, authorised (and cancelled when [cancel]); its id. */
+        fun note(
+            sale: String,
+            amount: Long,
+            cancel: Boolean = false,
+        ): String {
+            val id =
+                noteRequester
+                    .post(
+                        "/api/v1/sale-notes/credit",
+                        """{"saleId":"$sale","reasonKind":"DESCUENTO","reason":"Descuento","noteDate":"${today()}",""" +
+                            """"refundForm":"SALDO",""" +
+                            """"lines":[{"saleLineNo":1,"amount":$amount}]}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .read<String>("$.id")
+
+            fun version() = noteAuthoriser.get("/api/v1/sale-notes/$id").read<Number>("$.version")
+            noteAuthoriser
+                .post("/api/v1/sale-notes/$id/authorize", "{}", mapOf("If-Match" to "\"${version()}\""))
+                .andExpect(status().isOk)
+            if (cancel) {
+                noteVoider
+                    .post("/api/v1/sale-notes/$id/void", """{"reason":"Error"}""", mapOf("If-Match" to "\"${version()}\""))
+                    .andExpect(status().isOk)
+            }
+            return id
+        }
 
         fun product(
             kind: String,
@@ -332,6 +365,32 @@ class SalesBookApiTest : AbstractApiTest() {
         assertEquals(taxedTotal + 56_000 + 33_600 + 11_200, answer.read<Number>("$.summary.total").toLong())
         assertEquals(56_000, answer.read<Number>("$.summary.exempt").toInt())
         assertEquals(0, answer.read<Number>("$.summary.exports").toInt())
+    }
+
+    @Test
+    fun `TC-SAL-005-06 a credit note is a negative NCRE row of its month`() {
+        val shop = Shop()
+        val sale = shop.sale(shop.service(112_000))
+        val exemptSale = shop.sale(shop.service(56_000), customer = shop.customer(exempt = true))
+        val note = shop.note(sale, 56_000)
+        val cancelled = shop.note(sale, 11_200, cancel = true)
+        val exemptNote = shop.note(exemptSale, 5_600)
+        val answer =
+            shop.reader.get(book, "year" to today().year.toString(), "month" to today().monthValue.toString()).andExpect(status().isOk)
+
+        fun row(id: String) = "$.items[?(@.saleId == '$id')]"
+        assertEquals(listOf("NCRE"), answer.read<List<String>>("${row(note)}.dteType"))
+        assertEquals(-56_000L, answer.read<List<Number>>("${row(note)}.total").single().toLong())
+        assertEquals(-50_000L, answer.read<List<Number>>("${row(note)}.servicesBase").single().toLong())
+        assertEquals(0L, answer.read<List<Number>>("${row(note)}.exempt").single().toLong())
+        assertEquals(listOf(true), answer.read<List<Boolean>>("${row(cancelled)}.cancelled"))
+        assertEquals(0L, answer.read<List<Number>>("${row(cancelled)}.total").single().toLong())
+        // A note on an exempt sale is all exempt, whatever the sale's own exempt figure.
+        assertEquals(-5_600L, answer.read<List<Number>>("${row(exemptNote)}.exempt").single().toLong())
+        assertEquals(0L, answer.read<List<Number>>("${row(exemptNote)}.servicesBase").single().toLong())
+        // The summary subtracts the notes: 112 000 + 56 000 - 56 000 (the cancelled one is 0) - 5 600.
+        assertEquals(112_000L + 56_000L - 56_000L - 5_600L, answer.read<Number>("$.summary.total").toLong())
+        assertEquals(1, answer.read<Number>("$.summary.cancelledCount").toInt())
     }
 
     @Test

@@ -209,6 +209,7 @@ internal class ReceivablesService(
         AGGREGATE_TEMPLATE
             .replace("SALE_FILTER", if (customerId != null) "AND s.customer_id = :customer " else "")
             .replace("RECEIPT_FILTER", if (customerId != null) "AND r.customer_id = :customer " else "")
+            .replace("SALE_NOTE_FILTER", if (customerId != null) "AND t.customer_id = :customer " else "")
             .replace("NOTE_FILTER", if (customerId != null) "AND n.customer_id = :customer " else "")
 
     private fun item(rs: ResultSet) =
@@ -261,6 +262,13 @@ internal class ReceivablesService(
                 "WHERE a.tenant_id = :tenant AND n.note_date <= :asOf NOTE_FILTER" +
                 "AND (n.status = 'CONTABILIZADA' " +
                 "OR (n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "UNION ALL " +
+                // Slice 15d (BR-SAL-040, BR-SAL-021 as revised): what the authorised credit notes refunded to the balance, from their
+                // note date until their cancellation.
+                "SELECT t.sale_id, t.total FROM sale_note t " +
+                "WHERE t.tenant_id = :tenant AND t.note_date <= :asOf SALE_NOTE_FILTER" +
+                "AND t.type = 'NCV' AND t.refund_form = 'SALDO' AND (t.status = 'AUTORIZADA' " +
+                "OR (t.status = 'ANULADA' AND (t.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
                 ") y GROUP BY doc_id" +
                 "), open AS (" +
                 "SELECT s.customer_id, s.id, s.number, s.sale_date AS doc_date, s.due_date, s.total, " +

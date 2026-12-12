@@ -74,7 +74,17 @@ internal class SaleCashFlowItems(
                 .param("id", id)
                 .query(Long::class.java)
                 .single()
-        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos).coerceAtLeast(0))
+        // Slice 15d (BR-SAL-040): and what the authorised credit notes refunded to the balance.
+        val credits =
+            jdbc
+                .sql(
+                    "SELECT coalesce(sum(total), 0) FROM sale_note WHERE tenant_id = :tenant AND sale_id = :id " +
+                        "AND status = 'AUTORIZADA' AND type = 'NCV' AND refund_form = 'SALDO'",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query(Long::class.java)
+                .single()
+        return CashFlowOpenItem(sale.number, sale.dueDate, (sale.total - paid - abonos - credits).coerceAtLeast(0))
     }
 
     override fun live(

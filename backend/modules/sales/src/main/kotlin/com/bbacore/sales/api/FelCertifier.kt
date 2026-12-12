@@ -54,6 +54,10 @@ data class FelDocument(
     val vat: Long,
     val issuer: FelIssuer? = null,
     val establishment: FelEstablishment? = null,
+    /** The DTE's type (slice 15d, ADR-0018 amendment): `FACT` a sale's, `NCRE` a credit note, `NDEB` a debit note. */
+    val type: String = "FACT",
+    /** A note's reference to the sale's DTE it modifies: the sale's id, which [reference] is for a sale (`NCRE`, `NDEB`). */
+    val relatedReference: UUID? = null,
 )
 
 /** The certifier's authorisation of a DTE (BR-INT-001). */

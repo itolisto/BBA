@@ -41,6 +41,7 @@ internal object Codes {
     const val SALES = "411010201"
     const val SALES_SIBLING = "411010202"
     const val VAT_DEBIT = "211020201"
+    const val SALES_RETURNS = "411010501"
     const val VAT_OTHER = "211020206"
     const val COST = "511010101"
     const val INVENTORY = "113010201"
@@ -96,6 +97,7 @@ internal class SalesCompany(
             role("RECEIVABLES", Codes.RECEIVABLES)
             role("SALES", Codes.SALES)
             role("VAT_DEBIT", Codes.VAT_DEBIT)
+            role("SALES_RETURNS", Codes.SALES_RETURNS)
             role("COST_OF_SALES", Codes.COST)
             role("INVENTORY", Codes.INVENTORY)
         }

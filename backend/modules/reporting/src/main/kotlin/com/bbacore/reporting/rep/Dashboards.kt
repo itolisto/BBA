@@ -133,6 +133,7 @@ internal enum class Part(
 
     /** Slice 16e (BR-PUR-019): the import files whose close another holder of `import_file.approve` than its requester decides. */
     IMPORT_CLOSE_APPROVAL(setOf(RepCodes.IMPORT_FILE_APPROVE, RepCodes.IMPORT_FILE_READ)),
+
     /** Slice 14d-2 (BR-PAY-051): the regularisation notes another holder of `supplier_regularisation.approve` decides. */
     SUPPLIER_REGULARISATION_APPROVAL(setOf(RepCodes.SUPPLIER_REGULARISATION_APPROVE, RepCodes.SUPPLIER_INVOICE_READ)),
 

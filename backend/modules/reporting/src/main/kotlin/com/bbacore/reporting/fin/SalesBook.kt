@@ -50,7 +50,7 @@ internal data class SalesBookRow(
     val bookedOn: LocalDate,
     @field:Schema(description = "A reversal row: the cancellation, in this month, of a DTE an earlier month's book declared (BR-JRN-019)")
     val reversal: Boolean,
-    @field:Schema(allowableValues = ["FACT"]) val dteType: String,
+    @field:Schema(allowableValues = ["FACT", "NCRE"]) val dteType: String,
     val dteSeries: String,
     val dteNumber: String,
     @field:Schema(description = "The internal VTA number") val number: String,
@@ -125,7 +125,9 @@ internal class SalesBookService(
                 ).query { rs, _ ->
                     val cancelled = rs.getBoolean("cancelled")
                     val reversal = rs.getBoolean("reversal")
-                    val sign = if (reversal) -1L else 1L
+                    val dteType = rs.getString("dte_type")
+                    // A reversal row and a credit note (NCRE, slice 15d) subtract: a note is a negative row of its own month.
+                    val sign = if (reversal || dteType == NOTE_TYPE) -1L else 1L
                     val exempt = rs.getBoolean("vat_exempt")
                     val live = !cancelled
                     SalesBookRow(
@@ -133,7 +135,7 @@ internal class SalesBookService(
                         saleDate = rs.getObject("sale_date", LocalDate::class.java),
                         bookedOn = rs.getObject("booked_on", LocalDate::class.java),
                         reversal = reversal,
-                        dteType = DTE_TYPE,
+                        dteType = dteType,
                         dteSeries = rs.getString("fel_series"),
                         dteNumber = rs.getString("fel_number"),
                         number = rs.getString("number"),
@@ -188,15 +190,16 @@ internal class SalesBookService(
 
     internal companion object {
         const val DTE_TYPE = "FACT"
+        const val NOTE_TYPE = "NCRE"
 
         private const val COLUMNS =
             "s.id, s.sale_date, s.fel_series, s.fel_number, s.number, s.receiver_nit, s.receiver_id_kind, s.receiver_name, " +
-                "s.vat_exempt, s.goods_base, s.services_base, s.vat_total, s.total"
+                "s.vat_exempt, s.goods_base, s.services_base, s.vat_total, s.total, 'FACT' AS dte_type"
 
         /** [BOOK]'s columns, named in every read of it (db/CLAUDE.md, "Queries": no `SELECT *`). */
         private const val BOOK_COLUMNS =
             "id, sale_date, fel_series, fel_number, number, receiver_nit, receiver_id_kind, receiver_name, vat_exempt, goods_base, " +
-                "services_base, vat_total, total, booked_on, reversal, cancelled"
+                "services_base, vat_total, total, dte_type, booked_on, reversal, cancelled"
 
         /** Cancelled within its book month (a reversal by the month's end): an "Anulada" row with every amount 0, as before 13b. */
         private const val CANCELLED =
@@ -240,8 +243,26 @@ internal class SalesBookService(
                 "WHERE r.tenant_id = :tenant AND r.type = 'RV' AND r.entry_date BETWEEN :first AND :last " +
                 "AND s.tenant_id = :tenant AND s.fel_status = 'ANULADO' AND s.book_date < :first"
 
-        /** The month's rows: [BOOKED] (as [BOOKED_UNCANCELLED] and [BOOKED_CANCELLED]), then [REVERSALS] (the KDoc above them). */
-        const val BOOK = "$BOOKED_UNCANCELLED UNION ALL $BOOKED_CANCELLED UNION ALL $REVERSALS"
+        /**
+         * The credit notes (NCRE, slice 15d) booked in the month, through `sale_note_book_idx`: a note is a row of its own, a negative
+         * one (the reader signs it), its bases the sum of its lines' by the kind of the sale line they credit. A note cancelled within
+         * its month stays as a row at 0, as a sale does; a note cancelled later never occurs (BR-SAL-043: the window is its month).
+         */
+        private const val NOTES =
+            "SELECT n.id, n.note_date, n.fel_series, n.fel_number, n.number, n.receiver_nit, n.receiver_id_kind, n.receiver_name, " +
+                "s.vat_exempt, " +
+                "CASE WHEN s.vat_exempt THEN 0 ELSE (SELECT coalesce(sum(x.base), 0) FROM sale_note_line x JOIN sale_line l " +
+                "ON l.tenant_id = x.tenant_id AND l.sale_id = x.sale_id AND l.line_no = x.sale_line_no " +
+                "WHERE x.tenant_id = n.tenant_id AND x.note_id = n.id AND l.product_kind <> 'SERVICIO') END::bigint, " +
+                "CASE WHEN s.vat_exempt THEN 0 ELSE (SELECT coalesce(sum(x.base), 0) FROM sale_note_line x JOIN sale_line l " +
+                "ON l.tenant_id = x.tenant_id AND l.sale_id = x.sale_id AND l.line_no = x.sale_line_no " +
+                "WHERE x.tenant_id = n.tenant_id AND x.note_id = n.id AND l.product_kind = 'SERVICIO') END::bigint, " +
+                "n.vat, n.total, 'NCRE', n.book_date, false, n.fel_status = 'ANULADO' " +
+                "FROM sale_note n JOIN sale s ON s.tenant_id = n.tenant_id AND s.id = n.sale_id " +
+                "WHERE n.tenant_id = :tenant AND n.book_date IS NOT NULL AND n.book_date BETWEEN :first AND :last"
+
+        /** The month's rows: [BOOKED] (as [BOOKED_UNCANCELLED] and [BOOKED_CANCELLED]), then [REVERSALS], then [NOTES]. */
+        const val BOOK = "$BOOKED_UNCANCELLED UNION ALL $BOOKED_CANCELLED UNION ALL $REVERSALS UNION ALL $NOTES"
 
         /**
          * The book's order: the day booked, then the DTE's series and number, then the id; `sale_book_date_idx`'s, so a page reads
@@ -256,7 +277,7 @@ internal class SalesBookService(
                 // The booked DTEs read in `sale_book_date_idx`'s order up to the page's end (`:window`, offset plus limit), so a
                 // busy month's page never reads, nor tells cancelled, the whole month: measured by ReportPlanTest.
                 "SELECT $BOOK_COLUMNS FROM (($BOOKED ORDER BY s.book_date, s.fel_series, s.fel_number, s.id LIMIT :window) " +
-                    "UNION ALL $REVERSALS) k ORDER BY $ORDER LIMIT :limit OFFSET :offset"
+                    "UNION ALL $REVERSALS UNION ALL $NOTES) k ORDER BY $ORDER LIMIT :limit OFFSET :offset"
             } else {
                 "SELECT $BOOK_COLUMNS FROM ($BOOK) k ORDER BY $ORDER"
             }
@@ -271,7 +292,7 @@ internal class SalesBookService(
                 "coalesce(sum(sign * vat_total) FILTER (WHERE NOT cancelled), 0)::bigint AS vat, " +
                 "coalesce(sum(sign * total) FILTER (WHERE NOT cancelled), 0)::bigint AS total " +
                 "FROM (SELECT vat_exempt, goods_base, services_base, vat_total, total, reversal, cancelled, " +
-                "CASE WHEN reversal THEN -1 ELSE 1 END AS sign FROM ($BOOK) k) b"
+                "CASE WHEN reversal OR dte_type = 'NCRE' THEN -1 ELSE 1 END AS sign FROM ($BOOK) k) b"
     }
 }
 

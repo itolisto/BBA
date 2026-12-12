@@ -152,6 +152,9 @@ export function approvalLink(subject: ApprovalSubject): ScreenLink {
     case 'IMPORT_CLOSE':
       // Slice 16d: the files whose close waits for another person.
       return link('/compras/importaciones', { estado: 'CIERRE_SOLICITADO' });
+    // Slice 15d: the sale notes have no screen yet (their web stage), so the count opens the sales.
+    case 'SALE_NOTE':
+      return link('/ventas');
   }
 }
 

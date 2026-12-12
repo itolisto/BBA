@@ -202,6 +202,13 @@ enum class DocumentType(
      * `sal_receivable_documents`). Voided by UC-SAL-033.
      */
     CUSTOMER_NOTE(PostingOrigin.SALES, copiesCredits = true),
+
+    /**
+     * A sale's authorised fiscal note (UC-SAL-038, slice 15d): the credit note's entry `VE`, the base to `SALES_RETURNS`, the IVA to
+     * `VAT_DEBIT` and the total credited to the receivable account the sale's entry debited, copying that line (BR-SAL-038,
+     * BR-JRN-016 as widened; the proof is the migration `sal_sale_note`). Voided by UC-SAL-041.
+     */
+    SALE_NOTE(PostingOrigin.SALES, copiesCredits = true),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

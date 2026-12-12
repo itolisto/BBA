@@ -1,0 +1,545 @@
+package com.bbacore.sales.sal
+
+import com.bbacore.audit.api.AuditActor
+import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
+import com.bbacore.audit.api.AuditWriter
+import com.bbacore.ledger.api.DocumentRef
+import com.bbacore.ledger.api.DocumentType
+import com.bbacore.ledger.api.Postings
+import com.bbacore.partners.api.Customers
+import com.bbacore.platform.api.persistence.toSqlTimestamp
+import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.sales.api.FelAuthorization
+import com.bbacore.sales.api.FelCancellation
+import com.bbacore.sales.api.FelCertification
+import com.bbacore.sales.api.FelCertifier
+import com.bbacore.sales.api.FelDocument
+import com.bbacore.sales.api.FelItem
+import com.bbacore.sales.api.FelLookup
+import com.bbacore.sales.api.FelTimeoutException
+import com.bbacore.sales.api.FelUnreachableException
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** A note's claim on the certifier: [mine] fences every write of the attempt (the sale's outbox rows do the same, ADR-0018). */
+internal class NoteClaim(
+    val id: UUID,
+    val felStatus: FelStatus,
+    val unknown: Boolean,
+    val attempts: Int,
+    val voidReason: String?,
+    val mine: Instant,
+)
+
+/**
+ * The writes that settle a note with the certifier's answer (UC-SAL-038 step 8, UC-SAL-041), each one short transaction that locks the
+ * note, then its sale and customer, as the authorisation does. The note is its own queue (`fel_attempts`, `fel_next_attempt_at`,
+ * `fel_claimed_until`, `fel_last_error`: the database lets those move with no new version), so a note needs no outbox row: the
+ * request tries once after it commits and [SaleNoteFel.runDue] retries from the worker, `find` first when an outcome is unknown.
+ */
+@Component
+internal class SaleNoteFelRecorder(
+    private val jdbc: JdbcClient,
+    private val postings: Postings,
+    private val customers: Customers,
+    private val audit: AuditWriter,
+    private val clock: Clock,
+) {
+    /** The authorised notes with something to send, due and not held by a live claim, oldest first (`sale_note_fel_open_idx`). */
+    @Transactional(readOnly = true)
+    fun due(limit: Int): List<UUID> =
+        jdbc
+            .sql(
+                "SELECT id FROM sale_note WHERE tenant_id = :tenant AND status = 'AUTORIZADA' " +
+                    "AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
+                    "AND (fel_next_attempt_at IS NULL OR fel_next_attempt_at <= :now) " +
+                    "AND (fel_claimed_until IS NULL OR fel_claimed_until < :now) " +
+                    "ORDER BY fel_next_attempt_at NULLS FIRST, id LIMIT :limit",
+            ).param("tenant", TenantContext.require())
+            .param("now", clock.instant().toSqlTimestamp())
+            .param("limit", limit)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) }
+            .list()
+
+    /** Claims the note for one attempt: null when it has nothing to send, is not due, or another holds it. */
+    @Transactional
+    fun claim(id: UUID): NoteClaim? {
+        val now = clock.instant()
+        val until = now.plus(CLAIM)
+        return jdbc
+            .sql(
+                "UPDATE sale_note SET fel_claimed_until = :until, fel_attempts = fel_attempts + 1 WHERE tenant_id = :tenant AND id = :id " +
+                    "AND status = 'AUTORIZADA' AND fel_status IN ('PENDIENTE', 'ANULACION_PENDIENTE') " +
+                    "AND (fel_claimed_until IS NULL OR fel_claimed_until < :now) " +
+                    "AND (fel_next_attempt_at IS NULL OR fel_next_attempt_at <= :now) " +
+                    "RETURNING fel_status, fel_last_error, fel_attempts, void_reason, fel_claimed_until",
+            ).param("until", until.toSqlTimestamp())
+            .param("now", now.toSqlTimestamp())
+            .param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ ->
+                NoteClaim(
+                    id = id,
+                    felStatus = FelStatus.valueOf(rs.getString("fel_status")),
+                    unknown = rs.getString("fel_last_error") != null,
+                    attempts = rs.getInt("fel_attempts"),
+                    voidReason = rs.getString("void_reason"),
+                    mine = checkNotNull(rs.getTimestamp("fel_claimed_until")).toInstant(),
+                )
+            }.optional()
+            .orElse(null)
+    }
+
+    /** The DTE of [id] (an `NCRE`) as the certifier gets it (ADR-0018): one item per line of the note, the sale's DTE as the reference. */
+    @Transactional(readOnly = true)
+    fun document(id: UUID): FelDocument {
+        val tenant = TenantContext.require()
+        val note =
+            jdbc
+                .sql(
+                    "SELECT n.number, n.note_date, n.sale_id, n.receiver_nit, n.receiver_id_kind, n.receiver_name, n.vat, n.total, " +
+                        "s.vat_exempt, s.currency FROM sale_note n JOIN sale s ON s.tenant_id = n.tenant_id AND s.id = n.sale_id " +
+                        "WHERE n.tenant_id = :tenant AND n.id = :id",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query { rs, _ ->
+                    FelDocument(
+                        reference = id,
+                        number = rs.getString("number"),
+                        date = rs.getObject("note_date", LocalDate::class.java),
+                        receiverNit = rs.getString("receiver_nit"),
+                        receiverIdKind = rs.getString("receiver_id_kind"),
+                        receiverName = rs.getString("receiver_name"),
+                        vatExempt = rs.getBoolean("vat_exempt"),
+                        currency = rs.getString("currency"),
+                        items = emptyList(),
+                        total = rs.getLong("total"),
+                        vat = rs.getLong("vat"),
+                        type = "NCRE",
+                        relatedReference = rs.getObject("sale_id", UUID::class.java),
+                    )
+                }.single()
+        val items =
+            jdbc
+                .sql(
+                    "SELECT x.line_no, x.amount, x.base, x.vat, l.product_kind, l.description FROM sale_note_line x " +
+                        "JOIN sale_line l ON l.tenant_id = x.tenant_id AND l.sale_id = x.sale_id AND l.line_no = x.sale_line_no " +
+                        "WHERE x.tenant_id = :tenant AND x.note_id = :id ORDER BY x.line_no",
+                ).param("tenant", tenant)
+                .param("id", id)
+                .query { rs, _ ->
+                    FelItem(
+                        lineNo = rs.getInt("line_no"),
+                        goods = rs.getString("product_kind") != SaleService.SERVICE,
+                        description = rs.getString("description") ?: "Línea ${rs.getInt("line_no")}",
+                        quantity = ONE,
+                        unitPrice = rs.getLong("amount"),
+                        discount = 0,
+                        base = rs.getLong("base"),
+                        vat = rs.getLong("vat"),
+                        total = rs.getLong("amount"),
+                    )
+                }.list()
+        return note.copy(items = items)
+    }
+
+    /** Gives the claim back after a failed attempt with its error and the next attempt's time (the backoff grows with the attempts). */
+    @Transactional
+    fun release(
+        claim: NoteClaim,
+        error: String,
+    ): Boolean {
+        val now = clock.instant()
+        val next = now.plus(Duration.ofSeconds(minOf(MAX_BACKOFF_SECONDS, BACKOFF_SECONDS * claim.attempts.toLong() * claim.attempts)))
+        return jdbc
+            .sql(
+                "UPDATE sale_note SET fel_claimed_until = NULL, fel_last_error = :error, fel_next_attempt_at = :next " +
+                    "WHERE tenant_id = :tenant AND id = :id AND fel_claimed_until = :mine",
+            ).param("error", error)
+            .param("next", next.toSqlTimestamp())
+            .param("tenant", TenantContext.require())
+            .param("id", claim.id)
+            .param("mine", claim.mine.toSqlTimestamp())
+            .update() == 1
+    }
+
+    /** A claim given back with nothing learned (no DTE found for an unknown outcome): the note keeps its error and next attempt. */
+    @Transactional
+    fun unclaim(claim: NoteClaim): Boolean =
+        jdbc
+            .sql(
+                "UPDATE sale_note SET fel_claimed_until = NULL WHERE tenant_id = :tenant AND id = :id AND fel_claimed_until = :mine",
+            ).param("tenant", TenantContext.require())
+            .param("id", claim.id)
+            .param("mine", claim.mine.toSqlTimestamp())
+            .update() == 1
+
+    private class Locked(
+        val number: String,
+        val saleId: UUID,
+        val customerId: UUID,
+        val entryId: UUID,
+        val noteDate: LocalDate,
+        val authorisedBy: UUID,
+        val voidReason: String?,
+        val voidRequestedBy: UUID?,
+        val felStatus: FelStatus,
+        val version: Long,
+        val claimedUntil: Instant?,
+    )
+
+    /** The note locked, then its sale and customer (a receipt's order); null when the claim [mine] no longer holds it in [expected]. */
+    private fun lock(
+        claim: NoteClaim,
+        expected: FelStatus,
+    ): Locked? {
+        val tenant = TenantContext.require()
+        val note =
+            jdbc
+                .sql(
+                    "SELECT number, sale_id, customer_id, entry_id, note_date, authorised_by, void_reason, void_requested_by, " +
+                        "fel_status, " +
+                        "version, fel_claimed_until FROM sale_note WHERE tenant_id = :tenant AND id = :id AND status = 'AUTORIZADA' " +
+                        "FOR NO KEY UPDATE",
+                ).param("tenant", tenant)
+                .param("id", claim.id)
+                .query { rs, _ ->
+                    Locked(
+                        number = rs.getString("number"),
+                        saleId = rs.getObject("sale_id", UUID::class.java),
+                        customerId = rs.getObject("customer_id", UUID::class.java),
+                        entryId = rs.getObject("entry_id", UUID::class.java),
+                        noteDate = rs.getObject("note_date", LocalDate::class.java),
+                        authorisedBy = rs.getObject("authorised_by", UUID::class.java),
+                        voidReason = rs.getString("void_reason"),
+                        voidRequestedBy = rs.getObject("void_requested_by", UUID::class.java),
+                        felStatus = FelStatus.valueOf(rs.getString("fel_status")),
+                        version = rs.getLong("version"),
+                        claimedUntil = rs.getTimestamp("fel_claimed_until")?.toInstant(),
+                    )
+                }.optional()
+                .orElse(null)
+                ?.takeIf { it.felStatus == expected && it.claimedUntil == claim.mine } ?: return null
+        jdbc
+            .sql("SELECT 1 FROM sale WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE")
+            .param("tenant", tenant)
+            .param("id", note.saleId)
+            .query(Int::class.java)
+            .list()
+        customers.lock(note.customerId)
+        return note
+    }
+
+    private fun update(
+        claim: NoteClaim,
+        locked: Locked,
+        sets: String,
+        params: Map<String, Any?>,
+    ) {
+        val now = clock.instant()
+        val updated =
+            jdbc
+                .sql(
+                    "UPDATE sale_note SET $sets, fel_claimed_until = NULL, fel_last_error = NULL, fel_next_attempt_at = NULL, " +
+                        "updated_at = :now, version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                ).params(
+                    mapOf(
+                        "now" to now.toSqlTimestamp(),
+                        "tenant" to TenantContext.require(),
+                        "id" to claim.id,
+                        "version" to locked.version,
+                    ) + params,
+                ).update()
+        check(updated == 1) { "the note was locked, so the conditional update must find it" }
+    }
+
+    /** UC-SAL-038 step 8: the certifier authorised the DTE; the note is booked on the day its entry's month allows (ADR-0023 amendment 3). */
+    @Transactional
+    fun certified(
+        claim: NoteClaim,
+        authorization: FelAuthorization,
+    ): Boolean {
+        val locked = lock(claim, FelStatus.PENDIENTE) ?: return false
+        val entryDate = checkNotNull(postings.states(listOf(locked.entryId))[locked.entryId]) { "a note's entry exists" }.date
+        update(
+            claim,
+            locked,
+            "fel_status = 'CERTIFICADO', fel_uuid = :uuid, fel_series = :series, fel_number = :felNumber, " +
+                "fel_certified_at = :certifiedAt, book_date = :bookDate",
+            mapOf(
+                "uuid" to authorization.uuid,
+                "series" to authorization.series,
+                "felNumber" to authorization.number,
+                "certifiedAt" to authorization.certifiedAt.toSqlTimestamp(),
+                "bookDate" to postings.postingDate(entryDate),
+            ),
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.System,
+                action = "sale_note.certify",
+                entityType = SaleNoteService.ENTITY,
+                entityId = claim.id,
+                before = mapOf("number" to locked.number, "felStatus" to FelStatus.PENDIENTE.name),
+                after =
+                    mapOf(
+                        "number" to locked.number,
+                        "felStatus" to FelStatus.CERTIFICADO.name,
+                        "uuid" to authorization.uuid.toString(),
+                        "series" to authorization.series,
+                        "dteNumber" to authorization.number,
+                    ),
+            ),
+        )
+        return true
+    }
+
+    /** BR-SAL-043: the certifier rejected the DTE, so the system cancels the note: its entry reversed, `ANULADA` / `RECHAZADO`. */
+    @Transactional
+    fun rejected(
+        claim: NoteClaim,
+        code: String,
+    ): Boolean {
+        val locked = lock(claim, FelStatus.PENDIENTE) ?: return false
+        val reason = "Rechazo FEL $code"
+        postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), reason, locked.authorisedBy)
+        update(
+            claim,
+            locked,
+            "status = 'ANULADA', fel_status = 'RECHAZADO', fel_reject_code = :code, void_reason = :reason, voided_at = :now, " +
+                "voided_by = :by",
+            mapOf("code" to code, "reason" to reason, "by" to locked.authorisedBy),
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.System,
+                action = "sale_note.reject_fel",
+                entityType = SaleNoteService.ENTITY,
+                entityId = claim.id,
+                before = mapOf("number" to locked.number, "felStatus" to FelStatus.PENDIENTE.name),
+                after =
+                    mapOf(
+                        "number" to locked.number,
+                        "status" to SaleNoteStatus.ANULADA.name,
+                        "felStatus" to FelStatus.RECHAZADO.name,
+                        "felCode" to code,
+                    ),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return true
+    }
+
+    /** UC-SAL-041: the certifier cancelled the DTE, so the note is cancelled: its entry reversed, `ANULADA` / `ANULADO`. */
+    @Transactional
+    fun cancelled(
+        claim: NoteClaim,
+        cancelledAt: Instant,
+    ): Boolean {
+        val locked = lock(claim, FelStatus.ANULACION_PENDIENTE) ?: return false
+        val person = checkNotNull(locked.voidRequestedBy) { "a pending cancellation names who asked it" }
+        postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), checkNotNull(locked.voidReason), person)
+        update(
+            claim,
+            locked,
+            "status = 'ANULADA', fel_status = 'ANULADO', fel_cancelled_at = :cancelledAt, voided_at = :now, voided_by = :by",
+            mapOf("cancelledAt" to cancelledAt.toSqlTimestamp(), "by" to person),
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(person),
+                action = "sale_note.void",
+                entityType = SaleNoteService.ENTITY,
+                entityId = claim.id,
+                before = mapOf("number" to locked.number, "felStatus" to FelStatus.ANULACION_PENDIENTE.name),
+                after =
+                    mapOf(
+                        "number" to locked.number,
+                        "status" to SaleNoteStatus.ANULADA.name,
+                        "felStatus" to FelStatus.ANULADO.name,
+                        "reason" to locked.voidReason,
+                    ),
+                severity = AuditSeverity.CRITICAL,
+            ),
+        )
+        return true
+    }
+
+    /** The certifier refused the cancellation: back to `CERTIFICADO` with its code, the request cleared. */
+    @Transactional
+    fun cancelRefused(
+        claim: NoteClaim,
+        code: String,
+    ): Boolean {
+        val locked = lock(claim, FelStatus.ANULACION_PENDIENTE) ?: return false
+        update(
+            claim,
+            locked,
+            "fel_status = 'CERTIFICADO', fel_cancel_refusal_code = :code, void_reason = NULL, void_requested_at = NULL, " +
+                "void_requested_by = NULL",
+            mapOf("code" to code),
+        )
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.System,
+                action = "sale_note.void_refused",
+                entityType = SaleNoteService.ENTITY,
+                entityId = claim.id,
+                before = mapOf("number" to locked.number, "felStatus" to FelStatus.ANULACION_PENDIENTE.name),
+                after = mapOf("number" to locked.number, "felStatus" to FelStatus.CERTIFICADO.name, "felCode" to code),
+                severity = AuditSeverity.WARNING,
+            ),
+        )
+        return true
+    }
+
+    private companion object {
+        val CLAIM: Duration = Duration.ofSeconds(60)
+        const val ONE = 1_000L
+        const val BACKOFF_SECONDS = 30L
+        const val MAX_BACKOFF_SECONDS = 3_600L
+    }
+}
+
+/**
+ * The note's attempts at the certifier (ADR-0018 as the notes use it): one right after the authorisation or the cancellation's
+ * request commits, and the worker's from [runDue], each claimed on the note itself, each call made with no transaction open, `find`
+ * before anything is sent again when the last outcome is unknown. Nothing here throws to the caller: a failure leaves the note
+ * pending with its error and its next attempt, so the month stays held (BR-PER-005) until the certifier answers.
+ */
+@Component
+internal class SaleNoteFel(
+    private val certifiers: ObjectProvider<FelCertifier>,
+    private val recorder: SaleNoteFelRecorder,
+    private val tenantTransaction: TenantTransaction,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(SaleNoteFel::class.java)
+
+    /** One attempt on [noteId] of [tenant]. */
+    fun attempt(
+        tenant: UUID,
+        noteId: UUID,
+    ) {
+        val certifier = certifiers.ifAvailable ?: return
+        try {
+            val claim = tenantTransaction.execute(tenant) { recorder.claim(noteId) } ?: return
+            when (claim.felStatus) {
+                FelStatus.PENDIENTE -> certify(tenant, certifier, claim)
+                FelStatus.ANULACION_PENDIENTE -> cancel(tenant, certifier, claim)
+                else -> Unit
+            }
+        } catch (failure: RuntimeException) {
+            log.error("FEL notes: note {} failed ({})", noteId, failure.javaClass.simpleName)
+        }
+    }
+
+    /** The worker's pass over one company: the due notes, oldest first (up to [BATCH]). */
+    fun runDue(tenant: UUID): Int {
+        if (certifiers.ifAvailable == null) return 0
+        val due = tenantTransaction.execute(tenant) { recorder.due(BATCH) }
+        due.forEach { attempt(tenant, it) }
+        return due.size
+    }
+
+    private fun certify(
+        tenant: UUID,
+        certifier: FelCertifier,
+        claim: NoteClaim,
+    ) {
+        try {
+            if (claim.unknown) {
+                when (val lookup = certifier.find(claim.id)) {
+                    is FelLookup.Valid -> {
+                        record(tenant, claim) { recorder.certified(claim, lookup.authorization) }
+                        return
+                    }
+                    is FelLookup.Cancelled -> {
+                        log.error("FEL notes: note {} is pending while the certifier holds its DTE cancelled", claim.id)
+                        release(tenant, claim, "CERTIFIER_ERROR")
+                        return
+                    }
+                    FelLookup.None -> Unit
+                }
+            }
+            val document = tenantTransaction.execute(tenant) { recorder.document(claim.id) }
+            when (val answer = certifier.certify(document)) {
+                is FelCertification.Certified -> record(tenant, claim) { recorder.certified(claim, answer.authorization) }
+                is FelCertification.Rejected -> record(tenant, claim) { recorder.rejected(claim, answer.code) }
+            }
+        } catch (failure: RuntimeException) {
+            release(tenant, claim, errorOf(failure))
+        }
+    }
+
+    private fun cancel(
+        tenant: UUID,
+        certifier: FelCertifier,
+        claim: NoteClaim,
+    ) {
+        try {
+            if (claim.unknown) {
+                val lookup = certifier.find(claim.id)
+                if (lookup is FelLookup.Cancelled) {
+                    record(tenant, claim) { recorder.cancelled(claim, lookup.cancelledAt) }
+                    return
+                }
+            }
+            when (val answer = certifier.cancel(claim.id, checkNotNull(claim.voidReason))) {
+                is FelCancellation.Cancelled -> record(tenant, claim) { recorder.cancelled(claim, answer.cancelledAt) }
+                is FelCancellation.Refused -> record(tenant, claim) { recorder.cancelRefused(claim, answer.code) }
+            }
+        } catch (failure: RuntimeException) {
+            release(tenant, claim, errorOf(failure))
+        }
+    }
+
+    /** Runs [write] in its own transaction; a failure marks the note `RECORD_FAILED` (an unknown outcome) and is left to the worker. */
+    private fun record(
+        tenant: UUID,
+        claim: NoteClaim,
+        write: () -> Boolean,
+    ) {
+        try {
+            if (!tenantTransaction.execute(tenant) { write() }) {
+                log.warn("FEL notes: note {}'s claim ran out and another holds it; this attempt writes nothing", claim.id)
+            }
+        } catch (failure: RuntimeException) {
+            log.warn("FEL notes: the certifier's answer for note {} could not be recorded: {}", claim.id, failure.javaClass.simpleName)
+            release(tenant, claim, "RECORD_FAILED")
+        }
+    }
+
+    private fun release(
+        tenant: UUID,
+        claim: NoteClaim,
+        error: String,
+    ) {
+        try {
+            tenantTransaction.execute(tenant) { recorder.release(claim, error) }
+        } catch (failure: RuntimeException) {
+            log.error("FEL notes: note {} could not be released ({})", claim.id, failure.javaClass.simpleName)
+        }
+    }
+
+    private fun errorOf(failure: RuntimeException): String =
+        when (failure) {
+            is FelUnreachableException -> "UNREACHABLE"
+            is FelTimeoutException -> "TIMEOUT"
+            else -> "CERTIFIER_ERROR"
+        }
+
+    private companion object {
+        const val BATCH = 50
+    }
+}
