@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component
 internal enum class PurPermission(
     override val code: String,
 ) : PermissionCode {
+    IMPORT_FILE_CREATE(PurPermissions.IMPORT_FILE_CREATE),
+    IMPORT_FILE_READ(PurPermissions.IMPORT_FILE_READ),
     PURCHASE_ORDER_APPROVE(PurPermissions.PURCHASE_ORDER_APPROVE),
     PURCHASE_ORDER_APPROVE_UNLIMITED(PurPermissions.PURCHASE_ORDER_APPROVE_UNLIMITED),
     PURCHASE_ORDER_CANCEL(PurPermissions.PURCHASE_ORDER_CANCEL),
@@ -28,6 +30,8 @@ internal enum class PurPermission(
 }
 
 internal object PurPermissions {
+    const val IMPORT_FILE_CREATE = "import_file.create"
+    const val IMPORT_FILE_READ = "import_file.read"
     const val PURCHASE_ORDER_APPROVE = "purchase_order.approve"
     const val PURCHASE_ORDER_APPROVE_UNLIMITED = "purchase_order.approve_unlimited"
     const val PURCHASE_ORDER_CANCEL = "purchase_order.cancel"
@@ -78,6 +82,27 @@ internal enum class PurErrorCode(
 
     /** BR-PUR-010: the action is not allowed in the revision's status; `params.status`. */
     PUR_REVISION_STATUS_INVALID(409),
+
+    /** BR-PUR-015: the action is not allowed in the import file's status; `params.status`, `params.file` (number). */
+    PUR_IMPORT_STATUS_INVALID(409),
+
+    /** BR-PUR-015: a file is cancelled and its lines changed only while nothing is attached (a DUCA, an invoice, an advance); `params.file`. */
+    PUR_IMPORT_NOT_EMPTY(409),
+
+    /** BR-PUR-017, BR-PUR-022: no stored rate of US dollars for the DUCA's date, or merchandise before the DUCA fixes the file's rate; `params.date`. */
+    PUR_IMPORT_RATE_MISSING(422),
+
+    /** BR-PUR-017: the file already has a live DUCA, or the DUCA number is a live one's of the company; `params.reason` (`FILE`, `NUMBER`). */
+    PUR_DUCA_EXISTS(409),
+
+    /** BR-PUR-017: the DUCA cannot be voided while a live invoice of its file bills merchandise at its rate; `params.invoice` (number). */
+    PUR_DUCA_IN_USE(409),
+
+    /** BR-PUR-017: the DUCA is not in the status the action needs; `params.status`. */
+    PUR_DUCA_STATUS_INVALID(409),
+
+    /** BR-PUR-021: the advance is already attached to a file, or the detach finds it not live; `params.advance` (number). */
+    PUR_IMPORT_ADVANCE_ATTACHED(409),
     ;
 
     override val code: String get() = name

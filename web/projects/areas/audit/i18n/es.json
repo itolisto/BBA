@@ -103,6 +103,17 @@
       "fiscal_year": {
         "open": "Ejercicio abierto"
       },
+      "import_duca": {
+        "record": "DUCA registrada y contabilizada",
+        "void": "DUCA anulada"
+      },
+      "import_file": {
+        "advance_attach": "Anticipo asociado a un expediente de importación",
+        "advance_detach": "Anticipo desasociado de un expediente de importación",
+        "cancel": "Expediente de importación cancelado",
+        "create": "Expediente de importación abierto",
+        "update": "Expediente de importación modificado"
+      },
       "cash_deposit": {
         "confirm": "Depósito de caja confirmado por tesorería",
         "confirm_void": "Confirmación de depósito de caja anulada",
@@ -363,6 +374,8 @@
       "cost_center": "Centro de costo",
       "customer": "Cliente",
       "fiscal_year": "Ejercicio",
+      "import_duca": "DUCA",
+      "import_file": "Expediente de importación",
       "item_class": "Clase de artículos",
       "journal_entry": "Partida",
       "payroll_employee": "Expediente laboral",
@@ -454,6 +467,7 @@
         "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
         "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja",
         "CASH_IN_TRANSIT": "Cuenta del sistema: Depósitos en tránsito",
+        "DUCA_PAYABLE": "Cuenta del sistema: DUCA por pagar",
         "CUSTOMER_ADVANCES": "Cuenta del sistema: Anticipos de clientes",
         "VAT_WITHHELD_RECEIVED": "Cuenta del sistema: IVA retenido por clientes",
         "PAYROLL_SALARIES": "Cuenta del sistema: Sueldos y salarios",
@@ -495,6 +509,8 @@
       "billingBatch": "Lote de pre-facturas {{number}}",
       "advanceNumber": "Anticipo {{number}}",
       "advanceRefundNumber": "Reintegro de anticipo {{number}}",
+      "importFileNumber": "Expediente {{number}}",
+      "importDucaNumber": "DUCA {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",
       "cashFlowExpectedDate": "Fecha esperada de {{number}}"
     },

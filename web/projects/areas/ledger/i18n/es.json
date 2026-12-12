@@ -434,6 +434,10 @@
           "name": "Depósitos en tránsito",
           "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta (provisional)"
         },
+        "DUCA_PAYABLE": {
+          "name": "DUCA por pagar",
+          "use": "DAI e IVA de la DUCA de una importación hasta pagarlos a SAT (provisional)"
+        },
         "CUSTOMER_ADVANCES": {
           "name": "Anticipos de clientes",
           "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica (provisional)"
@@ -548,6 +552,7 @@
       "SUPPLIER_PAYMENT": "Pago a proveedor",
       "SAT_PAYMENT": "Pago a SAT",
       "ADVANCE_REFUND": "Reintegro de anticipo",
+      "IMPORT_DUCA": "DUCA de importación",
       "SALE": "Venta",
       "SALE_COST": "Costo de venta",
       "RECEIPT": "Cobro",

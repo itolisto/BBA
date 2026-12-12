@@ -89,10 +89,12 @@ internal class SupplierInvoiceHolds(
                     "OR EXISTS (SELECT 1 FROM purchase_order_revision r WHERE r.tenant_id = o.tenant_id AND r.order_id = o.id " +
                     "AND r.status IN ('PENDIENTE_REVISION', 'PENDIENTE_AUTORIZACION')))) AS orders, " +
                     "(SELECT count(*) FROM supplier_invoice i WHERE i.tenant_id = :tenant AND i.supplier_id = :supplier " +
-                    "AND i.status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')) AS waiting",
+                    "AND i.status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA')) AS waiting, " +
+                    "(SELECT count(*) FROM import_file f WHERE f.tenant_id = :tenant AND f.supplier_id = :supplier " +
+                    "AND f.status IN ('ABIERTO', 'CIERRE_SOLICITADO')) AS imports",
             ).param("tenant", TenantContext.require())
             .param("supplier", supplierId)
-            .query { rs, _ -> SupplierOpenWork(rs.getInt("orders"), rs.getInt("waiting")) }
+            .query { rs, _ -> SupplierOpenWork(rs.getInt("orders"), rs.getInt("waiting"), rs.getInt("imports")) }
             .single()
 
     private fun visible(permissions: Set<String>) = PurPermissions.SUPPLIER_INVOICE_READ in permissions

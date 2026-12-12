@@ -106,7 +106,7 @@
 | Statement | An import's lines are of kind `IMPORTACION`, each with its rubro: `MERCADERIA` (the goods, naming their product) or a cost: `FLETE_INTERNACIONAL`, `SEGURO`, `DAI`, `AGENTE_ADUANERO`, `TRANSPORTE_LOCAL`, `IMPUESTOS_NO_RECUPERABLES`, `OTROS_COSTOS`. Every rubro is capitalised; the IVA never is (a-51 a). The list is dated and in code: a company adds no rubro of its own. Every import document's base is debited to the account the role `ADVANCES` names (112040105, shared with advances, a-52 a) until the import's close allocates it (slice 16d). An import line posts no stock: the goods enter at the close. |
 | Source | The approved list `16-v231.md` (BR-PUR-016, a-51 a, a-52 a); the manual's cost catalogue; the standing decision of 2026-12-11. The account is provisional (accountant). |
 | Status | Draft |
-| Enforced by | UC-PAY-003 (E2 on `rubro` and `productId`, E11; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_line_kind_ck`, `_rubro_ck`, `_import_ck`, `_product_ck`, `_account_ck` and, at the posting, `supplier_invoice_posting_agrees` (the import lines' base debited whole to the role's account; exercised by TC-PAY-003-80, no owner-SQL break test yet). |
+| Enforced by | UC-PAY-003 (E2 on `rubro` and `productId`, E11; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_line_kind_ck`, `_rubro_ck`, `_import_ck`, `_product_ck`, `_account_ck` and, at the posting, `supplier_invoice_posting_agrees` (the import lines' base debited whole to the role's account; exercised by TC-PAY-003-80, no owner-SQL break test yet).; UC-PUR-021 (the rubros of a file) |
 | Related / Conflicts | BR-PUR-022 (a foreign invoice), BR-PAY-009, BR-PAY-032 (an invoice with import lines applies no advance until slice 16c: its cost account is the advances' own), BR-INV-011 (its statement covers `INVENTARIO` lines only). No conflict found (registry searched 2026-12-11). |
 | Last reviewed | 2026-12-11 (slice 16b, new) |
 
@@ -117,5 +117,35 @@
 | Source | The approved list `16-v231.md` (c-47 b, c-102 a, a-49 a, a-41 a); the standing decision of 2026-12-11. |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E21 as lifted, E27, E2 on `currency` and `dteType`; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_foreign_ck`, `supplier_invoice_currency_ck`, the line's generated `amount`, `supplier_invoice_lines_agree` (each line in the invoice's currency at its rate), `supplier_invoice_rate_agrees` (a live rate of that figure and date, at commit; no owner-SQL break test yet, as the composite key `supplier_invoice_rate_fk`). |
-| Related / Conflicts | BR-INT-003, BR-INT-014, BR-PUR-016, BR-PAY-009, BR-PAY-010 (NO_RESIDENTE no longer refused on an import document), BR-SUP-022. The import file's rate fixed by the DUCA's date (a-48 c) is slice 16c's: until then the document converts at its own date's rate. |
+| Related / Conflicts | BR-INT-003, BR-INT-014, BR-PUR-016, BR-PAY-009, BR-PAY-010 (NO_RESIDENTE no longer refused on an import document), BR-SUP-022. Since slice 16c a document of an import file (`importFileId`) is the supplier's, in US dollars, in a file `ABIERTO`, and its merchandise waits for the file's DUCA, which fixes the file's rate (a-48 c, BR-PUR-017); the document still converts at its own date's stored rate, the file's rate being the allocation's base at the close (slice 16d); database `supplier_invoice_import_agrees` (not broken by an owner-SQL test: a raw invoice insert cannot reach it before the invoice's other deferred checks; the service tests TC-PAY-003-90, TC-PAY-003-91 exercise it). |
 | Last reviewed | 2026-12-11 (slice 16b, new) |
+
+### BR-PUR-015: The import file
+| Field | Value |
+|---|---|
+| Statement | An import file (`IMP-YYYY-NNNNNN` of its date's year) gathers the documents of one shipment from one supplier from abroad, in US dollars, for one branch: its lines (a product once, a quantity, an amount in dollar cents), its documents by rubro, its DUCA and its advances. It is `ABIERTO`, then `CIERRE_SOLICITADO` and `CERRADO` (slice 16d), or `CANCELADO`; it is cancelled, with a reason, only while it has no DUCA, no live document and no attached advance, and a cancelled or closed file is never opened again; a closed file is never voided (c-37 a). Its lines change only while it is `ABIERTO` with none of those. |
+| Source | The approved list `16-v231.md` (BR-PUR-015, c-37 a); the standing decision of 2026-12-11. |
+| Status | Draft |
+| Enforced by | UC-PUR-020..023; database: `import_file_guard` (insert `ABIERTO` at version 1 with a supplier from abroad; only the dates, the shipment, the reviewed rubros, the rate, the status and the trace change; the transitions; cancel only while empty), `import_file_line_guard`, the checks of `pur_import_file` (TC-PUR-021-03 breaks each as the owner role).; UC-PUR-020, UC-PUR-021, UC-PUR-022, UC-PUR-023, UC-PUR-030 |
+| Related / Conflicts | BR-NUM-002 (IMP, conflict #22), BR-PUR-016, BR-PUR-017, BR-PUR-021, BR-SUP-002 (an open file keeps its supplier from stopping), BR-INV-011 (an import's goods are `IMPORTACION` lines and enter at the close, slice 16d: its statement is unchanged). No other conflict found (registry searched 2026-12-11). |
+| Last reviewed | 2026-12-11 (slice 16c, new) |
+
+### BR-PUR-017: The DUCA
+| Field | Value |
+|---|---|
+| Statement | A file has at most one live DUCA, recorded by a holder of `supplier_invoice.post`: its number (one live DUCA of the company per number), date, DAI and IVA in quetzal cents (together above zero). It fixes the file's rate: the stored rate of US dollars of its date or the latest of the 7 days before (BR-INT-003; a-48 c). It posts one `CO` entry (document `IMPORT_DUCA`): the DAI debited to the account of the role `ADVANCES`, the IVA to that of `VAT_CREDIT` (a-53 a), the sum credited to that of `DUCA_PAYABLE`, each line with the file's branch and no other dimension. It is voided, with a reason, only by another person than its recorder (BR-APR-007), while its file is `ABIERTO` and no live invoice of the file bills merchandise, and its stored rate is not voided while it is live (BR-INT-014). Paying it to SAT through a payment of kind `DUCA` (c-103 a, R-9) is not built. |
+| Source | The approved list `16-v231.md` (BR-PUR-017, a-48 c, a-53 a, a-52 a, c-103 a, R-9); the standing decision of 2026-12-11. The accounts are provisional (accountant). |
+| Status | Draft |
+| Enforced by | UC-PUR-024, UC-PUR-025; database: `import_duca_guard`, `import_duca_agrees` (the stored rate, the entry and its lines, the file's rate) and `import_file_agrees` at commit, `journal_entry_import_duca_tg`, `exchange_rate_import_duca_tg` (TC-PUR-021-03; the entry's lines are broken through the DUCA's own columns, not by rewriting posted lines, which the journal's own guards forbid).; UC-PUR-021 (the DUCA shown) |
+| Related / Conflicts | BR-JRN-018, BR-JRN-019, BR-APR-007, BR-INT-003, BR-INT-014, BR-COA-007, BR-PUR-016, BR-PUR-022. No conflict found. |
+| Last reviewed | 2026-12-11 (slice 16c, new) |
+
+### BR-PUR-021: An advance of the file
+| Field | Value |
+|---|---|
+| Statement | An import advance (`IMPORTACION`, paid, with a balance) of the file's supplier is attached whole to an `ABIERTO` file, to one file at a time; a leftover is detached with a reason and stays open for its partner (3.14 b, widening c-77 a). Applying it through the file's invoices and counting it in the control are not built in 16c (the list's N-11 a puts the liquidation in the supplier invoice; the 16c stage leaves `supplier_invoice_foreign_ck` as 16b made it). |
+| Source | The approved list `16-v231.md` (BR-PUR-021, 3.14 b, c-77 a); the standing decision of 2026-12-11. |
+| Status | Draft |
+| Enforced by | UC-PUR-026; database: `import_file_advance_guard` (the table's own checks; one live attachment per advance). No api test yet.; UC-PUR-021 (the advances shown), UC-PUR-031 |
+| Related / Conflicts | BR-PAY-045, BR-PAY-032 (an invoice of a file applies no advance, not built in 16c: `supplier_invoice_foreign_ck` still keeps `advance_id` null on a USD invoice). No conflict found. |
+| Last reviewed | 2026-12-11 (slice 16c, new) |

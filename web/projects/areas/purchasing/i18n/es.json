@@ -2,6 +2,7 @@
   "purchasing": {
     "menu": {
       "purchaseOrders": "Operaciones de compra",
+      "importFiles": "Importaciones",
       "supplierInvoices": "Facturas de proveedor",
       "payables": "Saldos y vencimientos",
       "supplierPayments": "Pagos a proveedores",
@@ -285,7 +286,8 @@
       "vatCredit": "Crédito fiscal IVA",
       "pendingPayments": "En pagos pendientes",
       "paid": "Pagada",
-      "advance": "Anticipo aplicado"
+      "advance": "Anticipo aplicado",
+      "importFile": "Expediente de importación"
     },
     "invoiceLine": {
       "foreign": "{{amount}} a Q {{rate}}",
@@ -340,7 +342,9 @@
         }
       },
       "advanceIsr": "ISR retenido al aplicarlo: Q {{isr}}, por recuperar en el anticipo.",
-      "independent": "Independiente del anticipo del proveedor"
+      "independent": "Independiente del anticipo del proveedor",
+      "openImportFile": "Ver el expediente",
+      "inImportFile": "Pertenece a un expediente de importación"
     },
     "differences": {
       "heading": "Diferencias con la orden",
@@ -1236,6 +1240,222 @@
         "reason": "Motivo de la anulación"
       },
       "done": "Reintegro {{number}} anulado."
+    },
+    "imports": {
+      "title": "Importaciones",
+      "subtitle": "Expedientes de importación de proveedores del exterior: sus líneas en dólares, su DUCA, sus costos y sus documentos",
+      "new": "Nuevo expediente",
+      "newDocument": "Registrar documento",
+      "statusFilter": "Estado del expediente",
+      "search": "Buscar por número, referencia de embarque o proveedor",
+      "supplier": "Proveedor del exterior",
+      "branch": "Sucursal",
+      "from": "Fecha del expediente desde",
+      "to": "Fecha del expediente hasta",
+      "loading": "Cargando expedientes…",
+      "emptyTitle": "Aún no hay expedientes de importación",
+      "emptyBody": "Abra un expediente por cada embarque: nombre al proveedor del exterior, la sucursal y los productos que trae.",
+      "emptyBodyReader": "Cuando se abra un expediente de importación aparecerá aquí.",
+      "fileDate": "Fecha del expediente",
+      "number": "Expediente",
+      "shipmentRef": "Referencia de embarque",
+      "eta": "Llegada prevista",
+      "currency": "Moneda",
+      "rate": "Tipo de cambio",
+      "totalUsd": "Total en dólares",
+      "documents": "Documentos",
+      "status": "Estado",
+      "lines": "Productos del embarque",
+      "states": {
+        "ABIERTO": "Abierto",
+        "CIERRE_SOLICITADO": "Cierre solicitado",
+        "CERRADO": "Cerrado",
+        "CANCELADO": "Cancelado"
+      },
+      "ducaStatus": {
+        "CONTABILIZADA": "Contabilizada",
+        "ANULADA": "Anulada"
+      },
+      "line": {
+        "no": "N.º",
+        "product": "Producto",
+        "quantity": "Cantidad",
+        "amountUsd": "Valor en dólares"
+      },
+      "form": {
+        "title": "Nuevo expediente de importación",
+        "subtitle": "Un expediente por embarque: el proveedor del exterior, la sucursal que recibe y los productos con su valor en dólares",
+        "back": "Volver",
+        "loading": "Cargando opciones…",
+        "conflict": "Otra persona cambió el expediente mientras usted lo editaba. Revise los datos y guarde de nuevo.",
+        "notOpen": "El expediente ya no está abierto: no se puede cambiar.",
+        "header": "Datos del expediente",
+        "supplierHint": "Solo proveedores del exterior activos",
+        "optional": "Opcional",
+        "shipmentHint": "Conocimiento de embarque, contenedor o guía",
+        "lineActions": "Acciones de la línea",
+        "amountHint": "Dólares, hasta dos decimales",
+        "removeLine": "Quitar la línea {{line}}",
+        "addLine": "Agregar producto",
+        "linesLocked": "Las líneas ya no se pueden cambiar: el expediente tiene una DUCA, documentos o anticipos asociados.",
+        "invalid": "Revise los campos marcados.",
+        "cancel": "Cancelar",
+        "save": "Abrir expediente",
+        "saveChanges": "Guardar cambios",
+        "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
+        "amountInvalid": "Escriba un valor en dólares mayor que cero, con hasta dos decimales.",
+        "productTwice": "El producto está más de una vez: un producto va una sola vez por expediente."
+      },
+      "done": {
+        "created": "Expediente {{number}} abierto.",
+        "updated": "Expediente {{number}} actualizado.",
+        "ducaRecorded": "DUCA {{number}} registrada.",
+        "attached": "Anticipo asociado al expediente {{number}}.",
+        "detached": "Anticipo {{number}} desasociado.",
+        "cancelled": "Expediente {{number}} cancelado.",
+        "ducaVoided": "DUCA {{number}} anulada."
+      },
+      "duca": {
+        "number": "Número de DUCA",
+        "date": "Fecha de la DUCA",
+        "rate": "Tipo de cambio de la DUCA",
+        "dai": "DAI (Q)",
+        "iva": "IVA de la importación (Q)",
+        "status": "Estado de la DUCA",
+        "voidReason": "Motivo de la anulación"
+      },
+      "ducaDialog": {
+        "title": "Registrar DUCA",
+        "intro": "Declaración de aduanas del expediente {{number}}. Fija su tipo de cambio y deja por pagar a SAT el DAI y el IVA.",
+        "hint": "Escriba el DAI y el IVA en quetzales, como los dice la declaración. El tipo de cambio es el guardado para la fecha de la DUCA o los 7 días anteriores.",
+        "cancel": "Cancelar",
+        "save": "Registrar DUCA",
+        "amountsZero": "El DAI y el IVA no pueden ser ambos cero.",
+        "amountInvalid": "Escriba un monto válido.",
+        "dateInvalid": "La fecha debe estar entre el 01/01/2026 y hoy.",
+        "rateMissing": "No hay tipo de cambio del dólar guardado para el {{date}} ni para los 7 días anteriores. Regístrelo en «Tipo de cambio · Banguat» y vuelva a intentar.",
+        "exists": {
+          "FILE": "El expediente ya tiene una DUCA vigente: anúlela primero si se registró por error.",
+          "NUMBER": "Ese número de DUCA ya lo tiene otra DUCA vigente de la empresa."
+        }
+      },
+      "attachDialog": {
+        "title": "Asociar anticipo",
+        "intro": "Anticipos de importación pagados a {{supplier}} que aún no están en un expediente, para el expediente {{number}}.",
+        "loading": "Buscando anticipos…",
+        "none": "El proveedor no tiene anticipos de importación pagados, con saldo y sin asociar.",
+        "advance": "Anticipo",
+        "hint": "Se asocia el anticipo completo, con su saldo.",
+        "cancel": "Cancelar",
+        "save": "Asociar anticipo"
+      },
+      "advance": {
+        "number": "Anticipo",
+        "amount": "Monto",
+        "balance": "Saldo",
+        "attachedAt": "Asociado",
+        "state": "Estado",
+        "attached": "Asociado",
+        "detached": "Desasociado el {{date}}: {{reason}}"
+      },
+      "rubro": {
+        "name": "Rubro",
+        "documents": "Documentos",
+        "amountUsd": "Dólares",
+        "amountGtq": "Quetzales",
+        "reviewed": "Revisado",
+        "reviewedFor": "Revisado sin documento: {{rubro}}",
+        "byDocument": "Con documento",
+        "total": "Total"
+      },
+      "page": {
+        "loading": "Cargando el expediente…",
+        "back": "Volver",
+        "subtitle": "{{supplier}} · expediente del {{date}}",
+        "cancelled": "Expediente cancelado el {{date}}. Motivo: {{reason}}",
+        "closing": "El cierre del expediente es de la etapa siguiente: por ahora se consulta sin cambios.",
+        "noDuca": "Aún sin DUCA: los costos se registran en cualquier momento, pero la mercadería espera a la DUCA, que fija el tipo de cambio del expediente.",
+        "recordDuca": "Registrar DUCA",
+        "recordDocument": "Registrar documento",
+        "attach": "Asociar anticipo",
+        "edit": "Editar",
+        "cancel": "Cancelar expediente",
+        "tabs": "Secciones del expediente",
+        "tabData": "Datos",
+        "tabCosts": "Costos por rubro",
+        "tabDocuments": "Documentos",
+        "data": "Datos del expediente",
+        "duca": "DUCA",
+        "voidDuca": "Anular DUCA",
+        "voidBarred": "Otra persona debe anularla: usted la registró.",
+        "noDucaCard": "El expediente no tiene DUCA vigente.",
+        "ducaHistory": "DUCAs anuladas",
+        "advances": "Anticipos",
+        "noAdvances": "El expediente no tiene anticipos asociados.",
+        "actions": "Acciones",
+        "detach": "Desasociar",
+        "costs": "Costos por rubro",
+        "costsHint": "Lo que facturan los documentos vigentes del expediente en cada rubro; cada documento se convirtió una vez, al registrarlo. Un costo sin documento se marca revisado para el cierre.",
+        "documents": "Documentos del expediente",
+        "noDocuments": "El expediente aún no tiene documentos de importación.",
+        "trail": "Abierto el {{created}}. Último cambio el {{updated}}.",
+        "confirm": {
+          "cancel": {
+            "title": "Cancelar expediente",
+            "message": "Se cancela el expediente {{number}} de {{supplier}}.",
+            "warning": "El número se conserva y el expediente no se vuelve a abrir.",
+            "confirm": "Cancelar expediente",
+            "reason": "Motivo de la cancelación"
+          },
+          "detach": {
+            "title": "Desasociar anticipo",
+            "message": "Se desasocia el anticipo {{advance}} (saldo Q {{balance}}) del expediente {{file}}.",
+            "warning": "El anticipo sigue abierto para su proveedor y deja de contar en el expediente.",
+            "confirm": "Desasociar",
+            "reason": "Motivo"
+          },
+          "voidDuca": {
+            "title": "Anular DUCA",
+            "message": "Se anula la DUCA {{duca}} del expediente {{file}}.",
+            "warning": "Su partida se revierte y el expediente queda sin tipo de cambio hasta registrar otra DUCA.",
+            "confirm": "Anular DUCA",
+            "reason": "Motivo de la anulación"
+          }
+        }
+      },
+      "document": {
+        "title": "Documento de importación",
+        "subtitle": "Factura de un proveedor del exterior, en dólares, con su soporte; se contabiliza en quetzales al tipo de cambio de su fecha",
+        "back": "Volver",
+        "loading": "Cargando opciones…",
+        "header": "Datos del documento",
+        "supplierHint": "Solo proveedores del exterior activos",
+        "importFile": "Expediente",
+        "noFile": "Sin expediente",
+        "importFileHint": "Los expedientes abiertos del proveedor; la mercadería de uno espera a su DUCA",
+        "date": "Fecha del documento",
+        "notes": "Notas",
+        "waitsForDuca": "El expediente aún no tiene DUCA: la mercadería no se puede registrar hasta entonces; los costos sí.",
+        "lines": "Líneas del documento",
+        "unitPrice": "Precio unitario (US$)",
+        "costNoProduct": "Un costo no lleva producto",
+        "totalUsd": "Total en dólares",
+        "totalGtq": "Total (Q)",
+        "rateNote": "Sin IVA: el documento no da crédito fiscal. Los quetzales de cada línea son su valor en dólares por el tipo de cambio de la fecha, redondeado una vez.",
+        "save": "Contabilizar",
+        "invalid": "Revise los campos marcados.",
+        "quantityInvalid": "Escriba una cantidad mayor que cero, con hasta tres decimales.",
+        "priceInvalid": "Escriba un precio en dólares mayor que cero, con hasta dos decimales.",
+        "rateMissing": "No hay tipo de cambio del dólar guardado para el {{date}} ni para los 7 días anteriores. Regístrelo en «Tipo de cambio · Banguat» y vuelva a intentar.",
+        "ducaMissing": "La mercadería de un expediente se registra después de su DUCA, que fija el tipo de cambio. Registre la DUCA primero.",
+        "confirm": {
+          "title": "Contabilizar documento de importación",
+          "message": "Se contabiliza el documento {{document}} de {{supplier}} del {{date}} por US$ {{total}}.",
+          "warning": "Queda por pagar al proveedor del exterior; las existencias no se mueven hasta el cierre del expediente.",
+          "confirm": "Contabilizar"
+        },
+        "done": "Documento {{number}} contabilizado en la partida {{entry}}."
+      }
     }
   }
 }
