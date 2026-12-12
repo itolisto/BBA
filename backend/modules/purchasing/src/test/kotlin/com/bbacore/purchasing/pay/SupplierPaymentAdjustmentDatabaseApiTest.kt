@@ -278,7 +278,7 @@ class SupplierPaymentAdjustmentDatabaseApiTest : AbstractApiTest() {
         // The lines run by kind: an adjustment credit before an adjustment debit.
         c.refused(
             *f.payment(listOf(Triple("CREDITO", expense, 500L), Triple("DEBITO", expense, 2_000L))).second,
-            expect = "the lines run by kind: invoices and advances, adjustment debits, adjustment credits",
+            expect = "the lines run by kind: invoices, advances and ABONO applications, adjustment debits, then adjustment credits and",
         )
         // The bank amount is the total plus the debits less the credits.
         c.refused(
@@ -340,7 +340,8 @@ class SupplierPaymentAdjustmentDatabaseApiTest : AbstractApiTest() {
         val forged = f.payment(listOf(Triple("DEBITO", expense, 2_000L)))
         assertNull(c.ownerError(*forged.second))
         val payment = forged.first
-        val agreement = "or is its adjustment, each ISR withheld is credited to its withholding's account"
+        val agreement =
+            "or is its adjustment, each offset credits the account its source debited, each ISR withheld is credited to its withholding's account"
         // The entry's adjustment debit on another account, or on another cost centre than its line's.
         c.refused(*f.approve(payment, adjustmentAccount = "'${c.account(Codes.OTHER_EXPENSE)}'"), expect = agreement)
         c.refused(*f.approve(payment, adjustmentCostCenter = "'${c.cc}'"), expect = agreement)

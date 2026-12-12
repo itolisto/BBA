@@ -22,7 +22,17 @@ internal enum class AdvanceStatus { PENDIENTE_PAGO, PAGADO, LIQUIDADO, CANCELADO
  * What a supplier payment's line pays (BR-PAY-006 as revised, slice 14c-1): an invoice, or an advance whole; since slice 14b-5
  * (BR-PAY-043) `AJUSTE`, a treasury adjustment, a debit or a credit on an account the preparer names.
  */
-internal enum class PaymentLineKind { APLICACION, ANTICIPO, AJUSTE }
+internal enum class PaymentLineKind {
+    APLICACION,
+    ANTICIPO,
+    AJUSTE,
+
+    /** BR-PAY-051 (slice 14d-2): pays an `ABONO` regularisation note, a debit of the note's supplier-side credit line. */
+    REGULARIZACION,
+
+    /** BR-PAY-052 (slice 14d-2): offsets a `CARGO` note's or a credit note's debit balance, a credit that lowers the bank's. */
+    COMPENSACION,
+}
 
 /** BR-PAY-043: the side of an adjustment line of a payment. */
 internal enum class AdjustmentSide { DEBITO, CREDITO }

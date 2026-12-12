@@ -268,6 +268,12 @@
         "reference": "Referencia bancaria de pago a proveedor registrada",
         "void": "Pago a proveedor anulado"
       },
+      "supplier_regularisation": {
+        "request": "Regularización de proveedor solicitada",
+        "approve": "Regularización de proveedor aprobada y contabilizada",
+        "reject": "Regularización de proveedor rechazada",
+        "void": "Regularización de proveedor anulada"
+      },
       "sat_payment": {
         "prepare": "Pago a SAT preparado y enviado a aprobación",
         "approve": "Pago a SAT aprobado y contabilizado",
@@ -428,6 +434,7 @@
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
       "supplier_credit_note": "Nota de crédito de proveedor",
+      "supplier_regularisation": "Regularización de proveedor",
       "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
@@ -539,6 +546,7 @@
       "supplierCreditNoteNumber": "Nota de crédito de proveedor {{number}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
+      "supplierRegularisationNumber": "Regularización de proveedor {{number}}",
       "satPaymentNumber": "Pago a SAT {{number}}",
       "bankStatement": "Estado de cuenta {{account}} {{month}}/{{year}}",
       "bankMatch": "Conciliación {{account}} {{month}}/{{year}}",

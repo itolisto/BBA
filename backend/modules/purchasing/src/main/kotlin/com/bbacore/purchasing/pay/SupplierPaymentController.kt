@@ -259,7 +259,20 @@ internal class SupplierPaymentController(
 
     /** UC-PAY-008 E2: every fault of the body in one answer (BR-PAY-006). */
     private fun parse(body: JsonNode?): PaymentCommand {
-        val fields = JsonBody.of(body, SUPPLIER_ID, BANK_ACCOUNT_ID, METHOD, REFERENCE, PAYMENT_DATE, CURRENCY, NOTES, LINES, ADJUSTMENTS)
+        val fields =
+            JsonBody.of(
+                body,
+                SUPPLIER_ID,
+                BANK_ACCOUNT_ID,
+                METHOD,
+                REFERENCE,
+                PAYMENT_DATE,
+                CURRENCY,
+                NOTES,
+                LINES,
+                ADJUSTMENTS,
+                OFFSETS,
+            )
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val supplier = fields.uuid(SUPPLIER_ID)
@@ -313,7 +326,7 @@ internal class SupplierPaymentController(
                 extra += linesOutOfRange()
                 null
             } else {
-                fields.objects(LINES, MAX_LINES, KIND, INVOICE_ID, ADVANCE_ID, AMOUNT, ISR_AMOUNT, ISR_REASON)?.also {
+                fields.objects(LINES, MAX_LINES, KIND, INVOICE_ID, ADVANCE_ID, REGULARISATION_ID, AMOUNT, ISR_AMOUNT, ISR_REASON)?.also {
                     if (it.isEmpty()) {
                         extra +=
                             linesOutOfRange()
@@ -327,42 +340,52 @@ internal class SupplierPaymentController(
                 // nothing of an invoice or of the ISR.
                 val kind =
                     line.string(KIND, required = false, maxLength = MAX_METHOD)?.let { value ->
-                        PaymentLineKind.entries.firstOrNull { it.name == value && it != PaymentLineKind.AJUSTE }
+                        BODY_KINDS.firstOrNull { it.name == value }
                             ?: null.also {
                                 extra +=
                                     FieldError(
                                         "$LINES[$index].$KIND",
                                         FieldErrorCode.NOT_ALLOWED_VALUE,
-                                        mapOf(
-                                            "allowed" to
-                                                PaymentLineKind.entries.filter { k -> k != PaymentLineKind.AJUSTE }.map { k -> k.name },
-                                        ),
+                                        mapOf("allowed" to BODY_KINDS.map { k -> k.name }),
                                     )
                             }
                     } ?: if (raw?.get(index)?.get(KIND)?.isNull == false) null else PaymentLineKind.APLICACION
                 // A kind not known says nothing of which target the line names: its fault alone is answered.
                 if (kind == null) return@mapIndexed null
                 val advanceLine = kind == PaymentLineKind.ANTICIPO
+                val noteLine = kind == PaymentLineKind.REGULARIZACION
                 val node = raw?.get(index)
-                if (advanceLine) {
-                    listOf(INVOICE_ID, ISR_AMOUNT, ISR_REASON).filter { node?.get(it)?.isNull == false }.forEach {
-                        extra += FieldError("$LINES[$index].$it", FieldErrorCode.NOT_ALLOWED_VALUE)
+                // A line names one target: an invoice, an advance or (since slice 14d-2) an ABONO note; the others are refused, and
+                // an advance or a note line withholds nothing.
+                val refused =
+                    when {
+                        advanceLine -> listOf(INVOICE_ID, REGULARISATION_ID, ISR_AMOUNT, ISR_REASON)
+                        noteLine -> listOf(INVOICE_ID, ADVANCE_ID, ISR_AMOUNT, ISR_REASON)
+                        else -> listOf(ADVANCE_ID, REGULARISATION_ID)
                     }
-                } else if (node?.get(ADVANCE_ID)?.isNull == false) {
-                    extra += FieldError("$LINES[$index].$ADVANCE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                refused.filter { node?.get(it)?.isNull == false }.forEach {
+                    extra += FieldError("$LINES[$index].$it", FieldErrorCode.NOT_ALLOWED_VALUE)
                 }
-                val invoice = if (advanceLine) null else line.uuid(INVOICE_ID)
+                val invoice = if (advanceLine || noteLine) null else line.uuid(INVOICE_ID)
                 val advance = if (advanceLine) line.uuid(ADVANCE_ID) else null
+                val note = if (noteLine) line.uuid(REGULARISATION_ID) else null
                 val amount = line.integer(AMOUNT, 1, MAX_AMOUNT)
                 // BR-PAY-026: an absent or null amount is the suggestion; a given one is 0 up to the suggestion (checked by the service).
                 val isr =
-                    if (!advanceLine && node?.get(ISR_AMOUNT)?.isNull == false) line.integer(ISR_AMOUNT, 0, MAX_AMOUNT) else null
-                val reason = if (advanceLine) null else line.string(ISR_REASON, required = false, maxLength = MAX_REASON, trim = true)
+                    if (!advanceLine && !noteLine && node?.get(ISR_AMOUNT)?.isNull == false) {
+                        line.integer(ISR_AMOUNT, 0, MAX_AMOUNT)
+                    } else {
+                        null
+                    }
+                val reason =
+                    if (advanceLine || noteLine) null else line.string(ISR_REASON, required = false, maxLength = MAX_REASON, trim = true)
                 if (invoice != null && !seen.add(invoice)) extra += FieldError("$LINES[$index].$INVOICE_ID", FieldErrorCode.NOT_UNIQUE)
                 if (advance != null && !seen.add(advance)) extra += FieldError("$LINES[$index].$ADVANCE_ID", FieldErrorCode.NOT_UNIQUE)
+                if (note != null && !seen.add(note)) extra += FieldError("$LINES[$index].$REGULARISATION_ID", FieldErrorCode.NOT_UNIQUE)
                 when {
                     amount == null -> null
                     advanceLine -> advance?.let { PaymentLineCommand(null, amount, kind = kind, advanceId = it) }
+                    noteLine -> note?.let { PaymentLineCommand(null, amount, kind = kind, regularisationId = it) }
                     else -> invoice?.let { PaymentLineCommand(it, amount, isr, reason) }
                 }
             }
@@ -420,6 +443,33 @@ internal class SupplierPaymentController(
                     }
             }
         }
+        // BR-PAY-052: at most 20 offsets, each naming one source (a CARGO note or a credit note) and an amount.
+        val offsetNodes = body?.get(OFFSETS)
+        val offsets = mutableListOf<PaymentOffsetCommand>()
+        if (offsetNodes != null && !offsetNodes.isNull) {
+            if (!offsetNodes.isArray || offsetNodes.size() > MAX_OFFSETS) {
+                extra += FieldError(OFFSETS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_OFFSETS))
+            } else {
+                val sources = mutableSetOf<UUID>()
+                fields.objects(OFFSETS, MAX_OFFSETS, REGULARISATION_ID, CREDIT_NOTE_ID, AMOUNT)?.forEachIndexed { index, item ->
+                    val node = offsetNodes.get(index)
+                    val regularisation = item.optionalUuid(REGULARISATION_ID)
+                    val creditNote = item.optionalUuid(CREDIT_NOTE_ID)
+                    val amount = item.integer(AMOUNT, 1, MAX_AMOUNT)
+                    val named = listOf(REGULARISATION_ID, CREDIT_NOTE_ID).count { node?.get(it)?.isNull == false }
+                    if (named != 1) extra += FieldError("$OFFSETS[$index].$REGULARISATION_ID", FieldErrorCode.REQUIRED)
+                    val source = regularisation ?: creditNote
+                    if (source != null && !sources.add(source)) {
+                        extra +=
+                            FieldError(
+                                "$OFFSETS[$index].${if (regularisation != null) REGULARISATION_ID else CREDIT_NOTE_ID}",
+                                FieldErrorCode.NOT_UNIQUE,
+                            )
+                    }
+                    if (named == 1 && amount != null) offsets += PaymentOffsetCommand(regularisation, creditNote, amount)
+                }
+            }
+        }
         // BR-JRN-012: the entry credits the bank with the total, and a journal line is at most 1 000 000 000 000 cents.
         if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
             extra += FieldError(LINES, FieldErrorCode.OUT_OF_RANGE, mapOf("maxTotal" to MAX_AMOUNT))
@@ -439,6 +489,7 @@ internal class SupplierPaymentController(
             notes = notes,
             lines = checkNotNull(parsed).map { checkNotNull(it) },
             adjustments = adjustments,
+            offsets = offsets,
         )
     }
 
@@ -488,6 +539,13 @@ internal class SupplierPaymentController(
         const val LINES = "lines"
         const val INVOICE_ID = "invoiceId"
         const val ADVANCE_ID = "advanceId"
+        const val REGULARISATION_ID = "regularisationId"
+        const val CREDIT_NOTE_ID = "creditNoteId"
+        const val OFFSETS = "offsets"
+        const val MAX_OFFSETS = 20
+
+        /** The kinds a line of the body may have: an offset has its own list and an adjustment its own. */
+        val BODY_KINDS = listOf(PaymentLineKind.APLICACION, PaymentLineKind.ANTICIPO, PaymentLineKind.REGULARIZACION)
         const val KIND = "kind"
         const val AMOUNT = "amount"
         const val ISR_AMOUNT = "isrAmount"

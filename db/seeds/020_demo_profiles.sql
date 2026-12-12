@@ -572,6 +572,17 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'advance_refund.void'),
   ('AUDITOR', 'advance.read');
 
+-- The regularisation notes' codes (slice 14d-2, the 14-rest list's build stage 11, taken under the user's standing decision of
+-- 2026-12-11): supplier_regularisation.request for ADMIN and CONTADOR; supplier_regularisation.approve and .void for ADMIN and FIN_GER
+-- (UC-PAY-054..059). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'supplier_regularisation.request'),
+  ('ADMIN', 'supplier_regularisation.approve'),
+  ('ADMIN', 'supplier_regularisation.void'),
+  ('CONTADOR', 'supplier_regularisation.request'),
+  ('FIN_GER', 'supplier_regularisation.approve'),
+  ('FIN_GER', 'supplier_regularisation.void');
+
 -- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
 -- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
 -- COMPRAS_AUX and LOG_GER (UC-PUR-020..026). Its own statement.
