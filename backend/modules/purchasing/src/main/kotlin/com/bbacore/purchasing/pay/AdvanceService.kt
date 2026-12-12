@@ -404,6 +404,87 @@ internal class AdvanceService(
         return getEmployeeAdvance(id)
     }
 
+    /** UC-PAY-068: the advances to employees, which UC-PAY-027 leaves out. */
+    @Transactional(readOnly = true)
+    fun listEmployees(
+        request: ListRequest,
+        filter: EmployeeAdvanceFilter,
+    ): ListResponse<EmployeeAdvanceResponse> {
+        val conditions = mutableListOf("a.tenant_id = :tenant", "a.kind = 'EMPLEADO'")
+        val params = mutableMapOf<String, Any?>("tenant" to TenantContext.require())
+        filter.employeeId?.let {
+            conditions += "a.employee_id = :employee"
+            params["employee"] = it
+        }
+        if (filter.statuses.isNotEmpty()) {
+            conditions += "a.status = ANY(:statuses)"
+            params["statuses"] =
+                SqlArrayValue(
+                    "text",
+                    *filter.statuses
+                        .distinct()
+                        .map { it.name }
+                        .toTypedArray(),
+                )
+        }
+        filter.from?.let {
+            conditions += "a.advance_date >= :from"
+            params["from"] = it
+        }
+        filter.to?.let {
+            conditions += "a.advance_date <= :to"
+            params["to"] = it
+        }
+        filter.q?.let { text ->
+            conditions += "(a.number ILIKE :q ESCAPE '\\' OR a.purpose ILIKE :q ESCAPE '\\' OR a.employee_id = ANY(:matching))"
+            params["q"] = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            params["matching"] = SqlArrayValue("uuid", *employees.idsMatching(text).toTypedArray())
+        }
+        val order =
+            request.sort.joinToString(", ") { key ->
+                val direction = if (key.descending) " DESC" else " ASC"
+                when (key.field) {
+                    "advanceDate" -> "a.advance_date$direction, a.number$direction"
+                    "number" -> "a.number$direction"
+                    "amount" -> "a.amount$direction"
+                    else -> error("not a sortable field: ${key.field}")
+                }
+            } + ", a.id" + if (request.sort.first().descending) " DESC" else " ASC"
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT a.id, a.number, a.status, a.amount, a.advance_date, a.purpose, a.employee_id, a.branch_id, a.version, " +
+                        "advance_balance(a.tenant_id, a.id) AS balance FROM advance a WHERE ${conditions.joinToString(" AND ")} " +
+                        "ORDER BY $order LIMIT :limit OFFSET :offset",
+                ).params(params + mapOf("limit" to request.size + 1, "offset" to request.offset))
+                .query { rs, _ -> employeeAdvanceRow(rs) }
+                .list()
+        val page = rows.take(request.size)
+        val people = employees.byIds(page.map { it.second }.distinct())
+        val items =
+            page.map { (advance, employeeId) ->
+                val employee = checkNotNull(people[employeeId]) { "a foreign key" }
+                advance.copy(employee = EmployeePaymentEmployee(employee.id, employee.code, employee.name))
+            }
+        return ListResponse(items, PageInfo(size = request.size, hasNext = rows.size > request.size))
+    }
+
+    private fun employeeAdvanceRow(rs: ResultSet): Pair<EmployeeAdvanceResponse, UUID> {
+        val employeeId = rs.getObject("employee_id", UUID::class.java)
+        return EmployeeAdvanceResponse(
+            id = rs.getObject("id", UUID::class.java),
+            number = rs.getString("number"),
+            status = AdvanceStatus.valueOf(rs.getString("status")),
+            employee = EmployeePaymentEmployee(employeeId, "", ""), // replaced once the page's employees are read together
+            branchId = rs.getObject("branch_id", UUID::class.java),
+            advanceDate = rs.getObject("advance_date", LocalDate::class.java),
+            amount = rs.getLong("amount"),
+            balance = rs.getLong("balance"),
+            purpose = rs.getString("purpose"),
+            version = rs.getLong("version"),
+        ) to employeeId
+    }
+
     /** An employee advance by id, with its balance. */
     @Transactional(readOnly = true)
     fun getEmployeeAdvance(id: UUID): EmployeeAdvanceResponse =

@@ -11042,6 +11042,17 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/InvoicePerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "employee" : {
             "$ref" : "#/components/schemas/EmployeePaymentEmployee"
           },
@@ -11073,8 +11084,15 @@
             "format" : "date",
             "type" : "string"
           },
+          "preparedBy" : {
+            "$ref" : "#/components/schemas/InvoicePerson",
+            "description" : "Who prepared it (the payment's recorder, who may not approve or void it, BR-APR-007)"
+          },
           "reference" : {
             "type" : [ "string", "null" ]
+          },
+          "round" : {
+            "$ref" : "#/components/schemas/PaymentRoundRef"
           },
           "status" : {
             "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
@@ -11085,7 +11103,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "advances", "bankAccountId", "bankAmount", "employee", "funds", "id", "method", "number", "paymentDate", "status", "version" ],
+        "required" : [ "advances", "bankAccountId", "bankAmount", "employee", "funds", "id", "method", "number", "paymentDate", "preparedBy", "round", "status", "version" ],
         "type" : "object"
       },
       "EmployeeRequest" : {
@@ -17012,6 +17030,36 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/DteRowResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseEmployeeAdvanceResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeeAdvanceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseEmployeePaymentResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeePaymentResponse"
             },
             "type" : "array"
           },
@@ -40335,6 +40383,89 @@
       }
     },
     "/api/v1/employee-advances" : {
+      "get" : {
+        "operationId" : "listEmployeeAdvances",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_PAGO", "PAGADO", "LIQUIDADO", "CANCELADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Advance date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the ANT number, the purpose or the employee's code or name, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`advanceDate`, `number`, `amount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseEmployeeAdvanceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-068: List the advances to employees",
+        "tags" : [ "PAY" ]
+      },
       "post" : {
         "operationId" : "createEmployeeAdvance",
         "parameters" : [ {
@@ -40357,15 +40488,29 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/JsonNode"
+                  "$ref" : "#/components/schemas/EmployeeAdvanceResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "The advance, waiting for its payment",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           }
         },
         "summary" : "UC-PAY-047: Record an advance to an employee, waiting for its payment",
@@ -40401,6 +40546,89 @@
       }
     },
     "/api/v1/employee-payments" : {
+      "get" : {
+        "operationId" : "listEmployeePayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "employeeId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO", "RECHAZADO", "ANULADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "description" : "Payment date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Payment date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the PAG number, the reference or the employee's code or name, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`paymentDate`, `number`, `bankAmount`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseEmployeePaymentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-069: List the payments to employees",
+        "tags" : [ "PAY" ]
+      },
       "post" : {
         "operationId" : "prepareEmployeePayment",
         "parameters" : [ {
@@ -40423,15 +40651,29 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/JsonNode"
+                  "$ref" : "#/components/schemas/EmployeePaymentResponse"
                 }
               }
             },
-            "description" : "OK"
+            "description" : "The payment, waiting for its approval",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
           }
         },
         "summary" : "UC-PAY-060: Prepare a payment of employee advances, for another person to approve",
