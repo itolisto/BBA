@@ -334,16 +334,20 @@ export function importCloseOf(
  * "Anular DUCA" (UC-PUR-025): on a live DUCA of an open file for who holds `supplier_invoice.void`, disabled for whoever recorded it
  * (BR-APR-007, E1: `JRN_VOID_BY_AUTHOR`).
  */
-export type DucaVoidState = { readonly show: false } | { readonly show: true; readonly barred: boolean };
+export type DucaVoidState =
+  | { readonly show: false }
+  | { readonly show: true; readonly barred: boolean; readonly paid: boolean };
 
 export function ducaVoidOf(
   file: Pick<ImportFileResponse, 'status'>,
-  duca: Pick<DucaResponse, 'status' | 'createdBy'> | null | undefined,
+  duca: Pick<DucaResponse, 'status' | 'createdBy' | 'payment'> | null | undefined,
   me: string | null,
   can: (permission: string) => boolean
 ): DucaVoidState {
   if (!duca || duca.status !== 'CONTABILIZADA' || file.status !== 'ABIERTO' || !can('supplier_invoice.void')) return { show: false };
-  return { show: true, barred: me !== null && me === duca.createdBy };
+  // Slice 16f: a payment to SAT that is pending or posted holds the DUCA (PUR_DUCA_PAID).
+  const paid = !!duca.payment;
+  return { show: true, barred: paid || (me !== null && me === duca.createdBy), paid };
 }
 
 /**

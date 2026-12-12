@@ -227,9 +227,12 @@ describe('ducaVoidOf', () => {
   const open = { status: 'ABIERTO' as const };
 
   it('shows the void for its holder and bars whoever recorded the DUCA', () => {
-    expect(ducaVoidOf(open, live, ID2, all)).toEqual({ show: true, barred: false });
-    expect(ducaVoidOf(open, live, ID, all)).toEqual({ show: true, barred: true });
-    expect(ducaVoidOf(open, live, null, all)).toEqual({ show: true, barred: false });
+    expect(ducaVoidOf(open, live, ID2, all)).toEqual({ show: true, barred: false, paid: false });
+    expect(ducaVoidOf(open, live, ID, all)).toEqual({ show: true, barred: true, paid: false });
+    expect(ducaVoidOf(open, live, null, all)).toEqual({ show: true, barred: false, paid: false });
+    // A payment to SAT that holds the DUCA bars the void whoever asks.
+    const held = { ...live, payment: { id: ID, number: 'PSA-2026-000001', status: 'PENDIENTE_APROBACION' as const } };
+    expect(ducaVoidOf(open, held, ID2, all)).toEqual({ show: true, barred: true, paid: true });
   });
 
   it('hides it without the permission, on an annulled DUCA, without one, or when the file is not open', () => {

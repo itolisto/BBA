@@ -525,6 +525,10 @@ internal class ImportFileService(
             .query(String::class.java)
             .optional()
             .ifPresent { throw ApiException(PurErrorCode.PUR_DUCA_IN_USE, mapOf("invoice" to it, "duca" to number)) }
+        // E9 (slice 16f): a payment to SAT of this DUCA is pending or posted.
+        ducaPayment(ducaId)?.let {
+            throw ApiException(PurErrorCode.PUR_DUCA_PAID, mapOf("duca" to number, "payment" to it.number))
+        }
         // E8: the ledger's refusals (a closed period, a reconciliation) come with the reversal.
         val voided = postings.voidFor(DocumentRef(DocumentType.IMPORT_DUCA, ducaId), reason, session.userId)
         check(voided.size == 1) { "a posted DUCA has exactly its one live entry" }
@@ -804,6 +808,20 @@ internal class ImportFileService(
     private fun role(role: String): UUID =
         systemAccounts.accountForShare(role) ?: throw ApiException(PayErrorCode.PAY_SYSTEM_ACCOUNT_MISSING, mapOf("role" to role))
 
+    /** The payment to SAT, pending or posted, that holds the DUCA [ducaId] (UC-PAY-020 A2); null when none does. */
+    private fun ducaPayment(ducaId: UUID): DucaPaymentRef? =
+        jdbc
+            .sql(
+                "SELECT p.id, p.number, p.status FROM sat_payment_line l " +
+                    "JOIN sat_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id " +
+                    "WHERE l.tenant_id = :tenant AND l.duca_id = :duca AND p.status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO') " +
+                    "ORDER BY p.number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("duca", ducaId)
+            .query { rs, _ -> DucaPaymentRef(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getString("status")) }
+            .optional()
+            .orElse(null)
+
     private fun ducas(fileId: UUID): List<DucaResponse> =
         jdbc
             .sql(
@@ -831,6 +849,7 @@ internal class ImportFileService(
                     createdBy = rs.getObject("created_by", UUID::class.java),
                 )
             }.list()
+            .map { it.copy(payment = ducaPayment(it.id)) }
 
     private fun summary(row: Row) =
         ImportFileSummary(

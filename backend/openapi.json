@@ -10559,6 +10559,25 @@
         "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
+      "DucaPaymentRef" : {
+        "description" : "The payment to SAT that holds a DUCA (BR-PUR-017, since slice 16f)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`PSA-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE_APROBACION", "CONTABILIZADO" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number", "status" ],
+        "type" : "object"
+      },
       "DucaRequest" : {
         "description" : "UC-PUR-024: the DUCA of the file; the quetzal amounts are as the customs declaration states them",
         "properties" : {
@@ -10620,6 +10639,13 @@
             "description" : "Cents of quetzales",
             "format" : "int64",
             "type" : "integer"
+          },
+          "payment" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DucaPaymentRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "rate" : {
             "description" : "Quetzales per dollar, the stored rate of that date (at most 6 decimals), a decimal string",
@@ -17402,6 +17428,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/SaleResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseSatPayableDuca" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SatPayableDuca"
             },
             "type" : "array"
           },
@@ -27655,6 +27696,32 @@
         "required" : [ "felPending", "felRejected", "since", "voidPending" ],
         "type" : "object"
       },
+      "SatLineDuca" : {
+        "description" : "The DUCA a line of a payment to SAT pays (UC-PAY-019, since slice 16f)",
+        "properties" : {
+          "ducaDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ducaNumber" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileNumber" : {
+            "description" : "The import file's number, `IMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "ducaDate", "ducaNumber", "fileId", "fileNumber", "id" ],
+        "type" : "object"
+      },
       "SatLineWithholding" : {
         "description" : "The withholding a line of a payment to SAT pays (UC-PAY-019)",
         "properties" : {
@@ -27688,6 +27755,41 @@
         "required" : [ "base", "id", "invoice", "supplier", "withholdingDate" ],
         "type" : "object"
       },
+      "SatPayableDuca" : {
+        "description" : "A live DUCA no payment to SAT holds, which a payment of kind `DUCA` may pay (UC-PAY-070, BR-PUR-017)",
+        "properties" : {
+          "account" : {
+            "$ref" : "#/components/schemas/InvoiceAccountRef",
+            "description" : "The account the payment debits, the DUCA's own payable"
+          },
+          "ducaDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ducaNumber" : {
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileNumber" : {
+            "description" : "`IMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents of quetzales: the DAI plus the IVA, what the payment pays",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "account", "ducaDate", "ducaNumber", "fileId", "fileNumber", "id", "total" ],
+        "type" : "object"
+      },
       "SatPaymentLineView" : {
         "description" : "A line of a payment to SAT: one withholding, or the one line of a payment of another tax (UC-PAY-019)",
         "properties" : {
@@ -27703,8 +27805,15 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "duca" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/SatLineDuca"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "lineKind" : {
-            "enum" : [ "RETENCION", "IMPUESTO" ],
+            "enum" : [ "RETENCION", "IMPUESTO", "DUCA" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -27744,9 +27853,14 @@
             "format" : "int32",
             "type" : [ "integer", "null" ]
           },
+          "ducaId" : {
+            "description" : "`DUCA`: the live DUCA of an import file whose payable is paid (BR-PUR-017); its amount is the payment's",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "kind" : {
             "description" : "`ISR_RETENCIONES` when absent",
-            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO", "DUCA" ],
             "type" : [ "string", "null" ]
           },
           "method" : {
@@ -27754,9 +27868,9 @@
             "type" : [ "string", "null" ]
           },
           "month" : {
-            "description" : "The month whose pending withholdings are paid, or the tax's month (not after the payment's), `YYYY-MM`",
+            "description" : "The month whose pending withholdings are paid, or the tax's month (not after the payment's), `YYYY-MM`; a `DUCA` payment takes none: it is the month of the DUCA's date",
             "pattern" : "^\\d{4}-(0[1-9]|1[0-2])$",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "notes" : {
             "maxLength" : 500,
@@ -27783,7 +27897,7 @@
             "type" : [ "integer", "null" ]
           }
         },
-        "required" : [ "bankAccountId", "month", "paymentDate" ],
+        "required" : [ "bankAccountId", "paymentDate" ],
         "type" : "object"
       },
       "SatPaymentResponse" : {
@@ -27831,7 +27945,7 @@
             "type" : "string"
           },
           "kind" : {
-            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO", "DUCA" ],
             "type" : "string"
           },
           "lineCount" : {
@@ -27946,7 +28060,7 @@
             } ]
           },
           "kind" : {
-            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO", "DUCA" ],
             "type" : "string"
           },
           "role" : {
@@ -50964,6 +51078,25 @@
         "tags" : [ "SAL" ]
       }
     },
+    "/api/v1/sat-payment-ducas" : {
+      "get" : {
+        "operationId" : "listSatPayableDucas",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseSatPayableDuca"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PAY-070: List the live DUCAs a payment to SAT of kind DUCA may still pay",
+        "tags" : [ "PAY" ]
+      }
+    },
     "/api/v1/sat-payment-types" : {
       "get" : {
         "operationId" : "listSatPaymentTypes",
@@ -51009,7 +51142,7 @@
           "in" : "query",
           "name" : "kind",
           "schema" : {
-            "enum" : [ "ISR_RETENCIONES", "IMPUESTO" ],
+            "enum" : [ "ISR_RETENCIONES", "IMPUESTO", "DUCA" ],
             "type" : "string"
           }
         }, {

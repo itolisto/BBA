@@ -272,7 +272,7 @@ class SatTaxPaymentApiTest : AbstractApiTest() {
             "taxType",
             "UNKNOWN_FIELD",
         )
-        invalid(d.taxBody().replace(""""kind":"IMPUESTO"""", """"kind":"DUCA""""), "kind", "NOT_ALLOWED_VALUE")
+        invalid(d.taxBody().replace(""""kind":"IMPUESTO"""", """"kind":"IVA""""), "kind", "NOT_ALLOWED_VALUE")
         invalid(
             d.taxBody(
                 month =
@@ -480,7 +480,7 @@ class SatTaxPaymentApiTest : AbstractApiTest() {
         assertEquals(listOf(iso), ids("taxType" to "ISO"))
         assertEquals(emptyList<String>(), ids("kind" to "ISR_RETENCIONES"))
         assertEquals("IVA", d.reader.get(sat, "taxType" to "IVA").read<String>("$.items[0].taxType"))
-        listOf("taxType" to "IVA_X", "taxType" to "iva", "kind" to "DUCA").forEach {
+        listOf("taxType" to "IVA_X", "taxType" to "iva", "kind" to "DUCAS").forEach {
             assertEquals(
                 it.first,
                 d.reader

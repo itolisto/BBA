@@ -375,6 +375,7 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-018 | List payments to SAT | `GET /api/v1/sat-payments` | `payment.read` | BR-PAY-027; revision 14h (2026-12-11): the `taxType` answer and filter (TC-PAY-018-05) |
 | UC-PAY-019 | See a payment to SAT | `GET /api/v1/sat-payments/{id}` | `payment.read` | BR-PAY-027; revision 14h: the line's kind and account (TC-PAY-019-04) |
 | UC-PAY-026 | List the kinds of payment to SAT and the tax types with their accounts on a date | `GET /api/v1/sat-payment-types` | `payment.read` | BR-TAX-026, BR-PAY-030 |
+| UC-PAY-070 | List the DUCAs a payment to SAT may still pay | `GET /api/v1/sat-payment-ducas` | `payment.read` | BR-PUR-017, BR-PAY-030 |
 | UC-PAY-030 | See a supplier's statement of account | `GET /api/v1/suppliers/{id}/account-statement` | `supplier_invoice.read` + `payment.read` | BR-PAY-040, BR-PAY-007, BR-APR-005, BR-PAY-045 |
 
 ---
@@ -3060,6 +3061,8 @@ none.
 
 #### Alternative Flows
 
+**A2: A DUCA (kind `DUCA`)** (since slice 16f; BR-PUR-017, BR-PAY-030, c-103 a, R-9; the accounts provisional on a-53). The user picks "DUCA de importación" on "Nuevo pago a SAT" (or "Pagar a SAT" on the DUCA's card of the import file, `?duca=`): the DUCA (UC-PAY-070's list), the bank account, the date (not before the DUCA's), the BancaSAT reference (optional) and notes. The body is `{ "kind": "DUCA", "ducaId": "…", "bankAccountId": "…", "paymentDate": "2026-12-12", "method": "BANCASAT", "reference": null, "notes": null }`; `month`, `total`, `count`, `amount` and `taxType` are not fields of this kind (`UNKNOWN_FIELD`): the amount is the DUCA's DAI plus IVA and the month is that of the DUCA's date. Step 4 locks the DUCA `FOR NO KEY UPDATE` (`RESOURCE` as `REFERENCE_NOT_FOUND` on `ducaId` when it is not the company's, `PUR_DUCA_STATUS_INVALID` 409 when annulled, `PUR_DUCA_PAID` 409 with the holder's number when another payment, pending or posted, holds it, `OUT_OF_RANGE` on `paymentDate` before the DUCA's date); Step 6 inserts the payment (`kind` `DUCA`, `total` the DUCA's, `line_count` 1) with its one line (`line_kind` `DUCA`, `duca_id`, `account_id` the DUCA's own stored payable account, the amount). One payment per DUCA, and a rejected or voided payment frees it. **Lock order:** the DUCA, the bank account `FOR SHARE`, the registry's row, the `PSA` counter. Approval, rejection and void are those of every kind (A1 of UC-PAY-021 and UC-PAY-023): the entry debits the DUCA's payable (the account its entry credited, `DUCA_PAYABLE`) and credits the bank, no dimension. The DUCA cannot be voided while the payment is pending or posted (UC-PUR-025 E9). Test cases: TC-PAY-020-10, TC-PAY-020-11.
+
 **A1: Another tax (kind `IMPUESTO`)** (since slice 14h; BR-PAY-030, BR-TAX-026, N-9 b). The user picks "Otros impuestos" on "Nuevo pago a SAT": Tipo de impuesto (UC-PAY-026's types on the payment date), Mes del impuesto, Monto, Cuenta a debitar (the type's account by default, or another tax role's account, UC-PAY-026), Cuenta bancaria, Fecha del pago, Referencia BancaSAT (optional), Observaciones. The body is `{ "kind": "IMPUESTO", "taxType": "IVA", "month": "2026-11", "bankAccountId": "…", "paymentDate": "2026-12-11", "amount": 1250000, "accountId": null, "method": "BANCASAT", "reference": null, "notes": null }`: `taxType`, `month`, `bankAccountId`, `paymentDate` and `amount` (1 to 1 000 000 000 000 cents) required; `total` and `count` are not fields of this kind (`UNKNOWN_FIELD`), nor `taxType`, `amount` and `accountId` of the kind `ISR_RETENCIONES`. No withholding is read or locked: Step 4 checks the type on the payment date (E10) and resolves the account, the type's role's (E11) or the one sent (E12); Step 5 checks the bank account (E6); Step 6 claims the reference (E9), takes the `PSA` number, inserts the payment (`kind` `IMPUESTO`, `tax_type`, `total` the amount, `line_count` 1) with its one line (`line_kind` `IMPUESTO`, `account_id`, the amount) and opens the round. Nothing computes the amount (a-15, a-16). Two payments of one type and month are allowed (a complementary one). **Lock order:** the bank account `FOR SHARE`, the registry's row, the `PSA` counter.
 
 #### API Endpoint
@@ -3085,6 +3088,8 @@ none.
 | TC-PAY-020-08 | Another tax on screen (A1) | The demo's first company | The treasurer prepares "Otros impuestos", IVA of the previous month, Q100.00 | The notice; the page shows the type and the account; the finance manager opens it and sees no withholdings table | In `finally` the finance manager rejects it | e2e |
 
 | TC-PAY-020-05 | Concurrent preparations and a void | Two preparations of one month at once; a supplier payment's void at the same time as a preparation | Both | One `201` and one `PAY_SAT_NOTHING_PENDING` or `PAY_SAT_TOTAL_CHANGED`; the void and the preparation serialise on the withholding with no deadlock | Each withholding is in at most one live payment | api |
+| TC-PAY-020-10 | A DUCA is paid to SAT (UC-PAY-020 A2) | A file with its DUCA; a treasurer and a finance manager | Prepare, prepare again, void the DUCA, approve, void the DUCA, void the payment, reject a new one, void the DUCA | `201`; `409 PUR_DUCA_PAID` twice; the entry Dr the payable, Cr the bank; the DUCA is voidable only once no live payment holds it; then `409 PUR_DUCA_STATUS_INVALID` | `duca.payment` on the file | api |
+| TC-PAY-020-11 | The database proves a DUCA payment and holds its DUCA | A pending DUCA payment | The owner breaks the line count, the shape, the amount, the account, the month, the date, a second live payment and the DUCA's void | Each refused with its own clause | `sat_payment_kind_duca_ck`, `sat_payment_line_shape_ck`, `sat_payment_lines_agree`, `sat_payment_duca_line_agrees`, `import_duca_guard` | database |
 
 ---
 
@@ -3453,6 +3458,7 @@ none.
 
 **A1: A date before the first type** (2026-01-01): only the withholdings' kind.
 
+
 #### API Endpoint
 
 `GET /api/v1/sat-payment-types` (`listSatPaymentTypes`): synchronous.
@@ -3482,6 +3488,57 @@ none.
 | TC-PAY-026-04 | The list and the database agree | | `GET`; the definitions of `sat_payment_tax_type_ck`, `sat_payment_tax_line_agrees` and `system_account_role_ck` | The check lists the types, the function the types' roles, and every role is one the ledger accepts | A new type or role changes the three together | api |
 
 ---
+
+### UC-PAY-070: List the DUCAs a payment to SAT may still pay
+
+**Goal:** The treasurer preparing a payment to SAT of kind `DUCA` (UC-PAY-020 A2) chooses among the DUCAs of import files that no pending or posted payment holds.
+
+**Description:** Designed and built with slice 16f (2026-12-12; gap G-30, BR-PUR-017, BR-PAY-030). Answers the live DUCAs (`CONTABILIZADA`) of the company that no payment to SAT, pending or posted, holds, newest first, at most 200 (no more are signalled; provisional): id, number, date, total (DAI plus IVA), the import file's id and number and the payable account the payment would debit.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer (and every reader of payments) |
+| Trigger | "Nuevo pago a SAT" with the kind "DUCA de importación", or "Pagar a SAT" on a DUCA's card |
+
+**Preconditions:** Permission `payment.read`.
+
+**Postconditions (Success):** none (a read).
+
+**Rules:** BR-PUR-017, BR-PAY-030
+
+**Prototype:** none (V231 has no DUCA payment).
+
+**Counts:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/sat-payment-ducas` |
+| 2 | System | Reads the company's live DUCAs not named by a pending or posted `sat_payment_line`, with their file and payable account |
+| 3 | System | Answers `200` with `{ "items": [...], "page": {...} }` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (`payment.read`).
+
+**E2: Any parameter** `QUERY_PARAM_INVALID` with `params.param`.
+
+#### Alternative Flows
+
+**A1: None to pay:** `items` is empty; the form says so.
+
+#### API Endpoint
+
+`GET /api/v1/sat-payment-ducas` (`listSatPayableDucas`): synchronous.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-070-01 | The DUCAs to pay | A file with its DUCA, then a payment of it, then its rejection | `GET /api/v1/sat-payment-ducas` each time | The DUCA listed, not listed while the payment is pending, listed again once rejected; `400 QUERY_PARAM_INVALID` for any parameter | `items[*].id`, `total` | api |
 
 ### UC-PAY-035: Ask to upload a non-FEL document's support for a supplier
 
@@ -4990,6 +5047,7 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-024 | Backend implemented 2026-12-10 (slice 14a stage 3); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-024-02..06); web implemented 2026-12-10 (slice 14a stage 4: "Completar referencia bancaria" and "Cambiar referencia" on the payment's page; e2e TC-PAY-024-01 written, not run) |
 | UC-PAY-025 | Implemented (backend and web) 2026-12-11 (slice 14b stage 1); `@RequiresPermission` is `payment_reference.update`, the controller adds `payment.read` (TC-PAY-025-02..07, `SupplierPaymentReferenceApiTest`); the page's dialog "Completar referencia bancaria" (e2e TC-PAY-025-01) |
 | UC-PAY-026 | Backend implemented 2026-12-11 (slice 14h; TC-PAY-026-01..04, `SatTaxPaymentApiTest`); read by "Nuevo pago a SAT" |
+| UC-PAY-070 | Built 2026-12-12 (slice 16f); read by "Nuevo pago a SAT" |
 | UC-PAY-027 | Backend implemented 2026-12-11 (slice 14c-1 stage a; `AdvanceApiTest`, TC-PAY-027-01, TC-PAY-027-02); web implemented 2026-12-11 (slice 14c-1 stage d: "Anticipos", `/compras/anticipos`, for `advance.read`, rail entry `advances` in "Cuentas por pagar"; e2e TC-PAY-029-05 in `web/e2e/pay.advances.spec.ts`) |
 | UC-PAY-028 | Backend implemented 2026-12-11 (slice 14c-1 stage a; TC-PAY-028-01); the applications and the ISR to recover with stage b; `refunded` and `refunds` with stage c (TC-PAY-033-01, TC-PAY-034-01); web implemented 2026-12-11 (slice 14c-1 stage d: the advance's page, `/compras/anticipos/:id`, with its payments, invoices, refunds, "Pagar anticipo" and "Registrar reintegro"; e2e TC-PAY-008-26) |
 | UC-PAY-029 | Backend implemented 2026-12-11 (slice 14c-1 stage a; TC-PAY-029-01..04); GTQ only until slice 16b; an employee's advance (`EMPLEADO`) by `POST /api/v1/employee-advances` since slice 14c-2; web implemented 2026-12-11 (slice 14c-1 stage d: "Nuevo anticipo"; e2e TC-PAY-029-05) |
@@ -5147,7 +5205,7 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `supplier_invoice.post` | UC-PAY-003, UC-PAY-014, UC-PAY-015 (and UC-PUR-010) | `ADMIN`, `CONTADOR` |
 | `supplier_invoice.approve` | UC-PAY-012, UC-PAY-013 (since slice 12c) | `ADMIN`, `LOG_GER` |
 | `supplier_invoice.void` | UC-PAY-004 | `ADMIN`, `FIN_GER` |
-| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007, UC-PAY-016, UC-PAY-018, UC-PAY-019 (slice 14a); UC-PAY-026 (slice 14h); UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
+| `payment.read` | UC-PAY-005, UC-PAY-006, UC-PAY-007, UC-PAY-016, UC-PAY-018, UC-PAY-019 (slice 14a); UC-PAY-026 (slice 14h); UC-PAY-070 (slice 16f); UC-PAY-030 (15a, with `supplier_invoice.read`) | `ADMIN`, `TESORERIA`, `FIN_GER`, `AUDITOR`, `CONTADOR` |
 | `payment.prepare` | UC-PAY-008, UC-PAY-020 | `ADMIN`, `TESORERIA` |
 | `payment.approve` | UC-PAY-009, UC-PAY-011, UC-PAY-021, UC-PAY-022 | `ADMIN`, `FIN_GER` |
 | `payment.void` | UC-PAY-010 (new with increment 6c-2), UC-PAY-023 | `ADMIN`, `FIN_GER` |
