@@ -391,10 +391,14 @@ internal class SupplierInvoiceService(
         supplierId: UUID,
     ): AdvanceChoice {
         val id = command.advanceId
-        // BR-PUR-016 (slice 16b): an invoice with import lines applies no advance, its cost account being the advances' own
-        // (a-52 a); the liquidation through an import file is slice 16c's.
-        if (id != null && command.lines.any { it.kind == LineKind.IMPORTACION }) {
-            throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to ADVANCE_IMPORT))
+        // BR-PAY-032, BR-PUR-021 (slice 16f-a): an import advance is applied by a US dollar document of the open file it is attached to
+        // (live); no other import document applies one, and no advance but an import's goes on a file's document. The file is held
+        // `FOR SHARE` before the advance is locked, as the close, the attach and the detach take them.
+        if (id != null && (command.importFileId != null || command.lines.any { it.kind == LineKind.IMPORTACION })) {
+            val fileId = command.importFileId
+            if (fileId == null || command.currency != USD || !attachedLive(fileId, id)) {
+                throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to ADVANCE_IMPORT))
+            }
         }
         if (id == null) {
             val open = advances.openOf(supplierId)
@@ -410,8 +414,38 @@ internal class SupplierInvoiceService(
                     GenericErrorCode.VALIDATION_FAILED,
                     fieldErrors = listOf(FieldError(ADVANCE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
                 )
-        applicable(advance, supplierId, command.branchId, command.purchaseOrderId, command.invoiceDate)
+        applicable(advance, supplierId, command.branchId, command.purchaseOrderId, command.invoiceDate, command.importFileId != null)
         return AdvanceChoice(advance, null)
+    }
+
+    /**
+     * BR-PUR-021 (slice 16f-a): whether [advanceId] is attached, live, to the file [fileId] and the file is open. Takes the file
+     * `FOR SHARE` (the first lock of a file's invoice after the supplier's) and the attachment's row `FOR SHARE`.
+     */
+    private fun attachedLive(
+        fileId: UUID,
+        advanceId: UUID,
+    ): Boolean {
+        val tenant = TenantContext.require()
+        val open =
+            jdbc
+                .sql("SELECT status FROM import_file WHERE tenant_id = :tenant AND id = :file FOR SHARE")
+                .param("tenant", tenant)
+                .param("file", fileId)
+                .query(String::class.java)
+                .optional()
+                .orElse(null) == "ABIERTO"
+        return open &&
+            jdbc
+                .sql(
+                    "SELECT 1 FROM import_file_advance WHERE tenant_id = :tenant AND file_id = :file AND advance_id = :advance " +
+                        "AND detached_at IS NULL FOR SHARE",
+                ).param("tenant", tenant)
+                .param("file", fileId)
+                .param("advance", advanceId)
+                .query(Int::class.java)
+                .optional()
+                .isPresent
     }
 
     /**
@@ -426,13 +460,16 @@ internal class SupplierInvoiceService(
         branchId: UUID,
         orderId: UUID?,
         invoiceDate: LocalDate,
+        onFile: Boolean = false,
     ): Long {
         fun refuse(reason: String): Nothing =
             throw ApiException(PayErrorCode.PAY_ADVANCE_NOT_ALLOWED, mapOf("reason" to reason, "advance" to advance.number))
+        // Slice 16f-a: a file's document applies an import advance, and an import advance goes on a file's document only.
+        if (onFile != (advance.kind == AdvanceKind.IMPORTACION)) refuse(if (onFile) ADVANCE_IMPORT else ADVANCE_KIND)
         // Slice 14c-2 (BR-PAY-032, BR-PAY-047): an employee's advance is applied by any supplier's invoice, whole (the posting checks it).
         if (advance.kind != AdvanceKind.EMPLEADO) {
             if (advance.supplierId != supplierId) refuse(ADVANCE_SUPPLIER)
-            if (advance.kind != AdvanceKind.PROVEEDOR) refuse(ADVANCE_KIND)
+            if (advance.kind != AdvanceKind.PROVEEDOR && advance.kind != AdvanceKind.IMPORTACION) refuse(ADVANCE_KIND)
         }
         if (advance.status != AdvanceStatus.PAGADO) {
             throw ApiException(PayErrorCode.PAY_ADVANCE_STATUS_INVALID, mapOf("status" to advance.status.name, "advance" to advance.number))
@@ -463,8 +500,9 @@ internal class SupplierInvoiceService(
         lines: List<PostLine>,
         isrMode: String?,
         isrBase: Long?,
+        onFile: Boolean = false,
     ): Application {
-        val balance = applicable(advance, supplier.id, branchId, orderId, invoiceDate)
+        val balance = applicable(advance, supplier.id, branchId, orderId, invoiceDate, onFile)
         // An employee's advance is applied to a whole invoice only: its balance covers the invoice's total (the database checks it too).
         if (advance.kind == AdvanceKind.EMPLEADO && balance < total) {
             throw ApiException(
@@ -474,7 +512,12 @@ internal class SupplierInvoiceService(
         }
         val accountId = checkNotNull(advance.accountId) { "a paid advance has its account (advance_guard)" }
         val account = accounts.find(listOf(accountId), forShare = true)[accountId]
-        if (account == null || !account.usable || account.requiredDimensions.isNotEmpty() || lines.any { it.accountId == accountId }) {
+        // A file's import lines debit the role `ADVANCES`'s account: it must still be the account the advance lives on (the entry's
+        // agreement proves the debits on the advance's own account), so a role pointed elsewhere since its payment is refused with a code.
+        val roleMoved = onFile && roleAccount(ROLE_ADVANCES) != accountId
+        val unfit =
+            account == null || !account.usable || account.requiredDimensions.isNotEmpty() || lines.any { it.accountId == accountId }
+        if (roleMoved || unfit) {
             throw ApiException(
                 PayErrorCode.PAY_ADVANCE_NOT_ALLOWED,
                 mapOf("reason" to ADVANCE_ACCOUNT, "advance" to advance.number, "account" to (account?.code ?: "")),
@@ -600,9 +643,16 @@ internal class SupplierInvoiceService(
         if (supplier.origin != ORIGIN_LOCAL && !(importOnly && document != null && document.currency == USD)) {
             throw ApiException(PayErrorCode.PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE) // E21
         }
-        // An import line is a US dollar line of a supplier from abroad (BR-PUR-022); a local supplier's costs of an import come with 16c.
-        // (A local supplier's USD document is the next check's, c-102 a; a supplier from abroad's GTQ one was refused above, E21.)
-        if (document != null && document.lines.any { it.kind == LineKind.IMPORTACION } && document.currency != USD) {
+        // An import line is a US dollar line of a supplier from abroad (BR-PUR-022), or, since slice 16f-b, a cost line in quetzales
+        // of a local supplier's document that names an import file, every line of it an import cost (BR-PUR-025: no merchandise, whose
+        // allocation base is dollars exact). (A local supplier's USD document is the next check's, c-102 a; a supplier from abroad's
+        // GTQ one was refused above, E21.)
+        val localCost =
+            document != null &&
+                document.currency != USD &&
+                document.importFileId != null &&
+                document.lines.all { it.kind == LineKind.IMPORTACION && it.rubro != null && it.rubro != RUBRO_MERCHANDISE }
+        if (document != null && document.lines.any { it.kind == LineKind.IMPORTACION } && document.currency != USD && !localCost) {
             throw ApiException(
                 GenericErrorCode.VALIDATION_FAILED,
                 fieldErrors =
@@ -1142,6 +1192,7 @@ internal class SupplierInvoiceService(
                     postLines,
                     isrMode,
                     isrBase,
+                    command.importFileId != null,
                 )
             }
         // Slice 16e-a (BR-PUR-024): a cost after the file's close is split before its entry posts, under the products' locks.
@@ -2148,9 +2199,15 @@ internal class SupplierInvoiceService(
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
             return false
         }
-        if (file[1] != supplier.id || command.currency != USD) {
+        // A US dollar document is the file's own supplier's; a quetzal one (slice 16f-b, BR-PUR-025) is a local supplier's cost on
+        // an open file (acceptSupplier already refused any other), never a cost after the close.
+        val local = command.currency != USD
+        if (if (local) file[1] == supplier.id else file[1] != supplier.id) {
             errors += FieldError(IMPORT_FILE_ID, FieldErrorCode.REFERENCE_NOT_ALLOWED)
             return false
+        }
+        if (local && file[2] != "ABIERTO") {
+            throw ApiException(PurErrorCode.PUR_IMPORT_STATUS_INVALID, mapOf("status" to file[2], "file" to file[0]))
         }
         // Slice 16e-a (BR-PUR-024, a-65 b): a closed file takes a cost document, never merchandise, at the file's branch; the close is
         // not changed (c-37 a), the document's own entry splits the cost between the stock left and the cost of sales.

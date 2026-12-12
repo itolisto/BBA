@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   IMPORT_TONE,
+  appliableAdvances,
   attachableAdvances,
   documentLineAmount,
   documentTotalUsd,
@@ -174,6 +175,7 @@ describe('what the page allows', () => {
     number: 'ANT-2026-000001',
     amount: 100,
     balance: 100,
+    applied: 0,
     attachedAt: '2026-12-10T10:00:00Z',
     detachedAt,
     detachedReason: null
@@ -287,7 +289,9 @@ describe('attachableAdvances', () => {
   it('takes the file supplier paid import advances with a balance, not already attached', () => {
     const file = {
       supplierId: ID,
-      advances: [{ advanceId: ID2, number: 'A', amount: 1, balance: 1, attachedAt: 'x', detachedAt: null, detachedReason: null }]
+      advances: [
+        { advanceId: ID2, number: 'A', amount: 1, balance: 1, applied: 0, attachedAt: 'x', detachedAt: null, detachedReason: null }
+      ]
     };
     const found = attachableAdvances(
       [
@@ -418,5 +422,49 @@ describe('importCloseOf', () => {
     expect(importCloseOf(requested, 'u-2', all)).toEqual({ request: false, decide: true, barred: false });
     expect(importCloseOf(requested, 'u-1', all)).toEqual({ request: false, decide: false, barred: true });
     expect(importCloseOf(requested, 'u-2', (code) => code === 'import_file.close').decide).toBe(false);
+  });
+});
+
+describe('appliableAdvances (slice 16f-a)', () => {
+  const row = (advanceId: string, over: Record<string, unknown> = {}) => ({
+    advanceId,
+    number: advanceId,
+    amount: 10,
+    balance: 10,
+    applied: 0,
+    attachedAt: 'x',
+    detachedAt: null,
+    detachedReason: null,
+    ...over
+  });
+
+  it('offers the live advances of an open file that still hold a balance', () => {
+    const file = {
+      status: 'ABIERTO',
+      advances: [row('a1'), row('a2', { balance: 0 }), row('a3', { detachedAt: 'y', detachedReason: 'z' })]
+    } as never;
+    expect(appliableAdvances(file).map((advance) => advance.advanceId)).toEqual(['a1']);
+  });
+
+  it('offers none for a closed file or no file (a cost after the close applies none)', () => {
+    expect(appliableAdvances({ status: 'CERRADO', advances: [row('a1')] } as never)).toEqual([]);
+    expect(appliableAdvances(null)).toEqual([]);
+  });
+
+  it('puts the advance in the body only with a file', () => {
+    const draft = {
+      supplierId: 's',
+      branchId: 'b',
+      importFileId: 'f',
+      advanceId: 'a1',
+      dteSeries: 'A',
+      dteNumber: '1',
+      invoiceDate: '2026-12-01',
+      notes: '',
+      supportFileId: null,
+      lines: []
+    };
+    expect(importDocumentBody(draft).advanceId).toBe('a1');
+    expect(importDocumentBody({ ...draft, importFileId: null }).advanceId).toBeUndefined();
   });
 });

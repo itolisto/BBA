@@ -107,7 +107,7 @@
 | Source | The approved list `16-v231.md` (BR-PUR-016, a-51 a, a-52 a); the manual's cost catalogue; the standing decision of 2026-12-11. The account is provisional (accountant). |
 | Status | Draft |
 | Enforced by | UC-PAY-003 (E2 on `rubro` and `productId`, E11; TC-PAY-003-80, TC-PAY-003-81); the database: `supplier_invoice_line_kind_ck`, `_rubro_ck`, `_import_ck`, `_product_ck`, `_account_ck` and, at the posting, `supplier_invoice_posting_agrees` (the import lines' base debited whole to the role's account; exercised by TC-PAY-003-80, no owner-SQL break test yet).; UC-PUR-021 (the rubros of a file) |
-| Related / Conflicts | BR-PUR-022 (a foreign invoice), BR-PAY-009, BR-PAY-032 (an invoice with import lines applies no advance until slice 16c: its cost account is the advances' own), BR-INV-011 (its statement covers `INVENTARIO` lines only). No conflict found (registry searched 2026-12-11). |
+| Related / Conflicts | BR-PUR-022 (a foreign invoice), BR-PAY-009, BR-PAY-032 (an invoice of a file applies an attached import advance since slice 16f-a: its cost account and the advance's are the same, so the account nets its own application), BR-INV-011 (its statement covers `INVENTARIO` lines only). No conflict found (registry searched 2026-12-11). |
 | Last reviewed | 2026-12-11 (slice 16b, new) |
 
 ### BR-PUR-022: A foreign supplier's invoice
@@ -173,11 +173,11 @@
 ### BR-PUR-021: An advance of the file
 | Field | Value |
 |---|---|
-| Statement | An import advance (`IMPORTACION`, paid, with a balance) of the file's supplier is attached whole to an `ABIERTO` file, to one file at a time; a leftover is detached with a reason and stays open for its partner (3.14 b, widening c-77 a). Counting it in the control is built in 16d (BR-PUR-018 check 2); applying it through the file's invoices is not built (the list's N-11 a puts the liquidation in the supplier invoice; `supplier_invoice_foreign_ck` stays as 16b made it). |
+| Statement | An import advance (`IMPORTACION`, paid, with a balance) of the file's supplier is attached whole to an `ABIERTO` file, to one file at a time; a leftover is detached with a reason and stays open for its partner (3.14 b, widening c-77 a). Counting it in the control is built in 16d (BR-PUR-018 check 2); applying it is the supplier invoice's, since slice 16f-a (the list's N-11 a): a US dollar document of the open file the advance is attached to, live, applies `min(total, balance)` as BR-PAY-032 says; the control counts it (BR-PUR-018 check 2 reads the advance's balance, and the fingerprint holds the application). The database: `supplier_invoice_foreign_ck`, `advance_agrees`, `supplier_invoice_entry_agrees` and `supplier_invoice_posting_agrees` as restated by migration `pay_import_advance_application`; a cost after the close applies none. |
 | Source | The approved list `16-v231.md` (BR-PUR-021, 3.14 b, c-77 a); the standing decision of 2026-12-11. |
 | Status | Draft |
 | Enforced by | UC-PUR-026; database: `import_file_advance_guard` (the table's own checks; one live attachment per advance). No api test yet.; UC-PUR-021 (the advances shown), UC-PUR-031 |
-| Related / Conflicts | BR-PAY-045, BR-PAY-032 (an invoice of a file applies no advance, not built in 16c: `supplier_invoice_foreign_ck` still keeps `advance_id` null on a USD invoice). No conflict found. |
+| Related / Conflicts | BR-PAY-045, BR-PAY-032 (an invoice of a file applies an attached import advance, slice 16f-a). No conflict found. |
 | Last reviewed | 2026-12-11 (slice 16c, new) |
 
 ### BR-PUR-023: A proposed purchase price
@@ -199,3 +199,13 @@
 | Enforced by | UC-PAY-003 as revised by slice 16e-a, UC-PAY-004; database: `supplier_invoice.late_cost`, `import_late_cost` with `import_late_cost_guard` and `import_late_cost_agrees` (deferred, by `import_late_cost_invoice_tg`, `import_late_cost_row_tg` and `stock_movement_late_cost_tg`), `supplier_invoice_import_agrees`, `supplier_invoice_import_void`, `supplier_invoice_posting_agrees`, `import_file_close_agrees`, `stock_movement_apply`, `stock_movement_direction_ck`, `stock_movement_value_side_ck` (`V20261213300000`, `V20261213300100`). Api tests TC-PAY-003-92..95, TC-PAY-004-90, TC-PAY-004-91 and the break test TC-PUR-024-90. |
 | Related / Conflicts | BR-PUR-016, BR-PUR-019, BR-PUR-020, BR-PUR-022, BR-INV-011, BR-INV-012, BR-PAY-012. No conflict found (registry searched 2026-12-12). |
 | Last reviewed | 2026-12-12 (slice 16e-a, built) |
+
+### BR-PUR-025: A local supplier's cost in quetzales on an import file
+| Field | Value |
+|---|---|
+| Statement | A supplier invoice of a local supplier (`LOCAL`: a freight forwarder, a customs agent) in quetzales may name an `ABIERTO` import file of another supplier (the file's own supplier bills in dollars) when every line is `IMPORTACION` with a cost rubro (never `MERCADERIA`: the allocation's base is dollars exact, BR-PUR-020). Its entry debits each line's base to the import cost account (the role `ADVANCES`, a-52 a), credits the IVA apart when it has IVA credit and the supplier's payables with the total; the file's page and control count the line's base, the close spreads it with the dollar documents' costs (BR-PUR-020), and the document applies no advance (BR-PAY-032). A cost after the close stays in US dollars of the file's own supplier (BR-PUR-024): a quetzal document of a `CERRADO` file is `409 PUR_IMPORT_STATUS_INVALID`. Known limit (provisional, standing decision of 2026-12-11): the document is not tied to the file's branch (nor is a dollar document), while the close credits the cost account at the file's branch, so that account nets to zero in total and may show a residue per branch or dimension. |
+| Source | The approved list `16-v231.md` (follow-up of G-29 and G-30, "a local supplier's costs of an import"); the standing decision of 2026-12-11 (merchandise in quetzales, a quetzal cost after the close and an advance on a quetzal document are not built) |
+| Status | Draft |
+| Enforced by | UC-PAY-003 as revised by slice 16f-b; database: `supplier_invoice_import_file_ck`, `supplier_invoice_import_agrees`, `import_file_close_agrees` (costs from the lines' base), `supplier_invoice_foreign_ck` (no advance on a quetzal document), migration `pur_import_local_cost` |
+| Related / Conflicts | BR-PUR-016, BR-PUR-018, BR-PUR-020, BR-PUR-022, BR-PUR-024, BR-PAY-032, BR-PAY-012. No conflict found (registry searched 2026-12-12). |
+| Last reviewed | 2026-12-12 (slice 16f-b, built) |

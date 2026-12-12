@@ -334,9 +334,7 @@ export function importCloseOf(
  * "Anular DUCA" (UC-PUR-025): on a live DUCA of an open file for who holds `supplier_invoice.void`, disabled for whoever recorded it
  * (BR-APR-007, E1: `JRN_VOID_BY_AUTHOR`).
  */
-export type DucaVoidState =
-  | { readonly show: false }
-  | { readonly show: true; readonly barred: boolean; readonly paid: boolean };
+export type DucaVoidState = { readonly show: false } | { readonly show: true; readonly barred: boolean; readonly paid: boolean };
 
 export function ducaVoidOf(
   file: Pick<ImportFileResponse, 'status'>,
@@ -444,6 +442,8 @@ export interface DraftImportDocument {
   readonly supplierId: string;
   readonly branchId: string;
   readonly importFileId: string | null;
+  /** An import advance attached, live, to the open file, applied by the document (BR-PAY-032, slice 16f-a). */
+  readonly advanceId?: string | null;
   readonly dteSeries: string;
   readonly dteNumber: string;
   readonly invoiceDate: string;
@@ -479,6 +479,7 @@ export function importDocumentBody(draft: DraftImportDocument): SupplierInvoiceR
     invoiceDate: draft.invoiceDate,
     vatCredit: false,
     ...(draft.importFileId ? { importFileId: draft.importFileId } : {}),
+    ...(draft.importFileId && draft.advanceId ? { advanceId: draft.advanceId } : {}),
     ...(draft.supportFileId ? { supportFileId: draft.supportFileId } : {}),
     ...(draft.costCenterId ? { costCenterId: draft.costCenterId } : {}),
     ...(draft.businessLineId ? { businessLineId: draft.businessLineId } : {}),
@@ -498,6 +499,15 @@ export function merchandiseProducts<T extends { readonly value: string }>(
   if (!file) return [...options];
   const ids = new Set(file.lines.map((line) => line.productId));
   return options.filter((option) => ids.has(option.value));
+}
+
+/**
+ * The advances an open file's document may apply (slice 16f-a): attached, live and still holding a balance. A closed file takes a
+ * cost with no advance (BR-PUR-024).
+ */
+export function appliableAdvances(file: Pick<ImportFileResponse, 'status' | 'advances'> | null): ImportAdvanceResponse[] {
+  if (!file || file.status !== 'ABIERTO') return [];
+  return liveAdvances(file).filter((advance) => advance.balance > 0);
 }
 
 /** The documents' link target: the file's rate is its DUCA's, so merchandise waits for it (BR-PUR-022). */
