@@ -28,5 +28,6 @@ internal class TreasuryExportPart : ExportPart {
             "cash_flow_expected_date",
             "cash_flow_rubro",
             "cash_flow_setting",
+            "petty_cash_fund",
         )
 }

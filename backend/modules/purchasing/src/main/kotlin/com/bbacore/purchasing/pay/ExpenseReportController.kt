@@ -49,13 +49,14 @@ internal class ExpenseReportController(
         ListSpec(
             sortable = setOf("reportDate", "number", "total"),
             defaultSort = listOf(SortKey("reportDate", descending = true)),
-            filters = setOf(ADVANCE_ID, STATUS, FROM, TO, Q),
+            filters = setOf(ADVANCE_ID, FUND_ID, STATUS, FROM, TO, Q),
         )
 
     @RequiresPermission(PayPermissions.ADVANCE_READ)
     @GetMapping(PATH)
     @Operation(operationId = "listExpenseReports", summary = "UC-PAY-041: List the expense reports of employee advances")
     @Parameter(name = ADVANCE_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
+    @Parameter(name = FUND_ID, `in` = ParameterIn.QUERY, schema = Schema(type = "string", format = "uuid"))
     @Parameter(name = STATUS, `in` = ParameterIn.QUERY, array = ArraySchema(schema = Schema(implementation = ExpenseReportStatus::class)))
     @Parameter(
         name = FROM,
@@ -90,6 +91,7 @@ internal class ExpenseReportController(
     fun list(request: HttpServletRequest): ListResponse<ExpenseReportResponse> {
         val list = listSpec.parse(request.parameterMap)
         val advance = single(list, ADVANCE_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(ADVANCE_ID) }
+        val fund = single(list, FUND_ID)?.let { JsonBody.parseUuid(it) ?: throw invalid(FUND_ID) }
         val statuses =
             list.filter(STATUS).map { value -> ExpenseReportStatus.entries.firstOrNull { it.name == value } ?: throw invalid(STATUS) }
         val from = date(list, FROM)
@@ -100,7 +102,7 @@ internal class ExpenseReportController(
                 if (it.length > MAX_Q || JsonBody.hasControlCharacter(it)) throw invalid(Q)
                 it.trim().ifEmpty { null }
             }
-        return reports.list(list, ExpenseReportFilter(advance, statuses, from, to, q))
+        return reports.list(list, ExpenseReportFilter(advance, fund, statuses, from, to, q))
     }
 
     @RequiresPermission(PayPermissions.ADVANCE_READ)
@@ -213,8 +215,10 @@ internal class ExpenseReportController(
 
     /** UC-PAY-043 E2: every fault of the body in one answer. */
     private fun parse(body: JsonNode?): ExpenseReportCommand {
-        val fields = JsonBody.of(body, ADVANCE_ID, REPORT_DATE, LINES)
+        val fields = JsonBody.of(body, ADVANCE_ID, FUND_ID, VOUCHER_IDS, REPORT_DATE, LINES)
         val extra = mutableListOf<FieldError>()
+        val pettyCash = body?.get(FUND_ID)?.isNull == false
+        if (pettyCash) return parsePettyCash(body, fields)
         val advance = fields.uuid(ADVANCE_ID)
         val date = fields.date(REPORT_DATE)
         // 0 to 100 receipts: a report with none settles an advance that invoices and refunds emptied.
@@ -280,6 +284,49 @@ internal class ExpenseReportController(
         )
     }
 
+    /** UC-PAY-043 (a petty-cash report): `fundId`, `voucherIds` and the date; no `advanceId` and no `lines`. */
+    private fun parsePettyCash(
+        body: JsonNode?,
+        fields: JsonBody,
+    ): ExpenseReportCommand {
+        val extra = mutableListOf<FieldError>()
+        val fund = fields.uuid(FUND_ID)
+        val date = fields.date(REPORT_DATE)
+        if (body?.get(ADVANCE_ID)?.isNull == false) extra += FieldError(ADVANCE_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
+        if (body?.get(LINES)?.isNull == false) extra += FieldError(LINES, FieldErrorCode.NOT_ALLOWED_VALUE)
+        val raw = body?.get(VOUCHER_IDS)
+        val ids = mutableListOf<UUID>()
+        if (raw == null || raw.isNull) {
+            extra += FieldError(VOUCHER_IDS, FieldErrorCode.REQUIRED)
+        } else if (!raw.isArray || raw.size() !in 1..MAX_VOUCHERS) {
+            extra += FieldError(VOUCHER_IDS, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_VOUCHERS))
+        } else {
+            raw.forEachIndexed { index, item ->
+                val id = if (item.isString) JsonBody.parseUuid(item.asString()) else null
+                if (id == null) {
+                    extra += FieldError("$VOUCHER_IDS[$index]", FieldErrorCode.INVALID_FORMAT)
+                } else if (id in ids) {
+                    extra += FieldError("$VOUCHER_IDS[$index]", FieldErrorCode.NOT_UNIQUE)
+                } else {
+                    ids += id
+                }
+            }
+        }
+        try {
+            fields.validate()
+        } catch (refused: ApiException) {
+            throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = refused.fieldErrors + extra)
+        }
+        if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
+        return ExpenseReportCommand(
+            advanceId = null,
+            reportDate = checkNotNull(date),
+            lines = emptyList(),
+            fundId = checkNotNull(fund),
+            voucherIds = ids,
+        )
+    }
+
     /** A receipt as read, each field null when it was faulty (the faults are answered together before it is used). */
     private class RawLine(
         val description: String?,
@@ -336,6 +383,9 @@ internal class ExpenseReportController(
     private companion object {
         const val PATH = "/api/v1/expense-reports"
         const val ADVANCE_ID = "advanceId"
+        const val FUND_ID = "fundId"
+        const val VOUCHER_IDS = "voucherIds"
+        const val MAX_VOUCHERS = 100
         const val STATUS = "status"
         const val FROM = "from"
         const val TO = "to"

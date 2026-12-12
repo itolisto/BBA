@@ -12,8 +12,8 @@ import java.util.UUID
  */
 internal enum class ExpenseReportStatus { PENDIENTE_APROBACION, CONTABILIZADO, RECHAZADO, ANULADO }
 
-/** BR-PAY-047: what a report settles; 14c-3 adds the petty-cash fund. */
-internal enum class ExpenseReportKind { ANTICIPO_EMPLEADO, }
+/** BR-PAY-047: what a report settles: an employee's advance, or (slice 14c-3, BR-PAY-048) the vouchers a petty-cash fund spent. */
+internal enum class ExpenseReportKind { ANTICIPO_EMPLEADO, CAJA_CHICA }
 
 @Schema(description = "The employee an advance was given to (BR-PAY-044)")
 internal data class ExpenseReportEmployeeRef(
@@ -34,6 +34,21 @@ internal data class ExpenseReportAdvanceRef(
     val employee: ExpenseReportEmployeeRef,
 )
 
+@Schema(description = "The petty-cash fund a report replenishes (BR-PAY-048)")
+internal data class ExpenseReportFundRef(
+    val id: UUID,
+    val name: String,
+    @field:Schema(description = "Cents: the fund's authorised amount") val amount: Long,
+    @field:Schema(description = "Cents: the fund's ledger balance now") val balance: Long,
+)
+
+@Schema(description = "The voucher a petty-cash report's line copies")
+internal data class ExpenseReportVoucherRef(
+    val id: UUID,
+    val voucherNo: Int,
+    val status: PettyCashVoucherStatus,
+)
+
 @Schema(description = "A receipt of an expense report (BR-PAY-047)")
 internal data class ExpenseReportLineResponse(
     val lineNo: Int,
@@ -47,6 +62,9 @@ internal data class ExpenseReportLineResponse(
     val businessLine: InvoiceDimensionRef?,
     val project: InvoiceDimensionRef?,
     @field:Schema(description = "Cents") val amount: Long,
+    @field:Schema(
+        description = "The voucher this line copies, on a petty-cash report (BR-PAY-048)",
+    ) val voucher: ExpenseReportVoucherRef? = null,
 )
 
 @Schema(description = "An expense report of an employee advance (UC-PAY-041..046; BR-PAY-047, slice 14c-2)")
@@ -55,7 +73,10 @@ internal data class ExpenseReportResponse(
     @field:Schema(description = "`GAS-YYYY-NNNNNN` (BR-NUM-002), the year of the report's date") val number: String,
     val kind: ExpenseReportKind,
     val status: ExpenseReportStatus,
-    val advance: ExpenseReportAdvanceRef,
+    @field:Schema(description = "The advance an `ANTICIPO_EMPLEADO` report settles; null for a petty-cash report")
+    val advance: ExpenseReportAdvanceRef?,
+    @field:Schema(description = "The fund a `CAJA_CHICA` report replenishes; null for an advance's report")
+    val fund: ExpenseReportFundRef?,
     val reportDate: LocalDate,
     @field:Schema(
         description = "Cents: the receipts' sum; 0 for a report with none, which only settles an advance emptied by invoices and refunds",
@@ -96,12 +117,15 @@ internal data class ExpenseReportLineRequest(
     @field:Schema(description = "Cents, 1 to 1 000 000 000 000") val amount: Long,
 )
 
-@Schema(description = "The body of UC-PAY-043")
+@Schema(description = "The body of UC-PAY-043: an advance's report (`advanceId`, `lines`) or a petty-cash report (`fundId`, `voucherIds`)")
 internal data class ExpenseReportRequest(
-    val advanceId: UUID,
+    @field:Schema(description = "The employee advance to settle; exactly one of `advanceId` and `fundId`") val advanceId: UUID? = null,
+    @field:Schema(description = "The petty-cash fund to replenish (BR-PAY-048)") val fundId: UUID? = null,
+    @field:Schema(description = "The fund's open vouchers to replenish, 1 to 100, none twice; with `fundId` only") val voucherIds:
+        List<UUID>? = null,
     @field:Schema(description = "Not before the advance's date, not after today in Guatemala") val reportDate: LocalDate,
-    @field:Schema(description = "0 to 100 receipts; none when invoices and refunds alone settled the advance") val lines:
-        List<ExpenseReportLineRequest>,
+    @field:Schema(description = "0 to 100 receipts; none when invoices and refunds alone settled the advance; absent with `fundId`")
+    val lines: List<ExpenseReportLineRequest>? = null,
 )
 
 @Schema(description = "The body of UC-PAY-045 and UC-PAY-046")
@@ -111,9 +135,11 @@ internal data class ExpenseReportReasonRequest(
 
 /** A valid body of UC-PAY-043. */
 internal class ExpenseReportCommand(
-    val advanceId: UUID,
+    val advanceId: UUID?,
     val reportDate: LocalDate,
     val lines: List<Line>,
+    val fundId: UUID? = null,
+    val voucherIds: List<UUID> = emptyList(),
 ) {
     class Line(
         val description: String,
@@ -132,6 +158,7 @@ internal class ExpenseReportCommand(
 /** The filters of UC-PAY-041, already checked by the controller. */
 internal class ExpenseReportFilter(
     val advanceId: UUID?,
+    val fundId: UUID?,
     val statuses: List<ExpenseReportStatus>,
     val from: LocalDate?,
     val to: LocalDate?,

@@ -35,5 +35,6 @@ internal class PurchasingExportPart : ExportPart {
             "supplier_regularisation",
             "expense_report",
             "expense_report_line",
+            "petty_cash_voucher",
         )
 }

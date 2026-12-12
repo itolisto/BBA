@@ -180,6 +180,16 @@ The prototype's bank reconciliation is a static mock-up (fixed 98 % and 94 % mat
 | Related / Conflicts | BR-PAY-016 (the key, and the cheque kept), BR-PAY-027, BR-PAY-029, BR-TRE-004 (Confirmed: a bank movement's reference is required; this rule adds its uniqueness, the Statement unchanged), BR-SAL-018, BR-POS-002 |
 | Last reviewed | 2026-12-11 |
 
+### BR-TRE-019: A petty-cash fund
+| Field | Value |
+|---|---|
+| Statement | A petty-cash fund (`petty_cash_fund`, owner `treasury`, `petty_cash.configure`) is a cash box the company keeps with a custodian: a name unique in the company, a cash account, a branch, the company user who is its custodian and an authorised amount (cents, above 0). Its account is an active posting account under 111 that requires no dimension and that no bank account, no system role and no other fund holds; it is checked when the fund is created and again by the database. The account never changes, nor the branch; the name, the custodian (an active user) and the amount do. The fund's balance is what the ledger holds on its account (the sum of its posted lines, a voided entry and its reversal netting to 0), never stored. The fund is replenished by a payment to its custodian (BR-PAY-048) and spent by the reports of its vouchers (BR-PAY-048). It closes (`CERRADO`, final) only at a ledger balance of 0, with no open voucher and no report or restoring payment waiting for approval; its amount is never set below its open vouchers. BR-TRE-005 as widened: a petty-cash fund's account is not a bank movement's other side, a system role does not name it, and a bank account's ledger account is never one (in both directions, by the services and by triggers on `system_account`, `bank_account` and `bank_movement`). A fund's own cash is moved only by its documents: a payment to the custodian (Dr the fund) and a petty-cash report (Cr the fund); a cash returned to a bank from a fund is a manual entry until the refund by series RAN is built. |
+| Source | The 14-rest list, build stage 8 (2026-12-11; gap G-09; c-108 c), under the user's standing decision of 2026-12-11. Closing at a ledger balance of 0 and the cap of the open vouchers are Claude's choices (Draft) |
+| Status | Draft |
+| Enforced by | UC-TRE-032, UC-TRE-033, UC-TRE-034, UC-TRE-035 (TC-TRE-032-01, TC-TRE-033-01, TC-TRE-034-01, TC-TRE-035-01); UC-PAY-065 and UC-PAY-060 as revised; database (migration `tre_petty_cash_fund`: `petty_cash_fund_guard`, `system_account_fund_guard`, `bank_account_fund_guard`, `bank_movement_fund_guard`, the function `petty_cash_fund_balance`; migration `pay_petty_cash`: `petty_cash_fund_voucher_guard`; TC-PAY-065-02) |
+| Related / Conflicts | BR-TRE-005 (Confirmed, widened: conflict #34), BR-TRE-007, BR-PAY-048, BR-PAY-047, BR-COA-007. Conflict #34 |
+| Last reviewed | 2026-12-12 |
+
 ### BR-TRE-021: Planned commitments of cash flow
 | Field | Value |
 |---|---|

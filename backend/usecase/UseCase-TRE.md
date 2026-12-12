@@ -220,6 +220,10 @@ From the prototype inventory of 2026-11-21 (`prototype-scout`, treasury section)
 | UC-TRE-029 | Change a cash-flow rubro | `PATCH /api/v1/cash-flow-rubros/{id}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
 | UC-TRE-030 | Set an account's rubro | `PUT /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
 | UC-TRE-031 | Clear an account's rubro | `DELETE /api/v1/cash-flow-map/{accountId}` | `cash_flow_map.update` | BR-TRE-017, BR-APR-005 |
+| UC-TRE-032 | List the petty-cash funds | `GET /api/v1/petty-cash-funds` | `petty_cash.read` | BR-TRE-019 |
+| UC-TRE-033 | See a petty-cash fund | `GET /api/v1/petty-cash-funds/{id}` | `petty_cash.read` | BR-TRE-019 |
+| UC-TRE-034 | Create a petty-cash fund | `POST /api/v1/petty-cash-funds` | `petty_cash.configure` | BR-TRE-019 |
+| UC-TRE-035 | Change a petty-cash fund or close it | `PATCH /api/v1/petty-cash-funds/{id}` | `petty_cash.configure` | BR-TRE-019 |
 
 ### Treasurer: cash-flow planning Use Cases (slice 14g)
 
@@ -3302,6 +3306,163 @@ Designed 2026-12-11 with slice 14g (G-08 c-90 c, §5d; the approved list `14efg-
 | `reserve110` L26382, `traffic110` L26383 | UC-TRE-042, UC-TRE-043, UC-REP-027 | same (BR-TRE-023) |
 | `categories113` L27005 | none | deliberate: 18e's rubros (UC-TRE-026) |
 
+### UC-TRE-032: List the petty-cash funds
+
+**Goal:** See the company's boxes, what each should hold and what the ledger says it holds.
+
+**Description:** Slice 14c-3 (BR-TRE-019). Offset paging, default sort `name`, sortable `name` and `amount`; filters `status` (`ACTIVO`, `CERRADO`) and `custodian` (a user id). Each row carries the account, the branch, the custodian, the authorised amount, the ledger balance (`petty_cash_fund_balance`) and the cents of open vouchers.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant, finance manager, auditor |
+| Trigger | The list of funds |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-TRE-019
+
+**Counts:** none (a company has a handful of funds; the balance is one indexed read of the fund's account per row).
+
+**API Endpoint:** `GET /api/v1/petty-cash-funds`; answers `200` with the list envelope.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the funds |
+| 2 | System | Checks the permission and the filters |
+| 3 | System | Reads the page with each fund's ledger balance and open vouchers |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-032-01 | The list by status | A fund | `GET ?status=ACTIVO` | `200` | one fund | api |
+
+### UC-TRE-033: See a petty-cash fund
+
+**Goal:** See one fund with its balance.
+
+**Description:** Slice 14c-3. The same row as the list, with `ETag` for UC-TRE-035.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant, finance manager, auditor |
+| Trigger | A fund's page |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-TRE-019
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/petty-cash-funds/{id}`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the fund |
+| 2 | System | Reads the fund and its ledger balance |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `RESOURCE_NOT_FOUND` (another company's id too).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-033-01 | A fund's page | A fund | `GET` | `200` | status `ACTIVO`, balance 0, the account | api |
+
+### UC-TRE-034: Create a petty-cash fund
+
+**Goal:** Open a box with its custodian and its authorised amount.
+
+**Description:** Slice 14c-3 (BR-TRE-019, which widens BR-TRE-005: conflict #34). Body `{ name, accountId, branchId, custodianUserId, amount }`. The fund starts `ACTIVO` and empty: its balance comes from a payment to the custodian (BR-PAY-048). Posts nothing.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Nuevo fondo" |
+
+**Preconditions:** Permission `petty_cash.configure`.
+
+**Postconditions (Success):** The fund; one `audit_event` `petty_cash_fund.create`.
+
+**Rules:** BR-TRE-019
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/petty-cash-funds` with `Idempotency-Key`; answers `201` with `Location` and `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills the form |
+| 2 | System | Validates the body (all faults in one answer) |
+| 3 | System | Reads the account, the branch and the custodian `FOR SHARE`: the account an active posting account under 111 with no required dimension, no system role, no bank account and no other fund; the branch active; the custodian an active user |
+| 4 | System | Writes the fund and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (fields; an unknown one). **E3** `VALIDATION_FAILED` (`REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`, the account, branch or custodian). **E4** `VALIDATION_FAILED` (`REFERENCE_NOT_ALLOWED`: the account is not one a fund may hold). **E5** `VALIDATION_FAILED` (`NOT_UNIQUE`: the name, or the account's other fund). **E6** `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-034-01 | A fund is created; a bank account's, a role's and a second fund's account are refused | The V41 chart | The bodies | `201`, `400` | status `ACTIVO`, audit event, the refusals | api |
+
+### UC-TRE-035: Change a petty-cash fund or close it
+
+**Goal:** Move a box's amount or custodian, or close it for good.
+
+**Description:** Slice 14c-3 (BR-TRE-019). Merge patch of `{ name?, custodianUserId?, amount?, status? }` with `If-Match`; `status` only to `CERRADO`. The account and the branch never change. A change that alters nothing answers the fund as it is.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Editar" or "Cerrar fondo" |
+
+**Preconditions:** Permission `petty_cash.configure`.
+
+**Postconditions (Success):** The fund; one `audit_event` `petty_cash_fund.update` or `petty_cash_fund.close`.
+
+**Rules:** BR-TRE-019
+
+**Counts:** none.
+
+**API Endpoint:** `PATCH /api/v1/petty-cash-funds/{id}` with `If-Match`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Edits |
+| 2 | System | Locks the fund, checks the version |
+| 3 | System | Checks the new custodian, the amount against the open vouchers and, to close, the ledger balance and the open documents |
+| 4 | System | Updates under the version and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (fields; an unknown one, `status` other than `CERRADO`). **E3** `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`. **E4** `TRE_FUND_STATUS_INVALID` (a closed fund is final). **E5** `TRE_FUND_BALANCE_OPEN`. **E6** `TRE_FUND_HAS_OPEN_DOCUMENTS` (an open voucher, a report or a restoring payment waiting for approval). **E7** `TRE_FUND_AMOUNT_BELOW_OPEN`. **E8** `VALIDATION_FAILED` (the custodian, `REFERENCE_NOT_FOUND`, `REFERENCE_INACTIVE`).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-TRE-035-01 | A fund changes, and closes only empty and with nothing open | Funds with a voucher open and a balance | The patches | `200`, `409`, `422` | codes, a closed fund final | api |
+
 ### UC-TRE-036: List commitments
 
 **Goal:** The treasurer sees the planned, fulfilled and cancelled commitments of cash flow.
@@ -3780,6 +3941,10 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | UC-TRE-029 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Editar" in the tab "Rubros": name, activity and active; the code is shown, not editable) |
 | UC-TRE-030 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Asignar rubro" and "Cambiar" in the map, the version of the account's mapping (0 when it has none) as `If-Match`) |
 | UC-TRE-031 | Implemented (backend and web), 2026-12-09 (slice 18e: backend package `treasury.flow`; web `/tesoreria/rubros-de-flujo`, "Quitar" in the map, with a confirmation) |
+| UC-TRE-032 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
+| UC-TRE-033 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
+| UC-TRE-034 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01); web not built |
+| UC-TRE-035 | Backend implemented 2026-12-12 (slice 14c-3: package `treasury.tre`, `PettyCashFundService`; TC-TRE-034-01, TC-TRE-035-01); web not built |
 | UC-TRE-036 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |
 | UC-TRE-037 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |
 | UC-TRE-038 | Implemented, 2026-12-11 (slice 14g stage 1: package `treasury.flow`, migration `V20261211240000__tre_cash_flow_planning`, `treasury.api.CashFlowOpenItems` answered by `sales` and `purchasing`); web implemented 2026-12-11 (stage 3: the `treasury` area's "Flujo de caja histórico y proyectado", `planning/projection-page.ts` with `commitment-dialog.ts` and `plan-dialogs.ts`, route `/tesoreria/flujo-de-caja`, rail entry `cash-flow` in place of its "Próximamente"; e2e `treasury.cash-flow-plan.spec.ts`) |
@@ -3814,6 +3979,10 @@ Fix round of increment 10a built 2026-11-27 (the security review and the parity 
 | `TRE_CARD_SETTLEMENT_ABOVE_RECEIVABLE` | 422 | UC-TRE-015 |
 | `TRE_CARD_SETTLEMENT_STATUS_INVALID` | 409 | UC-TRE-018 |
 | `TRE_CASH_FLOW_ACCOUNT_IS_CASH` | 422 | UC-TRE-030 |
+| `TRE_FUND_AMOUNT_BELOW_OPEN` | 422 | UC-TRE-035 |
+| `TRE_FUND_BALANCE_OPEN` | 409 | UC-TRE-035 |
+| `TRE_FUND_HAS_OPEN_DOCUMENTS` | 409 | UC-TRE-035 |
+| `TRE_FUND_STATUS_INVALID` | 409 | UC-TRE-035 |
 | `TRE_COMMITMENT_STATUS_INVALID` | 409 | UC-TRE-038, UC-TRE-039 |
 | `TRE_ENTRY_RECONCILED` | 409 | UC-TRE-008, UC-TRE-018 (and the voids of other modules: UC-PAY-010, UC-SAL-004, UC-SAL-010, UC-POS-006, UC-JRN-004) |
 | `SAL_CUSTOMER_NOTE_FEE_HELD` | 409 | UC-TRE-008 (E10; raised by `sales` through `BankMovementHolds`, slice 15c) |

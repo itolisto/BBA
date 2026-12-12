@@ -21,6 +21,8 @@ data class EmployeeRef(
     val bankAccountType: String?,
     val bankAccountNumber: String?,
     val bankVerified: Boolean,
+    /** The company user who is this employee (optional), a petty-cash fund's custodian (slice 14c-3, BR-PAY-048). */
+    val userId: UUID? = null,
 )
 
 /**

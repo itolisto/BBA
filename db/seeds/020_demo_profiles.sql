@@ -602,6 +602,20 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'expense_report.approve'),
   ('FIN_GER', 'expense_report.void');
 
+-- The petty-cash codes (slice 14c-3, the 14-rest list's build stage 8, taken under the user's standing decision of 2026-12-11):
+-- petty_cash.configure for ADMIN and FIN_GER; petty_cash.operate for ADMIN and TESORERIA; petty_cash.read for ADMIN, TESORERIA,
+-- CONTADOR, FIN_GER and AUDITOR (UC-TRE-032..035, UC-PAY-049, UC-PAY-065, UC-PAY-066). Its own statement.
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'petty_cash.configure'),
+  ('ADMIN', 'petty_cash.operate'),
+  ('ADMIN', 'petty_cash.read'),
+  ('FIN_GER', 'petty_cash.configure'),
+  ('FIN_GER', 'petty_cash.read'),
+  ('TESORERIA', 'petty_cash.operate'),
+  ('TESORERIA', 'petty_cash.read'),
+  ('CONTADOR', 'petty_cash.read'),
+  ('AUDITOR', 'petty_cash.read');
+
 -- The import files' codes (slice 16c, the 16 list's Design, taken under the user's standing decision of 2026-12-11):
 -- import_file.read for ADMIN, COMPRAS_AUX, COMPRAS_REV, LOG_GER, CONTADOR, FIN_GER and AUDITOR; import_file.create for ADMIN,
 -- COMPRAS_AUX and LOG_GER (UC-PUR-020..026). Its own statement.

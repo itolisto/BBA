@@ -19,7 +19,18 @@ internal data class EmployeePaymentAdvance(
     val amount: Long,
 )
 
-@Schema(description = "A payment to an employee (UC-PAY-006..011 as revised by slice 14c-2, BR-PAY-044): only advances, each paid whole")
+/** A petty-cash fund a payment to its custodian restores (slice 14c-3, BR-PAY-048). */
+internal data class EmployeePaymentFund(
+    val id: UUID,
+    val name: String,
+    @field:Schema(description = "Cents restored into the fund") val amount: Long,
+)
+
+@Schema(
+    description =
+        "A payment to an employee (UC-PAY-006..011 as revised by slices 14c-2 and 14c-3, BR-PAY-044, BR-PAY-048): " +
+            "advances, each paid whole, and restorations of petty-cash funds the employee keeps",
+)
 internal data class EmployeePaymentResponse(
     val id: UUID,
     val number: String,
@@ -31,6 +42,7 @@ internal data class EmployeePaymentResponse(
     val paymentDate: LocalDate,
     val bankAmount: Long,
     val advances: List<EmployeePaymentAdvance>,
+    val funds: List<EmployeePaymentFund>,
     val entry: InvoiceEntryRef?,
     val version: Long,
 )
@@ -42,8 +54,17 @@ internal data class EmployeePaymentRequest(
     @field:Schema(allowableValues = ["CHEQUE", "ACH", "ELECTRONICO"]) val method: String,
     val reference: String?,
     val paymentDate: LocalDate,
-    @field:Schema(description = "The EMPLEADO advances it pays, each whole (1 to 20)") val advanceIds: List<UUID>,
+    @field:Schema(description = "The EMPLEADO advances it pays, each whole (0 to 20; with `funds`, at least one line in all)")
+    val advanceIds: List<UUID>?,
+    @field:Schema(description = "The petty-cash funds it restores, each for an amount (0 to 20; the employee is their custodian)")
+    val funds: List<EmployeePaymentFundRequest>?,
     val notes: String?,
+)
+
+@Schema(description = "A restoration of a petty-cash fund in the body of a payment to an employee (BR-PAY-048)")
+internal data class EmployeePaymentFundRequest(
+    val fundId: UUID,
+    @field:Schema(description = "Cents, 1 up to what the fund lacks (its amount less its ledger balance)") val amount: Long,
 )
 
 internal class EmployeePaymentCommand(
@@ -53,8 +74,14 @@ internal class EmployeePaymentCommand(
     val reference: String?,
     val paymentDate: LocalDate,
     val advanceIds: List<UUID>,
+    val funds: List<Fund> = emptyList(),
     val notes: String?,
-)
+) {
+    class Fund(
+        val fundId: UUID,
+        val amount: Long,
+    )
+}
 
 @Schema(description = "An employee advance (UC-PAY-029 as revised by slice 14c-2, BR-PAY-044)")
 internal data class EmployeeAdvanceResponse(

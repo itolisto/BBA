@@ -37,6 +37,7 @@ import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.time.BusinessDate
+import com.bbacore.treasury.api.PettyCashFunds
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Service
@@ -64,6 +65,7 @@ import java.util.UUID
 internal class ExpenseReportService(
     private val jdbc: JdbcClient,
     private val advances: AdvanceService,
+    private val funds: PettyCashFunds,
     private val employees: Employees,
     private val accounts: Accounts,
     private val dimensions: Dimensions,
@@ -79,7 +81,8 @@ internal class ExpenseReportService(
         val id: UUID,
         val number: String,
         val kind: ExpenseReportKind,
-        val advanceId: UUID,
+        val advanceId: UUID?,
+        val fundId: UUID?,
         val reportDate: LocalDate,
         val total: Long,
         val lineCount: Int,
@@ -109,6 +112,26 @@ internal class ExpenseReportService(
         val businessLineId: UUID?,
         val projectId: UUID?,
         val amount: Long,
+        val voucherId: UUID?,
+    )
+
+    /** A voucher of a petty-cash report, locked (BR-PAY-048). */
+    private class VoucherRow(
+        val id: UUID,
+        val fundId: UUID,
+        val voucherNo: Int,
+        val voucherDate: LocalDate,
+        val description: String,
+        val documentRef: String,
+        val issuerName: String?,
+        val accountId: UUID,
+        val branchId: UUID,
+        val costCenterId: UUID?,
+        val businessLineId: UUID?,
+        val projectId: UUID?,
+        val amount: Long,
+        val status: PettyCashVoucherStatus,
+        val version: Long,
     )
 
     // ---- UC-PAY-041, UC-PAY-042 ---------------------------------------------------------------------------------------------------
@@ -124,6 +147,10 @@ internal class ExpenseReportService(
         filter.advanceId?.let {
             conditions += "r.advance_id = :advance"
             params["advance"] = it
+        }
+        filter.fundId?.let {
+            conditions += "r.fund_id = :fund"
+            params["fund"] = it
         }
         filter.statuses.distinct().takeIf { it.isNotEmpty() }?.let {
             conditions += "r.status = ANY(:statuses)"
@@ -175,10 +202,12 @@ internal class ExpenseReportService(
         command: ExpenseReportCommand,
         session: CurrentSession,
     ): ExpenseReportResponse {
+        if (command.fundId != null) return submitPettyCash(command, command.fundId, session)
         val tenant = TenantContext.require()
+        val advanceId = checkNotNull(command.advanceId) { "the controller sends exactly one of the advance and the fund" }
         // Step 3: the advance, locked (E3); an employee's (E4), paid (E5), with no live report (E6).
         val advance =
-            advances.lockAll(listOf(command.advanceId))[command.advanceId]
+            advances.lockAll(listOf(advanceId))[advanceId]
                 ?: throw ApiException(
                     GenericErrorCode.VALIDATION_FAILED,
                     fieldErrors = listOf(FieldError(ADVANCE_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
@@ -297,9 +326,11 @@ internal class ExpenseReportService(
         val row = pending(id, expectedVersion)
         // Step 4: the engine applies BR-APR-002 and closes the one-step round (E4).
         approvals.approve(row.roundId, session.userId)
+        if (row.kind == ExpenseReportKind.CAJA_CHICA) return approvePettyCash(row, session)
+        val advanceId = checkNotNull(row.advanceId)
         // Step 5: the advance, locked (it is still paid), settled exactly: the receipts are what it still holds (E5, E6).
         val advance =
-            checkNotNull(advances.lockAll(listOf(row.advanceId))[row.advanceId]) { "a foreign key" }
+            checkNotNull(advances.lockAll(listOf(advanceId))[advanceId]) { "a foreign key" }
         if (advance.status != AdvanceStatus.PAGADO) {
             throw ApiException(PayErrorCode.PAY_ADVANCE_STATUS_INVALID, mapOf("status" to advance.status.name, "advance" to advance.number))
         }
@@ -387,7 +418,15 @@ internal class ExpenseReportService(
     ): ExpenseReportResponse {
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E3
-        setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        if (row.kind == ExpenseReportKind.CAJA_CHICA) {
+            // Slice 14c-3: the fund, then the vouchers it held; the report is rejected first, then they are open again.
+            checkNotNull(funds.lock(checkNotNull(row.fundId))) { "a foreign key" }
+            val held = lockVouchers("report_id = :holder", mapOf("holder" to row.id))
+            setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+            setVouchers(held, PettyCashVoucherStatus.ABIERTO, null, session)
+        } else {
+            setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -418,7 +457,28 @@ internal class ExpenseReportService(
             throw ApiException(PayErrorCode.PAY_REPORT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        val advance = checkNotNull(advances.lockAll(listOf(row.advanceId))[row.advanceId]) { "a foreign key" }
+        val advance = row.advanceId?.let { checkNotNull(advances.lockAll(listOf(it))[it]) { "a foreign key" } }
+        // Slice 14c-3: a petty-cash report's void, after the fund (the lock order) and its vouchers: the fund takes the total back,
+        // never above its amount, and the vouchers are open again, never above it either.
+        var held = emptyList<VoucherRow>()
+        if (row.kind == ExpenseReportKind.CAJA_CHICA) {
+            val fund = checkNotNull(funds.lock(checkNotNull(row.fundId))) { "a foreign key" }
+            if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
+            held = lockVouchers("report_id = :holder", mapOf("holder" to row.id))
+            if (fund.balance + row.total > fund.amount) {
+                throw ApiException(PayErrorCode.PAY_FUND_RESTORE_ABOVE, mapOf("available" to (fund.amount - fund.balance).coerceAtLeast(0)))
+            }
+            val open = openVouchers(fund.id)
+            if (open + row.total > fund.amount) {
+                throw ApiException(
+                    PayErrorCode.PAY_FUND_OVER_AMOUNT,
+                    mapOf(
+                        "available" to (fund.amount - open).coerceAtLeast(0),
+                        "amount" to fund.amount,
+                    ),
+                )
+            }
+        }
         var reversal: String? = null
         var entry: String? = null
         if (row.entryId != null) {
@@ -433,7 +493,8 @@ internal class ExpenseReportService(
             mapOf("reason" to reason),
             session,
         )
-        advances.markReopened(advance, session)
+        if (held.isNotEmpty()) setVouchers(held, PettyCashVoucherStatus.ABIERTO, null, session)
+        if (advance != null) advances.markReopened(advance, session)
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -452,6 +513,270 @@ internal class ExpenseReportService(
         )
         return get(id)
     }
+
+    // ---- UC-PAY-043, UC-PAY-044 for a petty-cash fund (slice 14c-3, BR-PAY-048) ----------------------------------------------------
+
+    /**
+     * UC-PAY-043 for a fund. Lock order: the fund, then the vouchers in id order, the dimension values and accounts `FOR SHARE` of the
+     * vouchers having been checked when they were recorded (the database proves them again at the approval), the `GAS` counter.
+     */
+    private fun submitPettyCash(
+        command: ExpenseReportCommand,
+        fundId: UUID,
+        session: CurrentSession,
+    ): ExpenseReportResponse {
+        val tenant = TenantContext.require()
+        val fund =
+            funds.lock(fundId)
+                ?: throw ApiException(
+                    GenericErrorCode.VALIDATION_FAILED,
+                    fieldErrors = listOf(FieldError(FUND_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+                )
+        if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
+        val vouchers = lockVouchers("id = ANY(:ids)", mapOf("ids" to SqlArrayValue("uuid", *command.voucherIds.toTypedArray())))
+        val errors = mutableListOf<FieldError>()
+        command.voucherIds.forEachIndexed { index, id ->
+            val voucher = vouchers.firstOrNull { it.id == id }
+            when {
+                voucher == null || voucher.fundId != fund.id ->
+                    errors +=
+                        FieldError("$VOUCHER_IDS[$index]", FieldErrorCode.REFERENCE_NOT_FOUND)
+                voucher.status != PettyCashVoucherStatus.ABIERTO ->
+                    throw ApiException(
+                        PayErrorCode.PAY_VOUCHER_NOT_OPEN,
+                        mapOf(
+                            "voucher" to voucher.voucherNo,
+                            "status" to voucher.status.name,
+                        ),
+                    )
+            }
+        }
+        val today = BusinessDate.today(clock)
+        if (command.reportDate.isAfter(today)) {
+            errors +=
+                FieldError(REPORT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to today.toString()))
+        }
+        vouchers.maxOfOrNull { it.voucherDate }?.let {
+            if (command.reportDate.isBefore(it)) {
+                errors +=
+                    FieldError(REPORT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to it.toString()))
+            }
+        }
+        noteAccounts.throwIfAny(errors)
+        val ordered = vouchers.sortedWith(compareBy({ it.voucherDate }, { it.voucherNo }))
+        val total = ordered.sumOf { it.amount }
+        // What the box holds, by the ledger, covers what the report takes out of it (an overspend is refused).
+        if (total >
+            fund.balance
+        ) {
+            throw ApiException(PayErrorCode.PAY_FUND_BALANCE_BELOW, mapOf("available" to fund.balance, "total" to total))
+        }
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        val number = numbers.next(SERIES, command.reportDate.year)
+        val round = approvals.submit(Subject(SubjectType.EXPENSE_REPORT, id), session.userId)
+        jdbc
+            .sql(
+                "INSERT INTO expense_report (id, tenant_id, number, kind, fund_id, report_date, total, line_count, current_round_id, " +
+                    "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, 'CAJA_CHICA', :fund, :date, :total, " +
+                    ":lineCount, :round, :now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "fund" to fund.id,
+                    "date" to command.reportDate,
+                    "total" to total,
+                    "lineCount" to ordered.size,
+                    "round" to round.id,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        ordered.forEachIndexed { index, voucher ->
+            jdbc
+                .sql(
+                    "INSERT INTO expense_report_line (tenant_id, report_id, line_no, description, document_ref, document_date, " +
+                        "issuer_name, account_id, branch_id, cost_center_id, business_line_id, project_id, amount, voucher_id, " +
+                        "created_at, created_by) VALUES (:tenant, :report, :lineNo, :description, :documentRef, :documentDate, :issuer, " +
+                        ":account, :branch, :costCenter, :businessLine, :project, :amount, :voucher, :now, :user)",
+                ).param("tenant", tenant)
+                .param("report", id)
+                .param("lineNo", index + 1)
+                .param("description", voucher.description)
+                .param("documentRef", voucher.documentRef)
+                .param("documentDate", voucher.voucherDate)
+                .param("issuer", voucher.issuerName)
+                .param("account", voucher.accountId)
+                .param("branch", voucher.branchId)
+                .param("costCenter", voucher.costCenterId)
+                .param("businessLine", voucher.businessLineId)
+                .param("project", voucher.projectId)
+                .param("amount", voucher.amount)
+                .param("voucher", voucher.id)
+                .param("now", now.toSqlTimestamp())
+                .param("user", session.userId)
+                .update()
+        }
+        setVouchers(vouchers, PettyCashVoucherStatus.EN_REPOSICION, id, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "expense_report.submit",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to ExpenseReportStatus.PENDIENTE_APROBACION.name,
+                        "kind" to ExpenseReportKind.CAJA_CHICA.name,
+                        "fund" to fund.name,
+                        "reportDate" to command.reportDate.toString(),
+                        "total" to total,
+                        "lines" to ordered.size,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-044 for a fund, after the engine closed the round: the fund, the vouchers, the entry, then the vouchers `REPUESTO`. */
+    private fun approvePettyCash(
+        row: Row,
+        session: CurrentSession,
+    ): ExpenseReportResponse {
+        val fund = checkNotNull(funds.lock(checkNotNull(row.fundId))) { "a foreign key" }
+        if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
+        // BR-APR-007, BR-PAY-048: the custodian never approves the report that replenishes the fund.
+        if (fund.custodianUserId == session.userId) throw ApiException(PayErrorCode.PAY_FUND_CUSTODIAN_APPROVAL, mapOf("fund" to fund.name))
+        val held = lockVouchers("report_id = :holder", mapOf("holder" to row.id))
+        if (row.total > fund.balance) {
+            throw ApiException(PayErrorCode.PAY_FUND_BALANCE_BELOW, mapOf("available" to fund.balance, "total" to row.total))
+        }
+        val debits =
+            linesOf(row.id).map {
+                PostingLine(
+                    accountId = it.accountId,
+                    debit = it.amount,
+                    credit = 0,
+                    description = "${it.documentRef} · ${it.description}".take(MAX_LINE_TEXT),
+                    branchId = it.branchId,
+                    costCenterId = it.costCenterId,
+                    businessLineId = it.businessLineId,
+                    projectId = it.projectId,
+                )
+            }
+        val credit =
+            PostingLine(
+                accountId = fund.accountId,
+                debit = 0,
+                credit = row.total,
+                description = "Reposición ${fund.name}".take(MAX_LINE_TEXT),
+                branchId = fund.branchId,
+            )
+        val entry =
+            postings.post(
+                PostingCommand(
+                    document = DocumentRef(DocumentType.EXPENSE_REPORT, row.id),
+                    purpose = PostingPurpose.MAIN,
+                    type = ENTRY_TYPE,
+                    date = row.reportDate,
+                    concept = "Reposición ${row.number} · ${fund.name}".take(MAX_CONCEPT),
+                    reference = row.number,
+                    lines = debits + credit,
+                    actor = session.userId,
+                ),
+            )
+        setStatus(row, "status = 'CONTABILIZADO', entry_id = :entry", mapOf("entry" to entry.id), session)
+        setVouchers(held, PettyCashVoucherStatus.REPUESTO, row.id, session)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "expense_report.approve",
+                entityType = ENTITY,
+                entityId = row.id,
+                before = mapOf("number" to row.number, "status" to row.status.name),
+                after =
+                    mapOf(
+                        "number" to row.number,
+                        "status" to ExpenseReportStatus.CONTABILIZADO.name,
+                        "fund" to fund.name,
+                        "total" to row.total,
+                        "entry" to entry.number,
+                    ),
+            ),
+        )
+        return get(row.id)
+    }
+
+    /** The vouchers that [condition] picks, locked `FOR NO KEY UPDATE` in id order (the fund is already locked). */
+    private fun lockVouchers(
+        condition: String,
+        params: Map<String, Any?>,
+    ): List<VoucherRow> =
+        jdbc
+            .sql(
+                "SELECT id, fund_id, voucher_no, voucher_date, description, document_ref, issuer_name, account_id, branch_id, " +
+                    "cost_center_id, business_line_id, project_id, amount, status, version FROM petty_cash_voucher " +
+                    "WHERE tenant_id = :tenant AND $condition ORDER BY id FOR NO KEY UPDATE",
+            ).params(params + mapOf("tenant" to TenantContext.require()))
+            .query { rs, _ ->
+                VoucherRow(
+                    id = rs.getObject("id", UUID::class.java),
+                    fundId = rs.getObject("fund_id", UUID::class.java),
+                    voucherNo = rs.getInt("voucher_no"),
+                    voucherDate = rs.getObject("voucher_date", LocalDate::class.java),
+                    description = rs.getString("description"),
+                    documentRef = rs.getString("document_ref"),
+                    issuerName = rs.getString("issuer_name"),
+                    accountId = rs.getObject("account_id", UUID::class.java),
+                    branchId = rs.getObject("branch_id", UUID::class.java),
+                    costCenterId = rs.getObject("cost_center_id", UUID::class.java),
+                    businessLineId = rs.getObject("business_line_id", UUID::class.java),
+                    projectId = rs.getObject("project_id", UUID::class.java),
+                    amount = rs.getLong("amount"),
+                    status = PettyCashVoucherStatus.valueOf(rs.getString("status")),
+                    version = rs.getLong("version"),
+                )
+            }.list()
+
+    /** Moves each of [rows] to [status], held by [reportId] (null when it is open again). */
+    private fun setVouchers(
+        rows: Collection<VoucherRow>,
+        status: PettyCashVoucherStatus,
+        reportId: UUID?,
+        session: CurrentSession,
+    ) {
+        val now = clock.instant().toSqlTimestamp()
+        rows.sortedBy { it.id }.forEach { voucher ->
+            val updated =
+                jdbc
+                    .sql(
+                        "UPDATE petty_cash_voucher SET status = :status, report_id = :report, updated_at = :now, updated_by = :user, " +
+                            "version = version + 1 WHERE tenant_id = :tenant AND id = :id AND version = :version",
+                    ).param("status", status.name)
+                    .param("report", reportId)
+                    .param("now", now)
+                    .param("user", session.userId)
+                    .param("tenant", TenantContext.require())
+                    .param("id", voucher.id)
+                    .param("version", voucher.version)
+                    .update()
+            check(updated == 1) { "the voucher was locked, so the conditional update must find it" }
+        }
+    }
+
+    /** Cents: the fund's open vouchers, `ABIERTO` and `EN_REPOSICION` (the fund is locked). */
+    private fun openVouchers(fundId: UUID): Long =
+        jdbc
+            .sql(
+                "SELECT coalesce(sum(amount), 0) FROM petty_cash_voucher WHERE tenant_id = :tenant AND fund_id = :fund " +
+                    "AND status IN ('ABIERTO', 'EN_REPOSICION')",
+            ).param("tenant", TenantContext.require())
+            .param("fund", fundId)
+            .query(Long::class.java)
+            .single()
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
@@ -529,6 +854,7 @@ internal class ExpenseReportService(
             number = rs.getString("number"),
             kind = ExpenseReportKind.valueOf(rs.getString("kind")),
             advanceId = rs.getObject("advance_id", UUID::class.java),
+            fundId = rs.getObject("fund_id", UUID::class.java),
             reportDate = rs.getObject("report_date", LocalDate::class.java),
             total = rs.getLong("total"),
             lineCount = rs.getInt("line_count"),
@@ -553,7 +879,8 @@ internal class ExpenseReportService(
             .sql(
                 "SELECT report_id, line_no, description, document_ref, document_date, issuer_name, account_id, branch_id, " +
                     "cost_center_id, " +
-                    "business_line_id, project_id, amount FROM expense_report_line WHERE tenant_id = :tenant AND report_id = ANY(:ids) " +
+                    "business_line_id, project_id, amount, voucher_id FROM expense_report_line " +
+                    "WHERE tenant_id = :tenant AND report_id = ANY(:ids) " +
                     "ORDER BY report_id, line_no",
             ).param("tenant", TenantContext.require())
             .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
@@ -571,6 +898,7 @@ internal class ExpenseReportService(
                     businessLineId = rs.getObject("business_line_id", UUID::class.java),
                     projectId = rs.getObject("project_id", UUID::class.java),
                     amount = rs.getLong("amount"),
+                    voucherId = rs.getObject("voucher_id", UUID::class.java),
                 )
             }.list()
 
@@ -609,6 +937,25 @@ internal class ExpenseReportService(
             }.list()
             .associateBy { it.id }
 
+    /** The vouchers a petty-cash report's lines copy, with their present state. */
+    private fun vouchersOf(ids: Collection<UUID>): Map<UUID, ExpenseReportVoucherRef> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            jdbc
+                .sql("SELECT id, voucher_no, status FROM petty_cash_voucher WHERE tenant_id = :tenant AND id = ANY(:ids) ORDER BY id")
+                .param("tenant", TenantContext.require())
+                .param("ids", SqlArrayValue("uuid", *ids.toTypedArray()))
+                .query { rs, _ ->
+                    ExpenseReportVoucherRef(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getInt("voucher_no"),
+                        PettyCashVoucherStatus.valueOf(rs.getString("status")),
+                    )
+                }.list()
+                .associateBy { it.id }
+        }
+
     /** The posted invoices that apply each advance of [ids]: any supplier's, whole (BR-PAY-032). */
     private fun invoicesOf(ids: Collection<UUID>): Map<UUID, List<AdvanceInvoiceRef>> =
         jdbc
@@ -635,9 +982,16 @@ internal class ExpenseReportService(
     /** The answers of [rows], with what they name read in one call per kind of reference. */
     private fun responses(rows: List<Row>): List<ExpenseReportResponse> {
         if (rows.isEmpty()) return emptyList()
-        val advanceMap = advanceFacts(rows.map { it.advanceId }.distinct())
+        val advanceMap = advanceFacts(rows.mapNotNull { it.advanceId }.distinct())
         val employeeMap = employees.byIds(advanceMap.values.map { it.employeeId }.distinct())
         val invoices = invoicesOf(advanceMap.keys)
+        val fundMap =
+            rows
+                .mapNotNull { it.fundId }
+                .distinct()
+                .mapNotNull { funds.find(it) }
+                .associateBy { it.id }
+        val voucherMap = vouchersOf(linesOf(rows.map { it.id }).mapNotNull { it.voucherId }.distinct())
         val lines = linesOf(rows.map { it.id }).groupBy { it.reportId }
         val allLines = lines.values.flatten()
         val accountMap = accounts.find(allLines.map { it.accountId }.distinct())
@@ -659,8 +1013,9 @@ internal class ExpenseReportService(
 
         fun ref(value: DimensionRef?) = value?.let { InvoiceDimensionRef(it.id, it.code, it.name, it.active) }
         return rows.map { row ->
-            val advance = advanceMap.getValue(row.advanceId)
-            val employee = employeeMap.getValue(advance.employeeId)
+            val advance = row.advanceId?.let { advanceMap.getValue(it) }
+            val employee = advance?.let { employeeMap.getValue(it.employeeId) }
+            val fund = row.fundId?.let { fundMap[it] }
             val round = checkNotNull(rounds[row.roundId]) { "a report's round exists (a foreign key)" }
             val decided = round.status == RoundStatus.APPROVED || round.status == RoundStatus.REJECTED
             val entry = row.entryId?.let { checkNotNull(entries[it]) { "a report's entry exists (a foreign key)" } }
@@ -670,15 +1025,18 @@ internal class ExpenseReportService(
                 kind = row.kind,
                 status = row.status,
                 advance =
-                    ExpenseReportAdvanceRef(
-                        id = advance.id,
-                        number = advance.number,
-                        status = advance.status,
-                        amount = advance.amount,
-                        balance = advance.balance,
-                        advanceDate = advance.advanceDate,
-                        employee = ExpenseReportEmployeeRef(employee.id, employee.code, employee.name),
-                    ),
+                    advance?.let {
+                        ExpenseReportAdvanceRef(
+                            id = it.id,
+                            number = it.number,
+                            status = it.status,
+                            amount = it.amount,
+                            balance = it.balance,
+                            advanceDate = it.advanceDate,
+                            employee = ExpenseReportEmployeeRef(checkNotNull(employee).id, employee.code, employee.name),
+                        )
+                    },
+                fund = fund?.let { ExpenseReportFundRef(it.id, it.name, it.amount, it.balance) },
                 reportDate = row.reportDate,
                 total = row.total,
                 lines =
@@ -696,10 +1054,11 @@ internal class ExpenseReportService(
                             businessLine = ref(it.businessLineId?.let { id -> businessLines[id] }),
                             project = ref(it.projectId?.let { id -> projects[id] }),
                             amount = it.amount,
+                            voucher = it.voucherId?.let { v -> voucherMap[v] },
                         )
                     },
-                invoices = invoices[row.advanceId] ?: emptyList(),
-                refunded = advance.refunded,
+                invoices = row.advanceId?.let { invoices[it] } ?: emptyList(),
+                refunded = advance?.refunded ?: 0,
                 round =
                     PaymentRoundRef(
                         number = round.number,
@@ -731,12 +1090,15 @@ internal class ExpenseReportService(
         const val SERIES = "GAS"
         const val ENTRY_TYPE = "CO"
         const val ADVANCE_ID = "advanceId"
+        const val FUND_ID = "fundId"
+        const val VOUCHER_IDS = "voucherIds"
         const val REPORT_DATE = "reportDate"
         private const val MAX_CONCEPT = 200
         private const val MAX_LINE_TEXT = 200
 
         private const val COLUMNS =
-            "r.id, r.number, r.kind, r.advance_id, r.report_date, r.total, r.line_count, r.status, r.current_round_id, r.entry_id, " +
+            "r.id, r.number, r.kind, r.advance_id, r.fund_id, r.report_date, r.total, r.line_count, r.status, " +
+                "r.current_round_id, r.entry_id, " +
                 "r.void_reason, r.voided_at, r.voided_by, r.version, r.created_at, r.created_by, r.updated_at, r.updated_by"
     }
 }
