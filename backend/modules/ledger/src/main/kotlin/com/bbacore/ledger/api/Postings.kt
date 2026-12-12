@@ -145,6 +145,14 @@ enum class DocumentType(
     SUPPLIER_CREDIT_NOTE(PostingOrigin.PURCHASING),
 
     /**
+     * A supplier's regularisation note (UC-PAY-055, slice 14d-2; BR-PAY-051): its entry `AJ`, posted when another person approves it,
+     * debits the supplier-side account (the role `SUPPLIER_DEBIT_BALANCES`'s for a `CARGO` note) and credits the chosen account, or,
+     * for an `ABONO` note, debits the chosen account and credits the supplier's payables account (the proof is the migration
+     * `pay_supplier_regularisation`). Voided by UC-PAY-059.
+     */
+    SUPPLIER_REGULARISATION(PostingOrigin.PURCHASING),
+
+    /**
      * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
      * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.

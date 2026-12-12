@@ -232,18 +232,37 @@ class ControlsApiTest : AbstractApiTest() {
                 JsonPath.read<List<String>>(body, "$.approvalRounds[*].subject")
         }
         val subjects =
-            listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "SAT_PAYMENT", "STOCK_TRANSFER", "BUDGET", "STOCK_ADJUSTMENT")
+            listOf(
+                "SUPPLIER",
+                "CUSTOMER",
+                "PURCHASE_ORDER",
+                "PAYMENT",
+                "SAT_PAYMENT",
+                "SUPPLIER_REGULARISATION",
+                "STOCK_TRANSFER",
+                "BUDGET",
+                "STOCK_ADJUSTMENT",
+            )
         assertEquals(sections - "bankStatements" to subjects, shown(*Profiles.CONTADOR), "CONTADOR")
         assertEquals(
             // dteBatches since slice T-SUP (dte_import.read for TESORERIA, the user's answers of 2026-12-08).
             listOf("balanceCheck", "sales", "cashReviews", "bankStatements", "dteBatches") to
-                listOf("SUPPLIER", "CUSTOMER", "PAYMENT", "SAT_PAYMENT"),
+                listOf("SUPPLIER", "CUSTOMER", "PAYMENT", "SAT_PAYMENT", "SUPPLIER_REGULARISATION"),
             shown(*Profiles.TESORERIA),
             "TESORERIA",
         )
         assertEquals(sections to subjects, shown(*Profiles.AUDITOR), "AUDITOR")
         assertEquals(
-            sections - "dteBatches" to listOf("PURCHASE_ORDER", "PAYMENT", "SAT_PAYMENT", "STOCK_TRANSFER", "BUDGET", "STOCK_ADJUSTMENT"),
+            sections - "dteBatches" to
+                listOf(
+                    "PURCHASE_ORDER",
+                    "PAYMENT",
+                    "SAT_PAYMENT",
+                    "SUPPLIER_REGULARISATION",
+                    "STOCK_TRANSFER",
+                    "BUDGET",
+                    "STOCK_ADJUSTMENT",
+                ),
             shown(*Profiles.FIN_GER),
             "FIN_GER",
         )
@@ -316,6 +335,7 @@ class ControlsApiTest : AbstractApiTest() {
                 "PURCHASE_ORDER",
                 "PAYMENT",
                 "SAT_PAYMENT",
+                "SUPPLIER_REGULARISATION",
                 "STOCK_TRANSFER",
                 "BUDGET",
                 "STOCK_ADJUSTMENT",
@@ -323,7 +343,7 @@ class ControlsApiTest : AbstractApiTest() {
             ),
             rounds.map { it["subject"] },
         )
-        assertEquals(listOf(2, 0, 0, 1, 0, 1, 0, 1, 0), rounds.map { it["open"] })
+        assertEquals(listOf(2, 0, 0, 1, 0, 0, 1, 0, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])

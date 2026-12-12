@@ -72,6 +72,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 "customer.read" to listOf("CUSTOMER"),
                 "purchase_order.read" to listOf("PURCHASE_ORDER"),
                 "payment.read" to listOf("PAYMENT", "SAT_PAYMENT"),
+                "supplier_invoice.read" to listOf("SUPPLIER_REGULARISATION"),
                 "stock_transfer.read" to listOf("STOCK_TRANSFER"),
                 "budget.read" to listOf("BUDGET"),
                 "stock_adjustment.read" to listOf("STOCK_ADJUSTMENT"),
@@ -122,6 +123,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
                 listOf("payment.approve", "payment.read") to listOf("PAYMENT_APPROVAL", "SAT_PAYMENT_APPROVAL"),
                 listOf("import_file.approve", "import_file.read") to listOf("IMPORT_CLOSE_APPROVAL"),
                 listOf("import_file.approve") to emptyList(),
+                listOf("supplier_regularisation.approve", "supplier_invoice.read") to listOf("SUPPLIER_REGULARISATION_APPROVAL"),
                 listOf("stock_transfer.approve", "stock_transfer.read") to listOf("STOCK_TRANSFER_APPROVAL"),
                 listOf("stock_adjustment.approve", "stock_adjustment.read") to listOf("STOCK_ADJUSTMENT_APPROVAL"),
                 listOf("stock_adjustment.approve") to emptyList(),
@@ -142,7 +144,7 @@ class DashboardGatesApiTest : AbstractApiTest() {
             )
         lines.forEach { (codes, expected) -> assertEquals(expected, c.client(*codes.toTypedArray()).lines(), "$codes") }
         assertEquals(
-            listOf("dteBatches") to emptyList<String>(),
+            listOf("dteBatches") to listOf("SUPPLIER_REGULARISATION"),
             c.client("report.read", "dte_import.read", "supplier_invoice.read").sections().let { (s, r) ->
                 s.filter { it != "balanceCheck" } to
                     r

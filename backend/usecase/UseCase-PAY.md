@@ -306,6 +306,12 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-051 | List the suppliers' credit notes | `GET /api/v1/supplier-credit-notes` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-052 | See a supplier's credit note | `GET /api/v1/supplier-credit-notes/{id}` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-053 | Void a supplier's credit note | `POST /api/v1/supplier-credit-notes/{id}/void` | `supplier_invoice.void` | BR-PAY-049, BR-APR-007, BR-JRN-019 |
+| UC-PAY-054 | Request a supplier's regularisation note | `POST /api/v1/supplier-regularisations` | `supplier_regularisation.request` | BR-PAY-051, BR-PAY-043, BR-NUM-002 |
+| UC-PAY-055 | Approve a supplier's regularisation note, which posts it | `POST /api/v1/supplier-regularisations/{id}/approve` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002, BR-JRN-014 |
+| UC-PAY-056 | Reject a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/reject` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002 |
+| UC-PAY-057 | List the supplier's regularisation notes | `GET /api/v1/supplier-regularisations` | `supplier_invoice.read` | BR-PAY-051, BR-PAY-052 |
+| UC-PAY-058 | See a supplier's regularisation note | `GET /api/v1/supplier-regularisations/{id}` | `supplier_invoice.read` | BR-PAY-051 |
+| UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
 
 ### Treasurer or accountant Use Cases
@@ -1193,6 +1199,8 @@ The test cases of the changes this increment makes to built use cases are writte
 
 ### UC-PAY-005: See the payables aged by supplier
 
+**Revised by slice 14d-2 (BR-PAY-051):** an approved `ABONO` regularisation note, live at the date, is an open document of its supplier (aged from its own date, its balance its amount less the `REGULARIZACION` lines of payments posted by then), so the aging at today equals C-004; a `CARGO` note is a debit balance and is outside it.
+
 **Goal:** The treasurer, the finance manager or the accountant sees what the company owes each supplier at a date and how overdue it is.
 
 **Description:** For a date `asOf` (today in Guatemala by default, never after today), one row per supplier with an open balance: the total and its split by days past due (current, not yet due; 1-30; 31-60; 61-90; 91-120; over 120, since T-AR) (BR-PAY-007), and a totals row. At `asOf`, an invoice counts when it is dated on or before `asOf` and not voided on or before `asOf` (the void's business date), with its balance at that date: its total minus the payments posted on or before it. **6c-2 (built):** the payments subtracted are those applied to the invoice, dated on or before `asOf` and `CONTABILIZADO`, or `ANULADO` with a void business date after `asOf` (BR-PAY-007, mirroring the invoice's clause); a pending or rejected payment never counts, so at today the total equals the stored balances (C-004). An invoice paid in full at `asOf` is left out, and `invoiceCount` counts the invoices with a balance above 0. For a user with `payment.prepare`, each row has "Pagar" (UC-PAY-008 A1). Tested under UC-PAY-010 (TC-PAY-010-07, TC-PAY-010-08). The screen "Cuentas por pagar" shows the tiles of the buckets and the table; a supplier's row opens its open invoices (UC-PAY-001 with `supplierId` and `open=true`).
@@ -1634,6 +1642,16 @@ The detail (UC-PAY-007) adds `lines` `[{ lineNo, invoice: { id, number, dteSerie
 
 **E19: The bank would be paid nothing** (at Step 7, since slice 14b-5) `PAY_BANK_AMOUNT_NOT_POSITIVE` (422): the total less the ISR plus the advances and the adjustment debits less the adjustment credits is not above 0 (BR-PAY-018, BR-PAY-043)
 
+**Revised by slice 14d-2 (BR-PAY-052):** the body takes `offsets[]` (up to 20, each exactly one of `regularisationId` and `creditNoteId`, with an `amount`, no source twice) and a `lines[]` entry may be `{ "kind": "REGULARIZACION", "regularisationId", "amount" }`, which pays an `ABONO` note (counted in `total`). An offset is a `COMPENSACION` line numbered after the adjustments, and the bank amount is lowered by each. The sources are locked (regularisation notes, then credit notes, in id order) before the invoices, the supplier and the advances. The line view carries `note` (`id`, `type` `REGULARISATION` or `CREDIT_NOTE`, `number`, `noteDate`, `amount`).
+
+**E20: A source the payment cannot name** (at Step 5) `VALIDATION_FAILED` with `REFERENCE_NOT_ALLOWED` on `offsets[i]` or `lines[i]` (`.regularisationId` or `.creditNoteId`: unknown, another supplier's, the wrong kind: `CARGO` for an offset, `ABONO` for an application, a credit note with no debit balance), `NOT_UNIQUE` for a source twice, `OUT_OF_RANGE` for more than 20 offsets (BR-PAY-052)
+
+**E21: An offset above what is open** (at Step 7, under the notes' locks) `PAY_OFFSET_ABOVE_OPEN` (422) with `params.line`, `params.source`, `params.open` and `params.amount`: the note's amount less what the payments pending and posted hold (BR-PAY-052)
+
+**E22: An offset or an ABONO application with no invoice line** (at Step 7) `PAY_OFFSET_REQUIRES_INVOICE` (422) (BR-PAY-052); the bank amount stays above 0 (E19)
+
+**E23: A source not posted** (at Step 7, under the notes' locks) `PAY_REGULARISATION_STATUS_INVALID` or `PAY_CREDIT_NOTE_STATUS_INVALID` (409) with `params.status` (BR-PAY-051, BR-PAY-052)
+
 | Step | Actor/System | Action |
 |---|---|---|
 | 1 | System | Another payment `PENDIENTE_APROBACION` has a line paying the advance: answers `409` with `params.advance` and `params.document` (that payment's number); nothing is saved and no number is taken. A rejected payment frees it |
@@ -1885,6 +1903,10 @@ The test cases of the changes increment 6c-2 makes to built use cases are writte
 **E17: An adjustment's account cannot take it now** (at Step 7, since slice 14b-5) `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (422), as UC-PAY-008 E17: the accounts read shared until the posting; the ledger exempts a payment's debits from the active and required-dimension checks (BR-JRN-015) and an adjustment copies nothing, so the database proves its debit's account itself at the approval (`supplier_payment_adjustment_guard`) (BR-PAY-043)
 
 **E18: The banks do not fit the method now** (at Step 6, since slice 14b-5) `PAY_DESTINATION_BANK` (422), as UC-PAY-008 E18, against the bank codes now (a supplier's bank changed after the preparation restarts its approval, BR-SUP-001) (BR-PAY-042)
+
+**Revised by slice 14d-2 (BR-PAY-052):** the sources the lines name are locked before the invoices and read again; the entry's debits follow UC-PAY-008's order (a `REGULARIZACION` debit copies the note's credit line, the offsets credit the note's supplier-side account with the note's branch, after the credit adjustments and before the bank line).
+
+**E19: A source no longer open** (under the locks) `PAY_OFFSET_ABOVE_OPEN` (422), as UC-PAY-008 E21 against what the other payments hold now; the payment stays pending (BR-PAY-052)
 
 | Step | Actor/System | Action |
 |---|---|---|
@@ -4312,6 +4334,8 @@ A supplier gives back money of an advance it was paid (BR-PAY-031; 14-v231 decis
 
 **E7: The stock moved before today's date** `INV_MOVEMENT_BEFORE_LAST` (409) (BR-INV-009).
 
+**E8 (slice 14d-2): A payment offsets its debit balance** (under the note's lock) `PAY_NOTE_HELD` (409) with `params.note` and `params.payment`: a pending or posted payment holds the note by a `COMPENSACION` line (BR-PAY-052); the payment is voided or rejected first.
+
 #### Test Cases
 
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
@@ -4505,6 +4529,8 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 ### UC-PAY-030: See a supplier's statement of account
 
+**Revised by slice 14d-2 (BR-PAY-051):** two more movement kinds, `REGULARISATION` (an `ABONO` note, a charge on its date, document type `SUPPLIER_REGULARISATION`) and `REGULARISATION_VOID` (a credit on the date of the void), and the note among the open documents until payments pay it; a payment's credit already includes its `REGULARIZACION` lines. A `CARGO` note shows in none of the figures.
+
 **Revised by slice 14d-1 (BR-PAY-049):** two more movement kinds, `CREDIT_NOTE` (the part of a supplier's credit note that lowered an invoice's payable, a credit on the note's date, shown under the cited invoice with the note's number; a note applying nothing does not appear) and `CREDIT_NOTE_VOID` (a charge on the date of the void), so the movements' running balance ends at the payables' closing balance (TC-PAY-050-10). A debit note (`NDEB`) is an invoice and appears as one.
 
 **Goal:** A reader sees what the company owed a supplier at the start of a range, every invoice and payment of the range with the running balance, what it owes at its end and which invoices are still open.
@@ -4611,6 +4637,260 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 | TC-PAY-030-05 | A payment of advances alone is no movement (slice 14c-1) | An invoice of 300 000; a posted payment of an advance alone; a posted payment of 100 000 of the invoice and an advance of 1 000 | The statement of today | `200` | The second payment a credit of 100 000; the first absent | api |
 | TC-PAY-030-06 | An advance's applications on the statement (revision 14c-1 stage b, BR-PAY-032) | A paid advance of 500 000; an invoice of 300 000 it pays whole and one of 400 000 it pays 200 000 of; the first voided | The statement of today | `200` | The first's charge 300 000, its application 300 000, its void's credit 300 000 and its application's return 300 000; the second's charge 400 000 then its application 200 000; the closing 200 000 = C-004; the open documents the second alone | api |
 
+### UC-PAY-054: Request a supplier's regularisation note
+
+**Goal:** A balance owed to or by a supplier that no invoice carries is put right by a note that another person approves.
+
+**Description:** Slice 14d-2 (BR-PAY-051, BR-NUM-002 as widened, conflict #31). The note is `CARGO` (the supplier owes the company) or `ABONO` (the company owes the supplier), for a local supplier, with a branch, an account (as an adjustment line's, BR-PAY-043), the dimensions the account requires, an amount and a reason; it takes its number `REG-YYYY-NNNNNN` and one approval round (`SUPPLIER_REGULARISATION`, one step) and posts nothing until approved.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Nueva regularización" (the screens are built in the web stage) |
+
+**Preconditions:** Permission `supplier_regularisation.request`; the supplier is local.
+
+**Postconditions (Success):** A note `PENDIENTE_APROBACION` at version 1 with its round; one `audit_event` `supplier_regularisation.request`.
+
+**Rules:** BR-PAY-051, BR-PAY-043, BR-NUM-002
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/supplier-regularisations` with `Idempotency-Key`; answers `201` with the note and `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills supplier, kind, date, branch, account, amount and reason |
+| 2 | System | Validates the body (E2); locks the supplier; refuses one from abroad (E3); checks the date (E4) and the account (E5) |
+| 3 | System | Takes the number, submits the round, inserts the note, writes the audit event, answers `201` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`.
+
+**E2: Invalid body** `VALIDATION_FAILED` (kind, supplier, branch, account, amount, reason, date).
+
+**E3: A supplier from abroad** `PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE` (422).
+
+**E4: A date out of range** `VALIDATION_FAILED` `noteDate` `OUT_OF_RANGE` (before 2026-01-01 or after today).
+
+**E5: An account that cannot take it** `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (422) with `params.reason` (NOT_POSTING, INACTIVE, SYSTEM_ROLE, HELD, GROUP); a dimension the account requires `VALIDATION_FAILED` `REQUIRED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-054-01 | Requested, approved by another, posted | Company with the roles | Request, approve by the requester (refused), by an approver | `201`, `422 APR_SEGREGATION_OF_DUTIES`, `200` | status, entry lines, C-004, drift | api |
+| TC-PAY-054-02 | A CARGO posts a debit balance | As above | Request and approve a CARGO | Entry Dr 112040110 Cr account; C-004 unchanged | lines, balance | api |
+| TC-PAY-054-03 | Validation and the account | As above | Bad bodies | `400` / `422` | field errors, codes | api |
+
+### UC-PAY-055: Approve a supplier's regularisation note, which posts it
+
+**Goal:** The second person approves and the note posts.
+
+**Description:** Slice 14d-2 (BR-PAY-051). Approval closes the round, posts the entry (type `AJ`, origin PURCHASING) and sets the note `CONTABILIZADA`: `CARGO` debits the role `SUPPLIER_DEBIT_BALANCES`'s account and credits the note's account; `ABONO` debits the note's account and credits the supplier's payables account, else the role `SUPPLIERS`'s, and adds to the supplier's payables (C-004).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Aprobar" on the note |
+
+**Preconditions:** Permission `supplier_regularisation.approve`; not the requester.
+
+**Postconditions (Success):** The note `CONTABILIZADA` with its entry and supplier-side account; the round approved; one `audit_event` `supplier_regularisation.approve` (CRITICAL).
+
+**Rules:** BR-PAY-051, BR-APR-002, BR-JRN-014, BR-JRN-018
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/supplier-regularisations/{id}/approve` with `If-Match`; answers `200`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Approves |
+| 2 | System | Locks the note, checks the status and version (E3, E4), approves the round (E2), locks the supplier and the accounts, posts, sets the status, audits |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`.
+
+**E2: The requester approves** `APR_SEGREGATION_OF_DUTIES` (422).
+
+**E3: Not pending** `PAY_REGULARISATION_STATUS_INVALID` (409) with `params.status`.
+
+**E4: Stale or missing version** `VERSION_CONFLICT`, `VERSION_REQUIRED`.
+
+**E5: The ledger refuses** `JRN_PERIOD_CLOSED` and the account codes of UC-PAY-054 E5 (the account is checked again).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-055-01 | Approve twice, with a stale version | A posted note | Approve again; approve a pending note at a stale version | `409 PAY_REGULARISATION_STATUS_INVALID`, `412 VERSION_CONFLICT` | status | api |
+
+### UC-PAY-056: Reject a supplier's regularisation note
+
+**Goal:** A note that does not proceed is closed with a reason.
+
+**Description:** Slice 14d-2 (BR-PAY-051). The approver rejects; the note is `RECHAZADA`, final, with no entry.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Rechazar" |
+
+**Preconditions:** Permission `supplier_regularisation.approve`; not the requester.
+
+**Postconditions (Success):** The note `RECHAZADA`; one `audit_event` `supplier_regularisation.reject`.
+
+**Rules:** BR-PAY-051, BR-APR-002
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/supplier-regularisations/{id}/reject` with `{ "reason": "..." }` and `If-Match`; answers `200`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Rejects with a reason |
+| 2 | System | Locks the note, checks status and version, rejects the round, sets the status, audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `APR_SEGREGATION_OF_DUTIES`. **E3** `PAY_REGULARISATION_STATUS_INVALID`. **E4** `VALIDATION_FAILED` (reason). **E5** `VERSION_CONFLICT`, `VERSION_REQUIRED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-056-01 | A rejected note posts nothing | A pending note | Reject, then approve | `200`, then `409` | status, no entry, balance | api |
+| TC-PAY-056-02 | The requester cannot reject its own note; another supplier's note is outside the aging | Two suppliers | Reject by the requester; the aging and the statement of the first | `422`, one note only | totals, open documents | api |
+
+### UC-PAY-057: List the supplier's regularisation notes
+
+**Goal:** Find the notes, those a payment may still name included.
+
+**Description:** Slice 14d-2 (BR-PAY-051). Filters `supplierId`, `kind`, `status` (repeatable), `from`, `to` (the note's date), `offsettable` (posted and with an open amount) and `q` (number or reason). Sort `noteDate`, `number`, `amount`; default `-noteDate`, then id.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant or treasurer |
+| Trigger | "Regularizaciones" |
+
+**Preconditions:** Permission `supplier_invoice.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-051, BR-PAY-052
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/supplier-regularisations`; the list shape of `API_CONVENTIONS.md`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the list |
+| 2 | System | Answers the page with each note's `held` and `open` |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (a kind or status outside the values), `SORT_FIELD_INVALID`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-057-01 | Filters | Three notes | Kind, status, offsettable, bad kind, bad sort | `200` / `400` | ids | api |
+| TC-PAY-057-02 | The default order and a tie | Three notes of one date | The list, sorted by number | Newest number first, then by number | ids | api |
+
+### UC-PAY-058: See a supplier's regularisation note
+
+**Goal:** Read one note with its round, entry and what holds it.
+
+**Description:** Slice 14d-2 (BR-PAY-051). The note's figures, `held` by pending and posted payments and `open` (its amount less what they hold, 0 until posted), its supplier-side account, entry and reversal.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant or treasurer |
+| Trigger | The note's page |
+
+**Preconditions:** Permission `supplier_invoice.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-051
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/supplier-regularisations/{id}`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Reads the note and its holds; answers |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `RESOURCE_NOT_FOUND` (another company's id too).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-058-01 | The page of a note, its open amount and another company's id | A posted note | Get it; get an unknown id | `200` with `open`, `404` | open, held | api |
+
+### UC-PAY-059: Void a supplier's regularisation note
+
+**Goal:** A posted note recorded by mistake is undone by another person.
+
+**Description:** Slice 14d-2 (BR-PAY-051, BR-APR-007, BR-JRN-019). The entry is reversed (dated as every void, BR-JRN-019), an `ABONO` leaves the supplier's payables, the note is `ANULADA` with its reason. Refused while a pending or posted payment holds it (BR-PAY-052); the payment's void or rejection frees it.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular" |
+
+**Preconditions:** Permission `supplier_regularisation.void`; not the requester.
+
+**Postconditions (Success):** The note `ANULADA`; its entry `VOIDED`; one `audit_event` `supplier_regularisation.void` (CRITICAL).
+
+**Rules:** BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/supplier-regularisations/{id}/void` with `{ "reason": "..." }` and `If-Match`; answers `200`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Voids with a reason |
+| 2 | System | Locks the note, refuses its requester (E2), checks the status (E3) and the holds (E4), locks the supplier, reverses the entry (E5), sets the status, audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `JRN_VOID_BY_AUTHOR` (422, `params.document` `SUPPLIER_REGULARISATION`). **E3** `PAY_REGULARISATION_STATUS_INVALID`. **E4** `PAY_NOTE_HELD` (409, `params.note`, `params.payment`). **E5** `JRN_PERIOD_CLOSED`, `TRE_ENTRY_RECONCILED`. **E6** `VERSION_CONFLICT`, `VERSION_REQUIRED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-059-01 | A void by another person | A posted note | Void by the requester, by an approver, again | `422`, `200`, `409` | status, entry, balance | api |
+| TC-PAY-008-50 | A payment holds the note | A posted ABONO | Void while a payment is pending, posted, then voided | `409 PAY_NOTE_HELD`, then `200` | open, balance | api |
+| TC-PAY-008-51 | A payment offsets a CARGO note | A posted CARGO | A payment with an offset | The bank amount is lowered; Cr 112040110 | lines, balance | api |
+| TC-PAY-008-52 | What an offset needs | Notes and an invoice | Offsets with no invoice, above the open, of the wrong kind, bringing the bank to nothing | `422`, `400` | codes, field errors | api |
+| TC-PAY-008-53 | A payment offsets a credit note's debit balance | A credit note on a paid invoice | A payment with a `creditNoteId` offset | The note is held, then free | lines, drift | api |
+| TC-PAY-030-10 | The statement shows an ABONO note and its void | A posted note | The statement of the day | `REGULARISATION`, `REGULARISATION_VOID`, closing on C-004 | movements | api |
+| TC-PAY-054-20 | The database's guards | | Owner SQL breaks | refused with the guard's text | messages | api |
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6c-1, approved by the user: "Approved, yes write c-16, continue"); the business line and the project of the header added by the user the same day. Backend built 2026-11-23: in `purchasing` the package `pay` (`SupplierInvoiceController`, `SupplierInvoiceService`, `PayablesService`, `SupplierBalances` with `SupplierInvoiceHolds`, `PayCodes`) and the migration `V20261123140200__pay_supplier_invoice` (the three tables, the guard rewrite of `purchase_order` with L1 and L2, the deferred checks, the definer trigger of `supplier_balance` and `supplier_balance_drift()`); in `ledger` the migration `V20261123140000__jrn_purchase_types`, `ledger.api.SystemAccounts` and `Postings.lines`; in `inventory` the migration `V20261123140100__inv_purchase_kinds` and `inventory.api.StockEntries`; in `partners` `Suppliers.lock` and the interface `SupplierHolds`; in `tax` the first code, `tax.api.TaxRates`; in `numbering` the series `CO`; the grants of `PERMISSIONS.md` in `db/seeds/020_demo_profiles.sql`; the `api` tests `SupplierInvoiceRecordApiTest`, `SupplierInvoiceVoidApiTest`, `SupplierInvoiceReadApiTest`, `SupplierInvoiceDatabaseApiTest` (purchasing) and `PurchaseBookApiTest` (reporting, TC-PAY-003-90).
@@ -4690,6 +4970,12 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-051 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-052 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-051-01); web not built |
 | UC-PAY-053 | Backend implemented 2026-12-11 (slice 14d-1; TC-PAY-053-01, TC-PAY-004-30); web not built |
+| UC-PAY-054 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-055 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-056 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-057 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-058 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
+| UC-PAY-059 | Backend implemented 2026-12-12 (slice 14d-2; TC-PAY-054-01..03, TC-PAY-056-01, TC-PAY-057-01, TC-PAY-059-01, TC-PAY-008-50..53, TC-PAY-030-10, TC-PAY-054-20); web not built |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -4749,6 +5035,10 @@ Increment 6c-2 (designed and built 2026-11-23) also changed four built use cases
 | `PAY_CITED_INVOICE_INVALID` | 422 | UC-PAY-050 (E3), UC-PAY-003 (E28) (slice 14d-1) |
 | `PAY_CREDIT_NOTE_IN_USE` | 409 | UC-PAY-004 (E19) (slice 14d-1) |
 | `PAY_CREDIT_NOTE_STATUS_INVALID` | 409 | UC-PAY-053 (E3) (slice 14d-1) |
+| `PAY_REGULARISATION_STATUS_INVALID` | 409 | UC-PAY-055 (E3), UC-PAY-056 (E3), UC-PAY-059 (E3) (slice 14d-2) |
+| `PAY_NOTE_HELD` | 409 | UC-PAY-059 (E4), UC-PAY-053 (slice 14d-2) |
+| `PAY_OFFSET_ABOVE_OPEN` | 422 | UC-PAY-008, UC-PAY-009 (offset lines, slice 14d-2) |
+| `PAY_OFFSET_REQUIRES_INVOICE` | 422 | UC-PAY-008 (offset lines, slice 14d-2) |
 | `PAY_RETURN_ABOVE_LINE` | 422 | UC-PAY-050 (E5) (slice 14d-1) |
 | `PAY_REFUND_ABOVE_BALANCE` | 422 | UC-PAY-033 (E6) (slice 14c-1 stage c) |
 | `PAY_REFUND_STATUS_INVALID` | 409 | UC-PAY-034 (E3) (slice 14c-1 stage c) |
@@ -4822,6 +5112,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `advance_refund.void` | UC-PAY-034 (slice 14c-1 stage c) | as `PERMISSIONS.md` |
 
 Since slice 14d-1 UC-PAY-050 and UC-PAY-051..053 use `supplier_invoice.post`, `supplier_invoice.read` and `supplier_invoice.void`; no code is new.
+
+Since slice 14d-2: `supplier_regularisation.request` (UC-PAY-054; `ADMIN`, `CONTADOR`), `supplier_regularisation.approve` (UC-PAY-055, UC-PAY-056; `ADMIN`, `FIN_GER`) and `supplier_regularisation.void` (UC-PAY-059; `ADMIN`, `FIN_GER`); UC-PAY-057 and UC-PAY-058 use `supplier_invoice.read`.
 
 
 `supplier_invoice.review` is not used. `supplier_invoice.approve` is used since slice 12c: an invoice that differs from its order waits for it (`PERMISSIONS.md`).

@@ -128,6 +128,7 @@ internal object Profiles {
             "stock_cost.read",
             "stock_transfer.read",
             "supplier_invoice.read",
+            "supplier_regularisation.approve",
         )
     val AUDITOR =
         arrayOf(
@@ -197,6 +198,7 @@ internal object Profiles {
             "supplier.review",
             "supplier_invoice.approve",
             "supplier_invoice.read",
+            "supplier_regularisation.approve",
         )
 }
 

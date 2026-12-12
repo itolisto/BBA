@@ -126,6 +126,33 @@ internal class PayablesService(
             }.list()
     }
 
+    /**
+     * UC-PAY-030 (BR-PAY-051, slice 14d-2): the `ABONO` regularisation notes of [supplierId] with an amount still owed at [asOf], by
+     * the aging's own `open_notes` rows, as open documents (dated and due on the note's date), by date, then number and id.
+     */
+    fun openNotes(
+        asOf: LocalDate,
+        supplierId: UUID,
+    ): List<SupplierStatementOpenDocument> =
+        jdbc
+            .sql(
+                "${aggregate(
+                    supplierId,
+                )} SELECT id, number, note_date, amount, balance, days FROM open_notes ORDER BY note_date, number, id",
+            ).params(mapOf("tenant" to TenantContext.require(), "asOf" to asOf, "supplier" to supplierId))
+            .query { rs, _ ->
+                SupplierStatementOpenDocument(
+                    id = rs.getObject("id", UUID::class.java),
+                    number = rs.getString("number"),
+                    dte = "",
+                    date = rs.getObject("note_date", LocalDate::class.java),
+                    dueDate = rs.getObject("note_date", LocalDate::class.java),
+                    total = rs.getLong("amount"),
+                    balance = rs.getLong("balance"),
+                    daysPastDue = maxOf(0, rs.getInt("days")),
+                )
+            }.list()
+
     private fun aggregate(supplierId: UUID?): String =
         AGGREGATE_TEMPLATE
             .replace("SUPPLIER_FILTER", if (supplierId != null) "AND i.supplier_id = :supplier " else "")
@@ -193,6 +220,22 @@ internal class PayablesService(
                 "AND (i.status = 'CONTABILIZADA' OR (i.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf) " +
                 "AND i.total - i.advance_applied - coalesce(nt.amount, 0) - coalesce(pd.amount, 0) > 0 " +
                 "SUPPLIER_FILTER" +
+                // Slice 14d-2 (BR-PAY-051): an ABONO regularisation note is owed to the supplier from its date, live then, less what the
+                // payments' REGULARIZACION lines dated on or before `:asOf` paid, posted then; aged from its own date.
+                "), reg_paid AS (" +
+                "SELECT l.regularisation_id AS note_id, sum(l.amount) AS amount FROM supplier_payment_line l " +
+                "JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id " +
+                "WHERE l.tenant_id = :tenant AND l.kind = 'REGULARIZACION' AND p.payment_date <= :asOf PAYMENT_FILTER" +
+                "AND (p.status = 'CONTABILIZADO' " +
+                "OR (p.status = 'ANULADO' AND (p.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "GROUP BY l.regularisation_id" +
+                "), open_notes AS (" +
+                "SELECT n.id, n.supplier_id, n.number, n.note_date, n.amount, n.amount - coalesce(rp.amount, 0) AS balance, " +
+                ":asOf - n.note_date AS days FROM supplier_regularisation n LEFT JOIN reg_paid rp ON rp.note_id = n.id " +
+                "WHERE n.tenant_id = :tenant AND n.kind = 'ABONO' AND n.note_date <= :asOf " +
+                "AND (n.status = 'CONTABILIZADA' " +
+                "OR (n.status = 'ANULADA' AND (n.voided_at AT TIME ZONE 'America/Guatemala')::date > :asOf)) " +
+                "AND n.amount - coalesce(rp.amount, 0) > 0 NOTE_FILTER" +
                 "), agg AS (" +
                 "SELECT supplier_id, count(*) AS invoice_count, sum(balance) AS total, " +
                 "coalesce(sum(balance) FILTER (WHERE days <= 0), 0) AS current_, " +
@@ -201,7 +244,8 @@ internal class PayablesService(
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 61 AND 90), 0) AS d90, " +
                 "coalesce(sum(balance) FILTER (WHERE days BETWEEN 91 AND 120), 0) AS d120, " +
                 "coalesce(sum(balance) FILTER (WHERE days > 120), 0) AS over120 " +
-                "FROM open GROUP BY supplier_id HAVING sum(balance) > 0" +
+                "FROM (SELECT supplier_id, balance, days FROM open UNION ALL SELECT supplier_id, balance, days FROM open_notes) u " +
+                "GROUP BY supplier_id HAVING sum(balance) > 0" +
                 ") "
     }
 }

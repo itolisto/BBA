@@ -496,6 +496,9 @@ internal class SupplierCreditNoteService(
         // (E7: INV_MOVEMENT_BEFORE_LAST), dated today.
         val invoice = checkNotNull(invoiceHead(row.invoiceId, lock = true)) { "a foreign key" }
         checkNotNull(suppliers.lock(row.supplierId)) { "a foreign key" }
+        // Slice 14d-2 (BR-PAY-052, E5): no void while a payment pending approval or posted offsets its debit balance; a payment
+        // names its notes before its invoices, so the lock held on the note shows every such payment.
+        offsetBy(id)?.let { throw ApiException(PayErrorCode.PAY_NOTE_HELD, mapOf("note" to row.number, "payment" to it)) }
         val document = DocumentRef(DocumentType.SUPPLIER_CREDIT_NOTE, id)
         val voided = postings.voidFor(document, reason, session.userId)
         check(voided.size == 1 && voided.single().id == row.entryId) { "a posted note has exactly its one live entry" }
@@ -615,6 +618,19 @@ internal class SupplierCreditNoteService(
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
+
+    /** The number of a live payment whose `COMPENSACION` line offsets the credit note's debit balance, if any (BR-PAY-052). */
+    private fun offsetBy(noteId: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT p.number FROM supplier_payment_line l JOIN supplier_payment p ON p.tenant_id = l.tenant_id AND " +
+                    "p.id = l.payment_id WHERE l.tenant_id = :tenant AND l.credit_note_id = :note AND " +
+                    "p.status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO') ORDER BY p.number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("note", noteId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
 
     private fun isLast(
         returns: List<NoteLine>,
