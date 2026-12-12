@@ -6,6 +6,8 @@ import { RubrosPage } from './cash-flow/rubros-page';
 import { DepositsPage } from './deposits/deposits-page';
 import { MovementPage } from './movements/movement-page';
 import { MovementsPage } from './movements/movements-page';
+import { PettyCashFundPage } from './petty-cash/fund-page';
+import { PettyCashFundsPage } from './petty-cash/funds-page';
 import { ProjectionPage } from './planning/projection-page';
 import { TrayPage } from './planning/tray-page';
 import { ImportPage } from './reconciliation/import-page';
@@ -40,5 +42,8 @@ export const TREASURY_ROUTES: Routes = [
     component: TrayPage,
     canActivate: [requireAnyPermission('payment.read', 'advance.read', 'receipt.read', 'cash.read', 'bank.read')]
   },
-  { path: 'flujo-de-caja', component: ProjectionPage, canActivate: [requirePermission('cash_flow_plan.read')] }
+  { path: 'flujo-de-caja', component: ProjectionPage, canActivate: [requirePermission('cash_flow_plan.read')] },
+  // Slice 14c-3 (UC-TRE-032..035): the petty-cash funds, read with `petty_cash.read`.
+  { path: 'cajas-chicas', component: PettyCashFundsPage, canActivate: [requirePermission('petty_cash.read')] },
+  { path: 'cajas-chicas/:id', component: PettyCashFundPage, canActivate: [requirePermission('petty_cash.read')] }
 ];

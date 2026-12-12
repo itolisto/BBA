@@ -4,8 +4,10 @@ import {
   balanceLeft,
   employeeAdvanceActionsOf,
   employeeAdvanceBody,
+  employeeAdvanceListQuery,
   employeePaymentActionsOf,
   employeePaymentBody,
+  employeePaymentListQuery,
   expenseReportActionsOf,
   expenseReportBody,
   expenseReportListQuery,
@@ -146,9 +148,53 @@ describe('employee payment (UC-PAY-060..064)', () => {
     ).toMatchObject({ reference: '123', notes: 'n' });
   });
 
-  it('offers the decision on a pending payment and the void on a posted one by permission', () => {
-    expect(employeePaymentActionsOf({ status: 'PENDIENTE_APROBACION' }, all)).toMatchObject({ approve: { show: true }, reject: { show: true }, void: { show: false } });
-    expect(employeePaymentActionsOf({ status: 'CONTABILIZADO' }, all)).toMatchObject({ approve: { show: false }, void: { show: true } });
-    expect(employeePaymentActionsOf({ status: 'CONTABILIZADO' }, only('payment.read'))).toMatchObject({ void: { show: false } });
+  it('restores a fund with a line of its own, beside or instead of an advance', () => {
+    expect(
+      employeePaymentBody({
+        employeeId: 'e',
+        fund: { fundId: 'f', amount: 80_000 },
+        bankAccountId: 'bk',
+        method: 'CHEQUE',
+        reference: '1',
+        paymentDate: '2026-12-10',
+        notes: ''
+      })
+    ).toEqual({ employeeId: 'e', funds: [{ fundId: 'f', amount: 80_000 }], bankAccountId: 'bk', method: 'CHEQUE', paymentDate: '2026-12-10', reference: '1' });
+  });
+
+  it('offers the decision on a pending payment and the void on a posted one by permission, barred for who prepared it', () => {
+    const pending = { status: 'PENDIENTE_APROBACION' as const, preparedBy: { id: 'me', name: 'Yo' } };
+    const posted = { status: 'CONTABILIZADO' as const, preparedBy: { id: 'me', name: 'Yo' } };
+    expect(employeePaymentActionsOf(pending, 'other', all)).toMatchObject({
+      approve: { show: true, barred: false },
+      reject: { show: true, barred: false },
+      void: { show: false }
+    });
+    expect(employeePaymentActionsOf(pending, 'me', all)).toMatchObject({ approve: { show: true, barred: true }, reject: { show: true, barred: true } });
+    expect(employeePaymentActionsOf(posted, 'other', all)).toMatchObject({ approve: { show: false }, void: { show: true, barred: false } });
+    expect(employeePaymentActionsOf(posted, 'me', all)).toMatchObject({ void: { show: true, barred: true } });
+    expect(employeePaymentActionsOf(posted, 'other', only('payment.read'))).toMatchObject({ void: { show: false } });
+  });
+});
+
+describe('the employee lists (UC-PAY-068, UC-PAY-069)', () => {
+  it('reads the URL for advances, dropping what the API would refuse', () => {
+    expect(
+      employeeAdvanceListQuery(
+        { estado: 'PAGADO,NOPE,PENDIENTE_PAGO', empleado: ID, desde: '2026-12-01', hasta: '2026-11-01', q: '  ANT-2026  ', orden: 'amount', pagina: '2' },
+        50
+      )
+    ).toEqual({ status: ['PENDIENTE_PAGO', 'PAGADO'], employeeId: ID, from: '2026-12-01', q: 'ANT-2026', sort: 'amount', page: 2, size: 50 });
+    expect(employeeAdvanceListQuery({ orden: 'bogus', empleado: 'x' }, 50)).toEqual({ sort: '-advanceDate', page: 1, size: 50 });
+  });
+
+  it('reads the URL for payments with its own sorts', () => {
+    expect(employeePaymentListQuery({ estado: 'CONTABILIZADO', orden: '-bankAmount' }, 20)).toEqual({
+      status: ['CONTABILIZADO'],
+      sort: '-bankAmount',
+      page: 1,
+      size: 20
+    });
+    expect(employeePaymentListQuery({ orden: 'amount' }, 20).sort).toBe('-paymentDate');
   });
 });

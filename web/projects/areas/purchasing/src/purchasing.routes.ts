@@ -27,6 +27,12 @@ import { EmployeeAdvancePage } from './employees/employee-advance-page';
 import { EmployeeAdvancesPage } from './employees/employee-advances-page';
 import { EmployeePaymentFormPage } from './employees/employee-payment-form-page';
 import { EmployeePaymentPage } from './employees/employee-payment-page';
+import { EmployeePaymentsPage } from './employees/employee-payments-page';
+import { FundReportFormPage } from './petty-cash/fund-report-form-page';
+import { FundRestoreFormPage } from './petty-cash/fund-restore-form-page';
+import { PettyCashVoucherFormPage } from './petty-cash/voucher-form-page';
+import { PettyCashVoucherPage } from './petty-cash/voucher-page';
+import { PettyCashVouchersPage } from './petty-cash/vouchers-page';
 import { ExpenseReportFormPage } from './employees/expense-report-form-page';
 import { ExpenseReportPage } from './employees/expense-report-page';
 import { ExpenseReportsPage } from './employees/expense-reports-page';
@@ -88,11 +94,20 @@ export const PURCHASING_ROUTES: Routes = [
   // Slice 14c-2: employee advances, their payments and the expense reports that settle them (UC-PAY-041..048, UC-PAY-060..064).
   { path: 'anticipos-empleados', component: EmployeeAdvancesPage, canActivate: [requirePermission('advance.read')] },
   { path: 'anticipos-empleados/:id', component: EmployeeAdvancePage, canActivate: [requirePermission('advance.read')] },
+  { path: 'pagos-empleados', component: EmployeePaymentsPage, canActivate: [requirePermission('payment.read')] },
   { path: 'pagos-empleados/nuevo', component: EmployeePaymentFormPage, canActivate: [requirePermission('payment.prepare')] },
+  // Slice 14c-3 (UC-PAY-060 with a `FONDO` line): the payment to a fund's custodian that restores it.
+  { path: 'pagos-empleados/restituir', component: FundRestoreFormPage, canActivate: [requirePermission('payment.prepare')] },
   { path: 'pagos-empleados/:id', component: EmployeePaymentPage, canActivate: [requirePermission('payment.read')] },
   { path: 'liquidaciones', component: ExpenseReportsPage, canActivate: [requirePermission('advance.read')] },
   { path: 'liquidaciones/nueva', component: ExpenseReportFormPage, canActivate: [requirePermission('expense_report.create')] },
+  // Slice 14c-3 (UC-PAY-043 of a fund): the report that replenishes a petty-cash fund from its open vouchers.
+  { path: 'liquidaciones/caja-chica', component: FundReportFormPage, canActivate: [requirePermission('expense_report.create')] },
   { path: 'liquidaciones/:id', component: ExpenseReportPage, canActivate: [requirePermission('advance.read')] },
+  // Slice 14c-3: the petty-cash vouchers (UC-PAY-049, UC-PAY-065..067).
+  { path: 'comprobantes-caja-chica', component: PettyCashVouchersPage, canActivate: [requirePermission('petty_cash.read')] },
+  { path: 'comprobantes-caja-chica/nuevo', component: PettyCashVoucherFormPage, canActivate: [requirePermission('petty_cash.operate')] },
+  { path: 'comprobantes-caja-chica/:id', component: PettyCashVoucherPage, canActivate: [requirePermission('petty_cash.read')] },
   // Slice 14d-1: the suppliers' credit notes (UC-PAY-050..053).
   { path: 'notas-de-credito', component: CreditNotesPage, canActivate: canReadInvoices },
   { path: 'notas-de-credito/nueva', component: CreditNoteFormPage, canActivate: canPostInvoices },

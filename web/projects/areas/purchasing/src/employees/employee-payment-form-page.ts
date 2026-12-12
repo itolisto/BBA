@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import type { BankAccountResponse, EmployeeAdvanceResponse, EmployeePaymentResponse } from '@bba/api';
+import type { BankAccountResponse, EmployeeAdvanceResponse } from '@bba/api';
 import { PayApi } from '@bba/api/pay';
 import { TreApi } from '@bba/api/tre';
 import { type ApiError, IdempotencyKey, errorKey, fieldErrorKey, toApiError } from '@bba/core';
@@ -299,8 +299,7 @@ export class EmployeePaymentFormPage implements OnInit {
     this.saving.set(true);
     this.failure.set(null);
     try {
-      // The contract types the 201 answer as a bare JSON node (recorded as a gap): it is the payment's page.
-      const saved = (await firstValueFrom(
+      const saved = await firstValueFrom(
         this.api.prepareEmployeePayment(
           { header: { 'Idempotency-Key': this.key.current() } },
           employeePaymentBody({
@@ -313,7 +312,7 @@ export class EmployeePaymentFormPage implements OnInit {
             notes: v.notes
           })
         )
-      )) as unknown as EmployeePaymentResponse;
+      );
       this.toast.success('purchasing.employeePaymentForm.done', { number: saved.number });
       void this.router.navigate(['/compras/pagos-empleados', saved.id]);
     } catch (error) {

@@ -5015,10 +5015,10 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
 | UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-045-02) |
 | UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-043-03) |
-| UC-PAY-049 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-049-01); web not built |
-| UC-PAY-065 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-065-01); web not built |
-| UC-PAY-066 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-066-01); web not built |
-| UC-PAY-067 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-067-01); web not built |
+| UC-PAY-049 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-049-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: "Comprobantes de caja chica"; e2e TC-PAY-049-02) |
+| UC-PAY-065 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-065-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: the voucher's form; e2e TC-PAY-065-04) |
+| UC-PAY-066 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-066-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: "Descartar" on the voucher's page; e2e TC-PAY-066-02) |
+| UC-PAY-067 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-067-01); web implemented 2026-12-12 (slice 14c-3 web, lane W2: the voucher's page; e2e TC-PAY-067-02) |
 | UC-PAY-068 | Backend implemented 2026-12-12 (slice 14c-3 web, lane W2; TC-PAY-068-01); web implemented 2026-12-12 (lane W2: "Anticipos a empleados") |
 | UC-PAY-069 | Backend implemented 2026-12-12 (slice 14c-3 web, lane W2; TC-PAY-069-01); web implemented 2026-12-12 (lane W2: "Pagos a empleados") |
 | UC-PAY-047 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-047-01); web implemented 2026-12-12 (slice 14c-2 web, lane W1: "Anticipos a empleados", "Liquidaciones de gastos", the payment's form and page; e2e TC-PAY-047-02) |
@@ -5298,6 +5298,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC-PAY-044-03 | The custodian does not approve the report that replenishes the fund | A pending petty-cash report | The custodian's approval | `422` | `PAY_FUND_CUSTODIAN_APPROVAL`, the vouchers still `EN_REPOSICION`; another person then approves | api |
 | TC-PAY-043-05 | A petty-cash report is submitted, approved, rejected and voided; its vouchers follow | A funded fund with vouchers | The calls | `201`, `200` | kind `CAJA_CHICA`, voucher states, the entry's lines, the fund's balance | api |
 | TC-PAY-043-06 | A report above the box's balance, an unknown fund, an advance with a fund | A fund never restored | The submissions | `422`, `400` | codes | api |
+| TC-PAY-043-07 | On screen: the replenishment page of a fund (slice W2) | A fund with an open voucher and nothing in its box; the treasurer | "Reponer" on the fund's page | The open vouchers picked, the total, and the refusal of a box that cannot cover them; nothing to send with none picked | The rows, the totals, the banner, the disabled button | e2e |
 
 ### UC-PAY-044: Approve an expense report, which posts it and settles the advance
 
@@ -5546,7 +5547,10 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC-PAY-060-02 | On screen: prepare the payment and have it approved (slice W1) | A waiting advance of Q250.00 | "Registrar pago" on the advance's page; the finance manager approves on the payment's page | `PENDIENTE_APROBACION`, then `CONTABILIZADO`, the advance `PAGADO` | The status, the entry's link, "Liquidar" offered | e2e |
 | TC-PAY-062-02 | The custodian does not approve the payment that restores the fund | A pending restoring payment | The custodian's approval | `422` | `PAY_FUND_CUSTODIAN_APPROVAL`; another person then approves | api |
 | TC-PAY-065-03 | The database refuses a report approved by its custodian | A pending petty-cash report | Owner SQL | refused | message | api |
+| TC-PAY-065-04 | On screen: the custodian records a voucher (slice W2) | A fund of Q3,000.00 the treasurer keeps | "Nuevo comprobante" on the fund's page | The voucher's page, open, with its amount and description | The status, the amount, the room the form showed | e2e |
+| TC-PAY-065-05 | On screen: a user who keeps no fund records none (slice W2) | The administrator, who holds the code but keeps no fund | The form | The notice that no fund is kept, and no button | The notice | e2e |
 | TC-PAY-060-03 | A payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person; the payee, the limit and a spent box are refused | A fund and its custodian as an employee | The calls | `201`, `200`, `422` | bank amount, the entry's lines, the fund's balance, codes | api |
+| TC-PAY-060-04 | On screen: the restoring payment's page (slice W2) | A fund of Q2,500.00 with nothing in its box; the treasurer | "Restituir" on the fund's page | What the fund lacks, and either the form or the notice that no employee is linked to the custodian | The amount, the form or the notice | e2e |
 
 ### UC-PAY-061: See a payment to an employee
 
@@ -5749,6 +5753,7 @@ The petty-cash fund (BR-TRE-019, treasury's UC-TRE-032..035) is kept by a custod
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-049-01 | The list by fund and status, an invalid sort | Two vouchers | `GET` | `200`, `400` | two rows, `SORT_FIELD_INVALID` | api |
+| TC-PAY-049-02 | On screen: the vouchers' list (slice W2) | A fund with an open voucher; the treasurer | "Comprobantes de caja chica", filtered by the fund; the voucher discarded | The open voucher by default; after the discard, under "Descartado" | The row, its status, its amount | e2e |
 
 ### UC-PAY-065: Record a voucher of a petty-cash fund
 
@@ -5832,6 +5837,7 @@ The petty-cash fund (BR-TRE-019, treasury's UC-TRE-032..035) is kept by a custod
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-066-01 | An open voucher is discarded by its custodian only, once | An open voucher | The discards | `200`, `403`, `409` | status `DESCARTADO`, the cap free again | api |
+| TC-PAY-066-02 | On screen: discard an open voucher with a reason (slice W2) | An open voucher; its custodian | "Descartar" on the voucher's page | The voucher discarded, its reason said, no action left | The status, the note | e2e |
 
 ### UC-PAY-067: See a voucher of a petty-cash fund
 
@@ -5870,6 +5876,7 @@ The petty-cash fund (BR-TRE-019, treasury's UC-TRE-032..035) is kept by a custod
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-067-01 | A voucher's page | A voucher | `GET` | `200` | status `ABIERTO`, number 1 | api |
+| TC-PAY-067-02 | On screen: the voucher's page (slice W2) | An open voucher; its custodian | The voucher's page | Its document, its amount, the account it is charged to and "Descartar" | The status, the data | e2e |
 
 ## Slice 14c-3 web (lane W2): the lists the screens needed
 
@@ -5913,6 +5920,7 @@ The employee advances and the payments to employees had no list: "Anticipos a em
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-068-01 | The list by status, employee and text; an invalid sort and a reader without the permission | Three advances, one paid | `GET` | `200`, `400`, `403` | counts, the default order, `SORT_FIELD_INVALID` | api |
+| TC-PAY-068-02 | On screen: the employee advances' list (slice W2) | The administrator | "Anticipos a empleados"; a search that matches nothing | The list with its status chips; the filtered empty state | The chips, the message | e2e |
 
 ### UC-PAY-069: List the payments to employees
 
@@ -5952,3 +5960,4 @@ The employee advances and the payments to employees had no list: "Anticipos a em
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-069-01 | The list by status and text, with who prepared and who decided; an invalid sort and a reader without the permission | A payment prepared, then approved | `GET` | `200`, `400`, `403` | `preparedBy`, `decidedBy`, `SORT_FIELD_INVALID` | api |
+| TC-PAY-069-02 | On screen: the employee payments' list (slice W2) | The administrator | "Pagos a empleados"; a search that matches nothing | The list with its status chips; the filtered empty state | The chips, the message | e2e |
