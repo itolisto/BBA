@@ -130,6 +130,20 @@ internal class SatPaymentController(
     }
 
     @RequiresPermission(PayPermissions.PAYMENT_READ)
+    @GetMapping("/api/v1/sat-payment-ducas")
+    @Operation(
+        operationId = "listSatPayableDucas",
+        summary = "UC-PAY-070: List the live DUCAs a payment to SAT of kind DUCA may still pay",
+    )
+    fun payableDucas(request: HttpServletRequest): ListResponse<SatPayableDuca> {
+        // A fixed catalogue: no paging, filter or sort.
+        request.parameterMap.keys
+            .minOrNull()
+            ?.let { throw invalid(it) }
+        return payments.payableDucas()
+    }
+
+    @RequiresPermission(PayPermissions.PAYMENT_READ)
     @GetMapping("$PATH/{id}")
     @Operation(operationId = "getSatPayment", summary = "UC-PAY-019: See a payment to SAT")
     fun get(
@@ -275,23 +289,44 @@ internal class SatPaymentController(
             extra += FieldError(KIND, FieldErrorCode.NOT_ALLOWED_VALUE, mapOf("allowed" to SatPaymentKind.entries.map { it.name }))
         }
         val tax = kind == SatPaymentKind.IMPUESTO
+        val duca = kind == SatPaymentKind.DUCA
         val common = arrayOf(KIND, MONTH, BANK_ACCOUNT_ID, PAYMENT_DATE, METHOD, REFERENCE, NOTES)
         val fields =
             when (kind) {
+                // Slice 16f, BR-PUR-017: a DUCA payment names its DUCA; its month and amount are the DUCA's own.
+                SatPaymentKind.DUCA -> JsonBody.of(body, KIND, BANK_ACCOUNT_ID, PAYMENT_DATE, METHOD, REFERENCE, NOTES, DUCA_ID)
                 SatPaymentKind.IMPUESTO -> JsonBody.of(body, *common, TAX_TYPE, AMOUNT, ACCOUNT_ID)
                 SatPaymentKind.ISR_RETENCIONES -> JsonBody.of(body, *common, TOTAL, COUNT)
                 // An unknown kind: every field of either kind is read, so the answer lists every other fault too.
-                null -> JsonBody.of(body, *common, TOTAL, COUNT, TAX_TYPE, AMOUNT, ACCOUNT_ID)
+                null -> JsonBody.of(body, *common, TOTAL, COUNT, TAX_TYPE, AMOUNT, ACCOUNT_ID, DUCA_ID)
             }
         val today = BusinessDate.today(clock)
         val month =
-            fields.string(MONTH, required = true, maxLength = MAX_MONTH, trim = true, singleLine = true, pattern = MONTH_BODY_FORMAT)?.let {
-                LocalDate.parse("$it-01").also { first ->
-                    if (first.isBefore(MIN_PAYMENT_DATE.withDayOfMonth(1))) {
-                        extra +=
-                            FieldError(MONTH, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to MIN_PAYMENT_DATE.toString().take(MONTH_TEXT)))
+            if (duca) {
+                null
+            } else {
+                fields
+                    .string(
+                        MONTH,
+                        required = true,
+                        maxLength = MAX_MONTH,
+                        trim = true,
+                        singleLine = true,
+                        pattern = MONTH_BODY_FORMAT,
+                    )?.let {
+                        LocalDate.parse("$it-01").also { first ->
+                            if (first.isBefore(MIN_PAYMENT_DATE.withDayOfMonth(1))) {
+                                extra +=
+                                    FieldError(
+                                        MONTH,
+                                        FieldErrorCode.OUT_OF_RANGE,
+                                        mapOf(
+                                            "min" to MIN_PAYMENT_DATE.toString().take(MONTH_TEXT),
+                                        ),
+                                    )
+                            }
+                        }
                     }
-                }
             }
         val bank = fields.uuid(BANK_ACCOUNT_ID)
         val paymentDate =
@@ -305,8 +340,14 @@ internal class SatPaymentController(
         if (tax && month != null && paymentDate != null && month.isAfter(paymentDate.withDayOfMonth(1))) {
             extra += FieldError(MONTH, FieldErrorCode.OUT_OF_RANGE, mapOf("max" to paymentDate.toString().take(MONTH_TEXT)))
         }
-        val total = if (tax) fields.integer(AMOUNT, 1, MAX_AMOUNT) else fields.integer(TOTAL, 1, MAX_AMOUNT)
-        val count = if (tax) 1L else fields.integer(COUNT, 1, SatPaymentService.MAX_LINES.toLong())
+        val total =
+            when {
+                duca -> 0L // the DUCA's own, read by the service
+                tax -> fields.integer(AMOUNT, 1, MAX_AMOUNT)
+                else -> fields.integer(TOTAL, 1, MAX_AMOUNT)
+            }
+        val count = if (tax || duca) 1L else fields.integer(COUNT, 1, SatPaymentService.MAX_LINES.toLong())
+        val ducaId = if (duca) fields.uuid(DUCA_ID) else null
         val taxType =
             if (tax) fields.string(TAX_TYPE, required = true, maxLength = MAX_TAX_TYPE, trim = true, singleLine = true) else null
         val account = if (tax) fields.optionalUuid(ACCOUNT_ID) else null
@@ -338,7 +379,7 @@ internal class SatPaymentController(
         if (extra.isNotEmpty()) throw ApiException(GenericErrorCode.VALIDATION_FAILED, fieldErrors = extra)
         return SatPaymentCommand(
             kind = checkNotNull(kind),
-            month = checkNotNull(month),
+            month = if (duca) checkNotNull(paymentDate).withDayOfMonth(1) else checkNotNull(month),
             bankAccountId = checkNotNull(bank),
             paymentDate = checkNotNull(paymentDate),
             total = checkNotNull(total),
@@ -347,6 +388,7 @@ internal class SatPaymentController(
             notes = notes,
             taxType = taxType,
             accountId = account,
+            ducaId = ducaId,
         )
     }
 
@@ -384,6 +426,7 @@ internal class SatPaymentController(
         const val TAX_TYPE = "taxType"
         const val AMOUNT = "amount"
         const val ACCOUNT_ID = "accountId"
+        const val DUCA_ID = "ducaId"
         const val MAX_TAX_TYPE = 40
         const val MONTH = "month"
         const val BANK_ACCOUNT_ID = "bankAccountId"

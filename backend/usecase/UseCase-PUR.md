@@ -1869,7 +1869,7 @@ none.
 
 **Goal:** Take back a DUCA recorded in error, by another person.
 
-**Description:** A holder of `supplier_invoice.void` other than whoever recorded the DUCA voids it with a reason (BR-APR-007). The DUCA's entry is reversed through `Postings` (BR-JRN-019) and the file's rate is cleared, so a new DUCA may follow. Refused while a live invoice of the file bills merchandise at the rate the DUCA fixed. (The refusal while the DUCA's SAT payment, kind `DUCA`, is pending or posted comes with that payment kind: not built, backlog.)
+**Description:** A holder of `supplier_invoice.void` other than whoever recorded the DUCA voids it with a reason (BR-APR-007). The DUCA's entry is reversed through `Postings` (BR-JRN-019) and the file's rate is cleared, so a new DUCA may follow. Refused while a live invoice of the file bills merchandise at the rate the DUCA fixed. Refused too while a payment to SAT of kind `DUCA` (UC-PAY-020 A2) is pending or posted (E9, since slice 16f).
 
 | Field | Value |
 |---|---|
@@ -1899,6 +1899,8 @@ none.
 
 **E3: A live invoice bills merchandise at its rate** `PUR_DUCA_IN_USE`, `409`.
 
+**E9: A payment to SAT holds the DUCA** `PUR_DUCA_PAID`, `409`, `params.duca` and `params.payment` (BR-PUR-017; since slice 16f). Checked after the version and before the reversal; the database's `import_duca_guard` refuses the same.
+
 **E4: Stale or missing version; not found; invalid reason** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`.
 
 #### Alternative Flows
@@ -1909,7 +1911,7 @@ none.
 
 `POST /api/v1/import-ducas/{id}/void`: synchronous, **`If-Match` required** (the DUCA's version). Body: `reason`.
 
-**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `PUR_DUCA_STATUS_INVALID` (409), `PUR_IMPORT_STATUS_INVALID` (409), `PUR_DUCA_IN_USE` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `PUR_DUCA_STATUS_INVALID` (409), `PUR_IMPORT_STATUS_INVALID` (409), `PUR_DUCA_IN_USE` (409), `PUR_DUCA_PAID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
 
 #### Test Cases
 
@@ -2343,7 +2345,7 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-022 | Backend implemented 2026-12-11 (slice 16c) |
 | UC-PUR-023 | Backend implemented 2026-12-11 (slice 16c) |
 | UC-PUR-024 | Backend implemented 2026-12-11 (slice 16c); the SAT payment of kind `DUCA` that pays it is not built (backlog) |
-| UC-PUR-025 | Backend implemented 2026-12-11 (slice 16c); the refusal while its SAT payment is pending or posted waits for that payment kind |
+| UC-PUR-025 | Backend implemented 2026-12-11 (slice 16c); the refusal while its SAT payment is pending or posted built with slice 16f (2026-12-12) |
 | UC-PUR-026 | Backend implemented 2026-12-11 (slice 16c) |
 | UC-PUR-027 | Backend implemented 2026-12-12 (slice 16d) |
 | UC-PUR-028 | Backend implemented 2026-12-12 (slice 16d) |
@@ -2366,6 +2368,7 @@ What the web leaves out or does differently, on purpose:
 | `PAGE_SIZE_INVALID` | 400 | UC-PUR-001 |
 | `PUR_DUCA_EXISTS` | 409 | UC-PUR-024 |
 | `PUR_DUCA_IN_USE` | 409 | UC-PUR-025 |
+| `PUR_DUCA_PAID` | 409 | UC-PUR-025, UC-PAY-020 |
 | `PUR_DUCA_STATUS_INVALID` | 409 | UC-PUR-025 |
 | `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | UC-PUR-031 |
 | `PUR_IMPORT_NOT_EMPTY` | 409 | UC-PUR-023, UC-PUR-030 |

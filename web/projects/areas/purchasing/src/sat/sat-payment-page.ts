@@ -219,8 +219,8 @@ const ADVISED = ['JRN_PERIOD_CLOSED', 'JRN_PERIOD_MISSING'];
             </div>
           </div>
 
-          @if (p.kind === 'IMPUESTO') {
-            <!-- UC-PAY-019 as revised (slice 14h): another tax's one line, the account its entry debits. -->
+          @if (p.kind === 'IMPUESTO' || p.kind === 'DUCA') {
+            <!-- UC-PAY-019 as revised (slice 14h): another tax's one line, the account its entry debits; a DUCA's too (slice 16f). -->
             <bba-card [heading]="'purchasing.satPage.taxLine' | translate">
               <bba-key-value data-testid="sat-tax-line" [items]="taxLine()" />
             </bba-card>
@@ -411,7 +411,14 @@ export class SatPaymentPage {
   /** Another tax's one line: the account its entry debits and the amount (UC-PAY-019 as revised, BR-PAY-030). */
   protected readonly taxLine = computed<KeyValueItem[]>(() => {
     const line = this.payment()?.lines?.[0];
+    const duca = line?.duca;
     return [
+      ...(duca
+        ? [
+            { label: this.t('satForm.duca'), value: duca.ducaNumber, mono: true },
+            { label: this.t('satPage.ducaFile'), value: duca.fileNumber, mono: true }
+          ]
+        : []),
       { label: this.t('satForm.account'), value: line?.account ? `${line.account.code} ${line.account.name}` : null },
       { label: this.t('sat.total'), value: line ? `Q ${formatMoney(line.amount)}` : null }
     ];

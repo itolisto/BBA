@@ -33,6 +33,7 @@ import com.bbacore.platform.api.persistence.instantOrNull
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
+import com.bbacore.purchasing.pur.PurErrorCode
 import com.bbacore.treasury.api.BankAccountRef
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReconciliations
@@ -218,6 +219,7 @@ internal class SatPaymentService(
         session: CurrentSession,
     ): SatPaymentResponse {
         if (command.kind == SatPaymentKind.IMPUESTO) return prepareTax(command, session)
+        if (command.kind == SatPaymentKind.DUCA) return prepareDuca(command, session)
         val tenant = TenantContext.require()
         // Step 4: the month's pending withholdings, locked in id order (E4); the total and the count the page showed (E5).
         val pending = lockPending(command.month)
@@ -400,6 +402,179 @@ internal class SatPaymentService(
         return get(id)
     }
 
+    /**
+     * UC-PAY-020 A2 (BR-PUR-017, slice 16f): a payment of a DUCA's payable. The DUCA is locked `FOR NO KEY UPDATE` first (its void and a
+     * second payment of it wait), it must be live and not held by a payment that is pending or posted (`PUR_DUCA_PAID`), and the date
+     * not before the DUCA's; the amount is the DUCA's DAI plus IVA and the one line debits the payable account the DUCA credited.
+     * Lock order: the DUCA, the bank account `FOR SHARE`, the registry's row, the `PSA` counter.
+     */
+    private fun prepareDuca(
+        command: SatPaymentCommand,
+        session: CurrentSession,
+    ): SatPaymentResponse {
+        val tenant = TenantContext.require()
+        val ducaId = checkNotNull(command.ducaId)
+        val duca =
+            jdbc
+                .sql(
+                    "SELECT duca_number, duca_date, dai + iva AS total, status, payable_account_id FROM import_duca " +
+                        "WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
+                ).param("tenant", tenant)
+                .param("id", ducaId)
+                .query { rs, _ ->
+                    DucaToPay(
+                        number = rs.getString("duca_number"),
+                        date = rs.getObject("duca_date", LocalDate::class.java),
+                        total = rs.getLong("total"),
+                        status = rs.getString("status"),
+                        payableAccountId = rs.getObject("payable_account_id", UUID::class.java),
+                    )
+                }.optional()
+                .orElse(null)
+        if (duca == null) {
+            throw ApiException(
+                GenericErrorCode.VALIDATION_FAILED,
+                fieldErrors = listOf(FieldError(DUCA_ID, FieldErrorCode.REFERENCE_NOT_FOUND)),
+            )
+        }
+        if (duca.status != "CONTABILIZADA") {
+            throw ApiException(PurErrorCode.PUR_DUCA_STATUS_INVALID, mapOf("status" to duca.status))
+        }
+        holder(ducaId)?.let { throw ApiException(PurErrorCode.PUR_DUCA_PAID, mapOf("duca" to duca.number, "payment" to it)) }
+        val errors = mutableListOf<FieldError>()
+        if (command.paymentDate.isBefore(duca.date)) {
+            errors += FieldError(PAYMENT_DATE, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to duca.date.toString()))
+        }
+        val bank = shareBank(command.bankAccountId, errors)
+        val account = checkNotNull(accounts.find(listOf(duca.payableAccountId))[duca.payableAccountId]) { "an account of the company" }
+        val month = duca.date.withDayOfMonth(1)
+        val now = clock.instant()
+        val id = UuidV7.generate(now)
+        command.reference?.let { claimReference(bank.id, it, id, session, replace = false) }
+        val number = numbers.next(SERIES, command.paymentDate.year)
+        val round = approvals.submit(Subject(SubjectType.SAT_PAYMENT, id), session.userId)
+        jdbc
+            .sql(
+                "INSERT INTO sat_payment (id, tenant_id, number, kind, period_month, bank_account_id, bank_ledger_account_id, " +
+                    "reference, reference_set_at, reference_set_by, payment_date, total, line_count, notes, current_round_id, " +
+                    "created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :number, 'DUCA', :month, :bank, :ledger, " +
+                    ":reference, :referenceAt, :referenceBy, :date, :total, 1, :notes, :round, :now, :user, :now, :user)",
+            ).params(
+                mapOf(
+                    "id" to id,
+                    "tenant" to tenant,
+                    "number" to number,
+                    "month" to month,
+                    "bank" to bank.id,
+                    "ledger" to bank.ledgerAccountId,
+                    "reference" to command.reference,
+                    "referenceAt" to command.reference?.let { now.toSqlTimestamp() },
+                    "referenceBy" to command.reference?.let { session.userId },
+                    "date" to command.paymentDate,
+                    "total" to duca.total,
+                    "notes" to command.notes,
+                    "round" to round.id,
+                    "now" to now.toSqlTimestamp(),
+                    "user" to session.userId,
+                ),
+            ).update()
+        jdbc
+            .sql(
+                "INSERT INTO sat_payment_line (tenant_id, payment_id, line_no, line_kind, account_id, duca_id, amount) " +
+                    "VALUES (:tenant, :payment, 1, 'DUCA', :account, :duca, :amount)",
+            ).param("tenant", tenant)
+            .param("payment", id)
+            .param("account", duca.payableAccountId)
+            .param("duca", ducaId)
+            .param("amount", duca.total)
+            .update()
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = "sat_payment.prepare",
+                entityType = ENTITY,
+                entityId = id,
+                after =
+                    mapOf(
+                        "number" to number,
+                        "status" to SatPaymentStatus.PENDIENTE_APROBACION.name,
+                        "kind" to SatPaymentKind.DUCA.name,
+                        "month" to month.toString().take(MONTH_TEXT),
+                        "bankAccount" to bank.name,
+                        "paymentDate" to command.paymentDate.toString(),
+                        "reference" to command.reference,
+                        "total" to duca.total,
+                        "account" to account.code,
+                        "duca" to duca.number,
+                    ),
+            ),
+        )
+        return get(id)
+    }
+
+    /** UC-PAY-070: the live DUCAs no pending or posted payment to SAT holds, the newest first (at most [MAX_PAYABLE_DUCAS]). */
+    @Transactional(readOnly = true)
+    fun payableDucas(): ListResponse<SatPayableDuca> {
+        val rows =
+            jdbc
+                .sql(
+                    "SELECT d.id, d.duca_number, d.duca_date, d.dai + d.iva AS total, d.payable_account_id, f.id AS file_id, " +
+                        "f.number AS file_number FROM import_duca d JOIN import_file f ON f.tenant_id = d.tenant_id AND f.id = d.file_id " +
+                        "WHERE d.tenant_id = :tenant AND d.status = 'CONTABILIZADA' AND NOT EXISTS (" +
+                        "SELECT 1 FROM sat_payment_line l JOIN sat_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id " +
+                        "WHERE l.tenant_id = d.tenant_id AND l.duca_id = d.id AND p.status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO')) " +
+                        "ORDER BY d.duca_date DESC, d.id DESC LIMIT :limit",
+                ).param("tenant", TenantContext.require())
+                .param("limit", MAX_PAYABLE_DUCAS)
+                .query { rs, _ ->
+                    arrayOf<Any>(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getString("duca_number"),
+                        rs.getObject("duca_date", LocalDate::class.java),
+                        rs.getLong("total"),
+                        rs.getObject("payable_account_id", UUID::class.java),
+                        rs.getObject("file_id", UUID::class.java),
+                        rs.getString("file_number"),
+                    )
+                }.list()
+        val refs = accounts.find(rows.map { it[4] as UUID }.distinct())
+        return ListResponse.ofAll(
+            rows.map {
+                val account = refs.getValue(it[4] as UUID)
+                SatPayableDuca(
+                    id = it[0] as UUID,
+                    ducaNumber = it[1] as String,
+                    ducaDate = it[2] as LocalDate,
+                    total = it[3] as Long,
+                    fileId = it[5] as UUID,
+                    fileNumber = it[6] as String,
+                    account = InvoiceAccountRef(account.id, account.code, account.name),
+                )
+            },
+        )
+    }
+
+    /** The `PSA` number of the payment, pending or posted, that holds the DUCA [ducaId]; null when none does. */
+    private fun holder(ducaId: UUID): String? =
+        jdbc
+            .sql(
+                "SELECT p.number FROM sat_payment_line l JOIN sat_payment p ON p.tenant_id = l.tenant_id AND p.id = l.payment_id " +
+                    "WHERE l.tenant_id = :tenant AND l.duca_id = :duca AND p.status IN ('PENDIENTE_APROBACION', 'CONTABILIZADO') " +
+                    "ORDER BY p.number LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("duca", ducaId)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    private class DucaToPay(
+        val number: String,
+        val date: LocalDate,
+        val total: Long,
+        val status: String,
+        val payableAccountId: UUID,
+    )
+
     /** UC-PAY-020 Step 5 (E6): the bank account `FOR SHARE`, active and in GTQ; throws with [errors] and its own when any. */
     private fun shareBank(
         bankAccountId: UUID,
@@ -429,8 +604,8 @@ internal class SatPaymentService(
         val row = pending(id, expectedVersion)
         // Step 4: the engine applies BR-APR-002 and closes the one-step round (E2); the withholdings are as prepared (E4).
         approvals.approve(row.roundId, session.userId)
-        val tax = row.kind == SatPaymentKind.IMPUESTO
-        // A1 (BR-PAY-030): another tax names no withholding and needs no role; its line's account was fixed at the preparation.
+        val tax = row.kind != SatPaymentKind.ISR_RETENCIONES
+        // A1 (BR-PAY-030): another tax or a DUCA names no withholding and needs no role; its line's account was fixed at the preparation.
         val withholdings = if (tax) emptyList() else lockNamed(id)
         if (!tax) {
             checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
@@ -452,7 +627,7 @@ internal class SatPaymentService(
                         accountId = taxLineAccount(id),
                         debit = row.total,
                         credit = 0,
-                        description = "${row.taxType} $month · ${row.number}",
+                        description = "${row.taxType ?: "DUCA"} $month · ${row.number}",
                     ),
                 )
             } else {
@@ -467,7 +642,7 @@ internal class SatPaymentService(
                         )
                     }
             }
-        val what = if (tax) "${row.taxType} $month" else "ISR retenciones $month"
+        val what = if (tax) "${row.taxType ?: "DUCA"} $month" else "ISR retenciones $month"
         val entry =
             postings.post(
                 PostingCommand(
@@ -522,7 +697,7 @@ internal class SatPaymentService(
     ): SatPaymentResponse {
         val row = pending(id, expectedVersion)
         approvals.reject(row.roundId, session.userId, reason) // E3
-        val tax = row.kind == SatPaymentKind.IMPUESTO // revision 14h: another tax names no withholding
+        val tax = row.kind != SatPaymentKind.ISR_RETENCIONES // revision 14h and 16f: another tax or a DUCA names no withholding
         val withholdings = if (tax) emptyList() else lockNamed(id)
         if (!tax) checkAsPrepared(row, withholdings, WITHHOLDING_IN_SAT)
         setStatus(row, "status = 'RECHAZADO'", emptyMap(), session)
@@ -560,7 +735,7 @@ internal class SatPaymentService(
             throw ApiException(PayErrorCode.PAY_SAT_PAYMENT_STATUS_INVALID, mapOf("status" to row.status.name)) // E3
         }
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
-        val tax = row.kind == SatPaymentKind.IMPUESTO // A1: another tax names no withholding
+        val tax = row.kind != SatPaymentKind.ISR_RETENCIONES // A1, A2: another tax or a DUCA names no withholding
         val withholdings = if (tax) emptyList() else lockNamed(id)
         if (!tax) checkAsPrepared(row, withholdings, WITHHOLDING_PAID_SAT)
         val voided = postings.voidFor(DocumentRef(DocumentType.SAT_PAYMENT, id), reason, session.userId) // E4, E6
@@ -667,11 +842,11 @@ internal class SatPaymentService(
         }
     }
 
-    /** The account the one line of the `IMPUESTO` payment [paymentId] debits, fixed at its preparation (BR-PAY-030). */
+    /** The account the one line of the `IMPUESTO` or `DUCA` payment [paymentId] debits, fixed at its preparation (BR-PAY-030). */
     private fun taxLineAccount(paymentId: UUID): UUID =
         jdbc
             .sql(
-                "SELECT account_id FROM sat_payment_line WHERE tenant_id = :tenant AND payment_id = :payment AND line_kind = 'IMPUESTO'",
+                "SELECT account_id FROM sat_payment_line WHERE tenant_id = :tenant AND payment_id = :payment AND line_kind <> 'RETENCION'",
             ).param("tenant", TenantContext.require())
             .param("payment", paymentId)
             .query(UUID::class.java)
@@ -844,13 +1019,16 @@ internal class SatPaymentService(
         val lines =
             jdbc
                 .sql(
-                    "SELECT l.line_no, l.line_kind, l.amount, l.account_id AS line_account_id, " +
+                    "SELECT l.line_no, l.line_kind, l.amount, l.account_id AS line_account_id, l.duca_id, d.duca_number, d.duca_date, " +
+                        "f.id AS duca_file_id, f.number AS duca_file_number, " +
                         "w.id, w.supplier_id, w.invoice_id, w.base, " +
                         "w.withholding_date, w.certificate_number, p.number AS payment_number, i.number AS invoice_number, i.dte_series, " +
                         "i.dte_number FROM sat_payment_line l " +
                         "LEFT JOIN isr_withholding w ON w.tenant_id = l.tenant_id AND w.id = l.withholding_id " +
                         "LEFT JOIN supplier_payment p ON p.tenant_id = w.tenant_id AND p.id = w.payment_id " +
                         "LEFT JOIN supplier_invoice i ON i.tenant_id = w.tenant_id AND i.id = w.invoice_id " +
+                        "LEFT JOIN import_duca d ON d.tenant_id = l.tenant_id AND d.id = l.duca_id " +
+                        "LEFT JOIN import_file f ON f.tenant_id = d.tenant_id AND f.id = d.file_id " +
                         "WHERE l.tenant_id = :tenant AND l.payment_id = :payment ORDER BY l.line_no",
                 ).param("tenant", TenantContext.require())
                 .param("payment", row.id)
@@ -879,6 +1057,7 @@ internal class SatPaymentService(
                                 )
                             },
                         account = line.accountId?.let { accountMap.getValue(it) }?.let { InvoiceAccountRef(it.id, it.code, it.name) },
+                        duca = line.duca,
                     )
                 },
         )
@@ -891,6 +1070,16 @@ internal class SatPaymentService(
         val lineKind: SatPaymentLineKind = SatPaymentLineKind.valueOf(rs.getString("line_kind"))
         val amount: Long = rs.getLong("amount")
         val accountId: UUID? = rs.getObject("line_account_id", UUID::class.java)
+        val duca: SatLineDuca? =
+            rs.getObject("duca_id", UUID::class.java)?.let {
+                SatLineDuca(
+                    id = it,
+                    ducaNumber = rs.getString("duca_number"),
+                    ducaDate = rs.getObject("duca_date", LocalDate::class.java),
+                    fileNumber = rs.getString("duca_file_number"),
+                    fileId = rs.getObject("duca_file_id", UUID::class.java),
+                )
+            }
         val withholding: LineWithholding? = rs.getObject("id", UUID::class.java)?.let { LineWithholding(it, rs) }
     }
 
@@ -979,10 +1168,12 @@ internal class SatPaymentService(
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val PAYMENT_DATE = "paymentDate"
         const val COUNT = "count"
+        const val DUCA_ID = "ducaId"
 
         /** The check on `sat_payment.line_count`, and the most a payment to SAT pays at once. */
         const val MAX_LINES = 10_000
         private const val MAX_AUDITED = 200
+        private const val MAX_PAYABLE_DUCAS = 200
         private const val MONTH_TEXT = 7
         private const val WITHHOLDING_IN_SAT = "EN_PAGO_SAT"
         private const val WITHHOLDING_PAID_SAT = "PAGADA_SAT"

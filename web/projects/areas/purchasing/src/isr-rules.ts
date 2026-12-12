@@ -210,7 +210,7 @@ export function satBody(draft: SatDraft): SatPaymentRequest {
 
 /** What a payment to SAT pays (BR-PAY-030): a month's ISR withholdings, or another tax (slice 14h). */
 export type SatPaymentKind = SatPaymentResponse['kind'];
-export const SAT_KINDS: readonly SatPaymentKind[] = ['ISR_RETENCIONES', 'IMPUESTO'];
+export const SAT_KINDS: readonly SatPaymentKind[] = ['ISR_RETENCIONES', 'IMPUESTO', 'DUCA'];
 
 /** The preparation page's header for another tax (UC-PAY-020 A1), named like the API's fields. */
 export interface SatTaxDraft {
@@ -238,6 +238,30 @@ export function satTaxBody(draft: SatTaxDraft): SatPaymentRequest {
     amount: draft.amount,
     method: 'BANCASAT',
     ...(draft.accountId ? { accountId: draft.accountId } : {}),
+    ...(reference ? { reference } : {}),
+    ...(notes ? { notes } : {})
+  };
+}
+
+/** The preparation page's header for a DUCA's payment (UC-PAY-020 A2), named like the API's fields. */
+export interface SatDucaDraft {
+  readonly ducaId: string;
+  readonly bankAccountId: string;
+  readonly paymentDate: string;
+  readonly reference: string;
+  readonly notes: string;
+}
+
+/** The body of UC-PAY-020 A2: the kind `DUCA`, no month and no amount (the DUCA's own), texts trimmed, an empty reference or notes left out. */
+export function satDucaBody(draft: SatDucaDraft): SatPaymentRequest {
+  const reference = draft.reference.trim();
+  const notes = draft.notes.trim();
+  return {
+    kind: 'DUCA',
+    ducaId: draft.ducaId,
+    bankAccountId: draft.bankAccountId,
+    paymentDate: draft.paymentDate,
+    method: 'BANCASAT',
     ...(reference ? { reference } : {}),
     ...(notes ? { notes } : {})
   };
