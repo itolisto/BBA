@@ -89,6 +89,10 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'quotes',
       'receivables',
       'receipts',
+      // 15c (UC-SAL-027..033): "Notas de cargo y abono", in "Cuentas por cobrar" through `MenuEntry.group`.
+      'customer-notes',
+      // 15d (UC-SAL-034..041): "Notas de crédito y débito", in place of its "Próximamente".
+      'credit-debit-notes',
       // 7d (UC-POS): the counter, the cashier's "Caja" and the sessions' list.
       'counter',
       'cash-desk',

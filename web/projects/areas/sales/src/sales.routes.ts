@@ -8,6 +8,12 @@ import { CashSessionsPage } from './cash/cash-sessions-page';
 import { ShortagesPage } from './cash/shortages-page';
 import { TerminalsPage } from './cash/terminals-page';
 import { CounterPage } from './counter/counter-page';
+import { CustomerNoteFormPage } from './notes/customer-note-form-page';
+import { CustomerNotePage } from './notes/customer-note-page';
+import { CustomerNotesPage } from './notes/customer-notes-page';
+import { SaleNoteFormPage } from './notes/sale-note-form-page';
+import { SaleNotePage } from './notes/sale-note-page';
+import { SaleNotesPage } from './notes/sale-notes-page';
 import { PriceChangesPage } from './price-changes/price-changes-page';
 import { QuoteFormPage } from './quotes/quote-form-page';
 import { QuotePage } from './quotes/quote-page';
@@ -30,7 +36,7 @@ const canReadStatement = [requirePermission('sale.read'), requirePermission('rec
 const canReadSessions = [requireAnyPermission('cash.read', 'cash.operate')];
 
 // The fixed paths (`nueva`, `activos-fijos`, `cotizaciones`, `cotizaciones/nueva`, `cuentas-por-cobrar`, `estado-de-cuenta`, `cobros`, `cobros/nuevo`,
-// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`) before `:id`, `cotizaciones/:id`, `cobros/:id` and `caja/:id`, so none
+// `caja`, `caja/sesiones`, `caja/terminales`, `caja/faltantes`, `punto-de-venta`, `cambios-de-precio`, `facturacion-masiva`, `notas-de-cargo-y-abono`, `notas-de-cargo-y-abono/nueva`, `notas-de-credito-y-debito`, `notas-de-credito-y-debito/nueva`) before `:id`, `cotizaciones/:id`, `cobros/:id`, `caja/:id`, `notas-de-cargo-y-abono/:id` and `notas-de-credito-y-debito/:id`, so none
 // is read as an id.
 // The sales book (UC-SAL-005) is a book: it lives with the others in the reporting area (`/reportes/libro-de-ventas`).
 export const SALES_ROUTES: Routes = [
@@ -62,6 +68,14 @@ export const SALES_ROUTES: Routes = [
   // Slice 21a (UC-BIL-002, -005, -006, -012, -013): "Facturación masiva" with its tabs (`?vista=`) and a pre-invoice's page.
   { path: 'facturacion-masiva', component: BatchBillingPage, canActivate: [requirePermission('billing.read')] },
   { path: 'facturacion-masiva/:id', component: BillPage, canActivate: [requirePermission('billing.read')] },
+  // Slice 15c (UC-SAL-027..033): the customers' debit and credit notes; the receivables' reading permission lists them.
+  { path: 'notas-de-cargo-y-abono', component: CustomerNotesPage, canActivate: canReadReceipts },
+  { path: 'notas-de-cargo-y-abono/nueva', component: CustomerNoteFormPage, canActivate: [requirePermission('customer_note.create')] },
+  { path: 'notas-de-cargo-y-abono/:id', component: CustomerNotePage, canActivate: canReadReceipts },
+  // Slice 15d (UC-SAL-034..041): the sale notes (credit now; the debit note's form is not built).
+  { path: 'notas-de-credito-y-debito', component: SaleNotesPage, canActivate: canRead },
+  { path: 'notas-de-credito-y-debito/nueva', component: SaleNoteFormPage, canActivate: [requirePermission('sale_note.create')] },
+  { path: 'notas-de-credito-y-debito/:id', component: SaleNotePage, canActivate: canRead },
   { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },
   { path: ':id', component: SalePage, canActivate: canRead }
 ];

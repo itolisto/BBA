@@ -103,8 +103,8 @@ describe('the control centre and the tiles', () => {
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });
     expect(approvalLink('FIXED_ASSET_MOVEMENT')).toEqual({ route: '/activos-fijos/movimientos', query: { estado: 'PENDIENTE' } });
-    expect(approvalLink('CUSTOMER_NOTE')).toEqual({ route: '/ventas/cuentas-por-cobrar', query: {} });
-    expect(approvalLink('SALE_NOTE')).toEqual({ route: '/ventas', query: {} });
+    expect(approvalLink('CUSTOMER_NOTE')).toEqual({ route: '/ventas/notas-de-cargo-y-abono', query: { estado: 'PENDIENTE' } });
+    expect(approvalLink('SALE_NOTE')).toEqual({ route: '/ventas/notas-de-credito-y-debito', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('BUDGET')).toEqual({ route: '/reportes/presupuestos', query: { estado: 'EN_APROBACION' } });
     expect(approvalLink('STOCK_ADJUSTMENT')).toEqual({ route: '/inventario/ajustes', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PAYROLL')).toEqual({ route: '/nomina/planillas', query: { estado: 'EN_APROBACION' } });

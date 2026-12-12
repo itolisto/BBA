@@ -54,6 +54,9 @@ describe("A customer's statement of account (UC-SAL-025)", () => {
     expect(CUSTOMER_MOVEMENT_KINDS.map(movementKindKey)).toContain('sales.statement.kind.CHEQUE_RETURN_VOID');
     expect(documentRoute({ documentType: 'SALE', documentId: ID })).toEqual(['/ventas', ID]);
     expect(documentRoute({ documentType: 'RECEIPT', documentId: ID })).toEqual(['/ventas/cobros', ID]);
+    expect(documentRoute({ documentType: 'NOTE', documentId: ID })).toEqual(['/ventas/notas-de-cargo-y-abono', ID]);
+    expect(documentRoute({ documentType: 'SALE_NOTE', documentId: ID })).toEqual(['/ventas/notas-de-credito-y-debito', ID]);
+    expect(CUSTOMER_MOVEMENT_KINDS.map(movementKindKey)).toContain('sales.statement.kind.NOTE_ABONO_VOID');
   });
 
   it('tones the days past due as the aging does (UC-SAL-006 step 5)', () => {
