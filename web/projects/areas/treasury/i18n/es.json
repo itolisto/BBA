@@ -5,7 +5,9 @@
       "bankMovements": "Movimientos bancarios",
       "reconciliation": "Conciliación diaria / semanal",
       "cardSettlements": "Liquidaciones de tarjetas",
-      "cashFlowRubros": "Rubros de flujo de caja"
+      "cashFlowRubros": "Rubros de flujo de caja",
+      "tray": "Bandeja de Tesorería",
+      "cashFlow": "Flujo de caja histórico y proyectado"
     },
     "accountType": {
       "MONETARIA": "Monetaria",
@@ -852,6 +854,179 @@
       "amountMismatch": "La línea del banco es de Q {{amount}}: el reintegro debe ser de ese monto.",
       "save": "Registrar reintegro",
       "loadingAdvance": "Leyendo el anticipo y su pago…"
+    },
+    "tray": {
+      "title": "Bandeja de Tesorería",
+      "subtitle": "Pagos y cobros de un periodo; cada documento se registra en su propia página.",
+      "kind": "Tipo",
+      "allKinds": "Todos los tipos",
+      "bankAccount": "Cuenta bancaria",
+      "status": "Estado",
+      "loading": "Cargando la bandeja…",
+      "emptyTitle": "Sin pagos ni cobros en el periodo",
+      "emptyBody": "Elija otras fechas para ver los movimientos de tesorería.",
+      "date": "Fecha",
+      "document": "Documento",
+      "party": "Tercero",
+      "direction": "Sentido",
+      "amount": "Monto",
+      "cash": "Caja"
+    },
+    "trayKind": {
+      "SUPPLIER_PAYMENT": "Pago a proveedor",
+      "SAT_PAYMENT": "Pago a SAT",
+      "ADVANCE_REFUND": "Reintegro de anticipo",
+      "RECEIPT": "Recibo de cobro",
+      "RECEIPT_RETURN": "Cheque rechazado",
+      "CASH_DEPOSIT": "Depósito de caja",
+      "CASH_DEPOSIT_CORRECTION": "Corrección de depósito",
+      "CASH_SHORTAGE_REPAYMENT": "Reposición de faltante",
+      "CARD_SETTLEMENT": "Liquidación de tarjetas",
+      "BANK_MOVEMENT": "Movimiento bancario"
+    },
+    "trayStatus": {
+      "PENDIENTE": "Pendiente",
+      "CONTABILIZADO": "Contabilizado",
+      "RECHAZADO": "Rechazado",
+      "ANULADO": "Anulado"
+    },
+    "trayDirection": {
+      "ENTRADA": "Entrada",
+      "SALIDA": "Salida",
+      "TRASPASO": "Traslado entre cuentas"
+    },
+    "projection": {
+      "title": "Flujo de caja histórico y proyectado",
+      "subtitle": "La caja de los meses anteriores y la esperada desde hoy, por rubro, frente a la reserva mínima.",
+      "reserveAction": "Reserva mínima",
+      "grain": "Proyección",
+      "weeks": "13 semanas",
+      "months": "12 meses",
+      "history": "Historia",
+      "historyMonths": "{{count}} meses",
+      "collectionPct": "Escenario de cobros",
+      "paymentPct": "Escenario de pagos",
+      "loading": "Calculando el flujo…",
+      "openingCash": "Caja y bancos hoy",
+      "openingCaption": "Al {{date}}",
+      "lowest": "Saldo más bajo proyectado",
+      "reserve": "Reserva mínima",
+      "noReserve": "Sin definir",
+      "light": "Semáforo",
+      "overdue": "Incluye vencidos: entradas Q {{inflow}}, salidas Q {{outflow}}.",
+      "chart": "Histórico y proyectado",
+      "chartName": "Entradas, salidas y saldo de caja por periodo, primero los meses anteriores y luego la proyección",
+      "empty": "Sin movimientos para mostrar",
+      "table": "Proyección por rubro",
+      "rubro": "Rubro",
+      "inflow": "Entradas",
+      "outflow": "Salidas",
+      "net": "Flujo neto",
+      "closing": "Saldo final",
+      "unclassified": "Sin clasificar",
+      "noFlows": "No hay cobros, pagos ni compromisos esperados en el horizonte.",
+      "itemsTitle": "Detalle de la cifra",
+      "closeItems": "Cerrar detalle",
+      "source": "Origen",
+      "dueDate": "Vence",
+      "expectedDate": "Fecha esperada",
+      "actions": "Acciones",
+      "overdueTag": "Vencido",
+      "moveDate": "Mover fecha",
+      "noItems": "Sin partidas en esta cifra.",
+      "hidden": "{{count}} partidas más que su usuario no puede ver están incluidas en la cifra.",
+      "truncated": "Se muestran las primeras 500 partidas.",
+      "month": {
+        "1": "Ene",
+        "2": "Feb",
+        "3": "Mar",
+        "4": "Abr",
+        "5": "May",
+        "6": "Jun",
+        "7": "Jul",
+        "8": "Ago",
+        "9": "Sep",
+        "10": "Oct",
+        "11": "Nov",
+        "12": "Dic"
+      }
+    },
+    "light": {
+      "VERDE": "Verde: sobre la reserva",
+      "AMARILLO": "Amarillo: bajo la reserva",
+      "ROJO": "Rojo: caja negativa"
+    },
+    "projectionSource": {
+      "SALE": "Factura de venta",
+      "SUPPLIER_INVOICE": "Factura de proveedor",
+      "ISR_WITHHOLDING": "ISR retenido por pagar",
+      "SAT_PAYMENT": "Pago a SAT",
+      "ADVANCE": "Anticipo por pagar",
+      "COMMITMENT": "Compromiso"
+    },
+    "commitmentStatus": {
+      "PLANIFICADO": "Planificado",
+      "CUMPLIDO": "Cumplido",
+      "CANCELADO": "Cancelado"
+    },
+    "plan": {
+      "title": "Compromisos planificados",
+      "new": "Nuevo compromiso",
+      "edit": "Editar {{name}}",
+      "fulfil": "Marcar cumplido {{name}}",
+      "cancelAction": "Cancelar {{name}}",
+      "loading": "Cargando los compromisos…",
+      "emptyTitle": "Sin compromisos planificados",
+      "emptyBody": "Registre los cobros y pagos previstos que aún no tienen documento.",
+      "direction": {
+        "ENTRADA": "Entrada",
+        "SALIDA": "Salida"
+      },
+      "fields": {
+        "direction": "Sentido",
+        "rubro": "Rubro",
+        "description": "Descripción",
+        "counterparty": "Contraparte",
+        "amount": "Monto",
+        "expectedDate": "Fecha esperada",
+        "reason": "Motivo del cambio"
+      },
+      "dialog": {
+        "newTitle": "Nuevo compromiso",
+        "editTitle": "Editar compromiso",
+        "conflict": "Otra persona cambió este compromiso. Cierre y vuelva a abrirlo para ver lo guardado.",
+        "counterpartyHint": "Opcional: a quién se paga o quién paga.",
+        "reasonHint": "Cambió el monto o la fecha: diga por qué.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "create": "Crear compromiso"
+      }
+    },
+    "closePlan": {
+      "fulfilTitle": "Marcar cumplido: {{name}}",
+      "cancelTitle": "Cancelar compromiso: {{name}}",
+      "fulfilLead": "Elija el documento real que reemplaza al compromiso; deja de contar en la proyección.",
+      "noCandidates": "No hay facturas abiertas en el periodo del compromiso. Puede cancelarlo con su motivo.",
+      "document": "Documento",
+      "reason": "Motivo",
+      "fulfil": "Marcar cumplido",
+      "cancel": "Cancelar compromiso"
+    },
+    "moveDate": {
+      "title": "Mover fecha de {{number}}",
+      "lead": "Vence el {{due}} por Q {{amount}}. La fecha esperada solo cambia la proyección.",
+      "expectedDate": "Fecha esperada",
+      "reason": "Motivo",
+      "save": "Guardar fecha",
+      "clear": "Volver al vencimiento"
+    },
+    "reserve": {
+      "title": "Reserva mínima",
+      "lead": "El semáforo se pone amarillo cuando el saldo proyectado baja de esta reserva y rojo cuando baja de cero.",
+      "amount": "Reserva mínima",
+      "hint": "Déjela vacía para no tener reserva.",
+      "loading": "Cargando la reserva…",
+      "save": "Guardar reserva"
     }
   }
 }

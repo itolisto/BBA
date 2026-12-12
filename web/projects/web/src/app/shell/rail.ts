@@ -177,7 +177,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   imports: { label: 'web.menu.soon.imports', icon: 'local_shipping' },
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
-  'cash-flow': { label: 'web.menu.soon.cashFlow', icon: 'trending_up' },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },
   'integrations-centre': { label: 'web.menu.soon.integrationsCentre', icon: 'link' },
   'fel-queue': { label: 'web.menu.soon.felQueue', icon: 'receipt_long' },

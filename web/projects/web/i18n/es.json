@@ -23,7 +23,6 @@
       "myAccount": "Mi cuenta",
       "pending": "Por atender",
       "soon": {
-        "cashFlow": "Flujo de caja histórico y proyectado",
         "creditDebitNotes": "Notas de crédito / débito",
         "felQueue": "SAT / FEL / DTE",
         "imports": "Importaciones",

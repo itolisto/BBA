@@ -1,0 +1,306 @@
+<bba-page-header [title]="'treasury.projection.title' | translate" [subtitle]="'treasury.projection.subtitle' | translate">
+  @if (canUpdate) {
+    <bba-button
+      actions
+      variant="outlined"
+      icon="savings"
+      data-testid="edit-reserve"
+      [label]="'treasury.projection.reserveAction' | translate"
+      (clicked)="editReserve()"
+    />
+  }
+  @if (canUpdate) {
+    <bba-button
+      actions
+      variant="filled"
+      icon="add"
+      data-testid="new-commitment"
+      [label]="'treasury.plan.new' | translate"
+      (clicked)="editCommitment(null)"
+    />
+  }
+</bba-page-header>
+
+<div class="controls">
+  <bba-button-toggle-group
+    [label]="'treasury.projection.grain' | translate"
+    [options]="grainOptions"
+    [multiple]="false"
+    [selected]="[grain() === 'WEEK' ? 'semanas' : 'meses']"
+    (selectedChange)="grainChanged($event)"
+    data-testid="grain"
+  />
+  <bba-select
+    class="narrow"
+    [label]="'treasury.projection.history' | translate"
+    [control]="historyControl"
+    [options]="historyOptions"
+    data-testid="history"
+  />
+  <bba-select
+    class="narrow"
+    [label]="'treasury.projection.collectionPct' | translate"
+    [control]="collectionControl"
+    [options]="pctOptions"
+    data-testid="collection-pct"
+  />
+  <bba-select
+    class="narrow"
+    [label]="'treasury.projection.paymentPct' | translate"
+    [control]="paymentControl"
+    [options]="pctOptions"
+    data-testid="payment-pct"
+  />
+</div>
+
+@switch (load().state) {
+  @case ('loading') {
+    <bba-spinner [label]="'treasury.projection.loading' | translate" />
+  }
+  @case ('error') {
+    <bba-error-state [error]="$any(load()).error" (retry)="reload()" />
+  }
+  @default {
+    @let a = $any(load()).answer;
+    <div class="tiles">
+      <bba-kpi-tile
+        data-testid="opening-cash"
+        [label]="'treasury.projection.openingCash' | translate"
+        [value]="'Q ' + money(a.openingCash)"
+        [caption]="'treasury.projection.openingCaption' | translate: { date: date(a.asOf) }"
+      />
+      <bba-kpi-tile
+        data-testid="lowest-closing"
+        [label]="'treasury.projection.lowest' | translate"
+        [value]="'Q ' + money(a.lowestClosing)"
+      />
+      <bba-kpi-tile
+        data-testid="minimum-reserve"
+        [label]="'treasury.projection.reserve' | translate"
+        [value]="
+          a.minimumReserve === null || a.minimumReserve === undefined
+            ? ('treasury.projection.noReserve' | translate)
+            : 'Q ' + money(a.minimumReserve)
+        "
+      />
+      <bba-card [heading]="'treasury.projection.light' | translate">
+        <bba-status-tag data-testid="light" [tone]="lightTone(a.light)" [label]="lightLabel(a.light)" />
+        @if (a.overdueInflow > 0 || a.overdueOutflow > 0) {
+          <p class="caption" data-testid="overdue">
+            {{ 'treasury.projection.overdue' | translate: { inflow: money(a.overdueInflow), outflow: money(a.overdueOutflow) } }}
+          </p>
+        }
+      </bba-card>
+    </div>
+
+    <bba-card [heading]="'treasury.projection.chart' | translate">
+      <bba-column-chart
+        [categories]="categories()"
+        [series]="series()"
+        [accessibleName]="'treasury.projection.chartName' | translate"
+        [emptyTitle]="'treasury.projection.empty' | translate"
+      />
+    </bba-card>
+
+    <bba-table data-testid="projection" [label]="'treasury.projection.table' | translate">
+      <thead>
+        <tr>
+          <th scope="col">{{ 'treasury.projection.rubro' | translate }}</th>
+          @for (p of a.periods; track p.index) {
+            <th scope="col" class="num cell-nowrap">{{ periodLabel(p.from) }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of a.rubros; track row.rubro?.id ?? 'none') {
+          @for (side of ['inflows', 'outflows']; track side) {
+            @if ($any(row)[side].some(nonZero)) {
+              <tr [attr.data-rubro]="row.rubro?.code ?? 'NONE'" [attr.data-side]="side">
+                <th scope="row">
+                  {{ rubroLabel(row) }}
+                  <span class="caption">{{
+                    (side === 'inflows' ? 'treasury.projection.inflow' : 'treasury.projection.outflow') | translate
+                  }}</span>
+                </th>
+                @for (amount of $any(row)[side]; track $index) {
+                  <td class="num cell-nowrap">
+                    @if (amount !== 0) {
+                      <button
+                        type="button"
+                        class="figure"
+                        data-testid="projection-cell"
+                        [class.out]="side === 'outflows'"
+                        (click)="
+                          open({ period: $index, rubroId: row.rubro?.id ?? null, direction: side === 'inflows' ? 'ENTRADA' : 'SALIDA' })
+                        "
+                      >
+                        {{ money(amount) }}
+                      </button>
+                    } @else {
+                      <span class="zero">—</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          }
+        } @empty {
+          <tr>
+            <td [attr.colspan]="a.periods.length + 1">{{ 'treasury.projection.noFlows' | translate }}</td>
+          </tr>
+        }
+        <tr class="total">
+          <th scope="row">{{ 'treasury.projection.net' | translate }}</th>
+          @for (p of a.periods; track p.index) {
+            <td class="num cell-nowrap" [class.out]="p.net < 0">{{ money(p.net) }}</td>
+          }
+        </tr>
+        <tr class="total" data-testid="closing-row">
+          <th scope="row">{{ 'treasury.projection.closing' | translate }}</th>
+          @for (p of a.periods; track p.index) {
+            <td class="num cell-nowrap" [class.out]="p.closing < 0">{{ money(p.closing) }}</td>
+          }
+        </tr>
+      </tbody>
+    </bba-table>
+  }
+}
+
+@if (cell(); as c) {
+  <bba-card data-testid="projection-items" [heading]="'treasury.projection.itemsTitle' | translate">
+    <bba-button meta variant="text" icon="close" [label]="'treasury.projection.closeItems' | translate" (clicked)="closeCell()" />
+    @switch (items().state) {
+      @case ('loading') {
+        <bba-spinner [compact]="true" [label]="'treasury.projection.loading' | translate" />
+      }
+      @case ('error') {
+        <bba-error-state [compact]="true" [error]="$any(items()).error" (retry)="open(c)" />
+      }
+      @default {
+        @let list = $any(items()).answer;
+        <bba-table [label]="'treasury.projection.itemsTitle' | translate">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'treasury.projection.source' | translate }}</th>
+              <th scope="col" class="hide-xs">{{ 'treasury.tray.party' | translate }}</th>
+              <th scope="col" class="cell-nowrap">{{ 'treasury.projection.dueDate' | translate }}</th>
+              <th scope="col" class="cell-nowrap">{{ 'treasury.projection.expectedDate' | translate }}</th>
+              <th scope="col" class="num">{{ 'treasury.tray.amount' | translate }}</th>
+              <th scope="col">
+                <span class="visually-hidden">{{ 'treasury.projection.actions' | translate }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of list.items; track item.source + item.id) {
+              <tr data-testid="projection-item" [attr.data-source]="item.source">
+                <th scope="row">
+                  <span class="caption">{{ sourceLabel(item.source) }}</span>
+                  <span class="mono">{{ item.number }}</span>
+                </th>
+                <td class="hide-xs">{{ item.party ?? '—' }}</td>
+                <td class="cell-nowrap">
+                  {{ date(item.dueDate) }}
+                  @if (item.overdue) {
+                    <bba-status-tag tone="danger" [label]="'treasury.projection.overdueTag' | translate" />
+                  }
+                </td>
+                <td class="cell-nowrap">{{ date(item.expectedDate) }}</td>
+                <td class="num cell-nowrap">{{ money(item.amount) }}</td>
+                <td>
+                  @if (movable(item)) {
+                    <bba-button
+                      variant="text"
+                      icon="event"
+                      data-testid="move-date"
+                      [label]="'treasury.projection.moveDate' | translate"
+                      (clicked)="moveDate(item)"
+                    />
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">{{ 'treasury.projection.noItems' | translate }}</td>
+              </tr>
+            }
+          </tbody>
+        </bba-table>
+        @if (list.hidden > 0) {
+          <p class="caption" data-testid="hidden-items">{{ 'treasury.projection.hidden' | translate: { count: list.hidden } }}</p>
+        }
+        @if (list.truncated) {
+          <p class="caption">{{ 'treasury.projection.truncated' | translate }}</p>
+        }
+      }
+    }
+  </bba-card>
+}
+
+<bba-card data-testid="commitments" [heading]="'treasury.plan.title' | translate">
+  @if (commitments(); as list) {
+    @if (list.length === 0) {
+      <bba-empty-state icon="event" [title]="'treasury.plan.emptyTitle' | translate" [body]="'treasury.plan.emptyBody' | translate" />
+    } @else {
+      <bba-table [label]="'treasury.plan.title' | translate">
+        <thead>
+          <tr>
+            <th scope="col" class="cell-nowrap">{{ 'treasury.plan.fields.expectedDate' | translate }}</th>
+            <th scope="col">{{ 'treasury.plan.fields.description' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'treasury.plan.fields.rubro' | translate }}</th>
+            <th scope="col" class="hide-xs">{{ 'treasury.plan.fields.direction' | translate }}</th>
+            <th scope="col" class="num">{{ 'treasury.plan.fields.amount' | translate }}</th>
+            @if (canUpdate) {
+              <th scope="col">
+                <span class="visually-hidden">{{ 'treasury.projection.actions' | translate }}</span>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of list; track c.id) {
+            <tr data-testid="commitment" [attr.data-id]="c.id">
+              <th scope="row" class="cell-nowrap">{{ date(c.expectedDate) }}</th>
+              <td>
+                {{ c.description }}
+                @if (c.counterparty) {
+                  <span class="caption">{{ c.counterparty }}</span>
+                }
+              </td>
+              <td class="hide-xs">{{ c.rubro.name }}</td>
+              <td class="hide-xs">{{ directionLabel(c.direction) }}</td>
+              <td class="num cell-nowrap" [class.out]="c.direction === 'SALIDA'">{{ money(c.amount) }}</td>
+              @if (canUpdate) {
+                <td class="actions">
+                  <bba-button
+                    variant="icon"
+                    icon="edit"
+                    data-testid="edit-commitment"
+                    [ariaLabel]="'treasury.plan.edit' | translate: { name: c.description }"
+                    (clicked)="editCommitment(c)"
+                  />
+                  <bba-button
+                    variant="icon"
+                    icon="task_alt"
+                    data-testid="fulfil-commitment"
+                    [ariaLabel]="'treasury.plan.fulfil' | translate: { name: c.description }"
+                    (clicked)="closeCommitment(c, 'CUMPLIDO')"
+                  />
+                  <bba-button
+                    variant="icon"
+                    icon="cancel"
+                    data-testid="cancel-commitment"
+                    [ariaLabel]="'treasury.plan.cancelAction' | translate: { name: c.description }"
+                    (clicked)="closeCommitment(c, 'CANCELADO')"
+                  />
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </bba-table>
+    }
+  } @else {
+    <bba-spinner [compact]="true" [label]="'treasury.plan.loading' | translate" />
+  }
+</bba-card>

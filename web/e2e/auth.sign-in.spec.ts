@@ -96,6 +96,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 10a (UC-TRE-010, UC-TRE-016): the bank reconciliation and the card settlements.
       'bank-reconciliation',
       'card-settlements',
+      // 14g (UC-REP-027, UC-REP-025): "Flujo de caja histórico y proyectado", in place of its "Próximamente", and the tray.
+      'cash-flow',
+      'treasury-tray',
       // 10b (UC-INT-001): the received DTEs; 17-rest (UC-INT-013): "Equivalencias de proveedor".
       'received-dtes',
       'dte-item-map',
