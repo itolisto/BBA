@@ -325,6 +325,10 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-062 | Approve a payment to an employee, which posts it | `POST /api/v1/employee-payments/{id}/approve` | `payment.approve` | BR-PAY-044, BR-APR-002 |
 | UC-PAY-063 | Reject a payment to an employee | `POST /api/v1/employee-payments/{id}/reject` | `payment.approve` | BR-PAY-044, BR-APR-002 |
 | UC-PAY-064 | Void a payment to an employee | `POST /api/v1/employee-payments/{id}/void` | `payment.void` | BR-PAY-044, BR-APR-007 |
+| UC-PAY-049 | List the vouchers of the petty-cash funds | `GET /api/v1/petty-cash-vouchers` | `petty_cash.read` | BR-PAY-048 |
+| UC-PAY-065 | Record a voucher of a petty-cash fund | `POST /api/v1/petty-cash-vouchers` | `petty_cash.operate` | BR-PAY-048, BR-PAY-043 |
+| UC-PAY-066 | Discard an open voucher | `POST /api/v1/petty-cash-vouchers/{id}/discard` | `petty_cash.operate` | BR-PAY-048 |
+| UC-PAY-067 | See a voucher of a petty-cash fund | `GET /api/v1/petty-cash-vouchers/{id}` | `petty_cash.read` | BR-PAY-048 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
 
 ### Treasurer or accountant Use Cases
@@ -5000,6 +5004,10 @@ Parity round of 2026-11-23 (`parity-6c1`, the user's "all of it now"), web: a ne
 | UC-PAY-044 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-044-01, TC-PAY-044-02); web not built |
 | UC-PAY-045 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-045-01); web not built |
 | UC-PAY-046 | Backend implemented 2026-12-12 (slice 14c-2; TC-PAY-046-01, TC-PAY-046-02, TC-PAY-046-03); web not built |
+| UC-PAY-049 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-049-01); web not built |
+| UC-PAY-065 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-065-01); web not built |
+| UC-PAY-066 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-066-01); web not built |
+| UC-PAY-067 | Backend implemented 2026-12-12 (slice 14c-3; TC-PAY-067-01); web not built |
 | UC-PAY-034 | Backend implemented 2026-12-11 (slice 14c-1 stage c; TC-PAY-034-01, TC-PAY-034-02; the payment's hold TC-PAY-010-19); web implemented 2026-12-11 (slice 14c-1 stage d: "Anular reintegro" on the refund's page, barred for its recorder; e2e TC-PAY-034-03) |
 
 Backend of increment 6c-2 built 2026-11-23 (the design committed the same day; the user's decisions after it: the copied values of a payment's debit lines are not refused for being inactive, BR-JRN-015; the payee only for `payment.prepare` and `payment.approve`; ADR-0017's note accepted as amendment 3): in `purchasing` the package `pay` (`SupplierPaymentController`, `SupplierPaymentService`, `SupplierPaymentModels`, `InvoicePayments`, and the changes to `SupplierInvoiceService`, `PayablesService` and `PayCodes`) and the migration `V20261123160200__pay_supplier_payment` (the two tables, the guards, the deferred checks, the journal-side trigger, the cheque index, `supplier_balance_write()` and `supplier_balance_drift()` replaced, the invoice's check extended); in `ledger` the migrations `V20261123160000__jrn_payment_types` (the origin `PURCHASING` posts `EG` for `SUPPLIER_PAYMENT`) and `V20261123160300__jrn_payment_line_exemption` (the line guard's exemption of BR-JRN-015), `DocumentType.SUPPLIER_PAYMENT` and `Postings.lines` with the dimension values; in `approval` the migration `V20261123160100__apr_payment_subject` and `SubjectType.PAYMENT`; in `treasury` the first `api`, `treasury.api.BankAccounts` (`JdbcBankAccounts`); in `partners` `Suppliers.lock` with the bank details and `Suppliers.terms` (the same read without a lock); `purchasing` depends on `treasury` as `implementation`; `payment.void` seeded for `FIN_GER` and `ADMIN`. The `api` tests `SupplierPaymentPrepareApiTest`, `SupplierPaymentApproveApiTest`, `SupplierPaymentVoidApiTest`, `SupplierPaymentReadApiTest` (UC-PAY-006, 007, 011) and `SupplierPaymentDatabaseApiTest` (TC-PAY-009-09), with `PaymentFixture`.
@@ -5266,6 +5274,8 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 |---|---|---|---|---|---|---|
 | TC-PAY-043-01 | A report that spends the whole advance posts its entry and settles it | A paid employee advance | Two receipts, then the approval | `201`, `200` | number GAS, entry CO, advance `LIQUIDADO`, balance 0 | api |
 | TC-PAY-043-02 | Receipts above the balance, a second live report, an unpaid advance | Paid and unpaid advances | The submissions | `422`, `409`, `409` | codes | api |
+| TC-PAY-043-03 | A petty-cash report is submitted, approved, rejected and voided; its vouchers follow | A funded fund with vouchers | The calls | `201`, `200` | kind `CAJA_CHICA`, voucher states, the entry's lines, the fund's balance | api |
+| TC-PAY-043-04 | A report above the box's balance, an unknown fund, an advance with a fund | A fund never restored | The submissions | `422`, `400` | codes | api |
 
 ### UC-PAY-044: Approve an expense report, which posts it and settles the advance
 
@@ -5390,6 +5400,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC-PAY-046-01 | The void reopens the advance; its payment cannot be voided under a live report | A posted report | Void; submit again; void the advance's payment | `200`, `201`, `409` | reversal, advance `PAGADO`, `PAY_ADVANCE_IN_USE` | api |
 | TC-PAY-046-02 | The database keeps an employee's payment, an advance and a report together | A posted report | Each break as the owner | every one refused | no drift | api |
 | TC-PAY-046-03 | The database keeps an employee's payment to its own advances and its own employee | A paid employee advance | A forged payment of a supplier, of another employee's advance, with an invoice line, by ACH with unverified details, for an inactive employee, and an advance settled with no report, as the owner | every one refused; the same forgery within its rules commits | no drift | api |
+| TC-PAY-046-04 | A petty-cash report is not voided when the box would then exceed its amount | A fund restored after the report | The void | `422` | `PAY_FUND_RESTORE_ABOVE`, the voucher still `REPUESTO` | api |
 
 ### UC-PAY-047: Record an advance to an employee
 
@@ -5507,6 +5518,7 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-060-01 | The call answers as the use case says | A paid or waiting employee advance as the call needs | The call | its success | status, entry | api |
+| TC-PAY-060-02 | A payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person; the payee, the limit and a spent box are refused | A fund and its custodian as an employee | The calls | `201`, `200`, `422` | bank amount, the entry's lines, the fund's balance, codes | api |
 
 ### UC-PAY-061: See a payment to an employee
 
@@ -5661,3 +5673,169 @@ Built from the 14-rest list's build stage 7 (gap G-21; R-5 B). **Lock order** (t
 | TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
 |---|---|---|---|---|---|---|
 | TC-PAY-064-01 | The payment of an advance is voided by another person and cannot be voided under a live report | A posted payment | Void it, then submit a report and void again | `200`, `409` | `PAY_ADVANCE_IN_USE` | api |
+
+## Slice 14c-3: petty cash
+
+The petty-cash fund (BR-TRE-019, treasury's UC-TRE-032..035) is kept by a custodian, who records what is spent as vouchers (UC-PAY-065), and is replenished by the expense report of kind `CAJA_CHICA` (UC-PAY-043..046 as revised) and restored by a `FONDO` line of a payment to the custodian (UC-PAY-060..064 as revised). The list's UC-PAY-047 and UC-PAY-048 for the vouchers collided with 14c-2's employee advances, so the vouchers take UC-PAY-049, UC-PAY-065 and UC-PAY-066 (the numbers are free; the ids are stable); one voucher is UC-PAY-067.
+
+**Revisions (slice 14c-3, BR-PAY-048).** UC-PAY-043: the body is an advance's (`advanceId`, `lines`) or a fund's (`fundId`, `voucherIds`, 1 to 100, none twice, no `lines`, no `advanceId`); a fund's report posts nothing when submitted, copies the vouchers as its lines, puts them `EN_REPOSICION` and takes the date from the latest voucher to today; added errors: **E8** `PAY_FUND_NOT_ACTIVE`, **E9** `PAY_FUND_BALANCE_BELOW` (the total above the fund's ledger balance), **E11** `PAY_VOUCHER_NOT_OPEN` (a voucher not open or not the fund's). UC-PAY-044: a fund's report debits each voucher's account and credits the fund's account with the fund's branch, puts the vouchers `REPUESTO` and settles no advance; **E8** `PAY_FUND_BALANCE_BELOW` again at the approval. UC-PAY-045: the vouchers go back `ABIERTO`. UC-PAY-046: the same, and the fund must not exceed its amount nor its open vouchers (**E7** `PAY_FUND_RESTORE_ABOVE`, **E8** `PAY_FUND_OVER_AMOUNT`). UC-PAY-041/042: the list filters by `fundId`, the report carries `fund` (and `advance` is null for it) and each line its `voucher`. UC-PAY-060 (prepare): the body gains `funds: [{ fundId, amount }]` beside `advanceIds` (0 to 20 each, 1 line at least in all); a restoring line is a `FONDO` line, the bank amount the sum of both; added errors: **E21** `PAY_FUND_NOT_ACTIVE`, **E22** `PAY_FUND_PAYEE` (the payee is not the employee linked to the fund's custodian user), **E23** `PAY_FUND_RESTORE_ABOVE` (above what the fund lacks); UC-PAY-062 (approve): Dr the fund's account with its branch for each `FONDO` line, rechecked; UC-PAY-064 (void): refused while the fund holds less than the payment restored, **E12** `PAY_FUND_BALANCE_BELOW`; UC-PAY-061: the answer lists `funds`. The cases: TC-PAY-043-03, TC-PAY-043-04, TC-PAY-060-02, TC-PAY-065-02.
+
+### UC-PAY-049: List the vouchers of the petty-cash funds
+
+**Goal:** See what each custodian spent and what is waiting to be replenished.
+
+**Description:** Slice 14c-3 (BR-PAY-048). Offset paging, default sort `-voucherDate` (then number and id), sortable `voucherDate` and `amount`; filters `fundId`, `status` (several) and `q` (part of the document reference or description). One voucher is UC-PAY-067.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Custodian, treasurer, accountant, auditor |
+| Trigger | The vouchers of a fund |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/petty-cash-vouchers`; answers `200` with the list envelope.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the vouchers |
+| 2 | System | Checks the permission and the filters |
+| 3 | System | Reads the page with each voucher's fund, account, dimensions and holding report |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-049-01 | The list by fund and status, an invalid sort | Two vouchers | `GET` | `200`, `400` | two rows, `SORT_FIELD_INVALID` | api |
+
+### UC-PAY-065: Record a voucher of a petty-cash fund
+
+**Goal:** Account, as it happens, for what the custodian spent from the box.
+
+**Description:** Slice 14c-3 (BR-PAY-048, BR-PAY-043). Body `{ fundId, voucherDate, description, documentKind, documentRef, issuerNit?, issuerName?, accountId, branchId, costCenterId?, businessLineId?, projectId?, amount }`. Only the fund's custodian; posts nothing; the voucher takes the next number of the fund and starts `ABIERTO`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | The fund's custodian |
+| Trigger | "Nuevo comprobante" |
+
+**Preconditions:** Permission `petty_cash.operate`, and the caller is the custodian of the fund.
+
+**Postconditions (Success):** The voucher; one `audit_event` `petty_cash_voucher.record`.
+
+**Rules:** BR-PAY-048, BR-PAY-043
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/petty-cash-vouchers` with `Idempotency-Key`; answers `201` with `Location` and `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills the form |
+| 2 | System | Validates the body (all faults in one answer) |
+| 3 | System | Locks the fund; checks the caller is its custodian and that it is active |
+| 4 | System | Checks the date and the dimension values and account, shared |
+| 5 | System | Checks the open vouchers plus this one against the fund's amount |
+| 6 | System | Takes the next number under the fund's lock, writes the voucher and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (fields; an unknown one). **E3** `PAY_FUND_NOT_CUSTODIAN`. **E4** `PAY_FUND_NOT_ACTIVE`. **E5** `VALIDATION_FAILED` (the date after today; a dimension; `REFERENCE_NOT_FOUND` for the fund). **E6** `PAY_ADJUSTMENT_ACCOUNT_NOT_ALLOWED` (the account: a system role, a bank account, a fund, an item or an excluded group). **E7** `PAY_FUND_OVER_AMOUNT`. **E8** `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_REUSED`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-065-01 | The custodian records within the amount; another person and an excess are refused | A fund of Q5,000 | The vouchers | `201`, `403`, `422` | number 1, status `ABIERTO`, codes | api |
+| TC-PAY-065-02 | The database keeps a fund, its vouchers, its report and its payment together | A funded fund | Owner SQL | refused | messages (the fund's account and close, the voucher's custodian, cap and transitions, the report's lines, the restoring line, the custodian replaced) | api |
+
+### UC-PAY-066: Discard an open voucher
+
+**Goal:** Retire a voucher recorded by mistake or duplicated.
+
+**Description:** Slice 14c-3 (BR-PAY-048). Body `{ reason }` with `If-Match`. Only the custodian and only an `ABIERTO` voucher; `DESCARTADO` is terminal and frees the fund's cap.
+
+| Field | Value |
+|---|---|
+| Primary Actor | The fund's custodian |
+| Trigger | "Descartar" |
+
+**Preconditions:** Permission `petty_cash.operate`, and the caller is the custodian.
+
+**Postconditions (Success):** The voucher `DESCARTADO`; one `audit_event` `petty_cash_voucher.discard` (severity `WARNING`).
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `POST /api/v1/petty-cash-vouchers/{id}/discard` with `If-Match`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Gives the reason |
+| 2 | System | Locks the fund, then the voucher; checks the caller is the custodian |
+| 3 | System | Checks the voucher is open and at the version |
+| 4 | System | Marks it discarded with the reason, who and when, and audits |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `VALIDATION_FAILED` (the reason). **E3** `PAY_FUND_NOT_CUSTODIAN`. **E4** `PAY_VOUCHER_STATUS_INVALID`. **E5** `VERSION_CONFLICT`, `PRECONDITION_REQUIRED`. **E6** `RESOURCE_NOT_FOUND`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-066-01 | An open voucher is discarded by its custodian only, once | An open voucher | The discards | `200`, `403`, `409` | status `DESCARTADO`, the cap free again | api |
+
+### UC-PAY-067: See a voucher of a petty-cash fund
+
+**Goal:** See one voucher with the report that holds it.
+
+**Description:** Slice 14c-3 (BR-PAY-048). The same row as the list (UC-PAY-049), with `ETag` for UC-PAY-066.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Custodian, treasurer, accountant, auditor |
+| Trigger | A voucher's page |
+
+**Preconditions:** Permission `petty_cash.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PAY-048
+
+**Counts:** none.
+
+**API Endpoint:** `GET /api/v1/petty-cash-vouchers/{id}`; answers `200` with `ETag`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the voucher |
+| 2 | System | Reads the voucher with its fund, account, dimensions and holding report |
+
+#### Error Flows
+
+**E1** `AUTH_FORBIDDEN`. **E2** `RESOURCE_NOT_FOUND` (another company's id too).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PAY-067-01 | A voucher's page | A voucher | `GET` | `200` | status `ABIERTO`, number 1 | api |
