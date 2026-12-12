@@ -6,6 +6,8 @@ import { RubrosPage } from './cash-flow/rubros-page';
 import { DepositsPage } from './deposits/deposits-page';
 import { MovementPage } from './movements/movement-page';
 import { MovementsPage } from './movements/movements-page';
+import { ProjectionPage } from './planning/projection-page';
+import { TrayPage } from './planning/tray-page';
 import { ImportPage } from './reconciliation/import-page';
 import { ReconciliationReportPage } from './reconciliation/report-page';
 import { StatementPage } from './reconciliation/statement-page';
@@ -30,5 +32,13 @@ export const TREASURY_ROUTES: Routes = [
   { path: 'depositos-en-transito', component: DepositsPage, canActivate: [requireAnyPermission('bank.reconcile', 'cash.read')] },
   { path: 'liquidaciones/:id', component: SettlementPage, canActivate: canRead },
   // Slice 18e (UC-TRE-026..031): the cash-flow rubros and the map of accounts to them; read with `report.read`, as the statement.
-  { path: 'rubros-de-flujo', component: RubrosPage, canActivate: [requirePermission('report.read')] }
+  { path: 'rubros-de-flujo', component: RubrosPage, canActivate: [requirePermission('report.read')] },
+  // Slice 14g: the treasury tray (UC-REP-025, any of its kinds' read codes) and the cash-flow projection (UC-REP-027, UC-REP-028,
+  // UC-TRE-036..043).
+  {
+    path: 'bandeja',
+    component: TrayPage,
+    canActivate: [requireAnyPermission('payment.read', 'advance.read', 'receipt.read', 'cash.read', 'bank.read')]
+  },
+  { path: 'flujo-de-caja', component: ProjectionPage, canActivate: [requirePermission('cash_flow_plan.read')] }
 ];

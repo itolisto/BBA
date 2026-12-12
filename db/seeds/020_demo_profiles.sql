@@ -561,6 +561,17 @@ INSERT INTO seed_profile_permission (profile_code, permission) VALUES
   ('FIN_GER', 'advance_refund.void'),
   ('AUDITOR', 'advance.read');
 
+-- The cash-flow planning codes (slice 14g, taken under the user's standing decision of 2026-12-11): cash_flow_plan.read for
+-- ADMIN, TESORERIA, CONTADOR and FIN_GER; cash_flow_plan.update for ADMIN, TESORERIA and FIN_GER (UC-TRE-036..043, UC-REP-027).
+INSERT INTO seed_profile_permission (profile_code, permission) VALUES
+  ('ADMIN', 'cash_flow_plan.read'),
+  ('ADMIN', 'cash_flow_plan.update'),
+  ('TESORERIA', 'cash_flow_plan.read'),
+  ('TESORERIA', 'cash_flow_plan.update'),
+  ('CONTADOR', 'cash_flow_plan.read'),
+  ('FIN_GER', 'cash_flow_plan.read'),
+  ('FIN_GER', 'cash_flow_plan.update');
+
 -- RLS is forced, so each tenant's rows are written with that tenant bound.
 DO $$
 DECLARE

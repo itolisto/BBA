@@ -159,6 +159,13 @@ export class CounterPage implements OnInit {
   private sentBody: string | null = null;
 
   protected readonly canBanks = this.store.can('bank.read');
+  /**
+   * G-43 (V231's "Revisar para publicar"): a line's "Revisar precio" opens "Fijación de precios" for the session's branch and the
+   * line's product, for who may set a price and sees costs (`sale_price.update` and `stock_cost.read`, ADR-0024 1h) and may open the
+   * page (`product.read`, its route's guard).
+   */
+  protected readonly canReviewPrice =
+    this.store.can('sale_price.update') && this.store.can('stock_cost.read') && this.store.can('product.read');
   /** P2 (7d parity check): the stock at the session's branch, shown and checked at add for `stock.read` (CAJERO holds it). */
   protected readonly canStock = this.store.can('stock.read');
   /** Bumped when a product's detail arrives, so the ticket's stock lines follow. */
@@ -545,6 +552,22 @@ export class CounterPage implements OnInit {
    * "Cambiar precio" (slice 12d, BR-SAL-023, c-66 a): the supervisor types the new price, their email, password and a reason on
    * the cashier's screen; the line then carries the proof. Its list price is the branch's (UC-INV-023).
    */
+  /**
+   * G-43: the pricing page in a new tab (`?sucursal=&q=<code>&producto=<id>`, its "Listas de precios" with the product's "Fijar
+   * precio" open, the dialog showing the cost and margins), so the ticket stays as it is here. The sale keeps its own price: a line off the list price still needs the
+   * co-signature (c-66 a), and once a new price is published, the issue's stale-list refusal reads the ticket again (N-18).
+   */
+  protected reviewPrice(productId: string, code: string | undefined): void {
+    const branchId = this.session()?.branch.id;
+    if (!branchId) return;
+    const url = this.router.serializeUrl(
+      this.router.createUrlTree(['/inventario/precios'], {
+        queryParams: { sucursal: branchId, ...(code ? { q: code } : {}), producto: productId }
+      })
+    );
+    window.open(url, '_blank', 'noopener');
+  }
+
   protected async changePrice(index: number): Promise<void> {
     const line = this.ticket()[index];
     const session = this.session();

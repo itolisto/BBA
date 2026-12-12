@@ -1,0 +1,81 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.narrow {
+  flex: 0 0 11rem;
+  @include bp.down(xs) {
+    flex: 1 1 100%;
+  }
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  @include bp.down(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  @include bp.down(xs) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.caption {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.figure {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.figure:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.out {
+  color: var(--danger);
+}
+
+.figure.out {
+  color: var(--danger);
+}
+
+.zero {
+  color: var(--text-secondary);
+}
+
+.total th,
+.total td {
+  font-weight: var(--font-weight-semibold);
+}
+
+.actions {
+  white-space: nowrap;
+}
+
+.hide-xs {
+  @include bp.down(xs) {
+    display: none;
+  }
+}

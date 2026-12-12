@@ -50,6 +50,24 @@ export const TREASURY_MENU: MenuGroup = {
       route: '/tesoreria/rubros-de-flujo',
       permission: 'report.read',
       group: 'treasury'
+    },
+    // Slice 14g: V231's "Flujo de caja histórico y proyectado" (its rail slot `cash-flow`), and the tray, which V231 has no
+    // slot for, in its group.
+    {
+      id: 'cash-flow',
+      label: 'treasury.menu.cashFlow',
+      icon: 'trending_up',
+      route: '/tesoreria/flujo-de-caja',
+      permission: 'cash_flow_plan.read'
+    },
+    {
+      id: 'treasury-tray',
+      label: 'treasury.menu.tray',
+      icon: 'inbox',
+      route: '/tesoreria/bandeja',
+      permission: 'payment.read',
+      anyOf: ['advance.read', 'receipt.read', 'cash.read', 'bank.read'],
+      group: 'treasury'
     }
   ]
 };

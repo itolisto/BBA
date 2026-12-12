@@ -65,6 +65,7 @@ const SORTS = ['code', '-code', 'name', '-name'] as const;
  * the public margin (BR-INV-027); a fourth tab, "Semáforo de márgenes" (`?vista=semaforo`, `stock_cost.read`), shows and sets the
  * light rules (UC-INV-029, UC-INV-040, UC-INV-043); "Fijar precio" may ask a price as a margin on a cost (BR-INV-040). The menu
  * entries stay T-UI's: the tabs are reached from the page.
+ * G-43: the counter's "Revisar precio" opens this page in a new tab for its branch and a line's product (`producto`, see the input).
  */
 @Component({
   selector: 'bba-pricing-page',
@@ -379,6 +380,11 @@ export class PricingPage implements OnInit {
   readonly nodo = input<string | undefined>();
   readonly margen = input<string | undefined>();
   readonly lista = input<string | undefined>();
+  /**
+   * G-43: a product to review, from the counter's "Revisar precio" (`?sucursal=<id>&q=<code>&producto=<id>`): once the list shows it,
+   * its "Fijar precio" opens for who may price it, and the parameter leaves the URL so a reload does not open it again.
+   */
+  readonly producto = input<string | undefined>();
 
   private readonly api = inject(InvApi);
   private readonly dim = inject(DimApi);
@@ -400,6 +406,8 @@ export class PricingPage implements OnInit {
   protected readonly load = signal<Load>({ state: 'loading' });
   protected readonly branch = new FormControl<string | null>(null);
   private generation = 0;
+  /** G-43: the `producto` already handled, so the dialog opens once per review. */
+  private reviewed: string | null = null;
 
   /** The margins and the lights' tabs only for who sees costs (the margins and the rules need `stock_cost.read`). */
   protected readonly view = computed<View>(() => {
@@ -542,6 +550,16 @@ export class PricingPage implements OnInit {
     });
   }
 
+  /** G-43: the reviewed product's "Fijar precio", once its row is on the list (not found or not priceable: the list alone). */
+  private reviewProduct(answer: SalePriceListResponse): void {
+    const id = this.producto();
+    if (!id || this.reviewed === id || this.view() !== 'listas') return;
+    this.reviewed = id;
+    void this.router.navigate([], { queryParams: { producto: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    const item = answer.items.find((entry) => entry.product.id === id);
+    if (item && this.canSet && this.mayPrice(item)) void this.setPrice(item);
+  }
+
   ngOnInit(): void {
     void this.loadBranches();
     this.branch.valueChanges
@@ -669,7 +687,10 @@ export class PricingPage implements OnInit {
           }
         })
       );
-      if (generation === this.generation) this.load.set({ state: 'ready', answer });
+      if (generation === this.generation) {
+        this.load.set({ state: 'ready', answer });
+        this.reviewProduct(answer);
+      }
     } catch (error) {
       if (generation === this.generation) this.load.set({ state: 'error', error: toApiError(error) });
     }
