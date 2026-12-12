@@ -7,7 +7,7 @@ Principle: a skill is a **procedure** (ordered steps and a checklist); **rules**
 | Item | Purpose |
 |---|---|
 | `CLAUDE.md` + area `CLAUDE.md` | Routing table, contract rules, invariants |
-| `.claude/settings.json` | Model (`opusplan`), advisor (`advisorModel: fable`, consulted on the triggers in the root `CLAUDE.md` "Models and the advisor"), effort, prototype freeze and the Vercel plugin turned off for this project (read-only git permissions are local: copy `.claude/settings.local.example.json` to `.claude/settings.local.json`). Big tasks: `claude --model fable` makes Fable the orchestrator and the pinned Haiku/Sonnet agents its legwork |
+| `.claude/settings.json` | Model (`opus`: Opus orchestrates; agents `builder` on Sonnet and `researcher` on Opus), advisor (`advisorModel: fable`, consulted on the triggers in the root `CLAUDE.md` "Models and the advisor"), effort, prototype freeze and the Vercel plugin turned off for this project (read-only git permissions are local: copy `.claude/settings.local.example.json` to `.claude/settings.local.json`). |
 | agent `prototype-scout` | Locate a view or rule in the 4.6 MB prototype V231 (V136, V52 for history); report last-wins definition and lines |
 | skill `write-usecase` | Prototype + rules → `UseCase-<module>.md`, UC and endpoint together |
 | skill `add-business-rule` | Check the registry for overlap or conflict, then add the rule or open a conflict |

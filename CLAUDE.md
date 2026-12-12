@@ -24,7 +24,7 @@ One fact, one home: every other mention is a link. Do not copy a rule into anoth
 | Which module or area owns what, and what may depend on what | `backend/CLAUDE.md` "Modules", `web/CLAUDE.md` "Workspace layout" (decision: ADR-0013) |
 | A step-by-step procedure | `.claude/skills/` (`write-usecase`, `add-business-rule`, `write-adr`, `add-entity`, `add-endpoint`, `add-screen`) |
 | The gate before a commit request | `scripts/verify.sh` (what it runs: its header; `scripts/contract-check.py` is one of its steps) |
-| Sub-agent definitions | `.claude/agents/` (`prototype-scout`) |
+| Sub-agent definitions | `.claude/agents/` (`builder` on Sonnet, `researcher` on Opus, `prototype-scout`, `db-reviewer`) |
 | Which model runs a session, the advisor, agent models | `.claude/settings.json`; rules below under "Models and the advisor"; how it grows in `docs/harness.md` |
 | The AWS demo environment (Terraform, deploy, load the demo story) | `infra/aws-demo/README.md` (decision: ADR-0022) |
 | Why we decided X | `docs/adr/` |
@@ -58,15 +58,13 @@ Harness, code identifiers, commits and ADRs in English. UI strings, domain terms
 
 ## Models and the advisor
 
-Sessions run on `opusplan` (Opus plans, Sonnet executes) with Fable as the built-in advisor (`advisorModel` in `.claude/settings.json`). The advisor is consulted, with the evidence gathered so far, **before**:
+Roles (user, 2026-12-12): **Opus orchestrates every session** (`model: opus` in `.claude/settings.json`): it plans, decides, delegates and reviews, and keeps its own context small. **Implementation runs in Sonnet sub-agents** (the `builder` agent, or `model: sonnet` on an Agent call); **research and planning in a sub-agent run on Opus** (the `researcher` agent). Pinned helpers keep their model: `prototype-scout` on Haiku, `db-reviewer` on Sonnet. **Fable is only the advisor** (`advisorModel`), never a session or agent model. Each advisor call forwards the whole transcript, so it is consulted only, with the evidence gathered so far, **before**:
 
 - opening a conflict in `backend/rules/` or proposing an ADR;
 - asking the user to commit code that touches money, posting or void, RLS/tenancy, approvals (segregation of duties) or migrations;
 - starting a change whose scope is large or could disrupt: many files, settings, anything irreversible.
 
-The advisor's answer is advice: the main model still verifies it against the repo and the rules before acting. Sub-agents inherit the advisor and keep their pinned model and effort (`prototype-scout` on Haiku, `db-reviewer` on Sonnet).
-
-For a big task, start the session as the orchestrator: `claude --model fable`. The orchestrator delegates legwork (locating in the prototype, broad searches, mechanical edits, database review) to the cheaper agents and keeps design, conflict resolution and the final review for itself.
+The advisor's answer is advice: the orchestrator still verifies it against the repo and the rules before acting. Sub-agents inherit the advisor.
 
 Off switch: `/advisor off` for one session, `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` on a machine. The advisor needs the Anthropic API; it is not available through Bedrock, Vertex or Foundry gateways.
 
