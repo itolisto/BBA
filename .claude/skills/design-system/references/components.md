@@ -188,6 +188,14 @@ One table for the whole system. A state not listed here renders `neutral` and is
 | Quote (cotización) | `VENCIDA` (open, not converted, `validUntil` before today; still convertible at the day's prices) | warning | Vencida (UC-SAL-020, UC-SAL-021) |
 | Quote (cotización) | `CONVERTIDA` (a live sale names it, BR-SAL-031) | success | Convertida (UC-SAL-020, UC-SAL-021) |
 | Quote (cotización) | `ANULADA` (cancelled with a reason, terminal, UC-SAL-024) | neutral | Anulada (UC-SAL-020, UC-SAL-021) |
+| Customer note (nota de cargo o abono) | `PENDIENTE` (requested, waits for another person's approval, BR-SAL-036) | warning | Por aprobar (UC-SAL-027, UC-SAL-030) |
+| Customer note (nota de cargo o abono) | `CONTABILIZADA` (approved, its entry posted, UC-SAL-030) | success | Contabilizada (UC-SAL-027, UC-SAL-030) |
+| Customer note (nota de cargo o abono) | `RECHAZADA` (terminal, its number kept) | danger | Rechazada (UC-SAL-027, UC-SAL-031) |
+| Customer note (nota de cargo o abono) | `RETIRADA` (withdrawn by its requester) or `ANULADA` (a posted note voided) | neutral | Retirada, Anulada (UC-SAL-027, UC-SAL-032, UC-SAL-033) |
+| Sale note (nota de crédito o débito) | `PENDIENTE` (requested, waits for another person's authorisation, BR-SAL-039) | warning | Por autorizar (UC-SAL-034, UC-SAL-038) |
+| Sale note (nota de crédito o débito) | `AUTORIZADA` (authorised, its entry posted, its DTE certified after the commit) | success | Autorizada (UC-SAL-034, UC-SAL-038); its DTE tag reuses the sale's FEL tones (`FEL_TONE`) |
+| Sale note (nota de crédito o débito) | `RECHAZADA` (terminal, its number kept) | danger | Rechazada (UC-SAL-034, UC-SAL-039) |
+| Sale note (nota de crédito o débito) | `RETIRADA` (withdrawn by its requester) or `ANULADA` (cancelled, or rejected by the certifier) | neutral | Retirada, Anulada (UC-SAL-034, UC-SAL-040, UC-SAL-041) |
 | Receipt (cobro) | `CONTABILIZADO` (its entry `IN` posted at once, BR-SAL-019) | success | Contabilizado (UC-SAL-007, UC-SAL-008) |
 | Receipt (cobro) | `ANULADO` (its entry reversed, the sales' balances restored, BR-SAL-020) | neutral | Anulado (UC-SAL-010) |
 | Receipt (cobro) | `DEVUELTO` (its cheque returned by the bank, the sales owed again, BR-SAL-022; 10a-2) | warning | Devuelto (UC-SAL-011) |

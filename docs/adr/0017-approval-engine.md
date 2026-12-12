@@ -226,3 +226,62 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 - **Void.** A posted note is voided by a holder of `customer_note.approve` who is neither its requester nor its approver (BR-APR-007; the approver read from the round's `closedBy`).
 - **Proof.** TC-SAL-030-02 refuses the requester, an administrator included; the owner-SQL tests of the note's guard break each tie.
 - **Consequences.** The plans screen (UC-APR-001) shows the plan. "Por atender" (UC-REP-004) is to gain "Notas de cliente por aprobar" for `customer_note.approve` once the note's screens exist (not in this slice).
+
+## Amendment 14 (2026-12-12)
+
+**Proposed** (slice 16d, lane C of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`IMPORT_CLOSE` allows {1}.** The close of an import file (BR-PUR-019) is requested (the `SUBMIT` step, by its requester with `import_file.close`) and approved or rejected straight after by another holder of `import_file.approve`, who is not the requester (BR-APR-002). The approval posts the close entry and the stock entries of the file's lines (UC-PUR-027..029). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
+
+- **One open round per file.** The file's states follow its round: `ABIERTO` to `CIERRE_SOLICITADO` needs a new `OPEN` round of subject `IMPORT_CLOSE` submitted by the person recorded as the close's requester; `CIERRE_SOLICITADO` back to `ABIERTO` needs that round `REJECTED`; `CERRADO` needs it `APPROVED` by someone else (`import_file_guard`). A rejected file is requested again on a new round. `IMPORT_CLOSE` is not in `approval_round_withdrawn_ck`: a requested close is approved or rejected, never withdrawn.
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`. Slice 16d's agreement `import_file_close_agrees` proves the entry and the stock movements against the file.
+- **A closed file never changes.** There is no void of the close (BR-PUR-019, c-37 a); a cost that arrives later is a document of its own (slice 16e-a, BR-PUR-024).
+- **Proof.** The requester's own approval is refused by the engine; the owner-SQL tests of the file's guard break each tie of status and round.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`ImportCloseApprovalPlans`). "Por atender" (UC-REP-004) gains "Cierres de importación por aprobar" (`IMPORT_CLOSE_APPROVAL`, slice 16e) for `import_file.approve`. Slice 16d's code cites this amendment as number 14.
+
+## Amendment 15 (2026-12-12)
+
+**Proposed** (slice 14d-2, lane B of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`SUPPLIER_REGULARISATION` allows {1}.** A supplier's regularisation note, a `CARGO` or an `ABONO` (BR-PAY-051), is requested (the `SUBMIT` step, by its requester) and approved or rejected straight after by another person (`SUBMITTER_NOT_APPROVE`, `SUBMITTER_NOT_REJECT`; BR-APR-002), for any amount. The approval posts the note's entry (type `AJ`). The shape is amendment 11's (`SAT_PAYMENT`).
+
+- **The document's status is tied to its round** by `supplier_regularisation_guard`: pending with an `OPEN` round of the note's own, posted with the `APPROVED` one, rejected with the `REJECTED` one. `SUPPLIER_REGULARISATION` is not in `approval_round_withdrawn_ck`; a rejected note is requested again as a new one.
+- **Void.** A posted note is voided by another person than its requester (BR-APR-007; `refuseVoidByAuthor` with the document `SUPPLIER_REGULARISATION`).
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to the closed list, to `approval_round_step_count_ck` and to `approval_subject_steps()`; slice 14d-2's migration `pay_supplier_regularisation` adds the guard and the agreement.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`SupplierRegularisationApprovalPlans`). "Por atender" (UC-REP-004) gains the line of `PendingKind.SUPPLIER_REGULARISATION_APPROVAL`. The code's comment on `SupplierRegularisationApprovalPlans` says "amendment 12" (the number the lane first wrote): it is this one, 15.
+
+## Amendment 16 (2026-12-12)
+
+**Proposed** (slice 15d, lane A of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`SALE_NOTE` allows {1}.** A sale's fiscal credit or debit note (BR-SAL-038, BR-SAL-044) is requested (the `SUBMIT` step, by a holder of `sale_note.create`) and authorised or rejected straight after by a holder of `sale_note.authorize` who is not its requester, in one step (`approval_subject_steps('SALE_NOTE') = 1`). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
+
+- **The requester may withdraw it while pending** (amendment 5's `WITHDRAW`): `SALE_NOTE` joins `approval_round_withdrawn_ck` and `JdbcApprovals.WITHDRAWABLE`, and `approval_step_guard` is restated whole with the type in its list of withdrawable subjects (as amendment 13 did for `CUSTOMER_NOTE`). The subject module decides who may withdraw: only the requester.
+- **Cancellation.** A note is cancelled after its authorisation by a holder of `sale.void` who is neither its requester nor its authoriser (BR-APR-007), outside the round: the round stays `APPROVED`.
+- **At the till.** A credit note requested for a cash sale at the counter is authorised in its own request by the co-signer (the `CoSignPurpose` with code `CREDIT_NOTE`, implemented by `sales`' `SaleNoteCoSign`; requester `sale_note.create`, co-signer `sale_note.authorize`), through the round the request keeps (BR-SAL-042; conflict #35, decided under the standing decision of 2026-12-11).
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to `approval_round_subject_type_ck`, `approval_round_step_count_ck` and `approval_subject_steps()`; slice 15d's migration `sal_sale_note` restates `approval_round_withdrawn_ck` and `approval_step_guard` and adds `sale_note_guard`, which ties the note's status to its round.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`SaleNoteApprovalPlans`). "Por atender" (UC-REP-004) and the control centre count the open `SALE_NOTE` rounds and open the note's own tray. Slice 15d's code cites this amendment as number 16.
+
+## Amendment 17 (2026-12-12)
+
+**Proposed** (slice 14c-2, lane B of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`EXPENSE_REPORT` allows {1}.** An expense report, the settlement of an employee's advance or of a petty-cash fund (BR-PAY-047, BR-PAY-044), is submitted (the `SUBMIT` step, by its submitter with `expense_report.create`) and approved or rejected straight after by a holder of `expense_report.approve` who is not the submitter (`SUBMITTER_NOT_APPROVE`, `SUBMITTER_NOT_REJECT`; BR-APR-002). There are no amount tiers. The approval posts the report's entry (type `CO`).
+
+- **Segregation of the fund's custodian (slice 14c-3).** For a report of kind `CAJA_CHICA` the fund's custodian never approves the report that replenishes the fund (`PAY_FUND_CUSTODIAN_APPROVAL`, 422; BR-PAY-048), by the service and by `expense_report_guard`. BR-APR-007's text does not change.
+- **One live report per advance.** A partial unique index keeps one report in flight on an advance; a rejected report is submitted again on a new round. `EXPENSE_REPORT` is not in `approval_round_withdrawn_ck`.
+- **Void.** A posted report is voided by another person than its submitter (BR-APR-007; `refuseVoidByAuthor` also covers `EXPENSE_REPORT`); the void reverses the entry and reopens the advance. A report of a closed fund is not voided (`PAY_FUND_NOT_ACTIVE`).
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to the closed list, to `approval_round_step_count_ck` and to `approval_subject_steps()`; slice 14c-2's migration `pay_employee_advance_expense_report` adds `expense_report_guard`, which ties the report's status to its round.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`ExpenseReportApprovalPlans`). "Por atender" (UC-REP-004) gains `PendingKind.EXPENSE_REPORT_APPROVAL`.
+
+## Amendment 18 (2026-12-12)
+
+**Proposed** (slice 22, lane E of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+
+**`YEAR_CLOSE` allows {1}.** A fiscal year's closing entry (BR-JRN-020) is requested (the `SUBMIT` step, by a holder of `year_close.post`) once the year has ended, and approved or rejected straight after by another holder of the same code; the requester is barred (BR-APR-002). One step, because the closing has no amount tiers.
+
+- **A third person voids it.** While December is open, the closing is voided by a holder who is neither the requester nor the approver (BR-APR-007; BR-JRN-022).
+- **One round per request.** A rejected request is made again on a new round; `YEAR_CLOSE` is not in `approval_round_withdrawn_ck`.
+- **The fingerprint is rechecked at the approval.** The approval recomputes the fingerprint of the year's result lines and refuses with `PER_YEAR_CLOSE_CHANGED` when it differs from the request's. The database proves the shape of the closing, not its amounts (the amounts rest on this recheck).
+- **Where it is kept.** The registration migration `V20261212000000__reg_v231_codes` added the type to the closed list, to `approval_round_step_count_ck` and to `approval_subject_steps()`; slice 22's migration `jrn_year_close` adds `year_close` and `year_close_part` with their guards.
+- **Consequences.** The plans screen (UC-APR-001) shows the plan (`YearCloseApprovalPlans`). The code's comments in `Approvals.kt` and `YearClose.kt` say "amendment 12" (the number the lane first wrote, which is the payroll run's): the year-end closing is this amendment, 18. Neither "Por atender" nor the control centre has a line for a pending closing yet (backlog B-015); the periods check and the page "Cierre del ejercicio" name it.

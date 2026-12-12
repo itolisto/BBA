@@ -258,3 +258,11 @@ cheaper alternative at the end of point 1 is not built.
    writes `bba.periods.jobs.enabled: false` into the demo's own file and every later deploy writes `true`; the story closes the old
    months by a person, every check passing (each month's bank reconciliation and depreciation done first), and a plain deploy
    after it turns the jobs on (`infra/aws-demo/README.md`). A forgotten step leaves the jobs on, never off.
+
+## Amendment 4 (Proposed, slice 22, 2026-12-12; for the user's acceptance)
+
+The year-end closing entry (BR-JRN-020, ADR-0016 amendment 7) adds three rules to the period model, provisional on the accountant's a-55; their statements are in `backend/rules/`:
+
+1. **December's close needs the year's closing** (BR-PER-012): a blocking close check, `PER_YEAR_CLOSE_MISSING`; the nightly forced close of amendment 1 records the month closed with what was pending (BR-PER-007).
+2. **A result line dated in a closed year is refused** (BR-JRN-021, `JRN_YEAR_CLOSED`), by `JournalService` and, past the application, by `journal_entry_line_account_guard`.
+3. **The closing posts and voids only while December is open** (BR-JRN-022): BR-JRN-018's "a late document posts in the current month" does not apply to it, and a December closed by force is reopened first (BR-PER-009, BR-PER-013).
