@@ -306,12 +306,12 @@ From prototype-scout, 2026-12-07. The last definition wins: the statement is dea
 | UC-PAY-051 | List the suppliers' credit notes | `GET /api/v1/supplier-credit-notes` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-052 | See a supplier's credit note | `GET /api/v1/supplier-credit-notes/{id}` | `supplier_invoice.read` | BR-PAY-049 |
 | UC-PAY-053 | Void a supplier's credit note | `POST /api/v1/supplier-credit-notes/{id}/void` | `supplier_invoice.void` | BR-PAY-049, BR-APR-007, BR-JRN-019 |
-| UC-PAY-054 | Request a supplier's regularisation note | `POST /api/v1/supplier-regularisations` | `supplier_regularisation.request` | BR-PAY-051, BR-PAY-043 |
-| UC-PAY-055 | Approve a supplier's regularisation note, which posts it | `POST /api/v1/supplier-regularisations/{id}/approve` | `supplier_regularisation.approve` | BR-PAY-051 |
-| UC-PAY-056 | Reject a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/reject` | `supplier_regularisation.approve` | BR-PAY-051 |
+| UC-PAY-054 | Request a supplier's regularisation note | `POST /api/v1/supplier-regularisations` | `supplier_regularisation.request` | BR-PAY-051, BR-PAY-043, BR-NUM-002 |
+| UC-PAY-055 | Approve a supplier's regularisation note, which posts it | `POST /api/v1/supplier-regularisations/{id}/approve` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002, BR-JRN-014 |
+| UC-PAY-056 | Reject a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/reject` | `supplier_regularisation.approve` | BR-PAY-051, BR-APR-002 |
 | UC-PAY-057 | List the supplier's regularisation notes | `GET /api/v1/supplier-regularisations` | `supplier_invoice.read` | BR-PAY-051, BR-PAY-052 |
 | UC-PAY-058 | See a supplier's regularisation note | `GET /api/v1/supplier-regularisations/{id}` | `supplier_invoice.read` | BR-PAY-051 |
-| UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052 |
+| UC-PAY-059 | Void a supplier's regularisation note | `POST /api/v1/supplier-regularisations/{id}/void` | `supplier_regularisation.void` | BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019 |
 | UC-PAY-034 | Void an advance's refund | `POST /api/v1/advance-refunds/{id}/void` | `advance_refund.void` | BR-PAY-031, BR-APR-007, BR-JRN-019, BR-TRE-013, BR-TRE-016, BR-TRE-018, BR-APR-005 |
 
 ### Treasurer or accountant Use Cases
@@ -4643,7 +4643,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** A note `PENDIENTE_APROBACION` at version 1 with its round; one `audit_event` `supplier_regularisation.request`.
 
-**Rules:** BR-PAY-051, BR-PAY-043
+**Rules:** BR-PAY-051, BR-PAY-043, BR-NUM-002
 
 **Counts:** none.
 
@@ -4692,7 +4692,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `CONTABILIZADA` with its entry and supplier-side account; the round approved; one `audit_event` `supplier_regularisation.approve` (CRITICAL).
 
-**Rules:** BR-PAY-051
+**Rules:** BR-PAY-051, BR-APR-002, BR-JRN-014, BR-JRN-018
 
 **Counts:** none.
 
@@ -4738,7 +4738,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `RECHAZADA`; one `audit_event` `supplier_regularisation.reject`.
 
-**Rules:** BR-PAY-051
+**Rules:** BR-PAY-051, BR-APR-002
 
 **Counts:** none.
 
@@ -4853,7 +4853,7 @@ The account groups an adjustment line of a supplier payment may not use (BR-PAY-
 
 **Postconditions (Success):** The note `ANULADA`; its entry `VOIDED`; one `audit_event` `supplier_regularisation.void` (CRITICAL).
 
-**Rules:** BR-PAY-051, BR-PAY-052
+**Rules:** BR-PAY-051, BR-PAY-052, BR-APR-007, BR-JRN-019
 
 **Counts:** none.
 
