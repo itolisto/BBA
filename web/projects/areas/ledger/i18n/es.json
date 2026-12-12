@@ -58,7 +58,7 @@
       "emptyBody": "Esta familia todavía no tiene cuentas.",
       "emptyTitle": "Sin cuentas",
       "expandAll": "Desplegar todo",
-      "inactiveTag": "Baja",
+      "inactiveTag": "Inactiva",
       "loading": "Cargando cuentas…",
       "search": "Buscar por código o nombre",
       "subAccounts": "{{count}} sub.",
@@ -310,6 +310,32 @@
     "role": {
       "GROUP": "Cuenta de agrupación",
       "POSTING": "Recibe movimientos"
+    },
+    "status": {
+      "cancel": "Cancelar",
+      "deactivate": "Inactivar",
+      "deactivateNote": "La cuenta {{code}} · {{name}} dejará de recibir movimientos nuevos. No se borra ni cambia su saldo, y sigue en los reportes con la marca «Inactiva».",
+      "deactivated": "Se inactivó la cuenta {{code}}.",
+      "deactivateTitle": "Inactivar cuenta",
+      "holder": {
+        "ASSET_CLASS": "la clase de activo fijo",
+        "BANK_ACCOUNT": "la cuenta bancaria",
+        "CUSTOMER": "el cliente",
+        "ITEM": "el artículo",
+        "ITEM_CLASS": "la clase del catálogo",
+        "SUPPLIER": "el proveedor",
+        "SYSTEM_ROLE": "la cuenta del sistema"
+      },
+      "reactivate": "Reactivar",
+      "reactivated": "Se reactivó la cuenta {{code}}.",
+      "reactivateNote": "La cuenta {{code}} · {{name}} volverá a recibir movimientos.",
+      "reactivateTitle": "Reactivar cuenta",
+      "reason": "Motivo",
+      "reasonHeading": "Motivo de la inactivación",
+      "side": {
+        "CREDIT": "haber",
+        "DEBIT": "debe"
+      }
     },
     "subAccount": {
       "cancel": "Cancelar",

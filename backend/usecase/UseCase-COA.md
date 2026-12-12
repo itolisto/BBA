@@ -8,11 +8,11 @@ Written so far: UC-COA-001..004 (first slice); UC-COA-005, creating a sub-accoun
 
 Not written yet, with where each belongs:
 
-- Deactivating an account, or changing its name: not in the winning prototype (the `coa22` layer that had them, `save22` and `toggle22` L9281-9283, is unreachable since L11769). A use case of its own if a company needs it.
+- Changing an account's name: not in the winning prototype (the `coa22` layer, `save22` L9281-9283, is unreachable since L11769). Deactivating and reactivating an account are UC-COA-008 and UC-COA-009 (slice T1-inact, 2026-12-12; V231's `toggle22` L17470 refuses any account with postings or children and its reports tag nothing, ours follows c-109 c, a deliberate difference).
 - Annual budget amount: written 2026-12-08 with slice 18c. The card shows the amount in force, read only (UC-COA-003's web, A1, from UC-REP-010); a budget is changed only through a version (UC-REP-012..015).
 - A default branch per account: not ported. The branch of a line comes from the entry (UC-JRN-001), and the prototype's account card offers it only as "Según usuario y documento" (L11687); a user's default branch is not ported (decided with the design of increment 7d, 2026-11-26: a cash sale's branch is its cash session's, `UseCase-POS.md`).
 - The account nature (BR-COA-003) on the card. The statements do not need it: they classify by code prefix (BR-FIN-004..006).
-- Locking the accounts a system role names against a change of their status: no use case changes an account's status yet.
+- Locking the accounts a system role names against a change of their status: done, UC-COA-008 E4 refuses it and the database's `account_system_role_guard` keeps it.
 - Account lookup for pickers in other screens (server-side search).
 
 Never ported: opening the chart in the prototype can empty sales, purchases, entries and the audit log (`backupDemo41` L11415-11429, reached from `openPlan41` L11712). Here, reading the chart writes nothing.
@@ -21,7 +21,7 @@ Never ported: opening the chart in the prototype can empty sales, purchases, ent
 
 | Table | Scope | Holds |
 |---|---|---|
-| `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
+| `account` | tenant, RLS | `code` (digits; length 1, 2, 3, 5, 7 or 9; unique per tenant), `name`, `parent_id`, `level` (1 to 6, from the code length) and `family` (from the first digit, BR-COA-005), both computed by the database from the code, `role` (`GROUP` / `POSTING`), `status` (`ACTIVE` / `INACTIVE`) with `status_reason` (BR-COA-009, UC-COA-008), `currency` (`GTQ`), `origin` (`OFFICIAL`, the catalogue's / `COMPANY`, the company's own, BR-COA-006), the four control settings (`budgetable`, `require_cost_center`, `require_business_line`, `require_project`), the three default dimensions (`default_cost_center_id`, `default_business_line_id`, `default_project_id`, nullable, composite foreign keys to the tables of `org`, BR-DIM-002), standard columns |
 | `system_account` | tenant, RLS | `role` (one of the roles of BR-COA-007: eleven before 7d; `CASH_DIFFERENCE` and `CARD_RECEIVABLES` with 7d; `CARD_FEES` built with 10a; `SUPPLIERS_FOREIGN` with slice T-SUP; `ASSET_WRITE_OFF` with slice 19b; `INVENTORY_ADJUSTMENT` with slice 17-adj; unique per tenant), `account_id` (nullable: a role a company does not use), standard columns |
 
 
@@ -92,6 +92,8 @@ Screen "Plan de Cuentas": `openPlan41` L11712, drawers `renderSide41` L11520, tr
 | UC-COA-005 | Create a sub-account | `POST /api/v1/accounts` | `account.create` | BR-COA-006, BR-COA-001, BR-COA-005, BR-APR-005 |
 | UC-COA-006 | List the system accounts | `GET /api/v1/system-accounts` | `account.read` | BR-COA-007, BR-APR-005 |
 | UC-COA-007 | Change a system account | `PUT /api/v1/system-accounts/{role}` | `account.update` | BR-COA-007, BR-TRE-007, BR-INV-015, BR-APR-005 |
+| UC-COA-008 | Inactivate an account, with a reason | `POST /api/v1/accounts/{id}/deactivate` | `account.update` | BR-COA-009 |
+| UC-COA-009 | Reactivate an account | `POST /api/v1/accounts/{id}/reactivate` | `account.update` | BR-COA-009 |
 
 ---
 
@@ -906,6 +908,124 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | TC-COA-007-14 | One role per account (E7, A2; fix round 2026-11-26) | `CASH` on `111010101`; `CASH_DIFFERENCE` unset | `PUT CASH_DIFFERENCE` `111010101`; two `PUT`s of `SALES` and `SALES_RETURNS` naming `411010101` at once; the swap of A2 for `CASH` and `BANK`; as the owner, a second row naming `111010101` | `422 COA_ACCOUNT_ROLE_TAKEN` with `params.account` `111010101` and `params.role` `CASH`; one `200` and one `422 COA_ACCOUNT_ROLE_TAKEN` (`role` the first's); `200` three times; the database refuses the row | Nothing written by the refusals; after the swap each role names the other's old account and three `system_account.update` events | api |
 | TC-COA-007-15 | An account a node or a product names (E6, slice 12a stage 3) | A class naming 411010202 as sales; a product naming 511010101 as cost | Name 411010202 for `COST_OF_SALES`; 511010101 for `SALES`; the class deactivated, 411010202 for `CASH`; as the owner, insert those roles; then 411010202 for `SALES` and 511010101 for `COST_OF_SALES` | `422 COA_ACCOUNT_HELD` with `params.account` and `params.holder` `ITEM_ACCOUNT` three times; the database refuses the inserts; `200` twice | No role row written by a refusal; an inactive node still holds; tested in `inventory`, which answers the interface | api |
 | TC-COA-007-16 | The suppliers from abroad (slice T-SUP; BR-COA-007 widened) | The V41 chart | `PUT SUPPLIERS_FOREIGN` 211010105; then `SUPPLIERS` 211010105; as the owner, a role `SUPPLIERS_FOREIGNX` | `200`, listed after `SUPPLIERS`; `422 COA_ACCOUNT_ROLE_TAKEN` (one role per account); refused by `system_account_role_ck` | `coa_suppliers_foreign_role` | api |
+
+### UC-COA-008: Inactivate an account, with a reason
+
+**Goal:** The administrator takes an account out of use without deleting it.
+
+**Description:** Inactivates a posting account, or a grouping account whose sub-accounts are all inactive (slice T1-inact, G-01; c-109 c, user 2026-12-07). The account is never deleted, re-coded or rebalanced, and its stored balances are not touched: it stays in every report, tagged "Inactiva". A posting account of families 1 to 3 needs a zero balance counted over every dated line, later dates included; one of families 4 to 6 may be inactivated at any time. It is refused while a system role, an item, a catalogue node, a bank account, a supplier's or customer's own account or an asset class names it (BR-COA-009). It takes no new line afterwards (BR-JRN-011).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator (the holder of `account.update`) |
+| Trigger | Clicks "Inactivar" on the account's card and gives the reason |
+
+**Preconditions:** Permission `account.update` (ADMIN only, as the system accounts). The account is active.
+
+**Postconditions (Success):** The account is `INACTIVE` with its `statusReason`, `version` one up, and an `audit_event` `account.deactivate`, CRITICAL, holds its code, the old and the new status and the reason. Pickers of the journal entry and of the documents no longer list it; the ledger's picker keeps it, tagged.
+
+**Rules:** BR-COA-009
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the card of an active account, clicks "Inactivar"; the dialog asks for the reason |
+| 2 | Web | Sends `POST /api/v1/accounts/{id}/deactivate` with `If-Match` and `{ "reason" }` |
+| 3 | System | Validates the body: `reason` 1 to 500 characters after trimming, on one line; no other field |
+| 4 | System | Locks the account `FOR NO KEY UPDATE`, which waits for any posting that holds it `FOR SHARE`, and checks the version (E2) and that it is active (E3) |
+| 5 | System | Refuses an account a system role names, then one an upper module holds, in this order: treasury, inventory, partners, assets (`ledger.api.AccountInactivationHolds`) (E4) |
+| 6 | System | A grouping account needs every sub-account inactive (E5); a posting account of families 1 to 3 needs a zero net balance over every period (E6) |
+| 7 | System | In one transaction: sets the status and the reason, raises the version, and writes the audit event; the database's `account_status_guard` checks the same rule again |
+| 8 | System | Answers `200` with the account as in UC-COA-003 and `ETag` |
+
+#### Error Flows
+
+**E1: Invalid body** (at Step 3) [api] `VALIDATION_FAILED`: a missing `reason` gives `REQUIRED`, an empty one `REQUIRED`, one over 500 `TOO_LONG`, any other field `UNKNOWN_FIELD`. `400`.
+
+**E2: Stale version** (at Step 4) [api] `VERSION_CONFLICT` (`412`), `VERSION_REQUIRED` (`428` without `If-Match`).
+
+**E3: Already inactive** (at Step 4) `COA_ACCOUNT_STATUS_INVALID` (`409`, BR-COA-009), `params.status`.
+
+**E4: Held** (at Step 5) `COA_INACTIVATION_HELD` (`409`, BR-COA-009), `params.account`, `params.holder` (`SYSTEM_ROLE`, `ITEM`, `ITEM_CLASS`, `BANK_ACCOUNT`, `SUPPLIER`, `CUSTOMER`, `ASSET_CLASS`) and `params.holderCode` (the role, item, node, bank account, supplier, customer or class named). The web names the holder.
+
+**E5: A grouping account with an active sub-account** (at Step 6) `COA_GROUP_HAS_ACTIVE_CHILD` (`409`, BR-COA-009).
+
+**E6: A balance** (at Step 6) `COA_ACCOUNT_HAS_BALANCE` (`422`, BR-COA-009), `params.balance` (cents, absolute) and `params.side` (`DEBIT` or `CREDIT`).
+
+**E7: Not found, no permission** `RESOURCE_NOT_FOUND` (`404`, another tenant's id included), `AUTH_FORBIDDEN` (`403`, `params.permission` `account.update`), `CSRF_TOKEN_INVALID` (`403`).
+
+#### Alternative Flows
+
+**A1: A posting against the inactivation** (at Step 4). A posting that holds the account `FOR SHARE` commits first and its lines count in Step 6; or the inactivation commits first and the posting is refused `JRN_ACCOUNT_INACTIVE` (BR-JRN-011). Never both.
+
+**A2: A document already copied the account** (BR-JRN-011). A supplier payment's or a receipt's copied lines (BR-JRN-015, BR-JRN-016) and a reversal's may still land on an account inactivated with a balance; its ledger shows them with the tag. A supplier invoice waiting for the authorisation of its differences holds no account: if its line's account was inactivated since, its authorisation is refused `JRN_ACCOUNT_INACTIVE` and the person reactivates the account or discards the invoice (accepted, list of slice T1-inact).
+
+#### API Endpoint
+
+`POST /api/v1/accounts/{id}/deactivate`: synchronous. **`If-Match` required**, no `Idempotency-Key` (a state change guarded by the version; the second try answers E3 or E2). **Headers Required:** `Content-Type: application/json`, `If-Match`, `X-XSRF-TOKEN`.
+
+**Sample Request** `{ "reason": "Cuenta en desuso" }`. **Sample Response** `200`, `ETag: "2"`: the account as in UC-COA-003 with `"status": "INACTIVE"`, `"statusReason": "Cuenta en desuso"`.
+
+**Error codes:** `COA_ACCOUNT_HAS_BALANCE` (422), `COA_INACTIVATION_HELD` (409), `COA_GROUP_HAS_ACTIVE_CHILD` (409), `COA_ACCOUNT_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-COA-008-01 | A result account with a balance, and back | V41 chart, an entry on `411010101` | Inactivate; post on it; reactivate | `200`; `422 JRN_ACCOUNT_INACTIVE`; `200` | `status`, `statusReason`, version 2 then 3; `account.deactivate` CRITICAL and `account.reactivate` events | api |
+| TC-COA-008-02 | Balance sheet, zero balance over every date | `111010101` credited and `211010101` debited 12 500 on 10/03 | Inactivate each; then an entry dated 15/04 that nets both to zero; again | `422 COA_ACCOUNT_HAS_BALANCE` with `balance` 12500 and `side`; then `200` twice | The balance counts a line dated next month | api |
+| TC-COA-008-03 | A system role holds it | `CASH` names `111010101` | Inactivate it | `409 COA_INACTIVATION_HELD`, `holder` `SYSTEM_ROLE`, `holderCode` `CASH` | Unchanged | api |
+| TC-COA-008-04 | A grouping account | `1110101` with two active sub-accounts | Inactivate it; each child; it again | `409 COA_GROUP_HAS_ACTIVE_CHILD`; `200` all | | api |
+| TC-COA-008-05 | State, version, body, permission | An account just inactivated | Again with the new version; the old version; no reason; an unknown id; a reader | `409 COA_ACCOUNT_STATUS_INVALID`; `412`; `400`; `404`; `403` | | api |
+| TC-COA-008-06 | A posting and an inactivation of one account at once | Both accounts net zero | Both requests together | Exactly one of them succeeds | The balance agrees with the winner | api |
+| TC-COA-008-07 | The database keeps the rule | As the application role | Inactivate a balance-sheet account with a balance, a group with an active child, a role's account; a zero or a result account; a reactivation under an inactive parent; a reason on an active account, an empty one; any other column | Each refused by the guard or the check; the accepted ones written; `permission denied` for the other columns | `account_status_guard`, `account_status_reason_ck` | api |
+| TC-COA-008-08 | The holders | A bank account, an item, a node, an asset class | Ask `AccountInactivationHolds` | The bank account's name, the item's code, the node's code and the class's code, each with its kind; none for a free account | Tested in `reporting`, which sees every module | api |
+| TC-COA-008-09 | Inactivate from the card | An administrator on a posting account with no balance | "Inactivar", a reason; then "Reactivar" | The tag "Inactiva" and the reason, then none; a refusal names its holder | | e2e |
+
+### UC-COA-009: Reactivate an account
+
+**Goal:** The administrator puts an inactivated account back in use.
+
+**Description:** Sets an inactive account back to `ACTIVE` and clears its reason. A sub-account is reactivated only under an active parent (BR-COA-009); the parent is reactivated first. A seeded inactive account is reactivated the same way.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator (the holder of `account.update`) |
+| Trigger | Clicks "Reactivar" on the card of an inactive account |
+
+**Preconditions:** Permission `account.update`. The account is inactive.
+
+**Postconditions (Success):** The account is `ACTIVE` with no reason, `version` one up, and an `audit_event` `account.reactivate`, CRITICAL.
+
+**Rules:** BR-COA-009
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On the card of an inactive account, clicks "Reactivar" and confirms |
+| 2 | Web | Sends `POST /api/v1/accounts/{id}/reactivate` with `If-Match`, no body |
+| 3 | System | Locks the account, checks the version (E1) and that it is inactive (E2) and that its parent is active (E3) |
+| 4 | System | Sets `ACTIVE`, clears the reason, raises the version and writes the audit event; the database's guard checks the parent again, locking it shared |
+| 5 | System | Answers `200` with the account and `ETag` |
+
+#### Error Flows
+
+**E1: Stale version** `VERSION_CONFLICT` (`412`), `VERSION_REQUIRED` (`428`). **E2: Already active** `COA_ACCOUNT_STATUS_INVALID` (`409`). **E3: The parent is inactive** `COA_PARENT_INACTIVE` (`422`, BR-COA-009, reused from BR-COA-006). **E4:** `RESOURCE_NOT_FOUND` (`404`), `AUTH_FORBIDDEN` (`403`), `CSRF_TOKEN_INVALID` (`403`).
+
+#### API Endpoint
+
+`POST /api/v1/accounts/{id}/reactivate`: synchronous, `If-Match` required, no body. **Headers Required:** `If-Match`, `X-XSRF-TOKEN`.
+
+**Error codes:** `COA_ACCOUNT_STATUS_INVALID` (409), `COA_PARENT_INACTIVE` (422), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-COA-009-01 | Under an inactive parent | `4110101` inactive with its sub-accounts | Reactivate a sub-account; the parent; the sub-account | `422 COA_PARENT_INACTIVE`; `200`; `200` | | api |
+
 ---
 
 ## Implementation Status
@@ -918,6 +1038,8 @@ The database keeps the defaults on posting accounts too (the check of BR-COA-004
 | UC-COA-004 | Implemented (backend and web); slice 12e: `partnerKind` (BR-COA-008), backend built (stage 1), web built (stage 2: "Tipo de socio requerido" on the account card) |
 | UC-COA-005 | Implemented (backend and web) |
 | UC-COA-006 | Implemented (backend and web); the twenty-eighth role `ADVANCES` built with slice 14c-1 (2026-12-11; provisional on a-52, its label on "Cuentas del sistema" with it); the twenty-third to twenty-seventh roles, the five tax roles of BR-TAX-026, built with slice 14h (2026-12-11; provisional on N-9, their labels on "Cuentas del sistema" with them); the twenty-first and twenty-second roles `CASH_SHORTAGE_RECEIVABLE` and `CASH_OVERAGE` built with slice 15b stage 4 (2026-12-11; provisional on a-32, their labels on "Cuentas del sistema" with them); the twentieth role `FUEL_IDP` built with slice 17-rest stage 5 (2026-12-10; provisional on a-66, its label on "Cuentas del sistema" with it); the eighteenth and nineteenth roles `ASSET_SALE_REVENUE` and `ASSET_SALE_COST` built with slice 19c stage 1 (2026-12-09; their labels on "Cuentas del sistema" with them); the seventeenth role `INVENTORY_ADJUSTMENT` built with slice 17-adj stage 2 (2026-12-08; its label on "Cuentas del sistema" with it); the sixteenth role `ASSET_WRITE_OFF` built with slice 19b stage 2 (2026-12-08); the fifteenth role `SUPPLIERS_FOREIGN` built with slice T-SUP stage 2 (2026-12-08; its label on "Cuentas del sistema" with it; TC-COA-007-16); the two roles of increment 7d built 2026-11-26 (`CASH_DIFFERENCE`, `CARD_RECEIVABLES`; TC-POS-003-12; migration `coa_cash_roles`), their labels on "Cuentas del sistema" with it (web 2026-11-26); the fourteenth role `CARD_FEES` designed with increment 10a (2026-11-26; TC-TRE-015-04; migration `coa_card_fees_role`), backend built 2026-11-26 (10a stage 2, `V20261126140000__coa_card_fees_role`; TC-COA-006-02 counts fourteen; seeded on the provisional company sub-account 613010109 until the fix round of 10a, 2026-11-27, then on V41's 613010104, a-33 asking the accountant to confirm it; a database seeded before keeps 613010109 until the role is moved through UC-COA-007); its label on "Cuentas del sistema" added to the web's translations, the e2e TC-COA-006-01 counting fourteen |
+| UC-COA-008 | Implemented (backend and web); slice T1-inact, 2026-12-12 (`V20261212050000__coa_account_inactivation`, `account_status_guard`; holds through `ledger.api.AccountInactivationHolds`, answered by `treasury`, `inventory`, `partners` and `assets`) |
+| UC-COA-009 | Implemented (backend and web); slice T1-inact, 2026-12-12 |
 | UC-COA-007 | Implemented (backend and web); sets the two roles of increment 7d, built 2026-11-26; one role per account (E7, A2, TC-COA-007-14), fix round of 7d 2026-11-26 (backend and web); slice 12a stage 3 (2026-12-02): the accounts of catalogue nodes and products controlled (BR-INV-015) through `ledger.api.ControlledAccounts`, answered by `inventory` (E6, TC-COA-007-15) |
 
 Backend built on 2026-11-13 in `backend/modules/ledger` (package `ledger.coa`); every `api` test case above is a test named by its `TC` id, run against the real V41 chart. Web built on 2026-11-14 in `web/projects/areas/ledger` (route `/contabilidad/plan-de-cuentas?familia=<family>&cuenta=<id>`); every `e2e` test case above is a Playwright spec named by its `TC` id (`web/e2e/coa.chart.spec.ts`), run against the seeded V41 chart. TC-COA-004-14 signs in as the seeded `AUDITOR`, who holds `account.read` without `account.update`; the server's refusal of a write is TC-COA-004-13. Below md the account card follows the tree instead of opening as a drawer (design-system skill, `components.md`, "Built").
@@ -935,10 +1057,14 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 | `COA_ACCOUNT_HELD` | 422 | UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | UC-COA-007 (fix round of 7d, 2026-11-26) |
 | `COA_ACCOUNT_INACTIVE` | 422 | UC-COA-007 |
+| `COA_ACCOUNT_HAS_BALANCE` | 422 | UC-COA-008 |
+| `COA_ACCOUNT_STATUS_INVALID` | 409 | UC-COA-008, UC-COA-009 |
+| `COA_GROUP_HAS_ACTIVE_CHILD` | 409 | UC-COA-008 |
+| `COA_INACTIVATION_HELD` | 409 | UC-COA-008 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | UC-COA-004, UC-COA-007 |
 | `COA_CODE_IN_USE` | 409 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | UC-COA-005 |
-| `COA_PARENT_INACTIVE` | 422 | UC-COA-005 |
+| `COA_PARENT_INACTIVE` | 422 | UC-COA-005, UC-COA-009 |
 | `COA_PARENT_NOT_GROUP` | 422 | UC-COA-005 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-COA-004, UC-COA-005, UC-COA-007 |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-COA-005 |
@@ -956,7 +1082,7 @@ UC-COA-005 (2026-11-20): backend in `ledger.coa` (`AccountService.create`), the 
 | Permission | Use cases | Profiles |
 |---|---|---|
 | `account.read` | UC-COA-001, UC-COA-002, UC-COA-003, UC-COA-006 | `ADMIN`, `AUDITOR`, `CONTADOR`, `FIN_GER` (confirmed 2026-11-16 and 2026-11-18) |
-| `account.update` | UC-COA-004, UC-COA-007 | `ADMIN` only (user decision 2026-11-20) |
+| `account.update` | UC-COA-004, UC-COA-007, UC-COA-008, UC-COA-009 | `ADMIN` only (user decision 2026-11-20) |
 | `account.create` | UC-COA-005 | `ADMIN` only (user decision 2026-11-20) |
 
-Audit actions written by this module (ADR-0010): `account.update`, `account.create`, `system_account.update`.
+Audit actions written by this module (ADR-0010): `account.update`, `account.create`, `system_account.update`, and since slice T1-inact `account.deactivate` and `account.reactivate` (CRITICAL).

@@ -1,5 +1,6 @@
 {
   "reporting": {
+    "accountInactive": "Inactiva",
     "menu": {
       "trialBalance": "Balance de comprobación",
       "journalBook": "Libro diario",

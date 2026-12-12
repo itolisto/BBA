@@ -53,6 +53,8 @@
     "action": {
       "account": {
         "create": "Cuenta creada",
+        "deactivate": "Cuenta inactivada",
+        "reactivate": "Cuenta reactivada",
         "update": "Cuenta modificada"
       },
       "advance": {

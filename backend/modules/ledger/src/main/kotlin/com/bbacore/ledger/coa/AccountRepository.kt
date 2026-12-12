@@ -184,6 +184,77 @@ internal class AccountRepository(
             .query(UUID::class.java)
             .single()
 
+    /**
+     * UC-COA-008, UC-COA-009: the account locked `FOR NO KEY UPDATE`, which conflicts with the `FOR SHARE` every posting takes on the
+     * accounts of its lines. False when no account of the tenant has [id].
+     */
+    fun lock(id: UUID): Boolean =
+        jdbc
+            .sql("SELECT id FROM account WHERE tenant_id = :tenantId AND id = :id FOR NO KEY UPDATE")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(UUID::class.java)
+            .optional()
+            .isPresent
+
+    /** The system role that names [id], or null (BR-COA-007). */
+    fun systemRoleOf(id: UUID): String? =
+        jdbc
+            .sql("SELECT role FROM system_account WHERE tenant_id = :tenantId AND account_id = :id ORDER BY role LIMIT 1")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(String::class.java)
+            .optional()
+            .orElse(null)
+
+    /** Whether [id] has an active sub-account. */
+    fun hasActiveChild(id: UUID): Boolean =
+        jdbc
+            .sql("SELECT EXISTS (SELECT 1 FROM account WHERE tenant_id = :tenantId AND parent_id = :id AND status = 'ACTIVE')")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(Boolean::class.java)
+            .single()
+
+    /** The net balance (debits less credits) of [id] over every period from the stored balances, later dates included (BR-COA-009). */
+    fun netBalance(id: UUID): Long =
+        jdbc
+            .sql(
+                "SELECT coalesce(sum(debit), 0) - coalesce(sum(credit), 0) FROM account_period_balance " +
+                    "WHERE tenant_id = :tenantId AND account_id = :id",
+            ).param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(Long::class.java)
+            .single()
+
+    /**
+     * Sets the status and its reason if the row is still at [expectedVersion], raising the version in the same statement. Returns
+     * false when someone changed the account first. The database's `account_status_guard` checks the rule again.
+     */
+    fun updateStatus(
+        id: UUID,
+        expectedVersion: Long,
+        status: AccountStatus,
+        reason: String?,
+        updatedAt: Instant,
+        updatedBy: UUID,
+    ): Boolean =
+        jdbc
+            .sql(
+                """
+                UPDATE account SET status = :status, status_reason = :reason, updated_at = :updatedAt, updated_by = :updatedBy,
+                  version = version + 1
+                WHERE tenant_id = :tenantId AND id = :id AND version = :expectedVersion
+                """.trimIndent(),
+            ).param("status", status.name)
+            .param("reason", reason)
+            .param("updatedAt", updatedAt.toSqlTimestamp())
+            .param("updatedBy", updatedBy)
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .param("expectedVersion", expectedVersion)
+            .update() == 1
+
     /** Reads the row again after [updateSettings], which went around the loaded object. */
     fun reload(account: Account): Account = account.also(entityManager::refresh)
 }

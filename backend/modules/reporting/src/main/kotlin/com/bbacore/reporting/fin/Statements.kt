@@ -17,6 +17,8 @@ internal data class TrialBalanceRow(
     val name: String,
     val family: String,
     val level: Int,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): the web tags an inactive account "Inactiva". */
+    val accountStatus: String,
     val openingDebit: Long,
     val openingCredit: Long,
     val debit: Long,
@@ -74,6 +76,8 @@ internal data class StatementRow(
     val code: String,
     val name: String,
     val amount: Long,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): the status of the account the row's code names. */
+    val accountStatus: String,
     /** Only when a comparative is asked (BR-FIN-010); absent from the answer otherwise. */
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
     val compare: Compared? = null,
@@ -182,6 +186,7 @@ internal class StatementService(
                             name = account.name,
                             family = account.family,
                             level = account.level,
+                            accountStatus = account.status,
                             openingDebit = debtor(opening),
                             openingCredit = creditor(opening),
                             debit = movement.debit,
@@ -421,8 +426,10 @@ internal class StatementService(
         val rows =
             members
                 .groupBy { rollUp(it.account.code, detailLevel) }
-                .map { (code, group) -> StatementRow(code, accounts[code]?.name ?: group.first().account.name, group.sumOf(amount)) }
-                .filter { it.amount != 0L }
+                .map { (code, group) ->
+                    val named = accounts[code] ?: group.first().account
+                    StatementRow(code, named.name, group.sumOf(amount), named.status)
+                }.filter { it.amount != 0L }
                 .sortedBy { it.code }
         return StatementSection(key, members.sumOf(amount), rows)
     }
@@ -453,6 +460,7 @@ internal class StatementService(
                         code = code,
                         name = row?.name ?: theirs.getValue(code).name,
                         amount = amount,
+                        accountStatus = (row ?: theirs.getValue(code)).accountStatus,
                         compare = compared(amount, theirs[code]?.amount ?: 0, hasData),
                     )
                 }

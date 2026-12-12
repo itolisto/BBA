@@ -183,6 +183,9 @@
     @if (ledger(); as ledger) {
       <p class="account-name" data-testid="ledger-account">
         <span class="mono">{{ ledger.account.code }}</span> {{ ledger.account.name }}
+        @if (ledger.account.accountStatus === 'INACTIVE') {
+          <bba-status-tag tone="neutral" [label]="'reporting.accountInactive' | translate" data-testid="inactive-account" />
+        }
       </p>
       <bba-table data-testid="general-ledger" [label]="('reporting.generalLedger.title' | translate) + ', ' + printRange()">
         <thead>

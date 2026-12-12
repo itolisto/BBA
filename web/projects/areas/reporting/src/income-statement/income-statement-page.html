@@ -62,6 +62,9 @@
                 <th scope="row">
                   <span class="mono code">{{ row.code }}</span
                   >{{ row.name }}
+                  @if (row.accountStatus === 'INACTIVE') {
+                    <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                  }
                 </th>
                 <td class="num current">{{ formatMoney(row.amount) }}</td>
                 @if (report.comparative) {

@@ -79,6 +79,7 @@ Add a term here before using it in code, a use case or a rule. Code identifiers 
 | Datos bancarios verificados | `bankVerified` | Cleared when the bank details or the payment method change (BR-SUP-009) |
 | Ronda de aprobación | `approvalRound`; its number of steps is `stepCount` | One pass of an object through submission, validation and final approval; a sensitive change starts a new one (ADR-0017). `stepCount` is 2 (validation, then approval) or 1 (approval straight after the submission), fixed by the database when the round opens (ADR-0017, amendment 2) |
 | Validar (revisar) / aprobar / rechazar | `validate` / `approve` / `reject` | The steps of a round; "Revisión" in the UI for validation |
+| Inactivar cuenta / reactivar cuenta ("Inactiva") | `deactivateAccount` / `reactivateAccount`; `account.status` `INACTIVE`, `status_reason`; reports' `accountStatus` | A chart account closed to new postings with a reason, never deleted; its history and balance stay in the books (UC-COA-008, UC-COA-009, BR-COA-009) |
 | Inactivar (dar de baja) / bloquear / reactivar | `deactivate` / `block` / `reactivate` | A supplier stopped for no new purchases (`INACTIVO`) or for a concern (`BLOQUEADO`) (BR-SUP-005) |
 | Cliente | `customer` | A company's customer, approved before sales use it; code `CLI-YYYY-NNNNNN`; table `customer` (UC-CLI, BR-CLI-001) |
 | Tipo de cliente | `customerType` | `EMPRESA` (empresa o entidad), `FUNDACION` (fundación o entidad especial), `GOBIERNO` (entidad pública), `OTRO`; `CONSUMIDOR_FINAL` only on the consumer final (BR-CLI-007) |

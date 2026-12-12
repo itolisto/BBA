@@ -53,6 +53,7 @@ class AccountGetApiTest : CoaApiTest() {
                 "family",
                 "role",
                 "status",
+                "statusReason",
                 "currency",
                 "origin",
                 "budgetable",

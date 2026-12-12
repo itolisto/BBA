@@ -64,7 +64,12 @@
             @for (row of report.rows; track row.code) {
               <tr [attr.data-code]="row.code">
                 <td class="mono cell-nowrap">{{ row.code }}</td>
-                <th scope="row">{{ row.name }}</th>
+                <th scope="row">
+                  {{ row.name }}
+                  @if (row.accountStatus === 'INACTIVE') {
+                    <span class="text-caption" data-testid="inactive-account">({{ 'reporting.accountInactive' | translate }})</span>
+                  }
+                </th>
                 <td class="num hide-xs">{{ amount(row.openingDebit) }}</td>
                 <td class="num hide-xs">{{ amount(row.openingCredit) }}</td>
                 <td class="num">{{ amount(row.debit) }}</td>

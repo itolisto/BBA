@@ -111,6 +111,17 @@
         "required" : [ "code", "name", "parentId" ],
         "type" : "object"
       },
+      "AccountDeactivateRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "Why the account is inactivated",
+            "maxLength" : 500,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "AccountFamilyResponse" : {
         "properties" : {
           "accountCount" : {
@@ -263,6 +274,10 @@
           "status" : {
             "enum" : [ "ACTIVE", "INACTIVE" ],
             "type" : "string"
+          },
+          "statusReason" : {
+            "description" : "BR-COA-009: why the account was inactivated; null while active and for an account a seed inactivated",
+            "type" : [ "string", "null" ]
           },
           "updatedAt" : {
             "format" : "date-time",
@@ -13056,6 +13071,9 @@
       },
       "LedgerAccount" : {
         "properties" : {
+          "accountStatus" : {
+            "type" : "string"
+          },
           "code" : {
             "type" : "string"
           },
@@ -13067,7 +13085,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "code", "id", "name" ],
+        "required" : [ "accountStatus", "code", "id", "name" ],
         "type" : "object"
       },
       "LedgerAccountRef" : {
@@ -23152,6 +23170,9 @@
       },
       "StatementRow" : {
         "properties" : {
+          "accountStatus" : {
+            "type" : "string"
+          },
           "amount" : {
             "format" : "int64",
             "type" : "integer"
@@ -23170,7 +23191,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "amount", "code", "name" ],
+        "required" : [ "accountStatus", "amount", "code", "name" ],
         "type" : "object"
       },
       "StatementSection" : {
@@ -25825,6 +25846,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "accountStatus" : {
+            "type" : "string"
+          },
           "closingCredit" : {
             "format" : "int64",
             "type" : "integer"
@@ -25863,7 +25887,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "accountId", "closingCredit", "closingDebit", "code", "credit", "debit", "family", "level", "name", "openingCredit", "openingDebit" ],
+        "required" : [ "accountId", "accountStatus", "closingCredit", "closingDebit", "code", "credit", "debit", "family", "level", "name", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
       "TrialBalanceTotals" : {
@@ -26449,6 +26473,88 @@
           }
         },
         "summary" : "UC-COA-004: Update an account's control settings",
+        "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/accounts/{id}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivateAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AccountDeactivateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-008: Inactivate an account",
+        "tags" : [ "COA" ]
+      }
+    },
+    "/api/v1/accounts/{id}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateAccount",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-COA-009: Reactivate an account",
         "tags" : [ "COA" ]
       }
     },

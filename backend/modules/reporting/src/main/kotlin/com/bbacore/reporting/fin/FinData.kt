@@ -14,6 +14,8 @@ internal data class AccountInfo(
     val name: String,
     val family: String,
     val level: Int,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): read only by [FinData.accountsByCode] and [FinData.account], the lookups that name a row. */
+    val status: String = "ACTIVE",
 ) {
     /** Assets, liabilities and equity carry their balance across years; income, costs and expenses open each year at zero (BR-FIN-007). */
     val carriesAcrossYears: Boolean get() = family in BALANCE_SHEET_FAMILIES
@@ -59,18 +61,18 @@ internal class FinData(
     /** Every account of the tenant by its code: the names of the rows a report rolls up to. */
     fun accountsByCode(): Map<String, AccountInfo> =
         jdbc
-            .sql("SELECT id, code, name, family, level FROM account WHERE tenant_id = :tenant ORDER BY code")
+            .sql("SELECT id, code, name, family, level, status FROM account WHERE tenant_id = :tenant ORDER BY code")
             .param("tenant", TenantContext.require())
-            .query { row, _ -> row.toAccount() }
+            .query { row, _ -> row.toAccount().copy(status = row.getString("status")) }
             .list()
             .associateBy { it.code }
 
     fun account(id: UUID): AccountInfo? =
         jdbc
-            .sql("SELECT id, code, name, family, level FROM account WHERE tenant_id = :tenant AND id = :id")
+            .sql("SELECT id, code, name, family, level, status FROM account WHERE tenant_id = :tenant AND id = :id")
             .param("tenant", TenantContext.require())
             .param("id", id)
-            .query { row, _ -> row.toAccount() }
+            .query { row, _ -> row.toAccount().copy(status = row.getString("status")) }
             .optional()
             .orElse(null)
 

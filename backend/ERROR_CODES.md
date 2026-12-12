@@ -132,14 +132,18 @@ The codes of UC-CLI-001..009 (customers, increment 7a, designed and built 2026-1
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
+| `COA_ACCOUNT_HAS_BALANCE` | 422 | A balance-sheet posting account with a balance over every dated line is inactivated | `account` (code), `balance` (cents, absolute), `side` (`DEBIT`, `CREDIT`) | BR-COA-009 | UC-COA-008 |
 | `COA_ACCOUNT_HELD` | 422 | A system role named an account another module holds: a bank account's ledger account, or one beside it for the receivables, suppliers or inventory role; since slice 12a stage 3 (2026-12-02) also an account a catalogue node or a product names as inventory, sales or cost, for a role of another kind | `account` (code), `holder` (`BANK_ACCOUNT`; `ITEM_ACCOUNT` since slice 12a stage 3) | BR-TRE-007, BR-INV-015 | UC-COA-007 |
 | `COA_ACCOUNT_INACTIVE` | 422 | A system role named an inactive account | `account` (code) | BR-COA-007 | UC-COA-007 |
 | `COA_ACCOUNT_NOT_POSTING` | 422 | Control settings sent for a grouping account, or a system role named one | none; `account` (code) for UC-COA-007 | BR-COA-004, BR-COA-007 | UC-COA-004, UC-COA-007 |
 | `COA_ACCOUNT_ROLE_TAKEN` | 422 | A system role named an account another role of the company already names (one role per account; fix round of 7d, 2026-11-26) | `account` (code), `role` (the role that names it) | BR-COA-007 | UC-COA-007 |
+| `COA_ACCOUNT_STATUS_INVALID` | 409 | The account is already in the state asked for | `status` (the state it is in) | BR-COA-009 | UC-COA-008, UC-COA-009 |
 | `COA_CODE_IN_USE` | 409 | An account has the new code, or a code that begins with it | `account` (the code found) | BR-COA-006 | UC-COA-005 |
 | `COA_CODE_NOT_UNDER_PARENT` | 422 | The new code is not the parent's followed by the digits of the next level | `parentCode`, `length` (the length it must have) | BR-COA-006 | UC-COA-005 |
 | `COA_DEFAULT_DIMENSION_INACTIVE` | 422 | A default cost centre, business line or project sent for an account is inactive | `field`, `code` (the value's) | BR-DIM-002 | UC-COA-004 |
-| `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account | none | BR-COA-006 | UC-COA-005 |
+| `COA_GROUP_HAS_ACTIVE_CHILD` | 409 | A grouping account with an active sub-account is inactivated | `account` (code) | BR-COA-009 | UC-COA-008 |
+| `COA_INACTIVATION_HELD` | 409 | A system role, an item, a catalogue node, a bank account, a supplier, a customer or an asset class names the account it is asked to inactivate (distinct from `COA_ACCOUNT_HELD`, which refuses a role) | `account` (code), `holder` (`SYSTEM_ROLE`, `ITEM`, `ITEM_CLASS`, `BANK_ACCOUNT`, `SUPPLIER`, `CUSTOMER`, `ASSET_CLASS`), `holderCode` | BR-COA-009 | UC-COA-008 |
+| `COA_PARENT_INACTIVE` | 422 | A sub-account asked under an inactive account; since slice T1-inact an account reactivated under one | none | BR-COA-006, BR-COA-009 | UC-COA-005, UC-COA-009 |
 | `COA_PARENT_NOT_GROUP` | 422 | A sub-account asked under a posting account | none | BR-COA-006 | UC-COA-005 |
 
 ### DIM

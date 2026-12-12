@@ -56,6 +56,8 @@ internal data class LedgerAccount(
     val id: UUID,
     val code: String,
     val name: String,
+    /** `ACTIVE` or `INACTIVE` (BR-COA-009): an inactive account keeps its ledger, tagged. */
+    val accountStatus: String,
 )
 
 internal data class LedgerLine(
@@ -296,7 +298,7 @@ internal class BookService(
             }
         val hasNext = size != null && fetched.size > size
         return GeneralLedgerResponse(
-            account = LedgerAccount(account.id, account.code, account.name),
+            account = LedgerAccount(account.id, account.code, account.name, account.status),
             from = from,
             to = to,
             opening = opening,

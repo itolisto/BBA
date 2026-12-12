@@ -2,7 +2,9 @@ package com.bbacore.ledger.coa
 
 import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
+import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.ledger.api.AccountInactivationHolds
 import com.bbacore.org.api.DimensionKind
 import com.bbacore.org.api.DimensionRef
 import com.bbacore.org.api.Dimensions
@@ -14,6 +16,7 @@ import com.bbacore.platform.api.list.ListRequest
 import com.bbacore.platform.api.list.ListResponse
 import com.bbacore.platform.api.request.Patched
 import com.bbacore.platform.api.security.CurrentSession
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
@@ -59,6 +62,7 @@ internal class AccountService(
     private val audit: AuditWriter,
     private val dimensions: Dimensions,
     private val clock: Clock,
+    private val inactivationHolds: ObjectProvider<AccountInactivationHolds>,
 ) {
     /** UC-COA-001: always the six families, in digit order unless reversed; a family with no accounts counts zero. */
     @Transactional(readOnly = true)
@@ -179,6 +183,101 @@ internal class AccountService(
         return response(find(id))
     }
 
+    /**
+     * UC-COA-008, BR-COA-009. The account is locked `FOR NO KEY UPDATE` first (a posting holds it `FOR SHARE`), then the holds are
+     * asked, then the balance is read; the database's guard checks the same rule again.
+     */
+    @Transactional
+    fun deactivate(
+        id: UUID,
+        expectedVersion: Long,
+        reason: String,
+        session: CurrentSession,
+    ): AccountResponse {
+        val account = lockedFind(id, expectedVersion)
+        if (account.status == AccountStatus.INACTIVE) {
+            throw ApiException(CoaErrorCode.COA_ACCOUNT_STATUS_INVALID, mapOf("status" to "INACTIVE"))
+        }
+        accounts.systemRoleOf(id)?.let { throw held("SYSTEM_ROLE", it, account.code) }
+        inactivationHolds.orderedStream().forEach { holds ->
+            holds.holder(id)?.let { throw held(it.kind, it.code, account.code) }
+        }
+        if (account.role == AccountRole.GROUP) {
+            if (accounts.hasActiveChild(id)) throw ApiException(CoaErrorCode.COA_GROUP_HAS_ACTIVE_CHILD, mapOf("account" to account.code))
+        } else if (account.family in BALANCE_SHEET) {
+            val net = accounts.netBalance(id)
+            if (net != 0L) {
+                throw ApiException(
+                    CoaErrorCode.COA_ACCOUNT_HAS_BALANCE,
+                    mapOf("account" to account.code, "balance" to kotlin.math.abs(net), "side" to if (net > 0) "DEBIT" else "CREDIT"),
+                )
+            }
+        }
+        return changeStatus(account, AccountStatus.INACTIVE, reason, "account.deactivate", session)
+    }
+
+    /** UC-COA-009, BR-COA-009: a reactivation under an active parent. */
+    @Transactional
+    fun reactivate(
+        id: UUID,
+        expectedVersion: Long,
+        session: CurrentSession,
+    ): AccountResponse {
+        val account = lockedFind(id, expectedVersion)
+        if (account.status == AccountStatus.ACTIVE) {
+            throw ApiException(CoaErrorCode.COA_ACCOUNT_STATUS_INVALID, mapOf("status" to "ACTIVE"))
+        }
+        val parent = account.parentId?.let { find(it) }
+        if (parent != null && parent.status != AccountStatus.ACTIVE) throw ApiException(CoaErrorCode.COA_PARENT_INACTIVE)
+        return changeStatus(account, AccountStatus.ACTIVE, null, "account.reactivate", session)
+    }
+
+    /** The account, after locking it and checking the version the client read (`VERSION_CONFLICT`). */
+    private fun lockedFind(
+        id: UUID,
+        expectedVersion: Long,
+    ): Account {
+        if (!accounts.lock(id)) throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
+        val account = accounts.reload(find(id))
+        if (account.version != expectedVersion) throw versionConflict(account.version)
+        return account
+    }
+
+    private fun changeStatus(
+        account: Account,
+        status: AccountStatus,
+        reason: String?,
+        action: String,
+        session: CurrentSession,
+    ): AccountResponse {
+        val saved =
+            try {
+                accounts.updateStatus(account.id, account.version, status, reason, clock.instant(), session.userId)
+            } catch (_: DataIntegrityViolationException) {
+                // The database's guard refused what the checks above allowed: another writer slipped in a line or a child.
+                throw versionConflict(account.version)
+            }
+        if (!saved) throw versionConflict(accounts.reload(account).version)
+        audit.write(
+            AuditEvent(
+                actor = AuditActor.User(session.userId),
+                action = action,
+                entityType = "account",
+                entityId = account.id,
+                before = mapOf("code" to account.code, "status" to account.status.name),
+                after = mapOf("code" to account.code, "status" to status.name) + (reason?.let { mapOf("reason" to it) } ?: emptyMap()),
+                severity = AuditSeverity.CRITICAL,
+            ),
+        )
+        return response(accounts.reload(account))
+    }
+
+    private fun held(
+        holder: String,
+        holderCode: String?,
+        account: String,
+    ) = ApiException(CoaErrorCode.COA_INACTIVATION_HELD, mapOf("account" to account, "holder" to holder, "holderCode" to holderCode))
+
     private fun codeInUse(code: String) = ApiException(CoaErrorCode.COA_CODE_IN_USE, mapOf("account" to code))
 
     private fun find(id: UUID): Account = accounts.find(id) ?: throw ApiException(GenericErrorCode.RESOURCE_NOT_FOUND)
@@ -232,6 +331,8 @@ internal class AccountService(
             )
 
         /** The code length of the level below a parent's (BR-COA-001: lengths 1, 2, 3, 5, 7, 9). A posting account has none. */
+        val BALANCE_SHEET = setOf(AccountFamily.ASSET, AccountFamily.LIABILITY, AccountFamily.EQUITY)
+
         val NEXT_LENGTH = mapOf(1 to 2, 2 to 3, 3 to 5, 5 to 7, 7 to 9)
         const val POSTING_LENGTH = 9
     }
