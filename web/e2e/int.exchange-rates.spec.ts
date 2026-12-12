@@ -1,9 +1,9 @@
 import { type Page, expect, test } from '@playwright/test';
-import { today } from './support/api';
+import { headers, today } from './support/api';
 import { openMenuEntry } from './support/menu';
 import { USERS, signIn } from './support/session';
 
-// Slice 16a: the day's exchange rate (UC-INT-009, UC-INT-010, BR-INT-003). A rate is written once and never removed, so the spec
+// Slice 16a: the day's exchange rate (UC-INT-009, UC-INT-010, BR-INT-003). A rate is written once and changed only by its void (slice 16b, UC-INT-018), so the spec
 // records a manual rate on a date that has none (the first free day going back from 400 days before today, past any rate the demo
 // or a manual check may have typed for recent dates) and looks for its own row by that date; it runs again on the next free date.
 
@@ -66,6 +66,32 @@ test.describe('UC-INT-009 and UC-INT-010 The exchange rates', () => {
     await dialog.getByTestId('rate-save').click();
     await expect(dialog.getByTestId('rate-failure')).toContainText('Q 7.80000');
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  });
+
+  test('TC-INT-018-03 a rate is voided on screen by another person, and its date takes another', async ({ page }) => {
+    await signIn(page, USERS.contador);
+    const date = await freeDate(page);
+    const created = await page.request.post('/api/v1/exchange-rates', {
+      headers: await headers(page, { 'Idempotency-Key': crypto.randomUUID() }),
+      data: { currency: 'USD', rateDate: date, rate: '7.7', source: 'MANUAL', sourceNote: NOTE }
+    });
+    expect(created.ok()).toBeTruthy();
+    await page.context().clearCookies();
+
+    // Another holder of the code finds the row and voids it with a reason.
+    await signIn(page, USERS.finance);
+    await openMenuEntry(page, 'fx-rates');
+    await page.getByTestId('rate-from').getByRole('textbox').fill(shown(date));
+    await page.getByTestId('rate-to').getByRole('textbox').fill(shown(date));
+    const row = page.locator(`[data-testid="rate-row"][data-date="${date}"]`);
+    await expect(row).toBeVisible();
+    await row.getByTestId('rate-void').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Motivo de la anulación').fill('Cotización mal digitada');
+    await dialog.getByRole('button', { name: 'Anular' }).click();
+    await expect(page.getByText(`Tipo de cambio del ${shown(date)} anulado.`)).toBeVisible();
+    await expect(row.getByTestId('rate-status')).toContainText('Anulado');
+    await expect(row.getByTestId('rate-void')).toHaveCount(0);
   });
 
   test('TC-INT-009-04 a user without the code reads the rates and records none', async ({ page }) => {

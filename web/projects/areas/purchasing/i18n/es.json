@@ -53,7 +53,18 @@
     "kind": {
       "INVENTARIO": "Inventario",
       "ACTIVO_FIJO": "Activo fijo",
-      "GASTO": "Gasto o servicio"
+      "GASTO": "Gasto o servicio",
+      "IMPORTACION": "Importación"
+    },
+    "rubro": {
+      "MERCADERIA": "Mercadería",
+      "FLETE_INTERNACIONAL": "Flete internacional",
+      "SEGURO": "Seguro",
+      "DAI": "DAI (derechos arancelarios)",
+      "AGENTE_ADUANERO": "Agente aduanero",
+      "TRANSPORTE_LOCAL": "Transporte local",
+      "IMPUESTOS_NO_RECUPERABLES": "Impuestos no recuperables",
+      "OTROS_COSTOS": "Otros costos"
     },
     "paymentMethod": {
       "TRANSFERENCIA": "transferencia",
@@ -277,6 +288,7 @@
       "advance": "Anticipo aplicado"
     },
     "invoiceLine": {
+      "foreign": "{{amount}} a Q {{rate}}",
       "account": "Cuenta",
       "base": "Base",
       "vat": "IVA",

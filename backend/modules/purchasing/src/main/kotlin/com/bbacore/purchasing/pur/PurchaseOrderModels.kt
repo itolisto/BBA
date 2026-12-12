@@ -21,7 +21,20 @@ internal enum class OrderStatus {
 }
 
 /** What a line buys (BR-PUR-006). */
-internal enum class LineKind { INVENTARIO, ACTIVO_FIJO, GASTO }
+internal enum class LineKind {
+    INVENTARIO,
+    ACTIVO_FIJO,
+    GASTO,
+
+    /** Slice 16b (BR-PUR-016): a line of an import, its rubro the merchandise or one of its costs; an invoice's line only. */
+    IMPORTACION,
+    ;
+
+    companion object {
+        /** The kinds a purchase order's line may have: an import line is the supplier invoice's alone. */
+        val ORDERABLE: List<LineKind> = listOf(INVENTARIO, ACTIVO_FIJO, GASTO)
+    }
+}
 
 /** Thousandths in one unit. */
 private const val ASSET_UNIT = 1000L

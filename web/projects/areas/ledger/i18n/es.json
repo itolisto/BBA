@@ -495,7 +495,7 @@
     },
     "fx": {
       "title": "Tipo de cambio · Banguat",
-      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez y no se modifica.",
+      "subtitle": "Quetzales por US$1 de cada fecha: la referencia de Banguat o una fuente documentada. Un tipo de cambio se registra una vez; se corrige anulándolo.",
       "official": "Abrir fuente oficial (Banguat, pestaña nueva)",
       "record": "Registrar tipo de cambio",
       "recorded": "Tipo de cambio registrado.",
@@ -524,6 +524,21 @@
       "noteRequired": "Nota de la fuente (obligatoria)",
       "noteHint": "Una línea, hasta 500 caracteres. Por ejemplo, el banco y el documento de donde se tomó.",
       "recordedBy": "Registrado por",
+      "status": "Estado",
+      "statuses": {
+        "ACTIVE": "Vigente",
+        "VOIDED": "Anulado"
+      },
+      "voidAction": "Anular",
+      "voidedBy": "Anulado por {{name}}",
+      "void": {
+        "title": "¿Anular el tipo de cambio del {{date}}?",
+        "message": "El tipo de cambio Q {{rate}} deja de valer y la fecha podrá recibir otro. Lo anula otra persona que quien lo registró, y solo si ningún documento se convirtió con él.",
+        "warning": "Un documento ya contabilizado conserva el tipo de cambio que citó.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular",
+        "toast": "Tipo de cambio del {{date}} anulado."
+      },
       "unknownUser": "Usuario desconocido",
       "currency": "Moneda",
       "usd": "Dólar estadounidense (US$)",

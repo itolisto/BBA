@@ -14,6 +14,12 @@ internal enum class FxErrorCode(
 ) : ErrorCode {
     /** BR-INT-003: the company already has a rate of that currency and date; `params` name the stored one. */
     INT_RATE_EXISTS(409),
+
+    /** BR-INT-014: a document converted at the rate, so it is not voided; `params.document` names its kind. */
+    INT_RATE_IN_USE(409),
+
+    /** BR-INT-014: the rate was already voided. */
+    INT_RATE_VOIDED(409),
     ;
 
     override val code: String get() = name
