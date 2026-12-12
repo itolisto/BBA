@@ -5931,13 +5931,18 @@
             "type" : [ "integer", "null" ]
           },
           "expectedCash" : {
-            "description" : "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
+            "description" : "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - noteRefunds - deposits; may be below 0 (BR-POS-005)",
             "format" : "int64",
             "type" : "integer"
           },
           "id" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "noteRefunds" : {
+            "description" : "Cents: the cash its credit notes refunded (BR-SAL-040, slice 15d stage 4); frozen at the close",
+            "format" : "int64",
+            "type" : "integer"
           },
           "number" : {
             "description" : "CAJ-YYYY-NNNNNN",
@@ -6029,7 +6034,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "shortageRepayments", "status", "updatedAt", "version" ],
+        "required" : [ "branch", "cardSales", "cashReceipts", "cashSales", "cashier", "createdAt", "createdBy", "deposits", "expectedCash", "id", "noteRefunds", "number", "openedAt", "openingDate", "openingFloat", "pendingCertification", "shortageRepayments", "status", "updatedAt", "version" ],
         "type" : "object"
       },
       "CashSessionSale" : {
@@ -26550,6 +26555,16 @@
       "SaleNoteRequest" : {
         "description" : "A note's request: the sale, why, when, how it is refunded and the lines (none for a total annulment)",
         "properties" : {
+          "bankAccountId" : {
+            "description" : "BANCO: the bank account the refund leaves from",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "coSignatureId" : {
+            "description" : "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/SaleNoteLineRequest"
@@ -26567,6 +26582,11 @@
           "reasonKind" : {
             "enum" : [ "DEVOLUCION", "DESCUENTO", "ERROR", "ANULACION" ],
             "type" : "string"
+          },
+          "reference" : {
+            "description" : "BANCO: the bank's reference, 1 to 30 characters",
+            "maxLength" : 30,
+            "type" : [ "string", "null" ]
           },
           "refundForm" : {
             "enum" : [ "SALDO", "EFECTIVO", "BANCO" ],
@@ -26591,6 +26611,11 @@
             "format" : "uuid",
             "type" : [ "string", "null" ]
           },
+          "bankAccountId" : {
+            "description" : "BANCO: the bank account the refund leaves from",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "base" : {
             "description" : "Cents",
             "format" : "int64",
@@ -26599,6 +26624,11 @@
           "branchId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "cashSessionId" : {
+            "description" : "EFECTIVO: the cash session that counts the refund (BR-SAL-040, BR-POS-001)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "createdAt" : {
             "format" : "date-time",
@@ -26654,6 +26684,10 @@
           },
           "receiverNit" : {
             "type" : "string"
+          },
+          "reference" : {
+            "description" : "BANCO: the bank's reference of the refund",
+            "type" : [ "string", "null" ]
           },
           "refundForm" : {
             "enum" : [ "SALDO", "EFECTIVO", "BANCO" ],

@@ -312,10 +312,16 @@ internal data class CashSessionResponse(
         description = "Cents: the live shortage repayments the session counts (BR-POS-014, slice 15b stage 5); frozen at the close",
     )
     val shortageRepayments: Long,
+    @field:Schema(
+        description = "Cents: the cash its credit notes refunded (BR-SAL-040, slice 15d stage 4); frozen at the close",
+    )
+    val noteRefunds: Long,
     @field:Schema(description = "Cents: the live sales received by CARD, not part of the expected cash") val cardSales: Long,
     @field:Schema(description = "Cents: the deposits not voided") val deposits: Long,
     @field:Schema(
-        description = "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - deposits; may be below 0 (BR-POS-005)",
+        description =
+            "Cents: openingFloat + cashSales + cashReceipts + shortageRepayments - noteRefunds - deposits; " +
+                "may be below 0 (BR-POS-005)",
     )
     val expectedCash: Long,
     @field:Schema(

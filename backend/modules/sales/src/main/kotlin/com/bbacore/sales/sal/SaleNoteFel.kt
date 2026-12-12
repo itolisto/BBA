@@ -261,6 +261,16 @@ internal class SaleNoteFelRecorder(
             .query(Int::class.java)
             .list()
         customers.lock(note.customerId)
+        // Slice 15d stage 4 (BR-POS-005): a cash refund's session, after the customer, as a sale issued in Caja takes them, so that a close counting
+        // the refund waits for the answer that reverses it (and the reverse).
+        jdbc
+            .sql(
+                "SELECT 1 FROM cash_session WHERE tenant_id = :tenant AND id = " +
+                    "(SELECT cash_session_id FROM sale_note WHERE tenant_id = :tenant AND id = :note) FOR NO KEY UPDATE",
+            ).param("tenant", tenant)
+            .param("note", claim.id)
+            .query(Int::class.java)
+            .list()
         return note
     }
 

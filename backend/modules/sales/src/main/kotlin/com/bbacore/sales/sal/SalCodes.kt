@@ -272,7 +272,7 @@ internal enum class SalErrorCode(
      */
     SAL_SALE_NOTE_NOT_ALLOWED(409),
 
-    /** BR-SAL-040: the refund form is not allowed here; `params.reason`: `NOT_CREDIT`, `FORM_NOT_BUILT`, `ABOVE_BALANCE` (UC-SAL-036 E8, UC-SAL-038 E6). */
+    /** BR-SAL-040: the refund form is not allowed here; `params.reason`: `NOT_CREDIT`, `NOT_PAID`, `ABOVE_BALANCE`, `NOT_CASH_SALE`, `CASH_NEEDS_COSIGN`, `ABOVE_CASH`, `FORM_FIELDS`, `CASH_AT_THE_TILL` (UC-SAL-036 E8, UC-SAL-038 E6). */
     SAL_SALE_NOTE_REFUND_NOT_ALLOWED(422),
 
     /** BR-SAL-039: a returned quantity above what the line sold less the earlier notes' (UC-SAL-036 E9); `params.line`, `params.available` (thousandths). */

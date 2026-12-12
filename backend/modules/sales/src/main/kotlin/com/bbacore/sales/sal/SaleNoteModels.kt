@@ -32,6 +32,11 @@ internal data class SaleNoteCommand(
     val noteDate: LocalDate,
     val refundForm: SaleNoteRefund,
     val lines: List<SaleNoteLineCommand>,
+    /** BANCO (BR-SAL-040): the bank account the refund leaves from, and the bank's reference. */
+    val bankAccountId: UUID? = null,
+    val reference: String? = null,
+    /** EFECTIVO (BR-SAL-042): the supervisor's co-signature at the till, purpose `CREDIT_NOTE`. */
+    val coSignatureId: UUID? = null,
 )
 
 /** UC-SAL-034 filters. */
@@ -89,6 +94,9 @@ internal data class SaleNoteResponse(
     @field:Schema(description = "Cents") val vat: Long,
     @field:Schema(description = "Cents") val total: Long,
     val refundForm: SaleNoteRefund,
+    @field:Schema(description = "EFECTIVO: the cash session that counts the refund (BR-SAL-040, BR-POS-001)") val cashSessionId: UUID?,
+    @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID?,
+    @field:Schema(description = "BANCO: the bank's reference of the refund") val reference: String?,
     val lines: List<SaleNoteLineResponse>,
     val fel: SaleNoteFelResponse,
     val authorisedBy: UUID?,
@@ -120,6 +128,10 @@ internal data class SaleNoteRequest(
     @field:Schema(maxLength = 500) val reason: String,
     @field:Schema(type = "string", format = "date") val noteDate: LocalDate,
     @field:Schema(implementation = SaleNoteRefund::class) val refundForm: String,
+    @field:Schema(description = "BANCO: the bank account the refund leaves from") val bankAccountId: UUID? = null,
+    @field:Schema(description = "BANCO: the bank's reference, 1 to 30 characters", maxLength = 30) val reference: String? = null,
+    @field:Schema(description = "EFECTIVO: the supervisor's co-signature (purpose CREDIT_NOTE, BR-SAL-042); the note is authorised at once")
+    val coSignatureId: UUID? = null,
     val lines: List<SaleNoteLineRequest>?,
 )
 
