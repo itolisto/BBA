@@ -13,11 +13,12 @@ import { USERS, signIn } from './session';
 export const BI = 'BI Monetaria principal';
 export const BAC = 'BAC Monetaria quetzales';
 /**
- * "Depósitos en tránsito", the other side of the deposits the specs record: since 7d no system role's account may be a movement's
- * other side, the cash account included (BR-TRE-005 as revised 2026-11-26; cash reaches a bank only through a cash session's
- * deposit, UC-POS-004).
+ * The other side of the deposits the specs record: a bank-side account no system role and no seeded bank account names, V41's
+ * 111020104 "G&t Continental". Since 7d no system role's account may be a movement's other side, the cash account included
+ * (BR-TRE-005 as revised 2026-11-26; cash reaches a bank only through a cash session's deposit, UC-POS-004), and since slice 14e
+ * "Depósitos en tránsito" (111020115) is the role `CASH_IN_TRANSIT`'s, closed the same way (conflict #19).
  */
-export const IN_TRANSIT = '111020115';
+export const IN_TRANSIT = '111020104';
 
 /** Bank movement fields the specs read. */
 export interface BankMovementJson {

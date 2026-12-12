@@ -1,10 +1,69 @@
 {
   "treasury": {
+    "deposits": {
+      "title": "Depósitos en tránsito",
+      "subtitle": "Depósitos de caja enviados al banco que tesorería confirma con el estado de cuenta.",
+      "loading": "Cargando depósitos…",
+      "loadingLines": "Cargando líneas del estado de cuenta…",
+      "emptyTitle": "No hay depósitos en tránsito",
+      "emptyBody": "Cada depósito de una sesión de caja queda aquí hasta que tesorería lo confirma con la línea del banco.",
+      "status": "Estado",
+      "statusOf": {
+        "EN_TRANSITO": "En tránsito",
+        "CONFIRMADO": "Confirmado",
+        "PENDIENTE_CONCILIACION": "Pendiente de conciliación",
+        "ANULADO": "Anulado"
+      },
+      "depositDate": "Fecha del depósito",
+      "age": "Antigüedad",
+      "days": "{{days}} día(s)",
+      "slip": "Boleta",
+      "session": "Sesión de caja",
+      "amount": "Monto",
+      "intended": "Cuenta bancaria del depósito",
+      "entry": "Partida",
+      "actions": "Acciones",
+      "confirm": "Confirmar",
+      "unpaid": "Sin acreditar",
+      "voidConfirmation": "Anular confirmación",
+      "confirmTitle": "Confirmar depósito",
+      "unpaidTitle": "Depósito sin acreditar",
+      "unpaidNote": "El banco no acreditó el depósito: los Q {{amount}} completos son un faltante.",
+      "deposit": "Depósito en tránsito",
+      "noneInTransit": "No hay depósitos en tránsito.",
+      "bankAccount": "Cuenta bancaria acreditada",
+      "line": "Línea del estado de cuenta",
+      "noLines": "La cuenta no tiene líneas de crédito pendientes en un estado de cuenta abierto.",
+      "differenceText": "El banco acreditó Q {{credited}} por un depósito de Q {{deposit}}: diferencia Q {{difference}}.",
+      "date": "Fecha de la confirmación",
+      "windowEmpty": "La línea es anterior al depósito o posterior a hoy: no se puede confirmar con ella.",
+      "pair": "Acreditado junto con otro depósito",
+      "pairDeposit": "El otro depósito",
+      "pairMismatch": "La línea debe ser exactamente la suma de los dos depósitos.",
+      "pairSecondFailed": "El depósito {{first}} quedó confirmado con la partida {{entry}}, pero el depósito {{second}} no se registró como no acreditado. Intente de nuevo: solo se enviará el segundo.",
+      "bearer": "¿Quién asume el faltante?",
+      "bearerOf": {
+        "CASHIER": "El cajero",
+        "COMPANY": "La empresa"
+      },
+      "reason": "Motivo",
+      "save": "Confirmar depósito",
+      "saveUnpaid": "Registrar sin acreditar",
+      "confirmed": "Depósito {{slip}} confirmado con la partida {{entry}}.",
+      "void": {
+        "title": "Anular confirmación",
+        "message": "Se anula la confirmación del depósito {{slip}} y se revierte la partida {{entry}}; el depósito vuelve a quedar en tránsito.",
+        "warning": "Si la confirmación se hizo desde una línea, la línea queda conciliada con la partida anulada hasta que se quite la conciliación.",
+        "confirm": "Anular confirmación",
+        "done": "Confirmación del depósito {{slip}} anulada; el depósito vuelve a estar en tránsito."
+      }
+    },
     "menu": {
       "bankAccounts": "Tesorería · Posición bancaria",
       "bankMovements": "Movimientos bancarios",
       "reconciliation": "Conciliación diaria / semanal",
       "cardSettlements": "Liquidaciones de tarjetas",
+      "depositsInTransit": "Depósitos en tránsito",
       "cashFlowRubros": "Rubros de flujo de caja"
     },
     "accountType": {
@@ -491,6 +550,8 @@
       "noLine": "Sin línea del banco: las partidas se compensan",
       "correctDeposit": "Corregir depósito de caja",
       "correctDepositOf": "Corregir un depósito de caja desde la línea del {{date}} de Q {{amount}}",
+      "confirmDeposit": "Confirmar depósito",
+      "confirmDepositOf": "Confirmar un depósito en tránsito con la línea del {{date}} de Q {{amount}}",
       "returnCheque": "Cheque devuelto",
       "returnChequeOf": "Registrar un cheque devuelto desde la línea del {{date}} de Q {{amount}}",
       "correctionRecorded": "Se registró la corrección del depósito {{slip}} con la partida {{entry}} y se concilió con la línea.",

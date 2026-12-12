@@ -398,6 +398,20 @@
                                           (clicked)="recordSettlement(s, line)"
                                         />
                                       }
+                                      @if (canConfirmDeposit && line.amount > 0) {
+                                        <bba-button
+                                          variant="text"
+                                          size="sm"
+                                          icon="task_alt"
+                                          data-testid="confirm-from-line"
+                                          [label]="'treasury.statementPage.confirmDeposit' | translate"
+                                          [ariaLabel]="
+                                            'treasury.statementPage.confirmDepositOf'
+                                              | translate: { date: date(line.date), amount: money(line.amount) }
+                                          "
+                                          (clicked)="confirmDeposit(s, line)"
+                                        />
+                                      }
                                       @if (canCorrect && line.amount > 0) {
                                         <bba-button
                                           variant="text"
