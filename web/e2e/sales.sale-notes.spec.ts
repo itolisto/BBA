@@ -3,16 +3,7 @@ import { headers, today } from './support/api';
 import { choose } from './support/inventory';
 import { openMenuEntry } from './support/menu';
 import { confirmDialog } from './support/purchase-orders';
-import {
-  CREDIT_CUSTOMER,
-  SALE_SERVICE,
-  type SaleJson,
-  customerByName,
-  issueSale,
-  money,
-  saleOf,
-  voidSales
-} from './support/sales';
+import { CREDIT_CUSTOMER, SALE_SERVICE, type SaleJson, customerByName, issueSale, money, saleOf, voidSales } from './support/sales';
 import { USERS, signIn } from './support/session';
 import { personPage } from './support/suppliers';
 
@@ -66,7 +57,9 @@ async function withdrawNotes(page: Page, ids: readonly (string | null)[]): Promi
     if (!id) continue;
     const note = await noteOf(page, id);
     if (note.status !== 'PENDIENTE') continue;
-    const answer = await page.request.post(`${SALE_NOTES}/${id}/withdraw`, { headers: await headers(page, { 'If-Match': `"${note.version}"` }) });
+    const answer = await page.request.post(`${SALE_NOTES}/${id}/withdraw`, {
+      headers: await headers(page, { 'If-Match': `"${note.version}"` })
+    });
     if (!answer.ok()) throw new Error(`withdrawing ${note.number} answered ${answer.status()}: ${await answer.text()}`);
   }
 }

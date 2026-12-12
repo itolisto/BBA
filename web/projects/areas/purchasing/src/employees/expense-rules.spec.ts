@@ -42,7 +42,10 @@ describe('expenseReportListQuery (UC-PAY-041)', () => {
   it('reads the URL, dropping what the API would refuse', () => {
     expect(expenseReportListQuery({}, 50)).toEqual({ sort: '-reportDate', page: 1, size: 50 });
     expect(
-      expenseReportListQuery({ estado: 'CONTABILIZADO,NADA', anticipo: ID, desde: '2026-12-01', hasta: '2026-11-01', q: ' GAS ', orden: 'total' }, 20)
+      expenseReportListQuery(
+        { estado: 'CONTABILIZADO,NADA', anticipo: ID, desde: '2026-12-01', hasta: '2026-11-01', q: ' GAS ', orden: 'total' },
+        20
+      )
     ).toEqual({ status: ['CONTABILIZADO'], advanceId: ID, from: '2026-12-01', q: 'GAS', sort: 'total', page: 1, size: 20 });
     expect(expenseReportListQuery({ anticipo: '1', orden: 'reason', pagina: '3' }, 50)).toEqual({ sort: '-reportDate', page: 3, size: 50 });
   });
@@ -120,12 +123,20 @@ describe('employee advance (UC-PAY-047, UC-PAY-060, UC-PAY-043)', () => {
   });
 
   it('counts the reports that still stand', () => {
-    expect(liveReportsOf([{ status: 'RECHAZADO' }, { status: 'ANULADO' }, { status: 'PENDIENTE_APROBACION' }, { status: 'CONTABILIZADO' }])).toBe(2);
+    expect(
+      liveReportsOf([{ status: 'RECHAZADO' }, { status: 'ANULADO' }, { status: 'PENDIENTE_APROBACION' }, { status: 'CONTABILIZADO' }])
+    ).toBe(2);
   });
 
   it('builds the advance body with the purpose on one line', () => {
     expect(
-      employeeAdvanceBody({ employeeId: 'e', branchId: 'b', advanceDate: '2026-12-10', amount: 50_000, purpose: ' Viáticos\n a Escuintla ' })
+      employeeAdvanceBody({
+        employeeId: 'e',
+        branchId: 'b',
+        advanceDate: '2026-12-10',
+        amount: 50_000,
+        purpose: ' Viáticos\n a Escuintla '
+      })
     ).toEqual({ employeeId: 'e', branchId: 'b', advanceDate: '2026-12-10', amount: 50_000, purpose: 'Viáticos a Escuintla' });
   });
 });
@@ -144,7 +155,15 @@ describe('employee payment (UC-PAY-060..064)', () => {
       })
     ).toEqual({ employeeId: 'e', advanceIds: ['a'], bankAccountId: 'bk', method: 'ACH', paymentDate: '2026-12-10' });
     expect(
-      employeePaymentBody({ employeeId: 'e', advanceId: 'a', bankAccountId: 'bk', method: 'CHEQUE', reference: ' 123 ', paymentDate: '2026-12-10', notes: ' n ' })
+      employeePaymentBody({
+        employeeId: 'e',
+        advanceId: 'a',
+        bankAccountId: 'bk',
+        method: 'CHEQUE',
+        reference: ' 123 ',
+        paymentDate: '2026-12-10',
+        notes: ' n '
+      })
     ).toMatchObject({ reference: '123', notes: 'n' });
   });
 
@@ -159,7 +178,14 @@ describe('employee payment (UC-PAY-060..064)', () => {
         paymentDate: '2026-12-10',
         notes: ''
       })
-    ).toEqual({ employeeId: 'e', funds: [{ fundId: 'f', amount: 80_000 }], bankAccountId: 'bk', method: 'CHEQUE', paymentDate: '2026-12-10', reference: '1' });
+    ).toEqual({
+      employeeId: 'e',
+      funds: [{ fundId: 'f', amount: 80_000 }],
+      bankAccountId: 'bk',
+      method: 'CHEQUE',
+      paymentDate: '2026-12-10',
+      reference: '1'
+    });
   });
 
   it('offers the decision on a pending payment and the void on a posted one by permission, barred for who prepared it', () => {
@@ -170,7 +196,10 @@ describe('employee payment (UC-PAY-060..064)', () => {
       reject: { show: true, barred: false },
       void: { show: false }
     });
-    expect(employeePaymentActionsOf(pending, 'me', all)).toMatchObject({ approve: { show: true, barred: true }, reject: { show: true, barred: true } });
+    expect(employeePaymentActionsOf(pending, 'me', all)).toMatchObject({
+      approve: { show: true, barred: true },
+      reject: { show: true, barred: true }
+    });
     expect(employeePaymentActionsOf(posted, 'other', all)).toMatchObject({ approve: { show: false }, void: { show: true, barred: false } });
     expect(employeePaymentActionsOf(posted, 'me', all)).toMatchObject({ void: { show: true, barred: true } });
     expect(employeePaymentActionsOf(posted, 'other', only('payment.read'))).toMatchObject({ void: { show: false } });
@@ -181,10 +210,26 @@ describe('the employee lists (UC-PAY-068, UC-PAY-069)', () => {
   it('reads the URL for advances, dropping what the API would refuse', () => {
     expect(
       employeeAdvanceListQuery(
-        { estado: 'PAGADO,NOPE,PENDIENTE_PAGO', empleado: ID, desde: '2026-12-01', hasta: '2026-11-01', q: '  ANT-2026  ', orden: 'amount', pagina: '2' },
+        {
+          estado: 'PAGADO,NOPE,PENDIENTE_PAGO',
+          empleado: ID,
+          desde: '2026-12-01',
+          hasta: '2026-11-01',
+          q: '  ANT-2026  ',
+          orden: 'amount',
+          pagina: '2'
+        },
         50
       )
-    ).toEqual({ status: ['PENDIENTE_PAGO', 'PAGADO'], employeeId: ID, from: '2026-12-01', q: 'ANT-2026', sort: 'amount', page: 2, size: 50 });
+    ).toEqual({
+      status: ['PENDIENTE_PAGO', 'PAGADO'],
+      employeeId: ID,
+      from: '2026-12-01',
+      q: 'ANT-2026',
+      sort: 'amount',
+      page: 2,
+      size: 50
+    });
     expect(employeeAdvanceListQuery({ orden: 'bogus', empleado: 'x' }, 50)).toEqual({ sort: '-advanceDate', page: 1, size: 50 });
   });
 

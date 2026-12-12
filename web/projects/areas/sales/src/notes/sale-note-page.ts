@@ -29,7 +29,8 @@ import { NOTE_REASON_LENGTH, SALE_NOTE_TONE, noteOffers } from '../sale-note-rul
 import { FEL_TONE } from '../sale-rules';
 import { noteRefusalParams } from './note-errors';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; note: SaleNoteResponse; sale: SaleResponse | null };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; note: SaleNoteResponse; sale: SaleResponse | null };
 
 /**
  * A fiscal note's page (UC-SAL-035, slice 15d): its status and DTE (state, series and number, authorisation, certification date,
@@ -75,7 +76,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       @default {
         @if (note(); as n) {
           <bba-print-header
-            [title]="(n.type === 'NCV' ? 'sales.saleNote.printTitleCredit' : 'sales.saleNote.printTitleDebit') | translate: { number: n.number }"
+            [title]="
+              (n.type === 'NCV' ? 'sales.saleNote.printTitleCredit' : 'sales.saleNote.printTitleDebit') | translate: { number: n.number }
+            "
             [subtitle]="'sales.saleNote.subtitle' | translate: { sale: n.saleNumber, receiver: n.receiverName, date: date(n.noteDate) }"
             [cut]="'sales.saleNote.printCut' | translate: { sale: n.saleNumber, receiver: n.receiverName, nit: n.receiverNit }"
           >
@@ -145,7 +148,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             </p>
           }
           @if (advice(); as advised) {
-            <bba-banner tone="warning" class="no-print" data-testid="refusal-advice">{{ advised.key | translate: advised.params }}</bba-banner>
+            <bba-banner tone="warning" class="no-print" data-testid="refusal-advice">{{
+              advised.key | translate: advised.params
+            }}</bba-banner>
           }
 
           @switch (n.status) {
@@ -168,7 +173,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           @switch (n.fel.status) {
             @case ('PENDIENTE') {
               @if (n.status === 'AUTORIZADA') {
-                <bba-banner tone="warning" class="no-print" data-testid="fel-note">{{ 'sales.saleNote.felPending' | translate }}</bba-banner>
+                <bba-banner tone="warning" class="no-print" data-testid="fel-note">{{
+                  'sales.saleNote.felPending' | translate
+                }}</bba-banner>
               }
             }
             @case ('RECHAZADO') {
@@ -259,7 +266,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <dd>
                   @if (n.entryId && n.entryNumber) {
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entryId]">{{ n.entryNumber }}</a>
+                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entryId]">{{
+                        n.entryNumber
+                      }}</a>
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ n.entryNumber }}</span>
                     }
@@ -421,7 +430,9 @@ export class SaleNotePage {
       {
         label: this.t('saleNote.felState'),
         value: null,
-        ...(fel.status ? { tag: { tone: FEL_TONE[fel.status] ?? 'neutral', label: this.label(`felStatus.${fel.status}`, fel.status) } } : {})
+        ...(fel.status
+          ? { tag: { tone: FEL_TONE[fel.status] ?? 'neutral', label: this.label(`felStatus.${fel.status}`, fel.status) } }
+          : {})
       },
       { label: this.t('saleNote.dteNumber'), value: fel.series && fel.number ? `${fel.series}-${fel.number}` : null, mono: true },
       { label: this.t('saleNote.authorisation'), value: fel.uuid ?? null, mono: true },
@@ -517,7 +528,9 @@ export class SaleNotePage {
           icon: 'check',
           errorParams: (error) => this.refusalParams(error),
           action: async () => {
-            answer.saved = await firstValueFrom(this.api.authorizeSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }));
+            answer.saved = await firstValueFrom(
+              this.api.authorizeSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } })
+            );
           }
         })
       );
@@ -553,7 +566,9 @@ export class SaleNotePage {
           reason: { label: 'sales.saleNote.confirmReject.reason', maxLength: NOTE_REASON_LENGTH },
           errorParams: (error) => this.refusalParams(error),
           action: (reason) =>
-            firstValueFrom(this.api.rejectSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() }))
+            firstValueFrom(
+              this.api.rejectSaleNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() })
+            )
         })
       );
       if (done) this.toast.success('sales.saleNote.done.rejected', { number: n.number });
@@ -625,7 +640,8 @@ export class SaleNotePage {
       const saved = answer.saved as SaleNoteResponse | null;
       if (done && saved) {
         if (saved.status === 'ANULADA') this.toast.success('sales.saleNote.done.voided', { number: saved.number });
-        else if (saved.fel.cancelRefusalCode) this.toast.error('sales.saleNote.done.voidRefused', { number: saved.number, code: saved.fel.cancelRefusalCode });
+        else if (saved.fel.cancelRefusalCode)
+          this.toast.error('sales.saleNote.done.voidRefused', { number: saved.number, code: saved.fel.cancelRefusalCode });
         else this.toast.success('sales.saleNote.done.voidPending', { number: saved.number });
       } else if (answer.refused?.code === 'JRN_PERIOD_CLOSED') {
         this.advice.set({ key: 'sales.saleNote.periodClosed', params: this.refusalParams(answer.refused) });
@@ -639,7 +655,8 @@ export class SaleNotePage {
   /** A refusal's params as its text shows them: money, dates and the reason codes in words (`noteRefusalParams`), a period as MM/YYYY. */
   private refusalParams(error: ApiError): Record<string, unknown> {
     const params = noteRefusalParams(error, (key, raw) => this.label(key, raw));
-    if (typeof params['month'] === 'number') params['period'] = `${String(params['month']).padStart(2, '0')}/${String(params['year'] ?? '')}`;
+    if (typeof params['month'] === 'number')
+      params['period'] = `${String(params['month']).padStart(2, '0')}/${String(params['year'] ?? '')}`;
     return params;
   }
 

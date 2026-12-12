@@ -34,7 +34,9 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
 
 function amountInRange(control: AbstractControl<number | null>): ValidationErrors | null {
   const value = control.value;
-  return value === null || (value >= 1 && value <= MAX_FUND_AMOUNT) ? null : { server: { key: 'treasury.fundDialog.amountInvalid', params: {} } };
+  return value === null || (value >= 1 && value <= MAX_FUND_AMOUNT)
+    ? null
+    : { server: { key: 'treasury.fundDialog.amountInvalid', params: {} } };
 }
 
 /**
@@ -60,7 +62,9 @@ function amountInRange(control: AbstractControl<number | null>): ValidationError
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h2 mat-dialog-title>{{ (baseline() ? 'treasury.fundDialog.editTitle' : 'treasury.fundDialog.newTitle') | translate: { name: baseline()?.name } }}</h2>
+    <h2 mat-dialog-title>
+      {{ (baseline() ? 'treasury.fundDialog.editTitle' : 'treasury.fundDialog.newTitle') | translate: { name: baseline()?.name } }}
+    </h2>
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <div class="form-stack">
@@ -227,12 +231,20 @@ export class FundDialog implements OnInit {
           this.dialogRef.close(current);
           return;
         }
-        saved = await firstValueFrom(this.api.updatePettyCashFund({ path: { id: current.id }, header: { 'If-Match': `"${current.version}"` } }, body));
+        saved = await firstValueFrom(
+          this.api.updatePettyCashFund({ path: { id: current.id }, header: { 'If-Match': `"${current.version}"` } }, body)
+        );
       } else {
         saved = await firstValueFrom(
           this.api.createPettyCashFund(
             { header: { 'Idempotency-Key': this.key.current() } },
-            fundCreateBody({ name: v.name, accountId: v.accountId!, branchId: v.branchId!, custodianUserId: v.custodianUserId!, amount: v.amount! })
+            fundCreateBody({
+              name: v.name,
+              accountId: v.accountId!,
+              branchId: v.branchId!,
+              custodianUserId: v.custodianUserId!,
+              amount: v.amount!
+            })
           )
         );
       }

@@ -32,15 +32,7 @@ type Load =
  */
 @Component({
   selector: 'bba-profiles-page',
-  imports: [
-    CardComponent,
-    ButtonComponent,
-    StatusTagComponent,
-    SpinnerComponent,
-    ErrorStateComponent,
-    EmptyStateComponent,
-    TranslatePipe
-  ],
+  imports: [CardComponent, ButtonComponent, StatusTagComponent, SpinnerComponent, ErrorStateComponent, EmptyStateComponent, TranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {

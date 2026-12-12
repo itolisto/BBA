@@ -109,7 +109,9 @@ const today = todayInGuatemala();
           } @else {
             <bba-card [heading]="'purchasing.fundReportForm.vouchers' | translate">
               @if (truncated()) {
-                <bba-banner tone="info" data-testid="truncated">{{ 'purchasing.fundReportForm.truncated' | translate: { max: maxVouchers } }}</bba-banner>
+                <bba-banner tone="info" data-testid="truncated">{{
+                  'purchasing.fundReportForm.truncated' | translate: { max: maxVouchers }
+                }}</bba-banner>
               }
               <bba-table data-testid="open-vouchers" [label]="'purchasing.fundReportForm.vouchers' | translate">
                 <thead>
@@ -137,7 +139,7 @@ const today = todayInGuatemala();
                       <td>
                         <bba-checkbox
                           data-testid="pick-voucher"
-                          [label]="('purchasing.fundReportForm.pick' | translate: { n: v.voucherNo })"
+                          [label]="'purchasing.fundReportForm.pick' | translate: { n: v.voucherNo }"
                           [labelHidden]="true"
                           [checked]="picked().has(v.id)"
                           (checkedChange)="pick(v.id, $event)"
@@ -186,7 +188,12 @@ const today = todayInGuatemala();
               <bba-banner tone="danger" data-testid="fund-report-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
-              <bba-button variant="text" [label]="'purchasing.fundReportForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+              <bba-button
+                variant="text"
+                [label]="'purchasing.fundReportForm.cancel' | translate"
+                [disabled]="saving()"
+                (clicked)="back()"
+              />
               <bba-button
                 type="button"
                 variant="filled"
@@ -285,7 +292,9 @@ export class FundReportFormPage implements OnInit {
       const [fund, vouchers] = await Promise.all([
         firstValueFrom(this.treasury.getPettyCashFund({ path: { id } })),
         firstValueFrom(
-          this.api.listPettyCashVouchers({ query: { fundId: id, status: ['ABIERTO'], sort: 'voucherDate', page: 1, size: MAX_REPORT_VOUCHERS } })
+          this.api.listPettyCashVouchers({
+            query: { fundId: id, status: ['ABIERTO'], sort: 'voucherDate', page: 1, size: MAX_REPORT_VOUCHERS }
+          })
         )
       ]);
       this.picked.set(new Set(vouchers.items.map((voucher) => voucher.id)));

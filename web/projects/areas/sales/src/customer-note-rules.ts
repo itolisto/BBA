@@ -223,7 +223,9 @@ export function noteRequestBody(header: NoteHeader, lines: readonly NoteDocument
   lines.forEach((line, index) => {
     if (line.amount === null || line.amount <= 0) return;
     applications.push(
-      line.document.type === 'SALE' ? { saleId: line.document.id, amount: line.amount } : { customerNoteId: line.document.id, amount: line.amount }
+      line.document.type === 'SALE'
+        ? { saleId: line.document.id, amount: line.amount }
+        : { customerNoteId: line.document.id, amount: line.amount }
     );
     rows.push(index);
   });

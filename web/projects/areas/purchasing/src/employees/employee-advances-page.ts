@@ -39,7 +39,8 @@ import {
   employeeAdvanceListQuery
 } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: EmployeeAdvanceResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: EmployeeAdvanceResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -69,7 +70,10 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.employeeAdvances.title' | translate" [subtitle]="'purchasing.employeeAdvances.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.employeeAdvances.title' | translate"
+      [subtitle]="'purchasing.employeeAdvances.subtitle' | translate"
+    >
       <div actions>
         @if (canCreate) {
           <bba-button
@@ -150,14 +154,20 @@ const SIZE = 50;
                 <tr [attr.data-id]="advance.id" [attr.data-number]="advance.number">
                   <td class="cell-nowrap hide-xs">{{ date(advance.advanceDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="employee-advance-link" [routerLink]="['/compras/anticipos-empleados', advance.id]">{{ advance.number }}</a>
+                    <a class="mono link" data-testid="employee-advance-link" [routerLink]="['/compras/anticipos-empleados', advance.id]">{{
+                      advance.number
+                    }}</a>
                   </th>
                   <td>{{ advance.employee.name }}</td>
                   <td class="hide-xs">{{ advance.purpose }}</td>
                   <td class="num cell-nowrap" data-testid="employee-advance-amount">{{ money(advance.amount) }}</td>
                   <td class="num cell-nowrap hide-xs">{{ money(advance.balance) }}</td>
                   <td>
-                    <bba-status-tag data-testid="employee-advance-status" [tone]="tone(advance.status)" [label]="statusLabel(advance.status)" />
+                    <bba-status-tag
+                      data-testid="employee-advance-status"
+                      [tone]="tone(advance.status)"
+                      [label]="statusLabel(advance.status)"
+                    />
                   </td>
                 </tr>
               }
@@ -282,7 +292,10 @@ export class EmployeeAdvancesPage implements OnInit {
   protected async create(): Promise<void> {
     const saved = await firstValueFrom(
       this.dialog
-        .open<EmployeeAdvanceDialog, unknown, EmployeeAdvanceResponse>(EmployeeAdvanceDialog, { ...dialogSize('md'), autoFocus: 'first-tabbable' })
+        .open<EmployeeAdvanceDialog, unknown, EmployeeAdvanceResponse>(EmployeeAdvanceDialog, {
+          ...dialogSize('md'),
+          autoFocus: 'first-tabbable'
+        })
         .afterClosed()
     );
     if (!saved) return;

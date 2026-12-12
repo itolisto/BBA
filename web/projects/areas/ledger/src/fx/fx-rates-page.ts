@@ -148,7 +148,9 @@ type Load =
                 <th scope="col">{{ 'ledger.fx.recordedBy' | translate }}</th>
                 <th scope="col">{{ 'ledger.fx.status' | translate }}</th>
                 @if (canRecord) {
-                  <th scope="col"><span class="sr-only">{{ 'ledger.fx.voidAction' | translate }}</span></th>
+                  <th scope="col">
+                    <span class="sr-only">{{ 'ledger.fx.voidAction' | translate }}</span>
+                  </th>
                 }
               </tr>
             </thead>

@@ -134,7 +134,10 @@ export class ProfileDialog {
   protected readonly groups = computed(() => groupPermissions([...new Set([...this.initial, ...this.mine])]));
 
   protected readonly form = new FormGroup({
-    code: new FormControl('', { nonNullable: true, validators: this.data.mode === 'copy' ? [Validators.required, Validators.pattern(/^[A-Z][A-Z0-9_]{2,29}$/)] : [] }),
+    code: new FormControl('', {
+      nonNullable: true,
+      validators: this.data.mode === 'copy' ? [Validators.required, Validators.pattern(/^[A-Z][A-Z0-9_]{2,29}$/)] : []
+    }),
     name: new FormControl(this.data.mode === 'edit' ? this.data.profile.name : '', {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(120)]
@@ -180,7 +183,9 @@ export class ProfileDialog {
                 { copyOf: data.source.id, code: this.form.controls.code.value.trim(), name }
               )
             )
-          : await firstValueFrom(this.api.updateProfile({ path: { id: data.profile.id } }, { name, permissions: [...this.picked()].sort() }));
+          : await firstValueFrom(
+              this.api.updateProfile({ path: { id: data.profile.id } }, { name, permissions: [...this.picked()].sort() })
+            );
       this.ref.close(saved);
     } catch (error) {
       const failure = toApiError(error);

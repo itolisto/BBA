@@ -154,7 +154,9 @@ export class GeneralLedgerPage extends DateRangePage implements OnInit {
     if (this.problem()) return null;
     if (this.scope() !== 'account') return this.codesProblem() ? null : { path: 'general-ledger-book', query: this.bookQuery() };
     const accountId = this.accountId();
-    return accountId ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to(), ...dimensionQuery(this.dimensions()) } } : null;
+    return accountId
+      ? { path: 'general-ledger', query: { accountId, from: this.from(), to: this.to(), ...dimensionQuery(this.dimensions()) } }
+      : null;
   });
   protected readonly printRange = computed(() => {
     if (this.scope() !== 'account') {

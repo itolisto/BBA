@@ -91,7 +91,9 @@ const POLL_MS = 3000;
                   <th scope="col" class="num">{{ 'org.backups.list.size' | translate }}</th>
                   <th scope="col">{{ 'org.backups.list.expires' | translate }}</th>
                   <th scope="col" class="num">{{ 'org.backups.list.downloads' | translate }}</th>
-                  <th scope="col"><span class="visually-hidden">{{ 'org.backups.list.actions' | translate }}</span></th>
+                  <th scope="col">
+                    <span class="visually-hidden">{{ 'org.backups.list.actions' | translate }}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>

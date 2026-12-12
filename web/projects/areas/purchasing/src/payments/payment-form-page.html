@@ -278,55 +278,55 @@
             }
             <bba-payment-notes [supplierId]="supplier()?.id ?? null" (draftsChange)="noteDrafts.set($event)" />
             @if (canAdjust) {
-            <section class="adjustments" data-testid="payment-adjustments">
-              <h2 class="section-title">{{ 'purchasing.paymentForm.adjustments' | translate }}</h2>
-              <p class="text-secondary note">{{ 'purchasing.paymentForm.adjustmentsHint' | translate: { max: maxAdjustments } }}</p>
-              @if (accountsFailed()) {
-                <bba-banner tone="danger">{{ 'purchasing.paymentForm.accountsFailed' | translate }}</bba-banner>
-              }
-              @for (row of adjustments.controls; track row; let i = $index) {
-                <div class="adjustment-row" [attr.data-adjustment]="i">
-                  <bba-combobox
-                    data-field="adjustmentAccount"
-                    [label]="'purchasing.paymentForm.adjustmentAccount' | translate"
-                    [control]="row.controls.accountId"
-                    [options]="accountOptions()"
-                  />
-                  <bba-select
-                    data-field="adjustmentSide"
-                    [label]="'purchasing.paymentForm.adjustmentSide' | translate"
-                    [control]="row.controls.side"
-                    [options]="sideOptions"
-                  />
-                  <bba-field
-                    data-field="adjustmentDescription"
-                    [label]="'purchasing.paymentForm.adjustmentDescription' | translate"
-                    [control]="row.controls.description"
-                    [maxLength]="adjustmentDescriptionMax"
-                    name="adjustmentDescription"
-                  />
-                  <bba-money-input
-                    data-field="adjustmentAmount"
-                    [label]="'purchasing.paymentForm.adjustmentAmount' | translate"
-                    [control]="row.controls.amount"
-                  />
-                  <bba-button
-                    variant="text"
-                    icon="close"
-                    [label]="'purchasing.paymentForm.removeAdjustment' | translate"
-                    (clicked)="removeAdjustment(i)"
-                  />
-                </div>
-              }
-              <bba-button
-                variant="outlined"
-                icon="add"
-                data-testid="add-adjustment"
-                [label]="'purchasing.paymentForm.addAdjustment' | translate"
-                [disabled]="adjustments.length >= maxAdjustments"
-                (clicked)="addAdjustment()"
-              />
-            </section>
+              <section class="adjustments" data-testid="payment-adjustments">
+                <h2 class="section-title">{{ 'purchasing.paymentForm.adjustments' | translate }}</h2>
+                <p class="text-secondary note">{{ 'purchasing.paymentForm.adjustmentsHint' | translate: { max: maxAdjustments } }}</p>
+                @if (accountsFailed()) {
+                  <bba-banner tone="danger">{{ 'purchasing.paymentForm.accountsFailed' | translate }}</bba-banner>
+                }
+                @for (row of adjustments.controls; track row; let i = $index) {
+                  <div class="adjustment-row" [attr.data-adjustment]="i">
+                    <bba-combobox
+                      data-field="adjustmentAccount"
+                      [label]="'purchasing.paymentForm.adjustmentAccount' | translate"
+                      [control]="row.controls.accountId"
+                      [options]="accountOptions()"
+                    />
+                    <bba-select
+                      data-field="adjustmentSide"
+                      [label]="'purchasing.paymentForm.adjustmentSide' | translate"
+                      [control]="row.controls.side"
+                      [options]="sideOptions"
+                    />
+                    <bba-field
+                      data-field="adjustmentDescription"
+                      [label]="'purchasing.paymentForm.adjustmentDescription' | translate"
+                      [control]="row.controls.description"
+                      [maxLength]="adjustmentDescriptionMax"
+                      name="adjustmentDescription"
+                    />
+                    <bba-money-input
+                      data-field="adjustmentAmount"
+                      [label]="'purchasing.paymentForm.adjustmentAmount' | translate"
+                      [control]="row.controls.amount"
+                    />
+                    <bba-button
+                      variant="text"
+                      icon="close"
+                      [label]="'purchasing.paymentForm.removeAdjustment' | translate"
+                      (clicked)="removeAdjustment(i)"
+                    />
+                  </div>
+                }
+                <bba-button
+                  variant="outlined"
+                  icon="add"
+                  data-testid="add-adjustment"
+                  [label]="'purchasing.paymentForm.addAdjustment' | translate"
+                  [disabled]="adjustments.length >= maxAdjustments"
+                  (clicked)="addAdjustment()"
+                />
+              </section>
             }
             @if (destinationFault(); as fault) {
               <bba-banner tone="warning" data-testid="destination-bank">{{

@@ -35,7 +35,18 @@ describe('saleNoteListQuery (UC-SAL-034)', () => {
     expect(saleNoteListQuery({}, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
     expect(
       saleNoteListQuery(
-        { tipo: 'NCV', estado: 'PENDIENTE', venta: ID, cliente: ID, sucursal: ID, desde: '2026-12-01', hasta: '2026-12-31', q: ' NCV-2026 ', orden: 'total', pagina: '3' },
+        {
+          tipo: 'NCV',
+          estado: 'PENDIENTE',
+          venta: ID,
+          cliente: ID,
+          sucursal: ID,
+          desde: '2026-12-01',
+          hasta: '2026-12-31',
+          q: ' NCV-2026 ',
+          orden: 'total',
+          pagina: '3'
+        },
         50
       )
     ).toEqual({
@@ -51,7 +62,9 @@ describe('saleNoteListQuery (UC-SAL-034)', () => {
       page: 3,
       size: 50
     });
-    expect(saleNoteListQuery({ tipo: 'X', estado: 'Y', venta: 'no', orden: 'color', desde: '2026-12-10', hasta: '2026-12-01' }, 50)).toEqual({
+    expect(
+      saleNoteListQuery({ tipo: 'X', estado: 'Y', venta: 'no', orden: 'color', desde: '2026-12-10', hasta: '2026-12-01' }, 50)
+    ).toEqual({
       from: '2026-12-10',
       sort: '-noteDate',
       page: 1,
@@ -66,7 +79,13 @@ describe('saleNoteListQuery (UC-SAL-034)', () => {
 });
 
 describe('noteOffers (UC-SAL-038..041)', () => {
-  const certified = { status: 'AUTORIZADA', createdBy: 'ana', authorisedBy: 'bea', voidableUntil: '2026-12-31', fel: { status: 'CERTIFICADO' } } as const;
+  const certified = {
+    status: 'AUTORIZADA',
+    createdBy: 'ana',
+    authorisedBy: 'bea',
+    voidableUntil: '2026-12-31',
+    fel: { status: 'CERTIFICADO' }
+  } as const;
   const pending = { status: 'PENDIENTE', createdBy: 'ana', authorisedBy: null, voidableUntil: null, fel: { status: null } } as const;
   const actors = (me: string | null, patch: Partial<NoteActors> = {}): NoteActors => ({
     me,
@@ -117,7 +136,14 @@ describe('the window (BR-TAX-003)', () => {
 });
 
 describe('creditNoteOffered (UC-SAL-036 E3, E4)', () => {
-  const sale = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CREDITO', kind: 'VENTA', assetSale: false, balance: 1000 } as const;
+  const sale = {
+    status: 'EMITIDA',
+    felStatus: 'CERTIFICADO',
+    condition: 'CREDITO',
+    kind: 'VENTA',
+    assetSale: false,
+    balance: 1000
+  } as const;
 
   it('offers a certified credit sale with a balance to a holder of sale_note.create', () => {
     expect(creditNoteOffered(sale, true)).toBe(true);
@@ -140,7 +166,13 @@ describe('lineRooms (BR-SAL-044, BR-SAL-039)', () => {
       [GOODS, SERVICE],
       [
         { status: 'AUTORIZADA', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] },
-        { status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }, { saleLineNo: 2, amount: 10_000, quantityReturned: 0 }] },
+        {
+          status: 'PENDIENTE',
+          lines: [
+            { saleLineNo: 1, amount: 25_000, quantityReturned: 1000 },
+            { saleLineNo: 2, amount: 10_000, quantityReturned: 0 }
+          ]
+        },
         { status: 'RECHAZADA', lines: [{ saleLineNo: 1, amount: 99_000, quantityReturned: 4000 }] },
         { status: 'RETIRADA', lines: [{ saleLineNo: 2, amount: 40_000, quantityReturned: 0 }] },
         { status: 'ANULADA', lines: [{ saleLineNo: 2, amount: 40_000, quantityReturned: 0 }] }
@@ -188,9 +220,9 @@ describe('estimatedCredit (UC-SAL-036)', () => {
   });
 
   it('holds past the float range of the product', () => {
-    expect(estimatedCredit({ net: 1_000_000_000_000, quantity: 999_999_999_999, availableAmount: 1_000_000_000_000 }, 999_999_999_999)).toBe(
-      1_000_000_000_000
-    );
+    expect(
+      estimatedCredit({ net: 1_000_000_000_000, quantity: 999_999_999_999, availableAmount: 1_000_000_000_000 }, 999_999_999_999)
+    ).toBe(1_000_000_000_000);
   });
 });
 
@@ -262,7 +294,10 @@ describe('noteBody (UC-SAL-036)', () => {
 });
 
 describe('lines of the form', () => {
-  const rooms: LineRoom[] = lineRooms([GOODS, SERVICE], [{ status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] }]);
+  const rooms: LineRoom[] = lineRooms(
+    [GOODS, SERVICE],
+    [{ status: 'PENDIENTE', lines: [{ saleLineNo: 1, amount: 25_000, quantityReturned: 1000 }] }]
+  );
 
   it('takes a quantity for goods under DEVOLUCION and an amount otherwise', () => {
     expect(lineInputOf('PRODUCTO', 'DEVOLUCION')).toBe('QUANTITY');

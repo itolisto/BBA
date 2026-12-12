@@ -157,7 +157,11 @@ export class PaymentNotes {
 
   private emit(): void {
     const chosen = this.chosen();
-    this.draftsChange.emit(this.rows().filter((row) => chosen.has(row.source.id)).map((row) => ({ source: row.source, amount: row.amount.value })));
+    this.draftsChange.emit(
+      this.rows()
+        .filter((row) => chosen.has(row.source.id))
+        .map((row) => ({ source: row.source, amount: row.amount.value }))
+    );
   }
 
   protected money(cents: number): string {

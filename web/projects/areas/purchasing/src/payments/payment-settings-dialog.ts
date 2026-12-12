@@ -17,7 +17,17 @@ import { parsePrefixes, prefixesText } from '../payment-rules';
  */
 @Component({
   selector: 'bba-payment-settings-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, ReactiveFormsModule, ButtonComponent, FieldComponent, SpinnerComponent, TranslatePipe],
+  imports: [
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatIcon,
+    ReactiveFormsModule,
+    ButtonComponent,
+    FieldComponent,
+    SpinnerComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ 'purchasing.paymentSettings.title' | translate }}</h2>

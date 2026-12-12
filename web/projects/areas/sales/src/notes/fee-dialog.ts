@@ -190,7 +190,12 @@ export class FeeDialog implements OnInit {
     validators: [Validators.required, Validators.maxLength(CUSTOMER_NOTE_REASON_LENGTH)]
   });
   /** The form the controls belong to: without `[formGroup]` the browser would submit the page itself (components.md). */
-  protected readonly form = new FormGroup({ movementId: this.movementId, noteDate: this.noteDate, branchId: this.branchId, reason: this.reason });
+  protected readonly form = new FormGroup({
+    movementId: this.movementId,
+    noteDate: this.noteDate,
+    branchId: this.branchId,
+    reason: this.reason
+  });
   protected readonly reasonText = toSignal(this.reason.valueChanges.pipe(map((value) => value.trim())), { initialValue: '' });
   protected readonly loading = signal(true);
   protected readonly loadFailure = signal<{ key: string } | null>(null);
@@ -225,14 +230,25 @@ export class FeeDialog implements OnInit {
         account
           ? firstValueFrom(
               this.bank.listBankMovements({
-                query: { bankAccountId: account.id, kind: ['NOTA_DEBITO_BANCARIA'], status: ['REGISTRADO'], ...(from ? { from } : {}), sort: '-date', page: 1, size: MOVEMENTS }
+                query: {
+                  bankAccountId: account.id,
+                  kind: ['NOTA_DEBITO_BANCARIA'],
+                  status: ['REGISTRADO'],
+                  ...(from ? { from } : {}),
+                  sort: '-date',
+                  page: 1,
+                  size: MOVEMENTS
+                }
               })
             )
           : Promise.resolve({ items: [] as BankMovementResponse[] }),
         this.canDimensions ? loadDimensionOptions(this.dimensions) : Promise.resolve(null)
       ]);
       this.movements.set(answer.items);
-      if (options) this.branches.set(options.branches.map((branch) => ({ value: branch.value, label: `${branch.code ?? ''} ${branch.label}`.trim() })));
+      if (options)
+        this.branches.set(
+          options.branches.map((branch) => ({ value: branch.value, label: `${branch.code ?? ''} ${branch.label}`.trim() }))
+        );
     } catch (error) {
       this.loadFailure.set({ key: errorKey(toApiError(error).code) });
     } finally {

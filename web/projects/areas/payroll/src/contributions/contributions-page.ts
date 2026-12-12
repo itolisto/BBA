@@ -91,7 +91,9 @@ type Load =
               <th scope="col" class="num">{{ 'payroll.contributions.columns.owed' | translate }}</th>
               <th scope="col" class="num">{{ 'payroll.contributions.columns.paid' | translate }}</th>
               <th scope="col" class="num">{{ 'payroll.contributions.columns.left' | translate }}</th>
-              <th scope="col"><span class="visually-hidden">{{ 'payroll.contributions.columns.actions' | translate }}</span></th>
+              <th scope="col">
+                <span class="visually-hidden">{{ 'payroll.contributions.columns.actions' | translate }}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -136,7 +138,9 @@ type Load =
                 <th scope="col" class="hide-sm">{{ 'payroll.contributions.columns.paymentDate' | translate }}</th>
                 <th scope="col" class="hide-sm">{{ 'payroll.contributions.columns.bank' | translate }}</th>
                 <th scope="col" class="num">{{ 'payroll.contributions.columns.amount' | translate }}</th>
-                <th scope="col"><span class="visually-hidden">{{ 'payroll.contributions.columns.actions' | translate }}</span></th>
+                <th scope="col">
+                  <span class="visually-hidden">{{ 'payroll.contributions.columns.actions' | translate }}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -252,7 +256,10 @@ export class ContributionsPage implements OnInit {
         icon: 'undo',
         reason: { label: 'payroll.contributions.void.reason', maxLength: 500, singleLine: true },
         action: (reason) =>
-          this.api.voidPayrollContribution({ path: { id: payment.id }, header: { 'If-Match': `"${payment.version}"` } }, { reason: reason.trim() })
+          this.api.voidPayrollContribution(
+            { path: { id: payment.id }, header: { 'If-Match': `"${payment.version}"` } },
+            { reason: reason.trim() }
+          )
       })
       .subscribe((done) => {
         if (!done) return;

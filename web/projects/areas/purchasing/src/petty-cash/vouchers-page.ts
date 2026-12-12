@@ -33,7 +33,8 @@ import {
   voucherListQuery
 } from './petty-cash-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PettyCashVoucherResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PettyCashVoucherResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -149,7 +150,9 @@ const SIZE = 50;
                 <tr [attr.data-id]="voucher.id" [attr.data-ref]="voucher.documentRef">
                   <td class="cell-nowrap">{{ date(voucher.voucherDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', voucher.id]">{{ voucher.voucherNo }}</a>
+                    <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', voucher.id]">{{
+                      voucher.voucherNo
+                    }}</a>
                   </th>
                   <td class="hide-xs">{{ voucher.fund.name }}</td>
                   <td>{{ voucher.documentRef }}</td>

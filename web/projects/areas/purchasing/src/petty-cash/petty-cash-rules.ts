@@ -117,7 +117,10 @@ export function voucherBody(fundId: string, draft: DraftVoucher): PettyCashVouch
 }
 
 /** A voucher's page: only an open voucher is discarded, by the fund's custodian (UC-PAY-066; the API checks who). */
-export function voucherActionsOf(voucher: Pick<PettyCashVoucherResponse, 'status'>, can: (code: string) => boolean): { discard: DocActionState } {
+export function voucherActionsOf(
+  voucher: Pick<PettyCashVoucherResponse, 'status'>,
+  can: (code: string) => boolean
+): { discard: DocActionState } {
   return { discard: voucher.status === 'ABIERTO' && can('petty_cash.operate') ? { show: true, barred: false } : HIDDEN_ACTION };
 }
 
@@ -127,7 +130,10 @@ export function pickedTotal(vouchers: readonly Pick<PettyCashVoucherResponse, 'i
 }
 
 /** The earliest date the report may take (UC-PAY-043): the latest of the picked vouchers' dates, or null when none is picked. */
-export function pickedMinDate(vouchers: readonly Pick<PettyCashVoucherResponse, 'id' | 'voucherDate'>[], picked: ReadonlySet<string>): string | null {
+export function pickedMinDate(
+  vouchers: readonly Pick<PettyCashVoucherResponse, 'id' | 'voucherDate'>[],
+  picked: ReadonlySet<string>
+): string | null {
   let latest: string | null = null;
   for (const voucher of vouchers) {
     if (picked.has(voucher.id) && (latest === null || voucher.voucherDate > latest)) latest = voucher.voucherDate;
@@ -141,6 +147,11 @@ export function balanceAfter(ledgerBalance: number, total: number): number {
 }
 
 /** UC-PAY-043's body for a fund: its picked vouchers, in the table's order. */
-export function fundReportBody(fundId: string, reportDate: string, vouchers: readonly Pick<PettyCashVoucherResponse, 'id'>[], picked: ReadonlySet<string>): ExpenseReportRequest {
+export function fundReportBody(
+  fundId: string,
+  reportDate: string,
+  vouchers: readonly Pick<PettyCashVoucherResponse, 'id'>[],
+  picked: ReadonlySet<string>
+): ExpenseReportRequest {
   return { fundId, reportDate, voucherIds: vouchers.filter((voucher) => picked.has(voucher.id)).map((voucher) => voucher.id) };
 }

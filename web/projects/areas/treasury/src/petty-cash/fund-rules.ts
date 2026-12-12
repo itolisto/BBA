@@ -77,7 +77,10 @@ export function fundCreateBody(form: FundForm): PettyCashFundRequest {
 }
 
 /** UC-TRE-035's merge patch: only what changed (the account and the branch never do). Empty when nothing did. */
-export function fundChangeBody(current: PettyCashFundResponse, form: Pick<FundForm, 'name' | 'custodianUserId' | 'amount'>): PettyCashFundRequest {
+export function fundChangeBody(
+  current: PettyCashFundResponse,
+  form: Pick<FundForm, 'name' | 'custodianUserId' | 'amount'>
+): PettyCashFundRequest {
   const name = form.name.trim();
   return {
     ...(name !== current.name ? { name } : {}),

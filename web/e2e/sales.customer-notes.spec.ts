@@ -70,7 +70,9 @@ async function withdrawNotes(page: Page, ids: readonly (string | null)[]): Promi
     if (!id) continue;
     const note = await noteOf(page, id);
     if (note.status !== 'PENDIENTE') continue;
-    const answer = await page.request.post(`${NOTES}/${id}/withdraw`, { headers: await headers(page, { 'If-Match': `"${note.version}"` }) });
+    const answer = await page.request.post(`${NOTES}/${id}/withdraw`, {
+      headers: await headers(page, { 'If-Match': `"${note.version}"` })
+    });
     if (!answer.ok()) throw new Error(`withdrawing ${note.number} answered ${answer.status()}: ${await answer.text()}`);
   }
 }

@@ -202,7 +202,10 @@ export class SaleNoteFormPage implements OnInit {
 
   protected readonly reasonLength = NOTE_REASON_LENGTH;
   protected readonly formatMoney = formatMoney;
-  protected readonly reasonOptions: SelectOption[] = SALE_NOTE_REASONS.map((value) => ({ value, label: this.label(`noteReason.${value}`, value) }));
+  protected readonly reasonOptions: SelectOption[] = SALE_NOTE_REASONS.map((value) => ({
+    value,
+    label: this.label(`noteReason.${value}`, value)
+  }));
 
   private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
 
@@ -221,7 +224,11 @@ export class SaleNoteFormPage implements OnInit {
     }))
   );
   protected readonly saleHint = computed(() =>
-    !this.canCustomers || this.customerId.value ? (this.creditSales().length === 0 && this.customerId.value ? this.t('noteForm.noSales') : null) : null
+    !this.canCustomers || this.customerId.value
+      ? this.creditSales().length === 0 && this.customerId.value
+        ? this.t('noteForm.noSales')
+        : null
+      : null
   );
 
   protected readonly sale = computed(() => {
@@ -241,7 +248,9 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly open = computed(() => {
     const sale = this.sale();
     if (!sale) return 0;
-    return sale.condition === 'CONTADO' ? this.rooms().reduce((sum, room) => sum + room.availableAmount, 0) : openBalance(sale, this.notes());
+    return sale.condition === 'CONTADO'
+      ? this.rooms().reduce((sum, room) => sum + room.availableAmount, 0)
+      : openBalance(sale, this.notes());
   });
   protected readonly dateMin = computed(() => this.sale()?.saleDate ?? null);
   protected readonly dateMax = computed(() => {
@@ -268,7 +277,9 @@ export class SaleNoteFormPage implements OnInit {
       const room = rooms[index];
       if (!room) return [];
       const text = row.controls.quantity.value.trim();
-      return [{ saleLineNo: room.lineNo, kind: room.kind, quantity: text === '' ? null : parseQuantity(text), amount: row.controls.amount.value }];
+      return [
+        { saleLineNo: room.lineNo, kind: room.kind, quantity: text === '' ? null : parseQuantity(text), amount: row.controls.amount.value }
+      ];
     });
   });
   protected readonly total = computed(() => creditTotal(this.rooms(), this.reasonKind.value as SaleNoteReasonKind, this.drafts()));
@@ -282,7 +293,9 @@ export class SaleNoteFormPage implements OnInit {
   protected readonly hasEstimate = computed(() => {
     const kind = this.reasonKind.value as SaleNoteReasonKind;
     const rooms = this.rooms();
-    return this.drafts().some((draft, index) => lineInputOf(draft.kind, kind) === 'QUANTITY' && (draft.quantity ?? 0) > 0 && !!rooms[index]);
+    return this.drafts().some(
+      (draft, index) => lineInputOf(draft.kind, kind) === 'QUANTITY' && (draft.quantity ?? 0) > 0 && !!rooms[index]
+    );
   });
 
   ngOnInit(): void {
@@ -315,7 +328,16 @@ export class SaleNoteFormPage implements OnInit {
       for (let page = 1; ; page++) {
         const answer = await firstValueFrom(
           this.api.listSales({
-            query: { customerId: customer, condition: 'CREDITO', status: ['EMITIDA'], felStatus: ['CERTIFICADO'], open: true, sort: '-saleDate', page, size: PAGE_SIZE }
+            query: {
+              customerId: customer,
+              condition: 'CREDITO',
+              status: ['EMITIDA'],
+              felStatus: ['CERTIFICADO'],
+              open: true,
+              sort: '-saleDate',
+              page,
+              size: PAGE_SIZE
+            }
           })
         );
         items.push(...answer.items);
@@ -346,12 +368,16 @@ export class SaleNoteFormPage implements OnInit {
       this.reference.setValue('');
       this.bankAccountId.setValue(null);
       const offered = this.refundOptions();
-      this.refundForm.setValue(sale.condition !== 'CONTADO' ? 'SALDO' : ((offered[0]?.value as 'EFECTIVO' | 'BANCO' | undefined) ?? 'EFECTIVO'));
+      this.refundForm.setValue(
+        sale.condition !== 'CONTADO' ? 'SALDO' : ((offered[0]?.value as 'EFECTIVO' | 'BANCO' | undefined) ?? 'EFECTIVO')
+      );
       if (sale.condition === 'CONTADO' && sale.status === 'EMITIDA' && !sale.assetSale) {
         if (this.canBanks) void this.readBanks();
       }
-      if (sale.condition === 'CONTADO' && this.refundOptions().length === 0) this.failure.set({ key: 'sales.noteForm.noRefundForm', params: {} });
-      else if (!creditNoteOffered(sale, true) && !cashNoteOffered(sale, true)) this.failure.set({ key: 'sales.noteForm.saleNotOffered', params: {} });
+      if (sale.condition === 'CONTADO' && this.refundOptions().length === 0)
+        this.failure.set({ key: 'sales.noteForm.noRefundForm', params: {} });
+      else if (!creditNoteOffered(sale, true) && !cashNoteOffered(sale, true))
+        this.failure.set({ key: 'sales.noteForm.saleNotOffered', params: {} });
     } catch (error) {
       if (generation === this.generation) this.detail.set({ state: 'error', error: toApiError(error) });
     }
@@ -457,7 +483,12 @@ export class SaleNoteFormPage implements OnInit {
     const sale = this.sale();
     if (!sale) return;
     this.failure.set(null);
-    for (const control of [this.reasonKind, this.noteDate, this.reason, ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
+    for (const control of [
+      this.reasonKind,
+      this.noteDate,
+      this.reason,
+      ...this.lines.controls.flatMap((row) => Object.values(row.controls))
+    ]) {
       control.updateValueAndValidity({ emitEvent: false });
     }
     this.group.markAllAsTouched();
@@ -467,7 +498,9 @@ export class SaleNoteFormPage implements OnInit {
       return;
     }
     if (this.noteDate.value < sale.saleDate || this.noteDate.value > this.dateMax()) {
-      this.noteDate.setErrors(serverError('sales.noteForm.dateOutOfRange', { min: formatDate(sale.saleDate), max: formatDate(this.dateMax()) }));
+      this.noteDate.setErrors(
+        serverError('sales.noteForm.dateOutOfRange', { min: formatDate(sale.saleDate), max: formatDate(this.dateMax()) })
+      );
       this.failure.set({ key: 'sales.noteForm.invalid', params: {} });
       return;
     }
@@ -587,7 +620,12 @@ export class SaleNoteFormPage implements OnInit {
         if (row !== null) {
           const line = this.lines.at(row);
           const control = error.code === 'SAL_SALE_NOTE_RETURN_ABOVE_SOLD' ? line.controls.quantity : line.controls.amount;
-          control.setErrors(serverError(error.code === 'SAL_SALE_NOTE_RETURN_ABOVE_SOLD' ? 'sales.noteForm.quantityAbove' : 'sales.noteForm.amountAbove', params));
+          control.setErrors(
+            serverError(
+              error.code === 'SAL_SALE_NOTE_RETURN_ABOVE_SOLD' ? 'sales.noteForm.quantityAbove' : 'sales.noteForm.amountAbove',
+              params
+            )
+          );
           control.markAsTouched();
         }
         this.failure.set({ key: errorKey(error.code), params });

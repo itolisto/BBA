@@ -66,9 +66,19 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
     </bba-page-header>
 
     <bba-filters-bar>
-      <bba-select data-testid="report-kind" [label]="'payroll.reports.report' | translate" [control]="kindControl" [options]="kindOptions" />
+      <bba-select
+        data-testid="report-kind"
+        [label]="'payroll.reports.report' | translate"
+        [control]="kindControl"
+        [options]="kindOptions"
+      />
       @if (kindControl.value === 'SALARY_BOOK' || kindControl.value === 'CERTIFICATE') {
-        <bba-select data-testid="report-year" [label]="'payroll.reports.year' | translate" [control]="yearControl" [options]="yearOptions" />
+        <bba-select
+          data-testid="report-year"
+          [label]="'payroll.reports.year' | translate"
+          [control]="yearControl"
+          [options]="yearOptions"
+        />
       }
       @if (kindControl.value === 'IGSS' || kindControl.value === 'ISR') {
         <bba-select
@@ -90,7 +100,11 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
 
     @switch (load().state) {
       @case ('idle') {
-        <bba-empty-state icon="description" [title]="'payroll.reports.pickTitle' | translate" [body]="'payroll.reports.pickBody' | translate" />
+        <bba-empty-state
+          icon="description"
+          [title]="'payroll.reports.pickTitle' | translate"
+          [body]="'payroll.reports.pickBody' | translate"
+        />
       }
       @case ('loading') {
         <bba-spinner [label]="'payroll.reports.loading' | translate" />
@@ -103,7 +117,11 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
         @switch (d.kind) {
           @case ('SALARY_BOOK') {
             @if (d.book.employees.length === 0) {
-              <bba-empty-state icon="description" [title]="'payroll.reports.emptyTitle' | translate" [body]="'payroll.reports.emptyBody' | translate" />
+              <bba-empty-state
+                icon="description"
+                [title]="'payroll.reports.emptyTitle' | translate"
+                [body]="'payroll.reports.emptyBody' | translate"
+              />
             } @else {
               <bba-table data-testid="salary-book" [label]="'payroll.reports.kind.SALARY_BOOK' | translate">
                 <thead>
@@ -144,7 +162,11 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
           }
           @case ('IGSS') {
             @if (d.igss.rows.length === 0) {
-              <bba-empty-state icon="description" [title]="'payroll.reports.emptyTitle' | translate" [body]="'payroll.reports.emptyBody' | translate" />
+              <bba-empty-state
+                icon="description"
+                [title]="'payroll.reports.emptyTitle' | translate"
+                [body]="'payroll.reports.emptyBody' | translate"
+              />
             } @else {
               <bba-table data-testid="igss-report" [label]="'payroll.reports.kind.IGSS' | translate">
                 <thead>
@@ -188,7 +210,11 @@ type Load = { state: 'idle' } | { state: 'loading' } | { state: 'error'; error: 
           }
           @case ('ISR') {
             @if (d.isr.rows.length === 0) {
-              <bba-empty-state icon="description" [title]="'payroll.reports.emptyTitle' | translate" [body]="'payroll.reports.emptyBody' | translate" />
+              <bba-empty-state
+                icon="description"
+                [title]="'payroll.reports.emptyTitle' | translate"
+                [body]="'payroll.reports.emptyBody' | translate"
+              />
             } @else {
               <bba-table data-testid="isr-report" [label]="'payroll.reports.kind.ISR' | translate">
                 <thead>
@@ -292,7 +318,10 @@ export class PayrollReportsPage implements OnInit {
   protected readonly monthControl = new FormControl<string | null>(previousMonth(this.today));
   protected readonly employeeControl = new FormControl<string | null>(null);
 
-  protected readonly kindOptions: SelectOption[] = REPORT_KINDS.map((kind) => ({ value: kind, label: this.translate.instant(`payroll.reports.kind.${kind}`) }));
+  protected readonly kindOptions: SelectOption[] = REPORT_KINDS.map((kind) => ({
+    value: kind,
+    label: this.translate.instant(`payroll.reports.kind.${kind}`)
+  }));
   protected readonly yearOptions: SelectOption[] = yearChoices(this.today).map((year) => ({ value: year, label: year }));
   protected readonly monthOptions: SelectOption[] = monthChoices(this.today).map((month) => ({ value: month, label: monthLabel(month) }));
 

@@ -271,7 +271,10 @@ export function pendingTotal(notes: readonly Pick<SaleNoteResponse, 'status' | '
 }
 
 /** BR-SAL-040: the most a new note may credit to the sale's balance: what it owes less the pending notes. */
-export function openBalance(sale: Pick<SaleResponse, 'balance'>, notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]): number {
+export function openBalance(
+  sale: Pick<SaleResponse, 'balance'>,
+  notes: readonly Pick<SaleNoteResponse, 'status' | 'type' | 'total'>[]
+): number {
   return Math.max(0, sale.balance - pendingTotal(notes));
 }
 
@@ -332,7 +335,12 @@ export function cashNoteOffered(
   canCreate: boolean
 ): boolean {
   return (
-    canCreate && sale.status === 'EMITIDA' && sale.felStatus === 'CERTIFICADO' && sale.condition === 'CONTADO' && sale.kind === 'VENTA' && !sale.assetSale
+    canCreate &&
+    sale.status === 'EMITIDA' &&
+    sale.felStatus === 'CERTIFICADO' &&
+    sale.condition === 'CONTADO' &&
+    sale.kind === 'VENTA' &&
+    !sale.assetSale
   );
 }
 
@@ -375,7 +383,12 @@ export interface LineProblem {
 }
 
 /** What one line may take: a quantity not above what is left to return, an amount not above what is left to credit. */
-export function lineProblem(room: LineRoom, reasonKind: SaleNoteReasonKind, quantity: number | null, amount: number | null): LineProblem | null {
+export function lineProblem(
+  room: LineRoom,
+  reasonKind: SaleNoteReasonKind,
+  quantity: number | null,
+  amount: number | null
+): LineProblem | null {
   if (lineInputOf(room.kind, reasonKind) === 'QUANTITY') {
     if (quantity === null || quantity === 0) return null;
     return quantity > room.availableQuantity ? { key: 'quantityAbove', available: room.availableQuantity } : null;

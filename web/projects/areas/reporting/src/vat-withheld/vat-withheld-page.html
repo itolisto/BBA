@@ -1,12 +1,14 @@
-<bba-report-header
-  [title]="'reporting.vatWithheld.title' | translate"
-  [range]="periodText()"
-  [csv]="loader.data ? csv() : null"
-/>
+<bba-report-header [title]="'reporting.vatWithheld.title' | translate" [range]="periodText()" [csv]="loader.data ? csv() : null" />
 
 <div class="filters no-print" role="search">
   <bba-select class="year" data-testid="year" [label]="'reporting.common.year' | translate" [control]="year" [options]="years()" />
-  <bba-select class="month" data-testid="month" [label]="'reporting.vatWithheld.month' | translate" [control]="month" [options]="months()" />
+  <bba-select
+    class="month"
+    data-testid="month"
+    [label]="'reporting.vatWithheld.month' | translate"
+    [control]="month"
+    [options]="months()"
+  />
 </div>
 
 @switch (loader.load().state) {

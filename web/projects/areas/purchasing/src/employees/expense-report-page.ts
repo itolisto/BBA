@@ -100,7 +100,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
           }
           @if (r.status === 'RECHAZADO') {
             <bba-banner tone="danger" data-testid="rejection">{{
-              'purchasing.expenseReportPage.rejected' | translate: { reason: r.round.rejectionReason ?? '', date: instant(r.decidedAt ?? '') }
+              'purchasing.expenseReportPage.rejected'
+                | translate: { reason: r.round.rejectionReason ?? '', date: instant(r.decidedAt ?? '') }
             }}</bba-banner>
           }
           @if (r.status === 'ANULADO') {
@@ -165,7 +166,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dd>
                       @if (r.entry; as entry) {
                         @if (canJournal) {
-                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                            entry.number
+                          }}</a>
                         } @else {
                           <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                         }
@@ -179,7 +182,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'purchasing.expenseReportPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{ reversal.number }}</a>
+                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                            reversal.number
+                          }}</a>
                         } @else {
                           <span class="mono">{{ reversal.number }}</span>
                         }
@@ -229,7 +234,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td>
                       {{ line.description }}
                       @if (line.voucher; as voucher) {
-                        <span class="text-secondary" data-testid="line-voucher"> · {{ 'purchasing.expenseReportPage.voucherNo' | translate: { n: voucher.voucherNo } }}</span>
+                        <span class="text-secondary" data-testid="line-voucher">
+                          · {{ 'purchasing.expenseReportPage.voucherNo' | translate: { n: voucher.voucherNo } }}</span
+                        >
                       }
                       @if (line.issuerName) {
                         <span class="text-secondary"> · {{ line.issuerName }}</span>
@@ -508,7 +515,10 @@ export class ExpenseReportPage {
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', report: answer.saved });
     } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
-      this.advice.set({ key: `purchasing.expenseReportPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused, FUND_MONEY) });
+      this.advice.set({
+        key: `purchasing.expenseReportPage.advice.${answer.refused.code}`,
+        params: shapedParams(answer.refused, FUND_MONEY)
+      });
     }
     await this.reload();
   }

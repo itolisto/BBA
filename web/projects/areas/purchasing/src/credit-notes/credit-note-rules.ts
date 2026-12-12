@@ -147,7 +147,5 @@ export function creditNoteVoidOf(
   me: string | null,
   can: (permission: string) => boolean
 ): DocActionState {
-  return note.status === 'CONTABILIZADA'
-    ? authorBarred(true, 'supplier_invoice.void', note.recordedBy.id, me, can)
-    : HIDDEN_ACTION;
+  return note.status === 'CONTABILIZADA' ? authorBarred(true, 'supplier_invoice.void', note.recordedBy.id, me, can) : HIDDEN_ACTION;
 }

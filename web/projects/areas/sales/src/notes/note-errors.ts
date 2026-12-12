@@ -20,7 +20,8 @@ export function noteRefusalParams(error: Pick<ApiError, 'code' | 'params'>, say:
     }
   }
   for (const name of ['deadline', 'until']) {
-    if (typeof params[name] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params[name] as string)) params[name] = formatDate(params[name] as string);
+    if (typeof params[name] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params[name] as string))
+      params[name] = formatDate(params[name] as string);
   }
   if (typeof params['reason'] === 'string') params['reason'] = say(`noteRefusal.${params['reason']}`, params['reason'] as string);
   if (typeof params['status'] === 'string') {

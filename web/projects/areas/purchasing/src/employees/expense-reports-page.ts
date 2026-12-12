@@ -34,7 +34,8 @@ import {
   expenseReportListQuery
 } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: ExpenseReportResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: ExpenseReportResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -63,7 +64,10 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.expenseReports.title' | translate" [subtitle]="'purchasing.expenseReports.subtitle' | translate" />
+    <bba-page-header
+      [title]="'purchasing.expenseReports.title' | translate"
+      [subtitle]="'purchasing.expenseReports.subtitle' | translate"
+    />
 
     <bba-button-toggle-group
       data-testid="expense-report-status-chips"
@@ -131,7 +135,9 @@ const SIZE = 50;
                 <tr [attr.data-id]="report.id" [attr.data-number]="report.number">
                   <td class="cell-nowrap hide-xs">{{ date(report.reportDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="expense-report-link" [routerLink]="['/compras/liquidaciones', report.id]">{{ report.number }}</a>
+                    <a class="mono link" data-testid="expense-report-link" [routerLink]="['/compras/liquidaciones', report.id]">{{
+                      report.number
+                    }}</a>
                   </th>
                   <td>{{ report.advance?.employee?.name ?? report.fund?.name }}</td>
                   <td class="mono hide-xs">{{ report.advance?.number ?? ('purchasing.expenseReports.pettyCash' | translate) }}</td>

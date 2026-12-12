@@ -316,17 +316,25 @@ export class PettyCashVoucherFormPage implements OnInit {
   protected readonly form = new FormGroup({
     fundId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     documentKind: new FormControl<string | null>('FACTURA', { validators: [Validators.required] }),
-    documentRef: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(VOUCHER_DOCUMENT_REF_LENGTH)] }),
+    documentRef: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(VOUCHER_DOCUMENT_REF_LENGTH)]
+    }),
     voucherDate: new FormControl(today, { nonNullable: true, validators: [Validators.required] }),
     issuerName: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(VOUCHER_ISSUER_LENGTH)] }),
     issuerNit: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(VOUCHER_NIT_LENGTH)] }),
-    description: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(VOUCHER_DESCRIPTION_LENGTH)] }),
+    description: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(VOUCHER_DESCRIPTION_LENGTH)]
+    }),
     accountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     branchId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     costCenterId: new FormControl<string | null>(null),
     businessLineId: new FormControl<string | null>(null),
     projectId: new FormControl<string | null>(null),
-    amount: new FormControl<number | null>(null, { validators: [Validators.required, Validators.min(1), Validators.max(MAX_VOUCHER_AMOUNT)] })
+    amount: new FormControl<number | null>(null, {
+      validators: [Validators.required, Validators.min(1), Validators.max(MAX_VOUCHER_AMOUNT)]
+    })
   });
   private readonly fundId = signal<string | null>(null);
 

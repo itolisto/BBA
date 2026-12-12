@@ -300,10 +300,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                         </th>
                         <td class="hide-xs">{{ label('saleNoteType.' + note.type, note.type) }}</td>
                         <td>
-                          <bba-status-tag
-                            [tone]="noteTone(note.status)"
-                            [label]="label('saleNoteStatus.' + note.status, note.status)"
-                          />
+                          <bba-status-tag [tone]="noteTone(note.status)" [label]="label('saleNoteStatus.' + note.status, note.status)" />
                         </td>
                         <td class="num cell-nowrap">{{ money(note.total) }}</td>
                       </tr>

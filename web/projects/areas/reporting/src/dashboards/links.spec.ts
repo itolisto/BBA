@@ -100,7 +100,10 @@ describe('the control centre and the tiles', () => {
       query: { estado: 'PENDIENTE_REVISION,PENDIENTE_AUTORIZACION' }
     });
     expect(approvalLink('PAYMENT')).toEqual({ route: '/compras/pagos', query: { estado: 'PENDIENTE_APROBACION' } });
-    expect(approvalLink('SUPPLIER_REGULARISATION')).toEqual({ route: '/compras/regularizaciones', query: { estado: 'PENDIENTE_APROBACION' } });
+    expect(approvalLink('SUPPLIER_REGULARISATION')).toEqual({
+      route: '/compras/regularizaciones',
+      query: { estado: 'PENDIENTE_APROBACION' }
+    });
     expect(approvalLink('EXPENSE_REPORT')).toEqual({ route: '/compras/liquidaciones', query: { estado: 'PENDIENTE_APROBACION' } });
     expect(approvalLink('STOCK_TRANSFER')).toEqual({ route: '/inventario/traslados', query: { estado: 'PENDIENTE' } });
     expect(approvalLink('PERIOD_REOPEN')).toEqual({ route: '/contabilidad/periodos', query: {} });

@@ -22,7 +22,10 @@ import { firstValueFrom } from 'rxjs';
 import { ADVANCE_TONE } from '../advance-rules';
 import { EXPENSE_REPORT_TONE, employeeAdvanceActionsOf, liveReportsOf } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: EmployeeAdvanceResponse; reports: ExpenseReportResponse[] };
+type Load =
+  | { state: 'loading' }
+  | { state: 'error'; error: ApiError }
+  | { state: 'ready'; advance: EmployeeAdvanceResponse; reports: ExpenseReportResponse[] };
 
 /**
  * An employee advance's page (UC-PAY-047, UC-PAY-042): its facts, its balance and the reports that settle it. "Registrar pago"
@@ -31,7 +34,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  */
 @Component({
   selector: 'bba-employee-advance-page',
-  imports: [RouterLink, PageHeaderComponent, ButtonComponent, CardComponent, KeyValueComponent, StatusTagComponent, TableComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    KeyValueComponent,
+    StatusTagComponent,
+    TableComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {
@@ -48,7 +62,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (advance(); as a) {
-          <bba-page-header [title]="a.number" [subtitle]="'purchasing.employeeAdvancePage.subtitle' | translate: { employee: a.employee.name }">
+          <bba-page-header
+            [title]="a.number"
+            [subtitle]="'purchasing.employeeAdvancePage.subtitle' | translate: { employee: a.employee.name }"
+          >
             <div meta>
               <bba-status-tag data-testid="employee-advance-status" [tone]="tone()" [label]="statusLabel()" />
             </div>
@@ -152,7 +169,9 @@ export class EmployeeAdvancePage {
     const a = this.advance();
     return a ? (ADVANCE_TONE[a.status] ?? 'neutral') : 'neutral';
   });
-  protected readonly actions = computed(() => employeeAdvanceActionsOf(this.advance() ?? { status: 'CANCELADO' }, liveReportsOf(this.reports()), (code) => this.session.can(code)));
+  protected readonly actions = computed(() =>
+    employeeAdvanceActionsOf(this.advance() ?? { status: 'CANCELADO' }, liveReportsOf(this.reports()), (code) => this.session.can(code))
+  );
   protected readonly data = computed<KeyValueItem[]>(() => {
     const a = this.advance()!;
     return [

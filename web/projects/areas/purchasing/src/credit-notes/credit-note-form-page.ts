@@ -36,7 +36,8 @@ import {
   noteLinesReady
 } from './credit-note-rules';
 
-type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; invoice: SupplierInvoiceResponse };
+type Load =
+  { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; invoice: SupplierInvoiceResponse };
 
 interface Row {
   readonly line: InvoiceLineView;
@@ -200,7 +201,12 @@ interface Row {
               <bba-banner tone="danger" data-testid="credit-note-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
-              <bba-button variant="text" [label]="'purchasing.creditNoteForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+              <bba-button
+                variant="text"
+                [label]="'purchasing.creditNoteForm.cancel' | translate"
+                [disabled]="saving()"
+                (clicked)="back()"
+              />
               <bba-button
                 type="submit"
                 variant="filled"
@@ -294,8 +300,14 @@ export class CreditNoteFormPage implements OnInit {
   protected readonly failure = signal<{ key: string; params: Record<string, unknown> } | null>(null);
 
   protected readonly form = new FormGroup({
-    dteSeries: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(CREDIT_NOTE_DTE_SERIES_LENGTH)] }),
-    dteNumber: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(CREDIT_NOTE_DTE_NUMBER_LENGTH)] }),
+    dteSeries: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(CREDIT_NOTE_DTE_SERIES_LENGTH)]
+    }),
+    dteNumber: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(CREDIT_NOTE_DTE_NUMBER_LENGTH)]
+    }),
     dteAuthorization: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(CREDIT_NOTE_DTE_AUTHORIZATION_LENGTH)] }),
     noteDate: new FormControl(this.today, { nonNullable: true, validators: [Validators.required] }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(CREDIT_NOTE_REASON_LENGTH)] })

@@ -41,7 +41,8 @@ import { noteSearchOf } from '../sale-note-rules';
 import { dateFilterOf, idFilterOf, pageOf } from '../sale-rules';
 import { loadCustomers } from '../sales/sale-choices';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerNoteResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: CustomerNoteResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -183,12 +184,18 @@ const SIZE = 50;
                   </td>
                   <td class="num cell-nowrap" data-testid="note-amount">{{ money(note.amount) }}</td>
                   <td>
-                    <bba-status-tag data-testid="note-status" [tone]="tone(note.status)" [label]="label('customerNoteStatus.' + note.status, note.status)" />
+                    <bba-status-tag
+                      data-testid="note-status"
+                      [tone]="tone(note.status)"
+                      [label]="label('customerNoteStatus.' + note.status, note.status)"
+                    />
                   </td>
                   <td class="cell-nowrap hide-sm">
                     @if (note.entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', note.entry.id]">{{ note.entry.number }}</a>
+                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', note.entry.id]">{{
+                          note.entry.number
+                        }}</a>
                       } @else {
                         <span class="mono">{{ note.entry.number }}</span>
                       }

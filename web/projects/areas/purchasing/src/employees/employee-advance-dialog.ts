@@ -94,7 +94,12 @@ const PURPOSE_LENGTH = 200;
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
-        <bba-button variant="text" [label]="'purchasing.employeeAdvanceDialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
+        <bba-button
+          variant="text"
+          [label]="'purchasing.employeeAdvanceDialog.cancel' | translate"
+          [disabled]="saving()"
+          (clicked)="cancel()"
+        />
         <bba-button
           type="submit"
           variant="filled"
@@ -169,7 +174,13 @@ export class EmployeeAdvanceDialog implements OnInit {
       const saved = await firstValueFrom(
         this.api.createEmployeeAdvance(
           { header: { 'Idempotency-Key': this.key.current() } },
-          employeeAdvanceBody({ employeeId: v.employeeId!, branchId: v.branchId!, advanceDate: v.advanceDate, amount: v.amount!, purpose: v.purpose })
+          employeeAdvanceBody({
+            employeeId: v.employeeId!,
+            branchId: v.branchId!,
+            advanceDate: v.advanceDate,
+            amount: v.amount!,
+            purpose: v.purpose
+          })
         )
       );
       this.dialogRef.close(saved);

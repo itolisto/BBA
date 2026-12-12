@@ -26,7 +26,12 @@ describe('the funds list (UC-TRE-032)', () => {
   it('lands on the active funds, and `todos` lists every one', () => {
     expect(fundListQuery({}, 50)).toEqual({ status: 'ACTIVO', sort: 'name', page: 1, size: 50 });
     expect(fundListQuery({ estado: 'todos' }, 50)).toEqual({ sort: 'name', page: 1, size: 50 });
-    expect(fundListQuery({ estado: 'CERRADO', orden: '-amount', pagina: '3' }, 20)).toEqual({ status: 'CERRADO', sort: '-amount', page: 3, size: 20 });
+    expect(fundListQuery({ estado: 'CERRADO', orden: '-amount', pagina: '3' }, 20)).toEqual({
+      status: 'CERRADO',
+      sort: '-amount',
+      page: 3,
+      size: 20
+    });
     expect(fundStatusOf('NOPE')).toBeNull();
   });
 
@@ -80,7 +85,13 @@ describe('what a fund offers (BR-TRE-019, BR-PAY-048)', () => {
       restore: true
     });
     expect(fundActionsOf(fund(), all)).toMatchObject({ replenish: false, restore: false });
-    expect(fundActionsOf(fund(), only('petty_cash.read'))).toEqual({ edit: false, close: false, record: false, replenish: false, restore: false });
+    expect(fundActionsOf(fund(), only('petty_cash.read'))).toEqual({
+      edit: false,
+      close: false,
+      record: false,
+      replenish: false,
+      restore: false
+    });
     expect(fundActionsOf(fund({ status: 'CERRADO', openVouchers: 5, ledgerBalance: 0 }), all)).toEqual({
       edit: false,
       close: false,

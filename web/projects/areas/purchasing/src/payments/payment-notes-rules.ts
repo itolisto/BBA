@@ -1,4 +1,9 @@
-import type { SupplierCreditNoteResponse, SupplierPaymentLineRequest, SupplierPaymentOffsetRequest, SupplierRegularisationResponse } from '@bba/api';
+import type {
+  SupplierCreditNoteResponse,
+  SupplierPaymentLineRequest,
+  SupplierPaymentOffsetRequest,
+  SupplierRegularisationResponse
+} from '@bba/api';
 
 /**
  * Slice 14d-2 (BR-PAY-051, BR-PAY-052; UC-PAY-008 as revised): the notes a supplier payment may spend. A posted `CARGO` regularisation

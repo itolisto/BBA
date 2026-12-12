@@ -112,7 +112,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'purchasing.creditNote.entry' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entry.id]">{{ n.entry.number }}</a>
+                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', n.entry.id]">{{
+                        n.entry.number
+                      }}</a>
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ n.entry.number }}</span>
                     }
@@ -123,7 +125,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dt class="text-caption">{{ 'purchasing.creditNotePage.reversal' | translate }}</dt>
                     <dd>
                       @if (canJournal) {
-                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{ reversal.number }}</a>
+                        <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                          reversal.number
+                        }}</a>
                       } @else {
                         <span class="mono">{{ reversal.number }}</span>
                       }
@@ -173,7 +177,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="cell-nowrap">{{ line.lineNo }}</td>
                     <td>{{ kindLabel(line.kind) }}</td>
                     <td>{{ line.description }}</td>
-                    <td class="num cell-nowrap hide-xs">{{ line.quantity === null || line.quantity === undefined ? '' : quantity(line.quantity) }}</td>
+                    <td class="num cell-nowrap hide-xs">
+                      {{ line.quantity === null || line.quantity === undefined ? '' : quantity(line.quantity) }}
+                    </td>
                     <td class="num cell-nowrap hide-xs">{{ money(line.base) }}</td>
                     <td class="num cell-nowrap hide-xs">{{ money(line.vat) }}</td>
                     <td class="num cell-nowrap">{{ money(line.amount) }}</td>

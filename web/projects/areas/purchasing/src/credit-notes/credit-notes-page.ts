@@ -34,7 +34,8 @@ import {
   creditNoteListQuery
 } from './credit-note-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierCreditNoteResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierCreditNoteResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -130,7 +131,9 @@ const SIZE = 50;
                 <tr [attr.data-id]="note.id" [attr.data-number]="note.number">
                   <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="credit-note-link" [routerLink]="['/compras/notas-de-credito', note.id]">{{ note.number }}</a>
+                    <a class="mono link" data-testid="credit-note-link" [routerLink]="['/compras/notas-de-credito', note.id]">{{
+                      note.number
+                    }}</a>
                   </th>
                   <td>{{ note.supplier.legalName }}</td>
                   <td class="mono hide-xs">{{ note.invoice.number }}</td>

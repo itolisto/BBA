@@ -26,12 +26,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { ADVISED_REFUSALS, type ActionOptions, confirmAndRun, shapedParams } from '../doc-actions';
 import { paymentTimeline } from '../payment-rules';
-import {
-  REGULARISATION_REASON_LENGTH,
-  REGULARISATION_TONE,
-  regularisationActionsOf,
-  regularisationVoidNote
-} from './regularisation-rules';
+import { REGULARISATION_REASON_LENGTH, REGULARISATION_TONE, regularisationActionsOf, regularisationVoidNote } from './regularisation-rules';
 
 type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; note: SupplierRegularisationResponse };
 
@@ -163,7 +158,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <dd>
                       @if (n.entry; as entry) {
                         @if (canJournal) {
-                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                          <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                            entry.number
+                          }}</a>
                         } @else {
                           <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                         }
@@ -177,7 +174,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                       <dt class="text-caption">{{ 'purchasing.regularisationPage.reversal' | translate }}</dt>
                       <dd>
                         @if (canJournal) {
-                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{ reversal.number }}</a>
+                          <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                            reversal.number
+                          }}</a>
                         } @else {
                           <span class="mono" data-testid="reversal-number">{{ reversal.number }}</span>
                         }
@@ -385,7 +384,10 @@ export class RegularisationPage {
         icon: 'check_circle',
         action: () => this.api.approveSupplierRegularisation({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } })
       },
-      (saved) => ({ key: 'purchasing.regularisationPage.done.approved', params: { number: saved.number, entry: saved.entry?.number ?? '' } })
+      (saved) => ({
+        key: 'purchasing.regularisationPage.done.approved',
+        params: { number: saved.number, entry: saved.entry?.number ?? '' }
+      })
     );
   }
 

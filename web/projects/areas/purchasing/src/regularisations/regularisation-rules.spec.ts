@@ -13,10 +13,27 @@ describe('regularisationListQuery (UC-PAY-057)', () => {
     expect(regularisationListQuery({}, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
     expect(
       regularisationListQuery(
-        { estado: 'CONTABILIZADA,NADA', tipo: 'ABONO', proveedor: ID, desde: '2026-12-01', hasta: '2026-11-01', q: ' REG ', orden: 'amount' },
+        {
+          estado: 'CONTABILIZADA,NADA',
+          tipo: 'ABONO',
+          proveedor: ID,
+          desde: '2026-12-01',
+          hasta: '2026-11-01',
+          q: ' REG ',
+          orden: 'amount'
+        },
         20
       )
-    ).toEqual({ status: ['CONTABILIZADA'], kind: 'ABONO', supplierId: ID, from: '2026-12-01', q: 'REG', sort: 'amount', page: 1, size: 20 });
+    ).toEqual({
+      status: ['CONTABILIZADA'],
+      kind: 'ABONO',
+      supplierId: ID,
+      from: '2026-12-01',
+      q: 'REG',
+      sort: 'amount',
+      page: 1,
+      size: 20
+    });
     expect(regularisationListQuery({ tipo: 'OTRO', proveedor: '1', orden: 'reason', pagina: '4' }, 50)).toEqual({
       sort: '-noteDate',
       page: 4,
@@ -67,7 +84,9 @@ describe('regularisationActionsOf (UC-PAY-055, UC-PAY-056, UC-PAY-059)', () => {
       void: { show: false }
     });
     expect(regularisationActionsOf(note('PENDIENTE_APROBACION'), 'u1', all).approve).toEqual({ show: true, barred: true });
-    expect(regularisationActionsOf(note('PENDIENTE_APROBACION'), 'u2', only('supplier_regularisation.void')).approve).toEqual({ show: false });
+    expect(regularisationActionsOf(note('PENDIENTE_APROBACION'), 'u2', only('supplier_regularisation.void')).approve).toEqual({
+      show: false
+    });
   });
 
   it('offers the void on a posted note, barred for its requester and while a payment holds it', () => {

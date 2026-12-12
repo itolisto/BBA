@@ -63,7 +63,10 @@ const MAX_EMPLOYEE_PAGES = 20;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.fundRestoreForm.title' | translate" [subtitle]="'purchasing.fundRestoreForm.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.fundRestoreForm.title' | translate"
+      [subtitle]="'purchasing.fundRestoreForm.subtitle' | translate"
+    >
       <div actions>
         <bba-button variant="text" icon="arrow_back" [label]="'purchasing.fundRestoreForm.back' | translate" (clicked)="back()" />
       </div>
@@ -93,7 +96,8 @@ const MAX_EMPLOYEE_PAGES = 20;
           }
           @if (!employee()) {
             <bba-banner tone="warning" data-testid="no-employee">{{
-              (canEmployees() ? 'purchasing.fundRestoreForm.noEmployee' : 'purchasing.fundRestoreForm.noEmployeeRead') | translate: { name: f.custodian.name }
+              (canEmployees() ? 'purchasing.fundRestoreForm.noEmployee' : 'purchasing.fundRestoreForm.noEmployeeRead')
+                | translate: { name: f.custodian.name }
             }}</bba-banner>
           }
           @if (bankOptions().length === 0) {
@@ -156,7 +160,10 @@ const MAX_EMPLOYEE_PAGES = 20;
                   [label]="'purchasing.employeePayment.reference' | translate"
                   [control]="form.controls.reference"
                   [maxLength]="referenceLength"
-                  [hint]="(needsReference() ? 'purchasing.employeePaymentForm.referenceHint' : 'purchasing.employeePaymentForm.referenceLater') | translate"
+                  [hint]="
+                    (needsReference() ? 'purchasing.employeePaymentForm.referenceHint' : 'purchasing.employeePaymentForm.referenceLater')
+                      | translate
+                  "
                   name="reference"
                 />
                 <bba-field
@@ -172,7 +179,12 @@ const MAX_EMPLOYEE_PAGES = 20;
               <bba-banner tone="danger" data-testid="fund-restore-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
-              <bba-button variant="text" [label]="'purchasing.fundRestoreForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+              <bba-button
+                variant="text"
+                [label]="'purchasing.fundRestoreForm.cancel' | translate"
+                [disabled]="saving()"
+                (clicked)="back()"
+              />
               <bba-button
                 type="submit"
                 variant="filled"
@@ -259,7 +271,10 @@ export class FundRestoreFormPage implements OnInit {
     bankAccountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     method: new FormControl<string | null>('CHEQUE', { validators: [Validators.required] }),
     paymentDate: new FormControl(this.today, { nonNullable: true, validators: [Validators.required] }),
-    reference: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(REFERENCE_LENGTH), Validators.pattern(REFERENCE_PATTERN)] }),
+    reference: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(REFERENCE_LENGTH), Validators.pattern(REFERENCE_PATTERN)]
+    }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(PAYMENT_NOTES_LENGTH)] })
   });
   private readonly method = signal<string | null>('CHEQUE');
@@ -354,7 +369,9 @@ export class FundRestoreFormPage implements OnInit {
     if (!fund || !employee || this.form.invalid) return;
     const v = this.form.getRawValue();
     if (v.amount! > this.lacks()) {
-      this.form.controls.amount.setErrors({ server: { key: 'purchasing.fundRestoreForm.amountAbove', params: { available: this.money(this.lacks()) } } });
+      this.form.controls.amount.setErrors({
+        server: { key: 'purchasing.fundRestoreForm.amountAbove', params: { available: this.money(this.lacks()) } }
+      });
       return;
     }
     this.saving.set(true);

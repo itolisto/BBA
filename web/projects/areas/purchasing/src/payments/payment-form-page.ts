@@ -374,7 +374,11 @@ export class PaymentFormPage implements OnInit {
         side: new FormControl<string | null>('DEBITO', Validators.required),
         description: new FormControl('', {
           nonNullable: true,
-          validators: [Validators.required, Validators.minLength(ADJUSTMENT_DESCRIPTION_MIN), Validators.maxLength(ADJUSTMENT_DESCRIPTION_MAX)]
+          validators: [
+            Validators.required,
+            Validators.minLength(ADJUSTMENT_DESCRIPTION_MIN),
+            Validators.maxLength(ADJUSTMENT_DESCRIPTION_MAX)
+          ]
         }),
         amount: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_PAYMENT_TOTAL)])
       })

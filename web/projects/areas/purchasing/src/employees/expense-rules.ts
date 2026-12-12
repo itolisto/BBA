@@ -283,7 +283,12 @@ export const EMPLOYEE_ADVANCE_TONE: Readonly<Record<EmployeeAdvanceStatus, Statu
 export const EMPLOYEE_ADVANCE_SORTS = ['-advanceDate', 'advanceDate', '-number', 'number', '-amount', 'amount'] as const;
 export const DEFAULT_EMPLOYEE_ADVANCE_SORT = '-advanceDate';
 
-export const EMPLOYEE_PAYMENT_STATUSES: readonly EmployeePaymentStatus[] = ['PENDIENTE_APROBACION', 'CONTABILIZADO', 'RECHAZADO', 'ANULADO'];
+export const EMPLOYEE_PAYMENT_STATUSES: readonly EmployeePaymentStatus[] = [
+  'PENDIENTE_APROBACION',
+  'CONTABILIZADO',
+  'RECHAZADO',
+  'ANULADO'
+];
 
 export const EMPLOYEE_PAYMENT_TONE: Readonly<Record<EmployeePaymentStatus, StatusTone>> = {
   PENDIENTE_APROBACION: 'warning',

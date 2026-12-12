@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { type NoteDraft, type NoteSource, noteSourcesOf, noteTotals, notesBody, notesFault, offsetAboveOpenParams } from './payment-notes-rules';
+import {
+  type NoteDraft,
+  type NoteSource,
+  noteSourcesOf,
+  noteTotals,
+  notesBody,
+  notesFault,
+  offsetAboveOpenParams
+} from './payment-notes-rules';
 
-const source = (id: string, use: 'OFFSET' | 'PAYMENT', type: 'REGULARISATION' | 'CREDIT_NOTE' = 'REGULARISATION', open = 50000): NoteSource => ({
+const source = (
+  id: string,
+  use: 'OFFSET' | 'PAYMENT',
+  type: 'REGULARISATION' | 'CREDIT_NOTE' = 'REGULARISATION',
+  open = 50000
+): NoteSource => ({
   id,
   type,
   use,
@@ -73,7 +86,13 @@ describe('notesFault', () => {
 
 describe('offsetAboveOpenParams (E21)', () => {
   it('names the note and writes the cents as money', () => {
-    expect(offsetAboveOpenParams({ line: 1, source: 'r1', open: 1000, amount: 2000 }, (id) => (id === 'r1' ? 'REG-1' : undefined), (c) => `Q ${c}`)).toEqual({
+    expect(
+      offsetAboveOpenParams(
+        { line: 1, source: 'r1', open: 1000, amount: 2000 },
+        (id) => (id === 'r1' ? 'REG-1' : undefined),
+        (c) => `Q ${c}`
+      )
+    ).toEqual({
       line: 1,
       source: 'REG-1',
       open: 'Q 1000',

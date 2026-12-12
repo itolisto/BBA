@@ -361,7 +361,14 @@ describe('adjustment lines (BR-PAY-043)', () => {
   });
 
   it('sends the complete rows after the lines and none when there is none', () => {
-    const header = { supplierId: ID, bankAccountId: BANK, method: 'CHEQUE' as const, reference: '123', paymentDate: '2026-12-11', notes: '' };
+    const header = {
+      supplierId: ID,
+      bankAccountId: BANK,
+      method: 'CHEQUE' as const,
+      reference: '123',
+      paymentDate: '2026-12-11',
+      notes: ''
+    };
     const line = { invoiceId: ID, amount: 10_000 };
     expect(paymentBody(header, [line], [], [debit, { ...credit, description: 'x' }]).body.adjustments).toEqual([
       { accountId: ID, side: 'DEBITO', description: 'Comisión bancaria', amount: 2_000 }

@@ -162,7 +162,10 @@ const serverError = (key: string, params: Record<string, unknown> = {}): Validat
                   <p class="text-secondary note" data-testid="no-ducas">{{ 'purchasing.satForm.noDucas' | translate }}</p>
                 } @else if (selectedDuca(); as picked) {
                   <p class="text-secondary note" data-testid="duca-total">
-                    {{ 'purchasing.satForm.ducaTotal' | translate: { file: picked.fileNumber, total: money(picked.total), account: picked.account.code } }}
+                    {{
+                      'purchasing.satForm.ducaTotal'
+                        | translate: { file: picked.fileNumber, total: money(picked.total), account: picked.account.code }
+                    }}
                   </p>
                 }
               }
@@ -831,8 +834,9 @@ export class SatPaymentFormPage implements OnInit {
           ? this.isTax()
             ? this.taxMonth
             : this.monthControl
-          : (({ taxType: this.taxType, amount: this.amount, accountId: this.accountId, ducaId: this.ducaId } as Record<string, FormControl>)[item.field] ??
-            this.form.get(item.field));
+          : ((
+              { taxType: this.taxType, amount: this.amount, accountId: this.accountId, ducaId: this.ducaId } as Record<string, FormControl>
+            )[item.field] ?? this.form.get(item.field));
       if (control) {
         control.setErrors(serverError(fieldErrorKey(item.code), item.params));
         control.markAsTouched();

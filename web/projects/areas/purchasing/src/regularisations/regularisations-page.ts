@@ -47,7 +47,10 @@ import {
   regularisationListQuery
 } from './regularisation-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: SupplierRegularisationResponse[]; hasNext: boolean };
+type Load =
+  | { state: 'loading' }
+  | { state: 'error'; error: ApiError }
+  | { state: 'ready'; items: SupplierRegularisationResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -79,7 +82,10 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.regularisations.title' | translate" [subtitle]="'purchasing.regularisations.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.regularisations.title' | translate"
+      [subtitle]="'purchasing.regularisations.subtitle' | translate"
+    >
       <div actions>
         @if (canRequest) {
           <bba-button
@@ -178,7 +184,9 @@ const SIZE = 50;
                 <tr [attr.data-id]="note.id" [attr.data-number]="note.number">
                   <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="regularisation-link" [routerLink]="['/compras/regularizaciones', note.id]">{{ note.number }}</a>
+                    <a class="mono link" data-testid="regularisation-link" [routerLink]="['/compras/regularizaciones', note.id]">{{
+                      note.number
+                    }}</a>
                     <span class="caption text-secondary narrow-only">{{ date(note.noteDate) }} · {{ kindLabel(note.kind) }}</span>
                   </th>
                   <td class="hide-xs" data-testid="regularisation-kind-cell">{{ kindLabel(note.kind) }}</td>
@@ -310,7 +318,9 @@ export class RegularisationsPage implements OnInit {
     return statusesOf(REGULARISATION_STATUSES, estado);
   });
   protected readonly qFilter = computed(() => searchOf(this.q()));
-  protected readonly sort = computed(() => (REGULARISATION_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_REGULARISATION_SORT);
+  protected readonly sort = computed(() =>
+    (REGULARISATION_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_REGULARISATION_SORT
+  );
   protected readonly page = computed(() => orderPageOf(this.pagina()));
   protected readonly filtered = computed(
     () =>

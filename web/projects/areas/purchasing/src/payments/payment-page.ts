@@ -301,7 +301,12 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
               </thead>
               <tbody>
                 @for (line of p.lines ?? []; track line.lineNo) {
-                  <tr [attr.data-line]="line.lineNo" [attr.data-invoice]="line.invoice?.number" [attr.data-advance]="line.advance?.number" [attr.data-adjustment]="line.adjustment ? line.lineNo : null">
+                  <tr
+                    [attr.data-line]="line.lineNo"
+                    [attr.data-invoice]="line.invoice?.number"
+                    [attr.data-advance]="line.advance?.number"
+                    [attr.data-adjustment]="line.adjustment ? line.lineNo : null"
+                  >
                     @if (line.invoice; as invoice) {
                       <th scope="row" class="invoice">
                         @if (canInvoices) {
@@ -341,7 +346,9 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                     } @else if (line.adjustment; as adjustment) {
                       <!-- Slice 14b-5 (BR-PAY-043): an AJUSTE line is a treasury debit or credit on an account the preparer named. -->
                       <th scope="row" class="invoice">
-                        <span class="mono" data-testid="adjustment-account">{{ adjustment.account.code }} {{ adjustment.account.name }}</span>
+                        <span class="mono" data-testid="adjustment-account"
+                          >{{ adjustment.account.code }} {{ adjustment.account.name }}</span
+                        >
                         <span class="caption text-secondary" data-testid="adjustment-description">{{ adjustment.description }}</span>
                       </th>
                       <td class="cell-nowrap hide-xs" colspan="2">{{ 'purchasing.paymentForm.side.' + adjustment.side | translate }}</td>
@@ -351,13 +358,19 @@ const ADVISED = ['PAY_SUPPLIER_NOT_ACTIVE', 'PAY_BANK_NOT_VERIFIED', 'JRN_PERIOD
                       <!-- Slice 14d-2 (BR-PAY-051, BR-PAY-052): a REGULARIZACION line pays an ABONO note; a COMPENSACION line offsets a debit balance. -->
                       <th scope="row" class="invoice">
                         @if (note.type === 'REGULARISATION' && canInvoices) {
-                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/regularizaciones', note.id]">{{ note.number }}</a>
+                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/regularizaciones', note.id]">{{
+                            note.number
+                          }}</a>
                         } @else if (note.type === 'CREDIT_NOTE' && canInvoices) {
-                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/notas-de-credito', note.id]">{{ note.number }}</a>
+                          <a class="mono link" data-testid="note-number" [routerLink]="['/compras/notas-de-credito', note.id]">{{
+                            note.number
+                          }}</a>
                         } @else {
                           <span class="mono" data-testid="note-number">{{ note.number }}</span>
                         }
-                        <span class="caption text-secondary" data-testid="note-kind">{{ 'purchasing.paymentLine.note.' + line.kind | translate }}</span>
+                        <span class="caption text-secondary" data-testid="note-kind">{{
+                          'purchasing.paymentLine.note.' + line.kind | translate
+                        }}</span>
                       </th>
                       <td class="cell-nowrap hide-xs">{{ date(note.noteDate) }}</td>
                       <td class="cell-nowrap hide-xs">—</td>

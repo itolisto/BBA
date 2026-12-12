@@ -59,7 +59,11 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 />
               </div>
               <div class="tiles">
-                <bba-kpi-tile data-testid="fel-pending" [label]="'integrations.centre.fel.pending' | translate" [value]="'' + fel.pending" />
+                <bba-kpi-tile
+                  data-testid="fel-pending"
+                  [label]="'integrations.centre.fel.pending' | translate"
+                  [value]="'' + fel.pending"
+                />
                 <bba-kpi-tile
                   data-testid="fel-cancellation"
                   [label]="'integrations.centre.fel.cancellation' | translate"
@@ -109,7 +113,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <ul class="rows" data-testid="statements-accounts">
                   @for (account of statements.accounts; track account.bankAccountId) {
                     <li>
-                      <span>{{ account.name }} <span class="caption text-secondary">· {{ account.bankName }}</span></span>
+                      <span
+                        >{{ account.name }} <span class="caption text-secondary">· {{ account.bankName }}</span></span
+                      >
                       @if (month(account.year, account.month); as shown) {
                         <span class="caption">
                           {{ shown }} · {{ 'integrations.centre.statements.status.' + account.status | translate }}

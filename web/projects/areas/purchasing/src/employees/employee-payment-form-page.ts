@@ -27,7 +27,11 @@ import { firstValueFrom } from 'rxjs';
 import { PAYMENT_NOTES_LENGTH, REFERENCE_LENGTH, REFERENCE_PATTERN, payingAccounts, referenceRequired } from '../payment-rules';
 import { EMPLOYEE_PAYMENT_METHODS, FIRST_EMPLOYEE_DATE, employeePaymentBody } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: EmployeeAdvanceResponse; banks: BankAccountResponse[] };
+type Load =
+  | { state: 'loading' }
+  | { state: 'missing' }
+  | { state: 'error'; error: ApiError }
+  | { state: 'ready'; advance: EmployeeAdvanceResponse; banks: BankAccountResponse[] };
 
 /**
  * "Pagar anticipo a empleado" (UC-PAY-060, `/compras/pagos-empleados/nuevo?anticipo=<id>`, from the advance's page): the bank
@@ -52,7 +56,10 @@ type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; erro
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.employeePaymentForm.title' | translate" [subtitle]="'purchasing.employeePaymentForm.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.employeePaymentForm.title' | translate"
+      [subtitle]="'purchasing.employeePaymentForm.subtitle' | translate"
+    >
       <div actions>
         <bba-button variant="text" icon="arrow_back" [label]="'purchasing.employeePaymentForm.back' | translate" (clicked)="back()" />
       </div>
@@ -75,7 +82,9 @@ type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; erro
       @default {
         @if (advance(); as a) {
           @if (a.status !== 'PENDIENTE_PAGO') {
-            <bba-banner tone="warning" data-testid="advance-not-pending">{{ 'purchasing.employeePaymentForm.notPending' | translate }}</bba-banner>
+            <bba-banner tone="warning" data-testid="advance-not-pending">{{
+              'purchasing.employeePaymentForm.notPending' | translate
+            }}</bba-banner>
           }
           @if (bankOptions().length === 0) {
             <bba-banner tone="warning" data-testid="no-bank">{{ 'purchasing.employeePaymentForm.noBankAccount' | translate }}</bba-banner>
@@ -126,7 +135,10 @@ type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; erro
                   [label]="'purchasing.employeePayment.reference' | translate"
                   [control]="form.controls.reference"
                   [maxLength]="referenceLength"
-                  [hint]="(needsReference() ? 'purchasing.employeePaymentForm.referenceHint' : 'purchasing.employeePaymentForm.referenceLater') | translate"
+                  [hint]="
+                    (needsReference() ? 'purchasing.employeePaymentForm.referenceHint' : 'purchasing.employeePaymentForm.referenceLater')
+                      | translate
+                  "
                   name="reference"
                 />
                 <bba-field
@@ -142,7 +154,12 @@ type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; erro
               <bba-banner tone="danger" data-testid="employee-payment-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
-              <bba-button variant="text" [label]="'purchasing.employeePaymentForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+              <bba-button
+                variant="text"
+                [label]="'purchasing.employeePaymentForm.cancel' | translate"
+                [disabled]="saving()"
+                (clicked)="back()"
+              />
               <bba-button
                 type="submit"
                 variant="filled"
@@ -226,7 +243,10 @@ export class EmployeePaymentFormPage implements OnInit {
     bankAccountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     method: new FormControl<string | null>('CHEQUE', { validators: [Validators.required] }),
     paymentDate: new FormControl(this.today, { nonNullable: true, validators: [Validators.required] }),
-    reference: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(REFERENCE_LENGTH), Validators.pattern(REFERENCE_PATTERN)] }),
+    reference: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(REFERENCE_LENGTH), Validators.pattern(REFERENCE_PATTERN)]
+    }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(PAYMENT_NOTES_LENGTH)] })
   });
   private readonly method = signal<string | null>('CHEQUE');

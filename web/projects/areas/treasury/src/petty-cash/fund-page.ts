@@ -76,11 +76,7 @@ const RECENT = 15;
         @if (fund(); as f) {
           <bba-page-header [title]="f.name" [subtitle]="f.branch.name + ' · ' + f.custodian.name">
             <div meta>
-              <bba-status-tag
-                data-testid="fund-status"
-                [tone]="tone(f.status)"
-                [label]="('treasury.fundStatus.' + f.status) | translate"
-              />
+              <bba-status-tag data-testid="fund-status" [tone]="tone(f.status)" [label]="'treasury.fundStatus.' + f.status | translate" />
             </div>
             <div actions>
               <bba-button variant="text" icon="arrow_back" [label]="'treasury.fundPage.back' | translate" (clicked)="back()" />
@@ -124,7 +120,13 @@ const RECENT = 15;
                 />
               }
               @if (actions().edit) {
-                <bba-button variant="outlined" icon="edit" data-testid="edit-fund" [label]="'treasury.fundPage.edit' | translate" (clicked)="edit()" />
+                <bba-button
+                  variant="outlined"
+                  icon="edit"
+                  data-testid="edit-fund"
+                  [label]="'treasury.fundPage.edit' | translate"
+                  (clicked)="edit()"
+                />
               }
               @if (actions().close) {
                 <bba-button
@@ -139,7 +141,7 @@ const RECENT = 15;
               }
             </div>
             @if (actions().close && block(); as why) {
-              <p class="text-secondary" data-testid="close-block">{{ ('treasury.fundPage.closeBlock.' + why) | translate }}</p>
+              <p class="text-secondary" data-testid="close-block">{{ 'treasury.fundPage.closeBlock.' + why | translate }}</p>
             }
           }
 
@@ -198,7 +200,9 @@ const RECENT = 15;
                         <tr [attr.data-id]="v.id">
                           <th scope="row">
                             @if (canVouchers) {
-                              <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', v.id]">{{ v.voucherNo }}</a>
+                              <a class="link" data-testid="voucher-link" [routerLink]="['/compras/comprobantes-caja-chica', v.id]">{{
+                                v.voucherNo
+                              }}</a>
                             } @else {
                               {{ v.voucherNo }}
                             }
@@ -211,7 +215,7 @@ const RECENT = 15;
                             <bba-status-tag
                               data-testid="voucher-status"
                               [tone]="voucherTone(v.status)"
-                              [label]="('treasury.voucherStatus.' + v.status) | translate"
+                              [label]="'treasury.voucherStatus.' + v.status | translate"
                             />
                           </td>
                         </tr>
@@ -394,7 +398,9 @@ export class PettyCashFundPage {
         icon: 'lock',
         errorParams: (error) => moneyParams(error.params),
         action: () =>
-          firstValueFrom(this.api.updatePettyCashFund({ path: { id: f.id }, header: { 'If-Match': `"${f.version}"` } }, { status: 'CERRADO' }))
+          firstValueFrom(
+            this.api.updatePettyCashFund({ path: { id: f.id }, header: { 'If-Match': `"${f.version}"` } }, { status: 'CERRADO' })
+          )
       })
     );
     if (done) this.toast.success('treasury.fundPage.done.closed');

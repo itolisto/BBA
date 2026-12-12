@@ -146,7 +146,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
             }
             @case ('ANULADA') {
               <bba-banner tone="info" data-testid="voided-note">{{
-                'sales.customerNote.voidedNote' | translate: { by: n.voidedBy?.name ?? '', at: instant(n.voidedAt), reason: n.voidReason ?? '' }
+                'sales.customerNote.voidedNote'
+                  | translate: { by: n.voidedBy?.name ?? '', at: instant(n.voidedAt), reason: n.voidReason ?? '' }
               }}</bba-banner>
             }
           }
@@ -190,11 +191,16 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                     <td class="num">{{ line.lineNo }}</td>
                     <td>
                       @if (line.documentType === 'SALE') {
-                        <a class="mono link" data-testid="application-link" [routerLink]="['/ventas', line.documentId]">{{ line.number }}</a>
-                      } @else {
-                        <a class="mono link" data-testid="application-link" [routerLink]="['/ventas/notas-de-cargo-y-abono', line.documentId]">{{
+                        <a class="mono link" data-testid="application-link" [routerLink]="['/ventas', line.documentId]">{{
                           line.number
                         }}</a>
+                      } @else {
+                        <a
+                          class="mono link"
+                          data-testid="application-link"
+                          [routerLink]="['/ventas/notas-de-cargo-y-abono', line.documentId]"
+                          >{{ line.number }}</a
+                        >
                       }
                       <span class="caption text-secondary">{{ label('documentType.' + line.documentType, line.documentType) }}</span>
                     </td>
@@ -215,7 +221,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                 <dd>
                   @if (n.entry; as entry) {
                     @if (canJournal) {
-                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                      <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                        entry.number
+                      }}</a>
                     } @else {
                       <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                     }
@@ -229,7 +237,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dt class="text-caption">{{ 'sales.customerNote.reversal' | translate }}</dt>
                   <dd>
                     @if (canJournal) {
-                      <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{ reversal.number }}</a>
+                      <a class="mono link" data-testid="reversal-link" [routerLink]="['/contabilidad/partidas', reversal.id]">{{
+                        reversal.number
+                      }}</a>
                     } @else {
                       <span class="mono">{{ reversal.number }}</span>
                     }
@@ -349,7 +359,13 @@ export class CustomerNotePage {
       { label: this.t('customerNote.branch'), value: `${n.branch.code} ${n.branch.name}` },
       { label: this.t('customerNote.counterAccount'), value: `${n.counterAccount.code} ${n.counterAccount.name}`, mono: true },
       ...(n.receivableAccount
-        ? [{ label: this.t('customerNote.receivableAccount'), value: `${n.receivableAccount.code} ${n.receivableAccount.name}`, mono: true }]
+        ? [
+            {
+              label: this.t('customerNote.receivableAccount'),
+              value: `${n.receivableAccount.code} ${n.receivableAccount.name}`,
+              mono: true
+            }
+          ]
         : []),
       ...(dimensions.length > 0 ? [{ label: this.t('customerNote.dimensions'), value: dimensions.join(' · ') }] : [])
     ];
@@ -373,7 +389,10 @@ export class CustomerNotePage {
     const n = this.note()!;
     return [
       { label: this.t('customerNote.dueDate'), value: n.dueDate ? formatDate(n.dueDate) : null },
-      { label: this.t('customerNote.openBalance'), value: n.balance === null || n.balance === undefined ? null : `Q ${formatMoney(n.balance)}` }
+      {
+        label: this.t('customerNote.openBalance'),
+        value: n.balance === null || n.balance === undefined ? null : `Q ${formatMoney(n.balance)}`
+      }
     ];
   });
 
@@ -434,7 +453,9 @@ export class CustomerNotePage {
       reason: { label: 'sales.customerNote.confirmReject.reason', maxLength: CUSTOMER_NOTE_REASON_LENGTH },
       done: 'sales.customerNote.done.rejected',
       run: (reason) =>
-        firstValueFrom(this.api.rejectCustomerNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() }))
+        firstValueFrom(
+          this.api.rejectCustomerNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() })
+        )
     });
   }
 
@@ -464,7 +485,9 @@ export class CustomerNotePage {
       // 10a (BR-TRE-013): a void refused because its entry is reconciled in a closed month links to that month's reconciliation.
       errorLink: reconciledVoidLink(this.session.can('bank.read')),
       run: (reason) =>
-        firstValueFrom(this.api.voidCustomerNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() }))
+        firstValueFrom(
+          this.api.voidCustomerNote({ path: { id: n.id }, header: { 'If-Match': `"${n.version}"` } }, { reason: reason.trim() })
+        )
     });
   }
 

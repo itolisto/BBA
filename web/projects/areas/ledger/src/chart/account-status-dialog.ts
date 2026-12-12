@@ -21,7 +21,16 @@ export interface AccountStatusDialogData {
  */
 @Component({
   selector: 'bba-account-status-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatIcon, ReactiveFormsModule, TranslatePipe, ButtonComponent, FieldComponent],
+  imports: [
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatIcon,
+    ReactiveFormsModule,
+    TranslatePipe,
+    ButtonComponent,
+    FieldComponent
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ (deactivating ? 'ledger.status.deactivateTitle' : 'ledger.status.reactivateTitle') | translate }}</h2>

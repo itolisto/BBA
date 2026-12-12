@@ -131,7 +131,10 @@ test.describe('UC-PAY-066 Discard an open voucher', () => {
 });
 
 test.describe('UC-PAY-043 Submit the expense report of a petty-cash fund', () => {
-  test('TC-PAY-043-07 the replenishment page offers the open vouchers and refuses a box that cannot cover them', async ({ page, browser }) => {
+  test('TC-PAY-043-07 the replenishment page offers the open vouchers and refuses a box that cannot cover them', async ({
+    page,
+    browser
+  }) => {
     // The treasurer is the custodian and also holds `expense_report.create`; the finance manager would decide the report later.
     await signIn(page, USERS.treasury);
     const admin = await personPage(browser, USERS.admin);

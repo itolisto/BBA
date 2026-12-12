@@ -82,13 +82,7 @@ const SIZE = 50;
     <bba-page-header [title]="'sales.saleNotes.title' | translate" [subtitle]="'sales.saleNotes.subtitle' | translate">
       <div actions>
         @if (canCreate) {
-          <bba-button
-            variant="filled"
-            icon="add"
-            data-testid="new-note"
-            [label]="'sales.saleNotes.new' | translate"
-            (clicked)="create()"
-          />
+          <bba-button variant="filled" icon="add" data-testid="new-note" [label]="'sales.saleNotes.new' | translate" (clicked)="create()" />
         }
       </div>
     </bba-page-header>
@@ -438,7 +432,17 @@ export class SaleNotesPage implements OnInit {
     this.from.setValue('', { emitEvent: false });
     this.to.setValue('', { emitEvent: false });
     this.searchKey.update((key) => key + 1);
-    this.navigate({ tipo: null, estado: null, venta: null, cliente: null, sucursal: null, desde: null, hasta: null, q: null, pagina: null });
+    this.navigate({
+      tipo: null,
+      estado: null,
+      venta: null,
+      cliente: null,
+      sucursal: null,
+      desde: null,
+      hasta: null,
+      q: null,
+      pagina: null
+    });
   }
 
   protected create(): void {
@@ -463,7 +467,9 @@ export class SaleNotesPage implements OnInit {
   private async loadBranchChoices(): Promise<void> {
     try {
       const options = await loadDimensionOptions(this.dimensions);
-      this.branchChoices.set(options.branches.map((branch) => ({ value: branch.value, label: `${branch.code ?? ''} ${branch.label}`.trim() })));
+      this.branchChoices.set(
+        options.branches.map((branch) => ({ value: branch.value, label: `${branch.code ?? ''} ${branch.label}`.trim() }))
+      );
     } catch {
       this.branchChoices.set([]);
     }

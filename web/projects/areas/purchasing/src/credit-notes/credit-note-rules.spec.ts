@@ -27,7 +27,10 @@ describe('creditNoteListQuery (UC-PAY-051)', () => {
   it('reads the URL, dropping what the API would refuse', () => {
     expect(creditNoteListQuery({}, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
     expect(
-      creditNoteListQuery({ estado: 'ANULADA,NADA', factura: ID, desde: '2026-12-01', hasta: '2026-11-01', q: ' NCC ', orden: 'total', pagina: '2' }, 20)
+      creditNoteListQuery(
+        { estado: 'ANULADA,NADA', factura: ID, desde: '2026-12-01', hasta: '2026-11-01', q: ' NCC ', orden: 'total', pagina: '2' },
+        20
+      )
     ).toEqual({ status: ['ANULADA'], invoiceId: ID, from: '2026-12-01', q: 'NCC', sort: 'total', page: 2, size: 20 });
     expect(creditNoteListQuery({ factura: '1', orden: 'reason' }, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
   });

@@ -42,14 +42,21 @@ import {
   reportMinDate
 } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: EmployeeAdvanceResponse };
+type Load =
+  { state: 'loading' } | { state: 'missing' } | { state: 'error'; error: ApiError } | { state: 'ready'; advance: EmployeeAdvanceResponse };
 
 const today = todayInGuatemala();
 
 function receiptGroup() {
   return new FormGroup({
-    description: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(EXPENSE_DESCRIPTION_LENGTH)] }),
-    documentRef: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(EXPENSE_DOCUMENT_REF_LENGTH)] }),
+    description: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(EXPENSE_DESCRIPTION_LENGTH)]
+    }),
+    documentRef: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(EXPENSE_DOCUMENT_REF_LENGTH)]
+    }),
     documentDate: new FormControl(today, { nonNullable: true, validators: [Validators.required] }),
     issuerName: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(EXPENSE_ISSUER_LENGTH)] }),
     accountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
@@ -57,7 +64,9 @@ function receiptGroup() {
     costCenterId: new FormControl<string | null>(null),
     businessLineId: new FormControl<string | null>(null),
     projectId: new FormControl<string | null>(null),
-    amount: new FormControl<number | null>(null, { validators: [Validators.required, Validators.min(1), Validators.max(MAX_EXPENSE_AMOUNT)] })
+    amount: new FormControl<number | null>(null, {
+      validators: [Validators.required, Validators.min(1), Validators.max(MAX_EXPENSE_AMOUNT)]
+    })
   });
 }
 
@@ -87,7 +96,10 @@ function receiptGroup() {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.expenseReportForm.title' | translate" [subtitle]="'purchasing.expenseReportForm.subtitle' | translate">
+    <bba-page-header
+      [title]="'purchasing.expenseReportForm.title' | translate"
+      [subtitle]="'purchasing.expenseReportForm.subtitle' | translate"
+    >
       <div actions>
         <bba-button variant="text" icon="arrow_back" [label]="'purchasing.expenseReportForm.back' | translate" (clicked)="back()" />
       </div>
@@ -249,10 +261,14 @@ function receiptGroup() {
                 </div>
               </dl>
               @if (left() > 0) {
-                <bba-banner tone="info" data-testid="left-open">{{ 'purchasing.expenseReportForm.leftOpen' | translate: { amount: money(left()) } }}</bba-banner>
+                <bba-banner tone="info" data-testid="left-open">{{
+                  'purchasing.expenseReportForm.leftOpen' | translate: { amount: money(left()) }
+                }}</bba-banner>
               }
               @if (left() < 0) {
-                <bba-banner tone="danger" data-testid="left-above">{{ 'purchasing.expenseReportForm.leftAbove' | translate: { amount: money(-left()) } }}</bba-banner>
+                <bba-banner tone="danger" data-testid="left-above">{{
+                  'purchasing.expenseReportForm.leftAbove' | translate: { amount: money(-left()) }
+                }}</bba-banner>
               }
             </bba-card>
 
@@ -260,7 +276,12 @@ function receiptGroup() {
               <bba-banner tone="danger" data-testid="expense-report-error">{{ failure.key | translate: failure.params }}</bba-banner>
             }
             <div class="row-actions">
-              <bba-button variant="text" [label]="'purchasing.expenseReportForm.cancel' | translate" [disabled]="saving()" (clicked)="back()" />
+              <bba-button
+                variant="text"
+                [label]="'purchasing.expenseReportForm.cancel' | translate"
+                [disabled]="saving()"
+                (clicked)="back()"
+              />
               <bba-button
                 type="submit"
                 variant="filled"
@@ -437,7 +458,10 @@ export class ExpenseReportFormPage implements OnInit {
     this.failure.set(null);
     try {
       const saved = await firstValueFrom(
-        this.api.createExpenseReport({ header: { 'Idempotency-Key': this.key.current() } }, expenseReportBody(advance.id, this.form.controls.reportDate.value, drafts))
+        this.api.createExpenseReport(
+          { header: { 'Idempotency-Key': this.key.current() } },
+          expenseReportBody(advance.id, this.form.controls.reportDate.value, drafts)
+        )
       );
       this.toast.success('purchasing.expenseReportForm.done', { number: saved.number });
       void this.router.navigate(['/compras/liquidaciones', saved.id]);

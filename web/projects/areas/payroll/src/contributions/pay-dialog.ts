@@ -41,7 +41,10 @@ export interface PayContributionData {
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
       <mat-dialog-content>
         <p class="text-secondary intro">
-          {{ 'payroll.contributions.pay.intro' | translate: { kind: 'payroll.contributions.kind.' + data.kind | translate, month: month, amount: amount } }}
+          {{
+            'payroll.contributions.pay.intro'
+              | translate: { kind: 'payroll.contributions.kind.' + data.kind | translate, month: month, amount: amount }
+          }}
         </p>
         <div class="form-stack">
           <bba-select

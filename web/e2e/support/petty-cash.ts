@@ -53,9 +53,11 @@ async function fundsOf(page: Page): Promise<FundJson[]> {
 /** The first account of the pool no fund holds, closed ones included, through the API as [page]'s user. */
 export async function freeAccount(page: Page): Promise<{ id: string; code: string }> {
   const taken = new Set((await fundsOf(page)).map((fund) => fund.account.code));
-  const accounts = ((await (await page.request.get('/api/v1/accounts?family=ASSET&size=200')).json()) as {
-    items: { id: string; code: string }[];
-  }).items;
+  const accounts = (
+    (await (await page.request.get('/api/v1/accounts?family=ASSET&size=200')).json()) as {
+      items: { id: string; code: string }[];
+    }
+  ).items;
   const free = accounts.find((account) => FUND_ACCOUNT_POOL.includes(account.code) && !taken.has(account.code));
   if (!free) throw new Error('every cash account of the pool already holds a fund');
   return free;

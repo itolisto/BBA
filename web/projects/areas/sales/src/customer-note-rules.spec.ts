@@ -18,7 +18,16 @@ describe('customerNoteListQuery (UC-SAL-027)', () => {
     expect(customerNoteListQuery({}, 50)).toEqual({ sort: '-noteDate', page: 1, size: 50 });
     expect(
       customerNoteListQuery(
-        { estado: 'PENDIENTE', tipo: 'ABONO', cliente: ID, desde: '2026-12-01', hasta: '2026-12-31', q: ' NRC-2026 ', orden: '-amount', pagina: '2' },
+        {
+          estado: 'PENDIENTE',
+          tipo: 'ABONO',
+          cliente: ID,
+          desde: '2026-12-01',
+          hasta: '2026-12-31',
+          q: ' NRC-2026 ',
+          orden: '-amount',
+          pagina: '2'
+        },
         50
       )
     ).toEqual({
@@ -32,7 +41,9 @@ describe('customerNoteListQuery (UC-SAL-027)', () => {
       page: 2,
       size: 50
     });
-    expect(customerNoteListQuery({ estado: 'X', tipo: 'Y', cliente: 'no', orden: 'color', desde: '2026-12-10', hasta: '2026-12-01' }, 50)).toEqual({
+    expect(
+      customerNoteListQuery({ estado: 'X', tipo: 'Y', cliente: 'no', orden: 'color', desde: '2026-12-10', hasta: '2026-12-01' }, 50)
+    ).toEqual({
       from: '2026-12-10',
       sort: '-noteDate',
       page: 1,
@@ -46,8 +57,16 @@ describe('customerNoteOffers (UC-SAL-030..033)', () => {
   const actors = (me: string | null, canCreate = true, canApprove = true) => ({ me, canCreate, canApprove });
 
   it('offers the decision to an approver, barred for the requester (BR-APR-002)', () => {
-    expect(customerNoteOffers({ status: 'PENDIENTE', round }, actors('bea'))).toMatchObject({ decide: true, decideBarred: false, withdraw: false });
-    expect(customerNoteOffers({ status: 'PENDIENTE', round }, actors('ana'))).toMatchObject({ decide: true, decideBarred: true, withdraw: true });
+    expect(customerNoteOffers({ status: 'PENDIENTE', round }, actors('bea'))).toMatchObject({
+      decide: true,
+      decideBarred: false,
+      withdraw: false
+    });
+    expect(customerNoteOffers({ status: 'PENDIENTE', round }, actors('ana'))).toMatchObject({
+      decide: true,
+      decideBarred: true,
+      withdraw: true
+    });
     expect(customerNoteOffers({ status: 'PENDIENTE', round }, actors('bea', true, false)).decide).toBe(false);
   });
 
@@ -58,7 +77,11 @@ describe('customerNoteOffers (UC-SAL-030..033)', () => {
   });
 
   it('offers the void of a posted note, barred for its requester and its approver (BR-APR-007)', () => {
-    expect(customerNoteOffers({ status: 'CONTABILIZADA', round }, actors('zoe'))).toMatchObject({ void: true, voidBarred: false, decide: false });
+    expect(customerNoteOffers({ status: 'CONTABILIZADA', round }, actors('zoe'))).toMatchObject({
+      void: true,
+      voidBarred: false,
+      decide: false
+    });
     expect(customerNoteOffers({ status: 'CONTABILIZADA', round }, actors('ana')).voidBarred).toBe(true);
     expect(customerNoteOffers({ status: 'CONTABILIZADA', round }, actors('bea')).voidBarred).toBe(true);
     expect(customerNoteOffers({ status: 'CONTABILIZADA', round }, actors('zoe', true, false)).void).toBe(false);
@@ -141,13 +164,15 @@ describe('the request body (UC-SAL-029)', () => {
   });
 
   it('sends the fee case with the return and the movement and no customer, amount or counter account (A1)', () => {
-    expect(feeRequestBody({ receiptReturnId: ID, bankMovementId: ID, noteDate: '2026-12-10', branchId: ID, reason: ' Comisión ' })).toEqual({
-      receiptReturnId: ID,
-      bankMovementId: ID,
-      noteDate: '2026-12-10',
-      branchId: ID,
-      reason: 'Comisión'
-    });
+    expect(feeRequestBody({ receiptReturnId: ID, bankMovementId: ID, noteDate: '2026-12-10', branchId: ID, reason: ' Comisión ' })).toEqual(
+      {
+        receiptReturnId: ID,
+        bankMovementId: ID,
+        noteDate: '2026-12-10',
+        branchId: ID,
+        reason: 'Comisión'
+      }
+    );
   });
 
   it('maps a refusal of an application to its row', () => {

@@ -63,7 +63,7 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       @default {
         @if (voucher(); as v) {
           <bba-page-header
-            [title]="('purchasing.voucherPage.title' | translate: { n: v.voucherNo, fund: v.fund.name })"
+            [title]="'purchasing.voucherPage.title' | translate: { n: v.voucherNo, fund: v.fund.name }"
             [subtitle]="v.documentRef + ' · ' + date(v.voucherDate)"
           >
             <div meta>
@@ -89,7 +89,8 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
 
           @if (v.status === 'DESCARTADO') {
             <bba-banner tone="info" data-testid="discarded-note">{{
-              'purchasing.voucherPage.discardedNote' | translate: { by: v.discardedBy?.name ?? '', when: instant(v.discardedAt), reason: v.discardReason ?? '' }
+              'purchasing.voucherPage.discardedNote'
+                | translate: { by: v.discardedBy?.name ?? '', when: instant(v.discardedAt), reason: v.discardReason ?? '' }
             }}</bba-banner>
           }
           @if (v.report; as report) {

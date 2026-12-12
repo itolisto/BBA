@@ -34,7 +34,8 @@ import {
   employeePaymentListQuery
 } from './expense-rules';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: EmployeePaymentResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: EmployeePaymentResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -63,7 +64,10 @@ const SIZE = 50;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <bba-page-header [title]="'purchasing.employeePayments.title' | translate" [subtitle]="'purchasing.employeePayments.subtitle' | translate" />
+    <bba-page-header
+      [title]="'purchasing.employeePayments.title' | translate"
+      [subtitle]="'purchasing.employeePayments.subtitle' | translate"
+    />
 
     <bba-button-toggle-group
       data-testid="employee-payment-status-chips"
@@ -131,13 +135,19 @@ const SIZE = 50;
                 <tr [attr.data-id]="payment.id" [attr.data-number]="payment.number">
                   <td class="cell-nowrap hide-xs">{{ date(payment.paymentDate) }}</td>
                   <th scope="row" class="cell-nowrap">
-                    <a class="mono link" data-testid="employee-payment-link" [routerLink]="['/compras/pagos-empleados', payment.id]">{{ payment.number }}</a>
+                    <a class="mono link" data-testid="employee-payment-link" [routerLink]="['/compras/pagos-empleados', payment.id]">{{
+                      payment.number
+                    }}</a>
                   </th>
                   <td>{{ payment.employee.name }}</td>
                   <td class="hide-xs">{{ concept(payment) }}</td>
                   <td class="num cell-nowrap" data-testid="employee-payment-amount">{{ money(payment.bankAmount) }}</td>
                   <td>
-                    <bba-status-tag data-testid="employee-payment-status" [tone]="tone(payment.status)" [label]="statusLabel(payment.status)" />
+                    <bba-status-tag
+                      data-testid="employee-payment-status"
+                      [tone]="tone(payment.status)"
+                      [label]="statusLabel(payment.status)"
+                    />
                   </td>
                 </tr>
               }

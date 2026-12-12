@@ -40,7 +40,10 @@ export async function confirmAndRun<T>(
 }
 
 /** A refusal's params as its text shows them: cents as money, an ISO date as DD/MM/YYYY, a closed period as MM/YYYY. */
-export function shapedParams(error: ApiError, moneyNames: readonly string[] = ['total', 'amount', 'balance', 'open']): Record<string, unknown> {
+export function shapedParams(
+  error: ApiError,
+  moneyNames: readonly string[] = ['total', 'amount', 'balance', 'open']
+): Record<string, unknown> {
   const params = { ...error.params } as Record<string, unknown>;
   for (const name of moneyNames) {
     if (typeof params[name] === 'number') params[name] = formatMoney(params[name] as number);

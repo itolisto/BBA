@@ -166,7 +166,9 @@
                     <th scope="col" class="num col-figure">{{ 'sales.noteForm.net' | translate }}</th>
                     <th scope="col" class="num col-figure hide-sm">{{ 'sales.noteForm.taken' | translate }}</th>
                     <th scope="col" class="num col-figure">{{ 'sales.noteForm.available' | translate }}</th>
-                    <th scope="col" class="col-input">{{ (isAnnulment() ? 'sales.noteForm.credited' : 'sales.noteForm.toCredit') | translate }}</th>
+                    <th scope="col" class="col-input">
+                      {{ (isAnnulment() ? 'sales.noteForm.credited' : 'sales.noteForm.toCredit') | translate }}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -190,7 +192,9 @@
                           @if (isAnnulment()) {
                             <span class="figure credited" data-testid="line-credited">{{ formatMoney(room.availableAmount) }}</span>
                           } @else if (room.availableAmount === 0) {
-                            <span class="caption text-secondary" data-testid="line-full">{{ 'sales.noteForm.fullyCredited' | translate }}</span>
+                            <span class="caption text-secondary" data-testid="line-full">{{
+                              'sales.noteForm.fullyCredited' | translate
+                            }}</span>
                           } @else if (inputOf(room) === 'QUANTITY') {
                             <bba-field
                               data-testid="line-quantity"

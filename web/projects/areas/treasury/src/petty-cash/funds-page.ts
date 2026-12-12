@@ -24,7 +24,8 @@ import { firstValueFrom } from 'rxjs';
 import { DEFAULT_FUND_SORT, FUND_SORTS, FUND_STATUSES, FUND_TONE, type FundStatus, fundListQuery, fundStatusOf } from './fund-rules';
 import { FundDialog } from './fund-dialog';
 
-type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PettyCashFundResponse[]; hasNext: boolean };
+type Load =
+  { state: 'loading' } | { state: 'error'; error: ApiError } | { state: 'ready'; items: PettyCashFundResponse[]; hasNext: boolean };
 
 const SIZE = 50;
 
@@ -75,7 +76,11 @@ const SIZE = 50;
       }
       @default {
         @if ($any(load()).items.length === 0 && page() === 1) {
-          <bba-empty-state icon="savings" [title]="'treasury.funds.emptyTitle' | translate" [body]="'treasury.funds.emptyBody' | translate" />
+          <bba-empty-state
+            icon="savings"
+            [title]="'treasury.funds.emptyTitle' | translate"
+            [body]="'treasury.funds.emptyBody' | translate"
+          />
         } @else {
           <bba-table
             data-testid="funds"
@@ -158,7 +163,9 @@ export class PettyCashFundsPage {
     const status = this.status();
     return status ? [status] : [];
   });
-  protected readonly sort = computed(() => (FUND_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_FUND_SORT);
+  protected readonly sort = computed(() =>
+    (FUND_SORTS as readonly string[]).includes(this.orden() ?? '') ? this.orden()! : DEFAULT_FUND_SORT
+  );
   protected readonly page = computed(() => fundListQuery({ pagina: this.pagina() }, SIZE).page);
 
   constructor() {

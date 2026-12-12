@@ -39,7 +39,18 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
  */
 @Component({
   selector: 'bba-employee-payment-page',
-  imports: [RouterLink, PageHeaderComponent, ButtonComponent, CardComponent, KeyValueComponent, BannerComponent, StatusTagComponent, SpinnerComponent, ErrorStateComponent, TranslatePipe],
+  imports: [
+    RouterLink,
+    PageHeaderComponent,
+    ButtonComponent,
+    CardComponent,
+    KeyValueComponent,
+    BannerComponent,
+    StatusTagComponent,
+    SpinnerComponent,
+    ErrorStateComponent,
+    TranslatePipe
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (load().state) {
@@ -56,7 +67,10 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
       }
       @default {
         @if (payment(); as p) {
-          <bba-page-header [title]="p.number" [subtitle]="'purchasing.employeePaymentPage.subtitle' | translate: { employee: p.employee.name }">
+          <bba-page-header
+            [title]="p.number"
+            [subtitle]="'purchasing.employeePaymentPage.subtitle' | translate: { employee: p.employee.name }"
+          >
             <div meta>
               <bba-status-tag data-testid="employee-payment-status" [tone]="tone()" [label]="statusLabel(p.status)" />
             </div>
@@ -120,7 +134,9 @@ type Load = { state: 'loading' } | { state: 'error'; error: ApiError } | { state
                   <dd>
                     @if (p.entry; as entry) {
                       @if (canJournal) {
-                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{ entry.number }}</a>
+                        <a class="mono link" data-testid="entry-link" [routerLink]="['/contabilidad/partidas', entry.id]">{{
+                          entry.number
+                        }}</a>
                       } @else {
                         <span class="mono" data-testid="entry-number">{{ entry.number }}</span>
                       }
@@ -215,8 +231,14 @@ export class EmployeePaymentPage {
     const p = this.payment()!;
     return [
       { label: this.t('employeePayment.employee'), value: `${p.employee.code} ${p.employee.name}` },
-      { label: this.t('employeePayment.advances'), value: p.advances.map((advance) => `${advance.number} (Q ${formatMoney(advance.amount)})`).join(', ') || null },
-      { label: this.t('employeePayment.funds'), value: p.funds.map((fund) => `${fund.name} (Q ${formatMoney(fund.amount)})`).join(', ') || null },
+      {
+        label: this.t('employeePayment.advances'),
+        value: p.advances.map((advance) => `${advance.number} (Q ${formatMoney(advance.amount)})`).join(', ') || null
+      },
+      {
+        label: this.t('employeePayment.funds'),
+        value: p.funds.map((fund) => `${fund.name} (Q ${formatMoney(fund.amount)})`).join(', ') || null
+      },
       { label: this.t('employeePayment.preparedBy'), value: p.preparedBy.name ?? null },
       { label: this.t('employeePayment.decidedBy'), value: p.decidedBy?.name ?? null },
       { label: this.t('employeePayment.method'), value: this.t(`method.${p.method}`) },
@@ -287,7 +309,9 @@ export class EmployeePaymentPage {
         icon: 'cancel',
         reason: { label: 'purchasing.employeePaymentPage.confirm.reject.reason', maxLength: PAYMENT_REASON_LENGTH },
         action: (reason) =>
-          this.api.rejectEmployeePayment({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, { reason: reason.trim() } as never)
+          this.api.rejectEmployeePayment({ path: { id: p.id }, header: { 'If-Match': `"${p.version}"` } }, {
+            reason: reason.trim()
+          } as never)
       },
       () => ({ key: 'purchasing.employeePaymentPage.done.rejected', params: {} })
     );
@@ -324,7 +348,10 @@ export class EmployeePaymentPage {
       this.toast.success(text.key, text.params);
       this.load.set({ state: 'ready', payment: answer.saved });
     } else if (answer.refused && ADVISED_REFUSALS.includes(answer.refused.code)) {
-      this.advice.set({ key: `purchasing.employeePaymentPage.advice.${answer.refused.code}`, params: shapedParams(answer.refused, FUND_MONEY) });
+      this.advice.set({
+        key: `purchasing.employeePaymentPage.advice.${answer.refused.code}`,
+        params: shapedParams(answer.refused, FUND_MONEY)
+      });
     }
     await this.reload();
   }

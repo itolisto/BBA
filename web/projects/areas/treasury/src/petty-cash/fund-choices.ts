@@ -23,7 +23,11 @@ export async function loadCashAccountChoices(coa: CoaApi): Promise<ComboOption[]
 }
 
 /** The active branches, from the stock for who reads it, else from the dimensions. */
-export async function loadBranchChoices(inventory: InvApi, dimensions: DimApi, can: (permission: string) => boolean): Promise<ComboOption[]> {
+export async function loadBranchChoices(
+  inventory: InvApi,
+  dimensions: DimApi,
+  can: (permission: string) => boolean
+): Promise<ComboOption[]> {
   if (can('stock.read')) return branchOptions((await loadBranches(inventory)).filter((branch) => branch.active));
   if (can('dimension.read')) return [...(await loadDimensionOptions(dimensions)).branches];
   return [];

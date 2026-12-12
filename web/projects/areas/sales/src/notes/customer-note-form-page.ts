@@ -1,6 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { type AbstractControl, FormArray, FormControl, FormGroup, ReactiveFormsModule, type ValidationErrors, Validators } from '@angular/forms';
+import {
+  type AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  type ValidationErrors,
+  Validators
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import type { AccountResponse, CustomerResponse } from '@bba/api';
 import { CliApi } from '@bba/api/cli';
@@ -118,7 +126,7 @@ type Line = ReturnType<typeof newLine>;
                 [label]="'sales.customerNoteForm.kind' | translate"
                 [control]="kind"
                 [options]="kindOptions"
-                [hint]="('sales.customerNoteForm.hint.' + (kind.value ?? 'CARGO')) | translate"
+                [hint]="'sales.customerNoteForm.hint.' + (kind.value ?? 'CARGO') | translate"
               />
               <bba-combobox
                 class="customer"
@@ -151,7 +159,7 @@ type Line = ReturnType<typeof newLine>;
                 [label]="(isAbono() ? 'sales.customerNoteForm.accountAbono' : 'sales.customerNoteForm.accountCargo') | translate"
                 [control]="counterAccountId"
                 [options]="accountOptions()"
-                [hint]="('sales.customerNoteForm.accountHint.' + (kind.value ?? 'CARGO')) | translate"
+                [hint]="'sales.customerNoteForm.accountHint.' + (kind.value ?? 'CARGO') | translate"
               />
             </div>
             <div class="form-row">
@@ -252,7 +260,9 @@ type Line = ReturnType<typeof newLine>;
                               <tr [attr.data-number]="doc.number" [attr.data-type]="doc.type">
                                 <th scope="row" class="invoice">
                                   <span class="mono strong">{{ doc.number }}</span>
-                                  <span class="caption text-secondary">{{ label('documentType.' + doc.type, doc.type) }} · {{ date(doc.date) }}</span>
+                                  <span class="caption text-secondary"
+                                    >{{ label('documentType.' + doc.type, doc.type) }} · {{ date(doc.date) }}</span
+                                  >
                                 </th>
                                 <td class="cell-nowrap figure hide-xs">{{ date(doc.dueDate) }}</td>
                                 <td class="num figure hide-xs">{{ money(doc.total) }}</td>
@@ -461,7 +471,11 @@ export class CustomerNoteFormPage implements OnInit {
   protected readonly kind = new FormControl<string | null>('CARGO', Validators.required);
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly noteDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
-  protected readonly amount = new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(MAX_NOTE_AMOUNT)]);
+  protected readonly amount = new FormControl<number | null>(null, [
+    Validators.required,
+    Validators.min(1),
+    Validators.max(MAX_NOTE_AMOUNT)
+  ]);
   protected readonly counterAccountId = new FormControl<string | null>(null, Validators.required);
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
   protected readonly costCenterId = new FormControl<string | null>(null);
@@ -469,7 +483,11 @@ export class CustomerNoteFormPage implements OnInit {
   protected readonly projectId = new FormControl<string | null>(null);
   protected readonly reason = new FormControl('', {
     nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(CUSTOMER_NOTE_REASON_LENGTH), (c) => (c.value.trim() === '' ? { required: true } : null)]
+    validators: [
+      Validators.required,
+      Validators.maxLength(CUSTOMER_NOTE_REASON_LENGTH),
+      (c) => (c.value.trim() === '' ? { required: true } : null)
+    ]
   });
   protected readonly lines = new FormArray<Line>([]);
   protected readonly group = new FormGroup({
@@ -487,7 +505,10 @@ export class CustomerNoteFormPage implements OnInit {
   });
 
   protected readonly reasonLength = CUSTOMER_NOTE_REASON_LENGTH;
-  protected readonly kindOptions: SelectOption[] = CUSTOMER_NOTE_KINDS.map((value) => ({ value, label: this.label(`customerNoteKind.${value}`, value) }));
+  protected readonly kindOptions: SelectOption[] = CUSTOMER_NOTE_KINDS.map((value) => ({
+    value,
+    label: this.label(`customerNoteKind.${value}`, value)
+  }));
   private readonly groupChanges = toSignal(this.group.valueChanges.pipe(startWith(null)));
 
   protected readonly isAbono = computed(() => {
@@ -505,7 +526,10 @@ export class CustomerNoteFormPage implements OnInit {
   );
   protected readonly summary = computed(() => {
     this.groupChanges();
-    return abonoSummary(this.amount.value, this.lines.controls.map((row) => row.controls.amount.value));
+    return abonoSummary(
+      this.amount.value,
+      this.lines.controls.map((row) => row.controls.amount.value)
+    );
   });
   protected readonly dateMin = computed(() => {
     this.groupChanges();
@@ -559,19 +583,34 @@ export class CustomerNoteFormPage implements OnInit {
     try {
       const found: OpenDocument[] = [];
       for (let page = 1; ; page++) {
-        const answer = await firstValueFrom(this.api.listSales({ query: { customerId: customer, open: true, sort: 'dueDate', page, size: PAGE_SIZE } }));
+        const answer = await firstValueFrom(
+          this.api.listSales({ query: { customerId: customer, open: true, sort: 'dueDate', page, size: PAGE_SIZE } })
+        );
         for (const sale of answer.items) {
-          if (sale.balance > 0) found.push({ type: 'SALE', id: sale.id, number: sale.number, date: sale.saleDate, dueDate: sale.dueDate, total: sale.total, balance: sale.balance });
+          if (sale.balance > 0)
+            found.push({
+              type: 'SALE',
+              id: sale.id,
+              number: sale.number,
+              date: sale.saleDate,
+              dueDate: sale.dueDate,
+              total: sale.total,
+              balance: sale.balance
+            });
         }
         if (!answer.page.hasNext) break;
       }
       const cargos = (
         await firstValueFrom(
-          this.api.listCustomerNotes({ query: { customerId: customer, kind: 'CARGO', status: ['CONTABILIZADA'], sort: 'noteDate', page: 1, size: MAX_CARGOS } })
+          this.api.listCustomerNotes({
+            query: { customerId: customer, kind: 'CARGO', status: ['CONTABILIZADA'], sort: 'noteDate', page: 1, size: MAX_CARGOS }
+          })
         )
       ).items;
       for (let start = 0; start < cargos.length; start += 10) {
-        const read = await Promise.all(cargos.slice(start, start + 10).map((cargo) => firstValueFrom(this.api.getCustomerNote({ path: { id: cargo.id } }))));
+        const read = await Promise.all(
+          cargos.slice(start, start + 10).map((cargo) => firstValueFrom(this.api.getCustomerNote({ path: { id: cargo.id } })))
+        );
         for (const cargo of read) {
           if ((cargo.balance ?? 0) > 0) {
             found.push({
@@ -601,7 +640,10 @@ export class CustomerNoteFormPage implements OnInit {
     const documents = this.documents();
     const spread = spreadOverDocuments(this.amount.value, documents);
     if (spread === null) {
-      this.failure.set({ key: 'sales.customerNoteForm.cannotSpread', params: { open: formatMoney(documents.reduce((sum, doc) => sum + doc.balance, 0)) } });
+      this.failure.set({
+        key: 'sales.customerNoteForm.cannotSpread',
+        params: { open: formatMoney(documents.reduce((sum, doc) => sum + doc.balance, 0)) }
+      });
       return;
     }
     this.failure.set(null);
@@ -632,7 +674,9 @@ export class CustomerNoteFormPage implements OnInit {
       return;
     }
     if (this.noteDate.value < FIRST_NOTE_DATE || this.noteDate.value > this.today) {
-      this.noteDate.setErrors(serverError('sales.customerNoteForm.dateOutOfRange', { min: formatDate(FIRST_NOTE_DATE), max: formatDate(this.today) }));
+      this.noteDate.setErrors(
+        serverError('sales.customerNoteForm.dateOutOfRange', { min: formatDate(FIRST_NOTE_DATE), max: formatDate(this.today) })
+      );
       this.failure.set({ key: 'sales.customerNoteForm.invalid', params: {} });
       return;
     }

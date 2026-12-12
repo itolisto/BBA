@@ -139,7 +139,12 @@ import {
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end">
-        <bba-button variant="text" [label]="'purchasing.regularisationDialog.cancel' | translate" [disabled]="saving()" (clicked)="cancel()" />
+        <bba-button
+          variant="text"
+          [label]="'purchasing.regularisationDialog.cancel' | translate"
+          [disabled]="saving()"
+          (clicked)="cancel()"
+        />
         <bba-button
           type="submit"
           variant="filled"
@@ -210,7 +215,10 @@ export class RegularisationDialog implements OnInit {
   protected readonly form = new FormGroup({
     kind: new FormControl<string | null>('ABONO', { validators: [Validators.required] }),
     supplierId: new FormControl<string | null>(null, { validators: [Validators.required] }),
-    noteDate: new FormControl(this.today, { nonNullable: true, validators: [Validators.required, between(FIRST_REGULARISATION_DATE, this.today)] }),
+    noteDate: new FormControl(this.today, {
+      nonNullable: true,
+      validators: [Validators.required, between(FIRST_REGULARISATION_DATE, this.today)]
+    }),
     branchId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     accountId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     costCenterId: new FormControl<string | null>(null),

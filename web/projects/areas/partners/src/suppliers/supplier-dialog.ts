@@ -68,7 +68,8 @@ type TextField =
   | 'creditDays';
 type BoolField =
   'legalDocsReviewed' | 'dueDiligenceDone' | 'conflictOfInterestReviewed' | 'fiscalVerified' | 'bankVerified' | 'isrPaidDirectly';
-type CodeField = 'isrRegime' | 'vatRegime' | 'isrWithholdingMode' | 'usualPurchaseType' | 'currency' | 'paymentMethod' | 'bankAccountType' | 'bankCode';
+type CodeField =
+  'isrRegime' | 'vatRegime' | 'isrWithholdingMode' | 'usualPurchaseType' | 'currency' | 'paymentMethod' | 'bankAccountType' | 'bankCode';
 type RefField =
   'suggestedCostCenterId' | 'debitAccountId' | 'vatCreditAccountId' | 'payablesAccountId' | 'isrWithheldAccountId' | 'paymentAccountId';
 
