@@ -89,3 +89,13 @@
 | Enforced by | UC-INT-011 (each line's `map`, `resolved` and `issue`), UC-INT-012 (E2, E4), UC-INT-013, UC-INT-014, UC-INT-004 (as revised: the prefill), designed 2026-12-10 (slice 17-rest stage 1) |
 | Related / Conflicts | BR-INT-009 (the lines), BR-INV-017 (for purchase), BR-PUR-008 (a line in the base unit, Unidad, 1, which it already allows), BR-INT-005 (the record unchanged), BR-SUP-007 (the NIT's normalisation) |
 | Last reviewed | 2026-12-10 |
+
+### BR-INT-011: The integrations centre
+| Field | Value |
+|---|---|
+| Statement | The integrations centre and the FEL queue only read: they retry, certify and change nothing (the worker retries on its own, ADR-0018). Each figure comes from its owner's read, never a copy of its SQL. Each card is shown only to a holder of the code that reads its screen (FEL `sale.read`, received DTEs `dte_import.read`, bank statements `bank.read`; the Banguat card to any session) and is otherwise absent, never zero (BR-REP-008). A connection not configured shows "No conectado". The queue lists the sales `PENDIENTE`, `ANULACION_PENDIENTE` and those the certifier rejected whose sale date is on or after today less 30 days, the window and the figure of "Por atender" (BR-SAL-013). |
+| Source | User, 2026-12-07 (c-135 b: one read-only page with a figure set per connection) and the 23c list, decision 2 (the queue lists the last 30 days' rejections, counted as BR-SAL-013's "Por atender" does), taken under the standing decision of 2026-12-11. Claude's choices (Draft): serving the endpoints from `reporting` so that no module edge is added |
+| Status | Draft |
+| Enforced by | UC-INT-015 (A1, A2; TC-INT-015-01, TC-INT-015-02), UC-INT-016 (TC-INT-016-01, TC-INT-016-02), slice 23c, built 2026-12-12 |
+| Related / Conflicts | BR-REP-008 (a figure only for who may read its list), BR-SAL-010 (the sale's FEL states), BR-INT-006 (no certifier: "No conectado"), BR-INT-003 (the Banguat card's lookup) |
+| Last reviewed | 2026-12-12 (slice 23c) |

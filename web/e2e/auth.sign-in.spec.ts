@@ -137,7 +137,9 @@ test.describe('UC-AUTH-001 Sign in', () => {
       'users',
       // 23a (UC-APR-001): "Planes de autorización", under Configuración.
       'approval-plans',
-      'audit-log'
+      'audit-log',
+      // 23c (UC-INT-016): "SAT / FEL / DTE", the FEL queue, for sale.read.
+      'fel-queue'
     ];
     expect(await menuIds(page)).toEqual([...built].sort());
   });

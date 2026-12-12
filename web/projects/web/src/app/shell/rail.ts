@@ -48,6 +48,11 @@ export const ALWAYS: Readonly<Record<string, AlwaysEntry>> = {
     group: 'finance',
     withPermission: true
   },
+  'integrations-centre': {
+    link: { kind: 'link', id: 'integrations-centre', label: 'web.menu.integrationsCentre', icon: 'link', route: '/integraciones/centro' },
+    group: 'integrations',
+    withPermission: true
+  },
   'my-account': {
     link: { kind: 'link', id: 'my-account', label: 'web.menu.myAccount', icon: 'key', route: '/mi-cuenta' },
     group: 'settings'
@@ -178,8 +183,6 @@ export const COMING_SOON: Readonly<Record<string, SoonEntry>> = {
   'purchase-history': { label: 'web.menu.soon.purchaseHistory', icon: 'history' },
   'credit-debit-notes': { label: 'web.menu.soon.creditDebitNotes', icon: 'swap_horiz' },
   payroll: { label: 'web.menu.soon.payroll', icon: 'badge' },
-  'integrations-centre': { label: 'web.menu.soon.integrationsCentre', icon: 'link' },
-  'fel-queue': { label: 'web.menu.soon.felQueue', icon: 'receipt_long' },
   'settings-backups': { label: 'web.menu.soon.settingsBackups', icon: 'folder' }
 };
 

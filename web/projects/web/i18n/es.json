@@ -20,13 +20,12 @@
       },
       "executiveHome": "Inicio ejecutivo",
       "fxRates": "Tipo de cambio · Banguat",
+      "integrationsCentre": "Centro de integraciones",
       "myAccount": "Mi cuenta",
       "pending": "Por atender",
       "soon": {
         "creditDebitNotes": "Notas de crédito / débito",
-        "felQueue": "SAT / FEL / DTE",
         "imports": "Importaciones",
-        "integrationsCentre": "Centro de integraciones",
         "payroll": "Nómina y Operación de Guardias",
         "purchaseHistory": "Consultas y reportes",
         "settingsBackups": "Configuración y respaldos"
