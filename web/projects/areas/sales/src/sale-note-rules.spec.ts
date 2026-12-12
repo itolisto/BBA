@@ -6,6 +6,7 @@ import {
   addDays,
   annulmentFits,
   annulmentReturnsStock,
+  cashNoteOffered,
   creditNoteOffered,
   creditTotal,
   estimatedCredit,
@@ -181,6 +182,8 @@ describe('estimatedCredit (UC-SAL-036)', () => {
   it('is capped by the room and is zero for nothing returned', () => {
     expect(estimatedCredit({ ...room, availableAmount: 30_000 }, 4000)).toBe(30_000);
     expect(estimatedCredit(room, 0)).toBe(0);
+    // The whole of what is left credits what is left, as the server does (the cash refund's co-signature binds the total).
+    expect(estimatedCredit({ net: 10_000, quantity: 3000, availableAmount: 6_666, availableQuantity: 2000 }, 2000)).toBe(6_666);
     expect(estimatedCredit({ net: 100_000, quantity: 0, availableAmount: 100_000 }, 1000)).toBe(0);
   });
 
@@ -230,6 +233,27 @@ describe('noteBody (UC-SAL-036)', () => {
     expect('lines' in body).toBe(false);
     expect(rows).toEqual([]);
     expect(body.refundForm).toBe('SALDO');
+  });
+
+  it('sends the co-signature of a cash refund and the account and reference of a bank refund (UC-SAL-036 A1, A2)', () => {
+    const cash = noteBody({ ...header, refund: { form: 'EFECTIVO', coSignatureId: ID } }, [drafts[1]]).body;
+    expect(cash.refundForm).toBe('EFECTIVO');
+    expect(cash.coSignatureId).toBe(ID);
+    expect(cash.bankAccountId).toBeUndefined();
+    const bank = noteBody({ ...header, refund: { form: 'BANCO', bankAccountId: ID, reference: 'TRF-9002' } }, [drafts[1]]).body;
+    expect(bank.refundForm).toBe('BANCO');
+    expect(bank.bankAccountId).toBe(ID);
+    expect(bank.reference).toBe('TRF-9002');
+    expect(bank.coSignatureId).toBeUndefined();
+  });
+
+  it('offers a note on a live certified cash sale of goods or services (UC-SAL-036 A1, A2)', () => {
+    const cashSale = { status: 'EMITIDA', felStatus: 'CERTIFICADO', condition: 'CONTADO', kind: 'VENTA', assetSale: false } as const;
+    expect(cashNoteOffered(cashSale, true)).toBe(true);
+    expect(cashNoteOffered(cashSale, false)).toBe(false);
+    expect(cashNoteOffered({ ...cashSale, condition: 'CREDITO' }, true)).toBe(false);
+    expect(cashNoteOffered({ ...cashSale, assetSale: true }, true)).toBe(false);
+    expect(cashNoteOffered({ ...cashSale, felStatus: 'PENDIENTE' }, true)).toBe(false);
   });
 
   it('leaves out a line with nothing or zero typed', () => {

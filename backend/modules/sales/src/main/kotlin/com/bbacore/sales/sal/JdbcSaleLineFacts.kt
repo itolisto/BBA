@@ -12,7 +12,8 @@ import java.util.UUID
 
 /**
  * `sales.api.SaleLineFacts`: the live sales of a range from `sale_date_idx (tenant_id, sale_date, number, id)` (or `sale_branch_idx`
- * with a branch), their lines by the primary key `(tenant_id, sale_id, line_no)`, summed by product in one statement.
+ * with a branch), their lines by the primary key `(tenant_id, sale_id, line_no)`, summed by product in one statement; since slice 15d
+ * stage 6 less the credit notes dated in the range (BR-REP-025).
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -39,17 +40,104 @@ internal class JdbcSaleLineFacts(
                 ).param("tenant", TenantContext.require())
                 .param("from", from)
                 .param("to", to)
-        return (if (branchId == null) spec else spec.param("branch", branchId))
+        val sold =
+            (if (branchId == null) spec else spec.param("branch", branchId))
+                .query { rs, _ ->
+                    ProductSales(
+                        productId = rs.getObject("product_id", UUID::class.java),
+                        productKind = rs.getString("product_kind"),
+                        quantity = rs.getLong("quantity"),
+                        base = rs.getLong("base"),
+                        cost = rs.getLong("cost"),
+                        lines = rs.getLong("lines"),
+                        noCostLines = rs.getLong("no_cost"),
+                    )
+                }.list()
+        return net(sold, notes(from, to, branchId))
+    }
+
+    /** One product's credit notes over the range: what they returned and credited, by the note's date and branch. */
+    private class NoteSums(
+        val productId: UUID,
+        val productKind: String,
+        val quantity: Long,
+        val base: Long,
+        val cost: Long,
+    )
+
+    /**
+     * Slice 15d stage 6 (BR-REP-025, UC-REP-020, UC-REP-021): the credit notes (NCV) dated in the range, by the note's own date, from
+     * the lines that name their sale line's product. A note counts while it is `AUTORIZADA`; a note cancelled with its goods kept in
+     * stock (`stock_kept`, BR-SAL-043) counts for its goods and their cost only: the stock came back and its cost entry stands, but
+     * its revenue entry was reversed. The cost is what the returned goods' movements took back in (`DEVOLUCION_VENTA`). A debit note
+     * adds no goods and is not built yet (stage 5).
+     */
+    private fun notes(
+        from: LocalDate,
+        to: LocalDate,
+        branchId: UUID?,
+    ): List<NoteSums> {
+        val branch = if (branchId == null) "" else "AND n.branch_id = :branch "
+        val live = "n.type = 'NCV' AND (n.status = 'AUTORIZADA' OR (n.status = 'ANULADA' AND n.stock_kept)) "
+        val range = "n.note_date BETWEEN :from AND :to "
+        val lines =
+            jdbc
+                .sql(
+                    "SELECT l.product_id, l.product_kind, sum(nl.quantity_returned) AS quantity, " +
+                        "coalesce(sum(nl.base) FILTER (WHERE n.status = 'AUTORIZADA'), 0) AS base " +
+                        "FROM sale_note n JOIN sale_note_line nl ON nl.tenant_id = n.tenant_id AND nl.note_id = n.id " +
+                        "JOIN sale_line l ON l.tenant_id = nl.tenant_id AND l.sale_id = nl.sale_id AND l.line_no = nl.sale_line_no " +
+                        "WHERE n.tenant_id = :tenant AND $live AND $range $branch AND l.product_id IS NOT NULL " +
+                        "GROUP BY l.product_id, l.product_kind ORDER BY l.product_id, l.product_kind",
+                ).param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+        val costs =
+            jdbc
+                .sql(
+                    "SELECT m.product_id, sum(m.value_in) AS cost FROM stock_movement m " +
+                        "JOIN sale_note n ON n.tenant_id = m.tenant_id AND n.id = m.document_id " +
+                        "WHERE m.tenant_id = :tenant AND m.document_type = 'SALE_NOTE' AND m.kind = 'DEVOLUCION_VENTA' " +
+                        "AND $live AND $range $branch GROUP BY m.product_id ORDER BY m.product_id",
+                ).param("tenant", TenantContext.require())
+                .param("from", from)
+                .param("to", to)
+        val cost =
+            (if (branchId == null) costs else costs.param("branch", branchId))
+                .query { rs, _ -> rs.getObject("product_id", UUID::class.java) to rs.getLong("cost") }
+                .list()
+                .toMap()
+        return (if (branchId == null) lines else lines.param("branch", branchId))
             .query { rs, _ ->
-                ProductSales(
-                    productId = rs.getObject("product_id", UUID::class.java),
+                val product = rs.getObject("product_id", UUID::class.java)
+                NoteSums(
+                    productId = product,
                     productKind = rs.getString("product_kind"),
                     quantity = rs.getLong("quantity"),
                     base = rs.getLong("base"),
-                    cost = rs.getLong("cost"),
-                    lines = rs.getLong("lines"),
-                    noCostLines = rs.getLong("no_cost"),
+                    // A product's returned cost belongs to its goods line, never to a service line.
+                    cost = if (rs.getString("product_kind") == GOODS) cost[product] ?: 0 else 0,
                 )
             }.list()
+    }
+
+    /** The sold sums less the notes': a product only returned in the range shows with negative sums and no line of its own. */
+    private fun net(
+        sold: List<ProductSales>,
+        notes: List<NoteSums>,
+    ): List<ProductSales> {
+        if (notes.isEmpty()) return sold
+        val byKey = sold.associateBy { it.productId to it.productKind }.toMutableMap()
+        notes.forEach { note ->
+            val key = note.productId to note.productKind
+            val row = byKey[key] ?: ProductSales(note.productId, note.productKind, 0, 0, 0, 0)
+            byKey[key] =
+                row.copy(quantity = row.quantity - note.quantity, base = row.base - note.base, cost = row.cost - note.cost)
+        }
+        return byKey.values.sortedWith(compareBy({ it.productId }, { it.productKind }))
+    }
+
+    private companion object {
+        const val GOODS = "PRODUCTO"
     }
 }

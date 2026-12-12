@@ -735,7 +735,6 @@
         "cumulative": "Acumulado",
         "class": "Clase ABC",
         "unassigned": "Sin asignar",
-        "withoutNotes": "Sin notas de crédito: las notas de crédito y débito aún no se reparten entre las ventas.",
         "classes": {
           "A": "A",
           "B": "B",

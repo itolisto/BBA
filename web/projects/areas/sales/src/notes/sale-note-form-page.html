@@ -87,11 +87,43 @@
                 [max]="dateMax()"
                 name="noteDate"
               />
-              <div class="refund" data-testid="note-refund">
-                <span class="text-caption text-secondary">{{ 'sales.noteForm.refundForm' | translate }}</span>
-                <span>{{ 'sales.noteForm.refundSaldo' | translate }}</span>
-              </div>
+              @if (isCash()) {
+                <bba-select
+                  class="kind"
+                  data-testid="note-refund-form"
+                  [label]="'sales.noteForm.refundForm' | translate"
+                  [control]="refundForm"
+                  [options]="refundOptions()"
+                />
+              } @else {
+                <div class="refund" data-testid="note-refund">
+                  <span class="text-caption text-secondary">{{ 'sales.noteForm.refundForm' | translate }}</span>
+                  <span>{{ 'sales.noteForm.refundSaldo' | translate }}</span>
+                </div>
+              }
             </div>
+            @if (isCash() && refundForm.value === 'BANCO') {
+              <div class="form-row">
+                <bba-select
+                  class="kind"
+                  data-testid="note-bank-account"
+                  [label]="'sales.noteForm.bankAccount' | translate"
+                  [control]="bankAccountId"
+                  [options]="bankOptions()"
+                />
+                <bba-field
+                  class="date"
+                  data-testid="note-reference"
+                  [label]="'sales.noteForm.reference' | translate"
+                  [control]="reference"
+                  [maxLength]="30"
+                  name="reference"
+                />
+              </div>
+            }
+            @if (isCash() && refundForm.value === 'EFECTIVO') {
+              <bba-banner tone="info" data-testid="note-cash-refund">{{ 'sales.noteForm.cashRefundNote' | translate }}</bba-banner>
+            }
             <div class="form-row">
               <bba-field
                 class="reason"

@@ -32,13 +32,9 @@
           },
           "totals" : {
             "$ref" : "#/components/schemas/AbcRow"
-          },
-          "withoutNotes" : {
-            "description" : "True until 15d: credit and debit notes are not allocated (BR-REP-026)",
-            "type" : "boolean"
           }
         },
-        "required" : [ "from", "groupBy", "items", "to", "totals", "withoutNotes" ],
+        "required" : [ "from", "groupBy", "items", "to", "totals" ],
         "type" : "object"
       },
       "AbcRow" : {

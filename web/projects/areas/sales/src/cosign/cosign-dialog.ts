@@ -12,7 +12,7 @@ import { MAX_UNIT_PRICE } from '../sale-rules';
 
 /** What the supervisor authorises (UC-AUTH-015's purposes of a sale, BR-SAL-023). */
 export interface CoSignRequest {
-  readonly purpose: 'PRICE_OVERRIDE' | 'SALE_DISCOUNT';
+  readonly purpose: 'PRICE_OVERRIDE' | 'SALE_DISCOUNT' | 'CREDIT_NOTE';
   readonly subject: Record<string, unknown>;
   /** The operation in words, shown above the fields: "Línea 2 · Agua pura 600 ml: Q 45.00 (lista Q 50.00)". */
   readonly summary: string;

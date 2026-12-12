@@ -97,6 +97,33 @@ class ProductProfitApiTest : AbstractApiTest() {
 
     private fun reader(c: Dash) = c.client("report.read", "stock_cost.read")
 
+    /** A credit note of [quantity] thousandths returned on sale line 1 dated today, authorised by another person: its id. */
+    private fun Dash.returnGoods(
+        sale: String,
+        quantity: Long,
+    ): String {
+        val returns = id("411010501")
+        owner("INSERT INTO system_account (tenant_id, role, account_id) VALUES ('$tenant', 'SALES_RETURNS', '$returns')")
+        val note =
+            JsonPath.read<String>(
+                client("sale_note.create", "sale.read")
+                    .post(
+                        "/api/v1/sale-notes/credit",
+                        """{"saleId":"$sale","reasonKind":"DEVOLUCION","reason":"Producto devuelto","noteDate":"${today()}",""" +
+                            """"refundForm":"SALDO","lines":[{"saleLineNo":1,"quantityReturned":$quantity}]}""",
+                        key(),
+                    ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+                "$.id",
+            )
+        val version = query("SELECT version FROM sale_note WHERE id = ?::uuid", note).single()["version"].toString()
+        client("sale_note.authorize", "sale.read")
+            .post("/api/v1/sale-notes/$note/authorize", "{}", ifMatch(version))
+            .andExpect(status().isOk)
+        return note
+    }
+
     @Test
     fun `TC-REP-020-01 per family`() {
         val c = company()
@@ -141,6 +168,60 @@ class ProductProfitApiTest : AbstractApiTest() {
                 .response.contentAsString
         assertEquals(3_000, JsonPath.read<Int>(only, "$.totals.netSales"))
         assertEquals("0102", JsonPath.read<String>(only, "$.branch.code"))
+    }
+
+    @Test
+    fun `TC-REP-020-09 the credit notes of the range are netted from sales and cost`() {
+        val c = company()
+        val klass = c.node("AB", "Abarrotes")
+        val drinks = c.node("BEB", "Bebidas", klass)
+        val water = c.good(drinks, 1120, 700)
+        val sale = c.sell(today(), water to 10)
+        c.returnGoods(sale, 2000)
+        val from = today().withDayOfMonth(1)
+        val body =
+            reader(c)
+                .get(families, "from" to "$from", "to" to "${today()}")
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        // 10 waters at a net 1 000 and cost 700, less 2 returned: net 8 000, cost 5 600, gain 2 400.
+        assertEquals(8_000, JsonPath.read<Int>(body, "$.totals.netSales"))
+        assertEquals(5_600, JsonPath.read<Int>(body, "$.totals.cost"))
+        assertEquals(2_400, JsonPath.read<Int>(body, "$.totals.gain"))
+    }
+
+    @Test
+    fun `TC-REP-020-10 a note whose sale is out of the range shows negative and the branch filter follows the note`() {
+        val c = company()
+        val klass = c.node("AB", "Abarrotes")
+        val drinks = c.node("BEB", "Bebidas", klass)
+        val water = c.good(drinks, 1120, 700)
+        val sale = c.sell(today().minusDays(2), water to 10)
+        c.returnGoods(sale, 2000)
+        val range = arrayOf("from" to "${today()}", "to" to "${today()}")
+        val body =
+            reader(c)
+                .get(families, *range)
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        // Only the note falls in the range: 2 waters back, net -2 000, cost -1 400.
+        assertEquals(-2_000, JsonPath.read<Int>(body, "$.totals.netSales"))
+        assertEquals(-1_400, JsonPath.read<Int>(body, "$.totals.cost"))
+        val other =
+            reader(
+                c,
+            ).get(families, *range, "branchId" to "${c.branch2}").andExpect(status().isOk).andReturn().response.contentAsString
+        assertEquals(0, JsonPath.read<Int>(other, "$.totals.netSales"))
+        val here =
+            reader(
+                c,
+            ).get(families, *range, "branchId" to "${c.branch}").andExpect(status().isOk).andReturn().response.contentAsString
+        assertEquals(-2_000, JsonPath.read<Int>(here, "$.totals.netSales"))
+        reader(c).get(abc, "groupBy" to "ITEM", *range).andExpect(status().isOk)
+        reader(c).get(abc, "groupBy" to "FAMILY", *range).andExpect(status().isOk)
+        reader(c).getWith(families, mapOf("Accept" to "text/csv"), *range).andExpect(status().isOk)
     }
 
     @Test
@@ -201,7 +282,6 @@ class ProductProfitApiTest : AbstractApiTest() {
                 .andReturn()
                 .response.contentAsString
         assertEquals(listOf("A", "A", "B", "C", "SIN_COSTO", "SIN_APORTE", "PERDIDA"), JsonPath.read<List<String>>(body, "$.items[*].abc"))
-        assertEquals(true, JsonPath.read<Boolean>(body, "$.withoutNotes"))
         assertEquals(10_000, JsonPath.read<Int>(body, "$.items[3].cumulativeBp"))
         assertEquals(listOf(a, b, c1, c2).map { it.toString() }, JsonPath.read<List<String>>(body, "$.items[0:4].group.id"))
     }
@@ -258,6 +338,6 @@ class ProductProfitApiTest : AbstractApiTest() {
                 .andExpect(status().isOk)
                 .andReturn()
                 .response.contentAsString
-        assertTrue(csv.contains("SIN NOTAS DE CRÉDITO"), csv)
+        assertTrue(!csv.contains("SIN NOTAS DE CRÉDITO"), csv)
     }
 }

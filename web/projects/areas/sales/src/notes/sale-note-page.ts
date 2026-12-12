@@ -441,7 +441,9 @@ export class SaleNotePage {
       },
       { label: this.t('saleNote.date'), value: formatDate(n.noteDate) },
       { label: this.t('saleNote.reasonKind'), value: this.label(`noteReason.${n.reasonKind}`, n.reasonKind) },
-      { label: this.t('saleNote.refundForm'), value: this.label(`refundForm.${n.refundForm}`, n.refundForm) }
+      { label: this.t('saleNote.refundForm'), value: this.label(`refundForm.${n.refundForm}`, n.refundForm) },
+      ...(n.reference ? [{ label: this.t('saleNote.reference'), value: n.reference, mono: true }] : []),
+      ...(n.stockKept ? [{ label: this.t('saleNote.stockKept'), value: this.t('saleNote.stockKeptValue') }] : [])
     ];
   });
 
