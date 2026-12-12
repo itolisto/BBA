@@ -786,7 +786,14 @@
       "difference": "Diferencia",
       "confirmationDate": "Fecha de confirmación",
       "jobId": "Tarea (identificador)",
-      "downloadedCount": "Descargas"
+      "downloadedCount": "Descargas",
+      "applications": "Documentos aplicados",
+      "document": "Documento",
+      "quantityReturned": "Cantidad devuelta",
+      "reasonKind": "Motivo de la nota",
+      "refundForm": "Forma de reintegro",
+      "saleLine": "Línea de la factura",
+      "type": "Tipo"
     },
     "detail": {
       "after": "Después",

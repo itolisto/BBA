@@ -16,7 +16,14 @@ export const CUSTOMER_MOVEMENT_KINDS: readonly CustomerMovementKind[] = [
   'RECEIPT',
   'RECEIPT_VOID',
   'CHEQUE_RETURN',
-  'CHEQUE_RETURN_VOID'
+  'CHEQUE_RETURN_VOID',
+  // Slices 15c and 15d: the customers' notes and the sale's fiscal notes.
+  'NOTE_CARGO',
+  'NOTE_CARGO_VOID',
+  'NOTE_ABONO',
+  'NOTE_ABONO_VOID',
+  'SALE_NOTE',
+  'SALE_NOTE_VOID'
 ];
 
 /** The statement's state as the URL holds it (`/ventas/estado-de-cuenta?cliente=&desde=&hasta=`). */
@@ -70,9 +77,21 @@ export function movementKindKey(kind: string): string {
   return `sales.statement.kind.${kind}`;
 }
 
-/** The page of a movement's document: a sale's (`/ventas/<id>`) or a receipt's (`/ventas/cobros/<id>`), by its type. */
+/**
+ * The page of a movement's document by its type: a sale's (`/ventas/<id>`), a receipt's (`/ventas/cobros/<id>`), a customer note's
+ * (slice 15c) or a sale's fiscal note's (slice 15d).
+ */
 export function documentRoute(movement: Pick<CustomerStatementMovement, 'documentType' | 'documentId'>): string[] {
-  return movement.documentType === 'RECEIPT' ? ['/ventas/cobros', movement.documentId] : ['/ventas', movement.documentId];
+  switch (movement.documentType) {
+    case 'RECEIPT':
+      return ['/ventas/cobros', movement.documentId];
+    case 'NOTE':
+      return ['/ventas/notas-de-cargo-y-abono', movement.documentId];
+    case 'SALE_NOTE':
+      return ['/ventas/notas-de-credito-y-debito', movement.documentId];
+    default:
+      return ['/ventas', movement.documentId];
+  }
 }
 
 /** The days past due of an open document in the aging's tones (UC-SAL-006 step 5): 61 to 90 days warning, more than 90 danger. */

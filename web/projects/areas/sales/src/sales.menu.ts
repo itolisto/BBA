@@ -16,6 +16,23 @@ export const SALES_MENU: MenuGroup = {
     },
     { id: 'receipts', label: 'sales.menu.receipts', icon: 'paid', route: '/ventas/cobros', permission: 'receipt.read' },
     {
+      id: 'customer-notes',
+      label: 'sales.menu.customerNotes',
+      icon: 'request_quote',
+      route: '/ventas/notas-de-cargo-y-abono',
+      permission: 'receipt.read',
+      // Slice 15c (UC-SAL-027..033): V231 has no slot for it; after the receipts in "Cuentas por cobrar".
+      group: 'receivables'
+    },
+    {
+      // Slice 15d (UC-SAL-034..041): the rail's "Próximamente" entry of this id becomes this one; no shell edit.
+      id: 'credit-debit-notes',
+      label: 'sales.menu.creditDebitNotes',
+      icon: 'swap_horiz',
+      route: '/ventas/notas-de-credito-y-debito',
+      permission: 'sale.read'
+    },
+    {
       id: 'counter',
       label: 'sales.menu.counter',
       icon: 'shopping_basket',

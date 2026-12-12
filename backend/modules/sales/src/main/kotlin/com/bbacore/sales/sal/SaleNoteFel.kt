@@ -4,6 +4,9 @@ import com.bbacore.audit.api.AuditActor
 import com.bbacore.audit.api.AuditEvent
 import com.bbacore.audit.api.AuditSeverity
 import com.bbacore.audit.api.AuditWriter
+import com.bbacore.inventory.api.StockDocument
+import com.bbacore.inventory.api.StockDocumentType
+import com.bbacore.inventory.api.StockEntries
 import com.bbacore.ledger.api.DocumentRef
 import com.bbacore.ledger.api.DocumentType
 import com.bbacore.ledger.api.Postings
@@ -11,6 +14,7 @@ import com.bbacore.partners.api.Customers
 import com.bbacore.platform.api.persistence.toSqlTimestamp
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.platform.api.tenant.TenantTransaction
+import com.bbacore.platform.api.time.BusinessDate
 import com.bbacore.sales.api.FelAuthorization
 import com.bbacore.sales.api.FelCancellation
 import com.bbacore.sales.api.FelCertification
@@ -51,6 +55,7 @@ internal class NoteClaim(
 internal class SaleNoteFelRecorder(
     private val jdbc: JdbcClient,
     private val postings: Postings,
+    private val stock: StockEntries,
     private val customers: Customers,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -198,6 +203,20 @@ internal class SaleNoteFelRecorder(
         val claimedUntil: Instant?,
     )
 
+    /**
+     * BR-SAL-043: the goods the note put back go out of stock again, dated today, before its entries are reversed; the stock refuses
+     * goods sold since (INV_INSUFFICIENT_STOCK), which leaves the note as it was for the next attempt. Nothing for a note with none.
+     */
+    private fun takeGoodsOut(
+        claim: NoteClaim,
+        locked: Locked,
+        actor: UUID,
+    ) = stock.saleNoteReturnVoid(
+        StockDocument(StockDocumentType.SALE_NOTE, claim.id, locked.number),
+        clock.instant().atZone(BusinessDate.ZONE).toLocalDate(),
+        actor,
+    )
+
     /** The note locked, then its sale and customer (a receipt's order); null when the claim [mine] no longer holds it in [expected]. */
     private fun lock(
         claim: NoteClaim,
@@ -312,6 +331,7 @@ internal class SaleNoteFelRecorder(
     ): Boolean {
         val locked = lock(claim, FelStatus.PENDIENTE) ?: return false
         val reason = "Rechazo FEL $code"
+        takeGoodsOut(claim, locked, locked.authorisedBy)
         postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), reason, locked.authorisedBy)
         update(
             claim,
@@ -348,6 +368,7 @@ internal class SaleNoteFelRecorder(
     ): Boolean {
         val locked = lock(claim, FelStatus.ANULACION_PENDIENTE) ?: return false
         val person = checkNotNull(locked.voidRequestedBy) { "a pending cancellation names who asked it" }
+        takeGoodsOut(claim, locked, person)
         postings.voidFor(DocumentRef(DocumentType.SALE_NOTE, claim.id), checkNotNull(locked.voidReason), person)
         update(
             claim,

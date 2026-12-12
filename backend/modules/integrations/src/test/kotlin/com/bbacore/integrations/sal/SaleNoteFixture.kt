@@ -113,9 +113,31 @@ internal class SaleNoteDesk(
         c
             .query(
                 "SELECT id, number, type, origin, status, entry_date, document_type, document_purpose, reference, total, reversed_by " +
-                    "FROM journal_entry WHERE document_type = 'SALE_NOTE' AND document_id = ?::uuid AND reversal_of IS NULL",
+                    "FROM journal_entry WHERE document_type = 'SALE_NOTE' AND document_id = ?::uuid AND reversal_of IS NULL " +
+                    "AND document_purpose = 'MAIN'",
                 id,
             ).singleOrNull()
+
+    /** The note's cost entry (purpose COST, not its reversal), or null when its returns had no value. */
+    fun costEntry(id: String): Map<String, Any?>? =
+        c
+            .query(
+                "SELECT id, number, type, status, total, line_count FROM journal_entry WHERE document_type = 'SALE_NOTE' " +
+                    "AND document_id = ?::uuid AND reversal_of IS NULL AND document_purpose = 'COST'",
+                id,
+            ).singleOrNull()
+
+    /** A body of goods lines `[saleLineNo to quantityReturned]` (thousandths): the server derives each credit. */
+    fun goodsLines(vararg lines: Pair<Int, Long>): String =
+        lines.joinToString(",", "[", "]") { (no, quantity) -> """{"saleLineNo":$no,"quantityReturned":$quantity}""" }
+
+    /** The note's stock movements as (kind, product, quantity in, quantity out, value in, value out, date). */
+    fun movements(id: String): List<Map<String, Any?>> =
+        c.query(
+            "SELECT kind, product_id, quantity_in, quantity_out, value_in, value_out, movement_date, source_movement_id " +
+                "FROM stock_movement WHERE document_type = 'SALE_NOTE' AND document_id = ?::uuid ORDER BY sequence",
+            id,
+        )
 
     /** The lines of a note's entry as (account code, debit, credit). */
     fun lines(id: String): List<Triple<Any?, Long, Long>> =

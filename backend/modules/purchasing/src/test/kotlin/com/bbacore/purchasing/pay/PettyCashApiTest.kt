@@ -265,7 +265,7 @@ class PettyCashApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-060-02 a payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person`() {
+    fun `TC-PAY-060-03 a payment restores a fund to its custodian, posts Dr the fund and Cr the bank, and is voided by another person`() {
         val a = desk()
         val c = a.c
         val fund = a.newFund(400_000)
@@ -317,7 +317,7 @@ class PettyCashApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-043-03 a petty-cash report replenishes vouchers, posts Dr each account and Cr the fund, and is voided by another person`() {
+    fun `TC-PAY-043-05 a petty-cash report replenishes vouchers, posts Dr each account and Cr the fund, and is voided by another person`() {
         val a = desk()
         val c = a.c
         val fund = a.fundedFund(1_000_000)
@@ -389,7 +389,7 @@ class PettyCashApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-043-04 a report above the box's balance is refused and a closed fund takes none`() {
+    fun `TC-PAY-043-06 a report above the box's balance is refused and a closed fund takes none`() {
         val a = desk()
         val fund = a.newFund(500_000) // never restored: its ledger balance is 0
         val voucher = a.recorded(fund, 100_000)
