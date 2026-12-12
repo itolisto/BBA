@@ -16,6 +16,7 @@ import {
   SelectComponent,
   formatInstant
 } from '@bba/ui';
+import { bankOptions } from '@bba/widgets';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -90,6 +91,12 @@ function accountNumberShape(control: AbstractControl<string>): ValidationErrors 
               [control]="form.controls.bankName"
               [maxLength]="nameLength"
               name="bankName"
+            />
+            <bba-select
+              data-field="bankCode"
+              [label]="'treasury.fields.bankCode' | translate"
+              [control]="form.controls.bankCode"
+              [options]="banks"
             />
             <bba-select [label]="'treasury.fields.accountType' | translate" [control]="form.controls.accountType" [options]="types" />
             <bba-field
@@ -190,12 +197,15 @@ export class BankAccountDialog implements OnInit {
     value,
     label: this.translate.instant(`treasury.accountType.${value}`) as string
   }));
+  /** BR-PAY-042: the list of banks the bank code is picked from. */
+  protected readonly banks = bankOptions();
   protected readonly accounts = signal<ComboOption[]>([]);
   protected readonly accountsFailed = signal(false);
 
   protected readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
     bankName: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(NAME_LENGTH)] }),
+    bankCode: new FormControl<string | null>(null),
     accountType: new FormControl<string | null>('MONETARIA', { validators: [Validators.required] }),
     accountNumber: new FormControl('', {
       nonNullable: true,
@@ -224,6 +234,7 @@ export class BankAccountDialog implements OnInit {
       this.form.setValue({
         name: account.name,
         bankName: account.bankName,
+        bankCode: account.bankCode ?? null,
         accountType: account.accountType,
         accountNumber: account.accountNumber,
         ledgerAccountId: account.ledgerAccount.id
@@ -251,6 +262,7 @@ export class BankAccountDialog implements OnInit {
     const form: BankAccountForm = {
       name: value.name,
       bankName: value.bankName,
+      bankCode: value.bankCode,
       accountType: value.accountType as AccountType,
       accountNumber: value.accountNumber,
       ledgerAccountId: value.ledgerAccountId!

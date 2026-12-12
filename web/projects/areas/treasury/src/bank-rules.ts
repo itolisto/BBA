@@ -69,6 +69,8 @@ export function ledgerOptions(accounts: readonly AccountResponse[]): ComboOption
 export interface BankAccountForm {
   readonly name: string;
   readonly bankName: string;
+  /** BR-PAY-042: a code of the list of banks; null while none is picked. */
+  readonly bankCode?: string | null;
   readonly accountType: AccountType;
   readonly accountNumber: string;
   readonly ledgerAccountId: string;
@@ -79,6 +81,7 @@ export function createBody(form: BankAccountForm): BankAccountRequest {
   return {
     name: form.name.trim(),
     bankName: form.bankName.trim(),
+    ...(form.bankCode ? { bankCode: form.bankCode } : {}),
     accountType: form.accountType,
     accountNumber: form.accountNumber.trim(),
     ledgerAccountId: form.ledgerAccountId
@@ -91,6 +94,7 @@ export function changeBody(stored: BankAccountResponse, form: BankAccountForm): 
   const body: BankAccountRequest = {};
   if (next.name !== stored.name) body.name = next.name;
   if (next.bankName !== stored.bankName) body.bankName = next.bankName;
+  if (next.bankCode && next.bankCode !== (stored.bankCode ?? null)) body.bankCode = next.bankCode;
   if (next.accountType !== stored.accountType) body.accountType = next.accountType;
   if (next.accountNumber !== stored.accountNumber) body.accountNumber = next.accountNumber;
   if (next.ledgerAccountId !== stored.ledgerAccount.id) body.ledgerAccountId = next.ledgerAccountId;

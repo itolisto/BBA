@@ -85,9 +85,10 @@ internal class JdbcBankAccounts(
             ledgerAccountId = rs.getObject("ledger_account_id", UUID::class.java),
             active = rs.getBoolean("active"),
             hasMovements = rs.getBoolean("has_movements"),
+            bankCode = rs.getString("bank_code"),
         )
 
     private companion object {
-        const val COLUMNS = "id, name, bank_name, account_number, currency, ledger_account_id, active, has_movements"
+        const val COLUMNS = "id, name, bank_name, account_number, currency, ledger_account_id, active, has_movements, bank_code"
     }
 }

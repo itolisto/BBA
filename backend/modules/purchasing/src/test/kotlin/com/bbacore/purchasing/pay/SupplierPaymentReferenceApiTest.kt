@@ -25,14 +25,14 @@ class SupplierPaymentReferenceApiTest : AbstractApiTest() {
         return PaymentDesk(PayCompany(clock, signer), signer)
     }
 
-    private fun PaymentDesk.electronicSupplier(): UUID = c.supplier(method = "TRANSFERENCIA", bankVerified = true)
+    private fun PaymentDesk.electronicSupplier(): UUID = c.supplier(method = "ELECTRONICO", bankVerified = true, bankCode = "BAC")
 
     /** A preparation's body by [method]; with [reference] null the body names none. */
     private fun PaymentDesk.electronic(
         supplier: UUID,
         method: String = "ACH",
         reference: String? = null,
-        bank: UUID = c.bank,
+        bank: UUID = if (method == "ELECTRONICO") c.otherBank else c.bank,
         cents: Long = 10_000,
     ): String {
         val body = body(listOf(invoiceOf(cents, supplier = supplier) to cents), supplier = supplier, method = method, bank = bank)
@@ -106,7 +106,7 @@ class SupplierPaymentReferenceApiTest : AbstractApiTest() {
                 )
             assertEquals(method, line.single()["description"])
         }
-        listOf("CHEQUE", "TRANSFERENCIA").forEach { method ->
+        listOf("CHEQUE").forEach { method ->
             d
                 .prepare(d.electronic(supplier, method))
                 .andExpect(status().isBadRequest)
@@ -139,7 +139,9 @@ class SupplierPaymentReferenceApiTest : AbstractApiTest() {
             }
         assertEquals(counter, c.counter("PAG"), "no number taken")
         d.prepare(d.electronic(supplier, "ELECTRONICO", reference = "ACH-7781")).andExpect(status().isCreated)
-        d.prepare(d.electronic(supplier, reference = "ACH-7781", bank = c.otherBank)).andExpect(status().isCreated)
+        // ACH to another bank than the paying account's: a supplier of the first bank, paid from the second.
+        val firstBank = c.supplier(method = "ACH", bankVerified = true, bankCode = "BI")
+        d.prepare(d.electronic(firstBank, reference = "ACH-7781", bank = c.otherBank)).andExpect(status().isCreated)
         val message =
             c.ownerError(
                 "INSERT INTO bank_reference (id, tenant_id, bank_account_id, voucher_kind, reference_key, document_type, document_id, " +
@@ -216,7 +218,7 @@ class SupplierPaymentReferenceApiTest : AbstractApiTest() {
             .refused(409, "TRE_REFERENCE_DUPLICATE")
             .also { assertEquals(holder, it.read<String>("$.params.documentId")) }
         assertNull(d.paymentRow(id)["reference"])
-        val elsewhere = d.posted(d.electronic(supplier, bank = d.c.otherBank))
+        val elsewhere = d.posted(d.electronic(d.c.supplier(method = "ACH", bankVerified = true, bankCode = "BI"), bank = d.c.otherBank))
         d.complete(elsewhere, "R-77").andExpect(status().isOk)
     }
 
@@ -259,8 +261,6 @@ class SupplierPaymentReferenceApiTest : AbstractApiTest() {
             .complete(cheque, "R-5")
             .refused(422, "PAY_REFERENCE_METHOD")
             .also { assertEquals("CHEQUE", it.read<String>("$.params.method")) }
-        val transfer = d.posted(d.electronic(supplier, "TRANSFERENCIA", reference = "T-5"))
-        d.complete(transfer, "R-5").refused(422, "PAY_REFERENCE_METHOD")
         val posted = d.posted(d.electronic(supplier))
         val completer = d.completer()
         listOf(
