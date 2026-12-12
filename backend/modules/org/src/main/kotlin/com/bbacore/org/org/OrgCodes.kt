@@ -14,6 +14,15 @@ internal enum class OrgErrorCode(
 
     /** BR-ORG-003: an active branch points to the establishment, so it cannot be made inactive. */
     ORG_ESTABLISHMENT_IN_USE(409),
+
+    /** BR-ORG-004: an export of the company is already being prepared. */
+    ORG_EXPORT_RUNNING(409),
+
+    /** BR-ORG-004: the export is not ready (still being prepared, or it failed): there is no file to download. */
+    ORG_EXPORT_NOT_READY(409),
+
+    /** BR-ORG-005: the export's seven days have passed and its file is gone. */
+    ORG_EXPORT_EXPIRED(410),
     ;
 
     override val code: String get() = name
@@ -24,10 +33,12 @@ internal enum class OrgPermission(
     override val code: String,
 ) : PermissionCode {
     COMPANY_UPDATE(OrgPermissions.COMPANY_UPDATE),
+    COMPANY_EXPORT(OrgPermissions.COMPANY_EXPORT),
 }
 
 internal object OrgPermissions {
     const val COMPANY_UPDATE = "company.update"
+    const val COMPANY_EXPORT = "company.export"
 }
 
 @Component

@@ -280,6 +280,37 @@
         "required" : [ "budgetable", "code", "createdAt", "currency", "family", "id", "level", "lineCount", "name", "origin", "requireBusinessLine", "requireCostCenter", "requireProject", "role", "status", "updatedAt", "version" ],
         "type" : "object"
       },
+      "AccountStatementStatus" : {
+        "properties" : {
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "importedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "month" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "bankAccountId", "bankName", "name" ],
+        "type" : "object"
+      },
       "ActorView" : {
         "properties" : {
           "id" : {
@@ -1475,6 +1506,42 @@
           }
         },
         "required" : [ "amount", "source" ],
+        "type" : "object"
+      },
+      "BanguatCard" : {
+        "description" : "The Banguat card: the latest rate within the lookup's 7 days; the automatic fetch is slice 16e's",
+        "properties" : {
+          "lastFetch" : {
+            "description" : "Null until the Banguat fetch exists (slice 16e): the web shows \"No conectado\"",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "latest" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/BanguatRate"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "type" : "object"
+      },
+      "BanguatRate" : {
+        "description" : "The latest stored rate of the US dollar",
+        "properties" : {
+          "rate" : {
+            "description" : "A decimal string of six places",
+            "type" : "string"
+          },
+          "rateDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "rate", "rateDate", "source" ],
         "type" : "object"
       },
       "BankAccountRequest" : {
@@ -6577,6 +6644,75 @@
         "required" : [ "active", "activity", "code", "id", "name" ],
         "type" : "object"
       },
+      "CompanyExportDownload" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "url" ],
+        "type" : "object"
+      },
+      "CompanyExportResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "downloadedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "jobId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "progressDone" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "progressTotal" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rowCount" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "sha256" : {
+            "type" : [ "string", "null" ]
+          },
+          "sizeBytes" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "tableCount" : {
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "downloadedCount", "id", "jobId", "progressDone", "progressTotal", "requestedBy", "status" ],
+        "type" : "object"
+      },
       "CompanyPatchRequest" : {
         "properties" : {
           "dteEmail" : {
@@ -8576,6 +8712,25 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "DteAlertBatch" : {
+        "description" : "A batch with received-DTE alerts",
+        "properties" : {
+          "alerts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "importedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "alerts", "id", "importedAt" ],
+        "type" : "object"
+      },
       "DteAnnulled" : {
         "properties" : {
           "batchId" : {
@@ -8728,6 +8883,38 @@
         "required" : [ "annulledCount", "attachedCount", "createdAt", "discardedCount", "fileName", "id", "importedBy", "lineCount", "omittedCount", "recordedCount", "rowCount", "skippedCount", "source", "total", "updatedAt", "version" ],
         "type" : "object"
       },
+      "DteBatchSummary" : {
+        "properties" : {
+          "batchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "dateFrom" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "dateTo" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "importedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "rowCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "source" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "batchId", "fileName", "importedAt", "rowCount", "source" ],
+        "type" : "object"
+      },
       "DteBatchesSection" : {
         "description" : "The received DTE batches with alerts imported on or after `since`",
         "properties" : {
@@ -8745,6 +8932,35 @@
           }
         },
         "required" : [ "alerts", "batches", "since" ],
+        "type" : "object"
+      },
+      "DteCard" : {
+        "description" : "The received DTEs card; present only for `dte_import.read`",
+        "properties" : {
+          "alertBatchCount" : {
+            "description" : "Batches with alerts in the window, all of them",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "alertBatches" : {
+            "description" : "The newest batches with alerts among the last `alertWindowDays` days, at most 5",
+            "items" : {
+              "$ref" : "#/components/schemas/DteAlertBatch"
+            },
+            "type" : "array"
+          },
+          "alertWindowDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "latestBatches" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DteBatchSummary"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "alertBatchCount", "alertBatches", "alertWindowDays", "latestBatches" ],
         "type" : "object"
       },
       "DteConflict" : {
@@ -10580,6 +10796,85 @@
         "required" : [ "from", "items", "to", "totals" ],
         "type" : "object"
       },
+      "FelCard" : {
+        "description" : "The FEL card: the connection and the queue's three figures; present only for `sale.read`",
+        "properties" : {
+          "cancellationPending" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "connection" : {
+            "enum" : [ "NONE", "SIMULATED", "CONNECTED" ],
+            "type" : "string"
+          },
+          "pending" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rejected" : {
+            "description" : "Sales the certifier rejected in the last `rejectedDays` days",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rejectedDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cancellationPending", "connection", "pending", "rejected", "rejectedDays" ],
+        "type" : "object"
+      },
+      "FelQueueRow" : {
+        "properties" : {
+          "attempts" : {
+            "description" : "The outbox row's attempts; null when the sale has no row",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          },
+          "lastError" : {
+            "description" : "`UNREACHABLE`, `TIMEOUT`, `CERTIFIER_ERROR` or `RECORD_FAILED`; else null",
+            "type" : [ "string", "null" ]
+          },
+          "nextAttemptAt" : {
+            "description" : "When the worker tries next; null for a rejected sale",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "type" : "string"
+          },
+          "receiverName" : {
+            "type" : "string"
+          },
+          "rejectCode" : {
+            "description" : "The certifier's code of a rejected sale",
+            "type" : [ "string", "null" ]
+          },
+          "saleDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "saleId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "since" : {
+            "description" : "When the sale entered the state: its issue, its void's request or its rejection",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "PENDIENTE", "ANULACION_PENDIENTE", "RECHAZADO" ],
+            "type" : "string"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "number", "receiverName", "saleDate", "saleId", "since", "state", "total" ],
+        "type" : "object"
+      },
       "FieldError" : {
         "properties" : {
           "code" : {
@@ -11765,6 +12060,37 @@
         "required" : [ "from", "preliminary", "result", "sections", "to" ],
         "type" : "object"
       },
+      "IntegrationsStatusResponse" : {
+        "description" : "UC-INT-015: one figure set per connection; a card the session may not read is null",
+        "properties" : {
+          "banguat" : {
+            "$ref" : "#/components/schemas/BanguatCard"
+          },
+          "dte" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DteCard"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "fel" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/FelCard"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "statements" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/StatementsCard"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "banguat" ],
+        "type" : "object"
+      },
       "InventoryBookResponse" : {
         "description" : "UC-INV-007: the inventory book at a cut date",
         "properties" : {
@@ -12824,6 +13150,71 @@
           }
         },
         "required" : [ "active", "branchSalesAccounts", "childCount", "code", "createdAt", "effective", "id", "level", "name", "path", "productCount", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "JobError" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "required" : [ "code", "params" ],
+        "type" : "object"
+      },
+      "JobProgress" : {
+        "properties" : {
+          "done" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "done", "total" ],
+        "type" : "object"
+      },
+      "JobResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "error" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/JobError"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "progress" : {
+            "$ref" : "#/components/schemas/JobProgress"
+          },
+          "result" : {
+            "additionalProperties" : { },
+            "type" : [ "object", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id", "progress", "status", "type" ],
         "type" : "object"
       },
       "JournalBookResponse" : {
@@ -14043,6 +14434,21 @@
         "required" : [ "items", "page" ],
         "type" : "object"
       },
+      "ListResponseCompanyExportResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CompanyExportResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
       "ListResponseCustomerAdvanceResponse" : {
         "properties" : {
           "items" : {
@@ -14168,6 +14574,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/ExtraServiceResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseFelQueueRow" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/FelQueueRow"
             },
             "type" : "array"
           },
@@ -19044,8 +19465,34 @@
         "required" : [ "active", "basePrice", "code", "consumable", "createdAt", "id", "kind", "lowBranches", "minimum", "name", "purchasable", "purchasePresentation", "sellable", "unit", "unitsPerPresentation", "updatedAt", "version" ],
         "type" : "object"
       },
+      "ProfileCopyRequest" : {
+        "properties" : {
+          "code" : {
+            "description" : "3 to 30 characters: A-Z, digits and `_`, starting with a letter",
+            "pattern" : "^[A-Z][A-Z0-9_]{2,29}$",
+            "type" : "string"
+          },
+          "copyOf" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "copyOf", "name" ],
+        "type" : "object"
+      },
       "ProfileResponse" : {
         "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "basedOnId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "code" : {
             "type" : "string"
           },
@@ -19054,6 +19501,9 @@
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          },
+          "origin" : {
             "type" : "string"
           },
           "permissions" : {
@@ -19065,9 +19515,29 @@
           "userCount" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
-        "required" : [ "code", "id", "name", "permissions", "userCount" ],
+        "required" : [ "active", "code", "id", "name", "origin", "permissions", "userCount", "version" ],
+        "type" : "object"
+      },
+      "ProfileUpdateRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 120,
+            "type" : "string"
+          },
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "name", "permissions" ],
         "type" : "object"
       },
       "ProfileView" : {
@@ -24052,6 +24522,19 @@
           }
         },
         "required" : [ "charges", "credits" ],
+        "type" : "object"
+      },
+      "StatementsCard" : {
+        "description" : "The bank statements card; present only for `bank.read`",
+        "properties" : {
+          "accounts" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AccountStatementStatus"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "accounts" ],
         "type" : "object"
       },
       "StockAdjustmentApproveRequest" : {
@@ -32455,6 +32938,112 @@
         "tags" : [ "ORG" ]
       }
     },
+    "/api/v1/company/exports" : {
+      "get" : {
+        "operationId" : "listCompanyExports",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`createdAt`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseCompanyExportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ORG-006: List the company's exports",
+        "tags" : [ "ORG" ]
+      },
+      "post" : {
+        "operationId" : "requestCompanyExport",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompanyExportResponse"
+                }
+              }
+            },
+            "description" : "The export, queued; follow its job with UC-ORG-008",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-ORG-005: Ask for the company's data as a ZIP of CSV files",
+        "tags" : [ "ORG" ]
+      }
+    },
+    "/api/v1/company/exports/{id}/download" : {
+      "post" : {
+        "operationId" : "downloadCompanyExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CompanyExportDownload"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ORG-007: Get a link to a ready export's file",
+        "tags" : [ "ORG" ]
+      }
+    },
     "/api/v1/customer-advances" : {
       "get" : {
         "operationId" : "listCustomerAdvances",
@@ -35636,6 +36225,76 @@
         "tags" : [ "AST" ]
       }
     },
+    "/api/v1/integrations/fel-queue" : {
+      "get" : {
+        "operationId" : "listFelQueue",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "state",
+          "schema" : {
+            "enum" : [ "PENDIENTE", "ANULACION_PENDIENTE", "RECHAZADO" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`date` (the sale's date, then its number) or `attempts`, with `-` for descending; default `date`",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseFelQueueRow"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-016: The FEL queue: sales waiting for the certifier or rejected",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/integrations/status" : {
+      "get" : {
+        "operationId" : "getIntegrationsStatus",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IntegrationsStatusResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-015: The state of each connection",
+        "tags" : [ "INT" ]
+      }
+    },
     "/api/v1/inventory-book" : {
       "get" : {
         "operationId" : "getInventoryBook",
@@ -36027,6 +36686,34 @@
         },
         "summary" : "UC-INV-014: Change a catalogue node",
         "tags" : [ "INV" ]
+      }
+    },
+    "/api/v1/jobs/{id}" : {
+      "get" : {
+        "operationId" : "getJob",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-ORG-008: Follow a background job",
+        "tags" : [ "ORG" ]
       }
     },
     "/api/v1/journal-entries" : {
@@ -38879,6 +39566,174 @@
           }
         },
         "summary" : "UC-AUTH-014: List the profiles and what they grant",
+        "tags" : [ "AUTH" ]
+      },
+      "post" : {
+        "operationId" : "copyProfile",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileCopyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "The new custom profile",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-AUTH-016: Copy a profile as one of the company's own",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}" : {
+      "put" : {
+        "operationId" : "updateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-017: Change a custom profile's name and codes",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-018: Deactivate a custom profile no active user holds",
+        "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/profiles/{id}/reactivate" : {
+      "post" : {
+        "operationId" : "reactivateProfile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"3\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-AUTH-019: Reactivate a custom profile",
         "tags" : [ "AUTH" ]
       }
     },

@@ -54,8 +54,8 @@ The actor of every `audit_event` is the user of the session's company, never the
 | `auth_sign_in_throttle` | **platform, outside RLS** | One row per network address (a hash of it), failures, last failure, locked until (BR-AUTH-003). Expired rows are purged by a job. The other limits keep their counts here under keys of their own (a hash of the limit's name and its subject): the password checks of BR-AUTH-008 by address, and since slice 12d the co-signatures of BR-AUTH-010 by requester and by typed email, each with the company |
 | `tenant` | RLS on its own id | Id and name. Written only by seeds until tenant provisioning is designed |
 | `app_user` | tenant, RLS | A person's user in one company: the person, name, email (a copy for the company's own lists), profile (nullable), active flag, when the last invitation was sent and when the person accepted it (set once), permission version, standard columns. One row per tenant and person (BR-AUTH-005). Written by UC-AUTH-007..010 |
-| `profile` | tenant, RLS | Code and name. Seeded per tenant from `PERMISSIONS.md`, "Seeded profiles"; a company assigns them and does not edit them (decided 2026-11-20) |
-| `profile_permission` | tenant, RLS | One row per permission code a profile grants |
+| `profile` | tenant, RLS | Code and name, `origin` (`SEEDED`: seeded per tenant from `PERMISSIONS.md`, "Seeded profiles", never changed by the application; `CUSTOM`: a copy the company made, since slice 23b, BR-AUTH-012), `based_on_id` (the profile a custom one was copied from), `active`, standard columns. The application inserts custom profiles and changes their name and `active`; never a seeded one, never deletes (`profile_guard`) |
+| `profile_permission` | tenant, RLS | One row per permission code a profile grants. The application inserts and deletes the rows of custom profiles only (`profile_permission_guard`) |
 | `co_signature` | tenant, RLS | One row per co-signature that succeeded (UC-AUTH-015, BR-AUTH-011): the proof (a random UUID v4), the purpose, the requester and the co-signer (users of the company, never the same), the bound values (`jsonb`), the reason, creation and expiry (5 minutes), and the one document that used it (type, id, line), set once. No delete; the database refuses any other change. No secret: the password reaches no row |
 | `auth_session` | tenant, RLS | One row per sign-in (the refresh-token family): user, sign-in time, absolute limit, revocation time and reason. Revoking is one-way: the database refuses to change a revoked session |
 | `auth_refresh_token` | tenant, RLS | Token hash, session, issue time, idle expiry, time it was used (set once: the database refuses to clear it). A session has at most one token that was never used |
@@ -142,6 +142,10 @@ Sign-in `login28` L6900 (`findUser28` L6897, `showERP28` L6899), sign-out `windo
 | UC-AUTH-008 | Change a user | `PATCH /api/v1/users/{id}` | `user.update` | BR-AUTH-007, BR-AUTH-009, BR-APR-005 |
 | UC-AUTH-009 | Send the invitation again | `POST /api/v1/users/{id}/invitation` | `user.create` | BR-AUTH-007, BR-APR-005 |
 | UC-AUTH-014 | List the profiles and what they grant | `GET /api/v1/profiles` | `profile.read` | BR-APR-005, BR-APR-006 |
+| UC-AUTH-016 | Copy a profile as one of the company's own | `POST /api/v1/profiles` | `profile.update` | BR-AUTH-012, BR-AUTH-013, BR-APR-005 |
+| UC-AUTH-017 | Change a custom profile's name and codes | `PUT /api/v1/profiles/{id}` | `profile.update` | BR-AUTH-012, BR-AUTH-013, BR-AUTH-009, BR-APR-005 |
+| UC-AUTH-018 | Deactivate a custom profile | `POST /api/v1/profiles/{id}/deactivate` | `profile.update` | BR-AUTH-012 |
+| UC-AUTH-019 | Reactivate a custom profile | `POST /api/v1/profiles/{id}/reactivate` | `profile.update` | BR-AUTH-012 |
 
 ### Web application Use Cases
 
@@ -816,6 +820,8 @@ Every error flow also clears the access and refresh cookies. The web then drops 
 
 **Rules:** BR-AUTH-001, BR-AUTH-004, BR-AUTH-005, BR-AUTH-006, BR-AUTH-007, BR-APR-005
 
+**Revised with slice 23b (BR-AUTH-012):** the profile must be active; an inactive one is refused with `AUTH_PROFILE_INACTIVE` (`422`, `params.profileId`) after the profile is found, read `FOR SHARE` so a deactivation in flight waits (TC-AUTH-019-01).
+
 **Prototype:** "+ Nuevo usuario" (L6810, L7010), form `bba29UserForm` L7011, save `bba29SaveUser` L7012. Differences: "Prototype parity" above (no code, no temporary password, no default branch, audited).
 
 #### Main Success Scenario (Basic Flow)
@@ -933,6 +939,8 @@ The email belongs to nobody yet.
 **Postconditions (Success):** The changed fields are stored, `version` is one higher and `updatedBy` is the caller. A profile change raises the user's permission version, so the next request of that user already uses the new permissions (ADR-0006). A deactivation revokes the user's sessions in this company (reason `DEACTIVATED`) and ends a live invitation link (BR-AUTH-007). An `audit_event` `user.update` holds the changed fields before and after.
 
 **Rules:** BR-AUTH-007, BR-AUTH-009, BR-APR-005
+
+**Revised with slice 23b (BR-AUTH-012):** a new profile must be active (`AUTH_PROFILE_INACTIVE`, `422`), and so must the profile of a user who is reactivated (`active` true on an inactive user keeping an inactive profile), which the database refuses too (`app_user_profile_active_guard`) (TC-AUTH-019-01).
 
 **Prototype:** "Editar" (L6810) and the form's Estado select (L7011). Differences: "Prototype parity" above.
 
@@ -1539,7 +1547,7 @@ The person has no password yet.
 
 **Goal:** The administrator sees each profile's permissions before assigning it.
 
-**Description:** Lists the company's profiles with the permission codes each grants (only codes the backend declares, as in UC-AUTH-004) and how many users hold it. Read only: profiles are assigned, not edited (decided 2026-11-20).
+**Description:** Lists the company's profiles with the permission codes each grants (only codes the backend declares, as in UC-AUTH-004) and how many users hold it. Read only: the seeded profiles are assigned, not edited (decided 2026-11-20); since slice 23b (UC-AUTH-016..019, BR-AUTH-012) each profile also carries `origin` (`SEEDED` or `CUSTOM`), `basedOnId` (the profile a custom one was copied from), `active` and `version` (the `ETag` of the edit), and an inactive profile is listed but not offered to UC-AUTH-007 and UC-AUTH-008.
 
 | Field | Value |
 |---|---|
@@ -1762,6 +1770,263 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 | TC-AUTH-015-12 | One budget in every company | One person, a requester in companies A and B; a co-signer in both | Two wrong passwords from A and one from B naming the co-signer; then one failure on an unknown email from each | `429` `scope` `PAIR` in both companies after the third; `429` `scope` `REQUESTER` in both after the fifth | Each failure audited in the company where it happened; sign-in untouched in both | api |
 | TC-AUTH-015-13 | The alert counts per company (A3) | A co-signer with a user in companies A and B; three requesters in each | Three wrong passwords from each requester, nine per company; then one more in A | Every failure `422` | No `auth.cosign_alert` in either company after eighteen; after the tenth in A, one in A and none in B | api |
 
+---
+
+### UC-AUTH-016: Copy a profile as one of the company's own
+
+**Goal:** The administrator gives a group of people a profile of the company's own, starting from one that exists.
+
+**Description:** Slice 23b (user decision c-137 b, 2026-12-07; the list's decisions taken under the standing decision of 2026-12-11). The company's profiles are the seeded ones, which never change, and the copies the company makes of them (BR-AUTH-012). The copy starts with the codes of its source that the backend declares, under a code and a name the administrator chooses; it is then edited (UC-AUTH-017). A copy never holds a code its maker lacks (BR-AUTH-013). A copy of a custom profile is allowed. No `permission_code` table backs the catalogue: the declared codes are the backend's `PermissionRegistry`, read in the transaction (decision recorded here, user's standing decision of 2026-12-11).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | "Copiar perfil" on a profile's card in "Perfiles y permisos" |
+
+**Preconditions:** Permission `profile.update`. A session with an `Idempotency-Key`.
+
+**Postconditions (Success):** One `profile` row (`origin` `CUSTOM`, `based_on_id` the source, `active`) with the source's declared codes; an audit event `profile.create`, CRITICAL.
+
+**Rules:** BR-AUTH-012, BR-AUTH-013, BR-APR-005
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Chooses a profile, "Copiar perfil", types a code (3 to 30 characters: A-Z, digits and `_`, starting with a letter) and a name |
+| 2 | Web | Sends `POST /api/v1/profiles` with `{ copyOf, code, name }` and an `Idempotency-Key` |
+| 3 | System | Validates the body (E1), takes the company's user-change lock, reads the source `FOR SHARE` (E2) |
+| 4 | System | Refuses a code already in the company (E3) |
+| 5 | System | Takes the source's stored codes the backend declares (an undeclared one is dropped, A1) and reads the editor's own codes again; each code the editor does not hold refuses the copy (E4) |
+| 6 | System | Inserts the profile and its codes, writes the audit event, answers `201` with the profile, its `ETag` and `Location` |
+| 7 | Web | Shows the new card and opens its editor |
+
+#### Error Flows
+
+**E1: Invalid body** (at Step 3) `VALIDATION_FAILED`, `400`: `copyOf` not a UUID, `code` not matching `^[A-Z][A-Z0-9_]{2,29}$`, `name` empty or over 120 characters, an unknown field.
+
+**E2: The source is not one of the company's** (at Step 3) `VALIDATION_FAILED` with `copyOf` `REFERENCE_NOT_FOUND`, `400`. Another company's profile is the same answer (ADR-0004).
+
+**E3: The code is taken** (at Step 4) `AUTH_PROFILE_CODE_TAKEN`, `409`, `params.code`: a seeded code or another custom one (BR-AUTH-012).
+
+**E4: A code the editor lacks** (at Step 5) `AUTH_PERMISSION_NOT_HELD`, `403`, `params.code` (the first, in order) (BR-AUTH-013); nothing is created.
+
+**E5: No permission** `AUTH_FORBIDDEN`, `403`, `params.permission` = `profile.update`.
+
+#### Alternative Flows
+
+**A1: A stored code the backend does not declare** (at Step 5) It is not copied: it would become effective the day a module declares it (BR-AUTH-012).
+
+**A2: The same attempt again** (at Step 2) The `Idempotency-Key`'s stored answer.
+
+#### API Endpoint
+
+`POST /api/v1/profiles`, header `Idempotency-Key`. Body `{ "copyOf": "<uuid>", "code": "CONTADOR_JR", "name": "Contador junior" }`. Answer `201` with the profile of UC-AUTH-014 (`origin` `CUSTOM`, `basedOnId`, `active`, `version`), `ETag` and `Location: /api/v1/profiles/{id}`.
+
+**Counts:** none stored.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `AUTH_PERMISSION_NOT_HELD` (403), `AUTH_PROFILE_CODE_TAKEN` (409), `VALIDATION_FAILED` (400), `IDEMPOTENCY_IN_PROGRESS` (409), `IDEMPOTENCY_KEY_REUSED` (422).
+
+**Audit:** `profile.create`, entity `profile`, CRITICAL: `after` has `code`, `name`, `basedOn` (the source's code) and `permissions`.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-016-01 | Copy a profile | A seeded-style profile with three codes; the editor holds them | `POST /profiles` | `201`, the codes copied | `origin` `CUSTOM`, `basedOnId` the source, `active`, `version` 1, the three codes, `Location` and `ETag`; one `profile.create` CRITICAL event with the codes | api |
+| TC-AUTH-016-02 | Refusals of the body and the code | A custom profile `ALFA` | An existing code (as a seeded code and as `ALFA`); `ab`; `alfa`; a `copyOf` of another company; an unknown field | `409 AUTH_PROFILE_CODE_TAKEN` twice; `400 VALIDATION_FAILED` for the rest, `copyOf` `REFERENCE_NOT_FOUND` | Nothing created in any case | api |
+| TC-AUTH-016-03 | No escalation at the copy | An editor with `profile.update` and one code; a source with that code and one more | `POST /profiles` | `403 AUTH_PERMISSION_NOT_HELD`, `params.code` the one missing | No profile created; a source of only held codes copies | api |
+| TC-AUTH-016-04 | A stored undeclared code is dropped | A source that stores a code no module declares | `POST /profiles` | `201` | The copy holds the declared codes only; the stored rows of the copy are exactly those | api |
+| TC-AUTH-016-05 | Replay, permission, tenants | A key used twice; a user without `profile.update`; another company | The same `POST` twice; as that user; the other company's administrator copying this company's profile | The same answer once; `403 AUTH_FORBIDDEN`; `400 VALIDATION_FAILED` `copyOf` | One profile created | api |
+| TC-AUTH-016-06 | Copy on screen | The administrator | "Copiar perfil" on a card, a code and a name | The new card, "Personalizado", opened for editing | The copy is in the list with its codes | e2e |
+| TC-AUTH-016-07 | The database refuses what BR-AUTH-012 forbids | A seeded and a custom profile, a user | As the application role: insert a seeded profile, update a seeded one, delete any, change a custom one's code, deactivate one with an active user, insert or delete a seeded profile's code, update a permission row, assign an inactive profile; as the owner: each of the clauses that hold for the owner too | `check_violation` with each clause's own text | The text of each guard's message | api |
+
+---
+
+### UC-AUTH-017: Change a custom profile's name and codes
+
+**Goal:** The administrator adjusts what a profile of the company's own grants.
+
+**Description:** The body carries the name and the whole set of codes the profile is to hold (a replacement, so the screen's matrix is the request). A code is only added by someone who holds it (BR-AUTH-013); a code the profile already holds stays whoever edits it, and removing is always allowed. The change reaches the profile's users at once (the permission version of each goes up; check 5 of "Every authenticated request" reads the rows on every request). Seeded profiles never change.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | "Editar" on a custom profile's card, then "Guardar" |
+
+**Preconditions:** Permission `profile.update`; the version read (`If-Match`).
+
+**Postconditions (Success):** The name and the codes as sent; the profile's version one higher when anything changed; each of its users' permission version one higher; an audit event `profile.update`, CRITICAL.
+
+**Rules:** BR-AUTH-012, BR-AUTH-013, BR-AUTH-009, BR-APR-005
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | Opens "Editar", changes the name and ticks or unticks codes in the matrix of modules (a code the administrator lacks is shown disabled) |
+| 2 | Web | Sends `PUT /api/v1/profiles/{id}` with `{ name, permissions }` and `If-Match` |
+| 3 | System | Validates the body (E8), takes the company's user-change lock and the profile `FOR NO KEY UPDATE` (E2), refuses a seeded one (E3) and a stale version (E1) |
+| 4 | System | Refuses a code the backend does not declare (E5), and a code added that the editor does not hold, read again after the locks (E4) |
+| 5 | System | Refuses a set that breaks the needs of BR-AUTH-012 (E6) |
+| 6 | System | Writes the name, the removed and the added codes, raises the permission version of the profile's users, and refuses the change if it leaves no active, accepted user with `user.update` (E7) |
+| 7 | System | Writes the audit event and answers `200` with the profile and its new `ETag` |
+
+#### Error Flows
+
+**E1: Stale or missing version** `VERSION_CONFLICT` `412` with `params.current`; `VERSION_REQUIRED` `428`.
+
+**E2: Not found** `RESOURCE_NOT_FOUND` `404`, also another company's profile.
+
+**E3: A seeded profile** `AUTH_PROFILE_SEEDED` `409` (BR-AUTH-012).
+
+**E4: A code added that the editor lacks** `AUTH_PERMISSION_NOT_HELD` `403`, `params.code` (BR-AUTH-013). A code kept does not need to be held.
+
+**E5: An undeclared code** `AUTH_PERMISSION_UNKNOWN` `422`, `params.code`.
+
+**E6: A code without the code it needs** `AUTH_PERMISSION_NEEDS` `422`, `params.code`, `params.needs`: adding `receipt.create` or `receipt.void` without `sale.read` and `receipt.read`, adding `purchase_order.approve_unlimited` without `purchase_order.approve`, or removing a needed code while its key stays.
+
+**E7: The last user administrator** `AUTH_LAST_USER_ADMIN` `422` (BR-AUTH-009); the change is rolled back.
+
+**E8: Invalid body** `VALIDATION_FAILED` `400`: `name` empty or over 120, `permissions` absent, not an array, over 500 items, or an item not of the shape `module.action`.
+
+**E9: No permission** `AUTH_FORBIDDEN` `403`.
+
+#### Alternative Flows
+
+**A1: Nothing changes** (at Step 6) The same name and set: `200` with the profile as it is, no new version, no audit event, no permission version raised.
+
+#### API Endpoint
+
+`PUT /api/v1/profiles/{id}`, header `If-Match`. Body `{ "name": "Contador junior", "permissions": ["account.read", "journal.read"] }`. Answer `200`, the profile, `ETag`.
+
+**Counts:** none stored.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `AUTH_PERMISSION_NEEDS` (422), `AUTH_PERMISSION_NOT_HELD` (403), `AUTH_PERMISSION_UNKNOWN` (422), `AUTH_PROFILE_SEEDED` (409), `AUTH_LAST_USER_ADMIN` (422), `RESOURCE_NOT_FOUND` (404), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+**Audit:** `profile.update`, CRITICAL: `before` the old name and the codes removed, `after` the new name and the codes added.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-017-01 | Rename, add and remove | A custom profile held by a signed-in user | `PUT` with another name, one code added, one removed | `200`, version +1 | The codes and name as sent; the holder's `GET /me` shows them at once; the holder's permission version +1; one `profile.update` CRITICAL event with the added and removed codes | api |
+| TC-AUTH-017-02 | Seeded, stale, missing and foreign | A seeded profile; a custom one | `PUT` the seeded one; with an old `If-Match`; with none; another company's id | `409 AUTH_PROFILE_SEEDED`; `412`; `428`; `404` | The seeded profile's rows unchanged | api |
+| TC-AUTH-017-03 | No escalation at the edit | An editor holding `profile.update` and some codes; a profile holding a code the editor lacks | `PUT` adding a code the editor lacks; `PUT` keeping that code and changing the name | `403 AUTH_PERMISSION_NOT_HELD`; `200` | Nothing written in the first | api |
+| TC-AUTH-017-04 | Unknown, malformed and needed codes | A custom profile | An undeclared code; `Receipt`; `receipt.create` without `sale.read`; removing `sale.read` from a profile that keeps `receipt.create`; `purchase_order.approve_unlimited` alone | `422 AUTH_PERMISSION_UNKNOWN`; `400`; `422 AUTH_PERMISSION_NEEDS` three times with `code` and `needs` | Nothing written | api |
+| TC-AUTH-017-05 | The last user administrator | The only user holding `user.update` has a custom profile | `PUT` removing `user.update` | `422 AUTH_LAST_USER_ADMIN` | The profile and the permission versions unchanged | api |
+| TC-AUTH-017-06 | Nothing changes | A custom profile | `PUT` with its own name and codes | `200`, the same `ETag` | No audit event, version unchanged | api |
+| TC-AUTH-017-07 | Edit on screen | The administrator and a custom profile | "Editar", tick one code, "Guardar" | The card shows the code | The code is in the list | e2e |
+
+---
+
+### UC-AUTH-018: Deactivate a custom profile
+
+**Goal:** A profile nobody uses stops being offered.
+
+**Description:** A custom profile is deactivated only while no active user holds it, and is never deleted (BR-AUTH-012). An inactive profile is not offered to the invitation and the user's edit, and no user is reactivated onto it (UC-AUTH-007, UC-AUTH-008). A seeded profile is never deactivated.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | "Desactivar" on a custom profile's card |
+
+**Preconditions:** Permission `profile.update`; the version read (`If-Match`).
+
+**Postconditions (Success):** `active` false, version +1; an audit event `profile.deactivate`, CRITICAL.
+
+**Rules:** BR-AUTH-012
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | "Desactivar" on a custom profile with no users |
+| 2 | Web | Sends `POST /api/v1/profiles/{id}/deactivate` with `If-Match` |
+| 3 | System | Takes the user-change lock and the profile `FOR NO KEY UPDATE`; refuses a seeded one (E2), a stale version (E1) |
+| 4 | System | Refuses while an active user (active or pending) holds it (E3); the database refuses it too |
+| 5 | System | Sets `active` false, writes the audit event, answers `200` |
+
+#### Error Flows
+
+**E1:** `VERSION_CONFLICT` `412`, `VERSION_REQUIRED` `428`, `RESOURCE_NOT_FOUND` `404`.
+
+**E2: A seeded profile** `AUTH_PROFILE_SEEDED` `409`.
+
+**E3: In use** `AUTH_PROFILE_IN_USE` `409`, `params.userCount`.
+
+**E4: No permission** `AUTH_FORBIDDEN` `403`.
+
+#### Alternative Flows
+
+**A1: Already inactive** `200` with the profile as it is, no event.
+
+#### API Endpoint
+
+`POST /api/v1/profiles/{id}/deactivate`, header `If-Match`. Answer `200`, the profile, `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `AUTH_PROFILE_IN_USE` (409), `AUTH_PROFILE_SEEDED` (409), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+**Audit:** `profile.deactivate`, CRITICAL.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-018-01 | Deactivate | A custom profile with no users | `POST .../deactivate` | `200`, `active` false | Version +1; the event; the profile still listed | api |
+| TC-AUTH-018-02 | In use, seeded, stale | A custom profile with an active user, then with a pending one; a seeded one | `POST .../deactivate` | `409 AUTH_PROFILE_IN_USE` with `userCount`; `409 AUTH_PROFILE_SEEDED`; `412` | Nothing changed; an inactive user does not count | api |
+
+---
+
+### UC-AUTH-019: Reactivate a custom profile
+
+**Goal:** A profile put aside is offered again.
+
+**Description:** The reverse of UC-AUTH-018, with no further condition (BR-AUTH-012).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Administrator |
+| Trigger | "Reactivar" on an inactive custom profile's card |
+
+**Preconditions:** Permission `profile.update`; the version read (`If-Match`).
+
+**Postconditions (Success):** `active` true, version +1; an audit event `profile.reactivate`, CRITICAL.
+
+**Rules:** BR-AUTH-012
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Administrator | "Reactivar" |
+| 2 | Web | Sends `POST /api/v1/profiles/{id}/reactivate` with `If-Match` |
+| 3 | System | Takes the locks, refuses a seeded profile (E2) and a stale version (E1), sets `active`, writes the event, answers `200` |
+
+#### Error Flows
+
+**E1:** `VERSION_CONFLICT` `412`, `VERSION_REQUIRED` `428`, `RESOURCE_NOT_FOUND` `404`. **E2:** `AUTH_PROFILE_SEEDED` `409`. **E3:** `AUTH_FORBIDDEN` `403`.
+
+#### Alternative Flows
+
+**A1: Already active** `200`, no event.
+
+#### API Endpoint
+
+`POST /api/v1/profiles/{id}/reactivate`, header `If-Match`. Answer `200`, the profile, `ETag`.
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `AUTH_PROFILE_SEEDED` (409), `RESOURCE_NOT_FOUND` (404), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428).
+
+**Audit:** `profile.reactivate`, CRITICAL.
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-AUTH-019-01 | Reactivate, then assign | An inactive custom profile | `POST .../reactivate`; invite a user on it; invite on it while inactive (before) | `200` `active` true; `201`; `422 AUTH_PROFILE_INACTIVE` while inactive | The event; the inactive profile is refused by UC-AUTH-007 and by UC-AUTH-008 (assignment and reactivating a user of it) | api |
+
+---
+
 ## Implementation Status
 
 | UC | Status |
@@ -1781,6 +2046,10 @@ The api tests use a purpose declared in the tests only (`TEST_PURPOSE`); the sal
 | UC-AUTH-013 | Implemented (backend and web) |
 | UC-AUTH-014 | Implemented (backend and web) |
 | UC-AUTH-015 | Backend implemented 2026-12-07 (slice 12d stage 2); the sale's purposes `PRICE_OVERRIDE` and `SALE_DISCOUNT` with stage 3 (2026-12-07), with `CoSignatures.find` (who authorised a set of proofs, for UC-SAL-002 and UC-SAL-013) and the refusal `MISMATCH` carrying the proof's stored values (so the sale tells a moved list price, `SAL_LIST_PRICE_CHANGED`); the supervisor's dialog comes with stage 4; web 2026-12-07 (slice 12d stage 4): the dialog "Autorización del supervisor" of the sales area (`cosign/cosign-dialog.ts`: Correo with `autocomplete="off"`, Contraseña with `autocomplete="new-password"`, cleared as soon as it is sent, Motivo 5..200; `AUTH_COSIGN_LOCKED` in minutes, by `scope`), used by "Nueva factura" and the counter (TC-SAL-003-40, TC-SAL-003-41, e2e, not run). Limits revised 2026-12-07 ("C revised"): the pair's lock in place of the email's, keys on the requester's person, the alert A3, counted per company (user decision 2026-12-07) (TC-AUTH-015-03, -11, -12, -13); the audit log names the three `auth.cosign*` actions |
+| UC-AUTH-016 | Implemented (backend and web, 2026-12-11, slice 23b) |
+| UC-AUTH-017 | Implemented (backend and web, 2026-12-11, slice 23b) |
+| UC-AUTH-018 | Implemented (backend and web, 2026-12-11, slice 23b) |
+| UC-AUTH-019 | Implemented (backend and web, 2026-12-11, slice 23b) |
 
 Backend built on 2026-11-13 in `backend/modules/auth`, with the request checks in `backend/modules/platform`; every `api` test case above is a test named by its `TC` id. Not built yet:
 
@@ -1808,27 +2077,34 @@ Web built on 2026-11-14 (`web/projects/web` for the sign-in screen, the company 
 | `AUTH_COSIGN_LOCKED` | 429 | UC-AUTH-015 |
 | `AUTH_COSIGN_REFUSED` | 422 | UC-AUTH-015 |
 | `AUTH_COSIGN_SELF` | 422 | UC-AUTH-015 |
-| `AUTH_FORBIDDEN` | 403 | "Every authenticated request", UC-AUTH-005..009, UC-AUTH-014, UC-AUTH-015 |
+| `AUTH_FORBIDDEN` | 403 | "Every authenticated request", UC-AUTH-005..009, UC-AUTH-014..019 |
 | `AUTH_INVALID_CREDENTIALS` | 401 | UC-AUTH-001 |
-| `AUTH_LAST_USER_ADMIN` | 422 | UC-AUTH-008 |
+| `AUTH_LAST_USER_ADMIN` | 422 | UC-AUTH-008, UC-AUTH-017 |
 | `AUTH_LINK_INVALID` | 400 | UC-AUTH-010, UC-AUTH-012 |
 | `AUTH_OWN_USER_CHANGE` | 422 | UC-AUTH-008 |
 | `AUTH_PASSWORD_INCORRECT` | 422 | UC-AUTH-010, UC-AUTH-013 |
 | `AUTH_PASSWORD_REUSED` | 422 | UC-AUTH-012, UC-AUTH-013 |
+| `AUTH_PERMISSION_NEEDS` | 422 | UC-AUTH-017 |
+| `AUTH_PERMISSION_NOT_HELD` | 403 | UC-AUTH-016, UC-AUTH-017 |
+| `AUTH_PERMISSION_UNKNOWN` | 422 | UC-AUTH-017 |
+| `AUTH_PROFILE_CODE_TAKEN` | 409 | UC-AUTH-016 |
+| `AUTH_PROFILE_INACTIVE` | 422 | UC-AUTH-007, UC-AUTH-008 |
+| `AUTH_PROFILE_IN_USE` | 409 | UC-AUTH-018 |
+| `AUTH_PROFILE_SEEDED` | 409 | UC-AUTH-017..019 |
 | `AUTH_SESSION_EXPIRED` | 401 | UC-AUTH-002 |
 | `AUTH_UNAUTHENTICATED` | 401 | UC-AUTH-002, UC-AUTH-004, UC-AUTH-013, UC-AUTH-015, "Every authenticated request" |
 | `AUTH_USER_NOT_PENDING` | 409 | UC-AUTH-009 |
 | `CSRF_TOKEN_INVALID` | 403 | UC-AUTH-001, UC-AUTH-002, UC-AUTH-003, UC-AUTH-007..013, UC-AUTH-015 |
-| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AUTH-007 |
-| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AUTH-007 |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | UC-AUTH-007, UC-AUTH-016 |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | UC-AUTH-007, UC-AUTH-016 |
 | `PAGE_SIZE_INVALID` | 400 | UC-AUTH-005 |
 | `QUERY_PARAM_INVALID` | 400 | UC-AUTH-005, UC-AUTH-014 |
 | `RATE_LIMITED` | 429 | UC-AUTH-001, UC-AUTH-010, UC-AUTH-011, UC-AUTH-013 |
-| `RESOURCE_NOT_FOUND` | 404 | UC-AUTH-006, UC-AUTH-008, UC-AUTH-009 |
+| `RESOURCE_NOT_FOUND` | 404 | UC-AUTH-006, UC-AUTH-008, UC-AUTH-009, UC-AUTH-017..019 |
 | `SORT_FIELD_INVALID` | 400 | UC-AUTH-005 |
-| `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013, UC-AUTH-015 |
-| `VERSION_CONFLICT` | 412 | UC-AUTH-008, UC-AUTH-009 |
-| `VERSION_REQUIRED` | 428 | UC-AUTH-008, UC-AUTH-009 |
+| `VALIDATION_FAILED` | 400 | UC-AUTH-001, UC-AUTH-007, UC-AUTH-008, UC-AUTH-010..013, UC-AUTH-015..017 |
+| `VERSION_CONFLICT` | 412 | UC-AUTH-008, UC-AUTH-009, UC-AUTH-017..019 |
+| `VERSION_REQUIRED` | 428 | UC-AUTH-008, UC-AUTH-009, UC-AUTH-017..019 |
 
 ## Permissions Summary
 
@@ -1840,5 +2116,6 @@ Sign-in and the link flows (UC-AUTH-001, 010, 011, 012) are public; renewal, sig
 | `user.create` | UC-AUTH-007, UC-AUTH-009 |
 | `user.update` | UC-AUTH-008 |
 | `profile.read` | UC-AUTH-014 |
+| `profile.update` | UC-AUTH-016..019 |
 
-Audit actions written by this module (ADR-0010): `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `auth.cosign`, `auth.cosign_failed` and `auth.cosign_alert` (WARNING, BR-AUTH-010; outside BR-AUD-002's list, as `sale.reject`), `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.
+Audit actions written by this module (ADR-0010): `profile.create`, `profile.update`, `profile.deactivate`, `profile.reactivate` (all CRITICAL, slice 23b), `auth.sign_in`, `auth.sign_in_failed`, `auth.sign_in_locked`, `auth.sign_out`, `auth.session_revoked`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_change`, `auth.password_check_failed`, `auth.cosign`, `auth.cosign_failed` and `auth.cosign_alert` (WARNING, BR-AUTH-010; outside BR-AUD-002's list, as `sale.reject`), `user.invite`, `user.invitation_resend`, `user.update`, `user.accept`.

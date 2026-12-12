@@ -71,3 +71,9 @@ Status stays Accepted. Taken with the 14-rest list (build stage 2 of slice 14b, 
 - **An uncited support is released by the owner's nightly job.** A confirmed support no invoice cites, confirmed more than a day before, is released by `purchasing`'s nightly clean-up under its supplier's lock (the lock the invoice's record holds while it checks the support), and the store's purge deletes it; a cited one is never released (the foreign key would refuse its purge). The store itself still knows nothing of invoices.
 - `docs/architecture/arquitectura-tecnica.md`, section 3.4.3, gains the purpose and the owner's release when the slice is merged (listed in the slice's report).
 
+## Amendment 3 (2026-12-11)
+
+Status stays Accepted. Slice 23d, ADR-0026 (Proposed).
+
+- **A server-side write: `FileStorage.put(tenant, purpose, ownerId, askedBy, name, contentType, path)` and `FileStorage.releaseOwned(purpose, ownerId)` (lets go of the attached files an earlier attempt of a job left)**, for a file the server builds (the company's export). Three steps with no connection held across the upload: a transaction commits the `PENDING` row (key `t/<tenant>/<purpose>/<owner>/<id>`, expiry an hour on), the object is written with the server's own client outside any transaction, a second transaction attaches the row. The register's checks and the guard are the same; a failed write deletes the row. The bytes never pass through the browser. A new purpose `company-export`, owned by `org`, type `application/zip`, read back by the presigned `GET` as an attachment.
+- `docs/architecture/arquitectura-tecnica.md`, section 3.4.3, gains the server write when ADR-0026 is accepted.

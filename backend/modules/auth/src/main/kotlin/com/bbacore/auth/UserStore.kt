@@ -54,6 +54,10 @@ internal data class ProfileRecord(
     val name: String,
     val permissions: List<String>,
     val userCount: Long,
+    val origin: String,
+    val basedOnId: UUID?,
+    val active: Boolean,
+    val version: Long,
 )
 
 /**
@@ -185,6 +189,34 @@ internal class UserStore(
             .param("id", id)
             .query(String::class.java)
             .single()
+
+    /**
+     * Whether the profile is active, read `FOR SHARE` so a deactivation (which updates the row) waits for the assignment in flight
+     * and the other way round (BR-AUTH-012); null when the company has no such profile.
+     */
+    fun profileActiveShared(id: UUID): Boolean? =
+        jdbc
+            .sql("SELECT p.active FROM profile p WHERE p.tenant_id = :tenantId AND p.id = :id FOR SHARE")
+            .param("tenantId", TenantContext.require())
+            .param("id", id)
+            .query(Boolean::class.java)
+            .optional()
+            .orElse(null)
+
+    /** The codes the backend declares that the user's profile grants now (BR-AUTH-013: read again after the locks). */
+    fun effectivePermissions(userId: UUID): Set<String> =
+        jdbc
+            .sql(
+                "SELECT pp.permission FROM app_user u " +
+                    "JOIN profile_permission pp ON pp.tenant_id = u.tenant_id AND pp.profile_id = u.profile_id " +
+                    "WHERE u.tenant_id = :tenantId AND u.id = :id AND u.active ORDER BY pp.permission",
+            ).param("tenantId", TenantContext.require())
+            .param("id", userId)
+            .query(String::class.java)
+            .list()
+            .filterNotNull()
+            .filter { permissions.isDeclared(it) }
+            .toSet()
 
     fun profileExists(id: UUID): Boolean =
         jdbc
@@ -336,7 +368,7 @@ internal class UserStore(
         return jdbc
             .sql(
                 """
-                SELECT p.id, p.code, p.name,
+                SELECT p.id, p.code, p.name, p.origin, p.based_on_id, p.active, p.version,
                        (SELECT count(*) FROM app_user u WHERE u.tenant_id = p.tenant_id AND u.profile_id = p.id AND u.active) AS user_count
                 FROM profile p
                 WHERE p.tenant_id = :tenantId
@@ -345,7 +377,17 @@ internal class UserStore(
             ).param("tenantId", tenant)
             .query { row, _ ->
                 val id = row.getObject("id", UUID::class.java)
-                ProfileRecord(id, row.getString("code"), row.getString("name"), codes[id] ?: emptyList(), row.getLong("user_count"))
+                ProfileRecord(
+                    id,
+                    row.getString("code"),
+                    row.getString("name"),
+                    codes[id] ?: emptyList(),
+                    row.getLong("user_count"),
+                    row.getString("origin"),
+                    row.getObject("based_on_id", UUID::class.java),
+                    row.getBoolean("active"),
+                    row.getLong("version"),
+                )
             }.list()
     }
 
