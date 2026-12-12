@@ -16,7 +16,9 @@ export const CUSTOMER_MOVEMENT_KINDS: readonly CustomerMovementKind[] = [
   'RECEIPT',
   'RECEIPT_VOID',
   'CHEQUE_RETURN',
-  'CHEQUE_RETURN_VOID'
+  'CHEQUE_RETURN_VOID',
+  'PAYROLL_DEDUCTION',
+  'PAYROLL_DEDUCTION_RELEASE'
 ];
 
 /** The statement's state as the URL holds it (`/ventas/estado-de-cuenta?cliente=&desde=&hasta=`). */

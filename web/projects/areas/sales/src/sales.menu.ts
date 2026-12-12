@@ -66,6 +66,15 @@ export const SALES_MENU: MenuGroup = {
       permission: 'billing.read',
       // Slice 21a (UC-BIL-012, UC-BIL-013): V231's "Facturación masiva" (`menu49`) has no slot in the rail's catalogue; last in Ventas.
       group: 'sales'
+    },
+    {
+      id: 'payroll-instalments',
+      label: 'sales.menu.payrollInstalments',
+      icon: 'event',
+      route: '/ventas/cuotas-de-nomina',
+      permission: 'sale.read',
+      // Slice 20f (UC-SAL-047): V231's "Cuotas de nómina"; after the batch billing in Ventas.
+      group: 'sales'
     }
   ]
 };

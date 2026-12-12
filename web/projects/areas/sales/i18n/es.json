@@ -11,7 +11,8 @@
       "cashShortages": "Faltantes de cajeros",
       "priceChanges": "Cambios de precio",
       "quotes": "Cotizaciones",
-      "batchBilling": "Facturación masiva"
+      "batchBilling": "Facturación masiva",
+      "payrollInstalments": "Cuotas de nómina"
     },
     "felStatus": {
       "PENDIENTE": "Pendiente de certificar",
@@ -1167,7 +1168,9 @@
         "RECEIPT": "Cobro",
         "RECEIPT_VOID": "Anulación de cobro",
         "CHEQUE_RETURN": "Cheque devuelto",
-        "CHEQUE_RETURN_VOID": "Anulación de la devolución"
+        "CHEQUE_RETURN_VOID": "Anulación de la devolución",
+        "PAYROLL_DEDUCTION": "Descuento de nómina",
+        "PAYROLL_DEDUCTION_RELEASE": "Descuento de nómina devuelto"
       },
       "csv": "Descargar CSV",
       "from": "Desde",
@@ -1568,6 +1571,51 @@
         "emitMessage": "Se emitirá la pre-factura de {{contract}} por {{total}} como factura de venta al crédito.",
         "emitConfirm": "Emitir",
         "emitted": "Pre-factura emitida: factura {{number}}."
+      }
+    },
+    "payroll": {
+      "title": "Cuotas de nómina",
+      "intro": "Las ventas a crédito de los asociados que la nómina descuenta por cuota: lo descontado, el saldo y la próxima cuota.",
+      "month": "Mes",
+      "loading": "Cargando las cuotas…",
+      "empty": "Ninguna venta a crédito de un asociado con saldo o descuentos en el mes.",
+      "cancel": "Cancelar",
+      "changePlan": "Cambiar plan",
+      "tiles": {
+        "due": "Por descontar este mes",
+        "sales": "Ventas en cuotas",
+        "unmatched": "Sin expediente",
+        "unmatchedHint": "Recursos humanos debe abrir su expediente: mientras tanto no se descuenta."
+      },
+      "cols": {
+        "partner": "Asociado",
+        "sale": "Factura",
+        "date": "Fecha",
+        "total": "Total",
+        "deducted": "Descontado",
+        "balance": "Saldo",
+        "left": "Cuotas pendientes",
+        "next": "Próxima cuota",
+        "state": "Estado",
+        "actions": "Acciones"
+      },
+      "states": {
+        "DEDUCIENDO": "Descontando",
+        "SIN_EXPEDIENTE": "Sin expediente",
+        "SALDADA": "Saldada"
+      },
+      "plan": {
+        "title": "Plan de cuotas de {{sale}}",
+        "instalments": "Número de cuotas",
+        "instalmentsHint": "De {{min}} a {{max}} períodos de pago.",
+        "firstPeriod": "Primer período de pago",
+        "firstPeriodHint": "El 15 o el último día del mes, después de la fecha de la venta.",
+        "firstFixed": "El primer período ya no se mueve: la nómina descontó una cuota.",
+        "range": "El plan va de {{min}} a {{max}} cuotas y empieza en un fin de período posterior a la venta.",
+        "notPeriodEnd": "El primer período termina el 15 o el último día del mes.",
+        "conflict": "Otra persona cambió el plan: se leyó de nuevo la lista.",
+        "save": "Guardar plan",
+        "saved": "Plan de cuotas guardado."
       }
     }
   }

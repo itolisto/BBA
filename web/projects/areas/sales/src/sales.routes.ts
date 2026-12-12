@@ -15,6 +15,7 @@ import { QuotesPage } from './quotes/quotes-page';
 import { ReceiptFormPage } from './receipts/receipt-form-page';
 import { ReceiptPage } from './receipts/receipt-page';
 import { ReceiptsPage } from './receipts/receipts-page';
+import { InstalmentsPage } from './payroll/instalments-page';
 import { ReceivablesPage } from './receivables/receivables-page';
 import { CustomerStatementPage } from './receivables/statement-page';
 import { AssetSalePage } from './sales/asset-sale-page';
@@ -62,6 +63,8 @@ export const SALES_ROUTES: Routes = [
   // Slice 21a (UC-BIL-002, -005, -006, -012, -013): "Facturación masiva" with its tabs (`?vista=`) and a pre-invoice's page.
   { path: 'facturacion-masiva', component: BatchBillingPage, canActivate: [requirePermission('billing.read')] },
   { path: 'facturacion-masiva/:id', component: BillPage, canActivate: [requirePermission('billing.read')] },
+  // Slice 20f (UC-SAL-047, UC-SAL-048): "Cuotas de nómina", the associates' credit sales deducted by payroll.
+  { path: 'cuotas-de-nomina', component: InstalmentsPage, canActivate: canRead },
   { path: 'punto-de-venta', component: CounterPage, canActivate: [requirePermission('sale.create'), requirePermission('cash.operate')] },
   { path: ':id', component: SalePage, canActivate: canRead }
 ];
