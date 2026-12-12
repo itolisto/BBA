@@ -13607,6 +13607,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "applied" : {
+            "description" : "Cents: what the file's live invoices applied of it (BR-PAY-032, slice 16f-a)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "attachedAt" : {
             "format" : "date-time",
             "type" : "string"
@@ -13628,7 +13633,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "advanceId", "amount", "attachedAt", "balance", "number" ],
+        "required" : [ "advanceId", "amount", "applied", "attachedAt", "balance", "number" ],
         "type" : "object"
       },
       "ImportAllocationResponse" : {
@@ -13696,6 +13701,11 @@
       "ImportControlResponse" : {
         "description" : "The control panel of a file (BR-PUR-018): the checks, their allocation, and whether the close may be requested",
         "properties" : {
+          "advancesApplied" : {
+            "description" : "Cents of quetzales: what the file's live invoices applied of its attached advances (slice 16f-a)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "allocation" : {
             "items" : {
               "$ref" : "#/components/schemas/ImportAllocationResponse"
@@ -13728,7 +13738,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "allocation", "canClose", "checks", "closeDate", "costsGtq", "merchandiseGtq" ],
+        "required" : [ "advancesApplied", "allocation", "canClose", "checks", "closeDate", "costsGtq", "merchandiseGtq" ],
         "type" : "object"
       },
       "ImportCounts" : {
@@ -13752,6 +13762,11 @@
       "ImportDocumentResponse" : {
         "description" : "A supplier invoice of the file (UC-PAY-003 as revised), with the lines of each rubro",
         "properties" : {
+          "advanceApplied" : {
+            "description" : "Cents of quetzales: the part of it an attached import advance paid (BR-PAY-032, slice 16f-a)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "invoiceDate" : {
             "format" : "date",
             "type" : "string"
@@ -13773,7 +13788,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "invoiceDate", "invoiceId", "number", "status", "total" ],
+        "required" : [ "advanceApplied", "invoiceDate", "invoiceId", "number", "status", "total" ],
         "type" : "object"
       },
       "ImportDteBatchRequest" : {

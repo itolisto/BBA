@@ -59,6 +59,7 @@ import {
   RUBROS,
   documentLineAmount,
   documentTotalUsd,
+  appliableAdvances,
   importDocumentBody,
   lineQuantityOf,
   merchandiseProducts,
@@ -173,6 +174,19 @@ type Line = ReturnType<typeof newLine>;
                 [hint]="'purchasing.imports.document.importFileHint' | translate"
               />
             </div>
+            @if (advanceOptions().length > 0) {
+              <div class="form-row">
+                <bba-select
+                  class="file"
+                  data-testid="document-advance"
+                  [label]="'purchasing.imports.document.advance' | translate"
+                  [control]="advanceId"
+                  [options]="advanceOptions()"
+                  [emptyLabel]="'purchasing.imports.document.noAdvance' | translate"
+                  [hint]="'purchasing.imports.document.advanceHint' | translate"
+                />
+              </div>
+            }
             @if (afterClose()) {
               <div class="form-row">
                 <bba-combobox
@@ -536,6 +550,7 @@ export class ImportDocumentPage implements OnInit {
 
   protected readonly supplierId = new FormControl<string | null>(null, Validators.required);
   protected readonly importFileId = new FormControl<string | null>(null);
+  protected readonly advanceId = new FormControl<string | null>(null);
   protected readonly branchId = new FormControl<string | null>(null, Validators.required);
   protected readonly costCenterId = new FormControl<string | null>(null);
   protected readonly businessLineId = new FormControl<string | null>(null);
@@ -555,6 +570,7 @@ export class ImportDocumentPage implements OnInit {
   protected readonly form = new FormGroup({
     supplierId: this.supplierId,
     importFileId: this.importFileId,
+    advanceId: this.advanceId,
     branchId: this.branchId,
     dteSeries: this.dteSeries,
     dteNumber: this.dteNumber,
@@ -569,6 +585,10 @@ export class ImportDocumentPage implements OnInit {
       value: file.id,
       label: `${file.number}${file.shipmentRef ? ` · ${file.shipmentRef}` : ''}${file.status === 'CERRADO' ? ` · ${this.t('imports.states.CERRADO')}` : ''}`
     }))
+  );
+  /** The file's attached advances still holding a balance, for the document to apply (slice 16f-a). */
+  protected readonly advanceOptions = computed<SelectOption[]>(() =>
+    appliableAdvances(this.chosenFile()).map((advance) => ({ value: advance.advanceId, label: advance.number }))
   );
   /** BR-PUR-024: a closed file takes a cost only, at its own branch; the close never changes. */
   protected readonly afterClose = computed(() => this.chosenFile()?.status === 'CERRADO');
@@ -669,6 +689,7 @@ export class ImportDocumentPage implements OnInit {
   /** A file chosen: read whole for its products and its rate; its branch is offered. */
   private async fileChanged(id: string | null): Promise<void> {
     this.chosenFile.set(null);
+    this.advanceId.setValue(null);
     for (const row of this.lines.controls) {
       if (row.controls.rubro.value === MERCHANDISE) row.controls.productId.setValue(null);
     }
@@ -829,6 +850,7 @@ export class ImportDocumentPage implements OnInit {
             supplierId: value.supplierId!,
             branchId: value.branchId!,
             importFileId: value.importFileId,
+            advanceId: value.advanceId,
             dteSeries: value.dteSeries,
             dteNumber: value.dteNumber,
             invoiceDate: value.invoiceDate,
