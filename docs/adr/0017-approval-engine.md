@@ -205,7 +205,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 12 (2026-12-12)
 
-**Proposed** (slice 20d, lane D of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 20d, lane D of the parity sprint). The status of the ADR stays Accepted.
 
 **`PAYROLL` allows {1}.** A payroll run (BR-PRL-030) is prepared (the `SUBMIT` step, by its preparer with `payroll.prepare`) and approved or rejected straight after by a holder of `payroll.approve` who is neither its preparer nor the person who validated its period's novedades: three different people act on a run. The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
 
@@ -217,7 +217,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 13 (2026-12-12)
 
-**Proposed** (slice 15c, lane A of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 15c, lane A of the parity sprint). The status of the ADR stays Accepted.
 
 **`CUSTOMER_NOTE` allows {1}.** A customer regularisation note (BR-SAL-036) is requested (the `SUBMIT` step, by its requester with `customer_note.create`) and approved or rejected straight after by another holder of `customer_note.approve` (BR-APR-002). The approval posts the note's entry (UC-SAL-030). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
 
@@ -229,7 +229,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 14 (2026-12-12)
 
-**Proposed** (slice 16d, lane C of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 16d, lane C of the parity sprint). The status of the ADR stays Accepted.
 
 **`IMPORT_CLOSE` allows {1}.** The close of an import file (BR-PUR-019) is requested (the `SUBMIT` step, by its requester with `import_file.close`) and approved or rejected straight after by another holder of `import_file.approve`, who is not the requester (BR-APR-002). The approval posts the close entry and the stock entries of the file's lines (UC-PUR-027..029). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
 
@@ -241,7 +241,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 15 (2026-12-12)
 
-**Proposed** (slice 14d-2, lane B of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 14d-2, lane B of the parity sprint). The status of the ADR stays Accepted.
 
 **`SUPPLIER_REGULARISATION` allows {1}.** A supplier's regularisation note, a `CARGO` or an `ABONO` (BR-PAY-051), is requested (the `SUBMIT` step, by its requester) and approved or rejected straight after by another person (`SUBMITTER_NOT_APPROVE`, `SUBMITTER_NOT_REJECT`; BR-APR-002), for any amount. The approval posts the note's entry (type `AJ`). The shape is amendment 11's (`SAT_PAYMENT`).
 
@@ -252,7 +252,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 16 (2026-12-12)
 
-**Proposed** (slice 15d, lane A of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 15d, lane A of the parity sprint). The status of the ADR stays Accepted.
 
 **`SALE_NOTE` allows {1}.** A sale's fiscal credit or debit note (BR-SAL-038, BR-SAL-044) is requested (the `SUBMIT` step, by a holder of `sale_note.create`) and authorised or rejected straight after by a holder of `sale_note.authorize` who is not its requester, in one step (`approval_subject_steps('SALE_NOTE') = 1`). The count does not depend on the amount, so the closed list holds it, as for `PAYMENT` and `SAT_PAYMENT`.
 
@@ -264,7 +264,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 17 (2026-12-12)
 
-**Proposed** (slice 14c-2, lane B of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 14c-2, lane B of the parity sprint). The status of the ADR stays Accepted.
 
 **`EXPENSE_REPORT` allows {1}.** An expense report, the settlement of an employee's advance or of a petty-cash fund (BR-PAY-047, BR-PAY-044), is submitted (the `SUBMIT` step, by its submitter with `expense_report.create`) and approved or rejected straight after by a holder of `expense_report.approve` who is not the submitter (`SUBMITTER_NOT_APPROVE`, `SUBMITTER_NOT_REJECT`; BR-APR-002). There are no amount tiers. The approval posts the report's entry (type `CO`).
 
@@ -276,7 +276,7 @@ Status stays Accepted. **Accepted by the user on 2026-12-10** (slice 14a, track 
 
 ## Amendment 18 (2026-12-12)
 
-**Proposed** (slice 22, lane E of the parity sprint; for the user's acceptance). The status of the ADR stays Accepted.
+**Accepted** (the user, 2026-12-12, as built; slice 22, lane E of the parity sprint). The status of the ADR stays Accepted.
 
 **`YEAR_CLOSE` allows {1}.** A fiscal year's closing entry (BR-JRN-020) is requested (the `SUBMIT` step, by a holder of `year_close.post`) once the year has ended, and approved or rejected straight after by another holder of the same code; the requester is barred (BR-APR-002). One step, because the closing has no amount tiers.
 
