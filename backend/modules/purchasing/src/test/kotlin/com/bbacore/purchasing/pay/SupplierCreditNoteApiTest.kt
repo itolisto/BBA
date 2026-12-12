@@ -238,6 +238,108 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `TC-PAY-050-08 a payment waiting for approval holds its part of the payable, the rest of the note is the debit balance`() {
+        val a = Desk()
+        val c = a.c
+        val invoice = a.invoice()
+        a.d.prepared(a.d.body(listOf(invoice to 8_000L)))
+        val recorded = a.record(a.note(invoice, listOf(a.returned(1, 4_000)))).andExpect(status().isCreated)
+        assertEquals(3_200L, recorded.read<Number>("$.appliedToInvoice").toLong(), "what no payment holds: 11 200 - 8 000")
+        assertEquals(1_280L, recorded.read<Number>("$.debitAmount").toLong())
+        assertEquals(emptyList<Map<String, Any?>>(), c.drift())
+    }
+
+    @Test
+    fun `TC-PAY-050-09 a return that the stock's value cannot give is refused`() {
+        val a = Desk()
+        val c = a.c
+        val invoice = a.invoice()
+        a.invoice(quantity = 10_000, unitPrice = 100)
+        // The stock's value as sales at a lower average would have left it (written as the owner): half of it, for the same quantity.
+        c.owner("UPDATE stock_balance SET value = value / 2 WHERE product_id = '${a.product}' AND branch_id = '${c.b1}'")
+        val before = c.stockOf(a.product)
+        val refused = a.record(a.note(invoice, listOf(a.returned(1, 10_000)))).andExpect(status().isUnprocessableEntity)
+        assertEquals("INV_RETURN_STOCK_VALUE", refused.read<String>("$.code"))
+        assertEquals(before, c.stockOf(a.product), "nothing moved")
+        assertEquals(11_200L, a.payable(invoice))
+    }
+
+    @Test
+    fun `TC-PAY-050-10 the supplier's statement shows the note as a credit and its void as a charge`() {
+        val a = Desk()
+        val c = a.c
+        val invoice = a.invoice()
+        val id = a.recorded(a.note(invoice, listOf(a.returned(1, 4_000))))
+
+        fun movements() =
+            signedIn(c.tenant, INV_READ, PAY_READ)
+                .get(
+                    "/api/v1/suppliers/${c.supplier}/account-statement",
+                    "from" to c.today().minusDays(1).toString(),
+                    "to" to c.today().toString(),
+                ).andExpect(status().isOk)
+        val shown = movements()
+        assertEquals(listOf("INVOICE", "CREDIT_NOTE"), shown.read<List<String>>("$.movements[*].kind"))
+        assertEquals(listOf(11_200, 6_720), shown.read<List<Number>>("$.movements[*].balance").map { it.toInt() })
+        assertEquals(6_720L, shown.read<Number>("$.closingBalance").toLong(), "the statement agrees with the payables")
+        a.void(id).andExpect(status().isOk)
+        val voided = movements()
+        assertEquals(listOf("INVOICE", "CREDIT_NOTE", "CREDIT_NOTE_VOID"), voided.read<List<String>>("$.movements[*].kind"))
+        assertEquals(11_200L, voided.read<Number>("$.closingBalance").toLong())
+        assertEquals(11_200L, voided.read<Number>("$.movements[2].balance").toLong())
+    }
+
+    @Test
+    fun `TC-PAY-050-11 the aging and the statement read a note as of their own date`() {
+        val a = Desk()
+        val c = a.c
+        val d0 = c.today().minusDays(10)
+
+        fun at(day: java.time.LocalDate) = clock.setTo(day.atTime(12, 0).atZone(java.time.ZoneId.of("America/Guatemala")).toInstant())
+
+        fun aging(day: java.time.LocalDate): Long =
+            signedIn(c.tenant, INV_READ, PAY_READ)
+                .get(PAYABLES, "asOf" to day.toString(), "supplierId" to c.supplier.toString())
+                .andExpect(status().isOk)
+                .read<List<Map<String, Any?>>>("$.items")
+                .sumOf { (it["total"] as Number).toLong() }
+
+        fun statement(
+            from: java.time.LocalDate,
+            to: java.time.LocalDate,
+        ) = signedIn(c.tenant, INV_READ, PAY_READ)
+            .get("/api/v1/suppliers/${c.supplier}/account-statement", "from" to from.toString(), "to" to to.toString())
+            .andExpect(status().isOk)
+        at(d0)
+        val invoice =
+            c
+                .record(c.body(lines = listOf(c.inventory(a.product, 10_000, 1120))), by = signedIn(c.tenant, INV_READ, INV_POST))
+                .andExpect(status().isCreated)
+                .read<String>("$.id")
+        at(d0.plusDays(5))
+        val note = a.recorded(a.note(invoice, listOf(a.returned(1, 4_000))), by = signedIn(c.tenant, INV_READ, INV_POST))
+        at(d0.plusDays(8))
+        assertEquals(11_200L, aging(d0.plusDays(2)), "before the note")
+        assertEquals(6_720L, aging(d0.plusDays(6)), "after the note")
+        val before = statement(d0, d0.plusDays(2))
+        assertEquals(listOf("INVOICE"), before.read<List<String>>("$.movements[*].kind"))
+        assertEquals(11_200L, before.read<Number>("$.closingBalance").toLong())
+        val after = statement(d0.plusDays(6), d0.plusDays(8))
+        assertEquals(6_720L, after.read<Number>("$.openingBalance").toLong(), "the note is in the opening balance")
+        assertEquals(emptyList<String>(), after.read<List<String>>("$.movements[*].kind"))
+        assertEquals(6_720L, after.read<Number>("$.closingBalance").toLong())
+        at(d0.plusDays(9))
+        a.void(note, by = signedIn(c.tenant, INV_READ, INV_VOID)).andExpect(status().isOk)
+        at(d0.plusDays(10))
+        assertEquals(6_720L, aging(d0.plusDays(8)), "a note voided later still counted on its day")
+        assertEquals(11_200L, aging(d0.plusDays(10)))
+        val whole = statement(d0, d0.plusDays(10))
+        assertEquals(listOf("INVOICE", "CREDIT_NOTE", "CREDIT_NOTE_VOID"), whole.read<List<String>>("$.movements[*].kind"))
+        assertEquals(11_200L, whole.read<Number>("$.closingBalance").toLong())
+        clock.reset()
+    }
+
+    @Test
     fun `TC-PAY-053-01 a note is voided by another person, gives back the stock and the payable, once`() {
         val a = Desk()
         val c = a.c
@@ -263,7 +365,7 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-004-19 an invoice with a live credit note is not voided until the note is`() {
+    fun `TC-PAY-004-30 an invoice with a live credit note is not voided until the note is`() {
         val a = Desk()
         val c = a.c
         val invoice = a.invoice()
@@ -277,7 +379,7 @@ class SupplierCreditNoteApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `TC-PAY-003-27 a debit note cites a posted invoice of the supplier, with expense lines only`() {
+    fun `TC-PAY-003-90 a debit note cites a posted invoice of the supplier, with expense lines only`() {
         val a = Desk()
         val c = a.c
         val invoice = c.recorded(c.body(lines = listOf(c.expense(112_000))))

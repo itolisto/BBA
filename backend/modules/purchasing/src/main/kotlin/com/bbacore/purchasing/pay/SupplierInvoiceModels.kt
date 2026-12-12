@@ -446,7 +446,6 @@ internal class InvoiceCommand(
     val independentOfAdvance: Boolean = false,
     /** BR-PAY-050 (slice 14d-1): an `NDEB` debit note's cited invoice, a posted invoice of the supplier; null on every other type. */
     val citedInvoiceId: UUID? = null,
-
     /** Slice 16b (BR-PAY-009): `GTQ`, or `USD` for an `EXTERIOR` supplier's import document (c-102 a). */
     val currency: String = "GTQ",
 ) {

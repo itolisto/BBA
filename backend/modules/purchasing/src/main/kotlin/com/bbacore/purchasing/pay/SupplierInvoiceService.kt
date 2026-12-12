@@ -951,7 +951,8 @@ internal class SupplierInvoiceService(
                             "business_line_id, project_id, purchase_order_id, vat_credit, vat_rate_bp, total, base_total, vat_total, " +
                             "idp, line_count, notes, isr_mode, isr_base, status, entry_id, current_round_id, differences_fingerprint, " +
                             "posted_at, posted_by, support_file_id, advance_id, independent_of_advance, advance_applied, advance_isr, " +
-                            "currency, rate, rate_id, rate_date, cited_invoice_id, created_at, created_by, updated_at, updated_by) VALUES (:id, " +
+                            "currency, rate, rate_id, rate_date, cited_invoice_id, created_at, created_by, updated_at, updated_by) " +
+                            "VALUES (:id, " +
                             ":tenant, :number, " +
                             ":supplier, :supplierNit, :supplierName, :dteType, :series, :dteNumber, :authorization, :date, :due, :stock, " +
                             ":branch, :costCenter, :businessLine, :project, :order, :vatCredit, :rate, :total, :base, :vat, :idp, " +

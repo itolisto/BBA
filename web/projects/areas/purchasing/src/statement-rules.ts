@@ -15,7 +15,9 @@ export const SUPPLIER_MOVEMENT_KINDS: readonly SupplierMovementKind[] = [
   'PAYMENT',
   'PAYMENT_VOID',
   'ADVANCE_APPLICATION',
-  'ADVANCE_APPLICATION_VOID'
+  'ADVANCE_APPLICATION_VOID',
+  'CREDIT_NOTE',
+  'CREDIT_NOTE_VOID'
 ];
 
 /** The statement's state as the URL holds it (`/compras/estado-de-cuenta?proveedor=&desde=&hasta=`). */

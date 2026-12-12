@@ -139,9 +139,10 @@ test.describe('UC-COA-001 List account families', () => {
     // mermas y regalías" 612010160 (R-11 a), and since slice 17-rest stage 5 the provisional "IDP sobre combustibles" 612010161 (a-66),
     // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32), and since slice 20b the provisional
     // "Servicios de seguridad" 411020112 (income), the demo's service item's sales account, and since slice 14f the provisional
-    // "Anticipos de clientes" 211020111 (a liability, a-63 a).
-    await expect(catalogue).toContainText('372 cuentas · 259 de movimiento');
-    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('126 cuentas · 88 de movimiento');
+    // "Anticipos de clientes" 211020111 (a liability, a-63 a), and since slice 14d-1 the provisional "Saldos a favor con proveedores"
+    // 112040112 (an asset, BR-PAY-049; the main count before it is as its lanes left it).
+    await expect(catalogue).toContainText('373 cuentas · 260 de movimiento');
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('127 cuentas · 89 de movimiento');
   });
 });
 

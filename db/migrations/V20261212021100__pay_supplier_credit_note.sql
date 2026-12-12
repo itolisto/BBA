@@ -296,6 +296,10 @@ BEGIN
     changes := ARRAY['void_reason', 'voided_at', 'voided_by'];
   ELSIF OLD.status = 'CONTABILIZADA' AND NEW.status = 'CONTABILIZADA' THEN
     -- Slice 14d-1 (BR-PAY-049): what live credit notes took off the payable part, written by a note's posting or void.
+    IF NEW.credit_applied IS NOT DISTINCT FROM OLD.credit_applied THEN
+      RAISE EXCEPTION 'supplier_invoice %: % to % is not a change of BR-PAY-011 or BR-PAY-021', OLD.number, OLD.status, NEW.status
+        USING ERRCODE = 'check_violation';
+    END IF;
     changes := ARRAY['credit_applied'];
   ELSIF OLD.status IN ('PENDIENTE_AUTORIZACION', 'DIFERENCIA_RECHAZADA') AND NEW.status = 'CONTABILIZADA' THEN
     -- Slice 14c-1 part b (BR-PAY-032): a waiting invoice applies its advance when it posts.

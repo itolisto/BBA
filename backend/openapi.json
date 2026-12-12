@@ -26600,7 +26600,7 @@
             "type" : [ "string", "null" ]
           },
           "kind" : {
-            "enum" : [ "INVOICE", "INVOICE_VOID", "PAYMENT", "PAYMENT_VOID", "ADVANCE_APPLICATION", "ADVANCE_APPLICATION_VOID" ],
+            "enum" : [ "INVOICE", "INVOICE_VOID", "PAYMENT", "PAYMENT_VOID", "ADVANCE_APPLICATION", "ADVANCE_APPLICATION_VOID", "CREDIT_NOTE", "CREDIT_NOTE_VOID" ],
             "type" : "string"
           },
           "number" : {

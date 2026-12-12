@@ -34,6 +34,10 @@ internal enum class MovementKind {
     /** An approved stock adjustment's entry line and exit line (BR-INV-031, slice 17-adj); never undone (BR-INV-030). */
     AJUSTE_ENTRADA,
     AJUSTE_SALIDA,
+
+    /** A supplier's credit note's return of purchased stock and its void (BR-PAY-049, slice 14d-1), written by `StockEntries`. */
+    DEVOLUCION_COMPRA,
+    ANULACION_DEVOLUCION_COMPRA,
 }
 
 @Schema(description = "A branch as inventory shows it")

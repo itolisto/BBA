@@ -26,6 +26,15 @@ internal enum class SupplierStatementKind {
 
     /** The application given back by the invoice's void: a charge on the date of the void, right after the void's credit. */
     ADVANCE_APPLICATION_VOID,
+
+    /**
+     * Slice 14d-1 (BR-PAY-049): a supplier's credit note, the part that lowers an invoice's payable, a credit on the note's date; the
+     * movement names the cited invoice and the note's number.
+     */
+    CREDIT_NOTE,
+
+    /** The note given back by its void: a charge on the date of the void. */
+    CREDIT_NOTE_VOID,
 }
 
 /** The document a movement belongs to. */
