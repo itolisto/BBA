@@ -10217,12 +10217,40 @@
           "sourceNote" : {
             "type" : [ "string", "null" ]
           },
+          "status" : {
+            "enum" : [ "ACTIVE", "VOIDED" ],
+            "type" : "string"
+          },
           "version" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "voidedByName" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "createdAt", "currency", "id", "rate", "rateDate", "source", "version" ],
+        "required" : [ "createdAt", "currency", "id", "rate", "rateDate", "source", "status", "version" ],
+        "type" : "object"
+      },
+      "ExchangeRateVoidRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "3 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "ExtraBillRef" : {
@@ -11870,9 +11898,14 @@
             } ]
           },
           "amount" : {
-            "description" : "Cents: quantity x unit price / 1000, rounded half up",
+            "description" : "Quetzal cents: quantity x unit price / 1000, rounded half up; a US dollar line's amount x its rate, rounded half up",
             "format" : "int64",
             "type" : "integer"
+          },
+          "amountForeign" : {
+            "description" : "US dollar cents of a US dollar line (the unit price is in dollars too); null on a GTQ line",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "authorizedExcess" : {
             "description" : "Thousandths of the base unit its authorisation let it bill above its order line's pending (BR-PAY-022)",
@@ -11889,6 +11922,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "currency" : {
+            "enum" : [ "GTQ", "USD" ],
+            "type" : "string"
+          },
           "description" : {
             "type" : [ "string", "null" ]
           },
@@ -11898,7 +11935,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -11926,6 +11963,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "rate" : {
+            "description" : "Quetzales per dollar of a US dollar line (c-47 b), a decimal string; null on a GTQ line",
+            "type" : [ "string", "null" ]
+          },
+          "rubro" : {
+            "description" : "An `IMPORTACION` line's rubro (BR-PUR-016); null on any other",
+            "type" : [ "string", "null" ]
+          },
           "unitPrice" : {
             "description" : "Cents per presentation, IVA included",
             "format" : "int64",
@@ -11937,7 +11982,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
+        "required" : [ "amount", "authorizedExcess", "base", "baseQuantity", "currency", "factor", "kind", "lineNo", "presentation", "quantity", "unitPrice", "vat" ],
         "type" : "object"
       },
       "InvoiceOrderRef" : {
@@ -15317,7 +15362,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -15716,7 +15761,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -15810,7 +15855,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "lineNo" : {
@@ -18825,7 +18870,7 @@
             "type" : [ "boolean", "null" ]
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "productId" : {
@@ -19067,7 +19112,7 @@
           },
           "kind" : {
             "description" : "A new line's kind",
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : [ "string", "null" ]
           },
           "lineNo" : {
@@ -24227,7 +24272,7 @@
             "type" : [ "boolean", "null" ]
           },
           "kind" : {
-            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO" ],
+            "enum" : [ "INVENTARIO", "ACTIVO_FIJO", "GASTO", "IMPORTACION" ],
             "type" : "string"
           },
           "orderLineNo" : {
@@ -24244,6 +24289,10 @@
             "description" : "Thousandths of the line's presentation (the item card's, BR-PUR-008), 1 to 1 000 000 000; the base quantity it gives (quantity x factor) is at most 1 000 000 000 too",
             "format" : "int64",
             "type" : "integer"
+          },
+          "rubro" : {
+            "description" : "Required for `IMPORTACION` (BR-PUR-016): MERCADERIA (with its productId) or a cost's rubro, refused otherwise",
+            "type" : [ "string", "null" ]
           },
           "unitPrice" : {
             "description" : "Cents per presentation, IVA included, 1 to 1 000 000 000 000",
@@ -24275,7 +24324,8 @@
             "type" : [ "string", "null" ]
           },
           "currency" : {
-            "enum" : [ "GTQ" ],
+            "description" : "`GTQ` (default), or `USD` for an `EXTERIOR` supplier's import document (every line `IMPORTACION`, dteType `NOFEL`)",
+            "enum" : [ "GTQ", "USD" ],
             "type" : [ "string", "null" ]
           },
           "dteAuthorization" : {
@@ -24395,7 +24445,7 @@
             "type" : "string"
           },
           "currency" : {
-            "enum" : [ "GTQ" ],
+            "enum" : [ "GTQ", "USD" ],
             "type" : "string"
           },
           "differences" : {
@@ -24543,6 +24593,15 @@
               "type" : "null"
             } ]
           },
+          "rate" : {
+            "description" : "Quetzales per dollar of a US dollar invoice (BR-PUR-022), a decimal string; null for GTQ",
+            "type" : [ "string", "null" ]
+          },
+          "rateDate" : {
+            "description" : "The date of the stored rate it converted at; null for GTQ",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
           "recordedBy" : {
             "$ref" : "#/components/schemas/InvoicePerson"
           },
@@ -24588,7 +24647,7 @@
             } ]
           },
           "total" : {
-            "description" : "Cents, IVA and IDP included: base + vat + idp",
+            "description" : "Quetzal cents, IVA and IDP included: base + vat + idp",
             "format" : "int64",
             "type" : "integer"
           },
@@ -33745,6 +33804,52 @@
           }
         },
         "summary" : "UC-INT-010: Record a day's exchange rate, Banguat's or manual with its source",
+        "tags" : [ "INT" ]
+      }
+    },
+    "/api/v1/exchange-rates/{id}/void" : {
+      "post" : {
+        "operationId" : "voidExchangeRate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExchangeRateVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExchangeRateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-INT-018: Void a stored exchange rate, by another person, so it can be typed again",
         "tags" : [ "INT" ]
       }
     },

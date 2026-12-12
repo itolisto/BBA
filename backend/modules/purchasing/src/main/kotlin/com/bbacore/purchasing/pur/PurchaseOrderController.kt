@@ -429,13 +429,13 @@ internal class PurchaseOrderController(
                     val kindText = line.string(KIND, required = true, maxLength = MAX_KIND)
                     val kind =
                         kindText?.let { value ->
-                            LineKind.entries.firstOrNull { it.name == value }
+                            LineKind.ORDERABLE.firstOrNull { it.name == value }
                                 ?: null.also {
                                     extra +=
                                         FieldError(
                                             "$path.$KIND",
                                             FieldErrorCode.NOT_ALLOWED_VALUE,
-                                            mapOf("allowed" to LineKind.entries.map { k -> k.name }),
+                                            mapOf("allowed" to LineKind.ORDERABLE.map { k -> k.name }),
                                         )
                                 }
                         }
@@ -540,13 +540,13 @@ internal class PurchaseOrderController(
                 val kindText = line.string(KIND, required = true, maxLength = MAX_KIND)
                 val kind =
                     kindText?.let { value ->
-                        LineKind.entries.firstOrNull { it.name == value }
+                        LineKind.ORDERABLE.firstOrNull { it.name == value }
                             ?: null.also {
                                 extra +=
                                     FieldError(
                                         "$path.$KIND",
                                         FieldErrorCode.NOT_ALLOWED_VALUE,
-                                        mapOf("allowed" to LineKind.entries.map { k -> k.name }),
+                                        mapOf("allowed" to LineKind.ORDERABLE.map { k -> k.name }),
                                     )
                             }
                     }

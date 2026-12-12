@@ -122,6 +122,9 @@ internal enum class PayErrorCode(
     /** BR-SUP-022: the supplier is `EXTERIOR`, whose invoices wait for slice 16; UC-PAY-003 E21. */
     PAY_FOREIGN_SUPPLIER_NOT_AVAILABLE(422),
 
+    /** BR-PUR-022, BR-INT-003 (slice 16b): no rate of the invoice's date or the 7 days before it; `params.date`; UC-PAY-003 E27. */
+    PAY_RATE_MISSING(422),
+
     /**
      * BR-PAY-026 (c-91 b): a payment line on an invoice whose ISR suggestion is above 0 does not pay the invoice whole, or another
      * pending or posted payment names the invoice; `params.line` (1-based), `invoice` (number), `total`, `isr` (cents).

@@ -267,7 +267,8 @@
         "remove": "Equivalencia de proveedor eliminada"
       },
       "exchange_rate": {
-        "create": "Tipo de cambio registrado"
+        "create": "Tipo de cambio registrado",
+        "void": "Tipo de cambio anulado"
       },
       "audit": {
         "export": "Bitácora exportada"

@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -53,8 +54,14 @@ internal data class ExchangeRateCreateRequest(
     val sourceNote: String?,
 )
 
+/** The body of `POST /exchange-rates/{id}/void` (UC-INT-018), for the OpenAPI document. */
+internal data class ExchangeRateVoidRequest(
+    @field:Schema(description = "3 to 500 characters")
+    val reason: String,
+)
+
 /**
- * UC-INT-009, UC-INT-010 (slice 16a, BR-INT-003): the company's exchange rates. Tagged with the use cases' prefix, as every operation
+ * UC-INT-009, UC-INT-010, UC-INT-018 (slice 16a, BR-INT-003): the company's exchange rates. Tagged with the use cases' prefix, as every operation
  * is (the precedent of UC-INV-015, served by `purchasing`); `ledger` serves them because it owns the exchange-rate lookup.
  */
 @RestController
@@ -151,6 +158,28 @@ internal class ExchangeRateController(
             }.toResponseEntity()
     }
 
+    @RequiresPermission(FxPermissions.EXCHANGE_RATE_CREATE)
+    @PostMapping("/{id}/void")
+    @Operation(
+        operationId = "voidExchangeRate",
+        summary = "UC-INT-018: Void a stored exchange rate, by another person, so it can be typed again",
+    )
+    @OpenApiBody(required = true, content = [Content(schema = Schema(implementation = ExchangeRateVoidRequest::class))])
+    fun void(
+        @Parameter(schema = Schema(type = "string", format = "uuid")) @PathVariable id: java.util.UUID,
+        @Parameter(description = "The version the client read, quoted: `\"1\"`", required = true)
+        @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) ifMatch: String?,
+        @RequestBody(required = false) body: JsonNode?,
+        @Parameter(hidden = true) session: CurrentSession,
+    ): ResponseEntity<ExchangeRateResponse> {
+        val version = IfMatch.parse(ifMatch)
+        val fields = JsonBody.of(body, REASON)
+        val reason = fields.string(REASON, required = true, minLength = 3, maxLength = MAX_NOTE, trim = true, singleLine = true)
+        fields.validate()
+        val voided = service.void(id, version, checkNotNull(reason), session)
+        return ResponseEntity.ok().header(HttpHeaders.ETAG, IfMatch.etag(voided.version)).body(voided)
+    }
+
     /** UC-INT-010 E2: every field's error in one answer. */
     private fun read(body: JsonNode?): RateValues {
         val fields = JsonBody.of(body, CURRENCY, RATE_DATE, RATE, SOURCE, SOURCE_NOTE)
@@ -222,6 +251,7 @@ internal class ExchangeRateController(
         const val FROM = "from"
         const val TO = "to"
         const val RATE_DATE = "rateDate"
+        const val REASON = "reason"
         const val RATE = "rate"
         const val SOURCE_NOTE = "sourceNote"
         const val MAX_NOTE = 500
