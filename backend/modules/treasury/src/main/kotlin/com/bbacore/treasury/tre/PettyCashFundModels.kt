@@ -41,6 +41,9 @@ internal enum class PettyCashErrorCode(
 
     /** BR-TRE-019: the new amount is below the vouchers the fund has open; `params.open` (cents). UC-TRE-035 E7. */
     TRE_FUND_AMOUNT_BELOW_OPEN(422),
+
+    /** BR-APR-007, BR-PAY-048: the custodian does not change while the fund has an open voucher or a report or restoring payment waiting. UC-TRE-035 E9. */
+    TRE_FUND_CUSTODIAN_LOCKED(409),
     ;
 
     override val code: String get() = name

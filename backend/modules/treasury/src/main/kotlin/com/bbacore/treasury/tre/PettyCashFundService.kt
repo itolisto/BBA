@@ -199,6 +199,14 @@ internal class PettyCashFundService(
         ) {
             throw ApiException(PettyCashErrorCode.TRE_FUND_AMOUNT_BELOW_OPEN, mapOf("open" to open))
         }
+        // E9: the custodian never approves what replenishes the fund, so who it is does not change around an approval or a voucher
+        // (BR-APR-007, BR-PAY-048); the database refuses the same change (petty_cash_fund_voucher_guard).
+        if (values.custodianUserId != null &&
+            values.custodianUserId != row.custodianUserId &&
+            (open > 0 || holds.any { it.hasPendingDocuments(id) })
+        ) {
+            throw ApiException(PettyCashErrorCode.TRE_FUND_CUSTODIAN_LOCKED)
+        }
         if (values.status == PettyCashFundStatus.CERRADO) {
             if (row.balance != 0L) throw ApiException(PettyCashErrorCode.TRE_FUND_BALANCE_OPEN, mapOf("balance" to row.balance))
             if (open > 0 || holds.any { it.hasPendingDocuments(id) }) throw ApiException(PettyCashErrorCode.TRE_FUND_HAS_OPEN_DOCUMENTS)
