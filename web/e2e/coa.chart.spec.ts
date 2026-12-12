@@ -29,8 +29,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // slice 17-adj: seventeen, INVENTORY_ADJUSTMENT (R-11 a); slice 19c: nineteen, ASSET_SALE_REVENUE and ASSET_SALE_COST (a-70 a);
     // slice 17-rest stage 5: twenty, FUEL_IDP (provisional on a-66); slice 15b stage 4: twenty-two, CASH_SHORTAGE_RECEIVABLE and
     // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
-    // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT.
-    await expect(table.locator('tbody tr')).toHaveCount(29);
+    // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT; slice 16c: thirty, DUCA_PAYABLE.
+    await expect(table.locator('tbody tr')).toHaveCount(30);
     // Slice 14e: a cash deposit waits on the provisional 111020115 until treasury confirms it (seed 070, conflict #19, BR-POS-015).
     await expect(table.locator('tr[data-role="CASH_IN_TRANSIT"]').getByTestId('role-account')).toContainText('111020115');
     await expect(table.locator('tr[data-role="CASH"]').getByTestId('role-account')).toContainText('111010101');

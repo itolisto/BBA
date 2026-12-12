@@ -124,6 +124,13 @@ enum class DocumentType(
      * `pay_advance_refund`). Voided by UC-PAY-034.
      */
     ADVANCE_REFUND(PostingOrigin.PURCHASING),
+
+    /**
+     * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
+     * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
+     * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
+     */
+    IMPORT_DUCA(PostingOrigin.PURCHASING),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */

@@ -3,6 +3,10 @@ import { requirePermission } from '@bba/core';
 import { AdvancePage } from './advances/advance-page';
 import { AdvancesPage } from './advances/advances-page';
 import { RefundPage } from './advances/refund-page';
+import { ImportDocumentPage } from './imports/import-document-page';
+import { ImportFormPage } from './imports/import-form-page';
+import { ImportPage } from './imports/import-page';
+import { ImportsPage } from './imports/imports-page';
 import { InvoiceFormPage } from './invoices/invoice-form-page';
 import { InvoicePage } from './invoices/invoice-page';
 import { InvoicesPage } from './invoices/invoices-page';
@@ -58,5 +62,12 @@ export const PURCHASING_ROUTES: Routes = [
   // Slice 14c-1 stage d: the advances (UC-PAY-027..029, UC-PAY-040) and their refunds (UC-PAY-031..034); `reintegros/:id` before `:id`.
   { path: 'anticipos', component: AdvancesPage, canActivate: [requirePermission('advance.read')] },
   { path: 'anticipos/reintegros/:id', component: RefundPage, canActivate: [requirePermission('advance.read')] },
-  { path: 'anticipos/:id', component: AdvancePage, canActivate: [requirePermission('advance.read')] }
+  { path: 'anticipos/:id', component: AdvancePage, canActivate: [requirePermission('advance.read')] },
+  // Slice 16c: the import files (UC-PUR-020..026, UC-PUR-030, UC-PUR-031) and the import document of a supplier from abroad (UC-PAY-003
+  // as revised); `nuevo` and `documento` before `:id`, so neither is read as an id.
+  { path: 'importaciones', component: ImportsPage, canActivate: [requirePermission('import_file.read')] },
+  { path: 'importaciones/nuevo', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] },
+  { path: 'importaciones/documento', component: ImportDocumentPage, canActivate: [requirePermission('supplier_invoice.post')] },
+  { path: 'importaciones/:id', component: ImportPage, canActivate: [requirePermission('import_file.read')] },
+  { path: 'importaciones/:id/editar', component: ImportFormPage, canActivate: [requirePermission('import_file.create')] }
 ];

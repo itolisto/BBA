@@ -9423,6 +9423,110 @@
         "required" : [ "code", "id", "legalName", "status" ],
         "type" : "object"
       },
+      "DucaRequest" : {
+        "description" : "UC-PUR-024: the DUCA of the file; the quetzal amounts are as the customs declaration states them",
+        "properties" : {
+          "dai" : {
+            "description" : "Cents of quetzales, 0 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ducaDate" : {
+            "description" : "The rate is the stored one of that date or of the 7 days before",
+            "format" : "date",
+            "type" : "string"
+          },
+          "ducaNumber" : {
+            "description" : "1 to 40 characters",
+            "type" : "string"
+          },
+          "iva" : {
+            "description" : "Cents of quetzales, 0 to 1 000 000 000 000; DAI and IVA together above 0",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "dai", "ducaDate", "ducaNumber", "iva" ],
+        "type" : "object"
+      },
+      "DucaResponse" : {
+        "description" : "The file's DUCA (UC-PUR-024, BR-PUR-017)",
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "dai" : {
+            "description" : "Cents of quetzales",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ducaDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ducaNumber" : {
+            "type" : "string"
+          },
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "iva" : {
+            "description" : "Cents of quetzales",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "rate" : {
+            "description" : "Quetzales per dollar, the stored rate of that date (at most 6 decimals), a decimal string",
+            "type" : "string"
+          },
+          "rateDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "CONTABILIZADA", "ANULADA" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "createdBy", "dai", "ducaDate", "ducaNumber", "entryId", "id", "iva", "rate", "rateDate", "status", "version" ],
+        "type" : "object"
+      },
+      "DucaVoidRequest" : {
+        "description" : "UC-PUR-025: the void of a DUCA, with its reason",
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "EffectiveAccounts" : {
         "description" : "What applies to the items on a node: its own, else its nearest ancestor's, else the system role's (BR-INV-015)",
         "properties" : {
@@ -9736,7 +9840,7 @@
             "type" : "string"
           },
           "type" : {
-            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION" ],
+            "enum" : [ "BANK_MOVEMENT", "CARD_SETTLEMENT", "SUPPLIER_INVOICE", "SUPPLIER_PAYMENT", "SALE", "RECEIPT", "CASH_DEPOSIT", "CASH_SESSION", "CASH_DEPOSIT_CORRECTION", "RECEIPT_RETURN", "DEPRECIATION_RUN", "STOCK_OPENING", "FIXED_ASSET_MOVEMENT", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "CASH_SHORTAGE_REPAYMENT", "ADVANCE_REFUND", "CASH_DEPOSIT_CONFIRMATION", "IMPORT_DUCA" ],
             "type" : "string"
           }
         },
@@ -11348,6 +11452,64 @@
         "required" : [ "dteNumber", "dteSeries", "id", "number" ],
         "type" : "object"
       },
+      "ImportAdvanceAttachRequest" : {
+        "description" : "UC-PUR-026: attach an import advance of the file's supplier",
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceId" ],
+        "type" : "object"
+      },
+      "ImportAdvanceDetachRequest" : {
+        "description" : "UC-PUR-026: detach an advance's leftover from the file, with a reason",
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ImportAdvanceResponse" : {
+        "description" : "An advance attached to the file (UC-PUR-021, BR-PUR-021)",
+        "properties" : {
+          "advanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "amount" : {
+            "description" : "Cents of quetzales: the advance's amount",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "attachedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "balance" : {
+            "description" : "Cents: what it still holds, the advance's open balance",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "detachedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "detachedReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "number" : {
+            "description" : "`ANT-YYYY-NNNNNN`",
+            "type" : "string"
+          }
+        },
+        "required" : [ "advanceId", "amount", "attachedAt", "balance", "number" ],
+        "type" : "object"
+      },
       "ImportCounts" : {
         "properties" : {
           "exists" : {
@@ -11364,6 +11526,33 @@
           }
         },
         "required" : [ "exists", "new", "refused" ],
+        "type" : "object"
+      },
+      "ImportDocumentResponse" : {
+        "description" : "A supplier invoice of the file (UC-PAY-003 as revised), with the lines of each rubro",
+        "properties" : {
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "`CMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "total" : {
+            "description" : "Cents of quetzales: the invoice's total",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "invoiceDate", "invoiceId", "number", "status", "total" ],
         "type" : "object"
       },
       "ImportDteBatchRequest" : {
@@ -11403,6 +11592,355 @@
           }
         },
         "required" : [ "fileName", "rows", "source" ],
+        "type" : "object"
+      },
+      "ImportFileCancelRequest" : {
+        "description" : "UC-PUR-023: the cancellation of a file with nothing attached",
+        "properties" : {
+          "reason" : {
+            "description" : "1 to 500 characters",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ImportFileLineRequest" : {
+        "description" : "A line of the file",
+        "properties" : {
+          "amountUsd" : {
+            "description" : "US dollar cents, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths of the unit, 1 to 1 000 000 000 000",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountUsd", "productId", "quantity" ],
+        "type" : "object"
+      },
+      "ImportFileLineResponse" : {
+        "description" : "One line of an import file (UC-PUR-021): a product of the shipment, its quantity and its value in US dollars",
+        "properties" : {
+          "allocated" : {
+            "description" : "Cents: the costs allocated to the line at the close; null before",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "amountUsd" : {
+            "description" : "US dollar cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "baseGtq" : {
+            "description" : "Cents of quetzales: the line's base at the file's rate, written at the close (slice 16d); null before",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "landedTotal" : {
+            "description" : "Cents: the landed total the stock enters at; null before the close",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          },
+          "lineNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "productCode" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "productName" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "description" : "Thousandths of the product's unit",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "amountUsd", "lineNo", "productCode", "productId", "productName", "quantity" ],
+        "type" : "object"
+      },
+      "ImportFilePatchRequest" : {
+        "description" : "UC-PUR-023: a change of an open file; a field absent stays; `lines`, when sent, replaces every line",
+        "properties" : {
+          "eta" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportFileLineRequest"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "rubrosReviewed" : {
+            "description" : "The cost rubros ticked reviewed with no document (the close control, slice 16d)",
+            "items" : {
+              "enum" : [ "MERCADERIA", "FLETE_INTERNACIONAL", "SEGURO", "DAI", "AGENTE_ADUANERO", "TRANSPORTE_LOCAL", "IMPUESTOS_NO_RECUPERABLES", "OTROS_COSTOS" ],
+              "type" : "string"
+            },
+            "type" : [ "array", "null" ]
+          },
+          "shipmentRef" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "type" : "object"
+      },
+      "ImportFileRequest" : {
+        "description" : "UC-PUR-022: a new file of a supplier from abroad",
+        "properties" : {
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "eta" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fileDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "1 to 500 lines, one per product",
+            "items" : {
+              "$ref" : "#/components/schemas/ImportFileLineRequest"
+            },
+            "type" : "array"
+          },
+          "shipmentRef" : {
+            "description" : "Bill of lading, container or tracking reference, 1 to 80 characters",
+            "type" : [ "string", "null" ]
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branchId", "fileDate", "lines", "supplierId" ],
+        "type" : "object"
+      },
+      "ImportFileResponse" : {
+        "description" : "An import file (UC-PUR-020, UC-PUR-021)",
+        "properties" : {
+          "advances" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportAdvanceResponse"
+            },
+            "type" : "array"
+          },
+          "branchCode" : {
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "cancelReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "cancelledAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "cancelledBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closedOn" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "currency" : {
+            "enum" : [ "USD" ],
+            "type" : "string"
+          },
+          "documentCount" : {
+            "description" : "How many live invoices of the file",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "documents" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportDocumentResponse"
+            },
+            "type" : "array"
+          },
+          "duca" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/DucaResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "ducas" : {
+            "description" : "Every DUCA of the file, newest first, the annulled ones too",
+            "items" : {
+              "$ref" : "#/components/schemas/DucaResponse"
+            },
+            "type" : "array"
+          },
+          "eta" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fileDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportFileLineResponse"
+            },
+            "type" : "array"
+          },
+          "number" : {
+            "description" : "`IMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "rate" : {
+            "description" : "Quetzales per dollar, fixed by the DUCA (a-48 c), a decimal string; null until a DUCA is recorded",
+            "type" : [ "string", "null" ]
+          },
+          "rubros" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportRubroResponse"
+            },
+            "type" : "array"
+          },
+          "shipmentRef" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "ABIERTO", "CIERRE_SOLICITADO", "CERRADO", "CANCELADO" ],
+            "type" : "string"
+          },
+          "supplierCode" : {
+            "type" : "string"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "supplierName" : {
+            "type" : "string"
+          },
+          "totalUsd" : {
+            "description" : "The sum of the lines' amounts, US dollar cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "updatedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "advances", "branchCode", "branchId", "createdAt", "createdBy", "currency", "documentCount", "documents", "ducas", "fileDate", "id", "lineCount", "lines", "number", "rubros", "status", "supplierCode", "supplierId", "supplierName", "totalUsd", "updatedAt", "version" ],
+        "type" : "object"
+      },
+      "ImportFileSummary" : {
+        "description" : "A row of the list of import files (UC-PUR-020)",
+        "properties" : {
+          "branchCode" : {
+            "type" : "string"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "eta" : {
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "fileDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "number" : {
+            "description" : "`IMP-YYYY-NNNNNN`",
+            "type" : "string"
+          },
+          "rate" : {
+            "description" : "Quetzales per dollar, fixed by the DUCA, a decimal string; null until then",
+            "type" : [ "string", "null" ]
+          },
+          "shipmentRef" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "enum" : [ "ABIERTO", "CIERRE_SOLICITADO", "CERRADO", "CANCELADO" ],
+            "type" : "string"
+          },
+          "supplierCode" : {
+            "type" : "string"
+          },
+          "supplierId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "supplierName" : {
+            "type" : "string"
+          },
+          "totalUsd" : {
+            "description" : "The sum of the lines' amounts, US dollar cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branchCode", "branchId", "documentCount", "fileDate", "id", "lineCount", "number", "status", "supplierCode", "supplierId", "supplierName", "totalUsd", "version" ],
         "type" : "object"
       },
       "ImportLineRequest" : {
@@ -11499,6 +12037,36 @@
           }
         },
         "required" : [ "code", "outcome", "problems", "row" ],
+        "type" : "object"
+      },
+      "ImportRubroResponse" : {
+        "description" : "A rubro of the file with what its live documents bill (UC-PUR-021, BR-PUR-016)",
+        "properties" : {
+          "amountGtq" : {
+            "description" : "Cents of quetzales: their amounts, each converted once at recording (a-49 a)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "amountUsd" : {
+            "description" : "US dollar cents the live invoices bill under it",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "documents" : {
+            "description" : "How many live invoices of the file bill it",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reviewed" : {
+            "description" : "Ticked reviewed with no document (the close control, slice 16d); always false for the merchandise",
+            "type" : "boolean"
+          },
+          "rubro" : {
+            "enum" : [ "MERCADERIA", "FLETE_INTERNACIONAL", "SEGURO", "DAI", "AGENTE_ADUANERO", "TRANSPORTE_LOCAL", "IMPUESTOS_NO_RECUPERABLES", "OTROS_COSTOS" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amountGtq", "amountUsd", "documents", "reviewed", "rubro" ],
         "type" : "object"
       },
       "ImportStatementRequest" : {
@@ -14053,6 +14621,21 @@
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/FixedAssetSummary"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageInfo"
+          }
+        },
+        "required" : [ "items", "page" ],
+        "type" : "object"
+      },
+      "ListResponseImportFileSummary" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ImportFileSummary"
             },
             "type" : "array"
           },
@@ -24452,6 +25035,11 @@
             "minimum" : 0,
             "type" : [ "integer", "null" ]
           },
+          "importFileId" : {
+            "description" : "UC-PAY-003 as revised (slice 16c): the open import file of the supplier the document belongs to (USD import documents only); merchandise lines name the file's products and need its DUCA recorded first (BR-PUR-022)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
           "independentOfAdvance" : {
             "description" : "N-13 a (slice 14c-1): true when the invoice applies none of the supplier's open advances on purpose; required while one is open and no advanceId is given (UC-PAY-003 E24); default false",
             "type" : [ "boolean", "null" ]
@@ -24610,6 +25198,11 @@
             "description" : "Cents: the IDP of a fuel purchase (BR-TAX-030, provisional), outside the IVA base; 0 when the invoice has none",
             "format" : "int64",
             "type" : "integer"
+          },
+          "importFileId" : {
+            "description" : "The import file of an import document (slice 16c); null for any other",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
           },
           "independentOfAdvance" : {
             "description" : "N-13 a: true when the supplier had an open advance and the invoice applies none on purpose; null when it had none or the invoice applies one",
@@ -25748,7 +26341,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "DUCA_PAYABLE" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -34735,6 +35328,458 @@
         "tags" : [ "AST" ]
       }
     },
+    "/api/v1/import-ducas/{id}/void" : {
+      "post" : {
+        "operationId" : "voidImportDuca",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DucaVoidRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DucaResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-025: Void a DUCA, by another person than its recorder, with a reason",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files" : {
+      "get" : {
+        "operationId" : "listImportFiles",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "supplierId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "enum" : [ "ABIERTO", "CIERRE_SOLICITADO", "CERRADO", "CANCELADO" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "File date, inclusive",
+          "in" : "query",
+          "name" : "from",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "File date, inclusive",
+          "in" : "query",
+          "name" : "to",
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Part of the IMP number, the shipment reference or the supplier's name, any case",
+          "in" : "query",
+          "name" : "q",
+          "schema" : {
+            "maxLength" : 50,
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "default" : 1,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "default" : 50,
+            "maximum" : 200,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "`fileDate`, `number`, `status`, with `-` for descending",
+          "in" : "query",
+          "name" : "sort",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ListResponseImportFileSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-020: List the import files",
+        "tags" : [ "PUR" ]
+      },
+      "post" : {
+        "operationId" : "createImportFile",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportFileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "The open file",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              },
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PUR-022: Open an import file of a supplier from abroad",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}" : {
+      "get" : {
+        "operationId" : "getImportFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-021: See an import file with its lines, rubros, DUCA, advances and documents",
+        "tags" : [ "PUR" ]
+      },
+      "patch" : {
+        "operationId" : "updateImportFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportFilePatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-023: Change an open import file, tick its rubros reviewed, replace its lines",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/advances" : {
+      "post" : {
+        "operationId" : "attachImportAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportAdvanceAttachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-031: Attach an import advance of the file's supplier to the file",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/advances/{advanceId}/detach" : {
+      "post" : {
+        "operationId" : "detachImportAdvance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "advanceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportAdvanceDetachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-026: Detach an advance's leftover from the file, with a reason",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/cancel" : {
+      "post" : {
+        "operationId" : "cancelImportFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportFileCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportFileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PUR-030: Cancel an import file with nothing attached, with a reason",
+        "tags" : [ "PUR" ]
+      }
+    },
+    "/api/v1/import-files/{id}/ducas" : {
+      "post" : {
+        "operationId" : "recordImportDuca",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DucaRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DucaResponse"
+                }
+              }
+            },
+            "description" : "The posted DUCA",
+            "headers" : {
+              "ETag" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PUR-024: Record the DUCA of an import file; it fixes the file's rate and posts the DAI and the IVA",
+        "tags" : [ "PUR" ]
+      }
+    },
     "/api/v1/inventory-book" : {
       "get" : {
         "operationId" : "getInventoryBook",
@@ -43431,7 +44476,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "DUCA_PAYABLE" ],
             "type" : "string"
           }
         } ],

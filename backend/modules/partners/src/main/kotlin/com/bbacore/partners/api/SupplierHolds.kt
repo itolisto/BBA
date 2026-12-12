@@ -43,4 +43,6 @@ interface SupplierHolds {
 data class SupplierOpenWork(
     val orders: Int,
     val waitingInvoices: Int,
+    /** UC-SUP-008 E7 (BR-SUP-002, slice 16c): the supplier's import files not yet closed or cancelled (open, or with its close requested). */
+    val imports: Int = 0,
 )

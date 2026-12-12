@@ -24,6 +24,10 @@ Not written yet, with where each belongs:
 | `purchase_order_line` | tenant, RLS (owner `purchasing`) | `order_id`, `line_no` (1 to 50), `kind` (`INVENTARIO`, `ACTIVO_FIJO`, `GASTO`), `product_id` (an `INVENTARIO` line's only, a composite foreign key to `product`), `description` (null or 1 to 200; required unless `INVENTARIO`), `quantity` (thousandths, 1 to 1 000 000 000), `unit_price` (cents, 1 to 1 000 000 000 000), `amount` (cents, a generated column: quantity × unit price / 1000 rounded half up, computed in `numeric`; from 1 to 1 000 000 000 000 by a check); primary key `(tenant_id, order_id, line_no)` |
 | `purchase_order_revision` | tenant, RLS (owner `purchasing`; slice 12c stage 4, BR-PUR-010) | `order_id`, `revision_no` (1, 2, … per order, unique), `invoice_id` (the `DIFERENCIA_RECHAZADA` invoice that prompted it), `reason` (1 to 500), `quote_reference`, `total` and `line_count` (its proposed content), `approval_level` (generated, BR-PUR-001), `status` (`PENDIENTE_REVISION`, `PENDIENTE_AUTORIZACION`, `APROBADA`, `RECHAZADA`, `RETIRADA`), `current_round_id` (its `PURCHASE_ORDER_REVISION` round), standard columns. One pending per order (`purchase_order_revision_pending_uq`); never deleted; its content never changes |
 | `purchase_order_revision_line` | tenant, RLS (owner `purchasing`) | The order's lines as proposed: `line_no`, `kind`, `product_id`, `description`, `presentation`, `factor`, `quantity`, `unit_price`, `amount` and `presentation_quantity` (generated, as the order line's), and for an existing line `quantity_before` and `unit_price_before` (the order line at the proposal; `null` on a new line). Written once with its revision |
+| `import_file` | tenant, RLS (owner `purchasing`; slice 16c, BR-PUR-015) | `number` (`IMP-YYYY-NNNNNN`), `supplier_id` (from abroad), `branch_id`, `file_date`, `eta`, `shipment_ref`, `currency` (`USD`), `rate` and `rate_id` (null until the DUCA), `status` (`ABIERTO`, `CIERRE_SOLICITADO`, `CERRADO`, `CANCELADO`), `rubros_reviewed`, the close's columns (`current_round_id`, `close_entry_id`, `closed_on`, slice 16d), the cancellation, the standard columns |
+| `import_file_line` | tenant, RLS (owner `purchasing`) | `file_id`, `line_no`, `product_id`, `quantity`, `amount_usd`, and `base_gtq`, `allocated`, `landed_total` (null until the close, slice 16d) |
+| `import_duca` | tenant, RLS (owner `purchasing`; BR-PUR-017) | `file_id`, `duca_number`, `duca_date`, `rate`, `rate_id`, `rate_date`, `dai`, `iva`, the three accounts it posted to, `status` (`CONTABILIZADA`, `ANULADA`), `entry_id`, the void's trace |
+| `import_file_advance` | tenant, RLS (owner `purchasing`; BR-PUR-021) | `file_id`, `advance_id`, `attached_at`/`attached_by`, `detached_at`/`detached_by`/`detached_reason`; one live row per advance |
 | `approval_round`, `approval_step` | tenant, RLS (owner `approval`) | As in `UseCase-SUP.md`, with `subject_type` `PURCHASE_ORDER` and the round's `step_count` (ADR-0017, amendments 2 and 5): since R3 (slice 12c, 2026-12-07) 1 for a level-1 or level-2 order (`SUBMIT`, then `APPROVE` or `REJECT`), 2 for level 3 (`SUBMIT`, `VALIDATE`, then `APPROVE`; `REJECT` after either); a round opened before R3 keeps its count (2 for level 2) |
 
 **Triggers and checks (the database keeps the invariants, and TC-PUR-005-08 and TC-PUR-007-08 break each one as the owner role).**
@@ -120,6 +124,15 @@ From the prototype inventory of 2026-11-23 (`prototype-scout`, increment 6b, sec
 | UC-PUR-009 | Cancel a purchase order | `POST /api/v1/purchase-orders/{id}/cancel` | `purchase_order.create` (own draft) or `purchase_order.cancel` (approved) | BR-PUR-002, BR-PUR-010, BR-APR-005 |
 | UC-PUR-011 | Propose a revision of an approved order | `POST /api/v1/purchase-orders/{id}/revisions` | `purchase_order.create` | BR-PUR-010, BR-PUR-001, BR-PUR-003, BR-PUR-004, BR-PUR-006, BR-PUR-008, BR-APR-002 |
 | UC-PUR-015 | Withdraw one's own revision | `POST /api/v1/purchase-orders/{id}/revisions/{number}/withdraw` | `purchase_order.create` (its proposer) | BR-PUR-010 |
+| UC-PUR-020 | List import files | `GET /api/v1/import-files` | `import_file.read` | BR-PUR-015 |
+| UC-PUR-021 | See an import file | `GET /api/v1/import-files/{id}` | `import_file.read` | BR-PUR-015..017, BR-PUR-021 |
+| UC-PUR-022 | Open an import file | `POST /api/v1/import-files` | `import_file.create` | BR-PUR-015, BR-NUM-002 |
+| UC-PUR-023 | Change an import file | `PATCH /api/v1/import-files/{id}` | `import_file.create` | BR-PUR-015 |
+| UC-PUR-024 | Record the DUCA | `POST /api/v1/import-files/{id}/ducas` | `supplier_invoice.post` | BR-PUR-017 |
+| UC-PUR-025 | Void a DUCA | `POST /api/v1/import-ducas/{id}/void` | `supplier_invoice.void` | BR-PUR-017, BR-APR-007 |
+| UC-PUR-026 | Detach an advance's leftover from an import file | `POST /api/v1/import-files/{id}/advances/{advanceId}/detach` | `import_file.create` | BR-PUR-021 |
+| UC-PUR-030 | Cancel an import file | `POST /api/v1/import-files/{id}/cancel` | `import_file.create` | BR-PUR-015 |
+| UC-PUR-031 | Attach an advance to an import file | `POST /api/v1/import-files/{id}/advances` | `import_file.create` | BR-PUR-021 |
 
 ### Purchasing reviewer Use Cases
 
@@ -1588,6 +1601,472 @@ none.
 | TC-PUR-015-01 | Withdrawn | A pending revision proposed by A | A withdraws | `200`; `RETIRADA`; its round `WITHDRAWN` with the steps `SUBMIT`, `WITHDRAW` | The order unchanged; a new revision may be proposed | api |
 | TC-PUR-015-02 | Refusals | The same; an approved revision | B (with `purchase_order.create`) withdraws; A withdraws the approved one | `403 PUR_NOT_DRAFT_CREATOR`; `409 PUR_REVISION_STATUS_INVALID` | — | api |
 
+### UC-PUR-020: List import files
+
+**Goal:** See the company's import files and where each stands.
+
+**Description:** A paged list of the import files (`IMP-YYYY-NNNNNN`) with their supplier from abroad, branch, shipment reference, rate (null until the DUCA), status, total in US dollars and how many live documents they hold. Filters: `supplierId`, `status` (several), `branchId`, `from` and `to` (the file's date) and `q` (the number, the shipment reference or the supplier's name). Default sort: file date descending, then number descending. Sortable: `fileDate`, `number`, `status`, `totalUsd`.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager, accountant, auditor |
+| Trigger | "Importaciones" in the rail's Compras group |
+
+**Preconditions:** Permission `import_file.read`.
+
+**Postconditions (Success):** None; nothing is written.
+
+**Rules:** BR-PUR-015
+
+**Prototype:** V231's import module ("Expedientes de importación"), a listing with its status chips.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens "Importaciones", optionally filters |
+| 2 | Web | Sends `GET /api/v1/import-files` with the filters and the page |
+| 3 | System | Reads the page under the company's RLS, `size + 1` rows, and answers the items with `hasNext` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`, `403`.
+
+**E2: Invalid sort, page size or filter value** `SORT_FIELD_INVALID`, `PAGE_SIZE_INVALID`, `QUERY_PARAM_INVALID`, `400`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/import-files`: synchronous. Items: `id`, `number`, `supplierId`, `supplierCode`, `supplierName`, `branchId`, `branchCode`, `fileDate`, `eta`, `shipmentRef`, `rate` (decimal string or null), `status`, `totalUsd`, `lineCount`, `documentCount`, `version`.
+
+**Error codes:** `SORT_FIELD_INVALID` (400), `PAGE_SIZE_INVALID` (400), `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-020-01 | The list and its default order | Two files | The reader lists | Newest file date first, then newest number | `hasNext` false; an invalid sort is `400 SORT_FIELD_INVALID` | api |
+
+### UC-PUR-021: See an import file
+
+**Goal:** Read a file with its lines, its costs by rubro, its DUCA, its advances and its documents.
+
+**Description:** The file's page: header, the lines (product, quantity, amount in US dollars; the quetzal base, the allocation and the landed total stay null until slice 16d's close), one row per rubro (the merchandise and the seven costs) with how many live documents bill it and their amounts in dollars and in quetzales (each converted once, at the document's recording, a-49 a), whether a cost rubro was ticked reviewed with no document, the live DUCA and every DUCA ever recorded, the attached advances and the file's live documents. The control panel, the allocation preview and the technical cost sheet arrive with UC-PUR-027 (slice 16d).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Anyone with `import_file.read` |
+| Trigger | A row of the list; a link from a supplier invoice of the file |
+
+**Preconditions:** Permission `import_file.read`.
+
+**Postconditions (Success):** None.
+
+**Rules:** BR-PUR-015, BR-PUR-016, BR-PUR-017, BR-PUR-021
+
+**Prototype:** V231's import file page.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/import-files/{id}` |
+| 2 | System | Reads the file, its lines, its DUCAs, its advances and its invoices; answers `200` with `ETag` |
+
+#### Error Flows
+
+**E1: Not found** `RESOURCE_NOT_FOUND`, `404` (another company's id as well).
+
+**E2: No permission** `AUTH_FORBIDDEN`, `403`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`GET /api/v1/import-files/{id}`: synchronous. The answer is the file with `lines`, `rubros`, `duca`, `ducas`, `advances`, `documents` and `ETag`.
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-021-01 | The page of a file | A file with a DUCA and a cost invoice | The reader opens it | `200` with its lines, the eight rubros, the DUCA, the documents | The rate is the DUCA's; another company's id is `404` | api |
+| TC-PUR-021-03 | The database's guards | A file with a DUCA | The owner role breaks each clause | Every statement is refused with its own message | The file's rate agrees with its live DUCA, the guard's columns, the lines frozen, a cited rate never voided, a DUCA's figures and void | database |
+
+### UC-PUR-022: Open an import file
+
+**Goal:** Open the file of one shipment from a supplier abroad, naming the products it brings.
+
+**Description:** The buyer names the supplier from abroad (`EXTERIOR`, `ACTIVO`), the branch that receives the goods, the file's date, the expected arrival date, the shipment reference (bill of lading, container) and from 1 to 500 lines (a product once, the quantity in thousandths of its unit, the amount in US dollar cents). The file takes `IMP-YYYY-NNNNNN` of the file's date's year and starts `ABIERTO` with no rate: the DUCA fixes it (a-48 c).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager |
+| Trigger | "Nuevo expediente" |
+
+**Preconditions:** Permission `import_file.create`; the supplier is from abroad and active; the branch is active; each product may be bought now (BR-INV-017).
+
+**Postconditions (Success):** An `import_file` with its lines; the `IMP` counter taken; an `audit_event` `import_file.create`.
+
+**Rules:** BR-PUR-015, BR-NUM-002, BR-INV-017
+
+**Prototype:** V231's "Nuevo expediente".
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Fills the form and saves |
+| 2 | Web | Sends `POST /api/v1/import-files` with `Idempotency-Key` |
+| 3 | System | Reads the body (an unknown field is refused); locks the supplier, branch and products `FOR SHARE`; takes the `IMP` number; inserts the file and its lines; audits; answers `201` with `Location` and `ETag` |
+
+#### Error Flows
+
+**E1: Invalid field** `VALIDATION_FAILED`, `400`, with `fieldErrors` (`REQUIRED`, `OUT_OF_RANGE`, `NOT_UNIQUE` for a product twice, `REFERENCE_NOT_ALLOWED` for a local supplier, `UNKNOWN_FIELD`).
+
+**E2: A product that may not be bought, a reference inactive** `INV_PRODUCT_NOT_FOR_PURCHASE`, `REFERENCE_INACTIVE`, `422`.
+
+**E3: No permission** `AUTH_FORBIDDEN`, `403`.
+
+#### Alternative Flows
+
+**A1: The same key again** The stored answer; `IDEMPOTENCY_KEY_REUSED` for another body.
+
+#### API Endpoint
+
+`POST /api/v1/import-files`: synchronous, **`Idempotency-Key` required**. Body: `supplierId`, `branchId`, `fileDate`, `eta`, `shipmentRef`, `lines[]` (`productId`, `quantity`, `amountUsd`).
+
+**Error codes:** `VALIDATION_FAILED` (400), `INV_PRODUCT_NOT_FOR_PURCHASE` (422), `IDEMPOTENCY_IN_PROGRESS` (409), `IDEMPOTENCY_KEY_REUSED` (422), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-022-01 | A file opens | A supplier from abroad | The buyer creates it | `201` | `IMP-` number of the year, `ABIERTO`, `USD`, no rate, total, one line, counter `IMP` at 1 | api |
+| TC-PUR-022-02 | Refusals | A local supplier; a product twice; an unknown field; a reader | Each creates | `400`, `400`, `400 UNKNOWN_FIELD`, `403` | — | api |
+
+### UC-PUR-023: Change an import file
+
+**Goal:** Correct a file's arrival date, shipment and lines while it is open, and tick a cost rubro reviewed.
+
+**Description:** A holder of `import_file.create` changes the expected arrival, the shipment reference and the rubros ticked "reviewed with no document" (the close's control, slice 16d) of an `ABIERTO` file, merge-patch style. The lines are replaced whole, and only while the file has no DUCA, no live invoice and no attached advance. Cancelling an empty file is UC-PUR-030.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager |
+| Trigger | "Guardar" on the file |
+
+**Preconditions:** Permission `import_file.create`; the file is `ABIERTO`.
+
+**Postconditions (Success):** The file changed, version up by one; an `audit_event` `import_file.update`.
+
+**Rules:** BR-PUR-015
+
+**Prototype:** none (the prototype edits the file freely).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `PATCH /api/v1/import-files/{id}` with `If-Match` |
+| 2 | System | Locks the file `FOR NO KEY UPDATE`; checks the version and the status; applies the change by a conditional update; audits; answers `200` with the file |
+
+#### Error Flows
+
+**E1: Wrong status** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E2: The file already holds a DUCA, a live invoice or an advance** `PUR_IMPORT_NOT_EMPTY`, `409`: the lines are replaced.
+
+**E3: Stale or missing version; not found** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`.
+
+**E4: Invalid field** `VALIDATION_FAILED`, `400`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`PATCH /api/v1/import-files/{id}`: synchronous, **`If-Match` required**. Body: `eta`, `shipmentRef`, `rubrosReviewed`, `lines`, each optional.
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `PUR_IMPORT_NOT_EMPTY` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-023-01 | A change, then a refusal | An open file | A `PATCH` of the dates, a rubro ticked and the lines; the lines again once a DUCA holds the file | `200`; `409 PUR_IMPORT_NOT_EMPTY`; `400` for the merchandise ticked; `412` for a stale version | The shipment, the total and the rubro's `reviewed` changed | api |
+
+### UC-PUR-024: Record the DUCA
+
+**Goal:** Record the customs declaration of the shipment, which fixes the file's rate and owes DAI and IVA to SAT.
+
+**Description:** The accountant records the DUCA's number, its date, the DAI and the IVA in quetzal cents (together above zero). The rate is the stored rate of US dollars of the DUCA's date, or the latest of the 7 days before it (BR-INT-003; a-48 c). The DUCA posts one entry `CO` (document `IMPORT_DUCA`, dated as every document, BR-JRN-018): the DAI debited to the role `ADVANCES`'s account (the import cost account, a-52 a), the IVA to `VAT_CREDIT` (a-53 a) and the sum credited to the role `DUCA_PAYABLE`'s account (the payable to SAT), each line with the file's branch. A file has one live DUCA, and a number belongs to one live DUCA of the company. Paying the DUCA through a SAT payment of kind `DUCA` is not built (backlog).
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accountant |
+| Trigger | "Registrar DUCA" on the file |
+
+**Preconditions:** Permission `supplier_invoice.post`; the file is `ABIERTO` with no live DUCA; a stored rate is within reach; the three role accounts are set.
+
+**Postconditions (Success):** An `import_duca` `CONTABILIZADA` with its entry; the file's `rate` and `rate_id` set; an `audit_event` `import_duca.record`.
+
+**Rules:** BR-PUR-017, BR-INT-003, BR-JRN-018
+
+**Prototype:** V231's DUCA card.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/ducas` with `Idempotency-Key` |
+| 2 | System | Locks the file; checks its status and that it has no live DUCA; reads the rate `FOR SHARE`; reads the three role accounts `FOR SHARE`; posts the entry through `Postings`; inserts the DUCA; sets the file's rate; audits; answers `201` with the DUCA |
+
+#### Error Flows
+
+**E1: Invalid field** `VALIDATION_FAILED`, `400` (DAI and IVA both zero is `OUT_OF_RANGE` on `iva`).
+
+**E2: The file is not `ABIERTO`** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E3: A live DUCA, or the number is in use** `PUR_DUCA_EXISTS`, `409`.
+
+**E4: No stored rate** `PUR_IMPORT_RATE_MISSING`, `422`.
+
+**E5: A role account missing** `PAY_SYSTEM_ACCOUNT_MISSING`, `422`.
+
+**E6: No permission** `AUTH_FORBIDDEN`, `403`.
+
+#### Alternative Flows
+
+**A1: The DUCA's month is closed** The entry is dated today and the document keeps its date (BR-JRN-018).
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/ducas`: synchronous, **`Idempotency-Key` required**. Body: `ducaNumber`, `ducaDate`, `dai`, `iva`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_IMPORT_STATUS_INVALID` (409), `PUR_DUCA_EXISTS` (409), `PUR_IMPORT_RATE_MISSING` (422), `PAY_SYSTEM_ACCOUNT_MISSING` (422), `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-024-01 | Recorded | A file, a stored rate of today | Record the DUCA | `201`; the file's `rate` is the stored one | DAI and IVA debited, the payable credited for their sum; balances agree; a second DUCA is `409 PUR_DUCA_EXISTS` | api |
+| TC-PUR-024-03 | The database proves the rate and the entry | A file with an invoice | The owner inserts a DUCA with another rate; with another document's entry | Each refused with its own clause | `import_duca_agrees` | database |
+| TC-PUR-024-02 | Refusals | A file with no stored rate; a cancelled file | Record a DUCA | `422 PUR_IMPORT_RATE_MISSING`; `409 PUR_IMPORT_STATUS_INVALID` | — | api |
+
+### UC-PUR-025: Void a DUCA
+
+**Goal:** Take back a DUCA recorded in error, by another person.
+
+**Description:** A holder of `supplier_invoice.void` other than whoever recorded the DUCA voids it with a reason (BR-APR-007). The DUCA's entry is reversed through `Postings` (BR-JRN-019) and the file's rate is cleared, so a new DUCA may follow. Refused while a live invoice of the file bills merchandise at the rate the DUCA fixed. (The refusal while the DUCA's SAT payment, kind `DUCA`, is pending or posted comes with that payment kind: not built, backlog.)
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager |
+| Trigger | "Anular DUCA" |
+
+**Preconditions:** Permission `supplier_invoice.void`; the DUCA is `CONTABILIZADA` and its file `ABIERTO`; the caller did not record it.
+
+**Postconditions (Success):** The DUCA `ANULADA` with its reason, time and actor; its entry reversed; the file's rate null; an `audit_event` `import_duca.void` (WARNING).
+
+**Rules:** BR-PUR-017, BR-APR-007
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-ducas/{id}/void` with `If-Match` and the reason |
+| 2 | System | Locks the file, then the DUCA; checks the version, the author, the status and the invoices; reverses the entry; marks the DUCA; clears the file's rate; audits; answers `200` |
+
+#### Error Flows
+
+**E1: The recorder voids it** `JRN_VOID_BY_AUTHOR`, `422`.
+
+**E2: Not `CONTABILIZADA`, or the file not `ABIERTO`** `PUR_DUCA_STATUS_INVALID`, `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E3: A live invoice bills merchandise at its rate** `PUR_DUCA_IN_USE`, `409`.
+
+**E4: Stale or missing version; not found; invalid reason** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-ducas/{id}/void`: synchronous, **`If-Match` required** (the DUCA's version). Body: `reason`.
+
+**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `PUR_DUCA_STATUS_INVALID` (409), `PUR_IMPORT_STATUS_INVALID` (409), `PUR_DUCA_IN_USE` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-025-01 | Voided by another person | A DUCA | One without the void's code, the recorder holding both codes, then another | `403`; `422 JRN_VOID_BY_AUTHOR`; `200` | Rate cleared, entry reversed, a new DUCA accepted | api |
+| TC-PUR-025-02 | A cited rate is not voided | A live DUCA | Void its rate (UC-INT-018) | `409 INT_RATE_IN_USE` | — | api |
+| TC-PUR-025-03 | The database refuses a void by its recorder or with merchandise billed | A DUCA; a merchandise invoice | The owner voids it | Each refused with its own clause | `import_duca_guard` | database |
+| TC-PAY-003-90 | Merchandise is billed | A live invoice with merchandise | Void the DUCA | `409 PUR_DUCA_IN_USE` | See UC-PAY-003 | api |
+
+### UC-PUR-026: Detach an advance's leftover from an import file
+
+**Goal:** Release the leftover of an advance from the file, with a reason.
+
+**Description:** A leftover is detached with a reason (3.14 b, widening c-77 a): the advance stays open for its partner and no longer counts in the file. Attaching is UC-PUR-031. Applying an attached advance through the file's invoices is not built in 16c.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager |
+| Trigger | "Desasociar" on an advance of the file |
+
+**Preconditions:** Permission `import_file.create`; the file `ABIERTO`; the advance attached.
+
+**Postconditions (Success):** The `import_file_advance` row detached with its reason and actor; an `audit_event` `import_file.advance_detach`.
+
+**Rules:** BR-PUR-021
+
+**Prototype:** V231's advances card of the file.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/advances/{advanceId}/detach` with `If-Match` (the file's version) and the reason |
+| 2 | System | Locks the file, then the advance `FOR SHARE`; checks them; marks the row detached; bumps the file's version; audits; answers `200` with the file |
+
+#### Error Flows
+
+**E1: The file is not `ABIERTO`** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E2: Stale or missing version; not found; invalid reason** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/advances/{advanceId}/detach`: synchronous, **`If-Match` required** (the file's version). Body: `reason`.
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| — | Detached with a reason | An advance attached | Detach with the file's version; detach again | `200`; `404`; the advance may be attached again | Tested with the attach, TC-PUR-031-01 | — |
+
+### UC-PUR-030: Cancel an import file
+
+**Goal:** Cancel a file opened in error, while it holds nothing.
+
+**Description:** A holder of `import_file.create` cancels an `ABIERTO` file with a reason, only while it has no DUCA, no live document and no attached advance. A cancelled file keeps its number and is never opened again.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager |
+| Trigger | "Cancelar expediente" |
+
+**Preconditions:** Permission `import_file.create`; the file `ABIERTO` and empty.
+
+**Postconditions (Success):** The file `CANCELADO` with its reason, time and actor; an `audit_event` `import_file.cancel` (WARNING).
+
+**Rules:** BR-PUR-015
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/cancel` with `If-Match` and the reason |
+| 2 | System | Locks the file; checks the version, the status and that it is empty; cancels it by a conditional update; audits; answers `200` |
+
+#### Error Flows
+
+**E1: Wrong status** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E2: A DUCA, a live document or an advance** `PUR_IMPORT_NOT_EMPTY`, `409`.
+
+**E3: Stale or missing version; not found; invalid reason** `VERSION_CONFLICT`, `VERSION_REQUIRED`, `RESOURCE_NOT_FOUND`, `VALIDATION_FAILED`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/cancel`: synchronous, **`If-Match` required**. Body: `reason`.
+
+**Error codes:** `PUR_IMPORT_STATUS_INVALID` (409), `PUR_IMPORT_NOT_EMPTY` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-030-01 | Cancelled, then refused a DUCA | An empty file | Cancel; record a DUCA | `200`; `409 PUR_IMPORT_STATUS_INVALID` | See TC-PUR-024-02 | api |
+| TC-PUR-030-02 | A file with a DUCA | A file with a DUCA | Cancel | `409 PUR_IMPORT_NOT_EMPTY` | A live invoice does the same (TC-PAY-003-90) | api |
+
+### UC-PUR-031: Attach an advance to an import file
+
+**Goal:** Tie an import advance to the file.
+
+**Description:** An `IMPORTACION` advance of the file's supplier (UC-PAY-029), paid, with a balance and attached to no file, is attached whole to an `ABIERTO` file, to one file at a time. Detaching is UC-PUR-026.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Purchasing assistant, logistics manager |
+| Trigger | "Asociar anticipo" |
+
+**Preconditions:** Permission `import_file.create`; the file `ABIERTO`.
+
+**Postconditions (Success):** An `import_file_advance` row; an `audit_event` `import_file.advance_attach`.
+
+**Rules:** BR-PUR-021
+
+**Prototype:** V231's advances card of the file.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | `POST /api/v1/import-files/{id}/advances` with `advanceId` |
+| 2 | System | Locks the file, then the advance `FOR SHARE`; checks them; writes the row; bumps the file's version; audits; answers `200` with the file |
+
+#### Error Flows
+
+**E1: Not an import advance of the supplier, not paid or without balance** `VALIDATION_FAILED`, `400` (`REFERENCE_NOT_ALLOWED` on `advanceId`).
+
+**E2: Already attached** `PUR_IMPORT_ADVANCE_ATTACHED`, `409`.
+
+**E3: The file is not `ABIERTO`** `PUR_IMPORT_STATUS_INVALID`, `409`.
+
+**E4: Not found** `RESOURCE_NOT_FOUND`.
+
+#### Alternative Flows
+
+none.
+
+#### API Endpoint
+
+`POST /api/v1/import-files/{id}/advances`: synchronous. Body: `advanceId`.
+
+**Error codes:** `VALIDATION_FAILED` (400), `PUR_IMPORT_ADVANCE_ATTACHED` (409), `PUR_IMPORT_STATUS_INVALID` (409), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-PUR-031-01 | Attached once, detached with a reason | An import advance of the supplier | Attach; attach again; attach on another file; another supplier's advance; cancel the file | `200`; `409 PUR_IMPORT_ADVANCE_ATTACHED` twice; `400`; `409 PUR_IMPORT_NOT_EMPTY` | The database's attachment guard broken as the owner role, each clause | api |
+
 ## Implementation Status
 
 Designed 2026-11-23 (roadmap increment 6b, approved by the user: "continue"). Backend built 2026-11-23: module `purchasing` (`pur`: `PurchaseOrderController`, `PurchaseOrderService`, `PurCodes`), the migrations `V20261123120000__apr_round_step_count` (ADR-0017, amendment 2) and `V20261123120100__pur_purchase_order`, `partners.api.Suppliers` and `inventory.api.Products` for the order's references, the permissions in the seeded profiles (`db/seeds/020_demo_profiles.sql`), and the `api` tests `PurchaseOrderApiTest` and `PurchaseOrderApprovalApiTest`. Web built 2026-11-23: the area `purchasing` (`web/projects/areas/purchasing`: the list `/compras/ordenes`, the new-order and edit page `/compras/ordenes/nueva` and `/compras/ordenes/:id/editar`, the order's page `/compras/ordenes/:id`; the pure rules in `order-rules.ts` with their unit spec), the `ui` pieces it needed (`bba-button-toggle-group` for the status chips, `bba-stepper` for the timeline, the quantity helpers moved from the inventory area), the audit log's labels for the seven events, and the e2e specs `web/e2e/pur.purchase-orders.spec.ts` (TC-PUR-001-01, 002-01, 002-05, 003-01, 004-01, 005-01, 006-01, 007-01, 007-02, 008-01, 009-01). No demo orders are seeded.
@@ -1622,6 +2101,15 @@ What the web leaves out or does differently, on purpose:
 | UC-PUR-013 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-014 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
 | UC-PUR-015 | Backend implemented 2026-12-07 (slice 12c stage 4, c-62 b; `PurchaseOrderRevisionService`, `V20261207235100__pur_order_revision`, tests `PurchaseOrderRevisionApiTest`); web implemented 2026-12-07 (slice 12c stage 5: "Revisiones" on the order's page, `order-revisions.ts`, `revision-dialog.ts`; e2e TC-PUR-011-01, TC-PUR-013-01 written, not run) |
+| UC-PUR-020 | Backend implemented 2026-12-11 (slice 16c, G-29; `purchasing.imp`, `V20261212031000__pur_import_file`; tests `ImportFileApiTest`); web with the stage |
+| UC-PUR-021 | Backend implemented 2026-12-11 (slice 16c); the control panel, the allocation preview and the cost sheet wait for 16d |
+| UC-PUR-022 | Backend implemented 2026-12-11 (slice 16c) |
+| UC-PUR-023 | Backend implemented 2026-12-11 (slice 16c) |
+| UC-PUR-024 | Backend implemented 2026-12-11 (slice 16c); the SAT payment of kind `DUCA` that pays it is not built (backlog) |
+| UC-PUR-025 | Backend implemented 2026-12-11 (slice 16c); the refusal while its SAT payment is pending or posted waits for that payment kind |
+| UC-PUR-026 | Backend implemented 2026-12-11 (slice 16c) |
+| UC-PUR-030 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (it cancelled through the PATCH) |
+| UC-PUR-031 | Backend implemented 2026-12-11 (slice 16c), a use case the list did not name (a detach needs an attach) |
 
 ## Error Codes Used
 
@@ -1635,6 +2123,13 @@ What the web leaves out or does differently, on purpose:
 | `IDEMPOTENCY_KEY_REUSED` | 422 | UC-PUR-003 |
 | `INV_PRODUCT_NOT_FOR_PURCHASE` | 422 | UC-PUR-003 (E6), UC-PUR-004 (E7); revision 12a-2, built 2026-12-03 |
 | `PAGE_SIZE_INVALID` | 400 | UC-PUR-001 |
+| `PUR_DUCA_EXISTS` | 409 | UC-PUR-024 |
+| `PUR_DUCA_IN_USE` | 409 | UC-PUR-025 |
+| `PUR_DUCA_STATUS_INVALID` | 409 | UC-PUR-025 |
+| `PUR_IMPORT_ADVANCE_ATTACHED` | 409 | UC-PUR-031 |
+| `PUR_IMPORT_NOT_EMPTY` | 409 | UC-PUR-023, UC-PUR-030 |
+| `PUR_IMPORT_RATE_MISSING` | 422 | UC-PUR-024 |
+| `PUR_IMPORT_STATUS_INVALID` | 409 | UC-PUR-023..026, UC-PUR-030, UC-PUR-031 |
 | `PUR_NOT_DRAFT_CREATOR` | 403 | UC-PUR-004, UC-PUR-005, UC-PUR-009, UC-PUR-015 |
 | `PUR_ORDER_STATUS_INVALID` | 409 | UC-PUR-004..009, UC-PUR-011 |
 | `PUR_QUOTE_REFERENCE_REQUIRED` | 422 | UC-PUR-005, UC-PUR-011 |
@@ -1664,6 +2159,8 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `purchase_order.approve` | UC-PUR-007, UC-PUR-008 (pending authorisation), UC-PUR-012 (one step above level 1), UC-PUR-013, UC-PUR-014 (pending authorisation) | `ADMIN`, `LOG_GER` |
 | `purchase_order.approve_unlimited` | UC-PUR-007, UC-PUR-008, UC-PUR-013, UC-PUR-014 (level 3, with `purchase_order.approve`) | `ADMIN` |
 | `purchase_order.cancel` | UC-PUR-009 (approved order) | `ADMIN`, `COMPRAS_REV`, `LOG_GER` |
+| `import_file.read` | UC-PUR-020, UC-PUR-021 | `ADMIN`, `COMPRAS_AUX`, `COMPRAS_REV`, `LOG_GER`, `CONTADOR`, `FIN_GER`, `AUDITOR` |
+| `import_file.create` | UC-PUR-022, UC-PUR-023, UC-PUR-026, UC-PUR-030, UC-PUR-031 | `ADMIN`, `COMPRAS_AUX`, `LOG_GER` |
 | `supplier_invoice.post` | UC-PUR-010 (and UC-PAY-003) | `ADMIN`, `CONTADOR` |
 
 Audit actions written by this module: `purchase_order.create`, `purchase_order.update`, `purchase_order.submit`, `purchase_order.review`, `purchase_order.approve` (INFO), `purchase_order.reject`, `purchase_order.cancel` (WARNING), and since slice 12c stage 4 `purchase_order.revision.propose`, `purchase_order.revision.review`, `purchase_order.revision.approve` (INFO), `purchase_order.revision.reject`, `purchase_order.revision.withdraw` (WARNING), entity type `purchase_order`. Lines are summarised (total, level, number of lines), never copied whole.

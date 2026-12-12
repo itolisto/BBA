@@ -32,6 +32,7 @@
         "EMP": "Empleado",
         "FM": "Lote de pre-facturas",
         "GAS": "Gasto",
+        "IMP": "Expediente de importación",
         "IN": "Partida de ingresos",
         "MP": "Modificación de precios",
         "INI": "Carga inicial de inventario",

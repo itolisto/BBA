@@ -144,6 +144,12 @@ internal enum class SystemRole {
      * to a bank movement's other side (BR-TRE-005): a deposit leaves transit only by its confirmation.
      */
     CASH_IN_TRANSIT,
+
+    /**
+     * What an import file's DUCA credits for the DAI and the IVA it declares until SAT is paid (BR-PUR-017, slice 16c; provisional on
+     * a-53 a: V41's 211020208 "Impuestos arancelarios").
+     */
+    DUCA_PAYABLE,
 }
 
 /** The account a role names, as the list shows it. */

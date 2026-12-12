@@ -62,6 +62,8 @@ test.describe('UC-AUTH-001 Sign in', () => {
       // 20c (UC-PRL-010): "Asistencia y novedades", after them.
       'attendance',
       'purchase-orders',
+      // 16c (UC-PUR-020): "Importaciones", in place of its "Próximamente"; the rail's id is `imports`.
+      'imports',
       'supplier-invoices',
       // 17-rest (UC-INV-037..039): the purchase reports, "Historial de compras" in place of its "Próximamente".
       'replenishment',

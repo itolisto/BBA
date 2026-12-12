@@ -121,7 +121,8 @@ BEGIN
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204'),
       ('ADVANCES', '112040105'),
-      ('CASH_IN_TRANSIT', '111020115')
+      ('CASH_IN_TRANSIT', '111020115'),
+      ('DUCA_PAYABLE', '211020208')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role
