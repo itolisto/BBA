@@ -19,6 +19,7 @@ You review database work against `db/CLAUDE.md`, `backend/CLAUDE.md` ("Lists alw
    - Counters: a row in `db/COUNTERS.md`, trigger by delta, `bigint NOT NULL DEFAULT 0 CHECK (n >= 0)`, backfill before trigger, reconciled, test exists; justified by the numeric procedure.
    - Types: money `bigint` cents, quantities `bigint` thousandths, rates `numeric(18,6)`, dates in `America/Guatemala`.
    - Migrations: file name `V<yyyyMMddHHmmss>__slug.sql`, header cites `BR-`/`UC-` ids, forward-only, no seed data, no second definition of a function or view without a note.
+   - A migration that restates a constraint, trigger or function starts from its latest migration (`grep -l "ADD CONSTRAINT <name>" db/migrations/* | sort | tail -1`; `CREATE OR REPLACE FUNCTION <name>` for a function), and keeps every clause of it. The register of cross-module agreement triggers (document and journal pair) and the slice-by-slice notes are in `db/SCHEMA_NOTES.md`; read it on demand, it may lag behind the migrations.
    - Scripts: `--dry-run` for data loads, idempotent upserts, `set -euo pipefail`, refuses wrong directory or production without a flag, `python3 -I`.
    - Errors: no message text raised from SQL; codes only (`backend/ERROR_CODES.md`).
 

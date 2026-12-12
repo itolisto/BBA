@@ -8,5 +8,8 @@
       "Edit(docs/prototype2/**)",
       "Edit(docs/prototype3/**)"
     ]
+  },
+  "enabledPlugins": {
+    "vercel@claude-plugins-official": false
   }
 }

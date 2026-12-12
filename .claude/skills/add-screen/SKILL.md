@@ -32,7 +32,7 @@ The rules are in `web/CLAUDE.md` (layout, imports, API client, i18n, tests) and 
 - [ ] Use case approved; generated client used, nothing hand-written for the endpoint
 - [ ] Area files and the shell's two lines only if the area is new; the area imports no other area
 - [ ] Route guarded by the permission; menu entry with the same permission
-- [ ] Components from the catalogue; tokens only; `design-audit.sh` at zero
+- [ ] Components from the catalogue; tokens only; `.claude/skills/design-system/scripts/design-audit.sh` at zero
 - [ ] Every state designed; writes send `If-Match`, handle `412`, toast on success
 - [ ] Every string translated; `i18n:check` passes
 - [ ] Looked at in both themes and four widths
