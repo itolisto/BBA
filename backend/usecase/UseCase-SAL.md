@@ -293,6 +293,16 @@ What it adds to the modules around it: `sales` implements `payroll.api.StoreCred
 
 **Lock order (20f):** a payroll run's approval locks the run, then (in `apply`) the sales `FOR NO KEY UPDATE` in id order, then the customers' balance rows through the trigger; UC-SAL-048 locks the sale `FOR NO KEY UPDATE`, then its plan; UC-SAL-004 locks the sale first, then reads its live deductions.
 
+**Slice 15c (2026-12-12): the customer regularisation note** (owner `sales.rec`; BR-SAL-036, BR-SAL-037):
+
+| Table | Scope | Holds |
+|---|---|---|
+| `customer_note` | tenant, RLS (owner `sales`) | `number` (`NRC-YYYY-NNNNNN`), `customer_id`, `kind` `CARGO`/`ABONO`, `note_date`, `due_date` (a cargo's, its own date), `branch_id` and the dimensions, `amount` (cents), `counter_account_id`, `receivable_account_id` (a posted cargo's), `reason`, `receipt_return_id` and `bank_movement_id` (the fee case, both or neither, one live cargo per return and per movement), `status` `PENDIENTE`, `CONTABILIZADA`, `RECHAZADA`, `RETIRADA`, `ANULADA`, `current_round_id`, `entry_id`, the void columns, `application_count`, the standard columns and `version`; no delete grant; `customer_note_guard` ties the status to the round and the entry |
+| `customer_note_application` | tenant, RLS (owner `sales`) | An abono's 1 to 50 lines: `line_no`, `document_type` `SALE` or `CUSTOMER_NOTE`, the target sale or cargo, `amount` |
+| `receipt_application` | the receipt's lines (reshaped) | `document_type`, `sale_id` or `customer_note_id` (exactly one), so a receipt collects a cargo as it collects a sale |
+
+A document's open balance is its total less the live receipt applications and the posted abono applications; the customer's stored balance (`customer_balance_write`) moves with a receipt, a sale and a note.
+
 ## Actors
 
 | Actor | Description |
@@ -535,6 +545,13 @@ From prototype-scout, 2026-12-07 (V136; the last definition wins: `quoteAdd` is 
 | UC-SAL-006 | See the receivables aged by customer | `GET /api/v1/receivables` | `sale.read` | BR-SAL-004, BR-SAL-021, BR-SAL-022, BR-CLI-005, BR-PRL-034, BR-APR-005 |
 | UC-SAL-025 | See a customer's statement of account | `GET /api/v1/customers/{id}/account-statement` | `sale.read` + `receipt.read` | BR-SAL-032, BR-SAL-021, BR-CLI-005, BR-PRL-034, BR-APR-005 |
 | UC-SAL-026 | List customer advances | `GET /api/v1/customer-advances` | `sale.read` | BR-SAL-033, BR-SAL-034, BR-APR-005 |
+| UC-SAL-027 | List customer notes (15c) | `GET /api/v1/customer-notes` | `receipt.read` | BR-SAL-036, BR-APR-005 |
+| UC-SAL-028 | See a customer note (15c) | `GET /api/v1/customer-notes/{id}` | `receipt.read` | BR-SAL-036, BR-SAL-037, BR-APR-005 |
+| UC-SAL-029 | Request a customer note, or a returned cheque's fee (15c) | `POST /api/v1/customer-notes` | `customer_note.create` | BR-SAL-036, BR-SAL-037, BR-NUM-002, BR-CLI-007 |
+| UC-SAL-030 | Approve a customer note (15c) | `POST /api/v1/customer-notes/{id}/approve` | `customer_note.approve` | BR-SAL-036, BR-APR-002, BR-JRN-016 |
+| UC-SAL-031 | Reject a customer note (15c) | `POST /api/v1/customer-notes/{id}/reject` | `customer_note.approve` | BR-SAL-036, BR-APR-002 |
+| UC-SAL-032 | Withdraw a customer note (15c) | `POST /api/v1/customer-notes/{id}/withdraw` | `customer_note.create` | BR-SAL-036 |
+| UC-SAL-033 | Void a customer note (15c) | `POST /api/v1/customer-notes/{id}/void` | `customer_note.approve` | BR-SAL-036, BR-APR-007, BR-JRN-019 |
 | UC-SAL-046 | See a contract's sales (21b) | `GET /api/v1/customer-contracts/{id}/sales` | `sale.read` | BR-BIL-012, BR-APR-005 |
 | UC-SAL-047 | See the payroll instalments (20f) | `GET /api/v1/payroll-instalments` | `sale.read` | BR-PRL-034, BR-CLI-005, BR-APR-005 |
 
@@ -3862,6 +3879,500 @@ Every refusal changes nothing and takes no number.
 | TC-SAL-048-04 | A sale with a deduction is not voided (UC-SAL-004 E18) | A credit sale deducted by an approved run | Void the sale (another person); void the run; void the sale | `409 SAL_SALE_HAS_PAYROLL_DEDUCTION`; `200`; `200` | The certifier not asked the first time; the database refuses the void request as the owner role while the deduction is live | api |
 | TC-SAL-048-05 | On screen | The demo associate's sale | The commercial manager "Cambiar plan" to 8 | The row's "Cuotas pendientes" 8 | | e2e |
 
+### UC-SAL-027: List customer notes
+
+**Goal:** A treasurer or accountant sees the customers' regularisation notes (cargos and abonos) with their state, to follow what waits for approval and what was posted.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036). The company's notes, newest first, with the filters `status` (repeatable), `kind`, `customerId`, `from` and `to` (the note's date) and `q` (part of the NRC number). Each row carries the customer, the amount, the counter account, the round's state and, once posted, the entry; the applications are only in UC-SAL-028.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant, finance manager (holder of `receipt.read`) |
+| Trigger | "Notas de cargo y abono" under Cuentas por cobrar (web stage, not built in this slice) |
+
+**Preconditions:** Permission `receipt.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-SAL-036, BR-APR-005
+
+**Prototype:** V231's partner memos (`ledgerNewPartnerMemo` L10908) have no list of their own (the 15c list).
+
+**Counts:** none: an offset list with `hasNext`.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/customer-notes?status=&kind=&customerId=&from=&to=&q=&sort=&page=&size=` |
+| 2 | System | Validates the query (E2) and, in one read-only transaction, reads the notes of the filter, sorted by `noteDate` (default descending), `number` or `amount`, then by number and id, descending |
+| 3 | System | Answers `200` with `items` (the note's fields of UC-SAL-028 with `applications` null and `balance` null) and `hasNext` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 1) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Answers `403` with `params.permission` = `receipt.read` |
+
+**E2: A bad query** (at Step 2) [api] `QUERY_PARAM_INVALID`, `SORT_FIELD_INVALID`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An unknown `status` or `kind`, a `customerId` that is not a UUID, a date that is not ISO or `from` after `to`, a `q` over 40 characters, a page or size out of range: `400 QUERY_PARAM_INVALID` with `params.field`; an unknown sort field: `400 SORT_FIELD_INVALID` |
+
+#### API Endpoint
+
+`GET /api/v1/customer-notes`: synchronous. `@RequiresPermission("receipt.read")`. Default sort `-noteDate`, whitelist `noteDate`, `number`, `amount`.
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `SORT_FIELD_INVALID` (400), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-027-01 | The list and its filters | Three notes of two customers, a cargo posted, an abono pending, a cargo rejected | No filter; `status=PENDIENTE`; `kind=ABONO`; `customerId`; `from`/`to`; `q` | `200` | Newest first, ties by number; each filter alone and together; `hasNext` false | api |
+| TC-SAL-027-02 | Sort and bad query (E2) | As above | `sort=amount`, `sort=-number`, `sort=foo`, `status=X`, `from` after `to` | `200`, `200`, `400 SORT_FIELD_INVALID`, `400 QUERY_PARAM_INVALID` twice | The order follows the sort, the id breaking ties | api |
+| TC-SAL-027-03 | Permission and tenancy (E1) | A note of company A | A reader without `receipt.read`; company B's reader | `403 AUTH_FORBIDDEN`; an empty list | `params.permission` `receipt.read`; no row of A in B | api |
+| TC-SAL-027-04 | On screen | The demo's notes | The accountant opens the list | The rows with their state tags | | e2e (web stage) |
+
+### UC-SAL-028: See a customer note
+
+**Goal:** A reader sees one note whole: its customer, accounts, applications, approval round and entry.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036). An abono lists its applications (the documents it lowers, with their balances now); a cargo shows its open `balance` (its amount less what posted receipts and abonos applied) and the fee case's return and bank movement. A posted note shows its entry and, once voided, the reversal, the reason, the date and the person.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer, accountant, finance manager (holder of `receipt.read`) |
+| Trigger | A row of UC-SAL-027, or the link of a message |
+
+**Preconditions:** Permission `receipt.read`.
+
+**Postconditions (Success):** Nothing changes. `ETag` is the note's `version`.
+
+**Rules:** BR-SAL-036, BR-SAL-037, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `GET /api/v1/customer-notes/{id}` |
+| 2 | System | Reads the note and, in the same read-only transaction, its applications, its round (who requested, who decided, a rejection's reason) and its entries |
+| 3 | System | Answers `200` with the note, `applications` and `balance` filled, and the `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `receipt.read`.
+
+**E2: Not found** [api] `RESOURCE_NOT_FOUND` (ADR-0004): an unknown id, another company's or not a UUID: `404`.
+
+#### API Endpoint
+
+`GET /api/v1/customer-notes/{id}`: synchronous. `@RequiresPermission("receipt.read")`.
+
+**Sample Response** `200`, `ETag: "2"`:
+
+```json
+{ "id": "…", "number": "NRC-2026-000004", "status": "CONTABILIZADA", "kind": "ABONO", "customer": { "id": "…", "code": "CLI-2026-000012", "legalName": "…" },
+  "noteDate": "2026-12-10", "dueDate": null, "amount": 50000, "branch": { "id": "…", "code": "0101", "name": "…" },
+  "counterAccount": { "id": "…", "code": "612010199", "name": "…" }, "reason": "Descuento pactado con el cliente",
+  "round": { "id": "…", "requestedBy": { "id": "…", "name": "…" }, "decidedBy": { "id": "…", "name": "…" } },
+  "entry": { "id": "…", "number": "AJ-2026-000007", "status": "POSTED" },
+  "applications": [ { "lineNo": 1, "documentType": "SALE", "documentId": "…", "number": "VTA-2026-000031", "total": 120000, "balance": 70000, "amount": 50000 } ],
+  "version": 2 }
+```
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-028-01 | An abono and a cargo | A posted abono of two sales; a posted cargo collected in part | `GET` each | `200` with `ETag` | The abono's applications with their balances; the cargo's `balance` and `applications` empty; the entry's number | api |
+| TC-SAL-028-02 | The fee case | A fee cargo | `GET` it | `200` | `fee` with the return, its receipt number and the movement | api |
+| TC-SAL-028-03 | Not found, permission, tenancy (E1, E2) | A note of company A | An unknown id; a reader without `receipt.read`; company B's reader | `404`, `403`, `404` | `params.permission` `receipt.read` | api |
+
+### UC-SAL-029: Request a customer note
+
+**Goal:** A treasurer or accountant asks to charge a customer something (a cargo) or to lower what it owes (an abono), with no fiscal document, so that another person approves it.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036, BR-SAL-037). The request validates the note, takes its `NRC` number and opens its approval round (subject `CUSTOMER_NOTE`, one step, ADR-0017 amendment 13); nothing posts. A **cargo** names the customer, the date, the branch, the amount, the counter account that its entry will credit and a reason. An **abono** names the same and 1 to 50 documents of the customer to lower (credit sales and posted cargos), each for an amount up to its open balance, adding up to the abono's amount. The alternative flow A1 is the returned cheque's fee. Nothing is posted, no balance moves, until UC-SAL-030.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer or accountant (holder of `customer_note.create`) |
+| Trigger | "Nueva nota" in "Notas de cargo y abono"; "Cargar comisión al cliente" on a returned cheque's page (web stage, not built in this slice) |
+
+**Preconditions:** Permission `customer_note.create`. For an abono, `receipt.read` is not needed; the targets are read by the system. The date's month is not closed in a way that stops the later posting (checked at approval, UC-SAL-030).
+
+**Postconditions (Success):** A `customer_note` `PENDIENTE` with its `NRC-YYYY-NNNNNN` number (the year of its date) and its open round; its applications (an abono); audit `customer_note.request`. No entry, no balance change.
+
+**Rules:** BR-SAL-036, BR-SAL-037, BR-NUM-002, BR-CLI-007, BR-APR-002
+
+**Prototype:** V231's `ledgerNewPartnerMemo` (L10908): CARGO or ABONO with a contra account, no second person. Ours adds the approval, the named targets and the fee case.
+
+**Lock order:** the targets (sales in id order, then cargos in id order, `FOR NO KEY UPDATE`; the receipts' order) → the customer shared (`Customers.share`) → the return and the bank movement `FOR SHARE` (A1) → the dimensions and the counter account shared → the `NRC` counter → the round. A receipt locks its sales, its cargos, then the customer, so the two never wait for each other in a cycle.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Chooses the kind, the customer, the date, the branch (and cost centre, business line, project if the counter account asks for them), the amount, the counter account and the reason; for an abono picks the documents and the amount of each |
+| 2 | Web | Sends `POST /api/v1/customer-notes` with `Idempotency-Key` |
+| 3 | System | Validates the body (E3) and runs under the idempotency key |
+| 4 | System | Locks the targets, shares the customer, reads the dimensions and the counter account, and checks them (E2, E4, E5, E6, E7) |
+| 5 | System | Takes the `NRC` number, inserts the note and its applications `PENDIENTE`, submits its round and sets `current_round_id`, writes the audit `customer_note.request` |
+| 6 | System | Answers `201` with the note (UC-SAL-028's shape) and `ETag: "1"` |
+
+#### Error Flows
+
+Every refusal changes nothing and takes no number.
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `customer_note.create`.
+
+**E2: Not found** (at Step 4) [api] `RESOURCE_NOT_FOUND`: a customer, branch, dimension, counter account, document, return or bank movement that does not exist or is another company's: `404`.
+
+**E3: Bad body** (at Step 3) [api] `VALIDATION_FAILED`
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | A missing required field (`REQUIRED`), `kind` not `CARGO`/`ABONO`, a date in the future or not ISO (`INVALID`, `OUT_OF_RANGE`), an amount below 1 or above 10^12 (`OUT_OF_RANGE`), a reason that is blank or over 500 characters (`REQUIRED`, `TOO_LONG`), a cargo with applications (`NOT_ALLOWED_VALUE`), an abono with none (`REQUIRED`) or with more than 50 (`OUT_OF_RANGE`), an application naming both or neither of `saleId` and `customerNoteId` or a document twice (`NOT_UNIQUE`), applications that do not add up to the amount (`OUT_OF_RANGE` on `amount`), any other field (`UNKNOWN_FIELD`). In the fee case a `customerId`, `amount` or `counterAccountId` is `UNKNOWN_FIELD`. Answers `400` with every field error |
+
+**E4: The consumer final** (at Step 4) `SAL_CUSTOMER_NOTE_FINAL_CONSUMER` (BR-CLI-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is the consumer final: a cargo to an unnamed buyer could never be collected. Answers `422` |
+
+**E5: The customer or a document is not usable** (at Step 4) `CLI_CUSTOMER_STATUS_INVALID`, `SAL_CUSTOMER_NOTE_STATUS_INVALID`, `SAL_SALE_NOT_COLLECTABLE` (BR-SAL-036, BR-SAL-011)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The customer is not `ACTIVO` (`CLI_CUSTOMER_STATUS_INVALID`, `409`); a target that is not the customer's, a sale not on credit or a document that is not a cargo is `400 VALIDATION_FAILED` with `REFERENCE_NOT_ALLOWED` on `applications[n].saleId` or `.customerNoteId`, one dated after the note `OUT_OF_RANGE`; a target sale not `EMITIDA` and `CERTIFICADO` is `409 SAL_SALE_NOT_COLLECTABLE` (`params.line`, `sale`, `status`, `felStatus`); a target cargo not `CONTABILIZADA` is `409 SAL_CUSTOMER_NOTE_STATUS_INVALID` (`params.line`, `note`, `status`) |
+
+**E6: Above a balance** (at Step 4) `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` (BR-SAL-036)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | An application is above its target's open balance, read under the lock (its total less the posted receipts' and abonos' applications). Answers `422` with `params.line` (1-based), `params.document`, `params.balance` and `params.amount` |
+
+**E7: The counter account is not allowed** (at Step 4) `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` (BR-SAL-036)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | Not a posting account (`NOT_POSTING`), inactive (`INACTIVE`), named by a system role (`SYSTEM_ROLE`), a bank account's ledger account (`BANK`), in the receivables' group (`SUBLEDGER`), controlled by an item or a node (`ITEM`) or missing a dimension it requires (`REQUIRED_DIMENSION` with `params.dimension`). Answers `422` |
+
+**E8: The fee's bank movement is not usable** (at Step 4, A1) `SAL_FEE_MOVEMENT_INVALID` (BR-SAL-037)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | The movement is of another bank account than the return's (`OTHER_BANK`), not a bank debit note (`NOT_DEBIT`), voided (`VOIDED`) or already taken by a live cargo (`TAKEN`, also when two requests race and the unique index refuses the second). Answers `422` with `params.reason` |
+
+**E9: The return is not live** (at Step 4, A1) `VALIDATION_FAILED`: the receipt's return is voided: `400` with `REFERENCE_NOT_ALLOWED` on `receiptReturnId`; an unknown return or movement is `REFERENCE_NOT_FOUND` on its field.
+
+**E10: Idempotency** [api] `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_KEY_REQUIRED` (API_CONVENTIONS).
+
+**E11: Waited too long for a lock** (at Step 4) [api] `SERVICE_UNAVAILABLE`: `503` with `Retry-After: 1`; nothing changes.
+
+#### Alternative Flows
+
+**A1: A returned cheque's fee** (at Step 1) (BR-SAL-037)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | On a returned cheque's page chooses "Cargar comisión al cliente" and picks the bank's debit movement of that account |
+| 2 | Web | Sends `receiptReturnId`, `bankMovementId`, the date, the branch and the reason, with no customer, amount or counter account |
+| 3 | System | Takes the customer from the receipt, the amount from the movement and the counter account from the movement's counterpart account; the note is a `CARGO`; the return is shared, then the movement; the rest as the main flow |
+
+#### API Endpoint
+
+`POST /api/v1/customer-notes`: synchronous. `@RequiresPermission("customer_note.create")`. `Idempotency-Key` required.
+
+**Headers Required:** `Content-Type: application/json`, `Idempotency-Key`, `X-XSRF-TOKEN`.
+
+**Sample Request** (an abono)
+
+```json
+{ "kind": "ABONO", "customerId": "…", "noteDate": "2026-12-10", "branchId": "…", "amount": 50000, "counterAccountId": "…",
+  "reason": "Descuento pactado con el cliente", "applications": [ { "saleId": "…", "amount": 50000 } ] }
+```
+
+**Sample Request** (the fee case): `{ "receiptReturnId": "…", "bankMovementId": "…", "noteDate": "2026-12-10", "branchId": "…", "reason": "Comisión del banco por el cheque devuelto" }`
+
+**Sample Response** `201`, `ETag: "1"`, `Location`: the note `PENDIENTE` (UC-SAL-028).
+
+**Error codes:** `SAL_CUSTOMER_NOTE_FINAL_CONSUMER` (422), `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` (422), `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `SAL_FEE_MOVEMENT_INVALID` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `CLI_CUSTOMER_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `IDEMPOTENCY_KEY_REUSED` (422), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-029-01 | A cargo and an abono requested | A customer with a credit sale of 100 000 | A cargo of 30 000; an abono of 50 000 to the sale | `201` each, `ETag: "1"` | `PENDIENTE`, numbers `NRC-` of the year; an open round; no entry; the customer's balance and the sale's balance unchanged; audit `customer_note.request` | api |
+| TC-SAL-029-02 | Body (E3) | None | No reason; 501 characters; a future date; amount 0; a cargo with applications; an abono with none; sums that differ; a document twice; both `saleId` and `customerNoteId`; an extra field | `400` each | The field and code of each | api |
+| TC-SAL-029-03 | The consumer final, status (E4, E5) | The consumer final; a stopped customer; a sale of another customer | A cargo to each; an abono to the other's sale | `422 SAL_CUSTOMER_NOTE_FINAL_CONSUMER`; `409 CLI_CUSTOMER_STATUS_INVALID`; `400 VALIDATION_FAILED` (`REFERENCE_NOT_ALLOWED`) | Nothing created, no number taken | api |
+| TC-SAL-029-04 | Above a balance (E6) | A sale of 100 000 with a posted receipt of 40 000; a posted cargo of 20 000 | An abono of 70 000 to the sale; of 30 000 to the cargo | `422 SAL_CUSTOMER_NOTE_ABOVE_BALANCE` twice | `line`, `balance`, `amount` | api |
+| TC-SAL-029-05 | The counter account (E7) | A bank account's ledger account; a role's account; an inactive one; a receivables-group one; an item's; one requiring a business line | A cargo naming each | `422 SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` with the six `reason`s and `dimension` | Nothing created | api |
+| TC-SAL-029-06 | The fee case (A1, E8, E9) | A returned cheque and a bank debit note of its bank account; a note of another bank account; a voided one; a credit; a cargo already taking the first | The request from the return and each movement | `201`; `422` with `OTHER_BANK`, `VOIDED`, `NOT_DEBIT`, `TAKEN`; a voided return `409` | The cargo's customer, amount and counter account are the receipt's and the movement's; a second request at once: one `201`, one `TAKEN` | api |
+| TC-SAL-029-07 | Permission, tenancy, idempotency (E1, E10) | None | A reader without `customer_note.create`; company B's customer; the same key twice; the same key with another body | `403`; `404`; the same `201` answer; `422 IDEMPOTENCY_KEY_REUSED` | One note | api |
+| TC-SAL-029-08 | On screen | The demo's customer | "Nueva nota", a cargo | The note pending in the list | | e2e (web stage) |
+
+### UC-SAL-030: Approve a customer note
+
+**Goal:** A finance manager or accountant, another person than the requester, approves a note so that it posts and moves the customer's balance.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036, ADR-0017 amendment 13). The approval takes the round's one step (`Approvals.approve`, which refuses the requester, BR-APR-002) and, in the same transaction, posts the note's entry through `Postings.post` (type `AJ`, origin `SALES`, document `CUSTOMER_NOTE`, purpose `MAIN`, dated as every document, BR-JRN-018, the document date kept as the note's). A cargo: line 1 debit the customer's receivables account (its own, else the role `RECEIVABLES`'s), line 2 credit the counter account, both with the note's branch and dimensions. An abono: line 1 debit the counter account, then one credit per application copying its target's own receivable line (account, branch and dimensions as issued; BR-JRN-016 as widened). The customer's stored balance moves by the amount, up for a cargo, down for an abono, in the same transaction.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager or accountant (holder of `customer_note.approve`, not the requester) |
+| Trigger | "Aprobar" on a pending note |
+
+**Preconditions:** Permission `customer_note.approve`. The note is `PENDIENTE` at the version of `If-Match`. The caller did not request it. The note's period is open (a closed month posts today, BR-JRN-018).
+
+**Postconditions (Success):** The note `CONTABILIZADA`, its round `APPROVED`, `entry_id` set, `version` one higher; its entry `POSTED`; the customer's balance moved; an abono's targets with a lower open balance; audit `customer_note.approve` (CRITICAL).
+
+**Rules:** BR-SAL-036, BR-APR-002, BR-JRN-016, BR-JRN-018, BR-CLI-005
+
+**Prototype:** V231's `ledgerApproveMemo` (L10910) approves with no check of who requested.
+
+**Lock order:** the note `FOR NO KEY UPDATE` → its target sales in id order → its target cargos in id order → the customer (`Customers.lock`) → the round's step → the system account and the customer's account shared → `Postings.post` (the period, the AJ counter) → `customer_balance`. The note is first so that approving and a receipt's record never wait for each other in a cycle (the receipt locks sales, cargos, the customer).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens a pending note and chooses "Aprobar" |
+| 2 | Web | Sends `POST /api/v1/customer-notes/{id}/approve` with `If-Match: "<version>"` |
+| 3 | System | Locks the note and checks its status (E4) and version (E5), then the targets and the customer |
+| 4 | System | Re-reads each target's open balance (E6), approves the round (E3 the requester), posts the entry (E7, E8) and sets the note `CONTABILIZADA` with its entry; moves the customer's balance; writes the audit |
+| 5 | System | Answers `200` with the note and the new `ETag` |
+
+#### Error Flows
+
+Every refusal changes nothing.
+
+**E1: No permission** `AUTH_FORBIDDEN` (BR-APR-005): `403` with `params.permission` = `customer_note.approve`.
+
+**E2: Not found** [api] `RESOURCE_NOT_FOUND`: `404`.
+
+**E3: The requester approves** `APR_SEGREGATION_OF_DUTIES` (BR-APR-002): `422`, the administrator included. The database refuses it too (`customer_note_guard`).
+
+**E4: Not pending** `SAL_CUSTOMER_NOTE_STATUS_INVALID` (BR-SAL-036): `409` with `params.status`.
+
+**E5: Stale or missing version** `VERSION_CONFLICT`, [api] `VERSION_REQUIRED`: `412` with `params.current`, `428`.
+
+**E6: A target changed since the request** `SAL_CUSTOMER_NOTE_ABOVE_BALANCE`, `SAL_SALE_NOT_COLLECTABLE`, `SAL_CUSTOMER_NOTE_STATUS_INVALID`: another receipt or abono collected a target, or a sale was voided: `422` or `409` as UC-SAL-029 E5 and E6, with the line. The note stays pending and may be rejected or withdrawn.
+
+**E7: Period** `JRN_PERIOD_CLOSED`, `JRN_NO_PERIOD` (BR-JRN-004): the month of today is closed or missing. Answers `409`.
+
+**E8: A system role or the counter account unusable** `JRN_ACCOUNT_INVALID`, `SAL_ACCOUNT_ROLE_MISSING` and the like (BR-JRN-013, BR-COA-007), and `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` when the counter account was deactivated or named by a role since the request (a cargo's credit is not copied from another entry, so it is checked again). Answers `422`.
+
+**E9: Waited too long for a lock** [api] `SERVICE_UNAVAILABLE`: `503` with `Retry-After: 1`.
+
+#### API Endpoint
+
+`POST /api/v1/customer-notes/{id}/approve`: synchronous. `@RequiresPermission("customer_note.approve")`. **`If-Match` required** (the note's version). `Idempotency-Key` not used: the version guards it.
+
+**Sample Response** `200`, `ETag: "2"`: the note `CONTABILIZADA` with its `entry`.
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` (422), `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` (422), `SAL_SALE_NOT_COLLECTABLE` (409), `JRN_PERIOD_CLOSED` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-030-01 | A cargo posts | A pending cargo of 30 000 | Another person approves | `200`, `ETag: "2"` | `CONTABILIZADA`; the `AJ` entry: Dr the customer's receivables account, Cr the counter account, 30 000, the branch on both lines; the customer's balance up by 30 000 and equal to the sum of its open documents (`customer_balance_drift` empty); the cargo is an open document of 30 000 | api |
+| TC-SAL-030-02 | The requester cannot approve (E3) | A pending note; an administrator who requested it | The administrator approves; another person | `422 APR_SEGREGATION_OF_DUTIES`; `200` | The note unchanged after the first | api |
+| TC-SAL-030-03 | An abono posts and lowers its targets | A credit sale of 100 000 and a posted cargo of 20 000, both open | An abono of 50 000 (30 000 to the sale, 20 000 to the cargo) approved | `200` | Entry: Dr the counter account 50 000, Cr 30 000 and Cr 20 000 on each target's receivable account with its branch; the sale's balance 70 000, the cargo's 0; the customer's balance down by 50 000; the aging shows the new balances | api |
+| TC-SAL-030-04 | A target changed since (E6) | A pending abono of 60 000 on a sale of 100 000; then a receipt of 70 000 posted on the sale | Approve | `422 SAL_CUSTOMER_NOTE_ABOVE_BALANCE` | The note still `PENDIENTE`; no entry | api |
+| TC-SAL-030-05 | State and version (E4, E5) | A posted note; a rejected one; a pending one at version 1 | Approve each; `If-Match: "0"`; none | `409` twice; `412` with `current`; `428` | Unchanged | api |
+| TC-SAL-030-06 | The counter account turned unusable (E8), the month closed (E7) | A pending cargo whose counter account is deactivated, then named by a role; a note dated in a month closed since | Approve | `422 SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED`; the entry dated today (BR-JRN-018) | No number taken on the first | api |
+| TC-SAL-030-07 | Two at once | A pending cargo | Two approvals at once, by two people | One `200`, one `409` or `412` | One entry | api |
+| TC-SAL-030-08 | A receipt at once (the lock order) | A posted cargo; a pending abono on it | The abono's approval and a receipt of the cargo at once, many times | Both end; the balances agree | No deadlock, no balance below zero | api |
+| TC-SAL-030-09 | The database refuses (owner role) | None | As the owner role: a note `CONTABILIZADA` with its round `OPEN`; with the approver the creator; a posted note with no entry; an entry whose lines do not agree | Each refused at commit | `customer_note_guard`, `customer_note_check`, `customer_note_agrees` | api |
+| TC-SAL-030-10 | Permission, tenancy (E1, E2) | A note of company A | A holder without the code; company B | `403`; `404` | | api |
+| TC-SAL-030-11 | A sale with a posted abono is not voided | A posted abono on a credit sale | The sale's void; as the owner role, its cancellation asked | `409 SAL_HAS_COLLECTIONS`; refused at commit | `sale_note_applications_tg` over `sale_receipts_hold`: "has a posted receipt or abono" | api |
+| TC-SAL-030-12 | The ledger's line guard keeps its debit side | A pending note; a posted cargo | As the owner role: its entry copied onto the pending note with the receivables account inactive; the same over a counter account deactivated since | Refused at commit | "a manual entry uses active posting accounts"; "a cargo credits an active posting account no system role names and no bank account uses" | api |
+| TC-SAL-030-13 | The stored balance and a collected cargo | A posted cargo with a receipt of 5 000 | As the owner role: the customer's stored balance moved by one; the cargo annulled | The drift shows; the annulment refused | `customer_balance_drift`; "a receipt or an abono applied" | api |
+| TC-SAL-030-14 | The note's entry agrees with it | Two posted cargos; a pending note | As the owner role: another receivables account; the other cargo's entry; an entry naming a pending note | Refused at commit | "its entry debits and credits as a cargo or an abono does"; "its entry must be its own, of its date and amount"; "an entry of a customer note is that note's entry" | api |
+| TC-SAL-030-15 | The new note's round, counter account and fee | A returned cheque and its fee movement | As the owner role: a note written whole, then with its status posted, a role's account, a bank account, a fee not the movement's | The first accepted; the rest refused | "a new note is PENDIENTE at version 1"; "the counter account is an active posting account no system role names and no bank account uses"; "a fee cargo is for exactly the live debit movement" | api |
+
+### UC-SAL-031: Reject a customer note
+
+**Goal:** An approver turns down a pending note with a reason; the requester asks again with a new note if it applies.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036). The note becomes `RECHAZADA`, its round `REJECTED` with the reason; it keeps its number; nothing posts.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager or accountant (holder of `customer_note.approve`, not the requester) |
+| Trigger | "Rechazar" on a pending note |
+
+**Preconditions:** Permission `customer_note.approve`; the note `PENDIENTE`; the caller did not request it.
+
+**Postconditions (Success):** The note `RECHAZADA`, its round `REJECTED` with the reason, `version` one higher; audit `customer_note.reject` (WARNING).
+
+**Rules:** BR-SAL-036, BR-APR-002
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/customer-notes/{id}/reject` with `{ "reason": "…" }` and `If-Match` |
+| 2 | System | Validates the reason (E3), locks the note, checks its status (E4) and version (E5), rejects the round (E6), sets the note `RECHAZADA`, writes the audit |
+| 3 | System | Answers `200` with the note and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: `403` with `params.permission` = `customer_note.approve`. **E2: Not found** [api] `RESOURCE_NOT_FOUND`: `404`.
+
+**E3: No reason** [api] `VALIDATION_FAILED`: missing, blank, over 500: `REQUIRED`, `TOO_LONG`; another field `UNKNOWN_FIELD`: `400`.
+
+**E4: Not pending** `SAL_CUSTOMER_NOTE_STATUS_INVALID`: `409` with `params.status`. **E5: Version** `VERSION_CONFLICT` (`412`), [api] `VERSION_REQUIRED` (`428`).
+
+**E6: The requester rejects** `APR_SEGREGATION_OF_DUTIES` (BR-APR-002): `422`; the requester withdraws instead (UC-SAL-032).
+
+#### API Endpoint
+
+`POST /api/v1/customer-notes/{id}/reject`: synchronous. `@RequiresPermission("customer_note.approve")`. **`If-Match` required.**
+
+**Sample Request** `{ "reason": "El cliente no aceptó el cargo" }`
+
+**Error codes:** `APR_SEGREGATION_OF_DUTIES` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-031-01 | Rejected with a reason | A pending note | Another person rejects | `200`, `ETag: "2"` | `RECHAZADA`; the round `REJECTED` with the reason; no entry; no balance moved; the number kept; audit `customer_note.reject` | api |
+| TC-SAL-031-02 | The requester, state, version (E4..E6) | A pending note; a posted one | The requester rejects; reject a posted note; `If-Match: "0"`; none | `422`; `409`; `412`; `428` | Unchanged | api |
+| TC-SAL-031-03 | The reason (E3) | A pending note | None; blank; 501 characters; an extra field | `400` each | The field and code | api |
+| TC-SAL-031-04 | Permission, tenancy | A note of company A | A holder without the code; company B | `403`; `404` | | api |
+
+### UC-SAL-032: Withdraw a customer note
+
+**Goal:** The requester takes back their own pending note.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036, ADR-0017 amendment 13). The round is `WITHDRAWN` (`Approvals.withdraw`, amendment 5), the note `RETIRADA`; only its requester may. The note keeps its number.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Treasurer or accountant (holder of `customer_note.create`, the requester) |
+| Trigger | "Retirar" on one's own pending note |
+
+**Preconditions:** Permission `customer_note.create`; the note `PENDIENTE`; the caller requested it.
+
+**Postconditions (Success):** The note `RETIRADA`, its round `WITHDRAWN`, `version` one higher; audit `customer_note.withdraw`.
+
+**Rules:** BR-SAL-036
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/customer-notes/{id}/withdraw` with `If-Match` |
+| 2 | System | Locks the note, checks its status (E4) and version (E5) and that the caller requested it (E3), withdraws the round, sets the note `RETIRADA`, writes the audit |
+| 3 | System | Answers `200` with the note and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: `403` with `params.permission` = `customer_note.create`. **E2: Not found** [api] `RESOURCE_NOT_FOUND`: `404`.
+
+**E3: Not the requester** `AUTH_FORBIDDEN` with `params.reason` `NOT_REQUESTER`: `403`, the administrator included.
+
+**E4: Not pending** `SAL_CUSTOMER_NOTE_STATUS_INVALID`: `409` with `params.status`. **E5: Version** `VERSION_CONFLICT` (`412`), [api] `VERSION_REQUIRED` (`428`).
+
+#### API Endpoint
+
+`POST /api/v1/customer-notes/{id}/withdraw`: synchronous. `@RequiresPermission("customer_note.create")`. **`If-Match` required.**
+
+**Error codes:** `AUTH_FORBIDDEN` (403), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-032-01 | The requester withdraws | A pending note | Its requester withdraws | `200`, `ETag: "2"` | `RETIRADA`; the round `WITHDRAWN`; no entry; audit `customer_note.withdraw` | api |
+| TC-SAL-032-02 | Not the requester, state, version (E3..E5) | A pending note; a posted one | Another holder; withdraw the posted note; `If-Match: "0"`; none | `403` with `reason` `NOT_REQUESTER`; `409`; `412`; `428` | Unchanged | api |
+| TC-SAL-032-03 | Permission, tenancy | A note of company A | A holder without the code; company B | `403`; `404` | | api |
+| TC-SAL-032-04 | The database (owner role) | None | A note `RETIRADA` whose round is `OPEN`; a round `WITHDRAWN` of another subject type | Refused at commit | `customer_note_guard`; `approval_round_withdrawn_ck` lists the subject | api |
+
+### UC-SAL-033: Void a customer note
+
+**Goal:** A finance manager undoes a posted note: the customer's balance and the targets' balances go back to what they were.
+
+**Description:** Designed and built with slice 15c (2026-12-12, BR-SAL-036, BR-APR-007). A holder of `customer_note.approve` who is neither the note's requester nor its approver voids it with a reason: its entry is reversed through `Postings.voidFor` (on its date while that month is open, else today, BR-JRN-019), the note becomes `ANULADA`, the customer's stored balance goes back and the abono's targets are open again by their applications. A cargo that a posted receipt or abono applies to is not voided: those are voided first.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Finance manager (holder of `customer_note.approve`, not the requester nor the approver) |
+| Trigger | "Anular" on a posted note |
+
+**Preconditions:** Permission `customer_note.approve`; the note `CONTABILIZADA` at the version of `If-Match`; the caller neither requested nor approved it.
+
+**Postconditions (Success):** The note `ANULADA` with `void_reason`, `voided_at`, `voided_by`; its entry `VOIDED` with a reversal `RV`; the customer's balance restored; audit `customer_note.void` (CRITICAL).
+
+**Rules:** BR-SAL-036, BR-APR-007, BR-JRN-004, BR-JRN-005, BR-JRN-014, BR-JRN-019, BR-CLI-005
+
+**Prototype:** none.
+
+**Lock order:** the note `FOR NO KEY UPDATE` → its target sales → its target cargos (id order) → the customer (`Customers.lock`) → `Postings.voidFor` (the period shared, the `RV` counter, the entry `FOR NO KEY UPDATE`, `EntryVoidHolds`).
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | Web | Sends `POST /api/v1/customer-notes/{id}/void` with `{ "reason": "…" }` and `If-Match` |
+| 2 | System | Validates the reason (E3); locks the note, checks its status (E4) and version (E5), that the caller is neither requester nor approver (E6) |
+| 3 | System | Locks the targets and the customer; for a cargo, refuses while a posted receipt or abono applies to it (E7); for an abono, checks each target is still a document the abono can lower back (a target voided since stays voided) |
+| 4 | System | Reverses the entry (E8, E9), sets the note `ANULADA`, moves the customer's balance back, writes the audit |
+| 5 | System | Answers `200` with the note, its reversal and the new `ETag` |
+
+#### Error Flows
+
+**E1: No permission** `AUTH_FORBIDDEN`: `403` with `params.permission` = `customer_note.approve`. **E2: Not found** [api] `RESOURCE_NOT_FOUND`: `404`.
+
+**E3: No reason** [api] `VALIDATION_FAILED` (`REQUIRED`, `TOO_LONG`, `UNKNOWN_FIELD`): `400`.
+
+**E4: Not posted** `SAL_CUSTOMER_NOTE_STATUS_INVALID`: `409` with `params.status`. **E5: Version** `VERSION_CONFLICT` (`412`), [api] `VERSION_REQUIRED` (`428`).
+
+**E6: The requester or the approver voids** `JRN_VOID_BY_AUTHOR` (BR-APR-007): `422` with `params.document` `CUSTOMER_NOTE`, the administrator included. The database refuses it too.
+
+**E7: A cargo already collected or lowered** `SAL_CUSTOMER_NOTE_APPLIED` (BR-SAL-036): a posted receipt or abono applies to the cargo. Answers `409` with `params.collected` and `params.amount`; void those first.
+
+**E8: Period closed** `JRN_PERIOD_CLOSED` (BR-JRN-004, BR-JRN-019): only when the current month is closed too. Answers `409`.
+
+**E10: Waited too long for a lock** [api] `SERVICE_UNAVAILABLE`: `503` with `Retry-After: 1`.
+
+#### API Endpoint
+
+`POST /api/v1/customer-notes/{id}/void`: synchronous. `@RequiresPermission("customer_note.approve")`. **`If-Match` required.**
+
+**Sample Request** `{ "reason": "Se aplicó al cliente equivocado" }`
+
+**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `SAL_CUSTOMER_NOTE_STATUS_INVALID` (409), `SAL_CUSTOMER_NOTE_APPLIED` (409), `JRN_PERIOD_CLOSED` (409), `TRE_ENTRY_RECONCILED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `SERVICE_UNAVAILABLE` (503).
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-SAL-033-01 | A cargo's void | A posted cargo of 30 000, uncollected | A third person voids it | `200`, `ETag: "3"` | `ANULADA`; the entry `VOIDED` with an `RV` mirroring it; the customer's balance back; drift empty | api |
+| TC-SAL-033-02 | An abono's void | A posted abono of 50 000 on a sale | A third person voids it | `200` | The sale's balance back up by 50 000; the customer's balance up | api |
+| TC-SAL-033-03 | The requester or approver (E6) | A posted note | The requester (an administrator); the approver; a third holder | `422 JRN_VOID_BY_AUTHOR` twice; `200` | `params.document` `CUSTOMER_NOTE` | api |
+| TC-SAL-033-04 | A collected cargo (E7) | A posted cargo with a posted receipt of 10 000 on it; another with a posted abono | Void each; void the receipt; void again | `409 SAL_CUSTOMER_NOTE_APPLIED` twice; `200`; `200` | `collected` 10 000; the second void passes | api |
+| TC-SAL-033-05 | A closed month (E8) | A note dated in a month closed since | Void | `200` | The reversal dated today (BR-JRN-019) | api |
+| TC-SAL-033-07 | State, version, body (E3..E5) | A pending note; a voided one | Void each; no reason; 501 characters; `If-Match: "0"`; none | `409` twice; `400`; `412`; `428` | Unchanged | api |
+| TC-SAL-033-08 | Permission, tenancy | A note of company A | A holder without the code; company B | `403`; `404` | | api |
+| TC-SAL-033-09 | The database refuses (owner role) | None | A note `ANULADA` with its entry live; a voided cargo with a live application | Refused at commit | `customer_note_check`, `customer_note_holds` | api |
+
 ## Implementation Status
 
 Designed 2026-11-24 (roadmap increment 7b-1; the list and choices approved by the user that day; ADR-0018 accepted the same day). **Backend implemented 2026-11-25** (committed 6b33311), with the user's decisions of that day: the grants of `VENTAS_AUX` (`product.read`, `stock.read`), cash sales to the cash account only without `bank.read` (E17, TC-SAL-003-28), ADR-0018 amendment 1, BR-INV-012 widened (a voided sale no longer blocks a purchase's void, TC-PAY-004-12), the book's path `/api/v1/reports/sales-book`. Built:
@@ -3929,6 +4440,7 @@ Departures of the web, for the user:
 | UC-SAL-026 | Backend implemented 2026-12-11 (slice 14f stage 3); read by "Nueva factura"'s "Aplicar anticipo" since stage 4 (2026-12-11, TC-SAL-003-83, e2e written, not yet run) |
 | UC-SAL-046 | Designed (slice 21b / 20f, 2026-12-11) |
 | UC-SAL-047 | Designed (slice 21b / 20f, 2026-12-11) |
+| UC-SAL-027..033 | Backend implemented 2026-12-12 (slice 15c, stages 1 to 3; lane A of the parity sprint); the web (stage 4: "Notas de cargo y abono", the returned cheque's "Cargar comisión al cliente", the receipt form listing cargos) not built |
 | UC-SAL-048 | Designed (slice 21b / 20f, 2026-12-11) |
 
 **Slices 21b and 20f** (designed 2026-12-11 with the text of slices 20 and 21, the 20-21 list taken under the user's standing decision of 2026-12-11) change built use cases of this file, each marked in its text, their status above unchanged until built, with their test cases under the new ones: UC-SAL-003 (21b: A16, E28, a sale naming a contract, tested by TC-SAL-046-02, TC-SAL-046-03 and TC-BIL-010-02; 20f: A17, the default plan and the credit limit on the balance less deductions, TC-SAL-047-02, TC-SAL-047-03), UC-SAL-004 (21b: A5, the pre-invoice `ANULADA`, TC-BIL-010-05, TC-BIL-010-06; 20f: E18, TC-SAL-048-04), UC-SAL-006 and UC-SAL-025 (20f: the balance less deductions, the deductions as movements; TC-SAL-047-03, TC-SAL-047-04). The batch billing is `UseCase-BIL.md`.
@@ -4014,6 +4526,19 @@ Departures of the web, for the user:
 
 **Slice 12d, stage 3** (built 2026-12-07; the user's approved list of 2026-12-07): `SaleCoSignPurposes.kt` (`SalePriceOverride`, `SaleDiscountCoSign`, the bound values `SaleCoSignBounds`), `SalePriceChanges.kt` (UC-SAL-013), `SaleService` (the list price at the branch, E21..E23, A12, the proofs consumed at step 8), `SaleReads` (the authorisations), `SaleMoney.associateDiscount`; `partners`' `customer.associate`. Migrations `V20261207140000__cli_customer_associate`, `V20261207140100__auth_co_signature_use` (auth's invoker function `co_signature_use`, the one way sales' SQL reads a proof) and `V20261207140200__sal_price_cosignature`; api tests `SalePriceCoSignApiTest` (in `integrations`, TC-SAL-003-34..39, TC-SAL-002-06, TC-SAL-013-01). The fixtures sell at the list price (a service per price), since a sale off it now needs a supervisor. As built, beside the design: a proof of another user or none answers `400 REFERENCE_NOT_FOUND` on its field (the design said "as not found"); a sale issued before 12d keeps a null `discount_kind`, read as `MANUAL` or `NONE`. The web, the seeds and the e2e specs are stage 4.
 
+### Revision, slice 15c (2026-12-12): a receipt applies to receivable documents
+
+A customer's receivable documents are its credit sales and, since slice 15c, its posted cargos (UC-SAL-029, BR-SAL-036). What changes in the existing use cases, behaviour of a receipt on a sale unchanged:
+
+- **UC-SAL-009** (record a receipt): an application names `saleId` or `customerNoteId`, exactly one (`VALIDATION_FAILED`, `REQUIRED` or `NOT_UNIQUE` on the line), each document once; a cargo must be `CONTABILIZADA`, the customer's and dated on or before the receipt (`SAL_CUSTOMER_NOTE_STATUS_INVALID` with `line` and `note`); its balance is read under its lock (`SAL_RECEIPT_ABOVE_BALANCE` with `note`); an IVA withholding is refused on a cargo (`VALIDATION_FAILED`, `OUT_OF_RANGE`). The credit line copies the cargo's receivable line (its account and dimensions). Lock order: the sales in id order, then the cargos in id order, then the customer.
+- **UC-SAL-010** and **UC-SAL-012** (voids): the same locks; the void of a return re-checks a cargo as collectable with its balance.
+- **UC-SAL-011** (record a returned cheque): the return's lines describe the cargo ("Cheque devuelto, nota NRC-…"); "Cargar comisión al cliente" (UC-SAL-029 A1) is the web's action on a returned receipt.
+- **UC-SAL-006** (the aging) and **UC-SAL-025** (the statement of account): a posted cargo is a document with its due date and the days past it; the six buckets, the totals and the customer's balance count it; the aging's `saleCount` counts documents; the statement's movements add the cargo (`NOTE_CARGO`), an abono (`NOTE_ABONO`) and their voids, and an open document's `documentType` is `SALE` or `CUSTOMER_NOTE`.
+- **UC-CLI-002**, **UC-CLI-008**: the customer's balance, the stop's refusal while it owes and the customer's page count a cargo (BR-CLI-005, BR-CLI-009).
+- **Sale void** (UC-SAL-004): refused with `SAL_HAS_COLLECTIONS` while a posted abono applies to the sale, as for a receipt; the database backs it (`sale_note_applications_tg`).
+- **The cash-flow plan's expected collections** (the projection) subtract a posted abono from a sale's expected collection; a cargo is not part of the projection (a later slice).
+- **UC-REP-004** ("Por atender"): the line "Notas de cliente por aprobar" is not built with the backend (it waits for the note's screens).
+
 ## Error Codes Used
 
 | Code | HTTP | Used by |
@@ -4068,6 +4593,12 @@ Departures of the web, for the user:
 | `SAL_QUOTE_STATUS_INVALID` | 409 | UC-SAL-003 (revision 15a), UC-SAL-023, UC-SAL-024 |
 | `SAL_RECEIPT_UNAPPLIED` | 422 | UC-SAL-009 |
 | `SAL_RETURN_NOT_CHEQUE` | 422 | UC-SAL-011 (10a-2, backend built 2026-11-27) |
+| `SAL_CUSTOMER_NOTE_ACCOUNT_NOT_ALLOWED` | 422 | UC-SAL-029, UC-SAL-030 (15c) |
+| `SAL_CUSTOMER_NOTE_ABOVE_BALANCE` | 422 | UC-SAL-029, UC-SAL-030 (15c) |
+| `SAL_CUSTOMER_NOTE_APPLIED` | 409 | UC-SAL-033 (15c) |
+| `SAL_CUSTOMER_NOTE_FINAL_CONSUMER` | 422 | UC-SAL-029 (15c) |
+| `SAL_CUSTOMER_NOTE_STATUS_INVALID` | 409 | UC-SAL-029..033, UC-SAL-009, UC-SAL-012 (15c) |
+| `SAL_FEE_MOVEMENT_INVALID` | 422 | UC-SAL-029 (15c) |
 | `SAL_SALE_NOT_COLLECTABLE` | 409 | UC-SAL-009; UC-SAL-012 (10a-2) |
 | `SAL_STATUS_INVALID` | 409 | UC-SAL-004, UC-SAL-048 (20f) |
 | `SAL_SYSTEM_ACCOUNT_MISSING` | 422 | UC-SAL-003, UC-SAL-009 (`CASH`) |
@@ -4097,8 +4628,12 @@ Field error codes used, all from the generic list: `REQUIRED`, `INVALID_FORMAT`,
 | `price_override.read` | UC-SAL-013 (new with slice 12d) | `ADMIN`, `FIN_GER`, `AUDITOR`, `COM_GER`, `SUPERVISOR_TIENDA` (slice 15b) |
 | `receipt.return` | UC-SAL-011 (new with 10a-2, declared and seeded with its backend, 2026-11-27); from a statement line also `bank.read` and `bank.reconcile` | `ADMIN`, `TESORERIA`, `FIN_GER` |
 | `customer.approve` | UC-SAL-048 (20f, designed): an associate's instalment plan | `ADMIN`, `COM_GER` |
+| `customer_note.create` | UC-SAL-029, UC-SAL-032 (15c) | `ADMIN`, `CONTADOR`, `TESORERIA` |
+| `customer_note.approve` | UC-SAL-030, UC-SAL-031, UC-SAL-033 (15c) | `ADMIN`, `CONTADOR`, `FIN_GER` |
 
 `sale.review` and `sale.approve` are not used: a sale needs no approval (`PERMISSIONS.md`).
+
+Since slice 15c, entity type `customer_note`: `customer_note.request` (INFO), `customer_note.approve` (CRITICAL), `customer_note.reject` (WARNING), `customer_note.withdraw` (INFO), `customer_note.void` (CRITICAL); the receipts' and returns' entries list the cargos they apply to.
 
 Audit actions written by this module, entity type `sale`:
 

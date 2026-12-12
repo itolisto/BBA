@@ -127,7 +127,8 @@
         "PERIOD_REOPEN": "Reapertura de un período contable cerrado",
         "FIXED_ASSET_MOVEMENT": "Movimiento de activo fijo: traslado o baja",
         "BUDGET": "Versión del presupuesto anual",
-        "STOCK_ADJUSTMENT": "Ajuste de inventario"
+        "STOCK_ADJUSTMENT": "Ajuste de inventario",
+        "CUSTOMER_NOTE": "Nota de regularización de cliente: cargo o abono"
       },
       "tier": {
         "any": "Cualquier monto",

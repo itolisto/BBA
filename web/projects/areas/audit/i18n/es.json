@@ -59,6 +59,13 @@
         "cancel": "Anticipo cancelado",
         "create": "Anticipo registrado"
       },
+      "customer_note": {
+        "request": "Nota de regularización de cliente solicitada",
+        "approve": "Nota de regularización de cliente aprobada y contabilizada",
+        "reject": "Nota de regularización de cliente rechazada",
+        "withdraw": "Nota de regularización de cliente retirada",
+        "void": "Nota de regularización de cliente anulada"
+      },
       "advance_refund": {
         "record": "Reintegro de anticipo registrado y contabilizado",
         "void": "Reintegro de anticipo anulado"
@@ -336,6 +343,7 @@
       "account": "Cuenta",
       "advance": "Anticipo",
       "advance_refund": "Reintegro de anticipo",
+      "customer_note": "Nota de regularización de cliente",
       "accounting_period": "Período contable",
       "app_user": "Usuario",
       "auth_session": "Sesión",
@@ -482,6 +490,7 @@
       "billingBatch": "Lote de pre-facturas {{number}}",
       "advanceNumber": "Anticipo {{number}}",
       "advanceRefundNumber": "Reintegro de anticipo {{number}}",
+      "customerNoteNumber": "Nota de regularización {{number}}",
       "cashFlowCommitment": "Compromiso «{{description}}»",
       "cashFlowExpectedDate": "Fecha esperada de {{number}}"
     },
@@ -633,6 +642,10 @@
       "workDate": "Día trabajado",
       "bankAccount": "Cuenta bancaria",
       "refundDate": "Fecha del reintegro",
+      "noteDate": "Fecha de la nota",
+      "receiptReturn": "Devolución de cheque",
+      "bankMovement": "Movimiento bancario del cargo",
+      "customerNotes": "Notas de cliente",
       "amount": "Monto",
       "vatWithheld": "IVA retenido por el cliente",
       "vatWithholdingAgent": "Agente de retención de IVA",

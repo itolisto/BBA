@@ -484,11 +484,16 @@ internal class CashFlowProjectionService(
          * half the read (`CashFlowProjectionPlanTest`, as `fin.SalesBook`'s summary). Only the open ones are answered.
          */
         const val OPEN_SALES_SQL =
-            "WITH collected AS (SELECT x.sale_id, sum(x.amount) AS amount FROM receipt_application x " +
+            "WITH collected AS (SELECT y.sale_id, sum(y.amount) AS amount FROM (" +
+                "SELECT x.sale_id, x.amount FROM receipt_application x " +
                 "JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
-                "WHERE x.tenant_id = :tenant AND r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
+                "WHERE x.tenant_id = :tenant AND x.sale_id IS NOT NULL AND r.status IN ('CONTABILIZADO', 'DEVUELTO') " +
                 "AND NOT EXISTS (SELECT 1 FROM receipt_return t WHERE t.tenant_id = r.tenant_id AND t.receipt_id = r.id " +
-                "AND t.status = 'REGISTRADA') GROUP BY x.sale_id) " +
+                "AND t.status = 'REGISTRADA') " +
+                // Slice 15c (BR-SAL-036): the posted abonos applied to a sale count as collected.
+                "UNION ALL SELECT a.sale_id, a.amount FROM customer_note_application a " +
+                "JOIN customer_note n ON n.tenant_id = a.tenant_id AND n.id = a.note_id " +
+                "WHERE a.tenant_id = :tenant AND a.sale_id IS NOT NULL AND n.status = 'CONTABILIZADA') y GROUP BY y.sale_id) " +
                 "SELECT s.id, s.number, s.receiver_name AS party, s.due_date, s.debit_account_id AS account_id, " +
                 "s.total - coalesce(c.amount, 0) AS open FROM sale s LEFT JOIN collected c ON c.sale_id = s.id " +
                 "WHERE s.tenant_id = :tenant AND s.condition = 'CREDITO' AND s.status = 'EMITIDA' AND s.fel_status <> 'RECHAZADO' " +

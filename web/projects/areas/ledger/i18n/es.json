@@ -560,7 +560,8 @@
       "DEPRECIATION_RUN": "Depreciación mensual",
       "STOCK_OPENING": "Carga inicial de inventario",
       "FIXED_ASSET_MOVEMENT": "Baja de activo fijo",
-      "STOCK_ADJUSTMENT": "Ajuste de inventario"
+      "STOCK_ADJUSTMENT": "Ajuste de inventario",
+      "CUSTOMER_NOTE": "Nota de regularización de cliente"
     },
     "partnerKind": {
       "CUSTOMER": "Cliente",

@@ -135,6 +135,14 @@ enum class DocumentType(
      * UC-PRL-025.
      */
     PAYROLL_RUN(PostingOrigin.PAYROLL),
+
+    /**
+     * A customer's approved regularisation note (UC-SAL-030, slice 15c): its entry `AJ`, a cargo's debit of the customer's receivables
+     * and credit of the counter account, an abono's debit of the counter account and credit, per application, of the receivables its
+     * target's entry debited, copying those lines (BR-SAL-036, BR-JRN-016 as widened; the proof is the migration
+     * `sal_receivable_documents`). Voided by UC-SAL-033.
+     */
+    CUSTOMER_NOTE(PostingOrigin.SALES, copiesCredits = true),
 }
 
 /** Why a document posts an entry: one document may post more than one (a sale and its cost). One live entry per purpose. */
