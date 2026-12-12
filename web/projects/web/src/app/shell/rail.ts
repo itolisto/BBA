@@ -68,6 +68,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
     icon: 'bar_chart',
     entries: [
       'received-dtes',
+      // Slice 14f stage 4 (UC-REP-026): the IVA withheld from the company, the 14f list's "Contabilidad > Impuestos".
+      'vat-withheld',
       'fx-rates',
       'new-entry',
       'journal-book',

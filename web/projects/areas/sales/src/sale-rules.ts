@@ -102,6 +102,16 @@ export interface LineFigures {
   readonly discount: number;
   readonly base: number;
   readonly vat: number;
+  /** Slice 14f (A19, "Money and quantities", 6): the line's share of the advances applied, IVA included; absent when none. */
+  readonly advanceShare?: number;
+  /** Its share of the applied base, which the line's sales account is credited on top of its base; absent when none. */
+  readonly advanceBase?: number;
+}
+
+/** Slice 14f stage 4 (UC-SAL-003 A19): the advances a sale applies, their sum (IVA included) and the base of that sum. */
+export interface AppliedAdvances {
+  readonly amount: number;
+  readonly base: number;
 }
 
 export interface SaleTotals {
@@ -114,14 +124,25 @@ export interface SaleTotals {
   readonly vat: number;
   readonly goodsBase: number;
   readonly servicesBase: number;
+  /** Slice 14f (A19): the advances applied (IVA included) and their base; 0 on a sale that applies none. */
+  readonly advanceApplied: number;
+  readonly advanceBase: number;
 }
 
 /**
  * The figures the page shows before sending (UseCase-SAL.md, "Money and quantities"), from the lines it can read; the server
  * computes them again and its answer is the sale. A discount above the subtotal is shared as if it were the subtotal (the page refuses
- * it before sending, UC-SAL-003 E2).
+ * it before sending, UC-SAL-003 E2). Since slice 14f stage 4 the [advance] a sale applies (A19, step 6) is shared over the lines' nets
+ * as the discount is, and its base over those shares; the total is then the balance to invoice. An advance above the total is
+ * shared as if it were the total (the page refuses it before sending).
  */
-export function saleTotals(lines: readonly DraftLine[], discount: number, exempt: boolean, rate: number | null): SaleTotals {
+export function saleTotals(
+  lines: readonly DraftLine[],
+  discount: number,
+  exempt: boolean,
+  rate: number | null,
+  advance: AppliedAdvances | null = null
+): SaleTotals {
   const amounts = lines.map((line) => {
     const quantity = parseQuantity(line.quantity);
     if (quantity === null || quantity < 1 || line.unitPrice === null || line.unitPrice < 1) return null;
@@ -131,10 +152,18 @@ export function saleTotals(lines: readonly DraftLine[], discount: number, exempt
   const subtotal = known.reduce((sum, amount) => sum + amount, 0);
   const header = Math.max(0, Math.min(discount, subtotal));
   const shares = shareDiscount(known, header);
+  const nets = known.map((amount, index) => amount - shares[index]);
+  const net = subtotal - header;
+  const applied = advance && advance.amount > 0 ? Math.min(advance.amount, net) : 0;
+  const advanceShares = shareDiscount(nets, applied);
+  const advanceBases = shareDiscount(advanceShares, applied > 0 ? Math.max(0, Math.min(advance!.base, applied)) : 0);
   const figures = amounts.map((amount, index) => {
     if (amount === null) return null;
     const share = shares[index];
-    return { amount, discount: share, ...splitNet(amount - share, exempt || rate === null, rate ?? 0) };
+    const split = splitNet(amount - share - advanceShares[index], exempt || rate === null, rate ?? 0);
+    return applied > 0
+      ? { amount, discount: share, ...split, advanceShare: advanceShares[index], advanceBase: advanceBases[index] }
+      : { amount, discount: share, ...split };
   });
   const sum = (pick: (figure: LineFigures, index: number) => number) =>
     figures.reduce((total, figure, index) => total + (figure ? pick(figure, index) : 0), 0);
@@ -142,12 +171,53 @@ export function saleTotals(lines: readonly DraftLine[], discount: number, exempt
     lines: figures,
     subtotal,
     discount: header,
-    total: subtotal - header,
+    total: net - applied,
     base: sum((figure) => figure.base),
     vat: sum((figure) => figure.vat),
     goodsBase: sum((figure, index) => (lines[index].kind === 'SERVICIO' ? 0 : figure.base)),
-    servicesBase: sum((figure, index) => (lines[index].kind === 'SERVICIO' ? figure.base : 0))
+    servicesBase: sum((figure, index) => (lines[index].kind === 'SERVICIO' ? figure.base : 0)),
+    advanceApplied: applied,
+    advanceBase: advanceBases.reduce((total, share) => total + share, 0)
   };
+}
+
+/**
+ * Slice 14f stage 4 (A19, "Money and quantities", 6): the base of an application of [amount] as the page estimates it, the amount
+ * less the IVA at [rate] (all of it for an exempt customer). The server takes it from the advance's own base and what its earlier
+ * applications took (the last one takes what is left), so a cent may differ; its answer is the sale.
+ */
+export function advanceBaseOf(amount: number, exempt: boolean, rate: number | null): number {
+  if (amount <= 0) return 0;
+  return splitNet(amount, exempt || rate === null, rate ?? 0).base;
+}
+
+/** UC-SAL-003 A19: at most 10 advances on one sale. */
+export const MAX_ADVANCE_APPLICATIONS = 10;
+
+/** An open advance of the customer as UC-SAL-026 answers it, as much as the page needs. */
+export interface OpenAdvance {
+  readonly id: string;
+  readonly saleDate: string;
+  readonly status: string;
+  readonly felStatus: string;
+  readonly balance: number;
+}
+
+/** E30 (UC-SAL-026): the advances a sale dated [saleDate] may apply: certified, live, with a balance, dated on or before it. */
+export function applicableAdvances<T extends OpenAdvance>(advances: readonly T[], saleDate: string): T[] {
+  return advances.filter(
+    (advance) => advance.status === 'EMITIDA' && advance.felStatus === 'CERTIFICADO' && advance.balance > 0 && advance.saleDate <= saleDate
+  );
+}
+
+/**
+ * A19 step 1: the amount an advance proposes when it is picked: the lesser of its balance and what the sale still owes after the
+ * other applications, leaving the 1 cent the invoice needs (step 4); null when nothing is left to apply.
+ */
+export function proposedAdvance(balance: number, total: number, otherApplied: number): number | null {
+  const owed = total - otherApplied - 1;
+  const amount = Math.min(balance, owed);
+  return amount >= 1 ? amount : null;
 }
 
 /**
@@ -270,6 +340,8 @@ export interface SaleDraftHeader {
   readonly paymentReference?: string | null;
   /** Slice 15b stage 3 (BR-POS-012): a cash sale paid part in "Caja" and part by card; it wins over `card` and the bank account. */
   readonly mixed?: MixedParts | null;
+  /** Slice 14f stage 4 (A19): the customer's advances the sale applies, each with its amount (IVA included); none when empty. */
+  readonly advanceApplications?: readonly { readonly advanceSaleId: string; readonly amount: number }[] | null;
 }
 
 /** Slice 15b stage 3 (BR-POS-012): a mixed payment's parts, cents. */
@@ -349,6 +421,9 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
     ...(header.discount > 0 && header.discountCosignatureId ? { discountCosignatureId: header.discountCosignatureId } : {}),
     ...(notes ? { notes } : {}),
     ...(header.quoteId ? { quoteId: header.quoteId } : {}),
+    ...(header.advanceApplications && header.advanceApplications.length > 0
+      ? { advanceApplications: header.advanceApplications.map((item) => ({ advanceSaleId: item.advanceSaleId, amount: item.amount })) }
+      : {}),
     lines: lines.map((line) => {
       const description = line.description.trim();
       return {
@@ -362,8 +437,22 @@ export function saleBody(header: SaleDraftHeader, lines: readonly SaleDraftLine[
   };
 }
 
+/**
+ * Slice 14f stage 4 (UC-SAL-003 A18, BR-SAL-033): the body of a customer's advance: `kind` `ANTICIPO`, a cash sale (`CONTADO`) with
+ * its one line `{ description, amount }` (IVA included), and none of what an advance refuses (a discount, a quote, applications).
+ */
+export function advanceSaleBody(header: SaleDraftHeader, line: { readonly description: string; readonly amount: number }): SaleRequest {
+  const body = saleBody(
+    { ...header, condition: 'CONTADO', discount: 0, discountCosignatureId: null, quoteId: null, advanceApplications: null },
+    []
+  );
+  return { ...body, kind: 'ANTICIPO', lines: [{ description: line.description.trim(), amount: line.amount }] };
+}
+
 /** The card part's line as the server writes it (BR-POS-003, BR-POS-012). */
 const CARD_DEBIT_DESCRIPTION = 'Cobro tarjeta pendiente de liquidación';
+/** The applied advances' line as the server writes it (UC-SAL-003 A19 step 5). */
+const ADVANCES_DEBIT_DESCRIPTION = 'Anticipos aplicados';
 
 /** An account as the preview names it. */
 export interface PreviewAccount {
@@ -396,6 +485,8 @@ export function previewEntry(
     readonly vat: PreviewAccount | null;
     /** Slice 15b stage 3 (BR-POS-012, BR-SAL-014): a mixed sale's card part, line 2, on `CARD_RECEIVABLES`'s account. */
     readonly mixed?: { readonly parts: MixedParts; readonly card: PreviewAccount | null } | null;
+    /** Slice 14f (A19 step 5): the applied base, debited to `CUSTOMER_ADVANCES`'s account after the money's lines. */
+    readonly advances?: PreviewAccount | null;
   }
 ): PreviewLine[] {
   if (totals.lines.every((figure) => figure === null)) return [];
@@ -406,9 +497,14 @@ export function previewEntry(
         { account: mixed.card, description: CARD_DEBIT_DESCRIPTION, debit: mixed.parts.cardAmount, credit: 0 }
       ]
     : [{ account: accounts.debit, description: null, debit: totals.total, credit: 0 }];
+  if (totals.advanceBase > 0) {
+    preview.push({ account: accounts.advances ?? null, description: ADVANCES_DEBIT_DESCRIPTION, debit: totals.advanceBase, credit: 0 });
+  }
   totals.lines.forEach((figure, index) => {
-    if (!figure || figure.base <= 0) return;
-    preview.push({ account: lines[index]?.sales ?? null, description: lines[index]?.name ?? null, debit: 0, credit: figure.base });
+    // A19 step 5: each line's sales account credited its base plus its applied base.
+    const credit = figure ? figure.base + (figure.advanceBase ?? 0) : 0;
+    if (!figure || credit <= 0) return;
+    preview.push({ account: lines[index]?.sales ?? null, description: lines[index]?.name ?? null, debit: 0, credit });
   });
   if (totals.vat > 0) preview.push({ account: accounts.vat, description: null, debit: 0, credit: totals.vat });
   return preview;

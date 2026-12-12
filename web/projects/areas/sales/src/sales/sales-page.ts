@@ -236,6 +236,10 @@ const SIZE = 50;
                   <td>
                     <div class="tags">
                       <bba-status-tag data-testid="sale-status" [tone]="tone(sale.felStatus)" [label]="felLabel(sale.felStatus)" />
+                      @if (sale.kind === 'ANTICIPO') {
+                        <!-- Slice 14f (A18): a customer's advance. -->
+                        <bba-status-tag data-testid="sale-kind" tone="info" [label]="'sales.kind.ANTICIPO' | translate" />
+                      }
                       @if (paid(sale)) {
                         <bba-status-tag data-testid="sale-paid" tone="info" [label]="'sales.paid' | translate" />
                       }

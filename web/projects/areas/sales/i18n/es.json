@@ -31,6 +31,10 @@
       "EMITIDA": "Emitidas",
       "ANULADA": "Anuladas"
     },
+    "kind": {
+      "VENTA": "Venta",
+      "ANTICIPO": "Anticipo"
+    },
     "condition": {
       "CONTADO": "Contado",
       "CREDITO": "Crédito"
@@ -124,7 +128,8 @@
       "cost": "Costo",
       "service": "Servicio",
       "listPrice": "Precio de lista Q {{price}}",
-      "fixedAsset": "Activo fijo"
+      "fixedAsset": "Activo fijo",
+      "advanceShare": "Anticipo"
     },
     "totals": {
       "subtotal": "Subtotal",
@@ -135,6 +140,8 @@
       "vat": "IVA {{rate}} %",
       "vatExempt": "IVA · Cliente exento",
       "total": "Total",
+      "advanceApplied": "Anticipos aplicados",
+      "balanceToInvoice": "Saldo a facturar",
       "discountAssociate": "Descuento de asociado ({{rate}} %)",
       "discountSegment": {
         "SOCIO": "Descuento de socio ({{rate}} %)",
@@ -198,7 +205,19 @@
       "openSession": "Ver la caja {{number}}",
       "authorizedBy": "Autorizado por {{name}} el {{when}}: {{reason}}",
       "discountAuthorization": "Autorización del descuento",
-      "fromQuote": "Desde la cotización"
+      "fromQuote": "Desde la cotización",
+      "kind": "Tipo",
+      "advanceTag": "Anticipo",
+      "advanceBalance": "Saldo del anticipo",
+      "advancesApplied": "Anticipos aplicados",
+      "advanceAppliedBy": "Facturas que aplican este anticipo",
+      "noAdvanceApplications": "Ninguna venta aplica este anticipo.",
+      "applicationNumber": "Documento",
+      "applicationDate": "Fecha",
+      "applicationStatus": "Estado",
+      "applicationAmount": "Monto",
+      "applicationBase": "Base",
+      "applicationVat": "IVA"
     },
     "form": {
       "title": "Nueva factura",
@@ -243,7 +262,8 @@
         "messageCredit": "Se emitirá una factura al crédito de Q {{total}} a {{customer}}: se contabiliza de inmediato, descarga el inventario y sube el saldo del cliente.",
         "messageCash": "Se emitirá una factura de contado de Q {{total}} a {{customer}}, recibida en {{received}}: se contabiliza de inmediato y descarga el inventario.",
         "warning": "Luego se envía al certificador FEL. Una factura emitida no se borra: solo se anula.",
-        "confirm": "Emitir factura"
+        "confirm": "Emitir factura",
+        "messageAdvance": "Se emitirá una factura de anticipo de Q {{total}} a {{customer}}, recibida en {{received}}: se contabiliza de inmediato en «Anticipos de clientes» y queda disponible para aplicarse en una venta posterior."
       },
       "done": {
         "CERTIFICADO": "Se emitió la factura {{number}}: certificada.",
@@ -279,7 +299,28 @@
       "mixedCash": "Efectivo (Q)",
       "mixedCard": "Tarjeta: Q {{card}}",
       "mixedHint": "La tarjeta cubre el resto del total; los dos montos deben ser mayores que cero.",
-      "mixedInvalid": "Escriba un monto en efectivo mayor que cero y menor que el total; la tarjeta cubre el resto."
+      "mixedInvalid": "Escriba un monto en efectivo mayor que cero y menor que el total; la tarjeta cubre el resto.",
+      "kind": "Tipo de factura",
+      "advanceHint": "El dinero que el cliente entrega por adelantado, con su propia factura; una venta posterior lo aplica.",
+      "advanceNoQuote": "No disponible al convertir una cotización.",
+      "advanceFinalConsumer": "Un anticipo necesita un cliente identificado: elija un cliente distinto de Consumidor final.",
+      "advanceCash": "Un anticipo se recibe al contado.",
+      "advanceLine": "Anticipo",
+      "advanceDescription": "Descripción del anticipo",
+      "advanceAmount": "Monto (IVA incluido)",
+      "advanceAmountHint": "Se factura como un servicio, sin descuento.",
+      "advancesTitle": "Aplicar anticipo",
+      "advancesNote": "Anticipos certificados del cliente con saldo, de fecha igual o anterior a la factura. Marque los que aplica (hasta {{max}}): la factura queda por el saldo.",
+      "advancePick": "Aplicar",
+      "advancePickFor": "Aplicar el anticipo {{number}}",
+      "advanceNumber": "Anticipo",
+      "advanceDate": "Fecha",
+      "advanceText": "Descripción",
+      "advanceBalance": "Saldo",
+      "advanceApplied": "Monto a aplicar",
+      "advanceAppliedFor": "Monto a aplicar del anticipo {{number}}",
+      "advanceAboveBalance": "Hasta Q {{available}}: el saldo del anticipo.",
+      "advanceAboveTotal": "Los anticipos aplicados deben dejar al menos Q 0.01 por facturar: hasta Q {{max}} en total."
     },
     "preview": {
       "title": "Vista previa de la partida de venta",
@@ -290,7 +331,9 @@
       "credit": "Haber",
       "noAccount": "Sin cuenta",
       "note": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente.",
-      "noteCost": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente. Los productos contabilizan además la partida de costo de venta, al costo promedio del inventario."
+      "noteCost": "Es una vista previa: la partida la arma el sistema al emitir, con las cuentas del sistema o las del cliente. Los productos contabilizan además la partida de costo de venta, al costo promedio del inventario.",
+      "emptyAdvance": "La partida aparece aquí cuando el anticipo tiene monto.",
+      "noteAdvance": "La base de lo aplicado es una estimación: el sistema la toma de la base de cada anticipo."
     },
     "paid": "Pagada",
     "receiptStatus": {
@@ -315,6 +358,7 @@
       "reference": "Referencia",
       "amount": "Monto",
       "applied": "Monto aplicado",
+      "vatWithheld": "IVA retenido por el cliente",
       "status": "Estado",
       "entry": "Partida",
       "ledgerAccount": "Cuenta contable",
@@ -336,6 +380,7 @@
       "emptyBody": "Aún no hay cobros registrados."
     },
     "receiptPage": {
+      "lineWithheld": "Incluye IVA retenido Q {{amount}} · constancia {{certificate}} del {{date}}",
       "loading": "Cargando el cobro…",
       "voidBarred": "Usted registró este cobro: debe anularlo otra persona.",
       "back": "Volver a los cobros",
@@ -451,7 +496,25 @@
       "branch": "Sucursal (caja)",
       "branchHint": "El efectivo se cuenta en su caja abierta de esta sucursal",
       "sessionRequired": "Para cobrar en efectivo abra su caja en la sucursal donde recibe el dinero.",
-      "openDesk": "Ir a Caja"
+      "openDesk": "Ir a Caja",
+      "agentNote": "El cliente es agente de retención de IVA: en cada factura escriba el IVA que retuvo, con el número y la fecha de su constancia. El monto recibido más el IVA retenido debe igualar lo aplicado.",
+      "withheldLegend": "IVA retenido por el cliente en {{sale}}",
+      "withheld": "IVA retenido por el cliente",
+      "withheldFor": "IVA retenido por el cliente en {{sale}}",
+      "withheldHint": "Sugerido Q {{suggested}} (15 % del IVA) · hasta Q {{max}}. Déjelo vacío si no retuvo.",
+      "withheldHintCap": "Hasta Q {{max}} (15 % del IVA). Déjelo vacío si no retuvo.",
+      "certificateNumber": "No. de constancia de retención",
+      "certificateDate": "Fecha de la constancia",
+      "withheldTotal": "IVA retenido",
+      "withheldAboveCap": "Hasta Q {{max}}: el 15 % del IVA de la factura.",
+      "withheldAboveApplied": "No puede ser mayor que lo aplicado a la factura (Q {{max}}).",
+      "withheldTaken": "Ya retenido en el cobro {{receipt}}: anúlelo primero o deje este campo vacío.",
+      "certificateRequired": "Escriba el número de la constancia.",
+      "certificateInvalid": "Hasta {{max}} caracteres en una sola línea.",
+      "certificateDateRequired": "Escriba la fecha de la constancia.",
+      "certificateBeforeSale": "No puede ser anterior a la factura ({{date}}).",
+      "certificateAfterReceipt": "No puede ser posterior al cobro ({{date}}).",
+      "openCustomer": "Abrir el cliente"
     },
     "receivables": {
       "title": "Cuentas por cobrar",

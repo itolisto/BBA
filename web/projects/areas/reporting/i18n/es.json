@@ -21,7 +21,8 @@
       "cashFlowStatement": "Flujo de efectivo",
       "purchaseHistory": "Historial de compras",
       "replenishment": "Reabastecimiento",
-      "purchasesBySupplier": "Compras por proveedor"
+      "purchasesBySupplier": "Compras por proveedor",
+      "vatWithheld": "Retenciones de IVA recibidas"
     },
     "month": {
       "1": "Enero",
@@ -912,6 +913,30 @@
       "totals": "TOTALES · {{count}} proveedores",
       "noMatchTitle": "Sin coincidencias",
       "noMatchBody": "Ningún proveedor cargado coincide con la búsqueda."
+    },
+    "vatWithheld": {
+      "title": "Retenciones de IVA recibidas",
+      "period": "IVA RETENIDO A LA EMPRESA · {{from}} AL {{to}}",
+      "month": "Mes",
+      "receipts": "Cobros",
+      "cardSettlements": "Liquidaciones de tarjeta",
+      "total": "Total",
+      "date": "Fecha",
+      "source": "Origen",
+      "document": "Documento",
+      "party": "Agente retenedor",
+      "nit": "NIT / CUI",
+      "sale": "Factura",
+      "certificate": "Constancia",
+      "certificateDate": "Fecha constancia",
+      "amount": "IVA retenido",
+      "footer": "TOTAL IVA RETENIDO",
+      "sources": {
+        "RECEIPT": "Cobro",
+        "CARD_SETTLEMENT": "Liquidación de tarjeta"
+      },
+      "emptyTitle": "Sin retenciones de IVA en el mes.",
+      "emptyBody": "Ningún cobro ni liquidación de tarjeta del mes registra IVA retenido; los totales están en cero."
     }
   }
 }

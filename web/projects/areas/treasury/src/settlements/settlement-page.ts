@@ -237,6 +237,8 @@ export class SettlementPage {
       { label: this.t('settlement.processorReference'), value: c.processorReference, mono: true },
       { label: this.t('settlement.gross'), value: `Q ${formatMoney(c.gross)}` },
       { label: this.t('settlement.fee'), value: `Q ${formatMoney(c.fee)}` },
+      // Slice 14f (BR-TRE-014 as revised): the IVA the processor withheld, when it withheld any.
+      ...(c.vatWithheld > 0 ? [{ label: this.t('settlement.vatWithheld'), value: `Q ${formatMoney(c.vatWithheld)}` }] : []),
       { label: this.t('settlement.net'), value: `Q ${formatMoney(c.net)}` },
       { label: this.t('settlement.concept'), value: c.concept },
       ...(c.branch ? [{ label: this.t('movement.branch'), value: dimension(c.branch) }] : []),

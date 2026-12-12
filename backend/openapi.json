@@ -7742,7 +7742,7 @@
             "type" : [ "boolean", "null" ]
           },
           "vatWithholdingAgent" : {
-            "description" : "BR-CLI-017: an IVA withholding agent; default false; not a sensitive change",
+            "description" : "BR-CLI-017: an IVA withholding agent; default false; a sensitive change (BR-CLI-004)",
             "type" : [ "boolean", "null" ]
           }
         },
@@ -26265,6 +26265,117 @@
         "required" : [ "balance", "earned", "taken" ],
         "type" : "object"
       },
+      "VatWithheldResponse" : {
+        "description" : "UC-REP-026: the IVA withheld from the company in a month",
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VatWithheldRow"
+            },
+            "type" : "array"
+          },
+          "month" : {
+            "description" : "YYYY-MM",
+            "type" : "string"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/VatWithheldTotals"
+          }
+        },
+        "required" : [ "items", "month", "totals" ],
+        "type" : "object"
+      },
+      "VatWithheldRow" : {
+        "description" : "One IVA withholding the company suffered in the month (UC-REP-026, BR-SAL-035, BR-TRE-014): an agent customer's on a live receipt's application to a sale, or a card processor's on a live settlement",
+        "properties" : {
+          "amount" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "certificateDate" : {
+            "description" : "The withholding certificate's date; null for a settlement",
+            "format" : "date",
+            "type" : [ "string", "null" ]
+          },
+          "certificateNumber" : {
+            "description" : "The withholding certificate's number; null for a settlement",
+            "type" : [ "string", "null" ]
+          },
+          "date" : {
+            "description" : "The receipt's date, or the settlement's",
+            "format" : "date",
+            "type" : "string"
+          },
+          "documentId" : {
+            "description" : "The receipt's id, or the settlement's",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party" : {
+            "description" : "The customer's legal name, or the card processor",
+            "type" : "string"
+          },
+          "partyTaxId" : {
+            "description" : "The customer's NIT or CUI; null for a settlement",
+            "type" : [ "string", "null" ]
+          },
+          "reference" : {
+            "description" : "The receipt's REC number, or the processor's reference of the settlement",
+            "type" : "string"
+          },
+          "sale" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/VatWithheldSale"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "source" : {
+            "enum" : [ "RECEIPT", "CARD_SETTLEMENT" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "date", "documentId", "party", "reference", "source" ],
+        "type" : "object"
+      },
+      "VatWithheldSale" : {
+        "description" : "A sale a receipt's withholding is on (UC-REP-026)",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "number" : {
+            "description" : "VTA-YYYY-NNNNNN",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "number" ],
+        "type" : "object"
+      },
+      "VatWithheldTotals" : {
+        "description" : "The month's totals by source (UC-REP-026)",
+        "properties" : {
+          "cardSettlements" : {
+            "description" : "Cents: the card settlements' withholdings",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "receipts" : {
+            "description" : "Cents: the receipts' withholdings",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "Cents",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "cardSettlements", "receipts", "total" ],
+        "type" : "object"
+      },
       "VatWithholdingRequest" : {
         "properties" : {
           "amount" : {
@@ -40446,6 +40557,35 @@
         },
         "summary" : "UC-FIN-001: Trial balance of any dates of one fiscal year",
         "tags" : [ "FIN" ]
+      }
+    },
+    "/api/v1/reports/vat-withheld" : {
+      "get" : {
+        "operationId" : "getVatWithheld",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "example" : "2026-12",
+            "pattern" : "^\\d{4}-\\d{2}$",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VatWithheldResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-REP-026: IVA withheld from the company in a month",
+        "tags" : [ "REP" ]
       }
     },
     "/api/v1/sale-price-changes" : {

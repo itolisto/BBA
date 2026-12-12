@@ -137,3 +137,24 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+// Slice 14f (UC-SAL-009 A6): a withholding agent's line, under its sale: the IVA withheld and its certificate.
+.withholding {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.withholding legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+.withholding .withheld-amount {
+  flex: 1 1 12rem;
+}
+.withholding .certificate {
+  flex: 1 1 11rem;
+}

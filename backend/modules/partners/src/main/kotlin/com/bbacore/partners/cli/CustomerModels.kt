@@ -282,7 +282,7 @@ internal data class CustomerRequest(
     val vatExempt: Boolean?,
     val exemptionDocument: String?,
     val exemptionValidUntil: LocalDate?,
-    @field:Schema(description = "BR-CLI-017: an IVA withholding agent; default false; not a sensitive change")
+    @field:Schema(description = "BR-CLI-017: an IVA withholding agent; default false; a sensitive change (BR-CLI-004)")
     val vatWithholdingAgent: Boolean?,
     val receivablesAccountId: UUID?,
     val salesAccountId: UUID?,

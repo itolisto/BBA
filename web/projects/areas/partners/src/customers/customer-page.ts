@@ -789,6 +789,11 @@ export class CustomerPage {
             }
           ]
         : []),
+      // Slice 14f stage 4 (BR-CLI-017): only an agent's receipts carry the IVA it withheld (UC-SAL-009 A6).
+      {
+        label: this.t('customers.fields.vatWithholdingAgent'),
+        value: this.t(c.vatWithholdingAgent ? 'page.yes' : 'page.no')
+      },
       { label: this.t('customers.fields.fiscalVerified'), value: this.t(c.fiscalVerified ? 'page.yes' : 'page.no') }
     ];
   });

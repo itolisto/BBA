@@ -188,3 +188,31 @@
   font-weight: var(--font-weight-semibold);
   color: var(--success);
 }
+// Slice 14f stage 4 (UC-SAL-003 A18): an advance's description and amount.
+.advance-line .form-row {
+  flex-wrap: wrap;
+}
+.advance-line .advance-description {
+  flex: 3 1 24rem;
+}
+.advance-line .advance-amount {
+  flex: 1 1 12rem;
+}
+.advance-line .form-row > * {
+  @include bp.down(xs) {
+    flex: 0 0 auto;
+  }
+}
+// A19: the customer's advances; the amount column is wide enough for its input.
+.advances td {
+  vertical-align: top;
+}
+.advances .col-pick {
+  width: 3rem;
+}
+.advances .col-apply {
+  width: 14rem;
+}
+.advance-number {
+  font-weight: var(--font-weight-regular);
+}
