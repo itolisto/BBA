@@ -84,10 +84,11 @@ internal class JdbcEmployees(
             bankAccountType = rs.getString("bank_account_type"),
             bankAccountNumber = rs.getString("bank_account_number"),
             bankVerified = rs.getBoolean("bank_verified"),
+            userId = rs.getObject("user_id", UUID::class.java),
         )
 
     private companion object {
         const val COLUMNS =
-            "id, code, name, cui, nit, status, bank_code, bank_name, bank_account_type, bank_account_number, bank_verified"
+            "id, code, name, cui, nit, status, bank_code, bank_name, bank_account_type, bank_account_number, bank_verified, user_id"
     }
 }

@@ -202,7 +202,7 @@ internal class EmployeePaymentController(
     }
 
     private fun parse(body: JsonNode?): EmployeePaymentCommand {
-        val fields = JsonBody.of(body, "employeeId", "bankAccountId", "method", "reference", "paymentDate", "advanceIds", "notes")
+        val fields = JsonBody.of(body, "employeeId", "bankAccountId", "method", "reference", "paymentDate", "advanceIds", "funds", "notes")
         val extra = mutableListOf<FieldError>()
         val today = BusinessDate.today(clock)
         val employee = fields.uuid("employeeId")
@@ -239,13 +239,13 @@ internal class EmployeePaymentController(
                 }
             }
         val notes = fields.string("notes", required = false, maxLength = MAX_TEXT, trim = true)
-        // 1 to 20 advances, each a UUID, none twice.
+        // 0 to 20 advances, each a UUID, none twice; 0 to 20 funds, each a UUID with an amount, none twice; at least one line in all.
         val raw = body?.get("advanceIds")
         val advanceIds = mutableListOf<UUID>()
         if (raw == null || raw.isNull) {
-            extra += FieldError("advanceIds", FieldErrorCode.REQUIRED)
-        } else if (!raw.isArray || raw.size() !in 1..MAX_ADVANCES) {
-            extra += FieldError("advanceIds", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to MAX_ADVANCES))
+            // none
+        } else if (!raw.isArray || raw.size() > MAX_ADVANCES) {
+            extra += FieldError("advanceIds", FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 0, "max" to MAX_ADVANCES))
         } else {
             raw.forEachIndexed { index, item ->
                 val id = if (item.isString) JsonBody.parseUuid(item.asString()) else null
@@ -258,6 +258,18 @@ internal class EmployeePaymentController(
                 }
             }
         }
+        val rawFunds = body?.get("funds")
+        val funds = mutableListOf<EmployeePaymentCommand.Fund>()
+        if (rawFunds != null && !rawFunds.isNull) {
+            fields.objects("funds", MAX_ADVANCES, "fundId", "amount")?.forEach { line ->
+                val fundId = line.uuid("fundId")
+                val amount = line.integer("amount", 1, MAX_AMOUNT)
+                if (fundId != null && amount != null) funds += EmployeePaymentCommand.Fund(fundId, amount)
+            }
+            if (funds.map { it.fundId }.toSet().size != funds.size) extra += FieldError("funds", FieldErrorCode.NOT_UNIQUE)
+        }
+        val hasFunds = rawFunds != null && rawFunds.isArray && rawFunds.size() > 0
+        if (advanceIds.isEmpty() && !hasFunds) extra += FieldError("advanceIds", FieldErrorCode.REQUIRED)
         try {
             fields.validate()
         } catch (refused: ApiException) {
@@ -271,6 +283,7 @@ internal class EmployeePaymentController(
             reference,
             checkNotNull(date),
             advanceIds,
+            funds,
             notes?.takeIf { it.isNotEmpty() },
         )
     }

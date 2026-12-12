@@ -615,7 +615,7 @@ class ExpenseReportApiTest : AbstractApiTest() {
                 """{"line_no":1,"kind":"APLICACION","advance_id":null,"invoice_id":"$invoice"}""",
                 """{"line_no":2,"advance_id":"$withInvoice"}""",
             ),
-            expect = "an employee is paid by advance and adjustment lines only",
+            expect = "an employee is paid by advance, fund and adjustment lines only",
         )
         // The payee: by ACH an employee needs bank details verified by another person (these are not); a deactivated one is refused.
         val ach = a.newAdvance(500_000)

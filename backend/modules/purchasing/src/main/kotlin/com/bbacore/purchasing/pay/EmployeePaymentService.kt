@@ -28,6 +28,8 @@ import com.bbacore.platform.api.security.CurrentSession
 import com.bbacore.platform.api.tenant.TenantContext
 import com.bbacore.treasury.api.BankAccounts
 import com.bbacore.treasury.api.BankReferences
+import com.bbacore.treasury.api.PettyCashFundRef
+import com.bbacore.treasury.api.PettyCashFunds
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -55,6 +57,7 @@ internal class EmployeePaymentService(
     private val systemAccounts: SystemAccounts,
     private val bankReferences: BankReferences,
     private val advances: AdvanceService,
+    private val funds: PettyCashFunds,
     private val payments: SupplierPaymentService,
     private val audit: AuditWriter,
     private val clock: Clock,
@@ -95,6 +98,11 @@ internal class EmployeePaymentService(
         command.advanceIds.forEachIndexed { index, advanceId ->
             if (advanceId !in advanceRows) errors += FieldError("advanceIds[$index]", FieldErrorCode.REFERENCE_NOT_FOUND)
         }
+        // Slice 14c-3: then the funds it restores, in id order (BR-PAY-048).
+        val fundRows = funds.lockAll(command.funds.map { it.fundId })
+        command.funds.forEachIndexed { index, line ->
+            if (line.fundId !in fundRows) errors += FieldError("funds[$index].fundId", FieldErrorCode.REFERENCE_NOT_FOUND)
+        }
         val bank = bankAccounts.find(listOf(command.bankAccountId), forShare = true)[command.bankAccountId]
         when {
             bank == null -> errors += FieldError(BANK_ACCOUNT_ID, FieldErrorCode.REFERENCE_NOT_FOUND)
@@ -122,6 +130,7 @@ internal class EmployeePaymentService(
         checkNotNull(bank)
         checkEmployee(employee, command.method)
         checkAdvances(advanceRows.values, employee.id, own = null)
+        checkFunds(fundRows.values, command.funds.associate { it.fundId to it.amount }, employee, restoring = true)
         val advancesAccount = advancesAccountFor(advanceRows.values)
         payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
         payments.checkDestination(command.method, bank.bankCode, employee.bankCode)
@@ -151,7 +160,8 @@ internal class EmployeePaymentService(
         val round = approvals.submit(Subject(SubjectType.PAYMENT, id), session.userId)
         val tenant = TenantContext.require()
         val ordered = advanceRows.values.sortedBy { it.number }
-        val bankAmount = ordered.sumOf { it.amount }
+        val orderedFunds = command.funds.sortedBy { it.fundId }
+        val bankAmount = ordered.sumOf { it.amount } + orderedFunds.sumOf { it.amount }
         jdbc
             .sql(
                 "INSERT INTO supplier_payment (id, tenant_id, number, payee_kind, employee_id, bank_account_id, bank_ledger_account_id, " +
@@ -171,7 +181,7 @@ internal class EmployeePaymentService(
                     "reference" to command.reference,
                     "date" to command.paymentDate,
                     "bankAmount" to bankAmount,
-                    "lineCount" to ordered.size,
+                    "lineCount" to ordered.size + orderedFunds.size,
                     "notes" to command.notes,
                     "round" to round.id,
                     "payee" to fingerprintOf(employee),
@@ -191,6 +201,18 @@ internal class EmployeePaymentService(
                 .param("amount", advance.amount)
                 .update()
         }
+        orderedFunds.forEachIndexed { index, line ->
+            jdbc
+                .sql(
+                    "INSERT INTO supplier_payment_line (tenant_id, payment_id, line_no, kind, fund_id, amount, isr_suggested, " +
+                        "isr_amount) VALUES (:tenant, :payment, :lineNo, 'FONDO', :fund, :amount, 0, 0)",
+                ).param("tenant", tenant)
+                .param("payment", id)
+                .param("lineNo", ordered.size + index + 1)
+                .param("fund", line.fundId)
+                .param("amount", line.amount)
+                .update()
+        }
         audit.write(
             AuditEvent(
                 actor = AuditActor.User(session.userId),
@@ -208,6 +230,7 @@ internal class EmployeePaymentService(
                         "paymentDate" to command.paymentDate.toString(),
                         "bankAmount" to bankAmount,
                         "advances" to ordered.map { mapOf("advance" to it.number, "amount" to it.amount) },
+                        "funds" to orderedFunds.map { mapOf("fund" to fundRows.getValue(it.fundId).name, "amount" to it.amount) },
                     ),
             ),
         )
@@ -224,10 +247,13 @@ internal class EmployeePaymentService(
         val row = pending(id, expectedVersion)
         approvals.approve(row.roundId, session.userId)
         val advanceIds = linesOf(id)
+        val fundLines = fundLinesOf(id)
         val employee = checkNotNull(employees.lock(row.employeeId)) { "a foreign key" }
         val advanceRows = advances.lockAll(advanceIds)
+        val fundRows = funds.lockAll(fundLines.map { it.first })
         checkEmployee(employee, row.method)
         checkAdvances(advanceRows.values, employee.id, own = id)
+        checkFunds(fundRows.values, fundLines.toMap(), employee, restoring = true)
         val advancesAccount = advancesAccountFor(advanceRows.values)
         payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
         // BR-PAY-020: the employee's bank details are still those the payment was prepared for.
@@ -247,6 +273,17 @@ internal class EmployeePaymentService(
                     branchId = it.branchId,
                 )
             }
+        val fundDebits =
+            fundLines.map { (fundId, amount) ->
+                val fund = fundRows.getValue(fundId)
+                PostingLine(
+                    accountId = fund.accountId,
+                    debit = amount,
+                    credit = 0,
+                    description = "Reposición ${fund.name}".take(MAX_LINE_TEXT),
+                    branchId = fund.branchId,
+                )
+            }
         val credit =
             PostingLine(
                 accountId = row.bankLedgerAccountId,
@@ -263,7 +300,7 @@ internal class EmployeePaymentService(
                     date = row.paymentDate,
                     concept = "Pago ${row.number} · ${employee.name} · ${row.method.name}".take(MAX_CONCEPT),
                     reference = row.number,
-                    lines = debits + credit,
+                    lines = debits + fundDebits + credit,
                     actor = session.userId,
                 ),
             )
@@ -282,6 +319,7 @@ internal class EmployeePaymentService(
                         "status" to PaymentStatus.CONTABILIZADO.name,
                         "bankAmount" to row.bankAmount,
                         "advances" to ordered.map { it.number },
+                        "funds" to fundLines.map { fundRows.getValue(it.first).name },
                         "entry" to entry.number,
                         "payee" to
                             mapOf(
@@ -337,6 +375,14 @@ internal class EmployeePaymentService(
         if (row.version != expectedVersion) throw ApiException(GenericErrorCode.VERSION_CONFLICT, mapOf("current" to row.version))
         checkNotNull(employees.lock(row.employeeId)) { "a foreign key" }
         val advanceRows = advances.lockAll(linesOf(id))
+        // Slice 14c-3: the funds it restored; the void must not take more out of a fund than it holds (BR-PAY-048).
+        val fundLines = fundLinesOf(id)
+        funds.lockAll(fundLines.map { it.first }).values.forEach { fund ->
+            val restored = fundLines.first { it.first == fund.id }.second
+            if (fund.balance < restored) {
+                throw ApiException(PayErrorCode.PAY_FUND_BALANCE_BELOW, mapOf("available" to fund.balance, "total" to restored))
+            }
+        }
         advanceRows.values.sortedBy { it.id }.forEach { advance ->
             if (advance.status != AdvanceStatus.PAGADO) {
                 throw ApiException(
@@ -399,6 +445,39 @@ internal class EmployeePaymentService(
             throw ApiException(PayErrorCode.PAY_BANK_NOT_VERIFIED, mapOf("method" to method.name))
         }
     }
+
+    /**
+     * BR-PAY-048: each fund is active, kept by the employee's own user (the payee is its custodian) and restored by no more than it
+     * lacks (its amount less its ledger balance, with this payment's own entry not yet posted).
+     */
+    private fun checkFunds(
+        rows: Collection<PettyCashFundRef>,
+        amounts: Map<UUID, Long>,
+        employee: EmployeeRef,
+        restoring: Boolean,
+    ) {
+        rows.sortedBy { it.id }.forEach { fund ->
+            if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
+            if (employee.userId == null || employee.userId != fund.custodianUserId) {
+                throw ApiException(PayErrorCode.PAY_FUND_PAYEE, mapOf("fund" to fund.name))
+            }
+            val amount = amounts.getValue(fund.id)
+            if (restoring && fund.balance + amount > fund.amount) {
+                throw ApiException(PayErrorCode.PAY_FUND_RESTORE_ABOVE, mapOf("available" to (fund.amount - fund.balance).coerceAtLeast(0)))
+            }
+        }
+    }
+
+    /** The fund lines of the payment [id], in order: the fund and the amount it restores. */
+    private fun fundLinesOf(id: UUID): List<Pair<UUID, Long>> =
+        jdbc
+            .sql(
+                "SELECT fund_id, amount FROM supplier_payment_line WHERE tenant_id = :tenant AND payment_id = :id AND kind = 'FONDO' " +
+                    "ORDER BY line_no",
+            ).param("tenant", TenantContext.require())
+            .param("id", id)
+            .query { rs, _ -> rs.getObject("fund_id", UUID::class.java) to rs.getLong("amount") }
+            .list()
 
     /** BR-PAY-045: each advance is the employee's own, still waiting for payment and named by no other payment pending approval. */
     private fun checkAdvances(
@@ -546,6 +625,8 @@ internal class EmployeePaymentService(
                 ).query { rs, _ ->
                     EmployeePaymentAdvance(rs.getObject("id", UUID::class.java), rs.getString("number"), rs.getLong("amount"))
                 }.list()
+        val fundLines = fundLinesOf(row.id)
+        val fundNames = fundLines.associate { it.first to funds.find(it.first)?.name.orEmpty() }
         val entry = row.entryId?.let { postings.states(listOf(it))[it] }
         return EmployeePaymentResponse(
             id = row.id,
@@ -558,6 +639,7 @@ internal class EmployeePaymentService(
             paymentDate = row.paymentDate,
             bankAmount = row.bankAmount,
             advances = numbers,
+            funds = fundLines.map { EmployeePaymentFund(it.first, fundNames.getValue(it.first), it.second) },
             entry = entry?.let { InvoiceEntryRef(it.id, it.number, it.status) },
             version = row.version,
         )
@@ -573,6 +655,7 @@ internal class EmployeePaymentService(
         private const val EMPLOYEE_ACTIVE = "ACTIVO"
         private const val ROLE_ADVANCES = "ADVANCES"
         private const val MAX_CONCEPT = 200
+        private const val MAX_LINE_TEXT = 200
         val ALLOWED_METHODS = listOf(PaymentMethod.CHEQUE, PaymentMethod.ACH, PaymentMethod.ELECTRONICO)
     }
 }
