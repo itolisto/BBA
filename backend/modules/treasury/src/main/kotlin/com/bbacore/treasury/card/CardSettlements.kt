@@ -97,7 +97,9 @@ internal data class CardSettlementResponse(
     val processorReference: String,
     @field:Schema(description = "Cents: the card sales settled") val gross: Long,
     @field:Schema(description = "Cents: the processor's commission, its IVA inside (a-31)") val fee: Long,
-    @field:Schema(description = "Cents: what the bank received, gross less fee") val net: Long,
+    @field:Schema(description = "Cents: what the bank received, gross less fee less the IVA withheld") val net: Long,
+    @field:Schema(description = "Slice 14f (BR-TRE-014), cents: the IVA the processor withheld (Dr VAT_WITHHELD_RECEIVED); 0 when none")
+    val vatWithheld: Long,
     val concept: String,
     val branch: DimensionRef?,
     val costCenter: DimensionRef?,
@@ -123,6 +125,9 @@ internal data class CardSettlementRequest(
     @field:Schema(maxLength = 30) val processorReference: String,
     @field:Schema(description = "Cents, 1 to 1 000 000 000 000") val gross: Long,
     @field:Schema(description = "Cents, 0 or more, below gross") val fee: Long,
+    @field:Schema(
+        description = "Slice 14f: cents, 0 or more (absent or null is 0), the IVA the processor withheld; the fee plus it below gross",
+    ) val vatWithheld: Long?,
     @field:Schema(maxLength = 200) val concept: String,
     val branchId: UUID?,
     val costCenterId: UUID?,
@@ -144,10 +149,11 @@ internal class CardSettlementCommand(
     val processorReference: String,
     val gross: Long,
     val fee: Long,
+    val vatWithheld: Long,
     val concept: String,
     val dimensions: Map<DimensionKind, UUID>,
 ) {
-    val net: Long get() = gross - fee
+    val net: Long get() = gross - fee - vatWithheld
 }
 
 /** The filters of UC-TRE-016, already checked by the controller. */
@@ -194,6 +200,7 @@ internal class CardSettlementService(
         val gross: Long,
         val fee: Long,
         val net: Long,
+        val vatWithheld: Long,
         val concept: String,
         val dimensions: Map<DimensionKind, UUID?>,
         val statementLineId: UUID,
@@ -322,6 +329,18 @@ internal class CardSettlementService(
         matches.postedFrom(line)?.let { document ->
             throw matches.posted(line, document, if (document.first == KIND) SETTLED else MatchService.POSTED)
         }
+        // E10 (slice 14f): the commission and the IVA withheld leave the bank something (BR-TRE-014).
+        if (command.fee + command.vatWithheld >= command.gross) {
+            throw ApiException(
+                TreErrorCode.TRE_SETTLEMENT_VAT_WITHHELD_TOO_HIGH,
+                mapOf(
+                    "gross" to command.gross,
+                    "fee" to command.fee,
+                    "vatWithheld" to command.vatWithheld,
+                    "max" to command.gross - command.fee - 1,
+                ),
+            )
+        }
         if (line.amount <= 0 || line.amount != command.net) {
             throw ApiException(
                 TreErrorCode.TRE_LINE_AMOUNT_MISMATCH,
@@ -347,6 +366,8 @@ internal class CardSettlementService(
         // E6: the roles' accounts (BR-COA-007); the commission's only when there is one (A1).
         val receivable = systemAccounts.accountFor(ROLE_RECEIVABLES) ?: throw missing(ROLE_RECEIVABLES)
         val feeAccount = if (command.fee > 0) systemAccounts.accountFor(ROLE_FEES) ?: throw missing(ROLE_FEES) else null
+        val vatAccount =
+            if (command.vatWithheld > 0) systemAccounts.accountFor(ROLE_VAT_WITHHELD) ?: throw missing(ROLE_VAT_WITHHELD) else null
         // E5: the company's settlements one at a time, then the card receivables still unsettled (BR-TRE-014).
         lockSettlements()
         val available = minOf(accountLines.balance(receivable, command.date), accountLines.balance(receivable, null))
@@ -394,6 +415,7 @@ internal class CardSettlementService(
                         listOfNotNull(
                             posting(held.ledgerAccountId, command.net, 0),
                             feeAccount?.let { posting(it, command.fee, 0) },
+                            vatAccount?.let { posting(it, command.vatWithheld, 0) },
                             posting(receivable, 0, command.gross),
                         ),
                     actor = session.userId,
@@ -404,9 +426,10 @@ internal class CardSettlementService(
                 "INSERT INTO card_settlement (id, tenant_id, bank_account_id, settlement_date, processor, processor_reference, gross, " +
                     "fee, " +
                     "net, concept, branch_id, cost_center_id, business_line_id, project_id, statement_line_id, receivable_account_id, " +
-                    "fee_account_id, entry_id, created_at, created_by, updated_at, updated_by) VALUES (:id, :tenant, :bank, :date, " +
+                    "fee_account_id, vat_withheld, vat_withheld_account_id, entry_id, created_at, created_by, updated_at, updated_by) " +
+                    "VALUES (:id, :tenant, :bank, :date, " +
                     ":processor, :reference, :gross, :fee, :net, :concept, :branch, :costCenter, :businessLine, :project, :line, " +
-                    ":receivable, :feeAccount, :entry, :now, :user, :now, :user)",
+                    ":receivable, :feeAccount, :vatWithheld, :vatAccount, :entry, :now, :user, :now, :user)",
             ).param("id", id)
             .param("tenant", TenantContext.require())
             .param("bank", held.id)
@@ -424,6 +447,8 @@ internal class CardSettlementService(
             .param("line", line.id)
             .param("receivable", receivable)
             .param("feeAccount", feeAccount)
+            .param("vatWithheld", command.vatWithheld)
+            .param("vatAccount", vatAccount)
             .param("entry", entry.id)
             .param("now", now.toSqlTimestamp())
             .param("user", session.userId)
@@ -445,6 +470,7 @@ internal class CardSettlementService(
                         "processorReference" to command.processorReference,
                         "gross" to command.gross,
                         "fee" to command.fee,
+                        "vatWithheld" to command.vatWithheld,
                         "net" to command.net,
                         "entry" to entry.number,
                     ),
@@ -551,6 +577,7 @@ internal class CardSettlementService(
             gross = rs.getLong("gross"),
             fee = rs.getLong("fee"),
             net = rs.getLong("net"),
+            vatWithheld = rs.getLong("vat_withheld"),
             concept = rs.getString("concept"),
             dimensions = DIMENSION_COLUMN.mapValues { (_, column) -> rs.getObject(column, UUID::class.java) },
             statementLineId = rs.getObject("statement_line_id", UUID::class.java),
@@ -633,6 +660,7 @@ internal class CardSettlementService(
                 gross = row.gross,
                 fee = row.fee,
                 net = row.net,
+                vatWithheld = row.vatWithheld,
                 concept = row.concept,
                 branch = value(DimensionKind.BRANCH),
                 costCenter = value(DimensionKind.COST_CENTER),
@@ -670,6 +698,7 @@ internal class CardSettlementService(
         const val REPORT_READ = "report.read"
         const val ROLE_RECEIVABLES = "CARD_RECEIVABLES"
         const val ROLE_FEES = "CARD_FEES"
+        const val ROLE_VAT_WITHHELD = "VAT_WITHHELD_RECEIVED"
         const val BANK_ACCOUNT_ID = "bankAccountId"
         const val STATEMENT_LINE_ID = "statementLineId"
         const val DATE = "date"
@@ -690,7 +719,8 @@ internal class CardSettlementService(
                 DimensionKind.PROJECT to "project_id",
             )
         private const val COLUMNS =
-            "id, bank_account_id, settlement_date, processor, processor_reference, gross, fee, net, concept, branch_id, cost_center_id, " +
+            "id, bank_account_id, settlement_date, processor, processor_reference, gross, fee, net, vat_withheld, concept, branch_id, " +
+                "cost_center_id, " +
                 "business_line_id, project_id, statement_line_id, status, entry_id, void_reason, voided_at, voided_by, version, " +
                 "created_at, " +
                 "created_by, updated_at, updated_by"

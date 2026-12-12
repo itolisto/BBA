@@ -84,6 +84,9 @@ internal class ReceiptReturnService(
         val debitAccountId: UUID,
         val reference: String?,
         val amount: Long,
+        /** Slice 14f (BR-SAL-035): the IVA its applications withhold, on [vatWithheldAccountId]; 0 and null when none. */
+        val vatWithheld: Long,
+        val vatWithheldAccountId: UUID?,
         val entryId: UUID,
         val version: Long,
     )
@@ -92,6 +95,7 @@ internal class ReceiptReturnService(
         val lineNo: Int,
         val saleId: UUID,
         val amount: Long,
+        val vatWithheld: Long,
     )
 
     private class SaleRow(
@@ -184,14 +188,16 @@ internal class ReceiptReturnService(
             }
 
         // Steps 5 and 6 (BR-SAL-022, BR-JRN-016): line 1 the credit of the amount on the account the receipt debited, with no
-        // dimension; then the debit of each application, copying the receipt's credit line for it (its account and dimensions).
+        // dimension; (14f) the credit of the IVA withheld on the receipt's withholding account, which frees it; then the debit of each
+        // application, copying the receipt's credit line for it (its account and dimensions).
         val receiptLines = postings.lines(receipt.entryId).associateBy { it.lineNo }
         val cheque = receipt.reference.orEmpty()
+        val shift = if (receipt.vatWithheld > 0) 2 else 1
         val debits =
             applications.map { application ->
                 val credit =
-                    receiptLines[application.lineNo + 1]?.takeIf { it.credit == application.amount && it.debit == 0L }
-                        ?: error("a receipt's line n + 1 credits application n (receipt_entry_agrees)")
+                    receiptLines[application.lineNo + shift]?.takeIf { it.credit == application.amount && it.debit == 0L }
+                        ?: error("a receipt's credit of application n follows its debits (receipt_entry_agrees)")
                 PostingLine(
                     accountId = credit.accountId,
                     debit = credit.credit,
@@ -219,13 +225,21 @@ internal class ReceiptReturnService(
                     concept = "Cheque devuelto ${receipt.number} · ${customer.legalName} · cheque $cheque".take(MAX_CONCEPT),
                     reference = receipt.number,
                     lines =
-                        listOf(
+                        listOfNotNull(
                             PostingLine(
                                 accountId = receipt.debitAccountId,
                                 debit = 0,
                                 credit = receipt.amount,
                                 description = "Cheque $cheque devuelto",
                             ),
+                            receipt.vatWithheldAccountId?.let {
+                                PostingLine(
+                                    accountId = it,
+                                    debit = 0,
+                                    credit = receipt.vatWithheld,
+                                    description = "IVA retenido por el cliente, cheque devuelto",
+                                )
+                            },
                         ) + debits,
                     actor = session.userId,
                 ),
@@ -268,6 +282,7 @@ internal class ReceiptReturnService(
                         "customer" to customer.code,
                         "cheque" to receipt.reference,
                         "amount" to receipt.amount,
+                        "vatWithheld" to receipt.vatWithheld,
                         "returnDate" to date.toString(),
                         "reason" to command.reason,
                         "entry" to entry.number,
@@ -325,6 +340,21 @@ internal class ReceiptReturnService(
                 )
             }
         }
+        // Slice 14f (E12, BR-SAL-035): a withholding the return freed comes back only while no other live receipt withholds its sale,
+        // read under the sales' locks (sale_receipts_hold is the backstop at commit).
+        applications.filter { it.vatWithheld > 0 }.forEach { application ->
+            takenWithholding(application.saleId)?.let { (otherId, otherNumber) ->
+                throw ApiException(
+                    SalErrorCode.SAL_VAT_WITHHOLDING_TAKEN,
+                    mapOf(
+                        "line" to application.lineNo,
+                        "sale" to sales.getValue(application.saleId).number,
+                        "receiptId" to otherId,
+                        "receipt" to otherNumber,
+                    ),
+                )
+            }
+        }
         checkNotNull(customers.lock(receipt.customerId)) { "a receipt's customer exists (a foreign key)" }
 
         // Step 5: the reversal (E9, E10), the line's claim released (BR-TRE-016; its match stays, A1), the updates.
@@ -374,6 +404,19 @@ internal class ReceiptReturnService(
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------------
 
+    /** Slice 14f: the live (`CONTABILIZADO`) receipt that withholds the IVA of [saleId], if any: its id and number. */
+    private fun takenWithholding(saleId: UUID): Pair<UUID, String>? =
+        jdbc
+            .sql(
+                "SELECT r.id, r.number FROM receipt_application x JOIN receipt r ON r.tenant_id = x.tenant_id AND r.id = x.receipt_id " +
+                    "WHERE x.tenant_id = :tenant AND x.sale_id = :sale AND x.vat_withheld > 0 AND r.status = 'CONTABILIZADO' " +
+                    "ORDER BY r.id LIMIT 1",
+            ).param("tenant", TenantContext.require())
+            .param("sale", saleId)
+            .query { rs, _ -> rs.getObject("id", UUID::class.java) to rs.getString("number") }
+            .optional()
+            .orElse(null)
+
     /** The receipt's status [from] to [to], its version one higher, under the lock this transaction holds. */
     private fun setStatus(
         receipt: ReceiptRow,
@@ -402,7 +445,8 @@ internal class ReceiptReturnService(
         jdbc
             .sql(
                 "SELECT id, number, status, customer_id, receipt_date, form, bank_account_id, debit_account_id, reference, amount, " +
-                    "entry_id, version FROM receipt WHERE tenant_id = :tenant AND id = :id FOR NO KEY UPDATE",
+                    "vat_withheld, vat_withheld_account_id, entry_id, version FROM receipt WHERE tenant_id = :tenant AND id = :id " +
+                    "FOR NO KEY UPDATE",
             ).param("tenant", TenantContext.require())
             .param("id", id)
             .query { rs, _ ->
@@ -417,6 +461,8 @@ internal class ReceiptReturnService(
                     debitAccountId = rs.getObject("debit_account_id", UUID::class.java),
                     reference = rs.getString("reference"),
                     amount = rs.getLong("amount"),
+                    vatWithheld = rs.getLong("vat_withheld"),
+                    vatWithheldAccountId = rs.getObject("vat_withheld_account_id", UUID::class.java),
                     entryId = rs.getObject("entry_id", UUID::class.java),
                     version = rs.getLong("version"),
                 )
@@ -445,12 +491,18 @@ internal class ReceiptReturnService(
     private fun applications(receiptId: UUID): List<Application> =
         jdbc
             .sql(
-                "SELECT line_no, sale_id, amount FROM receipt_application WHERE tenant_id = :tenant AND receipt_id = :receipt " +
-                    "ORDER BY line_no",
+                "SELECT line_no, sale_id, amount, vat_withheld FROM receipt_application " +
+                    "WHERE tenant_id = :tenant AND receipt_id = :receipt ORDER BY line_no",
             ).param("tenant", TenantContext.require())
             .param("receipt", receiptId)
-            .query { rs, _ -> Application(rs.getInt("line_no"), rs.getObject("sale_id", UUID::class.java), rs.getLong("amount")) }
-            .list()
+            .query { rs, _ ->
+                Application(
+                    rs.getInt("line_no"),
+                    rs.getObject("sale_id", UUID::class.java),
+                    rs.getLong("amount"),
+                    rs.getLong("vat_withheld"),
+                )
+            }.list()
 
     /** The sales [ids], locked `FOR NO KEY UPDATE` in id order (every receipt writer's order). */
     private fun lockSales(ids: Collection<UUID>): Map<UUID, SaleRow> =

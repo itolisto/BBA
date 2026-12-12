@@ -17,6 +17,7 @@ import { ReplenishmentPage } from './purchase-reports/replenishment-page';
 import { ResultsByDimensionPage } from './results-by-dimension/results-by-dimension-page';
 import { SalesBookPage } from './sales-book/sales-book-page';
 import { TrialBalancePage } from './trial-balance/trial-balance-page';
+import { VatWithheldPage } from './vat-withheld/vat-withheld-page';
 
 const canRead = [requirePermission('report.read')];
 const canReadBudget = [requirePermission('budget.read')];
@@ -33,6 +34,8 @@ export const REPORTING_ROUTES: Routes = [
   { path: 'flujo-de-efectivo', component: CashFlowPage, canActivate: canRead },
   { path: 'libro-de-compras', component: PurchaseBookPage, canActivate: canRead },
   { path: 'libro-de-ventas', component: SalesBookPage, canActivate: canRead },
+  // UC-REP-026 (slice 14f stage 4): the IVA the company's customers and card processors withheld in a month.
+  { path: 'retenciones-iva-recibidas', component: VatWithheldPage, canActivate: canRead },
   { path: 'resultado-por-dimension', component: ResultsByDimensionPage, canActivate: canRead },
   // The board moved into the boards' frame (ADR-0024, 1d); the old address keeps working, with its `?anio=`.
   { path: 'junta-directiva', redirectTo: '/tableros/junta-directiva' },

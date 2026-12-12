@@ -432,6 +432,14 @@
           "name": "Depósitos en tránsito",
           "use": "Depósito de caja enviado al banco hasta que tesorería lo confirma con el estado de cuenta (provisional)"
         },
+        "CUSTOMER_ADVANCES": {
+          "name": "Anticipos de clientes",
+          "use": "Anticipo que el cliente paga con su factura de anticipo, hasta que una venta posterior lo aplica (provisional)"
+        },
+        "VAT_WITHHELD_RECEIVED": {
+          "name": "IVA retenido por clientes",
+          "use": "IVA que retiene un cliente agente de retención o el procesador de tarjetas, por acreditar (provisional)"
+        },
         "ISR_PAYABLE": {
           "name": "ISR por pagar",
           "use": "Pago a SAT del ISR por pagar (provisional)"

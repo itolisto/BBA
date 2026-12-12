@@ -15,6 +15,7 @@ import type {
   AccountResponse,
   BankAccountResponse,
   CashSessionResponse,
+  CustomerAdvanceResponse,
   CustomerResponse,
   ProductResponse,
   QuoteResponse,
@@ -32,6 +33,7 @@ import {
   BannerComponent,
   ButtonComponent,
   CardComponent,
+  CheckboxComponent,
   type ComboOption,
   ComboboxComponent,
   ConfirmDialogService,
@@ -41,6 +43,8 @@ import {
   FieldComponent,
   MoneyInputComponent,
   PageHeaderComponent,
+  type RadioOption,
+  RadioGroupComponent,
   type SelectOption,
   SelectComponent,
   SpinnerComponent,
@@ -63,6 +67,7 @@ import {
   type HeldProof,
   FINAL_CONSUMER_LIMIT,
   FIRST_SALE_DATE,
+  MAX_ADVANCE_APPLICATIONS,
   MAX_LINE_QUANTITY,
   MAX_SALE_LINES,
   MAX_UNIT_PRICE,
@@ -75,8 +80,12 @@ import {
   segmentDiscountOf,
   type SegmentRates,
   PAYMENT_REFERENCE_MAX,
+  advanceBaseOf,
+  advanceSaleBody,
+  applicableAdvances,
   availableCredit,
   mixedParts,
+  proposedAdvance,
   dimensionField,
   discountProofKey,
   exemptionExpired,
@@ -105,6 +114,8 @@ const CASH = 'CASH';
 const CARD = 'CARD';
 /** Slice 15b stage 3 (BR-POS-012): part in "Caja", part by card. */
 const MIXED = 'MIXED';
+/** Slice 14f stage 4 (UC-SAL-003 A18): the kind of a customer's advance with its own invoice. */
+const ADVANCE = 'ANTICIPO';
 /** The forms a cash session counts (BR-POS-004): "Caja", "Tarjeta" and, since slice 15b stage 3, "Mixto". */
 const inSession = (value: string | null): boolean => value === CASH || value === CARD || value === MIXED;
 
@@ -162,6 +173,31 @@ function newLine() {
 
 type Line = ReturnType<typeof newLine>;
 
+/** E29 (BR-SAL-034): an application never above its advance's balance, said with that balance. */
+function withinAdvance(balance: number) {
+  return (control: AbstractControl<number | null>): ValidationErrors | null =>
+    control.value !== null && control.value > balance
+      ? serverError('sales.form.advanceAboveBalance', { available: formatMoney(balance) })
+      : null;
+}
+
+/**
+ * Slice 14f stage 4 (A19): one open advance of the customer in "Aplicar anticipo" and the amount it applies (IVA included); the amount
+ * is enabled while the advance is picked, so a disabled amount is an advance left out.
+ */
+function newAdvanceRow(advance: CustomerAdvanceResponse, amount: number | null = null) {
+  return new FormGroup({
+    advance: new FormControl<CustomerAdvanceResponse>(advance, { nonNullable: true }),
+    amount: new FormControl<number | null>({ value: amount, disabled: amount === null }, [
+      Validators.required,
+      Validators.min(1),
+      withinAdvance(advance.balance)
+    ])
+  });
+}
+
+type AdvanceRow = ReturnType<typeof newAdvanceRow>;
+
 /**
  * "Nueva factura" (UC-SAL-003, `/ventas/nueva`, `?cliente=<id>` from a customer's "Facturar"): the customer (the consumer final by
  * default) with its info line, the date, the branch (the customer's default), the condition (credit when the customer has it, else
@@ -170,7 +206,11 @@ type Line = ReturnType<typeof newLine>;
  * (the tier price of the quantity, editable), amount, discount, base and IVA; the header discount, the notes, the totals and the
  * preview of the sale entry. "Emitir factura" asks first, then issues with one `Idempotency-Key` (kept on a refusal, renewed after a
  * sale); the API's field errors go under their fields and lines, its refusals are said above the button with their figures. The
- * answer's FEL state chooses the notice: certified, pending (the worker retries) or rejected (the system voided it).
+ * answer's FEL state chooses the notice: certified, pending (the worker retries) or rejected (the system voided it). Since slice 14f
+ * stage 4: "Tipo de factura" "Anticipo" issues a customer's advance with its own invoice (A18: a description and an amount, IVA
+ * included, cash only, no discount, never to the consumer final nor from a quote), and "Aplicar anticipo" lists the customer's open,
+ * certified advances dated on or before the sale (UC-SAL-026) for a sale to apply, each up to its balance (A19), the totals then
+ * showing the balance to invoice.
  */
 @Component({
   selector: 'bba-sale-form-page',
@@ -180,6 +220,8 @@ type Line = ReturnType<typeof newLine>;
     PageHeaderComponent,
     ButtonComponent,
     CardComponent,
+    CheckboxComponent,
+    RadioGroupComponent,
     BannerComponent,
     FieldComponent,
     DateInputComponent,
@@ -237,6 +279,13 @@ export class SaleFormPage implements OnInit {
   /** 15a (A13): the quoted price each converted line takes once its list price is read; the list price stays beside it. */
   private readonly quotedPrices = new Map<Line, number>();
   protected readonly canCreateCustomer = this.session.can('customer.create');
+  /** UC-SAL-026: the customer's advances are read with `sale.read`; without it "Aplicar anticipo" is not offered. */
+  private readonly canReadAdvances = this.session.can('sale.read');
+  /** The advances' read in flight: an answer for an earlier customer or date is dropped. */
+  private advanceRequest = 0;
+  /** The rows sent as `advanceApplications`, in order, so a refusal's index names its row (E2, E29, E30). */
+  private sentAdvanceRows: AdvanceRow[] = [];
+  protected readonly maxAdvances = MAX_ADVANCE_APPLICATIONS;
 
   protected readonly customerId = new FormControl<string | null>(null, Validators.required);
   protected readonly saleDate = new FormControl(this.today, { nonNullable: true, validators: Validators.required });
@@ -256,7 +305,25 @@ export class SaleFormPage implements OnInit {
   protected readonly discount = new FormControl<number | null>(null, [Validators.min(0), Validators.max(MAX_UNIT_PRICE)]);
   protected readonly notes = new FormControl('', { nonNullable: true, validators: Validators.maxLength(SALE_NOTES_LENGTH) });
   protected readonly lines = new FormArray<Line>([]);
+  /** Slice 14f stage 4 (A18): "Venta" or "Anticipo". */
+  protected readonly kind = new FormControl<string | null>('VENTA', Validators.required);
+  /** A18: the advance's one line, its description and its amount (IVA included); enabled in "Anticipo" only. */
+  protected readonly advanceDescription = new FormControl(
+    { value: '', disabled: true },
+    { nonNullable: true, validators: [Validators.required, Validators.maxLength(SALE_DESCRIPTION_LENGTH)] }
+  );
+  protected readonly advanceAmount = new FormControl<number | null>({ value: null, disabled: true }, [
+    Validators.required,
+    Validators.min(1),
+    Validators.max(MAX_UNIT_PRICE)
+  ]);
+  /** A19: the customer's open advances and what the sale applies of each. */
+  protected readonly advanceRows = new FormArray<AdvanceRow>([]);
   protected readonly form = new FormGroup({
+    kind: this.kind,
+    advanceDescription: this.advanceDescription,
+    advanceAmount: this.advanceAmount,
+    advanceApplications: this.advanceRows,
     customerId: this.customerId,
     saleDate: this.saleDate,
     branchId: this.branchId,
@@ -285,6 +352,40 @@ export class SaleFormPage implements OnInit {
   protected readonly choices = computed(() => {
     const load = this.load();
     return load.state === 'ready' ? load.choices : null;
+  });
+
+  /** Slice 14f stage 4 (A18): the page issues a customer's advance. */
+  protected readonly advanceMode = computed(() => {
+    this.formChanges();
+    return this.kind.value === ADVANCE;
+  });
+
+  /** "Venta" and "Anticipo"; an advance is not a quote's conversion (A18 step 3, `quoteId`). */
+  protected readonly kindOptions = computed<RadioOption[]>(() => [
+    { value: 'VENTA', label: this.t('kind.VENTA') },
+    {
+      value: ADVANCE,
+      label: this.t('kind.ANTICIPO'),
+      hint: this.quote() ? this.t('form.advanceNoQuote') : this.t('form.advanceHint'),
+      disabled: this.quote() !== null
+    }
+  ]);
+
+  /** A19: the advances the sale applies (picked, with an amount above 0), their sum and its estimated base. */
+  private readonly appliedAdvances = computed(() => {
+    this.formChanges();
+    if (this.kind.value === ADVANCE) return null;
+    const rate = vatRateOn(this.saleDate.value);
+    const exempt = this.customer()?.vatExempt ?? false;
+    let amount = 0;
+    let base = 0;
+    for (const row of this.advanceRows.controls) {
+      const value = row.controls.amount.value;
+      if (row.controls.amount.disabled || value === null || value <= 0) continue;
+      amount += value;
+      base += advanceBaseOf(value, exempt, rate);
+    }
+    return amount > 0 ? { amount, base } : null;
   });
 
   protected readonly customer = computed(() => {
@@ -389,7 +490,10 @@ export class SaleFormPage implements OnInit {
   });
 
   /** BR-SAL-024: the discount of the customer's segment on this sale (the server's own test, `segmentDiscountOf`, A12). */
-  protected readonly segmentSaving = computed(() => segmentDiscountOf(this.customer()?.segment, this.counted(), this.rates()));
+  protected readonly segmentSaving = computed(() =>
+    // A18: an advance takes no discount, the segment's none either.
+    this.advanceMode() ? null : segmentDiscountOf(this.customer()?.segment, this.counted(), this.rates())
+  );
   protected readonly segmentAtTill = computed(() => this.segmentSaving() !== null);
   protected savingRateText(): string {
     const saving = this.segmentSaving();
@@ -414,15 +518,23 @@ export class SaleFormPage implements OnInit {
     const customer = this.customer();
     const rate = vatRateOn(this.saleDate.value);
     const exempt = customer?.vatExempt ?? false;
-    const draft: DraftLine[] = this.lines.controls.map((row) => ({
-      kind: this.product(row.controls.productId.value)?.kind ?? null,
-      quantity: row.controls.quantity.value,
-      unitPrice: row.controls.unitPrice.value
-    }));
+    const advanceMode = this.kind.value === ADVANCE;
+    // A18: an advance's one line is its amount, quantity 1, counted as a service ("Money and quantities", 6).
+    const draft: DraftLine[] = advanceMode
+      ? [{ kind: 'SERVICIO', quantity: '1', unitPrice: this.advanceAmount.value }]
+      : this.lines.controls.map((row) => ({
+          kind: this.product(row.controls.productId.value)?.kind ?? null,
+          quantity: row.controls.quantity.value,
+          unitPrice: row.controls.unitPrice.value
+        }));
     // BR-SAL-024: a sale that takes its segment's discount takes the one the server computes, never a typed one.
     const saving = this.segmentSaving();
-    const firstTotals = saleTotals(draft, saving ? 0 : (this.discount.value ?? 0), exempt, rate);
-    const totals = saving ? saleTotals(draft, segmentDiscount(firstTotals.subtotal, saving.rateBp), exempt, rate) : firstTotals;
+    const typed = advanceMode || saving ? 0 : (this.discount.value ?? 0);
+    const firstTotals = saleTotals(draft, typed, exempt, rate);
+    const discount = saving ? segmentDiscount(firstTotals.subtotal, saving.rateBp) : typed;
+    // A19: the advances applied make the total the balance to invoice (the page's base of each is an estimate, advanceBaseOf).
+    const applied = this.appliedAdvances();
+    const totals = saving || applied ? saleTotals(draft, discount, exempt, rate, applied) : firstTotals;
     const credit = this.condition.value === 'CREDITO';
     const role = (name: string) => choices?.roles.get(name) ?? null;
     const named = (ref: { id: string; code: string; name: string } | null | undefined): PreviewAccount | null =>
@@ -445,7 +557,8 @@ export class SaleFormPage implements OnInit {
     // node's sales account first, the customer's own only where the item's is the role's. A node's account for the branch (R-21 b)
     // is not in the detail: the preview shows the node's own there, and the posting answers the branch's.
     const details = this.details();
-    const items = this.lines.controls.map((row) => {
+    const advances = role('CUSTOMER_ADVANCES');
+    const lineItems = this.lines.controls.map((row) => {
       const id = row.controls.productId.value;
       const effective = id ? details.get(id)?.effective : undefined;
       const good = this.product(id)?.kind === 'PRODUCTO';
@@ -458,16 +571,25 @@ export class SaleFormPage implements OnInit {
         businessLine: !!effective?.businessLine
       };
     });
+    // A18 step 4: an advance's base is credited to CUSTOMER_ADVANCES's account; no stock, no cost.
+    const items = advanceMode
+      ? [{ name: this.advanceDescription.value.trim() || null, sales: advances, cost: null, inventory: null, businessLine: false }]
+      : lineItems;
     // Slice 15b stage 3 (BR-POS-012): a mixed sale's card part on CARD_RECEIVABLES's account, line 2 (its cash part is `debit`).
     const cardPart = isMixed ? role('CARD_RECEIVABLES') : null;
     const parts = isMixed ? mixedParts(totals.total, this.mixedCash.value) : null;
     const required = new Set([
-      ...requiredDimensions([debit, cardPart, totals.vat > 0 ? vat : null].map(flags)),
+      ...requiredDimensions([debit, cardPart, totals.vat > 0 ? vat : null, totals.advanceBase > 0 ? advances : null].map(flags)),
       ...itemRequiredDimensions(
         items.map((item) => ({ accounts: [item.sales, item.cost, item.inventory].map(flags), businessLine: item.businessLine }))
       )
     ]);
-    const preview: PreviewLine[] = previewEntry(items, totals, { debit, vat, mixed: parts ? { parts, card: cardPart } : null });
+    const preview: PreviewLine[] = previewEntry(items, totals, {
+      debit,
+      vat,
+      mixed: parts ? { parts, card: cardPart } : null,
+      advances
+    });
     return { rate, exempt, totals, preview, required, goods };
   });
 
@@ -482,6 +604,18 @@ export class SaleFormPage implements OnInit {
     return until ? formatDate(until) : '—';
   });
   protected readonly overLimit = computed(() => this.finalConsumer() && this.summary().totals.total >= FINAL_CONSUMER_LIMIT);
+  /** A18 (BR-SAL-033): the consumer final cannot give an advance. */
+  protected readonly advanceToFinalConsumer = computed(() => this.advanceMode() && this.finalConsumer());
+  /** A19: the sale's total before the advances, the most they may take being 1 cent less (step 4). */
+  protected readonly totalBeforeAdvances = computed(() => {
+    const totals = this.summary().totals;
+    return totals.total + totals.advanceApplied;
+  });
+  /** A19: how many advances the sale applies (at most 10). */
+  protected readonly pickedAdvances = computed(() => {
+    this.formChanges();
+    return this.advanceRows.controls.filter((row) => row.controls.amount.enabled).length;
+  });
   protected readonly discountTooHigh = computed(() => {
     this.formChanges();
     return !this.segmentAtTill() && (this.discount.value ?? 0) > this.summary().totals.subtotal;
@@ -489,6 +623,10 @@ export class SaleFormPage implements OnInit {
 
   ngOnInit(): void {
     this.customerId.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => this.customerChanged());
+    // Slice 14f stage 4: "Anticipo" holds the cash condition and leaves the lines, the discount and the advances' panel out.
+    this.kind.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => this.kindChanged(value === ADVANCE));
+    // E30: only advances dated on or before the sale apply, so another date reads them again.
+    this.saleDate.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(() => void this.loadAdvances());
     this.condition.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe((value) => {
       if (value === 'CREDITO') this.receivedIn.setValue(this.receivedOptions()[0]?.value ?? null, { emitEvent: false });
       this.receivedIn.setValidators(value === 'CREDITO' ? null : Validators.required);
@@ -618,8 +756,10 @@ export class SaleFormPage implements OnInit {
     // Read by id: the form's own change (which the `customer` signal follows) is emitted after this control's.
     const choices = this.choices();
     const c = choices?.customers.find((item) => item.id === this.customerId.value) ?? null;
+    void this.loadAdvances(false);
     if (!c || !choices) return;
-    this.condition.setValue(c.creditEnabled ? 'CREDITO' : 'CONTADO');
+    // A18: an advance is always cash.
+    this.condition.setValue(c.creditEnabled && this.kind.value !== ADVANCE ? 'CREDITO' : 'CONTADO');
     const offer = (control: FormControl<string | null>, options: readonly ComboOption[], id: string | null | undefined) => {
       if (id && options.some((option) => option.value === id)) control.setValue(id);
     };
@@ -638,6 +778,87 @@ export class SaleFormPage implements OnInit {
     offer(this.costCenterId, choices.costCenterOptions, proposed.costCenterId);
     offer(this.businessLineId, choices.businessLineOptions, proposed.businessLineId);
     offer(this.projectId, choices.projectOptions, proposed.projectId);
+  }
+
+  /**
+   * Slice 14f stage 4 (A18): "Anticipo" disables the product lines and the discount and holds "Contado"; "Venta" gives them back,
+   * with the customer's condition, and reads the customer's advances for "Aplicar anticipo".
+   */
+  private kindChanged(advance: boolean): void {
+    if (advance) {
+      this.lines.disable({ emitEvent: false });
+      this.discount.setValue(null, { emitEvent: false });
+      this.discount.disable({ emitEvent: false });
+      this.condition.setValue('CONTADO');
+      this.condition.disable({ emitEvent: false });
+      this.advanceDescription.enable({ emitEvent: false });
+      this.advanceAmount.enable({ emitEvent: false });
+      this.advanceRequest++;
+      this.advanceRows.clear({ emitEvent: false });
+    } else {
+      this.lines.enable({ emitEvent: false });
+      this.discount.enable({ emitEvent: false });
+      this.condition.enable({ emitEvent: false });
+      this.condition.setValue(this.customer()?.creditEnabled ? 'CREDITO' : 'CONTADO');
+      this.advanceDescription.disable({ emitEvent: false });
+      this.advanceAmount.disable({ emitEvent: false });
+      void this.loadAdvances(false);
+    }
+    this.form.updateValueAndValidity();
+  }
+
+  /**
+   * A19 (UC-SAL-026): the customer's open advances the sale may apply: certified, dated on or before the sale (E30). None for the
+   * consumer final, an advance or without `sale.read`. With [keep] the amounts picked stay on the advances read again (E29 says the
+   * balance now; an amount above it is marked).
+   */
+  private async loadAdvances(keep = true): Promise<void> {
+    const request = ++this.advanceRequest;
+    const kept = new Map<string, number | null>();
+    if (keep) {
+      for (const row of this.advanceRows.controls) {
+        if (row.controls.amount.enabled) kept.set(row.controls.advance.value.id, row.controls.amount.value);
+      }
+    } else {
+      // Another customer: the previous one's advances never stay picked while the new list loads.
+      this.advanceRows.clear();
+    }
+    const customer = this.choices()?.customers.find((item) => item.id === this.customerId.value) ?? null;
+    const date = this.saleDate.value;
+    if (!customer || customer.finalConsumer || this.kind.value === ADVANCE || !this.canReadAdvances || !date) {
+      this.advanceRows.clear();
+      return;
+    }
+    try {
+      const page = await firstValueFrom(
+        this.api.listCustomerAdvances({ query: { customerId: customer.id, open: true, to: date, sort: 'saleDate', size: 50 } })
+      );
+      if (request !== this.advanceRequest) return;
+      this.advanceRows.clear({ emitEvent: false });
+      for (const advance of applicableAdvances(page.items, date)) {
+        const row = newAdvanceRow(advance, kept.has(advance.id) ? (kept.get(advance.id) ?? null) : null);
+        if (kept.has(advance.id)) row.controls.amount.markAsTouched();
+        this.advanceRows.push(row, { emitEvent: false });
+      }
+      this.advanceRows.updateValueAndValidity();
+    } catch {
+      // Without the list the sale is issued without applying an advance; the server decides anyway (E29, E30).
+      if (request === this.advanceRequest) this.advanceRows.clear();
+    }
+  }
+
+  /** A19 step 1: picking an advance proposes the lesser of its balance and what the sale still owes; leaving it out clears it. */
+  protected pickAdvance(row: AdvanceRow, picked: boolean): void {
+    if (!picked) {
+      row.controls.amount.setValue(null, { emitEvent: false });
+      row.controls.amount.disable();
+      return;
+    }
+    const others = this.advanceRows.controls
+      .filter((other) => other !== row && other.controls.amount.enabled)
+      .reduce((sum, other) => sum + Math.max(0, other.controls.amount.value ?? 0), 0);
+    row.controls.amount.enable({ emitEvent: false });
+    row.controls.amount.setValue(proposedAdvance(row.controls.advance.value.balance, this.totalBeforeAdvances(), others));
   }
 
   /**
@@ -802,8 +1023,12 @@ export class SaleFormPage implements OnInit {
     if (this.saving()) return;
     this.failure.set(null);
     // An API field error stays on its control until that control changes; every control is checked again before sending.
-    for (const control of [...Object.values(this.form.controls), ...this.lines.controls.flatMap((row) => Object.values(row.controls))]) {
-      if (control !== this.lines) control.updateValueAndValidity({ emitEvent: false });
+    for (const control of [
+      ...Object.values(this.form.controls),
+      ...this.lines.controls.flatMap((row) => Object.values(row.controls)),
+      ...this.advanceRows.controls.map((row) => row.controls.amount)
+    ]) {
+      if (control !== this.lines && control !== this.advanceRows) control.updateValueAndValidity({ emitEvent: false });
     }
     this.form.updateValueAndValidity({ emitEvent: false });
     this.form.markAllAsTouched();
@@ -827,6 +1052,20 @@ export class SaleFormPage implements OnInit {
     if (this.discountTooHigh()) {
       this.discount.setErrors(serverError('sales.form.discountAbove', { max: formatMoney(summary.totals.subtotal) }));
     }
+    const advanceMode = this.kind.value === ADVANCE;
+    if (this.advanceToFinalConsumer()) {
+      // A18 (BR-SAL-033): an advance needs an identified customer.
+      this.customerId.setErrors(serverError('sales.form.advanceFinalConsumer'));
+    }
+    // A19 step 4: the advances applied leave at least 1 cent to invoice.
+    const requested = this.advanceRows.controls.reduce(
+      (sum, row) => sum + (row.controls.amount.enabled ? Math.max(0, row.controls.amount.value ?? 0) : 0),
+      0
+    );
+    if (!advanceMode && requested > 0 && requested > this.totalBeforeAdvances() - 1) {
+      this.failure.set({ key: 'sales.form.advanceAboveTotal', params: { max: formatMoney(Math.max(0, this.totalBeforeAdvances() - 1)) } });
+      return;
+    }
     if (this.form.invalid || summary.rate === null || summary.totals.total <= 0) {
       this.failure.set({ key: summary.totals.total <= 0 && this.form.valid ? 'sales.form.zeroTotal' : 'sales.form.invalid', params: {} });
       return;
@@ -834,8 +1073,9 @@ export class SaleFormPage implements OnInit {
     const customer = this.customer()!;
     const credit = this.condition.value === 'CREDITO';
     this.saving.set(true);
-    // Slice 12d (BR-SAL-023): a price off the list and a manual discount, each with the supervisor's authorisation first.
-    const authorised = await this.authorise(customer.id, summary.totals.subtotal);
+    // Slice 12d (BR-SAL-023): a price off the list and a manual discount, each with the supervisor's authorisation first; an advance
+    // has neither (A18).
+    const authorised = advanceMode || (await this.authorise(customer.id, summary.totals.subtotal));
     if (!authorised) {
       this.saving.set(false);
       return;
@@ -843,7 +1083,11 @@ export class SaleFormPage implements OnInit {
     const confirmed = await firstValueFrom(
       this.confirm.confirm({
         title: 'sales.form.confirm.title',
-        message: credit ? 'sales.form.confirm.messageCredit' : 'sales.form.confirm.messageCash',
+        message: advanceMode
+          ? 'sales.form.confirm.messageAdvance'
+          : credit
+            ? 'sales.form.confirm.messageCredit'
+            : 'sales.form.confirm.messageCash',
         warning: 'sales.form.confirm.warning',
         params: { total: formatMoney(summary.totals.total), customer: customer.legalName, received: this.receivedText() },
         confirmLabel: 'sales.form.confirm.confirm',
@@ -855,33 +1099,43 @@ export class SaleFormPage implements OnInit {
       return;
     }
     const value = this.form.getRawValue();
-    const body = saleBody(
-      {
-        customerId: value.customerId!,
-        saleDate: value.saleDate,
-        branchId: value.branchId!,
-        costCenterId: value.costCenterId,
-        businessLineId: value.businessLineId,
-        projectId: value.projectId,
-        condition: (value.condition ?? 'CONTADO') as SaleCondition,
-        bankAccountId: value.receivedIn && !inSession(value.receivedIn) ? value.receivedIn : null,
-        mixed: value.receivedIn === MIXED ? mixedParts(summary.totals.total, value.mixedCash) : null,
-        card: value.receivedIn === CARD,
-        cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
-        paymentReference: value.receivedIn !== CASH ? value.paymentReference : null,
-        discount: this.segmentAtTill() ? 0 : (value.discount ?? 0),
-        discountCosignatureId: this.segmentAtTill() ? null : (this.discountProof?.id ?? null),
-        notes: value.notes,
-        quoteId: this.quote()?.id ?? null
-      },
-      value.lines.map((line, index) => ({
-        productId: line.productId!,
-        description: line.description,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice ?? 0,
-        priceCosignatureId: line.unitPrice !== line.proposed ? (this.lineProofs.get(this.lines.at(index))?.id ?? null) : null
+    this.sentAdvanceRows = advanceMode
+      ? []
+      : this.advanceRows.controls.filter((row) => row.controls.amount.enabled && (row.controls.amount.value ?? 0) > 0);
+    const header = {
+      customerId: value.customerId!,
+      saleDate: value.saleDate,
+      branchId: value.branchId!,
+      costCenterId: value.costCenterId,
+      businessLineId: value.businessLineId,
+      projectId: value.projectId,
+      condition: (value.condition ?? 'CONTADO') as SaleCondition,
+      bankAccountId: value.receivedIn && !inSession(value.receivedIn) ? value.receivedIn : null,
+      mixed: value.receivedIn === MIXED ? mixedParts(summary.totals.total, value.mixedCash) : null,
+      card: value.receivedIn === CARD,
+      cashTendered: value.receivedIn === CASH ? value.cashTendered : null,
+      paymentReference: value.receivedIn !== CASH ? value.paymentReference : null,
+      discount: this.segmentAtTill() ? 0 : (value.discount ?? 0),
+      discountCosignatureId: this.segmentAtTill() ? null : (this.discountProof?.id ?? null),
+      notes: value.notes,
+      quoteId: this.quote()?.id ?? null,
+      advanceApplications: this.sentAdvanceRows.map((row) => ({
+        advanceSaleId: row.controls.advance.value.id,
+        amount: row.controls.amount.value!
       }))
-    );
+    };
+    const body = advanceMode
+      ? advanceSaleBody(header, { description: value.advanceDescription, amount: value.advanceAmount! })
+      : saleBody(
+          header,
+          value.lines.map((line, index) => ({
+            productId: line.productId!,
+            description: line.description,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice ?? 0,
+            priceCosignatureId: line.unitPrice !== line.proposed ? (this.lineProofs.get(this.lines.at(index))?.id ?? null) : null
+          }))
+        );
     try {
       const sale = await firstValueFrom(this.api.issueSale({ header: { 'Idempotency-Key': this.key.current() } }, body));
       this.key.renew();
@@ -1019,7 +1273,15 @@ export class SaleFormPage implements OnInit {
   private refused(error: ApiError): void {
     // E22 (slice 12d): a proof the server does not know any more (another user's, or gone) is asked again.
     if (error.fieldErrors.some((item) => item.field.endsWith('osignatureId'))) this.forgetProofs();
+    // A19 step 4: the advances applied leave no balance; `max` is the most they may take.
+    const overTotal = error.fieldErrors.find((item) => item.field === 'advanceApplications' && typeof item.params?.['max'] === 'number');
     for (const item of error.fieldErrors) {
+      if (item.field === 'kind') {
+        // A18 (BR-SAL-033): the consumer final's advance.
+        this.customerId.setErrors(serverError('sales.form.advanceFinalConsumer'));
+        this.customerId.markAsTouched();
+        continue;
+      }
       const control = this.controlOf(item.field);
       if (!control) continue;
       const params = item.params as Record<string, unknown>;
@@ -1042,6 +1304,22 @@ export class SaleFormPage implements OnInit {
         ? { route: ['/socios/clientes', this.customerId.value], label: 'sales.form.openCustomer' }
         : undefined;
     switch (error.code) {
+      case 'SAL_ADVANCE_ABOVE_BALANCE': {
+        // E29: the advance's balance now, on its row; the advances are read again with the amounts picked.
+        const row = typeof params['line'] === 'number' ? this.sentAdvanceRows[(params['line'] as number) - 1] : undefined;
+        if (row && typeof params['available'] === 'number') {
+          row.controls.amount.setErrors(serverError('sales.form.advanceAboveBalance', { available: money('available') }));
+          row.controls.amount.markAsTouched();
+        }
+        this.failure.set({ key: errorKey(error.code), params: { ...params, available: money('available') } });
+        void this.loadAdvances();
+        return;
+      }
+      case 'SAL_ADVANCE_NOT_APPLICABLE':
+        // E30: voided, pending, of another customer or dated after the sale: the advances are read again.
+        this.failure.set({ key: errorKey(error.code), params });
+        void this.loadAdvances();
+        return;
       case 'SAL_PRICE_COSIGNATURE_REQUIRED':
       case 'SAL_LIST_PRICE_CHANGED': {
         // E21, E23 (slice 12d): the line's list price as the server has it now; "Emitir factura" asks the supervisor again.
@@ -1132,7 +1410,11 @@ export class SaleFormPage implements OnInit {
         return;
       }
       default:
-        this.failure.set({ key: errorKey(error.code), params });
+        this.failure.set(
+          overTotal
+            ? { key: 'sales.form.advanceAboveTotal', params: { max: formatMoney(overTotal.params['max'] as number) } }
+            : { key: errorKey(error.code), params }
+        );
     }
   }
 
@@ -1151,6 +1433,13 @@ export class SaleFormPage implements OnInit {
   /** The control an API field error names (`saleDate`, `receivedIn.bankAccountId`, `lines[1].unitPrice`); a whole line's on its price. */
   private controlOf(path: string): AbstractControl | null {
     if (path === 'receivedIn.reference') return this.paymentReference;
+    // Slice 14f stage 4: an application's errors on its row; an advance's one line on its own fields (A18, A19).
+    const application = /^advanceApplications\[(\d+)\]/.exec(path);
+    if (application) return this.sentAdvanceRows[Number(application[1])]?.controls.amount ?? null;
+    if (path === 'advanceApplications') return null;
+    if (this.kind.value === ADVANCE && path.startsWith('lines')) {
+      return path.endsWith('.description') ? this.advanceDescription : path.startsWith('lines[') ? this.advanceAmount : null;
+    }
     if (path === 'receivedIn.cashAmount' || path === 'receivedIn.cardAmount') return this.mixedCash;
     const { line, field } = fieldPath(path);
     if (line === null) return path === 'lines' ? null : this.form.get(field);

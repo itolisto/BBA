@@ -96,7 +96,8 @@ const PAGE_SIZE = 200;
  * a SOCIO needs its "Código de empleado", an EMPLEADO or PUBLICO is cash only (the credit select is held on "De contado"), and an
  * ANTERIOR customer (from before the segments) shows its segment until one is chosen, never offered back; and for a "Persona
  * individual" a CUI in place of the NIT (BR-CLI-002 as revised). Each a sensitive change (BR-CLI-004). The consumer final's dialog
- * offers only its five contact fields (BR-CLI-007): its segment PUBLICO is fixed.
+ * offers only its five contact fields (BR-CLI-007): its segment PUBLICO is fixed. Since slice 14f stage 4 the switch "Agente de
+ * retención de IVA" (BR-CLI-017), off by default, also a sensitive change: on an active customer the restart warning says so.
  * Closes with the saved customer.
  */
 @Component({
@@ -281,6 +282,12 @@ const PAGE_SIZE = 200;
                 }
               </div>
               <div class="switches">
+                <bba-switch
+                  data-field="vatWithholdingAgent"
+                  [label]="'partners.customers.fields.vatWithholdingAgent' | translate"
+                  [control]="vatWithholdingAgent"
+                  [hint]="'partners.customers.dialog.vatWithholdingAgentHint' | translate"
+                />
                 <bba-switch
                   data-field="fiscalVerified"
                   [label]="'partners.customers.fields.fiscalVerified' | translate"
@@ -484,6 +491,8 @@ export class CustomerDialog implements OnInit {
   protected readonly creditLimit = new FormControl<number | null>(null);
   protected readonly validUntil = new FormControl('', { nonNullable: true });
   protected readonly fiscalVerified = new FormControl(false, { nonNullable: true });
+  /** Slice 14f (BR-CLI-017): "Agente de retención de IVA", off by default; setting or clearing it is sensitive (BR-CLI-004). */
+  protected readonly vatWithholdingAgent = new FormControl(false, { nonNullable: true });
 
   private readonly mode = signal({ credit: false, exempt: false, segment: null as CustomerSegment | null, person: false, cui: false });
   protected readonly credit = computed(() => this.mode().credit);
@@ -528,7 +537,13 @@ export class CustomerDialog implements OnInit {
       this.syncMarks();
       this.changed.set(this.diff());
     };
-    for (const control of [this.form, this.creditLimit, this.validUntil, this.fiscalVerified] as AbstractControl[]) {
+    for (const control of [
+      this.form,
+      this.creditLimit,
+      this.validUntil,
+      this.fiscalVerified,
+      this.vatWithholdingAgent
+    ] as AbstractControl[]) {
       control.valueChanges.pipe(takeUntilDestroyed(this.destroy)).subscribe(refresh);
     }
     if (this.finalConsumer) return;
@@ -684,6 +699,8 @@ export class CustomerDialog implements OnInit {
         return this.validUntil;
       case 'fiscalVerified':
         return this.fiscalVerified;
+      case 'vatWithholdingAgent':
+        return this.vatWithholdingAgent;
       case 'creditEnabled':
         return this.form.get('creditMode');
       case 'vatExempt':
@@ -797,6 +814,7 @@ export class CustomerDialog implements OnInit {
     out['exemptionDocument'] = exempt ? textOf('exemptionDocument') : null;
     out['exemptionValidUntil'] = exempt && this.validUntil.value !== '' ? this.validUntil.value : null;
     out['fiscalVerified'] = this.fiscalVerified.value;
+    out['vatWithholdingAgent'] = this.vatWithholdingAgent.value;
     for (const field of [...ACCOUNT_ROLES.map((a) => a.field), ...DIMENSIONS.map((d) => d.field)]) out[field] = raw[field] ?? null;
     return out;
   }
@@ -823,6 +841,7 @@ export class CustomerDialog implements OnInit {
       exemptionDocument: c.exemptionDocument ?? null,
       exemptionValidUntil: c.exemptionValidUntil ?? null,
       fiscalVerified: c.fiscalVerified,
+      vatWithholdingAgent: c.vatWithholdingAgent,
       receivablesAccountId: c.receivablesAccount?.id ?? null,
       salesAccountId: c.salesAccount?.id ?? null,
       vatDebitAccountId: c.vatDebitAccount?.id ?? null,
@@ -859,6 +878,7 @@ export class CustomerDialog implements OnInit {
     this.creditLimit.setValue(c.creditEnabled ? c.creditLimit : null, { emitEvent: false });
     this.validUntil.setValue(c.exemptionValidUntil ?? '', { emitEvent: false });
     this.fiscalVerified.setValue(c.fiscalVerified, { emitEvent: false });
+    this.vatWithholdingAgent.setValue(c.vatWithholdingAgent, { emitEvent: false });
   }
 
   /**

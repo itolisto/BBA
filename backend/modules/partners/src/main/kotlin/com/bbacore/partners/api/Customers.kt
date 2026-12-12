@@ -49,6 +49,8 @@ data class CustomerTerms(
     val segment: String,
     /** BR-CLI-002 as revised: `NIT`, or `CUI` for a person, telling what [nit] holds. */
     val idKind: String,
+    /** BR-CLI-017 (slice 14f): designated an IVA withholding agent, so its receipts may discount the IVA it withholds (BR-SAL-035). */
+    val vatWithholdingAgent: Boolean = false,
 ) {
     /**
      * Slice 12d (BR-SAL-024): an associate takes the associate discount on a sale at the till. Derived since T-AR: the segment

@@ -45,6 +45,12 @@
 -- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
 -- Since slice 14e (2026-12-11, BR-POS-015, a-46 a): CASH_IN_TRANSIT names V41's 111020115 "Depositos en transito", where a cash
 -- session's deposit waits for treasury's confirmation from the bank's statement line; provisional until the accountant answers a-46.
+-- Since slice 14f (2026-12-11, BR-SAL-035, the advance of slice 14f stage 3, a-63 a, a-39 a): CUSTOMER_ADVANCES, the advance a customer pays with its own
+-- FEL invoice until a later sale applies it, names 211020111 "Anticipos de clientes (provisional)" under 2110201 CUENTAS POR PAGAR (V41
+-- ends that group at 211020110), a company sub-account added here as 613010108 is (not V231's 211020101 "Anticipos y Varios por
+-- pagar", which a role would close to its other uses, nor the chart's 112010104 "Clientes anticipos", an asset); and
+-- VAT_WITHHELD_RECEIVED, the IVA a withholding agent customer or a card processor withholds, names V41's 112020106 "IVA Retenciones".
+-- Both provisional until the accountant answers a-63 and a-39.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -105,6 +111,12 @@ BEGIN
     WHERE parent.tenant_id = t AND parent.code = '4210101'
     ON CONFLICT (tenant_id, code) DO NOTHING;
 
+    INSERT INTO account (tenant_id, code, name, parent_id, role)
+    SELECT t, '211020111', 'Anticipos de clientes (provisional)', parent.id, 'POSTING'
+    FROM account parent
+    WHERE parent.tenant_id = t AND parent.code = '2110201'
+    ON CONFLICT (tenant_id, code) DO NOTHING;
+
     INSERT INTO system_account (tenant_id, role, account_id)
     SELECT t, v.role, a.id
     FROM (VALUES
@@ -121,7 +133,8 @@ BEGIN
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204'),
       ('ADVANCES', '112040105'),
-      ('CASH_IN_TRANSIT', '111020115')
+      ('CASH_IN_TRANSIT', '111020115'),
+      ('CUSTOMER_ADVANCES', '211020111'), ('VAT_WITHHELD_RECEIVED', '112020106')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

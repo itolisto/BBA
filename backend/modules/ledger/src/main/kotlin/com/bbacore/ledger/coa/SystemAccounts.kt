@@ -144,6 +144,19 @@ internal enum class SystemRole {
      * to a bank movement's other side (BR-TRE-005): a deposit leaves transit only by its confirmation.
      */
     CASH_IN_TRANSIT,
+
+    /**
+     * What a customer advance credits with its base and an applied advance debits back (slice 14f stage 3, slice 14f; provisional
+     * on a-63: the demo names 211020111 "Anticipos de clientes (provisional)", a sub-account under 2110201). A liability: the advance's
+     * IVA was charged on its own invoice.
+     */
+    CUSTOMER_ADVANCES,
+
+    /**
+     * What the IVA withheld from the company debits: a customer's withholding at the receipt that discounts it (BR-SAL-035) and a card
+     * processor's on a settlement (BR-TRE-014), slice 14f; provisional on a-39 a and c-50 a: V41's 112020106 "IVA Retenciones".
+     */
+    VAT_WITHHELD_RECEIVED,
 }
 
 /** The account a role names, as the list shows it. */

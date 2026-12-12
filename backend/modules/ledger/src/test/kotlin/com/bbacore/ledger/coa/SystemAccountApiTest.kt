@@ -45,6 +45,8 @@ class SystemAccountApiTest : CoaApiTest() {
             "VAT_SPECIAL_WITHHELD",
             "ADVANCES",
             "CASH_IN_TRANSIT",
+            "CUSTOMER_ADVANCES",
+            "VAT_WITHHELD_RECEIVED",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""
