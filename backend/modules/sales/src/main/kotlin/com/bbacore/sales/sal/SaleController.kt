@@ -278,6 +278,7 @@ internal class SaleController(
                 QUOTE_ID,
                 KIND,
                 ADVANCE_APPLICATIONS,
+                CONTRACT_ID,
             )
         val extra = mutableListOf<FieldError>()
         // Slice 14f (BR-SAL-033): VENTA by default, or ANTICIPO, a customer's advance with its own invoice.
@@ -342,6 +343,9 @@ internal class SaleController(
         }
         val notes = fields.string(NOTES, required = false, maxLength = MAX_NOTES, trim = true)
         val quote = fields.optionalUuid(QUOTE_ID)
+        // Slice 21b (BR-BIL-012): the customer's service contract, with its lines named below; not with an advance, an asset sale
+        // or a quote's conversion (a quote's lines are the quote's).
+        val contract = fields.optionalUuid(CONTRACT_ID)
         // 1 to 50 lines: an empty list and one of more than 50 are both OUT_OF_RANGE on `lines`.
         val raw = body?.get(LINES)
         val lines =
@@ -360,6 +364,7 @@ internal class SaleController(
                         UNIT_PRICE,
                         PRICE_COSIGNATURE_ID,
                         AMOUNT,
+                        CONTRACT_LINE_ID,
                     )?.also {
                         if (it.isEmpty()) {
                             extra +=
@@ -391,6 +396,11 @@ internal class SaleController(
                     }
                 }
                 if (rawLine?.get(AMOUNT)?.isNull == false) extra += FieldError("$path.$AMOUNT", FieldErrorCode.NOT_ALLOWED_VALUE)
+                // A contract line only in a sale naming a contract, and never on an asset line (UC-SAL-003 E28).
+                val contractLine =
+                    line.optionalUuid(CONTRACT_LINE_ID)?.also {
+                        if (contract == null || isAsset) extra += FieldError("$path.$CONTRACT_LINE_ID", FieldErrorCode.NOT_ALLOWED_VALUE)
+                    }
                 if (isAsset) {
                     val asset = line.uuid(FIXED_ASSET_ID)
                     val description =
@@ -433,7 +443,11 @@ internal class SaleController(
                 ) {
                     extra += FieldError(path, FieldErrorCode.OUT_OF_RANGE, mapOf("min" to 1, "max" to SaleService.MAX_AMOUNT))
                 }
-                if (product != null && quantity != null) SaleLineCommand(product, description, quantity, unitPrice, proof) else null
+                if (product != null && quantity != null) {
+                    SaleLineCommand(product, description, quantity, unitPrice, proof, contractLineId = contractLine)
+                } else {
+                    null
+                }
             }
         // Slice 14f (BR-SAL-034): the advances applied, 1 to 10 when sent, each once; never on an advance (E30, the service's
         // answer) nor on an asset sale.
@@ -449,6 +463,7 @@ internal class SaleController(
             }
         }
         if (assetSale && applications.isNotEmpty()) extra += FieldError(ADVANCE_APPLICATIONS, FieldErrorCode.NOT_ALLOWED_VALUE)
+        if (contract != null && (advance || assetSale || quote != null)) extra += FieldError(CONTRACT_ID, FieldErrorCode.NOT_ALLOWED_VALUE)
         // The discount against the subtotal when every price is sent; the service checks it again with the tier prices (A9).
         if (assetSale) {
             // BR-AST-017 and the user's decision of 2026-12-09: an asset sale takes no discount of any kind and no quote, and is never
@@ -494,6 +509,7 @@ internal class SaleController(
             quoteId = quote,
             kind = kind,
             advanceApplications = applications,
+            contractId = contract,
         )
     }
 
@@ -737,6 +753,8 @@ internal class SaleController(
         const val LINES = "lines"
         const val PRODUCT_ID = "productId"
         const val FIXED_ASSET_ID = "fixedAssetId"
+        const val CONTRACT_ID = "contractId"
+        const val CONTRACT_LINE_ID = "contractLineId"
 
         /** BR-AST-017: an asset line is one unit, in thousandths. */
         const val ASSET_QUANTITY = 1000L

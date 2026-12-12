@@ -100,25 +100,18 @@ The codes of the fixed assets (slice 19a, the user's approved 19 list, 2026-12-0
 
 ### BIL
 
-The codes of batch billing (slice 21, module `sales`, package `sales.bil`, enum `BilErrorCode`), declared as 21a builds them (2026-12-11: UC-BIL-001..009, UC-BIL-011..013); the one 21b adds is under "BIL (planned)".
+The codes of batch billing (slice 21, module `sales`, package `sales.bil`, enum `BilErrorCode`), declared as 21a builds them (2026-12-11: UC-BIL-001..009, UC-BIL-011..013); slice 21b added `BIL_RATE_CHANGED`.
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `BIL_BILL_EXISTS` | 409 | The contract already has a live pre-invoice (`BORRADOR`, `REVISADA` or `EMITIDA`) of the period | `bill` (its id) | BR-BIL-008, BR-BIL-013 | UC-BIL-001 (E4, the day's period emitted), UC-BIL-004 (E5, one contract asked) |
-| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`), `contract` (its reference) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-008 (E5), UC-BIL-010 (E5) |
+| `BIL_CONTRACT_NOT_BILLABLE` | 422 | The contract cannot be billed for the period | `reason` (`NO_FREQUENCY`, `NOT_IN_FORCE`, `NO_LINES`, `NO_RATE`, `CUSTOMER_NOT_ACTIVE`, `NO_CREDIT`, and since 21b `NO_BRANCH`, `VAT_CHANGED`), `contract` (its reference) | BR-BIL-005, BR-BIL-008, BR-BIL-010 | UC-BIL-004 (E4), UC-BIL-008 (E5), UC-BIL-010 (E5) |
 | `BIL_EXTRA_BILLED` | 409 | The extra service is billed or cancelled already | `status` | BR-BIL-007 | UC-BIL-003 (E3) |
 | `BIL_HOURS_ABOVE_VERIFIED` | 422 | A line's billable hours are above its verified hours (an extras line: above its own bound) | `line`, `max` (thousandths) | BR-BIL-009 | UC-BIL-007 (E4) |
 | `BIL_HOURS_NOT_VALIDATED` | 409 | A day of the period is not `VALIDADO` in payroll, so its hours are not verified | `from`, `to` (the first and last such day) | BR-BIL-008, BR-PRL-023 | UC-BIL-004 (E3), UC-BIL-008 (E4), UC-BIL-010 (E4) |
+| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 | `BIL_REVIEWER_IS_AUTHOR` | 403 | The reviewer generated or changed the pre-invoice | none | BR-BIL-009, BR-APR-002 | UC-BIL-009 (E4) |
 | `BIL_STATUS_INVALID` | 409 | The action is not allowed in the pre-invoice's status | `status` | BR-BIL-004 | UC-BIL-007 (E3), UC-BIL-008 (E3), UC-BIL-009 (E3), UC-BIL-010 (E6), UC-BIL-011 (E3) |
-
-### BIL (planned)
-
-The code of the emission (slice 21b, UC-BIL-010), written with the text of slices 20 and 21 (2026-12-11); it moves under BIL when 21b declares it.
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `BIL_RATE_CHANGED` | 409 | A line's rate in force at the period's end is not the pre-invoice's any more | `line`, `rate` (cents, the one in force) | BR-BIL-010 | UC-BIL-010 (E3) |
 
 ### CLI
 
@@ -460,6 +453,7 @@ The codes of UC-SAL-001..005 (sale invoices, increment 7b-1, designed 2026-11-24
 | `SAL_ADVANCE_APPLIED` | 409 | An advance a live sale applies is not voided; that sale's void frees it (slice 14f) | `sales` (the applying sales' numbers) | BR-SAL-033, BR-SAL-034 | UC-SAL-004 (E19) |
 | `SAL_ADVANCE_NOT_APPLICABLE` | 422 | The advance cannot be applied to this sale (slice 14f) | `reason` (`OTHER_CUSTOMER`, `NOT_CERTIFIED`, `LATER_DATE`, or `ADVANCE_SALE` when the sale is itself an advance); `line` (1-based) and `advance` (its number) but for `ADVANCE_SALE` | BR-SAL-033, BR-SAL-034 | UC-SAL-003 (E30) |
 | `SAL_CERTIFIER_NOT_CONFIGURED` | 503 | No FEL certifier is configured, so no sale can be issued or voided; the simulated certifier is never used in its place | none | BR-INT-006 | UC-SAL-003, UC-SAL-004 |
+| `SAL_CONTRACT_NOT_IN_FORCE` | 422 | The contract is not the customer's `INSTITUCIONAL` contract in force on the sale's date, or a line names a line of another contract | `contract` (its reference), `line` (1-based, for a line) | BR-BIL-012 | UC-SAL-003 (E28) |
 | `SAL_COSIGNATURE_INVALID` | 422 | A co-signature the sale names was already used, has expired (5 minutes) or was given for other values (another purpose, product, quantity, price, customer, branch, subtotal or discount); a proof of another user or none at all answers `VALIDATION_FAILED` `REFERENCE_NOT_FOUND` on its field instead | `reason` (`USED`, `EXPIRED`, `MISMATCH`), and `lineNo` or `field` (`discount`) | BR-SAL-023, BR-AUTH-011 | UC-SAL-003 (slice 12d) |
 | `SAL_CREDIT_LIMIT_EXCEEDED` | 422 | The customer's receivables balance plus the sale's total is above its credit limit | `limit`, `balance`, `total` (cents) | BR-SAL-004 | UC-SAL-003; UC-BIL-010 (E7, a pre-invoice's result, 21b designed) |
 | `SAL_CREDIT_NOT_ALLOWED` | 422 | A credit sale to a customer without credit enabled (the consumer final among them) | `customer` (code), `reason` (`SEGMENT`: the segment buys on cash only, BR-CLI-013; `NO_CREDIT`: credit off; T-AR) | BR-SAL-004 | UC-SAL-003 |
@@ -494,7 +488,6 @@ The codes slices 20f and 21b add to sales (UC-SAL-003, UC-SAL-004 and UC-SAL-048
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
-| `SAL_CONTRACT_NOT_IN_FORCE` | 422 | The contract is not the customer's `INSTITUCIONAL` contract in force on the sale's date, or a line names a line of another contract | `contract` (its reference), `line` (1-based, for a line) | BR-BIL-012 | UC-SAL-003 (E28) |
 | `SAL_PAYROLL_PLAN_INVALID` | 422 | An instalment plan below 5 or above 24 periods, shortened below what is due, or starting before the first period that ends after the sale | `min`, `max` | BR-PRL-034, BR-PRL-014 | UC-SAL-048 (E3) |
 | `SAL_SALE_HAS_PAYROLL_DEDUCTION` | 409 | The sale has a live payroll deduction, so it is not voided | none | BR-PRL-034 | UC-SAL-004 (E18) |
 

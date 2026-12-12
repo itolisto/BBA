@@ -104,6 +104,7 @@
       "costCenter": "Centro de costo",
       "businessLine": "Línea de negocio",
       "project": "Proyecto",
+      "contract": "Contrato del servicio",
       "vat": "IVA",
       "currency": "Moneda",
       "notes": "Observaciones",
@@ -1469,7 +1470,13 @@
         "reviewMessage": "Se marcarán como revisadas {{count}} pre-factura(s) por Q {{total}}. Cada una se revisa por separado.",
         "reviewConfirm": "Revisar",
         "reviewed": "{{count}} pre-factura(s) revisada(s).",
-        "refused": "No se revisaron:"
+        "refused": "No se revisaron:",
+        "emitSelected": "Emitir seleccionadas ({{count}})",
+        "emitTitle": "Emitir pre-facturas",
+        "emitMessage": "Se emitirán {{count}} pre-factura(s) por {{total}} como facturas de venta al crédito; cada una se certifica por su cuenta.",
+        "emitConfirm": "Emitir",
+        "emitted": "{{count}} pre-factura(s) emitida(s) como factura(s) de venta.",
+        "notEmitted": "No se emitieron:"
       },
       "extras": {
         "new": "Nuevo servicio adicional",
@@ -1555,7 +1562,12 @@
         "reviewTitle": "Revisar la pre-factura",
         "reviewMessage": "Se marcará como revisada la pre-factura de {{contract}} por Q {{total}}.",
         "reviewConfirm": "Revisar",
-        "reviewed": "Pre-factura revisada."
+        "reviewed": "Pre-factura revisada.",
+        "emit": "Emitir",
+        "emitTitle": "Emitir pre-factura",
+        "emitMessage": "Se emitirá la pre-factura de {{contract}} por {{total}} como factura de venta al crédito.",
+        "emitConfirm": "Emitir",
+        "emitted": "Pre-factura emitida: factura {{number}}."
       }
     }
   }

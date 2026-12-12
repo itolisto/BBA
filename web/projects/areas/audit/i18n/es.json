@@ -343,6 +343,8 @@
         "generate": "Pre-facturas generadas"
       },
       "billing_bill": {
+        "annul": "Pre-factura anulada con su factura",
+        "emit": "Pre-factura emitida como factura",
         "correct": "Pre-factura corregida",
         "rebuild": "Pre-factura reconstruida",
         "review": "Pre-factura revisada",
@@ -676,6 +678,9 @@
       "bills": "Pre-facturas",
       "contract": "Contrato",
       "contractLineId": "Línea del contrato",
+      "contractId": "Contrato (identificador)",
+      "billBillId": "Pre-factura de origen (identificador)",
+      "sale": "Factura de venta",
       "extras": "Servicios adicionales",
       "frequency": "Frecuencia",
       "hours": "Horas",
