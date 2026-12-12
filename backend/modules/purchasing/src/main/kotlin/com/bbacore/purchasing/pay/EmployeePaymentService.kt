@@ -254,6 +254,10 @@ internal class EmployeePaymentService(
         checkEmployee(employee, row.method)
         checkAdvances(advanceRows.values, employee.id, own = id)
         checkFunds(fundRows.values, fundLines.toMap(), employee, restoring = true)
+        // BR-APR-007, BR-PAY-048: the custodian, the payee of a restoration, never approves it.
+        fundRows.values.firstOrNull { it.custodianUserId == session.userId }?.let {
+            throw ApiException(PayErrorCode.PAY_FUND_CUSTODIAN_APPROVAL, mapOf("fund" to it.name))
+        }
         val advancesAccount = advancesAccountFor(advanceRows.values)
         payments.checkAdvanceAccounts(advanceRows.values, advancesAccount)
         // BR-PAY-020: the employee's bank details are still those the payment was prepared for.

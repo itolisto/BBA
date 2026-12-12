@@ -463,6 +463,7 @@ internal class ExpenseReportService(
         var held = emptyList<VoucherRow>()
         if (row.kind == ExpenseReportKind.CAJA_CHICA) {
             val fund = checkNotNull(funds.lock(checkNotNull(row.fundId))) { "a foreign key" }
+            if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
             held = lockVouchers("report_id = :holder", mapOf("holder" to row.id))
             if (fund.balance + row.total > fund.amount) {
                 throw ApiException(PayErrorCode.PAY_FUND_RESTORE_ABOVE, mapOf("available" to (fund.amount - fund.balance).coerceAtLeast(0)))
@@ -647,6 +648,8 @@ internal class ExpenseReportService(
     ): ExpenseReportResponse {
         val fund = checkNotNull(funds.lock(checkNotNull(row.fundId))) { "a foreign key" }
         if (!fund.active) throw ApiException(PayErrorCode.PAY_FUND_NOT_ACTIVE, mapOf("status" to fund.status))
+        // BR-APR-007, BR-PAY-048: the custodian never approves the report that replenishes the fund.
+        if (fund.custodianUserId == session.userId) throw ApiException(PayErrorCode.PAY_FUND_CUSTODIAN_APPROVAL, mapOf("fund" to fund.name))
         val held = lockVouchers("report_id = :holder", mapOf("holder" to row.id))
         if (row.total > fund.balance) {
             throw ApiException(PayErrorCode.PAY_FUND_BALANCE_BELOW, mapOf("available" to fund.balance, "total" to row.total))

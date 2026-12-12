@@ -157,6 +157,7 @@
       "PAY_ADVANCE_NOT_ALLOWED": "El anticipo {{advance}} no puede usarse aquí: es de otro proveedor, de otra sucursal, de otra orden, de un tipo que este documento no admite, tiene fecha posterior a la factura, ya no tiene saldo, su cuenta contable ya no lo admite, o su sucursal está inactiva.",
       "PAY_ADVANCE_STATUS_INVALID": "El anticipo {{advance}} ya no está en un estado que permita esta acción.",
       "PAY_FUND_BALANCE_BELOW": "El fondo de caja chica solo tiene Q {{available}} en caja: no cubre Q {{total}}.",
+      "PAY_FUND_CUSTODIAN_APPROVAL": "El custodio del fondo {{fund}} no aprueba su propia reposición: la aprueba otra persona.",
       "PAY_FUND_NOT_ACTIVE": "El fondo de caja chica ya no está activo.",
       "PAY_FUND_NOT_CUSTODIAN": "Solo el custodio del fondo {{fund}} puede hacer esta operación.",
       "PAY_FUND_OVER_AMOUNT": "Los comprobantes abiertos no pueden superar el monto autorizado del fondo (Q {{amount}}); quedan Q {{available}}.",

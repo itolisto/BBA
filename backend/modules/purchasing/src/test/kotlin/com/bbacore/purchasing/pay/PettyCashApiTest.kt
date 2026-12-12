@@ -27,7 +27,9 @@ class PettyCashApiTest : AbstractApiTest() {
         val d: PaymentDesk,
     ) {
         val c: PayCompany get() = d.c
-        val custodian: TestClient by lazy { d.person(PETTY_READ, PETTY_OPERATE, REPORT_READ) }
+        val custodian: TestClient by lazy {
+            d.person(PETTY_READ, PETTY_OPERATE, REPORT_READ, REPORT_APPROVE, PAY_READ, PAY_APPROVE)
+        }
         val otherClerk: TestClient by lazy { d.person(PETTY_READ, PETTY_OPERATE) }
         val configurer: TestClient by lazy { d.person(PETTY_CONFIGURE, PETTY_READ) }
         val preparer: TestClient by lazy { d.person(PAY_READ, PAY_PREPARE) }
@@ -386,6 +388,90 @@ class PettyCashApiTest : AbstractApiTest() {
         assertEquals(500_000L, a.balance(fund))
         a.voidReport(report).refused(422, "PAY_FUND_RESTORE_ABOVE")
         assertEquals("REPUESTO", a.voucherRow(voucher)["status"])
+    }
+
+    @Test
+    fun `TC-PAY-044-03 the custodian never approves the report that replenishes the fund`() {
+        val a = desk()
+        val fund = a.fundedFund(500_000)
+        val voucher = a.recorded(fund, 100_000)
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        a.custodian
+            .post("$REPORTS/$report/approve", null, ifMatch(a.reportVersion(report)))
+            .refused(422, "PAY_FUND_CUSTODIAN_APPROVAL")
+        assertEquals("EN_REPOSICION", a.voucherRow(voucher)["status"])
+        a.approve(report).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PAY-062-02 the custodian never approves the payment that restores the fund`() {
+        val a = desk()
+        val fund = a.newFund(500_000)
+        val payment =
+            a.preparer
+                .post(
+                    EMPLOYEE_PAYMENTS,
+                    a.restoreBody(fund, 500_000),
+                    key(),
+                ).andExpect(status().isCreated)
+                .read<String>("$.id")
+        a.custodian
+            .post("$EMPLOYEE_PAYMENTS/$payment/approve", null, ifMatch(a.paymentVersion(payment)))
+            .refused(422, "PAY_FUND_CUSTODIAN_APPROVAL")
+        a.payer.post("$EMPLOYEE_PAYMENTS/$payment/approve", null, ifMatch(a.paymentVersion(payment))).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `TC-PAY-046-05 a petty-cash report of a closed fund is not voided`() {
+        val a = desk()
+        val fund = a.fundedFund(100_000)
+        val voucher = a.recorded(fund, 100_000)
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        a.approve(report).andExpect(status().isOk)
+        assertEquals(0L, a.balance(fund))
+        a.configurer
+            .patch(
+                "$FUNDS/$fund",
+                """{"status":"CERRADO"}""",
+                etag(
+                    a.configurer
+                        .get("$FUNDS/$fund")
+                        .read<Number>("$.version")
+                        .toLong(),
+                ),
+            ).andExpect(status().isOk)
+        a.voidReport(report).refused(409, "PAY_FUND_NOT_ACTIVE")
+        // The database says so too: a forged void of the report reads its closed fund.
+        val message =
+            a.c.ownerError(
+                "UPDATE expense_report SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '${a.c.idOf(
+                    a.approver,
+                )}', " +
+                    "updated_at = now(), updated_by = '${a.c.idOf(a.approver)}', version = version + 1 WHERE id = '$report'",
+            )
+        assertNotNull(message)
+        assertTrue(message!!.contains("of a closed fund is not voided") || message.contains("reversal"), message)
+    }
+
+    @Test
+    fun `TC-PAY-065-03 the database refuses a report approved by its custodian`() {
+        val a = desk()
+        val c = a.c
+        val fund = a.fundedFund(500_000)
+        val voucher = a.recorded(fund, 100_000)
+        val report = a.submit(a.reportBody(fund, voucher)).andExpect(status().isCreated).read<String>("$.id")
+        val round = c.query("SELECT current_round_id FROM expense_report WHERE id = ?::uuid", report).single()["current_round_id"]
+        val custodian = c.idOf(a.custodian)
+        val message =
+            c.ownerError(
+                "INSERT INTO approval_step (tenant_id, round_id, kind, actor_id, occurred_at) " +
+                    "VALUES ('${c.tenant}', '$round', 'APPROVE', '$custodian', now())",
+                "UPDATE expense_report SET status = 'CONTABILIZADO', updated_at = now(), updated_by = '$custodian', " +
+                    "version = version + 1 " +
+                    "WHERE id = '$report'",
+            )
+        assertNotNull(message)
+        assertTrue(message!!.contains("not approved by its fund's custodian"), message)
     }
 
     @Test

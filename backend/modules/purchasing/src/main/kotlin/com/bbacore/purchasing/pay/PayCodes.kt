@@ -330,6 +330,7 @@ internal enum class PayErrorCode(
 
     /** BR-TRE-019, BR-PAY-048: the fund is not `ACTIVO`; `params.status`. UC-PAY-065, UC-PAY-043, UC-PAY-008. */
     PAY_FUND_NOT_ACTIVE(409),
+    PAY_FUND_CUSTODIAN_APPROVAL(422),
 
     /** BR-PAY-048: the payment's employee is not the fund's custodian (no active employee is linked to that user); `params.fund`. UC-PAY-008 E22. */
     PAY_FUND_PAYEE(422),

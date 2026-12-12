@@ -297,7 +297,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'supplier_payment_line: its fund % does not exist (BR-PAY-048)', p_fund USING ERRCODE = 'check_violation';
   END IF;
-  SELECT status, payee_kind, employee_id INTO p FROM public.supplier_payment WHERE tenant_id = p_tenant AND id = p_payment;
+  SELECT status, payee_kind, employee_id, current_round_id INTO p FROM public.supplier_payment WHERE tenant_id = p_tenant AND id = p_payment;
   -- A voided payment takes its restoration back: the box never goes below 0 (BR-PAY-048).
   IF p.status = 'ANULADO' AND public.petty_cash_fund_balance(p_tenant, p_fund) < 0 THEN
     RAISE EXCEPTION 'petty_cash_fund %: voiding a restoring payment leaves the fund''s ledger balance at 0 or more (BR-PAY-048)', f.name
@@ -308,6 +308,13 @@ BEGIN
          SELECT 1 FROM public.employee e
           WHERE e.tenant_id = p_tenant AND e.id = p.employee_id AND p.payee_kind = 'EMPLOYEE' AND e.user_id = f.custodian_user_id) THEN
       RAISE EXCEPTION 'petty_cash_fund %: a restoring payment posts to an active fund, to the employee who is its custodian (BR-PAY-048)', f.name
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- Segregation of duties: the custodian, the payee of the restoration, never approves it (BR-APR-007, BR-PAY-048).
+    IF p.status = 'CONTABILIZADO' AND EXISTS (
+         SELECT 1 FROM public.approval_step s
+          WHERE s.tenant_id = p_tenant AND s.round_id = p.current_round_id AND s.kind = 'APPROVE' AND s.actor_id = f.custodian_user_id) THEN
+      RAISE EXCEPTION 'petty_cash_fund %: a restoring payment is not approved by the fund''s custodian (BR-APR-007, BR-PAY-048)', f.name
         USING ERRCODE = 'check_violation';
     END IF;
     IF p.status = 'CONTABILIZADO' AND public.petty_cash_fund_balance(p_tenant, p_fund) > f.amount THEN
@@ -444,6 +451,13 @@ BEGIN
       RAISE EXCEPTION 'expense_report %: approved, and posted, by another person than its submitter (BR-APR-002, BR-PAY-047)', OLD.number
         USING ERRCODE = 'check_violation';
     END IF;
+    -- Segregation of duties: the custodian of a petty-cash fund never approves the report that replenishes it (BR-APR-007, BR-PAY-048).
+    IF NEW.kind = 'CAJA_CHICA' AND EXISTS (
+         SELECT 1 FROM public.petty_cash_fund f
+          WHERE f.tenant_id = NEW.tenant_id AND f.id = NEW.fund_id AND f.custodian_user_id = closer) THEN
+      RAISE EXCEPTION 'expense_report %: a petty-cash report is not approved by its fund''s custodian (BR-APR-007, BR-PAY-048)', OLD.number
+        USING ERRCODE = 'check_violation';
+    END IF;
     -- BR-PAY-043 again at the approval, and only there (a later deactivation never blocks a void).
     IF EXISTS (SELECT 1 FROM public.expense_report_line x
                 WHERE x.tenant_id = NEW.tenant_id AND x.report_id = NEW.id
@@ -506,7 +520,7 @@ BEGIN
         USING ERRCODE = 'check_violation';
     END IF;
   ELSE
-    SELECT account_id, branch_id, amount INTO f FROM public.petty_cash_fund WHERE tenant_id = r.tenant_id AND id = r.fund_id
+    SELECT account_id, branch_id, amount, status INTO f FROM public.petty_cash_fund WHERE tenant_id = r.tenant_id AND id = r.fund_id
       FOR NO KEY UPDATE;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'expense_report %: it replenishes a fund of the company (BR-PAY-047, BR-PAY-048)', r.number
@@ -529,6 +543,10 @@ BEGIN
     -- serialises the reports and the payments that move it.
     IF r.status = 'CONTABILIZADO' AND public.petty_cash_fund_balance(r.tenant_id, r.fund_id) < 0 THEN
       RAISE EXCEPTION 'expense_report %: a posted petty-cash report leaves the fund''s ledger balance at 0 or more (BR-PAY-048)', r.number
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF r.status = 'ANULADO' AND f.status <> 'ACTIVO' THEN
+      RAISE EXCEPTION 'expense_report %: a petty-cash report of a closed fund is not voided (BR-PAY-048)', r.number
         USING ERRCODE = 'check_violation';
     END IF;
     IF r.status = 'ANULADO' AND public.petty_cash_fund_balance(r.tenant_id, r.fund_id) > f.amount THEN
