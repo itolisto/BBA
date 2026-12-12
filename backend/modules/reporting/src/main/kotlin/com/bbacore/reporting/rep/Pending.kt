@@ -46,6 +46,8 @@ internal enum class PendingKind {
     STOCK_TRANSFER_APPROVAL,
     FIXED_ASSET_MOVEMENT_APPROVAL,
     STOCK_ADJUSTMENT_APPROVAL,
+    PAYROLL_NOVELTIES_TO_VALIDATE,
+    PAYROLL_RUN_APPROVAL,
     CASH_CLOSE_REVIEW,
     BILLING_TO_REVIEW,
     PERIOD_CLOSE_DUE,
@@ -155,6 +157,10 @@ internal class PendingService(
                         val (count, waiting) = cashReviews(session.userId)
                         PendingLine(kind, count, waiting, null, null)
                     }
+                    PendingKind.PAYROLL_NOVELTIES_TO_VALIDATE -> {
+                        val (count, waiting) = noveltiesToValidate(session.userId)
+                        PendingLine(kind, count, waiting, null, null)
+                    }
                     PendingKind.BILLING_TO_REVIEW -> {
                         // BR-BIL-009: the drafts the person neither generated nor changed, from `sales.api` (no lock).
                         val counted = billsToReview.count(session.userId)
@@ -224,6 +230,15 @@ internal class PendingService(
             .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
             .single()
 
+    /** The periods with imported attendance or novedades not yet validated that the person did not contribute to, and every such period. */
+    private fun noveltiesToValidate(me: UUID): Pair<Long, Long> =
+        jdbc
+            .sql(NOVELTIES_TO_VALIDATE_SQL)
+            .param("tenant", TenantContext.require())
+            .param("me", me)
+            .query { rs, _ -> rs.getLong(1) to rs.getLong(2) }
+            .single()
+
     /**
      * BR-PER-010 (slice 13a): from the 20th of the month (America/Guatemala), the first day of the previous month while it is still
      * `OPEN`; else null. Through `accounting_period_tenant_month_uq`.
@@ -270,6 +285,8 @@ internal class PendingService(
                 PendingKind.STOCK_TRANSFER_APPROVAL to (SubjectType.STOCK_TRANSFER to StepKind.APPROVE),
                 PendingKind.FIXED_ASSET_MOVEMENT_APPROVAL to (SubjectType.FIXED_ASSET_MOVEMENT to StepKind.APPROVE),
                 PendingKind.STOCK_ADJUSTMENT_APPROVAL to (SubjectType.STOCK_ADJUSTMENT to StepKind.APPROVE),
+                // The run's submission records its preparer and its period's validator as editors of the round, so the engine bars them.
+                PendingKind.PAYROLL_RUN_APPROVAL to (SubjectType.PAYROLL to StepKind.APPROVE),
                 PendingKind.PERIOD_REOPEN_APPROVAL to (SubjectType.PERIOD_REOPEN to StepKind.APPROVE),
                 PendingKind.BUDGET_APPROVAL to (SubjectType.BUDGET to StepKind.APPROVE),
             )
@@ -288,6 +305,16 @@ internal class PendingService(
         /** `accounting_period_tenant_month_uq (tenant_id, year, month)`. */
         const val PREVIOUS_OPEN_SQL =
             "SELECT count(*) FROM accounting_period WHERE tenant_id = :tenant AND year = :year AND month = :month AND status = 'OPEN'"
+
+        /**
+         * `payroll_period_tenant_id_uq` and the imports' and novedades' period indexes: a few periods a month, each probed once
+         * (BR-PRL-023: the validator is none of the period's contributors).
+         */
+        const val NOVELTIES_TO_VALIDATE_SQL =
+            "SELECT count(*) FILTER (WHERE NOT (:me = ANY(p.contributors))), count(*) FROM payroll_period p " +
+                "WHERE p.tenant_id = :tenant AND p.novelty_status <> 'VALIDADO' AND " +
+                "(EXISTS (SELECT 1 FROM attendance_import i WHERE i.tenant_id = p.tenant_id AND i.period_id = p.id) " +
+                "OR EXISTS (SELECT 1 FROM payroll_novelty n WHERE n.tenant_id = p.tenant_id AND n.period_id = p.id))"
 
         /** `cash_session_review_idx (tenant_id, close_date) WHERE status = 'EN_REVISION'`. */
         const val CASH_REVIEW_SQL =

@@ -96,7 +96,7 @@ export interface TicketIssuer {
             <tr>
               <td class="num">{{ quantity(line.quantity) }}</td>
               <td>
-                {{ line.product?.name ?? line.fixedAsset?.description ?? '' }}
+                {{ line.product?.name ?? line.fixedAsset?.description ?? line.description ?? '' }}
                 <span class="small">{{ 'sales.ticket.unitPrice' | translate: { price: money(line.unitPrice) } }}</span>
               </td>
               <td class="num">{{ money(line.amount) }}</td>
@@ -114,6 +114,12 @@ export interface TicketIssuer {
           <div>
             <dt>{{ 'sales.totals.discount' | translate }}</dt>
             <dd>Q {{ money(s.discount) }}</dd>
+          </div>
+        }
+        @if (s.advanceApplied > 0) {
+          <div>
+            <dt>{{ 'sales.totals.advanceApplied' | translate }}</dt>
+            <dd>− Q {{ money(s.advanceApplied) }}</dd>
           </div>
         }
         <div>

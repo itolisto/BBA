@@ -401,6 +401,7 @@ internal class ReceiptController(
                         MAX_APPLICATIONS,
                         SALE_ID,
                         AMOUNT,
+                        VAT_WITHHELD,
                     )?.also { if (it.isEmpty()) extra += applicationsOutOfRange() }
             }
         val seen = mutableSetOf<UUID>()
@@ -409,7 +410,40 @@ internal class ReceiptController(
                 val sale = application.uuid(SALE_ID)
                 val applied = application.integer(AMOUNT, 1, MAX_AMOUNT)
                 if (sale != null && !seen.add(sale)) extra += FieldError("$APPLICATIONS[$index].$SALE_ID", FieldErrorCode.NOT_UNIQUE)
-                if (sale != null && applied != null) ApplicationCommand(sale, applied) else null
+                // Slice 14f (BR-SAL-035): an optional withholding, 1 cent up to the application's amount, with its certificate
+                // dated on or before the receipt and today (its sale's date is the service's check, under the sale's lock).
+                val sentWithholding = raw?.get(index)?.get(VAT_WITHHELD)?.takeUnless { it.isNull } != null
+                val withholding =
+                    if (!sentWithholding) {
+                        null
+                    } else {
+                        application.nested(VAT_WITHHELD, AMOUNT, CERTIFICATE_NUMBER, CERTIFICATE_DATE)?.let { w ->
+                            val withheld = w.integer(AMOUNT, 1, MAX_AMOUNT)
+                            val number =
+                                w.string(
+                                    CERTIFICATE_NUMBER,
+                                    required = true,
+                                    maxLength = MAX_CERTIFICATE,
+                                    trim = true,
+                                    singleLine = true,
+                                )
+                            val date = w.date(CERTIFICATE_DATE)
+                            val at = "$APPLICATIONS[$index].$VAT_WITHHELD"
+                            if (withheld != null && applied != null && withheld > applied) {
+                                extra += FieldError("$at.$AMOUNT", FieldErrorCode.OUT_OF_RANGE, mapOf("max" to applied))
+                            }
+                            val latest = listOfNotNull(receiptDate, today).min()
+                            if (date != null && date.isAfter(latest)) {
+                                extra += FieldError("$at.$CERTIFICATE_DATE", FieldErrorCode.OUT_OF_RANGE, mapOf("max" to latest.toString()))
+                            }
+                            if (withheld != null && number != null && date != null) VatWithholdingCommand(withheld, number, date) else null
+                        }
+                    }
+                if (sale != null && applied != null && (!sentWithholding || withholding != null)) {
+                    ApplicationCommand(sale, applied, withholding)
+                } else {
+                    null
+                }
             }
         // BR-JRN-012: the entry debits the amount on one line, and a journal line is at most 1 000 000 000 000 cents.
         if ((parsed?.filterNotNull()?.sumOf { it.amount } ?: 0) > MAX_AMOUNT) {
@@ -490,6 +524,10 @@ internal class ReceiptController(
         const val CURRENCY = "currency"
         const val NOTES = "notes"
         const val APPLICATIONS = "applications"
+        const val VAT_WITHHELD = "vatWithheld"
+        const val CERTIFICATE_NUMBER = "certificateNumber"
+        const val CERTIFICATE_DATE = "certificateDate"
+        const val MAX_CERTIFICATE = 30
         const val SALE_ID = "saleId"
         const val REASON = "reason"
         const val STATEMENT_LINE_ID = "statementLineId"

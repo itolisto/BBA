@@ -48,6 +48,14 @@ export const REPORTING_MENU: MenuGroup = {
       route: '/reportes/libro-de-compras',
       permission: 'report.read'
     },
+    // UC-REP-026 (slice 14f stage 4): in the rail's "Contabilidad" with the taxes (rail.ts).
+    {
+      id: 'vat-withheld',
+      label: 'reporting.menu.vatWithheld',
+      icon: 'receipt_long',
+      route: '/reportes/retenciones-iva-recibidas',
+      permission: 'report.read'
+    },
     {
       id: 'sales-book',
       label: 'reporting.menu.salesBook',

@@ -41,6 +41,7 @@ class ReceiptReadApiTest : SaleTestBase() {
                 "debitAccount",
                 "reference",
                 "amount",
+                "vatWithheld",
                 "applicationCount",
                 "notes",
                 "entry",

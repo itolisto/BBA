@@ -1,0 +1,26 @@
+@use '../shared/report';
+
+@include report.page;
+
+.filters .year {
+  flex: 0 0 8rem;
+}
+.filters .month {
+  flex: 0 0 11rem;
+}
+.party {
+  min-width: 14rem;
+}
+tbody .party {
+  font-weight: var(--font-weight-regular);
+}
+.footer th,
+.footer td {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  background: var(--bg-sunken);
+  border-top: 2px solid var(--text-primary);
+}
+.footer th {
+  text-align: right;
+}

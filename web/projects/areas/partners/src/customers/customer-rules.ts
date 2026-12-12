@@ -67,7 +67,7 @@ export function normaliseCui(text: string): string {
 
 /**
  * BR-CLI-004: a change of any of these starts a new approval round (`associate` since slice 12d, BR-SAL-024; since T-AR the segment,
- * the employee code and the id kind in its place, BR-CLI-013).
+ * the employee code and the id kind in its place, BR-CLI-013; since slice 14f the IVA withholding agent mark, BR-CLI-017).
  */
 export const SENSITIVE_FIELDS = [
   'nit',
@@ -77,6 +77,7 @@ export const SENSITIVE_FIELDS = [
   'vatExempt',
   'exemptionDocument',
   'exemptionValidUntil',
+  'vatWithholdingAgent',
   'segment',
   'employeeCode',
   'idKind',

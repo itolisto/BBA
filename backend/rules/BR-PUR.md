@@ -127,7 +127,7 @@
 | Source | The approved list `16-v231.md` (BR-PUR-015, c-37 a); the standing decision of 2026-12-11. |
 | Status | Draft |
 | Enforced by | UC-PUR-020..023; database: `import_file_guard` (insert `ABIERTO` at version 1 with a supplier from abroad; only the dates, the shipment, the reviewed rubros, the rate, the status and the trace change; the transitions; cancel only while empty), `import_file_line_guard`, the checks of `pur_import_file` (TC-PUR-021-03 breaks each as the owner role).; UC-PUR-020, UC-PUR-021, UC-PUR-022, UC-PUR-023, UC-PUR-030 |
-| Related / Conflicts | BR-NUM-002 (IMP, conflict #20), BR-PUR-016, BR-PUR-017, BR-PUR-021, BR-SUP-002 (an open file keeps its supplier from stopping), BR-INV-011 (an import's goods are `IMPORTACION` lines and enter at the close, slice 16d: its statement is unchanged). No other conflict found (registry searched 2026-12-11). |
+| Related / Conflicts | BR-NUM-002 (IMP, conflict #22), BR-PUR-016, BR-PUR-017, BR-PUR-021, BR-SUP-002 (an open file keeps its supplier from stopping), BR-INV-011 (an import's goods are `IMPORTACION` lines and enter at the close, slice 16d: its statement is unchanged). No other conflict found (registry searched 2026-12-11). |
 | Last reviewed | 2026-12-11 (slice 16c, new) |
 
 ### BR-PUR-017: The DUCA

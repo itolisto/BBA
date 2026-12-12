@@ -501,7 +501,9 @@ class ImportFileApiTest : AbstractApiTest() {
                 """{"reason":"Se canceló el embarque"}""",
                 ifMatch(d.version(cancelled)),
             ).andExpect(status().isOk)
-        val insert = "INSERT INTO import_file_advance (id, tenant_id, file_id, advance_id, attached_by%s) VALUES ('${UUID.randomUUID()}', '${c.tenant}', '%s', '%s', '${UUID.randomUUID()}'%s)"
+        val insert =
+            "INSERT INTO import_file_advance (id, tenant_id, file_id, advance_id, attached_by%s) " +
+                "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '%s', '%s', '${UUID.randomUUID()}'%s)"
         broken("change only while it is open", insert.format("", cancelled, foreign, ""))
         broken(
             "attached whole",
@@ -543,13 +545,14 @@ class ImportFileApiTest : AbstractApiTest() {
         fun duca(
             rateValue: String,
             entryId: Any?,
-        ) =
-            "INSERT INTO import_duca (id, tenant_id, file_id, duca_number, duca_date, rate, rate_id, rate_date, dai, iva, dai_account_id, " +
-                "iva_account_id, payable_account_id, entry_id, created_by) VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$other', 'X-1', " +
-                "'${c.today()}', $rateValue, '$rate', '${c.today()}', 100, 0, '${c.account(
-                    Codes.OTHER_VAT,
-                )}', '${c.account(Codes.VAT_CREDIT)}', " +
-                "'${c.account(Codes.SUPPLIERS_SIBLING)}', '$entryId', '${UUID.randomUUID()}')"
+        ) = "INSERT INTO import_duca (id, tenant_id, file_id, duca_number, duca_date, rate, rate_id, rate_date, dai, iva, " +
+            "dai_account_id, " +
+            "iva_account_id, payable_account_id, entry_id, created_by) " +
+            "VALUES ('${UUID.randomUUID()}', '${c.tenant}', '$other', 'X-1', " +
+            "'${c.today()}', $rateValue, '$rate', '${c.today()}', 100, 0, '${c.account(
+                Codes.OTHER_VAT,
+            )}', '${c.account(Codes.VAT_CREDIT)}', " +
+            "'${c.account(Codes.SUPPLIERS_SIBLING)}', '$entryId', '${UUID.randomUUID()}')"
 
         fun broken(
             fragment: String,
