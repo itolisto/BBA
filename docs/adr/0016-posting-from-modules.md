@@ -105,3 +105,12 @@ own date for the books (BR-JRN-018); a document's void whose entry's month is cl
 `Postings` picks the date; the `*_entry_agrees` functions accept it. Built by slice 13b; until then every document posts and voids on
 its own date, as above. Slice 13a (merged 2026-12-08) adds only the `FUTURE` month, which refuses a posting (`JRN_PERIOD_FUTURE`) and
 opens on its own once the calendar reaches it (BR-PER-006).
+
+## Amendment 6 (2026-12-12): payroll posts its runs
+
+**Proposed** (slice 20d, lane D of the parity sprint; for the user's acceptance). `payroll` becomes a caller of `Postings`: an approved run posts one entry of type `PL` (origin `PAYROLL`, document `PAYROLL_RUN`, purpose `MAIN`) dated the last day of its period (BR-JRN-018 applies as to every document), and the void of an approved, unpaid run reverses it through `voidFor` (BR-JRN-019, `refuseVoidByAuthor` with `PAYROLL_RUN`). The registration migration `V20261212000000__reg_v231_codes` already admits the origin, the type, the document types and the sixteen system roles the lines name (BR-TRE-005 widened). From slice 20e the payment posts an `EG` entry (`PAYROLL_PAYMENT`) and, from 20g, the contribution payments post `EG` (`PAYROLL_CONTRIBUTION_PAYMENT`).
+
+- **Debit lines keep the project, credit lines drop it.** The salary, relief, overtime and absence lines are split by the guard's attendance hours per contract project (largest remainder, so the parts add up to the amount); the payable and withheld lines carry the employee's branch, cost centre and business line and no project. Lines of one account and dimensions are summed within a side and never netted across sides.
+- **Agreement.** A deferred constraint trigger (`payroll_run_entry_agrees`) proves the entry's total is the run's gross plus the employer's cost plus the provisions and that the document's entry is its own `PL` (reference the run's number); no other writer can post or void it alone (BR-JRN-014).
+- **No receivable lines yet.** The store deductions (BR-PRL-034) arrive with slice 20f; until then the entry has no receivable credits, and BR-JRN-016's exemption is not needed.
+- **Consequences.** `backend/CLAUDE.md`'s module table gains the edges `payroll -> numbering` and `payroll -> approval` (and, from 20e, `treasury`); `arquitectura-tecnica.md` section 3.6 gains the run among the documents' entries. Both are owed to the coordinator (`docs-owed/laneD-20d.md`).

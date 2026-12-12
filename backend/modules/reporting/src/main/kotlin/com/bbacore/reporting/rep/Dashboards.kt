@@ -67,6 +67,9 @@ internal object RepCodes {
     const val STOCK_TRANSFER_APPROVE = "stock_transfer.approve"
     const val FIXED_ASSET_READ = "fixed_asset.read"
     const val FIXED_ASSET_MOVE = "fixed_asset.move"
+    const val PAYROLL_READ = "payroll.read"
+    const val PAYROLL_VALIDATE = "payroll.validate"
+    const val PAYROLL_APPROVE = "payroll.approve"
     const val STOCK_ADJUSTMENT_READ = "stock_adjustment.read"
     const val STOCK_ADJUSTMENT_APPROVE = "stock_adjustment.approve"
     const val JOURNAL_READ = "journal.read"
@@ -133,6 +136,12 @@ internal enum class Part(
 
     /** Slice 17-adj (user, 2026-12-08): the stock adjustments another holder of `stock_adjustment.approve` decides. */
     STOCK_ADJUSTMENT_APPROVAL(setOf(RepCodes.STOCK_ADJUSTMENT_APPROVE, RepCodes.STOCK_ADJUSTMENT_READ)),
+
+    /** Slice 20d (BR-PRL-023): the periods whose novedades another holder of `payroll.validate` than their contributors validates. */
+    PAYROLL_NOVELTIES_TO_VALIDATE(setOf(RepCodes.PAYROLL_VALIDATE, RepCodes.PAYROLL_READ)),
+
+    /** Slice 20d (BR-PRL-030): the payroll runs another holder of `payroll.approve` than their preparer and validator decides. */
+    PAYROLL_RUN_APPROVAL(setOf(RepCodes.PAYROLL_APPROVE, RepCodes.PAYROLL_READ)),
     CASH_CLOSE_REVIEW(setOf(RepCodes.CASH_READ, RepCodes.CASH_OPERATE)),
 
     /** Slice 21a (BR-BIL-009): the pre-invoices in draft that another person than their generator and correctors reviews. */
@@ -176,6 +185,9 @@ internal enum class Part(
 
     /** Slice 17-adj: the stock adjustments in approval. */
     ROUNDS_STOCK_ADJUSTMENT(setOf(RepCodes.STOCK_ADJUSTMENT_READ)),
+
+    /** Slice 20d: the payroll runs in approval. */
+    ROUNDS_PAYROLL(setOf(RepCodes.PAYROLL_READ)),
 
     // Slice 18b, the boards (BR-REP-008 as revised 2026-12-08).
 

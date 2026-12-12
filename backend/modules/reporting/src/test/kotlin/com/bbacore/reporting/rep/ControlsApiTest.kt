@@ -310,10 +310,20 @@ class ControlsApiTest : AbstractApiTest() {
         assertEquals("${today.minusDays(90)}", JsonPath.read(body, "$.dteBatches.since"))
         val rounds = JsonPath.read<List<Map<String, Any?>>>(body, "$.approvalRounds")
         assertEquals(
-            listOf("SUPPLIER", "CUSTOMER", "PURCHASE_ORDER", "PAYMENT", "SAT_PAYMENT", "STOCK_TRANSFER", "BUDGET", "STOCK_ADJUSTMENT"),
+            listOf(
+                "SUPPLIER",
+                "CUSTOMER",
+                "PURCHASE_ORDER",
+                "PAYMENT",
+                "SAT_PAYMENT",
+                "STOCK_TRANSFER",
+                "BUDGET",
+                "STOCK_ADJUSTMENT",
+                "PAYROLL",
+            ),
             rounds.map { it["subject"] },
         )
-        assertEquals(listOf(2, 0, 0, 1, 0, 1, 0, 1), rounds.map { it["open"] })
+        assertEquals(listOf(2, 0, 0, 1, 0, 1, 0, 1, 0), rounds.map { it["open"] })
         val oldest = c.query("SELECT min(opened_at) AS at FROM approval_round WHERE subject_type = 'SUPPLIER' AND status = 'OPEN'")
         assertEquals((oldest.single()["at"] as java.sql.Timestamp).toInstant().toString(), rounds[0]["oldestOpenedAt"])
         assertNull(rounds[1]["oldestOpenedAt"])

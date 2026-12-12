@@ -3,7 +3,8 @@
     "menu": {
       "files": "Expedientes",
       "rules": "Reglas Guatemala",
-      "attendance": "Asistencia y novedades"
+      "attendance": "Asistencia y novedades",
+      "runs": "Planillas"
     },
     "status": {
       "ACTIVO": "Activo",
@@ -372,6 +373,185 @@
         "quantityInvalid": "Un número con hasta tres decimales.",
         "save": "Guardar novedades"
       }
+    },
+    "runs": {
+      "title": "Planillas",
+      "subtitle": "Cálculo de sueldos por período validado: se prepara, otra persona lo valida y una tercera lo aprueba.",
+      "prepareAction": "Preparar planilla",
+      "loading": "Cargando planillas…",
+      "emptyTitle": "Sin planillas",
+      "emptyBody": "Prepare una planilla sobre un período con novedades validadas.",
+      "prepared": "Planilla {{number}} preparada.",
+      "stale": "Por recalcular",
+      "staleBanner": "El período se reabrió o se validó de nuevo desde que se calculó este borrador: recalcúlelo antes de enviarlo.",
+      "pendingKeys": "Este cálculo usa parámetros legales aún pendientes de revisión: {{keys}}.",
+      "voided": "Planilla anulada: {{reason}} ({{at}}).",
+      "totals": "Totales",
+      "approval": "Preparación y aprobación",
+      "employees": "Empleados",
+      "entry": "Partida contable",
+      "entryPosted": "Partida {{number}} contabilizada, por rol de cuenta.",
+      "entryPreview": "Así se contabilizará al aprobarla, por rol de cuenta.",
+      "noAccount": "sin cuenta nombrada",
+      "employerCost": "Costo patronal",
+      "provisions": "Provisiones",
+      "preparedBy": "Preparó",
+      "validatedBy": "Validó las novedades",
+      "round": "Aprobación",
+      "rejectedReason": "Motivo del rechazo",
+      "approvedBy": "Aprobó",
+      "entryNumber": "Partida",
+      "salaryChanged": "Cambió el salario o el expediente",
+      "showLines": "Ver conceptos",
+      "hideLines": "Ocultar conceptos",
+      "kind": {
+        "ORDINARIA": "Ordinaria",
+        "COMPLEMENTARIA": "Complementaria",
+        "AGUINALDO": "Aguinaldo",
+        "BONO14": "Bono 14"
+      },
+      "status": {
+        "BORRADOR": "Borrador",
+        "EN_APROBACION": "En aprobación",
+        "APROBADA": "Aprobada",
+        "PAGADA": "Pagada",
+        "ANULADA": "Anulada",
+        "DESCARTADA": "Descartada"
+      },
+      "roundStatus": {
+        "OPEN": "Abierta",
+        "APPROVED": "Aprobada",
+        "REJECTED": "Rechazada",
+        "WITHDRAWN": "Retirada"
+      },
+      "filters": {
+        "status": "Estado",
+        "kind": "Tipo"
+      },
+      "columns": {
+        "number": "Número",
+        "period": "Período",
+        "kind": "Tipo",
+        "status": "Estado",
+        "employees": "Empleados",
+        "gross": "Devengado",
+        "deductions": "Descuentos",
+        "net": "Líquido",
+        "role": "Rol de cuenta",
+        "debit": "Debe",
+        "credit": "Haber"
+      },
+      "unit": {
+        "days": "{{value}} día(s)",
+        "hours": "{{value}} hora(s)"
+      },
+      "side": {
+        "earning": "devengado",
+        "deduction": "descuento",
+        "employer": "patronal",
+        "provision": "provisión"
+      },
+      "concept": {
+        "SALARIO": "Salario",
+        "AUSENCIA": "Ausencias",
+        "RELEVO_ORDINARIO": "Relevos a tarifa ordinaria",
+        "HORAS_EXTRA": "Horas extra",
+        "HORAS_DOBLES": "Horas dobles (feriado o descanso)",
+        "VACACION": "Vacaciones",
+        "BONIFICACION": "Bonificación incentivo",
+        "AGUINALDO_PAGO": "Aguinaldo",
+        "BONO14_PAGO": "Bono 14",
+        "AJUSTE": "Ajuste",
+        "IGSS_LABORAL": "Cuota IGSS laboral",
+        "ISR": "ISR retenido",
+        "DESCUENTO_TIENDA": "Descuento de tienda",
+        "IGSS_PATRONAL": "Cuota IGSS patronal",
+        "INTECAP": "INTECAP",
+        "IRTRA": "IRTRA",
+        "PROVISION_AGUINALDO": "Provisión de aguinaldo",
+        "PROVISION_BONO14": "Provisión de Bono 14",
+        "PROVISION_SEVERANCE": "Provisión de indemnización",
+        "PROVISION_VACATION": "Provisión de vacaciones"
+      },
+      "role": {
+        "PAYROLL_SALARIES": "Gasto de sueldos",
+        "PAYROLL_SEVERANCE": "Gasto de indemnización",
+        "PAYROLL_VACATION": "Gasto de vacaciones",
+        "PAYROLL_AGUINALDO": "Gasto de aguinaldo",
+        "PAYROLL_BONO14": "Gasto de Bono 14",
+        "PAYROLL_INCENTIVE_BONUS": "Gasto de bonificación incentivo",
+        "PAYROLL_EMPLOYER_CONTRIBUTIONS": "Gasto de cuotas patronales",
+        "SALARIES_PAYABLE": "Sueldos por pagar",
+        "IGSS_EMPLOYEE_PAYABLE": "IGSS laboral por pagar",
+        "IGSS_EMPLOYER_PAYABLE": "IGSS patronal e INTECAP por pagar",
+        "IRTRA_PAYABLE": "IRTRA por pagar",
+        "ISR_SALARIES_WITHHELD": "ISR retenido a asalariados",
+        "PROVISION_AGUINALDO": "Provisión de aguinaldo",
+        "PROVISION_BONO14": "Provisión de Bono 14",
+        "PROVISION_SEVERANCE": "Provisión de indemnización",
+        "PROVISION_VACATION": "Provisión de vacaciones"
+      },
+      "prepare": {
+        "title": "Preparar planilla",
+        "intro": "Elija un período con novedades validadas. Quien las validó no puede preparar la planilla.",
+        "period": "Período",
+        "periodLabel": "{{kind}} · {{month}} {{year}}",
+        "kind": "Tipo",
+        "adjustmentsHint": "Una planilla complementaria paga ajustes positivos con su motivo, uno o más por expediente.",
+        "file": "Expediente",
+        "amount": "Monto",
+        "reason": "Motivo",
+        "addAdjustment": "Agregar ajuste",
+        "removeAdjustment": "Quitar",
+        "save": "Preparar"
+      },
+      "actions": {
+        "recompute": "Recalcular",
+        "submit": "Enviar a aprobación",
+        "discard": "Descartar",
+        "approve": "Aprobar",
+        "reject": "Rechazar",
+        "void": "Anular"
+      },
+      "recompute": {
+        "title": "Recalcular la planilla",
+        "message": "Se calculará de nuevo con las novedades validadas y los parámetros vigentes; conserva el número.",
+        "confirm": "Recalcular"
+      },
+      "submit": {
+        "title": "Enviar a aprobación",
+        "message": "La planilla {{number}} queda congelada hasta que otra persona la apruebe o la rechace.",
+        "confirm": "Enviar"
+      },
+      "approve": {
+        "title": "Aprobar la planilla",
+        "message": "Se aprueba la planilla {{number}}.",
+        "warning": "Al aprobar se contabiliza la partida de la planilla.",
+        "confirm": "Aprobar"
+      },
+      "reject": {
+        "title": "Rechazar la planilla",
+        "message": "La planilla {{number}} vuelve a borrador para que se recalcule.",
+        "reason": "Motivo del rechazo",
+        "confirm": "Rechazar"
+      },
+      "discard": {
+        "title": "Descartar la planilla",
+        "message": "La planilla {{number}} se descarta y el período puede prepararse de nuevo.",
+        "confirm": "Descartar"
+      },
+      "void": {
+        "title": "Anular la planilla",
+        "message": "Se anula la planilla {{number}} y se revierte su partida. Quien la preparó no puede anularla.",
+        "reason": "Motivo de la anulación",
+        "confirm": "Anular"
+      },
+      "recomputed": "Planilla recalculada.",
+      "submitted": "Planilla enviada a aprobación.",
+      "approved": "Planilla aprobada y contabilizada.",
+      "rejected": "Planilla rechazada.",
+      "discarded": "Planilla descartada.",
+      "voidedToast": "Planilla anulada."
     }
   }
 }

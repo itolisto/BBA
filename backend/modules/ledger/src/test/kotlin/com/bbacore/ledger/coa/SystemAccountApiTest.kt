@@ -47,6 +47,22 @@ class SystemAccountApiTest : CoaApiTest() {
             "CASH_IN_TRANSIT",
             "CUSTOMER_ADVANCES",
             "VAT_WITHHELD_RECEIVED",
+            "PAYROLL_SALARIES",
+            "PAYROLL_SEVERANCE",
+            "PAYROLL_VACATION",
+            "PAYROLL_AGUINALDO",
+            "PAYROLL_BONO14",
+            "PAYROLL_INCENTIVE_BONUS",
+            "PAYROLL_EMPLOYER_CONTRIBUTIONS",
+            "SALARIES_PAYABLE",
+            "IGSS_EMPLOYEE_PAYABLE",
+            "IGSS_EMPLOYER_PAYABLE",
+            "IRTRA_PAYABLE",
+            "ISR_SALARIES_WITHHELD",
+            "PROVISION_AGUINALDO",
+            "PROVISION_BONO14",
+            "PROVISION_SEVERANCE",
+            "PROVISION_VACATION",
         )
 
     private fun body(id: Any?) = """{"accountId":${id?.let { "\"$it\"" }}}"""

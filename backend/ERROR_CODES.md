@@ -348,37 +348,40 @@ The codes of UC-POS-001..014 (cash sessions; UC-POS-007..009 with the fix round 
 
 ### PRL
 
-The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared as each stage builds them: 20a the labour files and the legal parameters (UC-PRL-001..007, 009, 041), 20b a guard's post (UC-PRL-008), 20c the periods, their attendance and novedades and their validation (UC-PRL-010..016, 047).
-
-| Code | HTTP | Meaning | Params | Rule | Raised by |
-|---|---|---|---|---|---|
-| `PRL_ATTENDANCE_ROW_INVALID` | 422 | Rows of an attendance file, or a correction, cannot be taken; nothing is written | `rows` (list of `{row, issue}`, `issue` one of `UNKNOWN_EMPLOYEE`, `UNKNOWN_POST`, `NOT_ASSIGNED`, `DUPLICATE`, `HOURS_OUT_OF_RANGE`, `OUT_OF_PERIOD`) | BR-PRL-022 | UC-PRL-011 (E4), UC-PRL-013 (E4) |
-| `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
-| `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
-| `PRL_LEGAL_PARAMETER_MISSING` | 422 | No legal parameter of the key is in force on the date: nothing is guessed, platform staff load the row | `key`, `date` (ISO) | BR-PRL-038, ADR-0012 | UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5), UC-PRL-017 (E6), UC-PRL-020 |
-| `PRL_NOVELTIES_IN_USE` | 409 | The period's novedades are in use: a live run of the period past `BORRADOR`, or a live pre-invoice over its hours | `reason` (`RUN`, `BILL`) | BR-PRL-023 | UC-PRL-016 (E4) |
-| `PRL_PERIOD_STATUS_INVALID` | 409 | The action is not allowed in the period's novelty status (a `VALIDADO` period is frozen) | `status` | BR-PRL-023 | UC-PRL-011 (E3), UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3), UC-PRL-016 (E3) |
-| `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
-| `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
-| `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
-
-### PRL (planned)
-
-The codes of payroll's later stages (20d..20h), written with the text of slices 20 and 21 (2026-12-11); each moves under PRL when its stage declares it.
+The codes of payroll (slice 20, module `payroll`, enum `PrlErrorCode`), declared as each stage builds them: 20a the labour files and the legal parameters (UC-PRL-001..007, 009, 041), 20b a guard's post (UC-PRL-008), 20c the periods, their attendance and novedades and their validation (UC-PRL-010..016, 047), 20d the run (UC-PRL-017..025).
 
 | Code | HTTP | Meaning | Params | Rule | Raised by |
 |---|---|---|---|---|---|
 | `PRL_APPROVER_IS_VALIDATOR` | 403 | The approver of a run validated its period's novedades: three people act on a run | none | BR-PRL-030 | UC-PRL-022 (E4) |
+| `PRL_ATTENDANCE_ROW_INVALID` | 422 | Rows of an attendance file, or a correction, cannot be taken; nothing is written | `rows` (list of `{row, issue}`, `issue` one of `UNKNOWN_EMPLOYEE`, `UNKNOWN_POST`, `NOT_ASSIGNED`, `DUPLICATE`, `HOURS_OUT_OF_RANGE`, `OUT_OF_PERIOD`) | BR-PRL-022 | UC-PRL-011 (E4), UC-PRL-013 (E4) |
+| `PRL_EMPLOYEE_FILE_EXISTS` | 409 | The employee already has a labour file, or another file has the employee code | `field` (`employeeId` or `employeeCode`) | BR-PRL-019 | UC-PRL-003 (E4) |
+| `PRL_EMPLOYEE_NOT_ACTIVE` | 409 | The employee is not `ACTIVO` (opening a file), or the labour file is `BAJA` (a change, a salary, a termination, an assignment) | `status` | BR-PRL-019 | UC-PRL-003 (E3), UC-PRL-006 (E3), UC-PRL-007 (E3), UC-PRL-008 (E3), UC-PRL-009 (E3) |
+| `PRL_ENTRY_TOO_LARGE` | 422 | The run's entry would hold more lines than an entry may (500: one per role, branch, cost centre, business line and project) | `lines`, `maximum` | BR-PRL-031, BR-JRN-001 | UC-PRL-022 (E7) |
+| `PRL_LEGAL_PARAMETER_MISSING` | 422 | No legal parameter of the key is in force on the date: nothing is guessed, platform staff load the row | `key`, `date` (ISO) | BR-PRL-038, ADR-0012 | UC-PRL-003 (E5), UC-PRL-006 (E5), UC-PRL-007 (E5), UC-PRL-017 (E6), UC-PRL-020 |
+| `PRL_NOVELTIES_IN_USE` | 409 | The period's novedades are in use: a live run of the period past `BORRADOR`, or a live pre-invoice over its hours | `reason` (`RUN`, `BILL`) | BR-PRL-023 | UC-PRL-016 (E4) |
+| `PRL_NOVELTIES_NOT_VALIDATED` | 409 | A run is prepared only on a `VALIDADO` period | `status` | BR-PRL-030 | UC-PRL-017 (E4) |
+| `PRL_PERIOD_STATUS_INVALID` | 409 | The action is not allowed in the period's novelty status (a `VALIDADO` period is frozen) | `status` | BR-PRL-023 | UC-PRL-011 (E3), UC-PRL-013 (E3), UC-PRL-014 (E3), UC-PRL-015 (E3), UC-PRL-016 (E3) |
+| `PRL_POST_NOT_IN_FORCE` | 422 | The contract line is not a `PUESTO` in force on the date, of an `INSTITUCIONAL` customer's contract | none | BR-PRL-022 | UC-PRL-008 (E4) |
+| `PRL_PREPARER_IS_VALIDATOR` | 403 | The preparer of a run validated its period's novedades | none | BR-PRL-030 | UC-PRL-017 (E5), UC-PRL-020 |
+| `PRL_RUN_EMPTY` | 422 | The period has no labour file to pay (or, in a recomputation, none is left) | none | BR-PRL-024 | UC-PRL-017 (E6), UC-PRL-020 |
+| `PRL_RUN_EXISTS` | 409 | A live `ORDINARIA` run of the period and frequency exists | `run` (its id) | BR-PRL-030 | UC-PRL-017 (E3) |
+| `PRL_RUN_PAID` | 409 | The run is paid; a correction is a `COMPLEMENTARIA` run | none | BR-PRL-032 | UC-PRL-025 (E3) |
+| `PRL_RUN_STATUS_INVALID` | 409 | The action is not allowed in the run's status | `status` | BR-PRL-030 | UC-PRL-020..026 |
+| `PRL_SALARY_BELOW_MINIMUM` | 422 | The monthly salary is below the minimum wage of the file's work centre and activity in force on its date | `minimum` (cents), `key` | BR-PRL-020, BR-PRL-017 | UC-PRL-003 (E6), UC-PRL-006 (E6), UC-PRL-007 (E4) |
+| `PRL_SYSTEM_ACCOUNT_MISSING` | 422 | A system role the run's entry posts to names no account | `role` | BR-TRE-005, BR-PRL-031 | UC-PRL-022 (E5) |
+| `PRL_VALIDATOR_IS_CONTRIBUTOR` | 403 | The validator imported, corrected or recorded something of the period | none | BR-PRL-023 | UC-PRL-015 (E4) |
+
+### PRL (planned)
+
+The codes of payroll's later stages (20e..20h), written with the text of slices 20 and 21 (2026-12-11); each moves under PRL when its stage declares it.
+
+| Code | HTTP | Meaning | Params | Rule | Raised by |
+|---|---|---|---|---|---|
 | `PRL_BANK_NOT_VERIFIED` | 422 | Employees of the run have no verified bank details | `employees` (their codes) | BR-PRL-033 | UC-PRL-026 (E4) |
 | `PRL_CONTRIBUTION_EXISTS` | 409 | A live payment of the kind and month exists | `payment` (its number) | BR-PRL-035 | UC-PRL-030 (E4) |
 | `PRL_CONTRIBUTION_NOTHING_DUE` | 422 | The month's approved runs owe nothing of the kind that is not paid | none | BR-PRL-035 | UC-PRL-030 (E3) |
 | `PRL_CONTRIBUTION_STATUS_INVALID` | 409 | The action is not allowed in the contribution payment's status | `status` | BR-PRL-035 | UC-PRL-032, UC-PRL-045, UC-PRL-046 |
 | `PRL_DEDUCTION_CHANGED` | 409 | A store deduction due at approval differs from the run's; the preparer recomputes | `employees` (their codes) | BR-PRL-034 | UC-PRL-022 (E6) |
-| `PRL_NOVELTIES_NOT_VALIDATED` | 409 | A run is prepared only on a `VALIDADO` period | `status` | BR-PRL-030 | UC-PRL-017 (E4) |
-| `PRL_PREPARER_IS_VALIDATOR` | 403 | The preparer of a run validated its period's novedades | none | BR-PRL-030 | UC-PRL-017 (E5), UC-PRL-020 |
-| `PRL_RUN_EXISTS` | 409 | A live `ORDINARIA` run of the period and frequency exists | `run` (its number) | BR-PRL-030 | UC-PRL-017 (E3) |
-| `PRL_RUN_PAID` | 409 | The run is paid; a correction is a `COMPLEMENTARIA` run | none | BR-PRL-032 | UC-PRL-025 (E3) |
-| `PRL_RUN_STATUS_INVALID` | 409 | The action is not allowed in the run's status | `status` | BR-PRL-030 | UC-PRL-020..026 |
 
 ### PUR
 

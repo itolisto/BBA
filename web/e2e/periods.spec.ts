@@ -225,8 +225,9 @@ test.describe('UC-PER-006 The close checks of a period', () => {
       await page.locator(`tr[data-period="${month}"]`).getByRole('button', { name: 'Ver las verificaciones del período' }).click();
       const rows = dialog(page).getByTestId('period-checks').locator('tbody tr');
       // Every check the modules answer, each with its state in words: six since slice 13a, seven with the depreciation's
-      // (19a stage 5, built at 13a's merge), eight with the deposits in transit (slice 14e, a warning: "Aviso").
-      await expect(rows).toHaveCount(8);
+      // (19a stage 5, built at 13a's merge), eight with the deposits in transit (slice 14e, a warning: "Aviso"), ten with payroll's two (slice 20d: the periods without an approved
+      // run, blocking, and the approved runs unpaid, a warning).
+      await expect(rows).toHaveCount(10);
       for (const state of await rows.locator('bba-status-tag').allTextContents()) {
         expect(['Correcto', 'Pendiente', 'Aviso']).toContain(state.trim());
       }
