@@ -25,6 +25,8 @@ internal class PurchasingExportPart : ExportPart {
             "sat_payment",
             "sat_payment_line",
             "supplier_balance",
+            "supplier_credit_note",
+            "supplier_credit_note_line",
             "supplier_invoice",
             "supplier_invoice_line",
             "supplier_payment",

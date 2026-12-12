@@ -138,6 +138,13 @@ enum class DocumentType(
     ADVANCE_REFUND(PostingOrigin.PURCHASING),
 
     /**
+     * A supplier's credit note (UC-PAY-050, slice 14d-1; BR-PAY-049): its entry `CO` debits the payables account for what lowers the
+     * cited invoice's payable and the role `SUPPLIER_DEBIT_BALANCES` for the rest, and credits each returned or lowered line on its
+     * invoice's own entry line and the IVA (the proof is the migration `pay_supplier_credit_note`). Voided by UC-PAY-053.
+     */
+    SUPPLIER_CREDIT_NOTE(PostingOrigin.PURCHASING),
+
+    /**
      * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
      * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.
@@ -158,6 +165,13 @@ enum class DocumentType(
      * UC-PRL-025.
      */
     PAYROLL_RUN(PostingOrigin.PAYROLL),
+
+    /**
+     * A payroll run's payment (UC-PRL-026, slice 20e): its entry `EG` debits `SALARIES_PAYABLE` per the dimensions the run's entry
+     * credited it with and credits the bank's ledger account for the run's net with no dimension (BR-PRL-033; the proof is the
+     * migration `prl_payroll_payment`). Voided by UC-PRL-029.
+     */
+    PAYROLL_PAYMENT(PostingOrigin.PAYROLL),
 
     /**
      * A customer's approved regularisation note (UC-SAL-030, slice 15c): its entry `AJ`, a cargo's debit of the customer's receivables

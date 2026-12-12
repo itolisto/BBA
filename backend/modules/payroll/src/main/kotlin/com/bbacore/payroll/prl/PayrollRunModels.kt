@@ -30,7 +30,16 @@ internal data class RunAdjustmentRequest(
     val reason: String,
 )
 
-/** UC-PRL-023's and UC-PRL-025's body. */
+/** BR-PRL-033: a payment's states. */
+internal enum class PaymentStatus { PAGADO, ANULADO }
+
+/** UC-PRL-026's body: the bank account the net is paid from and the payment's date (on or after the period's end). */
+internal data class PayrollPaymentRequest(
+    val bankAccountId: UUID,
+    val date: LocalDate,
+)
+
+/** UC-PRL-023's and UC-PRL-025's and UC-PRL-029's body. */
 internal data class PayrollRunReasonRequest(
     val reason: String,
 )
@@ -163,5 +172,42 @@ internal data class PayrollRunResponse(
     val approval: RunApprovalResponse?,
     val employees: List<RunEmployeeResponse>,
     val entryPreview: List<EntryPreviewLine>,
+    @field:Schema(description = "The run's payments, oldest first: at most one `PAGADO` (BR-PRL-033)")
+    val payments: List<RunPaymentResponse>,
     val version: Long,
+)
+
+/** A payment of a run: its bank account, date, entry and, once voided, who and why (UC-PRL-026, UC-PRL-029). */
+internal data class RunPaymentResponse(
+    val id: UUID,
+    val status: PaymentStatus,
+    val bankAccountId: UUID,
+    val bankAccountName: String?,
+    val paymentDate: LocalDate,
+    @field:Schema(description = "Cents: the run's whole net")
+    val amount: Long,
+    val entryId: UUID,
+    val entryNumber: String?,
+    val recordedBy: UUID,
+    val recordedByName: String?,
+    val recordedAt: Instant,
+    val voidReason: String?,
+    val voidedBy: UUID?,
+    val voidedByName: String?,
+    val voidedAt: Instant?,
+)
+
+/** UC-PRL-028: the payslips of a run, one per employee, to print and sign. */
+internal data class PayslipsResponse(
+    val runId: UUID,
+    val number: String,
+    val periodMonth: String,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val kind: RunKind,
+    val frequency: PayFrequency,
+    val status: RunStatus,
+    @field:Schema(description = "The payment's date when paid, else null")
+    val paymentDate: LocalDate?,
+    val payslips: List<RunEmployeeResponse>,
 )

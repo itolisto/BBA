@@ -50,6 +50,11 @@ describe('the words of an audit event', () => {
       key: 'audit.record.advanceRefundNumber',
       params: { number: 'RAN-2026-000001' }
     });
+    // Slice 14d-1: a supplier's credit note by its number.
+    expect(recordText('supplier_credit_note', { number: 'NCC-2026-000001' })).toEqual({
+      key: 'audit.record.supplierCreditNoteNumber',
+      params: { number: 'NCC-2026-000001' }
+    });
     expect(recordText('customer_note', { number: 'NRC-2026-000001' })).toEqual({
       key: 'audit.record.customerNoteNumber',
       params: { number: 'NRC-2026-000001' }

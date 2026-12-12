@@ -6,6 +6,7 @@ import com.bbacore.inventory.api.StockEntries
 import com.bbacore.inventory.api.StockEntryLine
 import com.bbacore.inventory.api.StockExitLine
 import com.bbacore.inventory.api.StockMovedSince
+import com.bbacore.inventory.api.StockReturnLine
 import com.bbacore.inventory.api.productNotForSale
 import com.bbacore.kernel.UuidV7
 import com.bbacore.org.api.DimensionKind
@@ -18,6 +19,7 @@ import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigInteger
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -169,6 +171,10 @@ internal class JdbcStockEntries(
                     "OR (m.document_type IS NOT DISTINCT FROM '$SALE' AND " +
                     "(SELECT count(*) FILTER (WHERE x.kind = '$SALE_OUT') = count(*) FILTER (WHERE x.kind = '$SALE_RETURN') " +
                     "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$SALE' " +
+                    "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id)) " +
+                    "OR (m.document_type IS NOT DISTINCT FROM '$CREDIT_NOTE' AND " +
+                    "(SELECT count(*) FILTER (WHERE x.kind = '$RETURN_OUT') = count(*) FILTER (WHERE x.kind = '$RETURN_UNDO') " +
+                    "FROM stock_movement x WHERE x.tenant_id = m.tenant_id AND x.document_type = '$CREDIT_NOTE' " +
                     "AND x.document_id = m.document_id AND x.product_id = m.product_id AND x.branch_id = m.branch_id))))",
             ).param("tenant", tenant)
             .param("product", key.first)
@@ -273,6 +279,210 @@ internal class JdbcStockEntries(
         }
     }
 
+    private class Purchase(
+        val id: UUID,
+        val quantity: Long,
+        val value: Long,
+        var returnedQuantity: Long,
+        var returnedValue: Long,
+    )
+
+    override fun purchaseReturn(
+        document: StockDocument,
+        invoice: StockDocument,
+        branchId: UUID,
+        date: LocalDate,
+        lines: List<StockReturnLine>,
+        actor: UUID,
+    ): List<Long> {
+        check(document.type == StockDocumentType.SUPPLIER_CREDIT_NOTE && invoice.type == StockDocumentType.SUPPLIER_INVOICE)
+        if (lines.isEmpty()) return emptyList()
+        val codes = lock(lines.map { it.productId })
+        val tenant = TenantContext.require()
+        val branch = dimensions.find(DimensionKind.BRANCH, listOf(branchId))[branchId]?.code
+        // The invoice's COMPRAs at the branch, by product in the order its lines were written, with what live returns hold of each.
+        val live =
+            "FROM stock_movement r WHERE r.tenant_id = m.tenant_id AND r.kind = '$RETURN_OUT' AND r.source_movement_id = m.id " +
+                "AND NOT EXISTS (SELECT 1 FROM stock_movement u WHERE u.tenant_id = r.tenant_id AND u.kind = '$RETURN_UNDO' " +
+                "AND u.source_movement_id = r.id)"
+        val purchases =
+            jdbc
+                .sql(
+                    "SELECT m.id, m.product_id, m.quantity_in, m.value_in, " +
+                        "coalesce((SELECT sum(r.quantity_out) $live), 0) AS returned_quantity, " +
+                        "coalesce((SELECT sum(r.value_out) $live), 0) AS returned_value " +
+                        "FROM stock_movement m WHERE m.tenant_id = :tenant AND m.document_type = '$SUPPLIER_INVOICE' " +
+                        "AND m.document_id = :invoice AND m.branch_id = :branch AND m.kind = '$KIND_IN' " +
+                        "ORDER BY m.product_id, m.sequence",
+                ).param("tenant", tenant)
+                .param("invoice", invoice.id)
+                .param("branch", branchId)
+                .query { rs, _ ->
+                    rs.getObject("product_id", UUID::class.java) to
+                        Purchase(
+                            rs.getObject("id", UUID::class.java),
+                            rs.getLong("quantity_in"),
+                            rs.getLong("value_in"),
+                            rs.getLong("returned_quantity"),
+                            rs.getLong("returned_value"),
+                        )
+                }.list()
+                .groupBy({ it.first }, { it.second })
+        val picked =
+            lines.map { line ->
+                checkNotNull(purchases[line.productId]?.getOrNull(line.ordinal)) { "the cited invoice has no such purchase line" }
+            }
+        // BR-INV-002 under the products' locks, the lines of one product together; then BR-INV-009. In product id order.
+        val wanted = lines.groupBy { it.productId }.mapValues { (_, group) -> group.sumOf { it.quantity } }.toSortedMap()
+        val stock = HashMap<UUID, Pair<Long, Long>>()
+        wanted.forEach { (product, requested) ->
+            val balance =
+                jdbc
+                    .sql(
+                        "SELECT quantity, value FROM stock_balance " +
+                            "WHERE tenant_id = :tenant AND product_id = :product AND branch_id = :branch",
+                    ).param("tenant", tenant)
+                    .param("product", product)
+                    .param("branch", branchId)
+                    .query { rs, _ -> rs.getLong("quantity") to rs.getLong("value") }
+                    .optional()
+                    .orElse(0L to 0L)
+            if (requested > balance.first) {
+                throw ApiException(
+                    InvErrorCode.INV_INSUFFICIENT_STOCK,
+                    mapOf("product" to codes.getValue(product), "branch" to branch, "available" to balance.first, "requested" to requested),
+                )
+            }
+            stock[product] = balance
+        }
+        wanted.keys.forEach { requireNotBefore(it, codes.getValue(it), branchId, date) }
+        // The trigger's value of each return and its stock-value rule, repeated in the order the rows are written, so the caller gets a
+        // code (BR-PAY-049; stock_balance_empty_ck: no quantity of 0 with a value).
+        val order = lines.indices.sortedWith(compareBy({ lines[it].productId }, { it }))
+        val values = LongArray(lines.size)
+        order.forEach { index ->
+            val line = lines[index]
+            val purchase = picked[index]
+            val value =
+                if (line.quantity == purchase.quantity - purchase.returnedQuantity) {
+                    purchase.value - purchase.returnedValue
+                } else {
+                    minOf(purchase.value - purchase.returnedValue, share(purchase.value, line.quantity, purchase.quantity))
+                }
+            val (quantity, held) = stock.getValue(line.productId)
+            if (value > held || (line.quantity == quantity && value != held)) {
+                throw ApiException(
+                    InvErrorCode.INV_RETURN_STOCK_VALUE,
+                    mapOf("product" to codes.getValue(line.productId), "branch" to branch, "stockValue" to held, "returnValue" to value),
+                )
+            }
+            stock[line.productId] = (quantity - line.quantity) to (held - value)
+            purchase.returnedQuantity += line.quantity
+            purchase.returnedValue += value
+            values[index] = value
+        }
+        val now = clock.instant()
+        val written = LongArray(lines.size)
+        order.forEach { index ->
+            val line = lines[index]
+            written[index] =
+                jdbc
+                    .sql(
+                        "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_out, " +
+                            "document_type, document_id, document_number, source_movement_id, created_at, created_by) VALUES (:id, " +
+                            ":tenant, :product, :branch, :date, '$RETURN_OUT', :quantity, '$CREDIT_NOTE', :document, :number, :source, " +
+                            ":now, :user) RETURNING value_out",
+                    ).param("id", UuidV7.generate(now))
+                    .param("tenant", tenant)
+                    .param("product", line.productId)
+                    .param("branch", branchId)
+                    .param("date", date)
+                    .param("quantity", line.quantity)
+                    .param("document", document.id)
+                    .param("number", document.number)
+                    .param("source", picked[index].id)
+                    .param("now", now.toSqlTimestamp())
+                    .param("user", actor)
+                    .query(Long::class.java)
+                    .single()
+            check(written[index] == values[index]) { "the trigger valued a return at ${written[index]}, the check at ${values[index]}" }
+        }
+        return written.toList()
+    }
+
+    /** The trigger's share of a purchase's value for [quantity] of its [total] quantity, half up, in exact integers. */
+    private fun share(
+        value: Long,
+        quantity: Long,
+        total: Long,
+    ): Long =
+        BigInteger
+            .valueOf(value)
+            .multiply(BigInteger.valueOf(quantity))
+            .multiply(BigInteger.TWO)
+            .add(BigInteger.valueOf(total))
+            .divide(BigInteger.valueOf(total).multiply(BigInteger.TWO))
+            .toLong()
+
+    private class Undo(
+        val id: UUID,
+        val productId: UUID,
+        val branchId: UUID,
+        val quantity: Long,
+    )
+
+    override fun purchaseReturnVoid(
+        document: StockDocument,
+        date: LocalDate,
+        actor: UUID,
+    ) {
+        check(document.type == StockDocumentType.SUPPLIER_CREDIT_NOTE)
+        val tenant = TenantContext.require()
+        // The note's returns not yet undone, by product and newest first.
+        val returns =
+            jdbc
+                .sql(
+                    "SELECT r.id, r.product_id, r.branch_id, r.quantity_out FROM stock_movement r WHERE r.tenant_id = :tenant " +
+                        "AND r.document_type = '$CREDIT_NOTE' AND r.document_id = :id AND r.kind = '$RETURN_OUT' " +
+                        "AND NOT EXISTS (SELECT 1 FROM stock_movement u WHERE u.tenant_id = r.tenant_id AND u.kind = '$RETURN_UNDO' " +
+                        "AND u.source_movement_id = r.id) ORDER BY r.product_id, r.branch_id, r.sequence DESC",
+                ).param("tenant", tenant)
+                .param("id", document.id)
+                .query { rs, _ ->
+                    Undo(
+                        rs.getObject("id", UUID::class.java),
+                        rs.getObject("product_id", UUID::class.java),
+                        rs.getObject("branch_id", UUID::class.java),
+                        rs.getLong("quantity_out"),
+                    )
+                }.list()
+        if (returns.isEmpty()) return
+        val codes = lock(returns.map { it.productId })
+        returns.map { it.productId to it.branchId }.distinct().forEach { (product, branch) ->
+            requireNotBefore(product, codes.getValue(product), branch, date)
+        }
+        val now = clock.instant()
+        returns.forEach {
+            jdbc
+                .sql(
+                    "INSERT INTO stock_movement (id, tenant_id, product_id, branch_id, movement_date, kind, quantity_in, value_in, " +
+                        "document_type, document_id, document_number, source_movement_id, created_at, created_by) VALUES (:id, :tenant, " +
+                        ":product, :branch, :date, '$RETURN_UNDO', :quantity, 0, '$CREDIT_NOTE', :document, :number, :source, :now, :user)",
+                ).param("id", UuidV7.generate(now))
+                .param("tenant", tenant)
+                .param("product", it.productId)
+                .param("branch", it.branchId)
+                .param("date", date)
+                .param("quantity", it.quantity)
+                .param("document", document.id)
+                .param("number", document.number)
+                .param("source", it.id)
+                .param("now", now.toSqlTimestamp())
+                .param("user", actor)
+                .update()
+        }
+    }
+
     /**
      * The products among [ids] locked `FOR NO KEY UPDATE` in id order; their codes by id. With [goods] (a new entry or exit) each
      * must still be a `PRODUCTO` under the lock (BR-INV-003): the caller read the kind before, and a product without history may
@@ -373,5 +583,8 @@ internal class JdbcStockEntries(
         const val SALE = "SALE"
         const val SALE_OUT = "VENTA"
         const val SALE_RETURN = "ANULACION_VENTA"
+        const val CREDIT_NOTE = "SUPPLIER_CREDIT_NOTE"
+        const val RETURN_OUT = "DEVOLUCION_COMPRA"
+        const val RETURN_UNDO = "ANULACION_DEVOLUCION_COMPRA"
     }
 }
