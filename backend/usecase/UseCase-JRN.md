@@ -110,6 +110,9 @@ Entry form opened by the menu: the overlay `open18` L9016 (save `save18` L9008; 
 | UC-JRN-002 | List journal entries | `GET /api/v1/journal-entries` | `journal.read` | BR-FIN-001, BR-JRN-017, BR-APR-005 |
 | UC-JRN-003 | Get one journal entry | `GET /api/v1/journal-entries/{id}` | `journal.read` | BR-JRN-017, BR-APR-005 |
 | UC-JRN-004 | Void a journal entry | `POST /api/v1/journal-entries/{id}/void` | `journal.void` | BR-JRN-004, BR-JRN-005, BR-JRN-006, BR-JRN-008, BR-JRN-013, BR-JRN-014, BR-JRN-017, BR-NUM-001, BR-APR-005, BR-APR-007, BR-TRE-013 |
+| UC-JRN-005 | The closing of a year and its preview | `GET /api/v1/year-closes` | `period.read` | BR-JRN-020, BR-FIN-015, BR-APR-005 |
+| UC-JRN-006 | Void a year's closing | `POST /api/v1/year-closes/{id}/void` | `year_close.post` | BR-JRN-020, BR-JRN-021, BR-JRN-022, BR-APR-007, BR-FIN-015, BR-AUD-002, BR-APR-005 |
+| UC-JRN-007 | Get a year's closing | `GET /api/v1/year-closes/{id}` | `period.read` | BR-JRN-020, BR-APR-005 |
 
 ---
 
@@ -832,6 +835,233 @@ The checks run in the order of the steps: when an entry has several faults, the 
 
 ---
 
+### UC-JRN-005: The closing of a year and its preview
+
+**Goal:** A reader sees a year's closings and, when none is live, what a closing would post.
+
+**Description:** Lists the closings of the year (newest first, each with its parts) and, when none is `PENDIENTE` or `CONTABILIZADO` and the caller also holds `report.read`, the preview: each result account's balance for the year by branch, cost centre, business line and project (the closing lines left out), the closing line that takes it to zero, the net that reaches the year result account, the number of entries it would take (at most 499 result lines each), the fingerprint and the year result account. At most 500 lines are shown (`lineCount` is the whole). Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens "Cierre del ejercicio" for a year |
+
+**Preconditions:** Permission `period.read` (the preview also needs `report.read`).
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-JRN-020, BR-FIN-015, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the page and picks the year (default: the previous year) |
+| 2 | Web | Sends `GET /api/v1/year-closes?year=2025` |
+| 3 | System | Runs the checks and reads the closings and the preview in one snapshot |
+| 4 | System | Answers `200` with `{ year, items, preview }` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Invalid `year`; unknown parameter** (at Step 3) `QUERY_PARAM_INVALID` (API_CONVENTIONS)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` with `params.param` |
+
+#### Alternative Flows
+
+**A1: A live closing** (at Step 4)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | The preview is `null`: the closing's page shows the entries instead (UC-JRN-007) |
+
+#### API Endpoint
+
+`GET /api/v1/year-closes?year=2025`: synchronous.
+
+**Headers Required:** none.
+
+**Sample Request**
+
+```json
+(none)
+```
+
+**Sample Response** `200`: `{ "year": 2025, "items": [ ... ], "preview": { "lines": [...], "lineCount": 2, "net": 60000, "parts": 1, "fingerprint": "...", "resultAccountId": "..." } }`
+
+**Error codes:** `QUERY_PARAM_INVALID` (400), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-005-01 | The preview | The 2025 books | `GET` as a holder of `report.read` | `200` | Two lines (sales 100000 closing debit, salaries 40000 closing credit), net 60000, one part, the fingerprint the request later keeps; with a live closing the preview is null | api |
+| TC-JRN-005-02 | The page shows the preview | A year with result lines | Open "Cierre del ejercicio" | The lines, the net and the button "Solicitar cierre" |  | e2e |
+
+### UC-JRN-006: Void a year's closing
+
+**Goal:** A third holder voids a posted closing, reversing every entry.
+
+**Description:** Only while December is `OPEN` (BR-JRN-022) and by a holder who is neither the requester nor the approver (BR-APR-007 widened; `JRN_VOID_BY_AUTHOR` with `document` `YEAR_CLOSE`). Every part's entry is reversed on 31 December through `Postings.voidFor`; the reversals' lines are closing lines too, so every reader is as before the closing and the year's result accounts take postings again (BR-JRN-021). Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user (a third holder) |
+| Trigger | Clicks "Anular cierre" on a posted closing |
+
+**Preconditions:** Permission `year_close.post`; the closing `CONTABILIZADO`; December `OPEN`.
+
+**Postconditions (Success):** The closing `ANULADO` with `voidReason`, `voidedBy`, `voidedAt`; each part's entry `VOIDED` with its reversal `RV`; an `audit_event` `year_close.void` (`CRITICAL`).
+
+**Rules:** BR-JRN-020, BR-JRN-021, BR-JRN-022, BR-APR-007, BR-FIN-015, BR-AUD-002, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Clicks "Anular cierre", writes the reason and confirms |
+| 2 | Web | Sends `POST /api/v1/year-closes/{id}/void` with `{ "reason": "..." }`, `If-Match` and `X-XSRF-TOKEN` |
+| 3 | System | Locks the closing and the year's periods, checks the status and the author, reverses every part's entry, updates the closing and writes the audit event |
+| 4 | System | Answers `200` with the closing |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: No reason** (at Step 3) `VALIDATION_FAILED` (BR-APR-001)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `400` |
+
+**E3: Not posted** (at Step 3) `PER_YEAR_CLOSE_STATUS_INVALID` (BR-JRN-020)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409` with `params.status` |
+
+**E4: The requester or the approver voids** (at Step 3) `JRN_VOID_BY_AUTHOR` (BR-APR-007)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `422` with `params.document` `YEAR_CLOSE` |
+
+**E5: December is closed** (at Step 3) `PER_DECEMBER_CLOSED` (BR-JRN-022)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `409`; reopen December first |
+
+#### Alternative Flows
+
+#### API Endpoint
+
+`POST /api/v1/year-closes/{id}/void`: synchronous. **`If-Match` required.**
+
+**Headers Required:** `If-Match`, `X-XSRF-TOKEN`, `Content-Type: application/json`.
+
+**Sample Request**
+
+```json
+{ "reason": "Faltaba un asiento de ajuste" }
+```
+
+**Sample Response** `200`, `ETag: "3"`: the closing with `"status": "ANULADO"`.
+
+**Error codes:** `JRN_VOID_BY_AUTHOR` (422), `PER_YEAR_CLOSE_STATUS_INVALID` (409), `PER_DECEMBER_CLOSED` (409), `VALIDATION_FAILED` (400), `VERSION_CONFLICT` (412), `VERSION_REQUIRED` (428), `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `CSRF_TOKEN_INVALID` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-006-01 | Void | A posted closing | `POST void` by a third holder | `200` `ANULADO` | The `CI` entry `VOIDED`; one `RV` dated 2025-12-31 with closing lines; no drift; a result line posts again and a new closing can be requested | api |
+| TC-JRN-006-02 | Neither the requester nor the approver | A posted closing | `void` by each | `422 JRN_VOID_BY_AUTHOR` | `document` `YEAR_CLOSE`; past the application the database refuses it too (TC-JRN-020-03) | api |
+| TC-JRN-006-03 | The closing's guard past the application | A pending then posted closing | As the owner: the requester decides; a post without parts; a changed column; a delete; the requester or the approver voids | Each refused by `year_close_guard` | BR-JRN-020, BR-APR-002, BR-APR-007 | api |
+| TC-JRN-006-04 | December open for the void | A posted closing; December closed | As the owner, void the closing; then through the API | `December is open`; `409` | BR-JRN-022 | api |
+
+### UC-JRN-007: Get a year's closing
+
+**Goal:** A reader opens one closing with its entries.
+
+**Description:** The closing with its status, the people and times of its request, decision and void, its fingerprint and its parts (entry id, number, line count) so the web links the entries (UC-JRN-003). Slice 22.
+
+| Field | Value |
+|---|---|
+| Primary Actor | Accounting user |
+| Trigger | Opens a closing from the list |
+
+**Preconditions:** Permission `period.read`.
+
+**Postconditions (Success):** Nothing changes.
+
+**Rules:** BR-JRN-020, BR-APR-005
+
+**Prototype:** none.
+
+#### Main Success Scenario (Basic Flow)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | User | Opens the closing |
+| 2 | Web | Sends `GET /api/v1/year-closes/{id}` |
+| 3 | System | Runs the checks and reads the closing |
+| 4 | System | Answers `200` with the closing and its `ETag` |
+
+#### Error Flows
+
+**E1: No permission** (at Step 3) `AUTH_FORBIDDEN` (BR-APR-005)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `403` |
+
+**E2: Not found** (at Step 3) `RESOURCE_NOT_FOUND` (ADR-0004)
+
+| Step | Actor/System | Action |
+|---|---|---|
+| 1 | System | `404`, the same for another tenant's id |
+
+#### Alternative Flows
+
+#### API Endpoint
+
+`GET /api/v1/year-closes/{id}`: synchronous.
+
+**Headers Required:** none.
+
+**Sample Request**
+
+```json
+(none)
+```
+
+**Sample Response** `200`, `ETag`: the closing as in UC-PER-010.
+
+**Error codes:** `RESOURCE_NOT_FOUND` (404), `AUTH_FORBIDDEN` (403), `AUTH_UNAUTHENTICATED` (401)
+
+#### Test Cases
+
+| TC ID | Scenario | Preconditions | Input | Expected Result | Assertions | Layer |
+|---|---|---|---|---|---|---|
+| TC-JRN-007-01 | Get | A posted closing | `GET /{id}` | `200` with `parts` | `status`, `fingerprint`, each part's `entryNumber` and `lineCount` | api |
+| TC-JRN-007-02 | No permission; another tenant | A closing of tenant A | Without `period.read`; as a holder of B | `403`; `404` |  | api |
+
 ## Implementation Status
 
 | UC | Status |
@@ -840,6 +1070,9 @@ The checks run in the order of the steps: when an entry has several faults, the 
 | UC-JRN-002 | Implemented (backend and web); slice 12e: the partner filters and the classes `AP` and `RV` backend built (stage 1), web built (stage 2: the "Socio" filter, `?socio=KIND:id`, and the classes in the type filter) |
 | UC-JRN-003 | Implemented (backend and web); slice 12e: the partner, named for `supplier.read` or `customer.read`, backend built (stage 1), web built (stage 2: the "Socio" fact on the entry page); a supplier payment's entry reads "Pago a proveedor" with a link to its page for `payment.read` (increment 6c-2, web 2026-11-23); a sale's entries "Venta" and "Costo de venta" with a link for `sale.read`, increment 7b-1: the document `SALE` (purposes `MAIN` and `COST`) backend built 2026-11-25 (TC-SAL-003-03), the label and the link web built 2026-11-25 (fix round of 7b-1); a receipt's entry "Cobro", document `RECEIPT`, designed with increment 7b-2 (2026-11-25; TC-SAL-009-02), backend built 2026-11-25, the label and the link (for `receipt.read`) web built 2026-11-25; a cash deposit's and a session close's entries (`CASH_DEPOSIT`, `CASH_SESSION`, "Depósito de caja", "Cierre de caja") designed with increment 7d (2026-11-26; TC-POS-004-10, TC-POS-005-11), backend built 2026-11-26 (migration `jrn_cash_types`), the labels translated; web 2026-11-26: the close's entry links to the session for `cash.read`; since the fix round of 2026-11-26 a deposit's entry links to its session too, through UC-POS-001's `depositId` (P14), and both for the session's own cashier with `cash.operate`; the document `CARD_SETTLEMENT` (10a stage 2, 2026-11-26) in `document.type`, labelled in the web; a card settlement's entry reads "Liquidación de tarjetas" with a link to its page for `bank.read` (increment 10a, web 2026-11-27); 10a-2 (web 2026-11-27): a cheque return's entry reads "Cheque devuelto" (`RECEIPT_RETURN`) with a link to its receipt for `receipt.read`, found through UC-SAL-007's `q` with the entry's reference (the REC number) and taken only when the receipt's `returns` name the entry's document; a deposit correction's entry reads "Corrección de depósito de caja" (`CASH_DEPOSIT_CORRECTION`), with no link at first (web f98a692) and, since the 10a-2 fix round (2026-11-27, 286a7a7), linked to its session through UC-POS-001's `correctionId` (TC-POS-001-09); N-21 c (T-PRICE, 2026-12-08, web only): "Agrupar por cuenta" on the entry's page sums the lines of one account, side and dimensions (the partner is the entry's, BR-JRN-017), on screen and in the print, the stored lines untouched (TC-JRN-003-10) |
 | UC-JRN-004 | Implemented (backend and web); E10, the `document` of a module's entry and the types `IN`, `EG`, `TB` added 2026-11-22 (increment 6a); a receipt's entry refused by E10, designed with increment 7b-2 (2026-11-25; TC-SAL-010-08), backend built 2026-11-25; E11, whoever recorded it cannot void it (BR-APR-007, `JRN_VOID_BY_AUTHOR`, application and database), built 2026-11-25, committed 41155f2; a cash deposit's and a session close's entries refused by E10, designed with increment 7d (2026-11-26; TC-POS-004-10, TC-POS-005-11), backend built 2026-11-26; E12, a manual entry matched in a closed bank reconciliation (BR-TRE-013), and the card settlement's entry refused by E10, built with increment 10a (2026-11-26), tested under UC-TRE-013 and UC-TRE-015; E12, a manual entry matched in a closed bank reconciliation (BR-TRE-013, `TRE_ENTRY_RECONCILED` through `ledger.api.EntryVoidHolds`, asked after the entry is locked), backend built 2026-11-26 (10a stage 1), tested under UC-TRE-013 (TC-TRE-013-09, TC-TRE-013-11); since 10a stage 2 (2026-11-26) a card settlement's entry (`CARD_SETTLEMENT`, origin `TREASURY`, type `IN`, `V20261126140100__jrn_card_settlement_type`) is refused by E10 too, voided by UC-TRE-018; E12's refusal (`TRE_ENTRY_RECONCILED`) links to the month's reconciliation for `bank.read` (web, 2026-11-27); since 10a-2 (2026-11-27) a deposit correction's entry (`CASH_DEPOSIT_CORRECTION`, TC-POS-010-17) and a cheque return's (`RECEIPT_RETURN`, TC-SAL-011-15) are refused by E10 too, voided by UC-POS-011 and UC-SAL-012; slice 12e (2026-12-07): the reversal class `RV`, the later reversal date of a manual entry (A3, E13, E14, ADR-0021) and the partner copied, backend built (stage 1), web built (stage 2: "Fecha de la reversión" in the void dialog, the confirm dialog's `date` option) |
+| UC-JRN-005 | Implemented (backend and web, slice 22) |
+| UC-JRN-006 | Implemented (backend and web, slice 22) |
+| UC-JRN-007 | Implemented (backend and web, slice 22) |
 
 The web (2026-11-18, completed 2026-11-19): the register (`/contabilidad/partidas`) with date, type, account, text and voided filters, the entry screen (`/contabilidad/nueva-partida`) and the entry detail with the void action. The date field takes typed dates and a calendar. The account picker and the register's account filter need `account.read`: without it the entry screen shows the error state of the 403 and the register does not offer the filter.
 

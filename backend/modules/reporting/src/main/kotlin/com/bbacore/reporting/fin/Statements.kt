@@ -23,6 +23,9 @@ internal data class TrialBalanceRow(
     val openingCredit: Long,
     val debit: Long,
     val credit: Long,
+    /** The year-end closing entry's lines of the range, kept apart from the movement (BR-FIN-015, BR-JRN-020). */
+    val closingEntryDebit: Long,
+    val closingEntryCredit: Long,
     val closingDebit: Long,
     val closingCredit: Long,
 )
@@ -39,6 +42,8 @@ internal data class TrialBalanceTotals(
     val openingCredit: Long,
     val debit: Long,
     val credit: Long,
+    val closingEntryDebit: Long,
+    val closingEntryCredit: Long,
     val closingDebit: Long,
     val closingCredit: Long,
 )
@@ -188,7 +193,7 @@ internal class StatementService(
         level: Int,
     ): TrialBalanceResponse {
         val accounts = data.accountsByCode()
-        val balances = data.balancesBetween(from, to)
+        val balances = data.balancesBetween(from, to).map { it.withClosingBefore() }
         val rows =
             balances
                 .groupBy { rollUp(it.account.code, level) }
@@ -197,8 +202,9 @@ internal class StatementService(
                     val account = accounts[code] ?: group.first().account
                     val opening = group.fold(Sides()) { sum, balance -> sum + balance.opening }.net
                     val movement = group.fold(Sides()) { sum, balance -> sum + balance.range }
-                    val closing = opening + movement.net
-                    if (opening == 0L && movement.debit == 0L && movement.credit == 0L) {
+                    val entry = group.fold(Sides()) { sum, balance -> sum + balance.rangeClosing }
+                    val closing = opening + movement.net + entry.net
+                    if (opening == 0L && movement.debit == 0L && movement.credit == 0L && entry.debit == 0L && entry.credit == 0L) {
                         null
                     } else {
                         TrialBalanceRow(
@@ -212,6 +218,8 @@ internal class StatementService(
                             openingCredit = creditor(opening),
                             debit = movement.debit,
                             credit = movement.credit,
+                            closingEntryDebit = entry.debit,
+                            closingEntryCredit = entry.credit,
                             closingDebit = debtor(closing),
                             closingCredit = creditor(closing),
                         )
@@ -226,6 +234,8 @@ internal class StatementService(
                 openingCredit = rows.sumOf { it.openingCredit } + priorRow.openingCredit,
                 debit = rows.sumOf { it.debit },
                 credit = rows.sumOf { it.credit },
+                closingEntryDebit = rows.sumOf { it.closingEntryDebit },
+                closingEntryCredit = rows.sumOf { it.closingEntryCredit },
                 closingDebit = rows.sumOf { it.closingDebit } + priorRow.closingDebit,
                 closingCredit = rows.sumOf { it.closingCredit } + priorRow.closingCredit,
             )
@@ -389,6 +399,14 @@ internal class StatementService(
         accounts: Map<String, AccountInfo>,
         asOf: String,
         level: Int,
+    ): BalanceSheetResponse = sheetOf(balances.map { it.withClosing() }, accounts, asOf, level)
+
+    /** [sheet] over balances that already count the year-end closing lines (BR-FIN-015). */
+    private fun sheetOf(
+        balances: List<PostingBalance>,
+        accounts: Map<String, AccountInfo>,
+        asOf: String,
+        level: Int,
     ): BalanceSheetResponse {
         val carried = balances.filter { it.account.carriesAcrossYears }
 
@@ -436,7 +454,7 @@ internal class StatementService(
     ): EquityChangesResponse {
         data.requireExists(filter)
         val accounts = data.accountsByCode()
-        val balances = data.balances(from.year, from.monthValue, to.monthValue, filter)
+        val balances = data.balances(from.year, from.monthValue, to.monthValue, filter).map { it.withClosingBefore() }
         val equity = balances.filter { it.account.family == "EQUITY" }
         val results = balances.filter { !it.account.carriesAcrossYears }
         val opening = equity.sumOf { -it.opening.net } + priorYearsResult(balances) + results.sumOf { -it.yearBefore.net }

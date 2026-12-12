@@ -207,6 +207,7 @@ The company's profile and its FEL establishments (UC-ORG-002..004, slice 23a, th
 | `period.open` | Open a fiscal year, creating its twelve periods (UC-PER-002) |
 | `period.read` | Read accounting periods and, since slice 13a, their close checks (UC-PER-006) |
 | `period.reopen` | Request the reopening of a closed accounting period with a reason (UC-PER-004), and approve or reject another person's request (UC-PER-005, UC-PER-009; since slice 13a, BR-PER-009) |
+| `year_close.post` | Request a fiscal year's closing entry, approve or reject another person's request, and void a posted closing (UC-PER-010, UC-PER-011, UC-PER-012, UC-JRN-006; since slice 22, BR-JRN-020). Seeded for ADMIN, CONTADOR and FIN_GER; the requester never approves (BR-APR-002), and a closing's void is by neither its requester nor its approver (BR-APR-007) |
 
 ### POS
 

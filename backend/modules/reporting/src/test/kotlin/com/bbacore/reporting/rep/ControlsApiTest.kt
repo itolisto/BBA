@@ -99,7 +99,8 @@ class ControlsApiTest : AbstractApiTest() {
         assertNotNull(periods[9]["closedAt"])
         assertNull(periods[10]["closedAt"])
         // Since slice 13a a month closed without pending answers `holds` null (UC-REP-006).
-        assertEquals(List<Long?>(10) { null } + listOf(2L, 0L), periods.map { (it["holds"] as Number?)?.toLong() })
+        // December holds one: the year has a result account at a balance and no closing entry (BR-PER-012, slice 22).
+        assertEquals(List<Long?>(10) { null } + listOf(2L, 1L), periods.map { (it["holds"] as Number?)?.toLong() })
         val november = c.periods.getValue(2026).getValue(11)
         val version = c.query("SELECT version FROM accounting_period WHERE id = ?", november).single()["version"] as Number
         c

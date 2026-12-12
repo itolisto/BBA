@@ -80,7 +80,8 @@ export const RAIL: readonly RailGroupDefinition[] = [
       'dimensions',
       'periods',
       // Ours, with no V231 entry.
-      'journal-register'
+      'journal-register',
+      'year-close'
     ]
   },
   {

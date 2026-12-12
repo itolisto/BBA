@@ -918,7 +918,7 @@
             "type" : "array"
           },
           "subjectType" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE" ],
             "type" : "string"
           },
           "submitPermissions" : {
@@ -949,7 +949,7 @@
             "type" : "integer"
           },
           "subject" : {
-            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT" ],
+            "enum" : [ "SUPPLIER", "STOCK_TRANSFER", "PURCHASE_ORDER", "PAYMENT", "CUSTOMER", "SUPPLIER_INVOICE", "PURCHASE_ORDER_REVISION", "PERIOD_REOPEN", "FIXED_ASSET_MOVEMENT", "BUDGET", "STOCK_ADJUSTMENT", "SAT_PAYMENT", "YEAR_CLOSE" ],
             "type" : "string"
           }
         },
@@ -21148,6 +21148,16 @@
         "required" : [ "asOf", "branch", "items", "salesDays" ],
         "type" : "object"
       },
+      "RequestYearCloseRequest" : {
+        "properties" : {
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "year" ],
+        "type" : "object"
+      },
       "ResultByDimensionRow" : {
         "description" : "One value's columns (UC-REP-002, BR-REP-005); `value` null is \"Sin asignar\"",
         "properties" : {
@@ -25894,7 +25904,7 @@
             } ]
           },
           "role" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "YEAR_RESULT" ],
             "type" : "string"
           },
           "updatedAt" : {
@@ -26197,6 +26207,14 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "closingEntryCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingEntryDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "code" : {
             "type" : "string"
           },
@@ -26227,7 +26245,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "accountId", "accountStatus", "closingCredit", "closingDebit", "code", "credit", "debit", "family", "level", "name", "openingCredit", "openingDebit" ],
+        "required" : [ "accountId", "accountStatus", "closingCredit", "closingDebit", "closingEntryCredit", "closingEntryDebit", "code", "credit", "debit", "family", "level", "name", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
       "TrialBalanceTotals" : {
@@ -26237,6 +26255,14 @@
             "type" : "integer"
           },
           "closingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingEntryCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingEntryDebit" : {
             "format" : "int64",
             "type" : "integer"
           },
@@ -26257,7 +26283,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "closingCredit", "closingDebit", "credit", "debit", "openingCredit", "openingDebit" ],
+        "required" : [ "closingCredit", "closingDebit", "closingEntryCredit", "closingEntryDebit", "credit", "debit", "openingCredit", "openingDebit" ],
         "type" : "object"
       },
       "UpdateCashTerminalRequest" : {
@@ -26601,6 +26627,201 @@
           }
         },
         "required" : [ "code", "id", "legalName" ],
+        "type" : "object"
+      },
+      "YearCloseListResponse" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/YearCloseResponse"
+            },
+            "type" : "array"
+          },
+          "preview" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/YearClosePreview"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "year" ],
+        "type" : "object"
+      },
+      "YearClosePartView" : {
+        "properties" : {
+          "entryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "entryNumber" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partNo" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "entryId", "entryNumber", "id", "lineCount", "partNo" ],
+        "type" : "object"
+      },
+      "YearClosePreview" : {
+        "properties" : {
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "lineCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "description" : "The first lines in account order, at most 500; `lineCount` is the whole",
+            "items" : {
+              "$ref" : "#/components/schemas/YearClosePreviewLine"
+            },
+            "type" : "array"
+          },
+          "net" : {
+            "description" : "Credit less debit of the year's result accounts: the amount that reaches the year result account",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "parts" : {
+            "description" : "The entries it would post, at most 499 result lines each",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "resultAccountId" : {
+            "description" : "The account the role YEAR_RESULT names; null when it names none (a request is then refused)",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fingerprint", "lineCount", "lines", "net", "parts", "year" ],
+        "type" : "object"
+      },
+      "YearClosePreviewLine" : {
+        "properties" : {
+          "accountCode" : {
+            "type" : "string"
+          },
+          "accountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "balance" : {
+            "description" : "The year's debits less credits of the combination, never zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branchId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "businessLineId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "closingCredit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "closingDebit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "projectId" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "accountCode", "accountId", "accountName", "balance", "closingCredit", "closingDebit" ],
+        "type" : "object"
+      },
+      "YearCloseResponse" : {
+        "properties" : {
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "decidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "fingerprint" : {
+            "description" : "The SHA-256 of the preview's lines at the request, checked again at the approval",
+            "type" : "string"
+          },
+          "fiscalYear" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parts" : {
+            "description" : "The entries of a posted or voided closing, by part",
+            "items" : {
+              "$ref" : "#/components/schemas/YearClosePartView"
+            },
+            "type" : "array"
+          },
+          "rejectReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDIENTE", "RECHAZADO", "CONTABILIZADO", "ANULADO" ],
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voidReason" : {
+            "type" : [ "string", "null" ]
+          },
+          "voidedAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "voidedBy" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "fingerprint", "fiscalYear", "id", "parts", "requestedAt", "requestedBy", "status", "version" ],
         "type" : "object"
       }
     }
@@ -43839,7 +44060,7 @@
           "name" : "role",
           "required" : true,
           "schema" : {
-            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT" ],
+            "enum" : [ "CASH", "BANK", "RECEIVABLES", "VAT_CREDIT", "INVENTORY", "SUPPLIERS", "SUPPLIERS_FOREIGN", "VAT_DEBIT", "SALES", "SALES_RETURNS", "COST_OF_SALES", "CASH_DIFFERENCE", "CARD_RECEIVABLES", "CARD_FEES", "ISR_WITHHELD", "ASSET_WRITE_OFF", "INVENTORY_ADJUSTMENT", "ASSET_SALE_REVENUE", "ASSET_SALE_COST", "FUEL_IDP", "CASH_SHORTAGE_RECEIVABLE", "CASH_OVERAGE", "ISR_PAYABLE", "ISR_ANNUAL_PAYABLE", "ISR_PREPAYMENT", "ISO_PAYABLE", "VAT_SPECIAL_WITHHELD", "ADVANCES", "CASH_IN_TRANSIT", "YEAR_RESULT" ],
             "type" : "string"
           }
         } ],
@@ -44095,6 +44316,234 @@
         },
         "summary" : "UC-AUTH-009: Send the invitation again",
         "tags" : [ "AUTH" ]
+      }
+    },
+    "/api/v1/year-closes" : {
+      "get" : {
+        "description" : "Needs `period.read`; the preview of a new closing is answered only to a holder of `report.read` too.",
+        "operationId" : "listYearCloses",
+        "parameters" : [ {
+          "description" : "Defaults to the previous year in America/Guatemala",
+          "in" : "query",
+          "name" : "year",
+          "schema" : {
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-005: A year's closings and the preview of a new one",
+        "tags" : [ "PER" ]
+      },
+      "post" : {
+        "operationId" : "requestYearClose",
+        "parameters" : [ {
+          "description" : "A UUID chosen by the client for this attempt",
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RequestYearCloseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseResponse"
+                }
+              }
+            },
+            "description" : "The closing, PENDIENTE",
+            "headers" : {
+              "Location" : {
+                "schema" : {
+                  "type" : "string"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "UC-PER-010: Request the closing entry of a fiscal year",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/year-closes/{id}" : {
+      "get" : {
+        "operationId" : "getYearClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-007: A year's closing with its entries",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/year-closes/{id}/approve" : {
+      "post" : {
+        "operationId" : "approveYearClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The closing's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PER-011: Approve a year's closing, posting its entries",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/year-closes/{id}/reject" : {
+      "post" : {
+        "operationId" : "rejectYearClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The closing's version the client read, quoted: `\"1\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-PER-012: Reject a year's closing, with a reason",
+        "tags" : [ "PER" ]
+      }
+    },
+    "/api/v1/year-closes/{id}/void" : {
+      "post" : {
+        "operationId" : "voidYearClose",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The closing's version the client read, quoted: `\"2\"`",
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/YearCloseResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "UC-JRN-006: Void a year's closing, with a reason",
+        "tags" : [ "PER" ]
       }
     }
   }

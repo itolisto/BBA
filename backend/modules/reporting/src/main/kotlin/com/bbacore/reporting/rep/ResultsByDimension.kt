@@ -267,7 +267,8 @@ internal class ResultsByDimensionService(
             val column = kind.column
             return "SELECT l.$column AS value_id, a.code, sum(l.debit)::bigint AS debit, sum(l.credit)::bigint AS credit " +
                 "FROM journal_entry_line l JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id " +
-                "WHERE l.tenant_id = :tenant AND l.entry_date BETWEEN :first AND :last AND a.family IN ('INCOME', 'COST', 'EXPENSE') " +
+                "WHERE l.tenant_id = :tenant AND l.entry_date BETWEEN :first AND :last AND NOT l.closing " +
+                "AND a.family IN ('INCOME', 'COST', 'EXPENSE') " +
                 "GROUP BY l.$column, a.code ORDER BY a.code, l.$column NULLS LAST"
         }
     }

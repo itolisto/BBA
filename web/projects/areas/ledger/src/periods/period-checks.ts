@@ -13,7 +13,8 @@ const KNOWN_CHECKS = new Set([
   'JRN_BALANCE_DIFFERENCES',
   'PUR_INVOICES_WAITING',
   'AST_DEPRECIATION_MISSING',
-  'POS_DEPOSITS_IN_TRANSIT'
+  'POS_DEPOSITS_IN_TRANSIT',
+  'PER_YEAR_CLOSE_MISSING'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -52,6 +53,9 @@ export function checkLink(code: string): { route: string; query: Record<string, 
     // Slice 14e (BR-PER-008, a warning): "Depósitos en tránsito" lists them oldest first (UC-POS-023).
     case 'POS_DEPOSITS_IN_TRANSIT':
       return { route: '/tesoreria/depositos-en-transito', query: {} };
+    // Slice 22 (BR-PER-012, December only): the closing entry of the year (UC-PER-010).
+    case 'PER_YEAR_CLOSE_MISSING':
+      return { route: '/contabilidad/cierre-del-ejercicio', query: {} };
     default:
       return null;
   }

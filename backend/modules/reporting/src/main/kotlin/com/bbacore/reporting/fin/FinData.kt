@@ -47,9 +47,29 @@ internal class PostingBalance(
     val yearBefore: Sides,
     /** The months of the range. */
     val range: Sides,
+    /**
+     * The same three parts for the lines of a year-end closing entry (BR-JRN-020, `journal_entry_line.closing`), which the three
+     * above leave out: they keep meaning the year's operations, so the income statement and every result reader are unchanged by a
+     * closing (BR-FIN-015). The balance sheet, the equity statement, the opening and closing balances of the trial balance and the
+     * general ledger read [withClosing].
+     */
+    val priorClosing: Sides = Sides(),
+    val yearBeforeClosing: Sides = Sides(),
+    val rangeClosing: Sides = Sides(),
 ) {
     /** The balance the account brings into the range (BR-FIN-007). */
     val opening: Sides get() = if (account.carriesAcrossYears) priorYears + yearBefore else yearBefore
+
+    /** These parts with the closing lines counted in, and none apart. */
+    fun withClosing(): PostingBalance =
+        PostingBalance(account, priorYears + priorClosing, yearBefore + yearBeforeClosing, range + rangeClosing)
+
+    /**
+     * The parts before the range with the closing lines counted in, the range itself the operations, its closing lines kept apart in
+     * [rangeClosing]: what the equity statement and the trial balance's opening, movement and closing entry read.
+     */
+    fun withClosingBefore(): PostingBalance =
+        PostingBalance(account, priorYears + priorClosing, yearBefore + yearBeforeClosing, range, rangeClosing = rangeClosing)
 }
 
 /**
@@ -97,7 +117,13 @@ internal class FinData(
                   coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_debit,
                   coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_credit,
                   coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month >= :from), 0) AS range_debit,
-                  coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month >= :from), 0) AS range_credit
+                  coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month >= :from), 0) AS range_credit,
+                  coalesce(sum(b.closing_debit) FILTER (WHERE p.year < :year), 0) AS prior_closing_debit,
+                  coalesce(sum(b.closing_credit) FILTER (WHERE p.year < :year), 0) AS prior_closing_credit,
+                  coalesce(sum(b.closing_debit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_closing_debit,
+                  coalesce(sum(b.closing_credit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_closing_credit,
+                  coalesce(sum(b.closing_debit) FILTER (WHERE p.year = :year AND p.month >= :from), 0) AS range_closing_debit,
+                  coalesce(sum(b.closing_credit) FILTER (WHERE p.year = :year AND p.month >= :from), 0) AS range_closing_credit
                 FROM account_period_balance b
                 JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
                 JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
@@ -110,12 +136,7 @@ internal class FinData(
             .param("from", fromMonth)
             .param("to", toMonth)
             .query { row, _ ->
-                PostingBalance(
-                    account = row.toAccount(),
-                    priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
-                    yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
-                    range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
-                )
+                row.toBalance()
             }.list()
 
     /**
@@ -182,12 +203,7 @@ internal class FinData(
                     .param("from", from)
                     .param("to", to),
             ).query { row, _ ->
-                PostingBalance(
-                    account = row.toAccount(),
-                    priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
-                    yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
-                    range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
-                )
+                row.toBalance()
             }.list()
 
     /**
@@ -238,6 +254,9 @@ internal class FinData(
                     priorYears = stored?.priorYears ?: Sides(),
                     yearBefore = stored?.yearBefore ?: Sides(),
                     range = (stored?.range ?: Sides()) + (line?.range ?: Sides()),
+                    priorClosing = stored?.priorClosing ?: Sides(),
+                    yearBeforeClosing = stored?.yearBeforeClosing ?: Sides(),
+                    rangeClosing = (stored?.rangeClosing ?: Sides()) + (line?.rangeClosing ?: Sides()),
                 )
             }.sortedBy { it.account.code }
     }
@@ -255,8 +274,15 @@ internal class FinData(
             .param("month", asOf.monthValue)
             .param("first", YearMonth.from(asOf).atDay(1))
             .param("asOf", asOf)
-            .query { row, _ -> PostingBalance(row.toAccount(), Sides(), Sides(), Sides(row.getLong("debit"), row.getLong("credit"))) }
-            .list()
+            .query { row, _ ->
+                PostingBalance(
+                    row.toAccount(),
+                    Sides(),
+                    Sides(),
+                    Sides(row.getLong("debit"), row.getLong("credit")),
+                    rangeClosing = Sides(row.getLong("closing_debit"), row.getLong("closing_credit")),
+                )
+            }.list()
 
     /**
      * Slice 18a: every posting account with a stored balance up to [to]'s month, split as [balances] splits them, around any two
@@ -286,12 +312,7 @@ internal class FinData(
                 .param("wholeFrom", wholeFrom)
                 .param("wholeTo", wholeTo)
                 .query { row, _ ->
-                    PostingBalance(
-                        account = row.toAccount(),
-                        priorYears = Sides(row.getLong("prior_debit"), row.getLong("prior_credit")),
-                        yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
-                        range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
-                    )
+                    row.toBalance()
                 }.list()
         val cut = listOfNotNull(fromMonth.takeIf { wholeFrom != it.monthValue }, toMonth.takeIf { wholeTo != it.monthValue }).distinct()
         if (cut.isEmpty()) return stored
@@ -311,6 +332,8 @@ internal class FinData(
                         priorYears = Sides(),
                         yearBefore = Sides(row.getLong("before_debit"), row.getLong("before_credit")),
                         range = Sides(row.getLong("range_debit"), row.getLong("range_credit")),
+                        yearBeforeClosing = Sides(row.getLong("before_closing_debit"), row.getLong("before_closing_credit")),
+                        rangeClosing = Sides(row.getLong("range_closing_debit"), row.getLong("range_closing_credit")),
                     )
                 }.list()
                 .forEach { lines ->
@@ -319,7 +342,15 @@ internal class FinData(
                         if (known == null) {
                             lines
                         } else {
-                            PostingBalance(known.account, known.priorYears, known.yearBefore + lines.yearBefore, known.range + lines.range)
+                            PostingBalance(
+                                known.account,
+                                known.priorYears,
+                                known.yearBefore + lines.yearBefore,
+                                known.range + lines.range,
+                                known.priorClosing,
+                                known.yearBeforeClosing + lines.yearBeforeClosing,
+                                known.rangeClosing + lines.rangeClosing,
+                            )
                         }
                 }
         }
@@ -344,6 +375,18 @@ internal class FinData(
             .query(Boolean::class.java)
             .single()
 
+    /** A row of the three-part balance statements ([balances], [balancesBetween], the filtered read): the parts and the closing lines'. */
+    private fun ResultSet.toBalance() =
+        PostingBalance(
+            account = toAccount(),
+            priorYears = Sides(getLong("prior_debit"), getLong("prior_credit")),
+            yearBefore = Sides(getLong("before_debit"), getLong("before_credit")),
+            range = Sides(getLong("range_debit"), getLong("range_credit")),
+            priorClosing = Sides(getLong("prior_closing_debit"), getLong("prior_closing_credit")),
+            yearBeforeClosing = Sides(getLong("before_closing_debit"), getLong("before_closing_credit")),
+            rangeClosing = Sides(getLong("range_closing_debit"), getLong("range_closing_credit")),
+        )
+
     private fun ResultSet.toAccount() =
         AccountInfo(getObject("id", UUID::class.java), getString("code"), getString("name"), getString("family"), getInt("level"))
 
@@ -353,11 +396,14 @@ internal class FinData(
          * month's period, each with one range of its lines (`journal_entry_line_account_book_idx`).
          */
         const val MONTH_LINES_SQL =
-            "SELECT a.id, a.code, a.name, a.family, a.level, s.debit, s.credit " +
+            "SELECT a.id, a.code, a.name, a.family, a.level, s.debit, s.credit, s.closing_debit, s.closing_credit " +
                 "FROM account_period_balance b " +
                 "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
                 "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
-                "CROSS JOIN LATERAL (SELECT coalesce(sum(l.debit), 0)::bigint AS debit, coalesce(sum(l.credit), 0)::bigint AS credit " +
+                "CROSS JOIN LATERAL (SELECT coalesce(sum(l.debit) FILTER (WHERE NOT l.closing), 0)::bigint AS debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE NOT l.closing), 0)::bigint AS credit, " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.closing), 0)::bigint AS closing_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.closing), 0)::bigint AS closing_credit " +
                 "FROM journal_entry_line l WHERE l.tenant_id = b.tenant_id AND l.account_id = b.account_id " +
                 "AND l.entry_date BETWEEN :first AND :asOf) s " +
                 "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +
@@ -385,7 +431,15 @@ internal class FinData(
               coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_debit,
               coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_credit,
               coalesce(sum(b.debit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0) AS range_debit,
-              coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0) AS range_credit
+              coalesce(sum(b.credit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0) AS range_credit,
+              coalesce(sum(b.closing_debit) FILTER (WHERE p.year < :year), 0) AS prior_closing_debit,
+              coalesce(sum(b.closing_credit) FILTER (WHERE p.year < :year), 0) AS prior_closing_credit,
+              coalesce(sum(b.closing_debit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_closing_debit,
+              coalesce(sum(b.closing_credit) FILTER (WHERE p.year = :year AND p.month < :from), 0) AS before_closing_credit,
+              coalesce(sum(b.closing_debit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0)
+                AS range_closing_debit,
+              coalesce(sum(b.closing_credit) FILTER (WHERE p.year = :year AND p.month BETWEEN :wholeFrom AND :wholeTo), 0)
+                AS range_closing_credit
             FROM account_period_balance b
             JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id
             JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id
@@ -403,12 +457,22 @@ internal class FinData(
         const val FILTERED_BALANCES_SQL =
             """
             SELECT a.id, a.code, a.name, a.family, a.level,
-              coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :yearStart), 0)::bigint AS prior_debit,
-              coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :yearStart), 0)::bigint AS prior_credit,
-              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from), 0)::bigint AS before_debit,
-              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from), 0)::bigint AS before_credit,
-              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_debit,
-              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_credit
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :yearStart AND NOT l.closing), 0)::bigint AS prior_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :yearStart AND NOT l.closing), 0)::bigint AS prior_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from AND NOT l.closing), 0)::bigint
+                AS before_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from AND NOT l.closing), 0)::bigint
+                AS before_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from AND NOT l.closing), 0)::bigint AS range_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from AND NOT l.closing), 0)::bigint AS range_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :yearStart AND l.closing), 0)::bigint AS prior_closing_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :yearStart AND l.closing), 0)::bigint AS prior_closing_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from AND l.closing), 0)::bigint
+                AS before_closing_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :yearStart AND l.entry_date < :from AND l.closing), 0)::bigint
+                AS before_closing_credit,
+              coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from AND l.closing), 0)::bigint AS range_closing_debit,
+              coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from AND l.closing), 0)::bigint AS range_closing_credit
             FROM journal_entry_line l
             JOIN account a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
             WHERE l.tenant_id = :tenant AND l.entry_date <= :to /*filter*/
@@ -428,15 +492,20 @@ internal class FinData(
          * to `:last`, by account, split by `FILTER` into those before `:from` and those from it.
          */
         const val CUT_MONTH_LINES_SQL =
-            "SELECT a.id, a.code, a.name, a.family, a.level, s.before_debit, s.before_credit, s.range_debit, s.range_credit " +
+            "SELECT a.id, a.code, a.name, a.family, a.level, s.before_debit, s.before_credit, s.range_debit, s.range_credit, " +
+                "s.before_closing_debit, s.before_closing_credit, s.range_closing_debit, s.range_closing_credit " +
                 "FROM account_period_balance b " +
                 "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
                 "JOIN account a ON a.tenant_id = b.tenant_id AND a.id = b.account_id " +
                 "CROSS JOIN LATERAL (SELECT " +
-                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :from), 0)::bigint AS before_debit, " +
-                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :from), 0)::bigint AS before_credit, " +
-                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_debit, " +
-                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from), 0)::bigint AS range_credit " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :from AND NOT l.closing), 0)::bigint AS before_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :from AND NOT l.closing), 0)::bigint AS before_credit, " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from AND NOT l.closing), 0)::bigint AS range_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from AND NOT l.closing), 0)::bigint AS range_credit, " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date < :from AND l.closing), 0)::bigint AS before_closing_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date < :from AND l.closing), 0)::bigint AS before_closing_credit, " +
+                "coalesce(sum(l.debit) FILTER (WHERE l.entry_date >= :from AND l.closing), 0)::bigint AS range_closing_debit, " +
+                "coalesce(sum(l.credit) FILTER (WHERE l.entry_date >= :from AND l.closing), 0)::bigint AS range_closing_credit " +
                 "FROM journal_entry_line l WHERE l.tenant_id = b.tenant_id AND l.account_id = b.account_id " +
                 "AND l.entry_date BETWEEN :first AND :last) s " +
                 "WHERE b.tenant_id = :tenant AND p.year = :year AND p.month = :month " +

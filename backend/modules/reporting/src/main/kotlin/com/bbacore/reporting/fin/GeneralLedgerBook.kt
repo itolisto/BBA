@@ -150,6 +150,7 @@ internal class GeneralLedgerBookService(
     ): List<PostingBalance> =
         data
             .balancesBetween(from, to, filter)
+            .map { it.withClosing() }
             .filter { inCodes(it.account.code, accountFrom, accountTo) }
             .filter { it.opening.net != 0L || it.range.debit != 0L || it.range.credit != 0L }
             .sortedBy { it.account.code }

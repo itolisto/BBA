@@ -7,6 +7,7 @@ import com.bbacore.ledger.api.CloseCheck
 import com.bbacore.ledger.api.PeriodCloseChecks
 import com.bbacore.ledger.api.PeriodRef
 import com.bbacore.testsupport.TestTenants
+import com.jayway.jsonpath.JsonPath
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -204,29 +205,50 @@ class PeriodChecksApiTest : LedgerApiTest() {
         val march = LedgerFixtures.openYear(tenant, 2026).getValue(3)
         TestPeriodChecks.warnings[march] = 0
 
-        signedIn(tenant, read)
-            .get("/api/v1/periods/$march/checks")
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.periodId").value(march.toString()))
-            .andExpect(jsonPath("$.month").value(3))
-            .andExpect(jsonPath("$.status").value("OPEN"))
-            .andExpect(jsonPath("$.items.length()").value(2))
-            .andExpect(jsonPath("$.items[0].code").value("JRN_BALANCE_DIFFERENCES"))
-            .andExpect(jsonPath("$.items[0].severity").value("BLOCKING"))
-            .andExpect(jsonPath("$.items[0].holder").value("BALANCE_CHECK"))
-            .andExpect(jsonPath("$.items[0].passed").value(true))
-            .andExpect(jsonPath("$.items[0].readCode").value("report.read"))
-            .andExpect(jsonPath("$.items[1].code").value("TST_WARNING"))
-            .andExpect(jsonPath("$.items[1].severity").value("WARNING"))
-            .andExpect(jsonPath("$.items[1].passed").value(true))
-            .andExpect(jsonPath("$.items[1].count").value(0))
+        val body =
+            signedIn(tenant, read)
+                .get("/api/v1/periods/$march/checks")
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.periodId").value(march.toString()))
+                .andExpect(jsonPath("$.month").value(3))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andReturn()
+                .response.contentAsString
+        val items = JsonPath.read<List<Map<String, Any?>>>(body, "$.items").associateBy { it["code"] as String }
+        assertEquals(setOf("JRN_BALANCE_DIFFERENCES", "PER_YEAR_CLOSE_MISSING", "TST_WARNING"), items.keys)
+        val balance = items.getValue("JRN_BALANCE_DIFFERENCES")
+        assertEquals(
+            listOf("BLOCKING", "BALANCE_CHECK", true, "report.read"),
+            listOf("severity", "holder", "passed", "readCode").map {
+                balance[it]
+            },
+        )
+        // Slice 22 (BR-PER-012): the year's closing check answers on every month, and passes outside December.
+        assertEquals(true, items.getValue("PER_YEAR_CLOSE_MISSING")["passed"])
+        val warning = items.getValue("TST_WARNING")
+        assertEquals(
+            listOf("WARNING", true, 0),
+            listOf("severity", "passed", "count").map {
+                warning[it].let { v ->
+                    if (v is Number) v.toInt() else v
+                }
+            },
+        )
 
         // TC-PER-006-04: a user without the line's read code sees its state, not its count.
         LedgerFixtures.balanceCheckRun(tenant, differences = 4)
-        signedIn(tenant, read)
-            .get("/api/v1/periods/$march/checks")
-            .andExpect(jsonPath("$.items[0].passed").value(false))
-            .andExpect(jsonPath("$.items[0].count").value(null as Any?))
+        val gated =
+            signedIn(tenant, read)
+                .get("/api/v1/periods/$march/checks")
+                .andReturn()
+                .response.contentAsString
+        val balanceGated =
+            JsonPath
+                .read<List<Map<String, Any?>>>(gated, "$.items")
+                .first { it["code"] == "JRN_BALANCE_DIFFERENCES" }
+        assertEquals(false, balanceGated["passed"])
+        assertEquals(null, balanceGated["count"])
         TestPeriodChecks.warnings.remove(march)
     }
 

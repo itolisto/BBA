@@ -230,11 +230,14 @@ internal class AccountRepository(
             .query(Boolean::class.java)
             .single()
 
-    /** The net balance (debits less credits) of [id] over every period from the stored balances, later dates included (BR-COA-009). */
+    /**
+     * The net balance (debits less credits) of [id] over every period from the stored balances, later dates included and the closing
+     * entry's lines too (BR-COA-009, BR-FIN-015).
+     */
     fun netBalance(id: UUID): Long =
         jdbc
             .sql(
-                "SELECT coalesce(sum(debit), 0) - coalesce(sum(credit), 0) FROM account_period_balance " +
+                "SELECT coalesce(sum(debit + closing_debit), 0) - coalesce(sum(credit + closing_credit), 0) FROM account_period_balance " +
                     "WHERE tenant_id = :tenantId AND account_id = :id",
             ).param("tenantId", TenantContext.require())
             .param("id", id)

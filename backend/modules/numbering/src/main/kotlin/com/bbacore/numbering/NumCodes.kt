@@ -33,6 +33,7 @@ internal val SERIES_TYPES: List<String> =
         "AP",
         "BAJ",
         "CAJ",
+        "CI",
         "CLI",
         "CMP",
         "CO",

@@ -45,6 +45,8 @@
 -- employee advances live from their payment to their settlement; provisional until the accountant answers a-52.
 -- Since slice 14e (2026-12-11, BR-POS-015, a-46 a): CASH_IN_TRANSIT names V41's 111020115 "Depositos en transito", where a cash
 -- session's deposit waits for treasury's confirmation from the bank's statement line; provisional until the accountant answers a-46.
+-- Since slice 22 (2026-12-12, BR-JRN-020, c-56 a): YEAR_RESULT names V41's 311040101 "Ganancia del Ejercicio", where the year-end closing entry
+-- takes the year's result; provisional until the accountant answers a-55.
 -- Only adds: an account that already has the code, or a role that already has a row (even one naming no account), is left as it is.
 
 BEGIN;
@@ -121,7 +123,8 @@ BEGIN
       ('ISO_PAYABLE', '211020209'), ('VAT_SPECIAL_WITHHELD', '211020206'),
       ('ISR_WITHHELD', '211020204'),
       ('ADVANCES', '112040105'),
-      ('CASH_IN_TRANSIT', '111020115')
+      ('CASH_IN_TRANSIT', '111020115'),
+      ('YEAR_RESULT', '311040101')
     ) AS v (role, code)
     JOIN account a ON a.tenant_id = t AND a.code = v.code
     ORDER BY v.role

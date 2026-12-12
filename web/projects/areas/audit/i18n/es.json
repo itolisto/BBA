@@ -155,6 +155,12 @@
         "reopen_request": "Reapertura solicitada",
         "reopen_reject": "Reapertura rechazada"
       },
+      "year_close": {
+        "approve": "Cierre del ejercicio contabilizado",
+        "reject": "Cierre del ejercicio rechazado",
+        "request": "Cierre del ejercicio solicitado",
+        "void": "Cierre del ejercicio anulado"
+      },
       "product.create": "Artículo creado",
       "product.update": "Artículo modificado",
       "product_import.chunk": "Artículos importados",
@@ -361,6 +367,7 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
+      "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
       "sat_payment": "Pago a SAT",
@@ -432,6 +439,7 @@
         "CASH_SHORTAGE_RECEIVABLE": "Cuenta del sistema: Faltantes de caja por cobrar a cajeros",
         "CASH_OVERAGE": "Cuenta del sistema: Sobrantes de caja",
         "CASH_IN_TRANSIT": "Cuenta del sistema: Depósitos en tránsito",
+        "YEAR_RESULT": "Cuenta del sistema: Ganancia del ejercicio",
         "ISR_PAYABLE": "Cuenta del sistema: ISR por pagar",
         "ISR_ANNUAL_PAYABLE": "Cuenta del sistema: ISR por pagar anual",
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",

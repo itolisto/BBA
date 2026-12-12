@@ -144,6 +144,12 @@ internal enum class SystemRole {
      * to a bank movement's other side (BR-TRE-005): a deposit leaves transit only by its confirmation.
      */
     CASH_IN_TRANSIT,
+
+    /**
+     * Where a fiscal year's closing entry takes the net result (BR-JRN-020, slice 22; c-56 a, provisional on a-55: V41's 311040101
+     * "Ganancia del Ejercicio"). The move from it to 311020101 "Resultados Acumulados" stays a manual entry.
+     */
+    YEAR_RESULT,
 }
 
 /** The account a role names, as the list shows it. */

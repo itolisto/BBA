@@ -388,7 +388,7 @@ internal class BookService(
         val stored =
             jdbc
                 .sql(
-                    "SELECT coalesce(sum(b.debit - b.credit), 0) FROM account_period_balance b " +
+                    "SELECT coalesce(sum(b.debit + b.closing_debit - b.credit - b.closing_credit), 0) FROM account_period_balance b " +
                         "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
                         "WHERE b.tenant_id = :tenant AND b.account_id = :account AND ($yearFilter(p.year = :year AND p.month < :month))",
                 ).param("tenant", TenantContext.require())
@@ -442,7 +442,9 @@ internal class BookService(
         var statement =
             jdbc
                 .sql(
-                    "SELECT coalesce(sum(b.debit), 0) AS debit, coalesce(sum(b.credit), 0) AS credit FROM account_period_balance b " +
+                    "SELECT coalesce(sum(b.debit + b.closing_debit), 0) AS debit, " +
+                        "coalesce(sum(b.credit + b.closing_credit), 0) AS credit " +
+                        "FROM account_period_balance b " +
                         "JOIN accounting_period p ON p.tenant_id = b.tenant_id AND p.id = b.period_id " +
                         "WHERE b.tenant_id = :tenant " +
                         "AND (p.year, p.month) >= (:fromYear, :fromMonth) AND (p.year, p.month) <= (:toYear, :toMonth)" +

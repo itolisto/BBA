@@ -32,7 +32,19 @@ internal class ReportExports(
         session: CurrentSession,
     ): Csv {
         val report = statements.trialBalance(from, to, level)
-        val csv = Csv().row("Código", "Cuenta", "Inicial deudor", "Inicial acreedor", "Debe", "Haber", "Final deudor", "Final acreedor")
+        val csv =
+            Csv().row(
+                "Código",
+                "Cuenta",
+                "Inicial deudor",
+                "Inicial acreedor",
+                "Debe",
+                "Haber",
+                "Cierre deudor",
+                "Cierre acreedor",
+                "Final deudor",
+                "Final acreedor",
+            )
         report.rows.forEach {
             csv.row(
                 it.code,
@@ -41,12 +53,25 @@ internal class ReportExports(
                 m(it.openingCredit),
                 m(it.debit),
                 m(it.credit),
+                m(it.closingEntryDebit),
+                m(it.closingEntryCredit),
                 m(it.closingDebit),
                 m(it.closingCredit),
             )
         }
         report.priorYearsResult.let {
-            csv.row("", PRIOR_YEARS, m(it.openingDebit), m(it.openingCredit), m(0), m(0), m(it.closingDebit), m(it.closingCredit))
+            csv.row(
+                "",
+                PRIOR_YEARS,
+                m(it.openingDebit),
+                m(it.openingCredit),
+                m(0),
+                m(0),
+                m(0),
+                m(0),
+                m(it.closingDebit),
+                m(it.closingCredit),
+            )
         }
         report.totals.let {
             csv.row(
@@ -56,6 +81,8 @@ internal class ReportExports(
                 m(it.openingCredit),
                 m(it.debit),
                 m(it.credit),
+                m(it.closingEntryDebit),
+                m(it.closingEntryCredit),
                 m(it.closingDebit),
                 m(it.closingCredit),
             )
