@@ -32,8 +32,8 @@ test.describe('UC-COA-006 and UC-COA-007 System accounts', () => {
     // CASH_OVERAGE (provisional on a-32); slice 14h: twenty-seven, the five tax roles (provisional on N-9);
     // slice 14c-1: twenty-eight, ADVANCES on V41's 112040105 (provisional on a-52); slice 14e: twenty-nine, CASH_IN_TRANSIT;
     // slice 14f: CUSTOMER_ADVANCES and VAT_WITHHELD_RECEIVED (provisional on a-63 and a-39); slice 20d: the sixteen payroll roles
-    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55).
-    await expect(table.locator('tbody tr')).toHaveCount(49);
+    // (provisional on a-71 a, a-72 a): forty-seven; slice 16c: forty-eight, DUCA_PAYABLE; slice 22: forty-nine, YEAR_RESULT on 311040101 (provisional on a-55); slice 14d-1: fifty, SUPPLIER_DEBIT_BALANCES on the provisional 112040112 (BR-PAY-049).
+    await expect(table.locator('tbody tr')).toHaveCount(50);
     // Slice 14f: a customer's advance on the provisional 211020111, the IVA a customer withholds on V41's 112020106 (seed 070).
     await expect(table.locator('tr[data-role="CUSTOMER_ADVANCES"]').getByTestId('role-account')).toContainText('211020111');
     await expect(table.locator('tr[data-role="VAT_WITHHELD_RECEIVED"]').getByTestId('role-account')).toContainText('112020106');
@@ -140,9 +140,10 @@ test.describe('UC-COA-001 List account families', () => {
     // mermas y regalías" 612010160 (R-11 a), and since slice 17-rest stage 5 the provisional "IDP sobre combustibles" 612010161 (a-66),
     // and since slice 15b stage 4 the provisional 112040111 (an asset) and 421010105 (a-32), and since slice 20b the provisional
     // "Servicios de seguridad" 411020112 (income), the demo's service item's sales account, and since slice 14f the provisional
-    // "Anticipos de clientes" 211020111 (a liability, a-63 a).
-    await expect(catalogue).toContainText('372 cuentas · 259 de movimiento');
-    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('126 cuentas · 88 de movimiento');
+    // "Anticipos de clientes" 211020111 (a liability, a-63 a), and since slice 14d-1 the provisional "Saldos a favor con proveedores"
+    // 112040112 (an asset, BR-PAY-049; the main count before it is as its lanes left it).
+    await expect(catalogue).toContainText('373 cuentas · 260 de movimiento');
+    await expect(rail(page).getByRole('button', { name: /Activo/ })).toContainText('127 cuentas · 89 de movimiento');
   });
 });
 

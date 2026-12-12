@@ -146,6 +146,12 @@ internal enum class SystemRole {
     CASH_IN_TRANSIT,
 
     /**
+     * What a supplier's credit note debits for the part that does not lower an invoice's payable: the supplier's debit balance, owed back
+     * to the company (BR-PAY-049, slice 14d-1; provisional, a new company account 112040112 under 1120401 until the accountant answers).
+     */
+    SUPPLIER_DEBIT_BALANCES,
+
+    /**
      * What an import file's DUCA credits for the DAI and the IVA it declares until SAT is paid (BR-PUR-017, slice 16c; provisional on
      * a-53 a: V41's 211020208 "Impuestos arancelarios").
      */

@@ -138,6 +138,13 @@ enum class DocumentType(
     ADVANCE_REFUND(PostingOrigin.PURCHASING),
 
     /**
+     * A supplier's credit note (UC-PAY-050, slice 14d-1; BR-PAY-049): its entry `CO` debits the payables account for what lowers the
+     * cited invoice's payable and the role `SUPPLIER_DEBIT_BALANCES` for the rest, and credits each returned or lowered line on its
+     * invoice's own entry line and the IVA (the proof is the migration `pay_supplier_credit_note`). Voided by UC-PAY-053.
+     */
+    SUPPLIER_CREDIT_NOTE(PostingOrigin.PURCHASING),
+
+    /**
      * An import file's DUCA (UC-PUR-024, slice 16c): its entry `CO` debits the DAI to the account of the role `ADVANCES` and the IVA
      * to the credit account and credits the role `DUCA_PAYABLE`'s for their sum, each line with the file's branch (BR-PUR-017; the
      * proof is the migration `pur_import_file`). Voided by UC-PUR-025.

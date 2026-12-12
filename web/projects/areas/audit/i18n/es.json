@@ -235,6 +235,10 @@
           "withdraw": "Revisión de orden de compra retirada"
         }
       },
+      "supplier_credit_note": {
+        "record": "Nota de crédito de proveedor registrada y contabilizada",
+        "void": "Nota de crédito de proveedor anulada"
+      },
       "supplier_invoice": {
         "record": "Factura de proveedor registrada",
         "void": "Factura de proveedor anulada",
@@ -406,6 +410,7 @@
       "stock_transfer": "Traslado",
       "supplier": "Proveedor",
       "system_account": "Cuenta del sistema",
+      "supplier_credit_note": "Nota de crédito de proveedor",
       "year_close": "Cierre del ejercicio",
       "supplier_invoice": "Factura de proveedor",
       "supplier_payment": "Pago a proveedor",
@@ -507,11 +512,13 @@
         "ISR_PREPAYMENT": "Cuenta del sistema: ISR pagos trimestrales",
         "ISO_PAYABLE": "Cuenta del sistema: ISO por pagar",
         "VAT_SPECIAL_WITHHELD": "Cuenta del sistema: IVA facturas especiales",
-        "ADVANCES": "Cuenta del sistema: Anticipos"
+        "ADVANCES": "Cuenta del sistema: Anticipos",
+        "SUPPLIER_DEBIT_BALANCES": "Cuenta del sistema: Saldos a favor con proveedores"
       },
       "transferNumber": "Traslado {{number}}",
       "userName": "Usuario {{name}}",
       "yearNumber": "Ejercicio {{year}}",
+      "supplierCreditNoteNumber": "Nota de crédito de proveedor {{number}}",
       "supplierInvoiceNumber": "Factura de proveedor {{number}}",
       "supplierPaymentNumber": "Pago {{number}}",
       "satPaymentNumber": "Pago a SAT {{number}}",

@@ -506,11 +506,11 @@ internal class CashFlowProjectionService(
                 "SELECT i.id, i.number, sp.legal_name AS party, i.due_date, " +
                 "coalesce(sp.payables_account_id, CASE sp.origin WHEN 'EXTERIOR' THEN CAST(:foreign AS uuid) " +
                 "ELSE CAST(:local AS uuid) END) AS account_id, " +
-                "i.total - i.advance_applied - coalesce(p.amount, 0) AS open " +
+                "i.total - i.advance_applied - i.credit_applied - coalesce(p.amount, 0) AS open " +
                 "FROM supplier_invoice i JOIN supplier sp ON sp.tenant_id = i.tenant_id AND sp.id = i.supplier_id " +
                 "LEFT JOIN paid p ON p.invoice_id = i.id " +
                 "WHERE i.tenant_id = :tenant AND i.status = 'CONTABILIZADA' AND i.posted_at IS NOT NULL AND i.invoice_date <= :today " +
-                "AND i.total - i.advance_applied > coalesce(p.amount, 0) ORDER BY i.id"
+                "AND i.total - i.advance_applied - i.credit_applied > coalesce(p.amount, 0) ORDER BY i.id"
 
         /** The withholdings still owed to SAT, by `isr_withholding_due_idx`; numbered by their source's. */
         const val WITHHOLDINGS_SQL =

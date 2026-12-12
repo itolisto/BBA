@@ -26,6 +26,8 @@ test.describe('UC-NUM-001 List the number series of a year', () => {
     // Slice 20d: the payroll runs NOM and their entry type PL (two more rows); slice 22: the closing entry CI (one more), forty.
     await expect(page.locator('tbody tr')).toHaveCount(40);
     await expect(page.locator('tr[data-type="NOM"]')).toContainText('Planilla');
+    // Slice 14d-1: the suppliers' credit notes NCC.
+    await expect(page.locator('tr[data-type="NCC"]')).toContainText('Nota de crédito de proveedor');
     await expect(page.locator('tr[data-type="PL"]')).toContainText('Partida de planilla');
     await expect(page.locator('tr[data-type="FM"]')).toContainText('Lote de pre-facturas');
     await expect(page.locator('tr[data-type="IMP"]')).toContainText('Expediente de importación');

@@ -138,7 +138,7 @@ data class InvoiceState(
  * small taxpayer's invoice, which gives no IVA credit (BR-PAY-008). The glossary's codes, the ones a received DTE row carries. Since
  * slice 14b stage 2 also `NOFEL`, a non-FEL document typed with its support (BR-PAY-041), never a received DTE.
  */
-enum class InvoiceDteType { FACT, FCAM, FPEQ, NOFEL }
+enum class InvoiceDteType { FACT, FCAM, FPEQ, NOFEL, NDEB }
 
 /**
  * A valid body of UC-PAY-003 (`SupplierInvoices.parse`), read exactly as `POST /api/v1/supplier-invoices` reads it. Its lines stay

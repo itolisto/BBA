@@ -36,7 +36,7 @@ class SupplierInvoiceDteTypeApiTest : AbstractApiTest() {
         }
         c.record(c.body(dteType = "NCRE")).andExpect(status().isBadRequest).also {
             assertEquals(listOf("dteType" to "NOT_ALLOWED_VALUE"), it.fieldErrors())
-            assertEquals(listOf("FACT", "FCAM", "FPEQ", "NOFEL"), it.read<List<String>>("$.fieldErrors[0].params.allowed"))
+            assertEquals(listOf("FACT", "FCAM", "FPEQ", "NOFEL", "NDEB"), it.read<List<String>>("$.fieldErrors[0].params.allowed"))
         }
         assertTrue(c.query("SELECT id FROM supplier_invoice").isEmpty(), "nothing saved for the refusals")
         assertEquals(null, c.counter("CMP"))

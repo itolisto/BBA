@@ -143,6 +143,8 @@ internal class SupplierStatementService(
                 SupplierStatementKind.PAYMENT_VOID to "Anulación de pago",
                 SupplierStatementKind.ADVANCE_APPLICATION to "Aplicación de anticipo",
                 SupplierStatementKind.ADVANCE_APPLICATION_VOID to "Anulación de aplicación de anticipo",
+                SupplierStatementKind.CREDIT_NOTE to "Nota de crédito de proveedor",
+                SupplierStatementKind.CREDIT_NOTE_VOID to "Anulación de nota de crédito",
             )
 
         private const val GT = "AT TIME ZONE 'America/Guatemala')::date"
@@ -189,6 +191,18 @@ internal class SupplierStatementService(
                 "SELECT (p.voided_at $GT, p.voided_at, 'PAYMENT_VOID', 'SUPPLIER_PAYMENT', p.id, p.number, p.reference, NULL, p.total, " +
                 "0, 0 FROM supplier_payment p WHERE p.tenant_id = :tenant AND p.supplier_id = :supplier AND p.status = 'ANULADO' " +
                 "AND p.total > 0 AND (p.voided_at $GT BETWEEN :from AND :to" +
-                ") m ORDER BY day, at, document_id, rank, kind"
+                " UNION ALL " +
+                // Slice 14d-1 (BR-PAY-049): a credit note's applied part credits the supplier on the note's date, shown under the cited
+                // invoice (document_id) with the note's own number; its void gives it back on the date of the void.
+                "SELECT c.note_date, c.created_at, 'CREDIT_NOTE', 'SUPPLIER_INVOICE', c.cited_invoice_id, c.number, " +
+                "c.dte_series || '-' || c.dte_number, NULL, 0, c.applied_to_invoice, 2 FROM supplier_credit_note c " +
+                "WHERE c.tenant_id = :tenant AND c.supplier_id = :supplier AND c.applied_to_invoice > 0 " +
+                "AND c.note_date BETWEEN :from AND :to " +
+                "UNION ALL " +
+                "SELECT (c.voided_at $GT, c.voided_at, 'CREDIT_NOTE_VOID', 'SUPPLIER_INVOICE', c.cited_invoice_id, c.number, " +
+                "c.dte_series || '-' || c.dte_number, NULL, c.applied_to_invoice, 0, 2 FROM supplier_credit_note c " +
+                "WHERE c.tenant_id = :tenant AND c.supplier_id = :supplier AND c.status = 'ANULADA' AND c.applied_to_invoice > 0 " +
+                "AND (c.voided_at $GT BETWEEN :from AND :to" +
+                ") m ORDER BY day, at, document_id, rank, kind, number"
     }
 }

@@ -160,6 +160,22 @@ internal enum class PayErrorCode(
     /** BR-PAY-011: a posted payment applies to the invoice; `params.balance`, `params.total`. */
     PAY_INVOICE_PAID(409),
 
+    /**
+     * BR-PAY-050, BR-PAY-049 (slice 14d-1): the invoice a debit or credit note cites is not one it may; `params.reason`: `SUPPLIER`
+     * (another supplier's or none), `STATUS` (not posted), `DATE` (dated after the note), `LINES` (a debit note has expense lines only),
+     * `ORDER` (a debit note has no purchase order), `BRANCH` (a credit note keeps its invoice's branch).
+     */
+    PAY_CITED_INVOICE_INVALID(422),
+
+    /** BR-PAY-049: a credit note returns more of an invoice line than it holds, with the live notes before it; `params`: line, available. */
+    PAY_RETURN_ABOVE_LINE(422),
+
+    /** BR-PAY-049, BR-PAY-050: the invoice has a live credit note or debit note, so it is not voided; `params.note`. */
+    PAY_CREDIT_NOTE_IN_USE(409),
+
+    /** BR-PAY-049: the credit note is not `CONTABILIZADA`; `params.status`. */
+    PAY_CREDIT_NOTE_STATUS_INVALID(409),
+
     /** BR-PAY-011: a payment pending approval applies to the invoice; `params.payment` (number). */
     PAY_INVOICE_PAYMENT_PENDING(409),
 
