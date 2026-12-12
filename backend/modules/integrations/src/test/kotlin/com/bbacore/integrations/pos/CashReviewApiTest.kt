@@ -128,10 +128,11 @@ class CashReviewApiTest : SaleTestBase() {
         c.closer
             .post("/api/v1/periods/$period/close", null, ifMatch(version))
             .expectError(409, "PER_DOCUMENTS_PENDING")
-            // Since slice 13a the first failing check answers (UC-PER-006's order: severity, holder, code): the session's deposits
-            // are book items of a bank account whose month has no closed statement (Decision 5), so BANK_ACCOUNT comes first.
-            .andExpect(jsonPath("$.params.check").value("TRE_RECONCILIATIONS_OPEN"))
-            .andExpect(jsonPath("$.params.holder").value("BANK_ACCOUNT"))
+            // Since slice 13a the first failing check answers (UC-PER-006's order: severity, holder, code). Since slice 14e the
+            // session's deposits are in transit, not book items of a bank account (BR-POS-015), so no reconciliation is owed and the
+            // session's own check comes first.
+            .andExpect(jsonPath("$.params.check").value("POS_CLOSES_IN_REVIEW"))
+            .andExpect(jsonPath("$.params.holder").value("CASH_SESSION"))
         // TC-PER-006-03: the cash sessions' lines of the period's checks, with their counts for a reader of the sessions.
         val lines =
             signedIn(c.tenant, "period.read", "cash.read")

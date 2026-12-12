@@ -55,7 +55,8 @@
       "CARD_RECEIVABLES": "Clientes tarjetas de crédito",
       "CASH_DIFFERENCE": "Diferencias de caja",
       "CASH_SHORTAGE_RECEIVABLE": "Faltantes de caja por cobrar a cajeros",
-      "CASH_OVERAGE": "Sobrantes de caja"
+      "CASH_OVERAGE": "Sobrantes de caja",
+      "CASH_IN_TRANSIT": "Depósitos en tránsito"
     },
     "list": {
       "title": "Facturas de venta",
@@ -608,6 +609,8 @@
       },
       "depositStatus": {
         "PENDIENTE_CONCILIACION": "Pendiente de conciliación",
+        "EN_TRANSITO": "En tránsito",
+        "CONFIRMADO": "Confirmado",
         "ANULADO": "Anulado"
       },
       "differenceKind": {

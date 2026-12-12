@@ -40,7 +40,7 @@ class CashDepositApiTest : SaleTestBase() {
     ): String = opened(by, branch).also { sold(expected, by, branch) }
 
     @Test
-    fun `TC-POS-004-02 the deposit posts and marks the bank account`() {
+    fun `TC-POS-004-02 the deposit posts to transit and leaves the bank account unmarked`() {
         val c = company()
         val t = till(c)
         val id = t.drawer(500_000)
@@ -63,24 +63,29 @@ class CashDepositApiTest : SaleTestBase() {
         assertTrue((entry["number"] as String).startsWith("IN-${c.today().year}-"))
         val lines = c.entryLines(entry["id"])
         assertEquals(
-            listOf(Triple(Codes.BANK, 300_000L, 0L), Triple(Codes.CASH, 0L, 300_000L)),
+            listOf(Triple(PosDesk.TRANSIT, 300_000L, 0L), Triple(Codes.CASH, 0L, 300_000L)),
             lines.map { Triple(it["code"], it["debit"], it["credit"]) },
         )
         assertTrue(lines.all { it["branch_id"] == c.b1 && it["cost_center_id"] == null })
-        assertEquals(true, c.hasMovements(c.bank))
-        // UC-TRE-004 E6: the ledger account no longer changes; UC-TRE-005 lists no bank movement for the deposit.
+        // Slice 14e (BR-POS-015): in transit until its confirmation, which marks the bank it credits (BR-TRE-008); no bank movement.
+        assertEquals(false, c.hasMovements(c.bank))
+        assertEquals("EN_TRANSITO", answer.read("$.cashDeposits[0].status"))
+        assertEquals(true, answer.read("$.cashDeposits[0].inTransit"))
+        assertEquals(0, answer.read<Number>("$.cashDeposits[0].ageDays").toInt())
+        assertEquals(emptyList<Any>(), answer.read<List<Any>>("$.cashDeposits[0].confirmations"))
         val manager = signedIn(c.tenant, "bank.read", "bank_account.update")
-        val version = manager.get("/api/v1/bank-accounts/${c.bank}").read<Number>("$.version")
-        manager
-            .patch("/api/v1/bank-accounts/${c.bank}", """{"ledgerAccountId":"${c.account(Codes.OTHER_BANK)}"}""", "\"$version\"")
-            .expectError(409, "TRE_BANK_ACCOUNT_HAS_MOVEMENTS")
         assertEquals(0, manager.get("/api/v1/bank-movements").read<List<Any>>("$.items").size)
         val event = auditEvents(c.tenant, "cash_deposit.record").single()
         assertEquals("INFO", event.severity)
         assertEquals("cash_deposit", event.entityType)
         val after = event.after!!
-        listOf("\"amount\": 300000", "\"slipReference\": \"BOL-778812\"", "\"bankAccount\": \"BI Monetaria\"", "\"entry\": \"IN-")
-            .forEach { assertTrue(after.contains(it), "$it in $after") }
+        listOf(
+            "\"amount\": 300000",
+            "\"slipReference\": \"BOL-778812\"",
+            "\"bankAccount\": \"BI Monetaria\"",
+            "\"entry\": \"IN-",
+            "EN_TRANSITO",
+        ).forEach { assertTrue(after.contains(it), "$it in $after") }
     }
 
     @Test
@@ -156,7 +161,10 @@ class CashDepositApiTest : SaleTestBase() {
             "UPDATE accounting_period SET status = 'OPEN', closed_at = NULL, closed_by = NULL, version = version + 1 " +
                 "WHERE year = ${c.today().year} AND month = ${c.today().monthValue}",
         )
-        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE code = '${Codes.BANK}'")
+        c.role("CASH_IN_TRANSIT", null)
+        t.deposit(id, 1_000).expectError(422, "SAL_SYSTEM_ACCOUNT_MISSING").andExpect(jsonPath("$.params.role").value("CASH_IN_TRANSIT"))
+        c.role("CASH_IN_TRANSIT", PosDesk.TRANSIT)
+        c.owner("UPDATE account SET require_cost_center = true, version = version + 1 WHERE code = '${PosDesk.TRANSIT}'")
         t.deposit(id, 1_000).expectError(422, "JRN_LINE_DIMENSION_REQUIRED").andExpect(jsonPath("$.params.line").value(1))
         assertEquals(0L, c.deposits())
         assertNull(c.counter("IN"))
@@ -230,9 +238,10 @@ class CashDepositApiTest : SaleTestBase() {
             session: String = id,
             createdBy: UUID = cashier,
             credit: String = "credit_account_id",
+            bank: String = "bank_account_id",
         ) = "INSERT INTO cash_deposit (id, tenant_id, cash_session_id, bank_account_id, debit_account_id, credit_account_id, " +
             "deposit_date, amount, slip_reference, entry_id, created_by) SELECT '${UUID.randomUUID()}', tenant_id, '$session', " +
-            "bank_account_id, debit_account_id, $credit, deposit_date, $amount, 'X-1', '${UUID.randomUUID()}', '$createdBy' " +
+            "$bank, debit_account_id, $credit, deposit_date, $amount, 'X-1', '${UUID.randomUUID()}', '$createdBy' " +
             "FROM cash_deposit WHERE id = '$deposit'"
         refused(forged(amount = 400_001), expect = "above the document cash")
         refused(forged(createdBy = UUID.randomUUID()), expect = "cashier of an open session")
@@ -243,10 +252,11 @@ class CashDepositApiTest : SaleTestBase() {
         refused("DELETE FROM cash_deposit WHERE id = '$deposit'")
         // A deposit written by hand with its entry, as the application writes it, but for one fault each: refused at commit.
         val cash = c.account(Codes.CASH)
-        val bankLedger = c.account(Codes.BANK)
+        val transit = c.account(PosDesk.TRANSIT)
 
         fun full(
-            debitAccount: UUID = bankLedger,
+            debitAccount: UUID = transit,
+            line1: UUID = debitAccount,
             creditAccount: UUID = cash,
             entryTotal: Long = 1_000,
             date: java.time.LocalDate = c.today(),
@@ -263,16 +273,18 @@ class CashDepositApiTest : SaleTestBase() {
                     "'SALES', '$date', (SELECT id FROM accounting_period WHERE year = ${date.year} AND month = ${date.monthValue}), " +
                     "'POSTED', 'GTQ', $entryTotal, 2, 'X-1', now(), '$cashier', now(), '$cashier', 'CASH_DEPOSIT', '$forged', 'MAIN')",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id) " +
-                    "VALUES ('${c.tenant}', '$forgedEntry', 1, '$debitAccount', $entryTotal, 0, '$branch')",
+                    "VALUES ('${c.tenant}', '$forgedEntry', 1, '$line1', $entryTotal, 0, '$branch')",
                 "INSERT INTO journal_entry_line (tenant_id, entry_id, line_no, account_id, debit, credit, branch_id) " +
                     "VALUES ('${c.tenant}', '$forgedEntry', 2, '$creditAccount', 0, $entryTotal, '$branch')",
                 "INSERT INTO cash_deposit (id, tenant_id, cash_session_id, bank_account_id, debit_account_id, credit_account_id, " +
                     "deposit_date, amount, slip_reference, entry_id, created_by) VALUES ('$forged', '${c.tenant}', '$id', '${c.bank}', " +
-                    "'$bankLedger', '$cash', '${c.today()}', 1000, 'X-1', '$forgedEntry', '$cashier')",
+                    "'$debitAccount', '$cash', '${c.today()}', 1000, 'X-1', '$forgedEntry', '$cashier')",
                 "SET CONSTRAINTS cash_deposit_check_tg IMMEDIATE",
             )
         }
-        refused(*full(debitAccount = c.account(Codes.OTHER_BANK)), expect = "line 1")
+        // Slice 14e (BR-POS-015): the debit is the transit role's account, its entry's line 1 on it.
+        refused(*full(debitAccount = c.account(Codes.BANK)), expect = "the CASH_IN_TRANSIT role names")
+        refused(*full(line1 = c.account(Codes.OTHER_BANK)), expect = "line 1")
         refused(*full(creditAccount = c.account(PosDesk.DIFFERENCE)), expect = "line 2")
         refused(*full(entryTotal = 2_000), expect = "its entry must be its own")
         refused(*full(branch = c.b2), expect = "session's branch")
@@ -295,8 +307,33 @@ class CashDepositApiTest : SaleTestBase() {
         val other = t.opened(t.cashier, branch = c.b2)
         t.close(other, counted = 0).andExpect(status().isOk)
         refused(forged(session = other), expect = "above what remains to deposit")
-        // A deposit whose bank account has has_movements false cannot exist: the flag is never unset (BR-TRE-002).
-        refused("UPDATE bank_account SET has_movements = false, version = version + 1 WHERE id = '${c.bank}'", expect = "never unset")
+
+        // Slice 14e (BR-POS-015): inserted EN_TRANSITO in transit; naming an active GTQ bank account; CONFIRMADO only with a live
+        // confirmation; EN_TRANSITO and CONFIRMADO change nothing else.
+        fun withColumn(
+            column: String,
+            value: String,
+        ) = forged().replace("created_by) SELECT", "created_by, $column) SELECT").replace("'$cashier' FROM", "'$cashier', $value FROM")
+        refused(withColumn("status", "'PENDIENTE_CONCILIACION'"), expect = "inserted EN_TRANSITO, in transit")
+        refused(withColumn("in_transit", "false"), expect = "inserted EN_TRANSITO, in transit")
+        refused(forged(bank = "'${c.closedBank}'"), expect = "names an active bank account in GTQ")
+        refused(
+            "UPDATE cash_deposit SET status = 'CONFIRMADO', version = version + 1 WHERE id = '$deposit'",
+            expect = "CONFIRMADO exactly while a live confirmation names it",
+        )
+        refused(
+            "UPDATE cash_deposit SET status = 'CONFIRMADO', slip_reference = 'Z-1', version = version + 1 WHERE id = '$deposit'",
+            expect = "changes only its status",
+        )
+        refused(
+            "UPDATE cash_deposit SET status = 'CONFIRMADO', version = version + 2 WHERE id = '$deposit'",
+            expect = "version goes up by one",
+        )
+        refused(
+            "UPDATE cash_deposit SET in_transit = false, status = 'PENDIENTE_CONCILIACION', version = version + 1 WHERE id = '$deposit'",
+            expect = "is not a change of BR-POS-002",
+        )
+        assertEquals(false, c.hasMovements(c.bank), "a deposit in transit marks no bank account")
         assertEquals(1L, c.deposits())
         assertEquals("POSTED", c.entryOfDeposit(deposit)["status"])
     }
@@ -316,7 +353,7 @@ class CashDepositApiTest : SaleTestBase() {
             .expectError(409, "JRN_ENTRY_BELONGS_TO_DOCUMENT")
             .andExpect(jsonPath("$.params.documentType").value("CASH_DEPOSIT"))
         assertEquals("POSTED", c.entryOfDeposit(deposit)["status"])
-        assertEquals("PENDIENTE_CONCILIACION", t.session(id).read<List<String>>("$.cashDeposits[*].status").single())
+        assertEquals("EN_TRANSITO", t.session(id).read<List<String>>("$.cashDeposits[*].status").single())
     }
 
     @Test
@@ -394,10 +431,10 @@ class CashDepositApiTest : SaleTestBase() {
         val reversal = c.query("SELECT entry_date, total FROM journal_entry WHERE id = ?", entry["reversed_by"]).single()
         assertEquals(entry["entry_date"], reversal["entry_date"])
         assertEquals(300_000L, reversal["total"])
-        assertEquals(true, c.hasMovements(c.bank))
+        assertEquals(false, c.hasMovements(c.bank))
         val event = auditEvents(c.tenant, "cash_deposit.void").single()
         assertEquals("INFO", event.severity)
-        assertTrue(event.before!!.contains("PENDIENTE_CONCILIACION") && event.after!!.contains("ANULADO"))
+        assertTrue(event.before!!.contains("EN_TRANSITO") && event.after!!.contains("ANULADO"))
         assertEquals(1, auditEvents(c.tenant, "journal_entry.void").size)
         // A close afterwards freezes the deposits without it.
         val closed = t.close(id, counted = 500_000).andExpect(status().isOk)
@@ -491,7 +528,7 @@ class CashDepositApiTest : SaleTestBase() {
         // A deposit of a month closed since, its session still open across the close.
         c.closePeriod(c.today().year, c.today().monthValue)
         t.voidDeposit(id, deposit).expectError(409, "JRN_PERIOD_CLOSED").andExpect(jsonPath("$.params.year").value(c.today().year))
-        assertEquals("PENDIENTE_CONCILIACION", t.session(id).read<List<String>>("$.cashDeposits[*].status").single())
+        assertEquals("EN_TRANSITO", t.session(id).read<List<String>>("$.cashDeposits[*].status").single())
         assertNull(c.counter("RV"))
     }
 
@@ -506,7 +543,7 @@ class CashDepositApiTest : SaleTestBase() {
         ta.voidDeposit(id, deposit, by = tb.treasurer, version = 1).expectError(404, "RESOURCE_NOT_FOUND")
         val own = tb.drawer(100_000)
         ta.voidDeposit(own, deposit, by = tb.treasurer, version = 1).expectError(404, "RESOURCE_NOT_FOUND")
-        assertEquals("PENDIENTE_CONCILIACION", ta.session(id).read<List<String>>("$.cashDeposits[*].status").single())
+        assertEquals("EN_TRANSITO", ta.session(id).read<List<String>>("$.cashDeposits[*].status").single())
         // As the application role with B bound, RLS alone shows none of A's deposits.
         assertEquals(1L, a.appCount("SELECT count(*) FROM cash_deposit"))
         assertEquals(0L, b.appCount("SELECT count(*) FROM cash_deposit"))
@@ -533,7 +570,7 @@ class CashDepositApiTest : SaleTestBase() {
         }
         refused("UPDATE cash_deposit SET status = 'ANULADO', version = version + 1 WHERE id = '$deposit'")
         refused(
-            "UPDATE cash_deposit SET status = 'PENDIENTE_CONCILIACION', void_reason = NULL, voided_at = NULL, voided_by = NULL, " +
+            "UPDATE cash_deposit SET status = 'EN_TRANSITO', void_reason = NULL, voided_at = NULL, voided_by = NULL, " +
                 "version = version + 1 WHERE id = '$voided'",
             expect = "is not a change of BR-POS-002",
         )
@@ -541,7 +578,7 @@ class CashDepositApiTest : SaleTestBase() {
         refused(
             "UPDATE cash_deposit SET status = 'ANULADO', void_reason = 'x', voided_at = now(), voided_by = '$user', " +
                 "version = version + 1 WHERE id = '$deposit'",
-            expect = "voided once annulled",
+            expect = "voided once it is",
         )
         // On a closed session: the deposit's void is refused even by SQL.
         t.close(id, counted = t.expected(id)).andExpect(status().isOk)
@@ -550,10 +587,7 @@ class CashDepositApiTest : SaleTestBase() {
                 "version = version + 1 WHERE id = '$deposit'",
             expect = "only while its session is open",
         )
-        assertEquals(
-            "PENDIENTE_CONCILIACION",
-            c.query("SELECT status FROM cash_deposit WHERE id = ?::uuid", deposit).single()["status"],
-        )
+        assertEquals("EN_TRANSITO", c.query("SELECT status FROM cash_deposit WHERE id = ?::uuid", deposit).single()["status"])
     }
 
     @Test
@@ -663,7 +697,7 @@ class CashDepositApiTest : SaleTestBase() {
         val deposits = c.query("SELECT entry_id FROM cash_deposit WHERE cash_session_id = ?::uuid ORDER BY created_at", balanced)
         deposits.forEach { d ->
             val lines = c.entryLines(d["entry_id"])
-            assertEquals(listOf(Codes.BANK, Codes.CASH), lines.map { it["code"] })
+            assertEquals(listOf(PosDesk.TRANSIT, Codes.CASH), lines.map { it["code"] })
             assertEquals("IN", c.query("SELECT type FROM journal_entry WHERE id = ?", d["entry_id"]).single()["type"])
         }
         // A shortage is taken away, an overage added; never the float.

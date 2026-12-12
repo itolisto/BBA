@@ -60,8 +60,9 @@ import java.util.UUID
  * The expected cash (BR-POS-001) is computed, never stored: read through [CashSessions.totals] in a statement of its own after the
  * session is locked, which every writer of a counted document holds `FOR SHARE` (UseCase-POS.md, "Entities"). Lock order
  * ("Lock order"): open, the branch `FOR SHARE`, the terminal `FOR NO KEY UPDATE` and the cashier's advisory lock at the branch
- * (slice 15b), then the `CAJ` counter; a deposit, the session `FOR NO KEY UPDATE`, its expected cash, the bank account (`markUsed`
- * or `FOR SHARE`), the posting; a deposit's void, the session, the deposit, the void of the entry; a close, the session, its
+ * (slice 15b), then the `CAJ` counter; a deposit, the session `FOR NO KEY UPDATE`, its expected cash, the bank account it names
+ * `FOR SHARE` (since slice 14e no longer marked: the deposit posts to transit, its confirmation marks the bank, BR-POS-015), the
+ * posting; a deposit's void, the session, the deposit, the void of the entry; a close, the session, its
  * documents, with a difference the posting; a review's rejection, the session, its terminal, the cashier's advisory lock.
  */
 @Service
@@ -84,6 +85,8 @@ internal class CashSessionService(
     private val terminals: CashTerminalService,
     /** Since slice 14b: BR-TRE-018, a deposit's slip on its bank account. */
     private val bankReferences: BankReferences,
+    /** Since slice 14e: a deposit's confirmations (UC-POS-021), for the session's page. */
+    private val confirmations: DepositConfirmations,
 ) {
     private class Row(
         val id: UUID,
@@ -134,6 +137,7 @@ internal class CashSessionService(
         val voidedAt: Instant?,
         val voidedBy: UUID?,
         val afterClose: Boolean,
+        val inTransit: Boolean,
         val version: Long,
         val createdAt: Instant,
         val createdBy: UUID,
@@ -344,7 +348,8 @@ internal class CashSessionService(
         if (command.amount > available) {
             throw ApiException(PosErrorCode.POS_DEPOSIT_ABOVE_EXPECTED, mapOf("available" to available, "amount" to command.amount))
         }
-        // Step 5, E6 (BR-POS-002, BR-TRE-008): the bank account, then locked as the lock order says and checked again under it.
+        // Step 5, E6 (BR-POS-002, BR-POS-015): the bank account it names, then locked FOR SHARE and checked again under it; since slice
+        // 14e it is not marked (the deposit posts to transit; its confirmation marks the bank it credits, BR-TRE-008).
         val bank = bankAccounts.find(listOf(command.bankAccountId))[command.bankAccountId]
         val bankError =
             when {
@@ -355,16 +360,10 @@ internal class CashSessionService(
             }
         if (bankError != null) throw bankRefused(bankError)
         checkNotNull(bank)
-        val locked =
-            if (!bank.hasMovements) {
-                bankAccounts.markUsed(bank.id, bank.ledgerAccountId, session.userId)
-            } else {
-                bankAccounts.find(listOf(bank.id), forShare = true)[bank.id]
-            }
-        if (locked == null || !locked.active || locked.ledgerAccountId != bank.ledgerAccountId) {
-            throw bankRefused(FieldErrorCode.REFERENCE_INACTIVE)
-        }
+        val locked = bankAccounts.find(listOf(bank.id), forShare = true)[bank.id]
+        if (locked == null || !locked.active) throw bankRefused(FieldErrorCode.REFERENCE_INACTIVE)
         val cash = roleAccount(ROLE_CASH) // E7
+        val transit = roleAccount(ROLE_CASH_IN_TRANSIT) // E7 (BR-POS-015)
 
         // Step 6: the entry, dated today in Guatemala, both lines with the session's branch and no other dimension (BR-DIM-002).
         val now = clock.instant()
@@ -390,10 +389,10 @@ internal class CashSessionService(
                     lines =
                         listOf(
                             PostingLine(
-                                accountId = bank.ledgerAccountId,
+                                accountId = transit,
                                 debit = command.amount,
                                 credit = 0,
-                                description = "Boleta ${command.slipReference}",
+                                description = "Boleta ${command.slipReference} en tránsito a ${bank.name}".take(MAX_CONCEPT),
                                 branchId = row.branchId,
                             ),
                             PostingLine(
@@ -418,7 +417,7 @@ internal class CashSessionService(
             .param("tenant", TenantContext.require())
             .param("session", id)
             .param("bank", bank.id)
-            .param("debit", bank.ledgerAccountId)
+            .param("debit", transit)
             .param("credit", cash)
             .param("date", today)
             .param("amount", command.amount)
@@ -436,7 +435,7 @@ internal class CashSessionService(
                 after =
                     mapOf(
                         "session" to row.number,
-                        "status" to CashDepositStatus.PENDIENTE_CONCILIACION.name,
+                        "status" to CashDepositStatus.EN_TRANSITO.name,
                         "bankAccount" to bank.name,
                         "amount" to command.amount,
                         "slipReference" to command.slipReference,
@@ -682,7 +681,9 @@ internal class CashSessionService(
         // E5, A3 (2026-11-26): on a closed session only a deposit made after its close; one before it is in the frozen figures.
         if (row.status == CashSessionStatus.CERRADA && !deposit.afterClose) throw notOpen(row)
         refuseVoidByAuthor(DocumentType.CASH_DEPOSIT, deposit.createdBy, session.userId) // E4, BR-APR-007
-        if (deposit.status != CashDepositStatus.PENDIENTE_CONCILIACION) {
+        // E6; since slice 14e (BR-POS-015) a confirmed deposit is not voided: its confirmation is voided first (UC-POS-022).
+        if (deposit.status == CashDepositStatus.CONFIRMADO) throw ApiException(PosErrorCode.POS_DEPOSIT_CONFIRMED)
+        if (deposit.status != CashDepositStatus.PENDIENTE_CONCILIACION && deposit.status != CashDepositStatus.EN_TRANSITO) {
             throw ApiException(PosErrorCode.POS_DEPOSIT_STATUS_INVALID, mapOf("status" to deposit.status.name)) // E6
         }
         if (deposit.version != expectedVersion) {
@@ -702,7 +703,8 @@ internal class CashSessionService(
                 .sql(
                     "UPDATE cash_deposit SET status = 'ANULADO', void_reason = :reason, voided_at = :now, voided_by = :user, " +
                         "updated_at = :now, updated_by = :user, version = version + 1 " +
-                        "WHERE tenant_id = :tenant AND id = :id AND version = :version AND status = 'PENDIENTE_CONCILIACION'",
+                        "WHERE tenant_id = :tenant AND id = :id AND version = :version " +
+                        "AND status IN ('PENDIENTE_CONCILIACION', 'EN_TRANSITO')",
                 ).param("reason", reason)
                 .param("now", now.toSqlTimestamp())
                 .param("user", session.userId)
@@ -1006,7 +1008,7 @@ internal class CashSessionService(
         jdbc
             .sql(
                 "SELECT id, bank_account_id, deposit_date, amount, slip_reference, status, entry_id, void_reason, voided_at, voided_by, " +
-                    "after_close, version, created_at, created_by FROM cash_deposit " +
+                    "after_close, in_transit, version, created_at, created_by FROM cash_deposit " +
                     "WHERE tenant_id = :tenant AND cash_session_id = :session" +
                     (if (depositId != null) " AND id = :deposit" else "") + " ORDER BY created_at, id" +
                     if (lock) " FOR NO KEY UPDATE" else "",
@@ -1026,6 +1028,7 @@ internal class CashSessionService(
                     voidedAt = rs.instantOrNull("voided_at"),
                     voidedBy = rs.getObject("voided_by", UUID::class.java),
                     afterClose = rs.getBoolean("after_close"),
+                    inTransit = rs.getBoolean("in_transit"),
                     version = rs.getLong("version"),
                     createdAt = checkNotNull(rs.instantOrNull("created_at")),
                     createdBy = rs.getObject("created_by", UUID::class.java),
@@ -1106,6 +1109,9 @@ internal class CashSessionService(
         // 10a-2 (UC-POS-010): each deposit's corrections, newest first; bank detail only for bank.read (UC-POS-002 A4).
         val corrections = corrections(deposits.map { it.id })
         val bankRead = SalPermissions.BANK_READ in session.permissions
+        // Slice 14e (UC-POS-002 as revised, BR-POS-015): each deposit's confirmations, newest first, shown as UC-POS-023 shows them.
+        val confirmed = confirmations.of(deposits.map { it.id }, session)
+        val today = BusinessDate.today(clock)
         val namesBanks = bankRead || own
         val banks = bankAccounts.find(if (namesBanks) deposits.map { it.bankAccountId } else emptyList())
         // A correction's other bank account only for bank.read (security review L1): never looked up in the deposits' map, which
@@ -1150,6 +1156,9 @@ internal class CashSessionService(
                         createdAt = d.createdAt,
                         createdBy = d.createdBy,
                         reconciliation = reconciliationOf(d.entryId),
+                        inTransit = d.inTransit,
+                        ageDays = DepositConfirmations.ageDays(d.status, d.depositDate, today),
+                        confirmations = confirmed[d.id].orEmpty(),
                         credited = credited(d.amount, byDeposit[d.id].orEmpty()),
                         corrections =
                             byDeposit[d.id].orEmpty().map { c ->
@@ -1415,6 +1424,7 @@ internal class CashSessionService(
         private const val ROLE_CASH_DIFFERENCE = "CASH_DIFFERENCE"
         private const val ROLE_CASH_SHORTAGE_RECEIVABLE = "CASH_SHORTAGE_RECEIVABLE"
         private const val ROLE_CASH_OVERAGE = "CASH_OVERAGE"
+        private const val ROLE_CASH_IN_TRANSIT = "CASH_IN_TRANSIT"
         private const val BEARER = "bearer"
         private const val MAX_CONCEPT = 200
 

@@ -264,7 +264,7 @@ class CashSessionReadApiTest : SaleTestBase() {
         assertEquals(listOf(false, false, false), page.read<List<Boolean>>("$.sales[*].voidedAfterClose"))
         assertEquals(listOf("CONTABILIZADO"), page.read<List<String>>("$.receipts[*].status"))
         assertEquals(c.credit.toString(), page.read("$.receipts[0].customer.id"))
-        assertEquals("PENDIENTE_CONCILIACION", page.read("$.cashDeposits[0].status"))
+        assertEquals("EN_TRANSITO", page.read("$.cashDeposits[0].status"))
         assertTrue(page.read<String>("$.cashDeposits[0].entry.number").startsWith("IN-"))
         assertEquals(listOf("Aaa Monetaria", "BI Monetaria"), page.read<List<String>>("$.depositAccounts[*].name"))
         assertEquals(setOf("id", "name", "bankName"), page.read<Map<String, Any?>>("$.depositAccounts[0]").keys)

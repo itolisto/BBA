@@ -19,7 +19,9 @@ enum class CheckSeverity { BLOCKING, WARNING }
 /**
  * One check of a period's close (BR-PER-008, UseCase-PER.md, "The close checks"): its stable [code] (prefixed by the owner's
  * use-case prefix, `PUR_INVOICES_WAITING`), its [severity], how many items fail it ([count], 0 when it passes), the module's
- * [holder] code (`PER_DOCUMENTS_PENDING`'s `params.holder`) and the permission that reads the list it links to ([readCode]).
+ * [holder] code (`PER_DOCUMENTS_PENDING`'s `params.holder`) and the permission that reads the list it links to ([readCode]). Since
+ * slice 14e a check whose items age may give the oldest's age in days at the month's end ([oldestDays]; `POS_DEPOSITS_IN_TRANSIT`),
+ * null for the others and when it passes.
  */
 data class CloseCheck(
     val code: String,
@@ -27,6 +29,7 @@ data class CloseCheck(
     val count: Long,
     val holder: String,
     val readCode: String,
+    val oldestDays: Long? = null,
 ) {
     val passed: Boolean get() = count == 0L
 }

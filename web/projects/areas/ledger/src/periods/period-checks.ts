@@ -12,7 +12,8 @@ const KNOWN_CHECKS = new Set([
   'TRE_RECONCILIATIONS_OPEN',
   'JRN_BALANCE_DIFFERENCES',
   'PUR_INVOICES_WAITING',
-  'AST_DEPRECIATION_MISSING'
+  'AST_DEPRECIATION_MISSING',
+  'POS_DEPOSITS_IN_TRANSIT'
 ]);
 
 export function isKnownCheck(code: string): boolean {
@@ -48,6 +49,9 @@ export function checkLink(code: string): { route: string; query: Record<string, 
     // Slice 13a's merge (19a stage 5): "Depreciación" lists the months waiting (UC-AST-008, `fixed_asset.read`).
     case 'AST_DEPRECIATION_MISSING':
       return { route: '/activos-fijos/depreciacion', query: {} };
+    // Slice 14e (BR-PER-008, a warning): "Depósitos en tránsito" lists them oldest first (UC-POS-023).
+    case 'POS_DEPOSITS_IN_TRANSIT':
+      return { route: '/tesoreria/depositos-en-transito', query: {} };
     default:
       return null;
   }

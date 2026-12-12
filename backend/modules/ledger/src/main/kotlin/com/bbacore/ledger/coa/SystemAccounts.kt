@@ -137,6 +137,13 @@ internal enum class SystemRole {
      * advances). An advance keeps the account the role named when it was first paid.
      */
     ADVANCES,
+
+    /**
+     * What a cash session's deposit debits until treasury confirms it from the bank's statement line (BR-POS-015, slice 14e;
+     * provisional on a-46 a: V41's 111020115 "Depósitos en tránsito", under 111, so the transit is cash to cash). Naming it closes it
+     * to a bank movement's other side (BR-TRE-005): a deposit leaves transit only by its confirmation.
+     */
+    CASH_IN_TRANSIT,
 }
 
 /** The account a role names, as the list shows it. */

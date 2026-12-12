@@ -24,9 +24,14 @@ export const CASH_SESSION_TONE: Readonly<Record<CashSessionStatus, StatusTone>> 
   CERRADA: 'neutral'
 };
 
-/** A deposit is posted at once and waits for the bank reconciliation (increment 10); a voided one is reversed (UC-POS-006). */
+/**
+ * A deposit is posted at once and waits for the bank reconciliation (increment 10); a voided one is reversed (UC-POS-006). Since
+ * slice 14e a new deposit waits in transit for treasury's confirmation (UC-POS-021, BR-POS-015).
+ */
 export const CASH_DEPOSIT_TONE: Readonly<Record<CashDepositStatus, StatusTone>> = {
   PENDIENTE_CONCILIACION: 'info',
+  EN_TRANSITO: 'warning',
+  CONFIRMADO: 'success',
   ANULADO: 'neutral'
 };
 

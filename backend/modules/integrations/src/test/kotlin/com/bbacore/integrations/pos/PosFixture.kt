@@ -50,6 +50,7 @@ internal class PosDesk(
     init {
         c.autoSession = false
         c.role("CARD_RECEIVABLES", CARD)
+        c.role("CASH_IN_TRANSIT", TRANSIT) // slice 14e: a deposit posts to transit (BR-POS-015)
     }
 
     /** CAJERO: opens, deposits from and closes their own sessions; sells and collects cash through them. */
@@ -69,6 +70,9 @@ internal class PosDesk(
     val treasurer by lazy {
         signedIn(arrayOf(CASH_READ, CASH_OPERATE, "bank.read", RECEIPT_CREATE, RECEIPT_READ, SALE_READ, "customer.read"))
     }
+
+    /** Slice 14e: a second reconciler (cash.read, bank.read, bank.reconcile) who voids another person's confirmation (UC-POS-022). */
+    val voider by lazy { signedIn(arrayOf(CASH_READ, "bank.read", "bank.reconcile")) }
 
     /** AUDITOR: reads every session (cash.read only). */
     val auditor by lazy { signedIn(arrayOf(CASH_READ, SALE_READ, RECEIPT_READ, "bank.read")) }
@@ -211,6 +215,53 @@ internal class PosDesk(
             ifMatch(version ?: version(id)) + key,
         )
 
+    /**
+     * Makes the deposit [deposit], recorded through the API in transit (slice 14e), one recorded before 14e, as the owner: its entry's
+     * line 1 moved from the transit account to its bank's ledger account (the stored balances moved with it), the deposit
+     * `PENDIENTE_CONCILIACION` on that account with `in_transit` false, and its bank marked as having movements (BR-TRE-008). The
+     * guards that refuse such a rewrite are disabled for these statements only. For the corrections and reconciliation tests, whose
+     * deposits are those of before 14e (BR-POS-009 as revised).
+     */
+    fun legacy(deposit: String) {
+        val t = c.tenant
+        c.owner(
+            "ALTER TABLE journal_entry_line DISABLE TRIGGER journal_entry_line_append_only_tg",
+            "ALTER TABLE cash_deposit DISABLE TRIGGER cash_deposit_guard_tg",
+            "INSERT INTO account_period_balance (tenant_id, period_id, account_id, debit, credit, line_count) " +
+                "SELECT l.tenant_id, l.period_id, b.ledger_account_id, l.debit, 0, 1 FROM cash_deposit d " +
+                "JOIN journal_entry_line l ON l.tenant_id = d.tenant_id AND l.entry_id = d.entry_id AND l.line_no = 1 " +
+                "JOIN bank_account b ON b.tenant_id = d.tenant_id AND b.id = " +
+                "d.bank_account_id WHERE d.tenant_id = '$t' AND d.id = '$deposit' " +
+                "ON CONFLICT (tenant_id, period_id, account_id) DO UPDATE SET debit = account_period_balance.debit + EXCLUDED.debit, " +
+                "line_count = account_period_balance.line_count + 1",
+            "UPDATE account_period_balance p SET debit = p.debit - l.debit, line_count = p.line_count - 1 FROM cash_deposit d " +
+                "JOIN journal_entry_line l ON l.tenant_id = d.tenant_id AND l.entry_id = d.entry_id AND l.line_no = 1 " +
+                "WHERE d.tenant_id = '$t' AND d.id = '$deposit' AND p.tenant_id = l.tenant_id AND p.period_id = l.period_id " +
+                "AND p.account_id = l.account_id",
+            "UPDATE journal_entry_line l SET account_id = b.ledger_account_id FROM cash_deposit d JOIN bank_account b " +
+                "ON b.tenant_id = d.tenant_id AND b.id = d.bank_account_id WHERE d.tenant_id = '$t' AND d.id = '$deposit' " +
+                "AND l.tenant_id = d.tenant_id AND l.entry_id = d.entry_id AND l.line_no = 1",
+            "UPDATE cash_deposit d SET in_transit = false, status = 'PENDIENTE_CONCILIACION', debit_account_id = b.ledger_account_id " +
+                "FROM bank_account b WHERE b.tenant_id = d.tenant_id AND b.id = " +
+                "d.bank_account_id AND d.tenant_id = '$t' AND d.id = '$deposit'",
+            "UPDATE bank_account b SET has_movements = true, version = b.version + 1 FROM cash_deposit d " +
+                "WHERE b.tenant_id = d.tenant_id AND b.id = d.bank_account_id AND " +
+                "d.tenant_id = '$t' AND d.id = '$deposit' AND NOT b.has_movements",
+            // The deferred checks run now (the deposit agrees with its rewritten entry), so the triggers can be enabled again.
+            "SET CONSTRAINTS ALL IMMEDIATE",
+            "ALTER TABLE cash_deposit ENABLE TRIGGER cash_deposit_guard_tg",
+            "ALTER TABLE journal_entry_line ENABLE TRIGGER journal_entry_line_append_only_tg",
+        )
+    }
+
+    /** [deposited], then made one of before 14e ([legacy]). */
+    fun depositedLegacy(
+        id: String,
+        amount: Long,
+        by: TestClient = cashier,
+        bank: UUID = c.bank,
+    ): String = deposited(id, amount, by, bank).also { legacy(it) }
+
     fun depositVersion(
         id: String,
         deposit: String,
@@ -252,6 +303,12 @@ internal class PosDesk(
 
         /** "Cuentas por cobrar varias" (V41), the tests' CASH_SHORTAGE_RECEIVABLE (BR-POS-013; the demo's 112040111 is a-32's). */
         const val SHORTAGE = "112040101"
+
+        /**
+         * "Banco Internacional ($)" (V41), the tests' CASH_IN_TRANSIT (slice 14e, BR-POS-015): the demo's 111020115 "Depósitos en
+         * tránsito" (a-46 a) stays free in the tests, whose bank movements take it as their other side (BR-TRE-005).
+         */
+        const val TRANSIT = "111020106"
 
         /** "Ingresos Varios" (V41), the tests' CASH_OVERAGE (BR-POS-013; the demo's 421010105 is a-32's). */
         const val OVERAGE = "421010103"

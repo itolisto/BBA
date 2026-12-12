@@ -47,7 +47,10 @@ enum class DocumentType(
     /** A customer's receipt (UC-SAL-009): its entry `IN` credits the receivables each collected sale debited (BR-SAL-019). */
     RECEIPT(PostingOrigin.SALES, copiesCredits = true),
 
-    /** A cash session's deposit into a bank account (UC-POS-004): its entry `IN` debits the bank's account, credits cash (BR-POS-002). */
+    /**
+     * A cash session's deposit (UC-POS-004): its entry `IN` credits cash and debits, since slice 14e, the `CASH_IN_TRANSIT` account
+     * until its confirmation (BR-POS-015); a deposit made before 14e debited its bank's account (BR-POS-002).
+     */
     CASH_DEPOSIT(PostingOrigin.SALES),
 
     /** A cash session's close with a difference (UC-POS-005): its entry `EG` for a shortage, `IN` for an overage (BR-POS-006). */
@@ -58,6 +61,14 @@ enum class DocumentType(
      * account the bank credited, `EG` posts a shortage and `IN` an overage against "Diferencias de caja" (BR-POS-009).
      */
     CASH_DEPOSIT_CORRECTION(PostingOrigin.SALES),
+
+    /**
+     * The confirmation of a cash deposit in transit (UC-POS-021, slice 14e): its entry `TB`, from the bank statement's credit line,
+     * debits the bank the line's amount, posts the difference on `CASH_OVERAGE`, `CASH_SHORTAGE_RECEIVABLE` or `CASH_DIFFERENCE` and
+     * credits `CASH_IN_TRANSIT` the deposit's amount; `EG` when the bank never credited it (BR-POS-015, BR-POS-016; the proof is the
+     * migration `pos_cash_deposit_confirmation`). Voided by UC-POS-022.
+     */
+    CASH_DEPOSIT_CONFIRMATION(PostingOrigin.SALES),
 
     /**
      * A cheque receipt's return (UC-SAL-011, increment 10a-2): its entry `EG` credits the bank the receipt debited and debits, line by
